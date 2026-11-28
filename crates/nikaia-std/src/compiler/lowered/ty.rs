@@ -1053,6 +1053,7 @@ pub struct FnContract {
     pub ends_by_length: bool,
     pub pieces: bool,
     pub interns: bool,
+    pub streams: bool,
     pub consumers: Vec<String>,
     pub requires: Vec<String>,
     pub ensures: Vec<String>,
@@ -1063,7 +1064,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1628,8 +1629,8 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
     let last = nikaia_std::index::or(method.rsplit("::").next(), || "");
     let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    let suffix = format!("::{}", method); #[allow(clippy::redundant_locals)] let bucket = bucket;
-    let mut out: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let bucket = bucket;
+    let suffix = format!("::{}", method);
+    let mut out: Vec<String> = vec![];
     for key in bucket.iter() { if key.ends_with(AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }
     out
 }

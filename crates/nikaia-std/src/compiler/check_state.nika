@@ -47,15 +47,6 @@ pub struct CheckImmutable {
 /// argument all name something no compile-time evaluation reaches, so they
 /// carry `null` and the fold stops at them - the fail-closed direction the
 /// refusal needs (ADR-010 D1).
-/// **A position a text handed out** (ADR-320 D5): the text it came from, as
-/// `check_core_places_text_key` writes it (`""` is the start, `0`, which is a
-/// position of every text), and the byte length of the literal `find` looked
-/// for, `-1` where there is none or it has been moved by it already.
-pub struct CheckTextPosition {
-    pub text: String,
-    pub step: i64,
-}
-
 pub struct CheckLocal {
     pub name: String,
     /// **A `let mut`** (Part I 2.1): what a supervisor's child may not capture
@@ -577,7 +568,7 @@ pub struct CheckFinding {
 /// by `text`; an empty `text` deletes them. `also` holds the further parts
 /// of the same edit, made with it or not at all: the checker keeps no text
 /// of the source, so an edit that keeps a branch and rewrites what stands
-/// around it is several parts (ADR-async-5 D39).
+/// around it is several parts (ADR-async-v6 D39).
 pub struct CheckEdit {
     pub span: Span,
     pub text: String,
@@ -938,7 +929,7 @@ pub struct CheckState {
     /// rather than a `par_iter()` walk: the same rules, said of a task.
     pub scoped_task: bool,
     /// **The parallel context is a `par_iter` chain's `map`, `filter` or
-    /// `for_each`**, whose lambda may pause (ADR-async-5 D24): `NK2209` is
+    /// `for_each`**, whose lambda may pause (ADR-async-v6 D24): `NK2209` is
     /// not asked there, and a pausing lambda runs one task per element.
     pub pausing_walk: bool,
     /// Whether what is being walked stands inside one.
@@ -992,7 +983,7 @@ pub struct CheckState {
     /// needs the rule's name, because a grammar is a page of rules and a caret
     /// on a call inside one is not enough to find it.
     pub inside_an_action: String?,
-    /// **The item type an `emit` hands over here** (ADR-grammar-typed-read-v1 D7,
+    /// **The item type an `emit` hands over here** (ADR-grammar-typed-read-v2 D7,
     /// amended 2026-11-18, #2061): the `@stream` entry's, while the action of
     /// a rule that entry reaches is walked; `null` anywhere else, where an
     /// `emit` is `NK1371`.
@@ -1038,9 +1029,6 @@ pub struct CheckState {
     /// The `let`s that bound a text's own bytes, `s.bytes`, by the binding:
     /// the name is the view, and is copied where it is kept (ADR-320 D11).
     pub text_bytes_lets: collections::BTreeSet[i64],
-    /// The immutable `let`s bound to a position a text handed out, by the
-    /// binding (ADR-320 D5): such a name cuts the text it came from.
-    pub text_positions: collections::BTreeMap[i64, CheckTextPosition],
     /// **Data handed to something that keeps it** (ADR-293 D29): `NK2105` is a
     /// later read on the same path.
     pub handed: Vec[CheckTaken],

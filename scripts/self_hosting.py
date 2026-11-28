@@ -141,7 +141,7 @@ COMPILER_NIKA = {
     "logic_horn.nika": "logic: a loop as Horn clauses, its SMT-LIB HORN text, and an invariant checked by three queries (0.0.1000)",
     "prover_loops.nika": "prove: a while loop as the logic layer's loop problem, closed forms and intervals, an invariant checked by three queries (0.0.1000)",
     "grammar_decode.nika": "grammar_run: what a grammar run at build time printed read back, and the text of the sub-program and its manifest (0.0.755)",
-    "grammar_types.nika": "parser: a grammar rule that takes types copied once per list of type arguments (ADR-grammar-typed-read-v1 D1)",
+    "grammar_types.nika": "parser: a grammar rule that takes types copied once per list of type arguments (ADR-grammar-typed-read-v2 D1)",
     "grammar_run.nika": "grammar_run: a grammar run's sub-project written, built with Cargo and run over its input (GR)",
     "comptime_driver.nika": "comptime_run: the sub-program's main and its site table, and the bundle it links against (0.0.757)",
     "comptime_bundle.nika": "comptime_run: the run bundle built with Cargo and its fingerprint, the build-time sub-program compiled with rustc and run (K3b)",
@@ -283,7 +283,7 @@ COMPILER_NIKA = {
     "fold_bound.nika": "fold bound: the fewest bytes a rule takes, the most steps a fold takes, the merge and the counters' invariant (ADR-367)",
     "fmt.nika": "fmt: the printer of `nikaia fmt`, over the tokens with the comments the parser records (ADR-337, #101)",
     "view_changes.nika": "view_changes: a change in place under a view still used (NK2305) and the give-ups - a new value as a binding of its own, or into the frame's keep (0.0.1260)",
-    "panics.nika": "ledger: whether a function can panic (ADR-async-5 D35) (0.0.1356)",
+    "panics.nika": "ledger: whether a function can panic (ADR-async-v6 D35) (0.0.1356)",
     "migrate_print_throws.nika": "migrate: print-throws writes throws on every function that prints and its callers (ADR-392) (0.0.1357)",
 }
 

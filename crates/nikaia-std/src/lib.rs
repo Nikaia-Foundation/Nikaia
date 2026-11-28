@@ -372,7 +372,12 @@ pub mod runtime {
 /// (`p.starts_with(f"{a}[")`) is checked in place in a one-arm `match` that
 /// keeps a formatted hole's temporary alive, which a `let` would drop
 /// (`bounds_walk.nika`'s `bounding_in_elements`, #2405).
+///
+/// **And `if_same_then_else`**: the two `else if` arms of `views.nika`'s
+/// source scan push the same name for different conditions, each with its
+/// own comment (#2478).
 #[allow(
+    clippy::if_same_then_else,
     clippy::match_single_binding,
     clippy::blocks_in_conditions,
     clippy::get_first,
@@ -586,7 +591,7 @@ pub mod prelude {
     pub use crate::channel;
     pub use crate::channel::{Receiver, Sender};
     // **The one shared buffer**
-    // ([ADR-283](../../../docs/specification/adr/adr-283.md) D19): `Bytes` is a
+    // ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md) D19): `Bytes` is a
     // language type, written bare, so the generated Rust has to find it
     // without a `use` the program did not write.
     // **`panic`** ([Part III A.2](../../../docs/specification/30-nikaia-tooling.md),
@@ -598,7 +603,7 @@ pub mod prelude {
     // ([ADR-269](../../../docs/specification/adr/adr-269.md) D2): the emitter
     // writes `.shown()` on each, and a method needs its trait in scope.
     pub use crate::abort::{ShownByDebug as _, ShownByNothing as _};
-    // **A pause of a gated group's main line** (ADR-async-5 D37): the
+    // **A pause of a gated group's main line** (ADR-async-v6 D37): the
     // emitter writes `.on_line(&line)` on the future it awaits.
     pub use crate::bytes::Bytes;
     pub use crate::task::OnLine as _;

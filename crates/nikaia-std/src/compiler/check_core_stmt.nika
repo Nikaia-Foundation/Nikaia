@@ -1610,13 +1610,6 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.facts.text_bytes_typed_lets.insert(span.start as i64)
         }
     }
-    // **A position a text handed out keeps where it came from** (ADR-320 D5).
-    if !mutable && names.len() == 1 && shape.len() == 0 {
-        let position = check_core_places_text_position(state, world, value)
-        if position != null {
-            state.text_positions.insert(id, position ?? CheckTextPosition { text: "", step: -1 })
-        }
-    }
     // **A position, or a match, keeps the text it belongs to** (ADR-374 D5).
     if names.len() == 1 && shape.len() == 0 {
         let held: CheckPosText? = check_pos_text_of(state, world, value)
@@ -1784,6 +1777,12 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     local.constant = constant
     local.lent = read_through_a_jump
     local.empty_list = pending
+    if ty == null && names.len() == 1 && shape.len() == 0 {
+        let texts = check_core_stmt_listed_texts(value)
+        if texts.len() > 0 {
+            state.flow.listed_texts.insert(local.id, texts)
+        }
+    }
     local.open_number = open
     // **What a `let` says of a byte vector's lanes proves a lookup's index**
     // (ADR-377 D10): a name bound once to a proved vector, or to a list of them.
@@ -2369,10 +2368,31 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         if found.is_unknown() && state.number_shaped(world, value) && state.no_integer_is(world, into) {
             assigned = Ty::Named { name: "i64", args: [], view: false }
         }
-        state.expect_type(world, assigned, into, span, "assign", fn(was, wanted) { f"You're assigning `{was}` to something that holds `{wanted}`." })
+        // **A view of a value that copies is copied out** (ADR-387 D1,
+        // ADR-294 D9.1, #2509), as at a `let` that names the type.
+        if !state.a_view_copied_out(world, assigned, into, value) && !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
+            state.expect_type(world, assigned, into, span, "assign", fn(was, wanted) { f"You're assigning `{was}` to something that holds `{wanted}`." })
+        }
         state.findings_moved(span, at, pushed, waiting)
     }
     return check_core_stmt_unit()
+}
+
+/// **A stream's item assigned to a name that holds a `String` is a counted
+/// keep** (ADR-stream-buffers-v1 D2, D5, D10): the name holds the view, and
+/// the buffer plan counts it in the loop's pool. Anything else that keeps one
+/// is the plan's `NK2308`.
+fn check_core_stmt_a_stream_line_kept(state: ref CheckState, world: ref CheckWorld, target: ref Expr, value: ref Expr, into: ref Ty) -> bool sync {
+    match target {
+        Expr::Variable(_, _) => {},
+        else => return false,
+    }
+    let name = match value {
+        Expr::Variable(name, _) => world.words.resolve(name).clone(),
+        else => return false,
+    }
+    let local = state.binding(name) ?? return false
+    return state.flow.stream_lines.contains(local.id) && into == a_string_type()
 }
 
 /// **`while`** (Part I 3.3).
@@ -2510,7 +2530,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     state.fallible_step(world, over, width, span)
     // A fallible walk bound to several names is `NK2701` already.
     let stepped_fallibly = state.findings.len() > before
-    // **A `for` over a walk with `within:` ends it** (ADR-async-5 D27): the
+    // **A `for` over a walk with `within:` ends it** (ADR-async-v6 D27): the
     // walk is listed first, and throws `task::TimedOut` there.
     if shape_timed(over) {
         state.facts.timed_loops.insert(span.start as i64)
@@ -2604,7 +2624,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         state.facts.owned_loops.insert(span.start as i64)
     }
     // **A `for` over a `@stream` call lends each item from the input**
-    // (ADR-grammar-typed-read-v1 D7, ADR-views-v4 D5, #2708): the item is a
+    // (ADR-grammar-typed-read-v2 D7, ADR-views-v4 D5, #2708): the item is a
     // view, as a list's element is in a walk over the place, so one kept past
     // its turn is copied with `.clone()`. A `mut` head owns a copy of it.
     let streamed = !mutable && bindings.len() == 1 && shape.len() == 0 && a_sequence_type(over) && (grammar_a_stream_call(world, iter) || check_core_stmt_a_stream_let_walked(state, world, iter, span))
@@ -2670,6 +2690,8 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.a_for_mut_over_a_place(world, iter, over, span)
         }
     }
+    // **A stream's items are views of its pool** (ADR-stream-buffers-v1 D10).
+    let streams = check_core_a_stream_call(world, iter)
     let mut frame: Vec[CheckLocal] = []
     let mut at = 0
     for b in bindings {
@@ -2718,6 +2740,9 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             bound = view_of_type(element)
         }
         let id = state.a_new_binding()
+        if streams {
+            state.flow.stream_lines.insert(id)
+        }
         // **A text handed by a walk that lends is a view of it** (#688's rule,
         // for a `for`): `xs.iter()` hands `&String` below, so a comparison
         // reads it as `str`.
@@ -2889,7 +2914,7 @@ fn check_core_stmt_jump(mut state: CheckState, word: ref String, span: ref Span)
     return Ty::Unknown
 }
 
-/// **A `let` bound to a `@stream` call** (ADR-grammar-typed-read-v1 D7,
+/// **A `let` bound to a `@stream` call** (ADR-grammar-typed-read-v2 D7,
 /// #2708): one name, no type, no `mut`, and every value handed to the call a
 /// literal or a name that cannot change, so that the call made where the
 /// `for` that walks the name stands reads what it would have read here. A
@@ -2972,7 +2997,7 @@ fn check_core_stmt[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
 }
 
 /// **A binding that holds a task's value**, `let x = async e` with no
-/// fallback and a task that can fail (ADR-async-5 D22): kept by its id, with the `let` as written, for
+/// fallback and a task that can fail (ADR-async-v6 D22): kept by its id, with the `let` as written, for
 /// `NK1134`'s help where a `catch` around a mention of it handles nothing.
 fn check_core_stmt_a_pending_task(mut state: CheckState, world: ref CheckWorld, names: ref Vec[winnow_grammar::Symbol], value: ref Expr) sync {
     if names.len() != 1 {
@@ -2992,7 +3017,7 @@ fn check_core_stmt_a_pending_task(mut state: CheckState, world: ref CheckWorld, 
     }
 }
 
-/// **`emit item`** (ADR-grammar-typed-read-v1 D7, amended 2026-11-18, #2061): only in
+/// **`emit item`** (ADR-grammar-typed-read-v2 D7, amended 2026-11-18, #2061): only in
 /// the action of a rule a `@stream` entry reaches (`NK1371`), and the item
 /// has the entry's item type. Whether the parse could still undo it is the
 /// grammar's question (`grammar_emits_undone`, `NK1370`).
@@ -3001,7 +3026,7 @@ fn check_core_stmt_emit[H: CheckHost](mut state: CheckState, world: ref CheckWor
     match state.emitting {
         item => state.expect_type(world, found, item.clone(), span, "argument", fn(was, wanted) { f"This `emit` hands over `{was}`, but the `@stream` entry's items are `{wanted}`." }),
         null => {
-            let notes: Vec[String] = ["An item goes to the walk of a `@stream` entry (ADR-grammar-typed-read-v1 D7): `for item in G::entry(input)` sees it as the parser produces it. A function, or a rule no `@stream` entry reaches, has no walk to hand it to."]
+            let notes: Vec[String] = ["An item goes to the walk of a `@stream` entry (ADR-grammar-typed-read-v2 D7): `for item in G::entry(input)` sees it as the parser produces it. A function, or a rule no `@stream` entry reaches, has no walk to hand it to."]
             let help: String = if state.inside_an_action != null { "Reach this rule from a `@stream` entry, `@stream entry rule items -> Item = ...`, or let the action build its value instead." } else { "Return the value instead, or emit it from the action of a rule a `@stream` entry reaches." }
             state.findings.push(check_refusal("NK1371", span, "`emit` hands an item to the walk of a `@stream` entry, but no `@stream` entry reaches this place.", notes, help))
         },
@@ -3030,6 +3055,46 @@ fn check_core_stmt_body_discarded(mut state: CheckState, body: ref Block) sync {
             state.discarded.insert(id_of(value) as i64)
         },
         else => {},
+    }
+}
+
+/// **The tail of a body that hands back nothing is not used** (#2588): a
+/// value made there, through its blocks and the arms of its `if` and `match`,
+/// dies where it is made. Only those values are marked, not the `if` or
+/// `match` itself, whose arms must still agree (NK1245).
+fn check_core_stmt_tail_unused(mut state: CheckState, body: ref Block) sync {
+    let count = body.stmts.len() as i64
+    if count == 0 {
+        return
+    }
+    match body.stmts[count - 1].node {
+        Stmt::Expr(value) => check_core_stmt_value_unused(state, value),
+        else => {},
+    }
+}
+
+/// A value of an unused tail: what it makes is dropped (#2588).
+fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
+    match check_peeled(value) {
+        Expr::Block(block, _) => check_core_stmt_tail_unused(state, block),
+        Expr::If { then_branch, else_branch, .. } => {
+            check_core_stmt_tail_unused(state, then_branch)
+            if else_branch != null {
+                let otherwise: ref Block = else_branch ?? then_branch
+                check_core_stmt_tail_unused(state, otherwise)
+            }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms {
+                check_core_stmt_value_unused(state, arm.body)
+            }
+        },
+        else => {
+            if check_core_expr_makes_a_value(value) {
+                state.discarded.insert(id_of(value) as i64)
+                state.discarded.insert(id_of(check_peeled(value)) as i64)
+            }
+        },
     }
 }
 
@@ -3294,8 +3359,20 @@ fn check_core_view_list_rebound(mut state: CheckState, world: ref CheckWorld, bl
         return
     }
     let mut together: collections::BTreeSet[String] = collections::BTreeSet()
+    let own_text = !check_core_a_list_of_views(state, name)
     let mut later = at + 1
     while later <= last {
+        // A `for` that walks a list of own text puts nothing into it: what
+        // it reads together with the list views the list's text (ADR-views-v4
+        // D5, #2478), so the list must outlive it, not be bound after it.
+        let walks = match block.stmts[later].node {
+            Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),
+            else => false,
+        }
+        if walks {
+            later += 1
+            continue
+        }
         let mut read: collections::BTreeSet[String] = collections::BTreeSet()
         names_in_statement(block.stmts[later].node, world.words, read)
         if read.contains(name) {
@@ -4250,7 +4327,7 @@ fn check_async_group_ended(state: ref CheckState, block: ref Block) -> i64? sync
     return -1 - block.stmts[0].span.start as i64
 }
 
-/// **The wait points of the tasks one block starts** (ADR-async-5 D6, D7,
+/// **The wait points of the tasks one block starts** (ADR-async-v6 D6, D7,
 /// D9), into `facts.async_waits` by the `async` node, and `NK2110` where a
 /// task's window is empty. The group is the `async { }` this block is the body
 /// of, else the innermost one around it in the function, else the block
@@ -4261,6 +4338,20 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
     let count = block.stmts.len() as i64
     if count == 0 {
         return
+    }
+    // A diamond's later waiters, whose read can throw `task::Abandoned`
+    // (ADR-async-v6 D41).
+    for (waiter, shared) in diamond_waiters(block, world.words) {
+        let waits_for = match block.stmts[shared].node {
+            Stmt::Let { value, .. } => id_of(value) as i64,
+            else => continue,
+        }
+        match block.stmts[waiter].node {
+            Stmt::Let { value, .. } => {
+                state.facts.async_abandoned.insert(id_of(value) as i64, waits_for)
+            },
+            else => {},
+        }
     }
     let mut group = -1 - block.stmts[0].span.start as i64
     let mut ends_group = true
@@ -4312,9 +4403,15 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
                             }
                         }
                         for part in parts {
-                            match part {
+                            // A part with its own fallback is a task too
+                            // (D22 step 3, #2829).
+                            let task: ref Expr = match part {
+                                Expr::TryCatch { expr, .. } if check_an_async_task(expr) => expr,
+                                else => part,
+                            }
+                            match task {
                                 Expr::Async(inner, _, _, _) => {
-                                    pending.push(check_async_binding(state, world, block, at, names, part, group, beside + computed - 1, last, stmt.span))
+                                    pending.push(check_async_binding(state, world, block, at, names, task, group, beside + computed - 1, last, stmt.span))
                                     check_async_in(state, inner, group, stmt.span)
                                 },
                                 else => check_async_in(state, part, group, stmt.span),
@@ -4563,9 +4660,16 @@ fn check_async_operands(mut state: CheckState, parts: ref Vec[ref Expr], at: i64
         }
     }
     for part in parts {
-        match part {
+        // **A part with its own fallback is a task too** (ADR-async-v6 D22
+        // step 3, #2829): `(async a() catch { … }, async b() catch { … })`
+        // runs both, each fallback at its wait point.
+        let task: ref Expr = match part {
+            Expr::TryCatch { expr, .. } if check_an_async_task(expr) => expr,
+            else => part,
+        }
+        match task {
             Expr::Async(inner, _, _, _) => {
-                state.facts.async_waits.insert(id_of(part) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(at), group: group })
+                state.facts.async_waits.insert(id_of(task) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(at), group: group })
                 if computed < 2 {
                     state.a_task_with_nothing_beside_it(span, "nothing beside it in the same call or operation is computed while it runs")
                 }
@@ -5041,4 +5145,34 @@ fn check_core_returned_expr(state: ref CheckState, world: ref CheckWorld, expr: 
         },
         else => check_core_returned_leaves(world, expr, owner, candidates, calls),
     }
+}
+
+/// The text literals of a list literal, each with its tuple part (-1 for a
+/// plain item): those text of its own put into the list later builds
+/// (`check_core_call_on_listed_texts`, #1303). Only a part every item holds
+/// a literal at: a view beside them would stay one.
+fn check_core_stmt_listed_texts(value: ref Expr) -> Vec[(i64, i64)] sync {
+    let items = match value {
+        Expr::ListLit { items, .. } => items,
+        else => return [],
+    }
+    let mut out: Vec[(i64, i64)] = []
+    let mut other: Vec[i64] = []
+    for item in items {
+        match item {
+            Expr::LitStr { .. } => out.push((-1, id_of(item) as i64)),
+            Expr::Tuple(parts, _) => {
+                let mut p = 0
+                for part in parts {
+                    match part {
+                        Expr::LitStr { .. } => out.push((p, id_of(part) as i64)),
+                        else => other.push(p),
+                    }
+                    p += 1
+                }
+            },
+            else => other.push(-1),
+        }
+    }
+    return out.iter().filter(fn(found) { !other.contains(found.0) }).cloned().collect()
 }

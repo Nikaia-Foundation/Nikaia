@@ -49,11 +49,11 @@ pub struct Trivia {
     /// a `for`'s take it (section 6, #1133).
     mut_name: Option<usize>,
     /// Where an `async` stood before a `let`, a loop or a function's
-    /// declaration, and which word followed it (`NK2115`, ADR-async-5 D5):
+    /// declaration, and which word followed it (`NK2115`, ADR-async-v6 D5):
     /// the first one is refused.
     misplaced_async: Option<(usize, &'static str)>,
     /// Where a `limit:` stood on a form that starts one task (`NK2112`,
-    /// ADR-async-5 D15): the first one is refused.
+    /// ADR-async-v6 D15): the first one is refused.
     one_task_limit: Option<usize>,
 }
 
@@ -687,7 +687,7 @@ pub fn fits(length: usize) -> Result<()> {
 
 /// Where a parse of `input` stops, or `None` where it goes through.
 /// **The options of a form that starts one task**, as `async_task_option`
-/// reads them (ADR-async-5 D15, D16, D18): `[within, admission]`, a later
+/// reads them (ADR-async-v6 D15, D16, D18): `[within, admission]`, a later
 /// one of the same name winning.
 fn async_task_options(
     head: Vec<(usize, ast::Expr)>,
@@ -793,14 +793,14 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     }
 
     // **`async` before a `let`, a loop or a function's declaration**
-    // (`NK2115`, ADR-async-5 D5).
+    // (`NK2115`, ADR-async-v6 D5).
     if let Some((at, word)) = stream.state.user_state.misplaced_async {
         let finding =
             nikaia_std::compiler::parse_findings::parse_findings_misplaced_async(at as i64, word);
         return Err(refuse_parsing(finding, input));
     }
 
-    // **`limit:` on a form that starts one task** (`NK2112`, ADR-async-5 D15).
+    // **`limit:` on a form that starts one task** (`NK2112`, ADR-async-v6 D15).
     if let Some(at) = stream.state.user_state.one_task_limit {
         let finding =
             nikaia_std::compiler::parse_findings::parse_findings_one_task_limit(at as i64);
@@ -863,7 +863,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
     };
-    // ADR-grammar-typed-read-v1 D1: a rule that takes types becomes one rule per list of
+    // ADR-grammar-typed-read-v2 D1: a rule that takes types becomes one rule per list of
     // type arguments, and each call of it the call of its copy.
     expand_grammar_types(&mut parsed)?;
     // ADR-347: a one-variant enum written by its type's name becomes the long
@@ -876,7 +876,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     Ok(parsed)
 }
 
-/// **A rule may take types** ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+/// **A rule may take types** ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
 /// D1, Part II 10.8): each call `G::read[i64](input)` of an entry that takes
 /// types becomes the call of its copy, `G::read__i64(input)`, and the rules
 /// are copied once per list of type arguments (`grammar_types.nika`), so no
@@ -1241,7 +1241,7 @@ grammar! {
             d:doc_here a:attribute* f:fn_item -> { Spanned::attributed(f, Span::from(_span), d, a) }
 
         // **`async` before a function's declaration is read and refused**
-        // (`NK2115`, ADR-async-5 D5): whether a function pauses is inferred.
+        // (`NK2115`, ADR-async-v6 D5): whether a function pauses is inferred.
         // `parse_unrefined` says the refusal once the parse is through, so a
         // reader gets the reason and not a parse error at the word.
         rule async_before_fn -> () @=
@@ -1603,7 +1603,7 @@ grammar! {
 
         // --- Structs ---
         //
-        // **No attribute stands here** ([ADR-283](../../docs/specification/adr/adr-283.md)
+        // **No attribute stands here** ([ADR-tether-v1](../../docs/specification/adr/adr-tether-v1.md)
         // D1). `@borrowed` used to, asserting that no value of this type ever
         // tethers, and it forbade nothing: the transition it refused does not
         // exist. D2 names `@tethers` as the word that will stand here — a
@@ -2098,7 +2098,7 @@ grammar! {
                     generics: Vec::new(),
                 }
             }
-          // **Only an entry streams** (ADR-grammar-typed-read-v1 D7): the items are
+          // **Only an entry streams** (ADR-grammar-typed-read-v2 D7): the items are
           // handed to the caller, and only an entry has one.
           | stream_attr frame_attr? KW_RULE
             fail("Only an entry can be `@stream`: its items are handed to the \
@@ -2170,7 +2170,7 @@ grammar! {
                     span: Span::from(_span),
                     args: values.args,
                     config: values.config,
-                    // **A rule may take types** (ADR-grammar-typed-read-v1 D1), in
+                    // **A rule may take types** (ADR-grammar-typed-read-v2 D1), in
                     // brackets before its values: `rule Value[T] -> T`.
                     generics: generics.unwrap_or_default(),
                 }
@@ -2182,7 +2182,7 @@ grammar! {
         // the same thing would be one more thing to know.
         rule rule_label -> String = "#" text:STRING -> { text }
 
-        // **`@stream`** (ADR-grammar-typed-read-v1 D7): the entry hands its items over one
+        // **`@stream`** (ADR-grammar-typed-read-v2 D7): the entry hands its items over one
         // at a time. Its body is the repetition alone, as a `par_fold` is
         // the whole of its rule: no list is built for an action to read.
         rule stream_attr -> () = "@stream" -> { () }
@@ -2281,7 +2281,7 @@ grammar! {
         // **The form without the arrow is refused by name** and not by
         // *expected `->`*, with the caret on the brace the arrow goes in front of.
         rule g_alt -> GrammarAlt =
-            // **A `match` on a kind chooses the pattern** (ADR-grammar-typed-read-v1 D2):
+            // **A `match` on a kind chooses the pattern** (ADR-grammar-typed-read-v2 D2):
             // the alternative is the arm the type takes, chosen per copy.
             c:g_choose -> {
                 GrammarAlt { pattern: c, action: None }
@@ -2320,7 +2320,7 @@ grammar! {
             }
 
         // **`match T::kind { Kind => alternatives … }`** in a rule body
-        // ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+        // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
         // D2, D6, Part II 10.8): each arm names a kind as an arm of a `match`
         // on a kind does (ADR-330 D4), and holds alternatives with their own
         // actions; `refuse("why")` there needs none. The value is a
@@ -2459,7 +2459,7 @@ grammar! {
           | r:g_ref -> { r }
 
         // **`members[S](key, value, sep; null: N, unknown: U)`**
-        // ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+        // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
         // D3, Part II 10.8): `value` is a rule with `_` for its type, applied
         // with each field's type; the options name rules. The fields are
         // filled by the copy for a known `S` (`grammar_types.nika`). `name:`
@@ -2725,7 +2725,7 @@ grammar! {
             KW_CONTINUE semi? -> { Stmt::Continue }
 
         // **`emit item` hands one item to a `@stream` entry's walk**
-        // ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+        // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
         // D7, #2061), in the action of a rule the entry
         // reaches. `emit` is no reserved word, so a call, a field, an index
         // or an assignment of a name `emit` (`emit(x)`, `emit.x`, `emit = 1`)
@@ -4057,8 +4057,8 @@ grammar! {
           | tail:call_args_tail* ","? -> { Err(tail) }
 
         // **Part I 8.1.2: `async`, the prefix that starts a task**
-        // ([ADR-async-5](../../../../docs/specification/adr/adr-async-5.md)
-        // D5-D15, D22). `async(detached) fn { … }` is `spawn fn { … }` (D13),
+        // ([ADR-async-v6](../../../../docs/specification/adr/adr-async-v6.md)
+        // D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D22). `async(detached) fn { … }` is `spawn fn { … }` (D13),
         // so it parses into `Expr::Spawn`, and a lambda that names an argument
         // meets `NK2103` there. `async e` (`async fn { … }` its lambda form,
         // and the statement `expr_stmt` reads) is `Expr::Async`, `async { … }`
@@ -4163,7 +4163,7 @@ grammar! {
         rule async_built_options = ((OPT_DETACHED | OPT_HANDLE | async_task_option_read) ",")* -> { () }
         rule async_task_option_read = async_task_option -> { () }
 
-        // **The options of a form that starts one task** (ADR-async-5 D15,
+        // **The options of a form that starts one task** (ADR-async-v6 D15,
         // D16, D18): `within: d` (0) and `admission: s` (1), in any order,
         // before or after `detached` / `handle`, in the one list of options;
         // a later one of the same name wins.
@@ -4173,7 +4173,7 @@ grammar! {
         rule async_task_head -> (usize, Expr) = o:async_task_option "," -> { o }
         rule async_task_tail -> (usize, Expr) = "," o:async_task_option -> { o }
 
-        // **The options of `async { … }`** (ADR-async-5 D15, D16, D18), in any
+        // **The options of `async { … }`** (ADR-async-v6 D15, D16, D18), in any
         // order: `within:` (0), `limit:` (1), `admission:` (2); a later one of
         // the same name wins.
         rule async_group_option -> (usize, Expr) =
@@ -4605,7 +4605,7 @@ grammar! {
           | KW_MUT -> { 0 }
           | KW_NULL -> { 0 }
           // **`overlap` left this list**
-          // ([ADR-async-5](../../../../docs/specification/adr/adr-async-5.md)):
+          // ([ADR-async-v6](../../../../docs/specification/adr/adr-async-v6.md)):
           // `async { … }` is the group now. Its construct still parses, keyword
           // first in `primary_expr_bare`, until #991 removes it; as a name it is
           // free.
@@ -4669,7 +4669,7 @@ grammar! {
           // `.nika` files is `test`.
           | KW_TEST -> { 0 }
           // **`async`, the prefix that starts a task**
-          // ([ADR-async-5](../../../../docs/specification/adr/adr-async-5.md)):
+          // ([ADR-async-v6](../../../../docs/specification/adr/adr-async-v6.md)):
           // Part I's list has it since 0.0.1305. No `.nika` in the tree writes
           // it as a name; it appears only inside strings the lowering emits.
           | KW_ASYNC -> { 0 }

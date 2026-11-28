@@ -399,7 +399,7 @@ pub enum Stmt {
     Continue,
 
     /// **`emit item`, in the action of a rule reached from a `@stream`
-    /// entry** ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+    /// entry** ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
     /// D7, #2061): hands one item of the entry to the
     /// caller's walk. Anywhere else it is refused (`NK1371`), and so is one the
     /// parse could still undo (`NK1370`).
@@ -583,32 +583,32 @@ pub enum Expr {
     },
 
     // Part I 8.2: `spawn fn { … }`, and `async(detached) fn { … }`, which
-    // is the same task (ADR-async-5 D13).
+    // is the same task (ADR-async-v6 D13).
     Spawn {
         body: Expr, // the task's lambda
         // Written `async(detached) fn { … }`: the checker refuses it inside a
-        // loop's body (`NK2120`, ADR-async-5 D30), and `spawn` it does not.
+        // loop's body (`NK2120`, ADR-async-v6 D30), and `spawn` it does not.
         written_async: bool,
         // Written `async(handle) fn { … }`: a child task bound to its group,
-        // whose value is a `task::ChildHandle` (Part I 8.1.2, ADR-async-5
+        // whose value is a `task::ChildHandle` (Part I 8.1.2, ADR-async-v6
         // D11): it takes nothing, may borrow, and its group waits for it.
         child: bool,
-        // Written with `deferred` (ADR-async-5 D12): the task starts only at
+        // Written with `deferred` (ADR-async-v6 D12): the task starts only at
         // the handle's `start()`, a `task::ChildHandle` beside `child`, a
         // `TaskHandle` beside `detached`; one not started, or started twice,
         // on a path is `NK2121`.
         deferred: bool,
-        // `within: d` in its options: the task's deadline (ADR-async-5 D16).
+        // `within: d` in its options: the task's deadline (ADR-async-v6 D16).
         within: Expr?,
         // `admission: s` in its options: the strategy that admits the task
-        // (ADR-async-5 D15, D18); it waits unstarted until admitted (D37).
+        // (ADR-async-v6 D15, D18); it waits unstarted until admitted (D37).
         admission: Expr?,
         id: node_id::NodeId,
     },
 
     /// Part I 8.1.2: `async e` - **a task that evaluates `e`, started at once
     /// and waited for where its value is first needed**
-    /// ([ADR-async-5](../../../docs/specification/adr/adr-async-5.md) D6),
+    /// ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md) D6),
     /// whether it stands as a value or as a statement (D9). `async fn { … }`
     /// holds the lambda, which is run as the task, not bound (D10). Where the
     /// task is waited for the checker records by this node's id
@@ -619,7 +619,7 @@ pub enum Expr {
     /// admitted, and the main line goes on (D37).
     Async(Expr, node_id::NodeId, Expr?, Expr?),
 
-    /// Part I 8.1.2: `async { … }`, **the group** (ADR-async-5 D9): its
+    /// Part I 8.1.2: `async { … }`, **the group** (ADR-async-v6 D9): its
     /// statements run on the main line, and the tasks started in it are waited
     /// for at its end. Its value is its last expression's.
     /// The third field is `d` of `async(within: d) { … }` (D16): its tasks
@@ -953,7 +953,7 @@ pub enum FPart {
 pub struct Type {
     pub name: winnow_grammar::Symbol,
     pub generics: Vec[Type], // Recursive: Shared[Locked[T]]
-    // Part II, 10.6 / ADR-283: `&str` is a view marker, not a lifetime. The
+    // Part II, 10.6 / ADR-tether-v1: `&str` is a view marker, not a lifetime. The
     // flag records that the source said `&`; what it lowers to is the emitter's
     // business.
     pub is_view: bool,
@@ -1416,7 +1416,7 @@ pub struct GrammarRule {
     pub is_entry: bool,
     /// `@stream entry rule events -> Event = event*`: the entry hands its
     /// items over one at a time, a sequence walked once
-    /// ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md) D7).
+    /// ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D7).
     pub stream: bool,
     /// Part II, 10.7: the rule is a resynchronization unit.
     pub frame: FrameAttr?,
@@ -1434,7 +1434,7 @@ pub struct GrammarRule {
     /// ... and `c`, an option with its default.
     pub config: Vec[ConfigParam],
     /// `rule Value[T] -> T`: the types the rule takes, in brackets before its
-    /// values ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md)
+    /// values ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
     /// D1). Empty after parsing for every rule the program reaches: such a
     /// rule is copied once per list of type arguments (`grammar_types.nika`).
     pub generics: Vec[GenericParam],
@@ -1525,7 +1525,7 @@ pub enum Pattern {
     },
     /// `match T::kind { Bool => "true" -> { true } | … }`: a rule body
     /// chosen by the kind of a type the rule takes
-    /// ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md) D2,
+    /// ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D2,
     /// D6). Never reaches the checker: each copy of the rule keeps the arm its
     /// type takes (`grammar_types.nika`).
     Choose {
@@ -1535,7 +1535,7 @@ pub enum Pattern {
     /// `members[S](Key, Value[_], ","; null: Null, unknown: Skip)`: the
     /// members `key value` of the struct `S`, separated by `sep`, in any
     /// order, built into an `S` by the mapping rule
-    /// ([ADR-grammar-typed-read-v1](../../../../docs/specification/adr/adr-grammar-typed-read-v1.md) D3,
+    /// ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D3,
     /// D5, Part II 10.8). `value` is the rule written with `_` for its type;
     /// `on_null` and `on_unknown` the rules the options `null:` and
     /// `unknown:` name. `fields` is empty

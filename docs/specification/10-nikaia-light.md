@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1559 (Draft)
-**Date:** 2026-11-23
+**Version:** 0.0.1561 (Draft)
+**Date:** 2026-11-28
 
 ---
 
@@ -231,7 +231,7 @@ waits and takes the first to finish (Part II, 12.4).
 
 **`async` is reserved for its construct**: the prefix that starts a task (8.1.2).
 
-**`spawn` stays reserved until the move to `async(detached)` is built** (8.2): `spawn fn { … }` is still accepted and means `async(detached) fn { … }`, and the commit that removes the form releases the word ([ADR-async-5](adr/adr-async-5.md) D13).
+**`spawn` stays reserved until the move to `async(detached)` is built** (8.2): `spawn fn { … }` is still accepted and means `async(detached) fn { … }`, and the commit that removes the form releases the word ([ADR-async-v6](adr/adr-async-v6.md) D13).
 
 **`test` is reserved for its construct**: a `test "name" { … }` block of the
 package it stands in (Part III 14.1).
@@ -2092,7 +2092,7 @@ A call may also name a function's type arguments in brackets, `parse[Config](tex
 the types fill the type parameters in order. The call is warned with `NK1233`
 ([ADR-330](adr/adr-330.md) D9) where a value argument's type could have said
 the type, and not where the brackets are the only place that says it,
-`json::read[Contact](bytes)` ([ADR-grammar-typed-read-v1](adr/adr-grammar-typed-read-v1.md) D11).
+`json::read[Contact](bytes)` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D11).
 
 **A type may take values as well as types in its brackets** ([ADR-333](adr/adr-333.md)), as
 `Array[f64, 3]` takes its length. A value parameter is marked `comptime` and written with its
@@ -3257,6 +3257,16 @@ the same line as an inlay hint there.
 
 There is no struct with lifetime parameters in Nikaia.
 
+**A stream's buffers are not kept without a bound.** A file, a pipe or a
+connection read as a stream reads into a fixed pool of buffers, and its items
+view them. Such a view lives for the turn of the loop that reads it, or in a
+place the compiler counts while building: a fixed number of names, a bounded
+channel to another task. Kept in anything that grows across turns, a list or a
+map of views, it is refused with `NK2308`, whose help names `.clone()`,
+keeping only what is needed, and handing the items to a task. The pool is the
+sum the compiler counted, so it never runs out, and a full channel is the only
+thing that stops the reading ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md)).
+
 **An escape whose buffer cannot be shared is refused.** Where a slice escapes
 and its buffer lives on the stack or came from a foreign library, no tether is
 possible. The compiler refuses the program and names the ways out, `.clone()`
@@ -4004,7 +4014,9 @@ refused (`NK2111`).
 same function, branches between them included; where there is none, to the
 innermost block that holds the `async` form. **`async` starts only tasks whose
 number stands in the source**: an `async` form inside a loop's body is refused
-(`NK2120`), and the help writes `xs.par_iter().for_each fn(x) { … }`. A
+(`NK2120`), and the help writes `xs.par_iter().for_each fn(x) { … }`. A free
+task, `async(detached)`, is not counted: its group is the process (8.2), so it
+may stand in a loop's body ([ADR-async-v6](adr/adr-async-v6.md) D42). A
 lambda's body is a function of its own (5.3), so a lambda written in a loop may
 hold one. What was bound inside the group, in a block that ends before the
 group does, the task takes with it as a free task does (8.3). A `break`,
@@ -4119,7 +4131,7 @@ and cancels none.
 task whose body has no panic site, and calls nothing that can panic, adds no
 failure, so nothing is asked of the code around it; one that can panic makes
 the form throw `task::Crashed`, which is caught or declared with `throws` as
-any failure is ([ADR-async-5](adr/adr-async-5.md) D35). A crash that the
+any failure is ([ADR-async-v6](adr/adr-async-v6.md) D35). A crash that the
 task's own fallback takes is handled there and cancels no sibling (D36). A task whose memory block is full ends with
 `task::OverBudget` (Part II, Chapter 12) and fails only itself.
 
@@ -4148,7 +4160,7 @@ async(detached) fn { println("I am running in the background!") }
 ```
 
 `spawn fn { … }`, the form this replaces, is still accepted and means the same
-until every program is moved; then `spawn` is released ([ADR-async-5](adr/adr-async-5.md) D13).
+until every program is moved; then `spawn` is released ([ADR-async-v6](adr/adr-async-v6.md) D13).
 
 A free task does not end the program. An error that arrives in a task ends the task, `process::Exit` (7.1) included, and every such error has a receiver ([ADR-346](adr/adr-346.md)):
 

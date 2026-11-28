@@ -3,7 +3,7 @@
 //!
 //! The question `docs/open-decisions.md` carried, answered A: the claim is a
 //! word on the **type** in the ledger — exactly as
-//! [ADR-025](../../../docs/specification/adr/adr-025.md) D6's `throws` on a
+//! [ADR-loop-failure-v1](../../../docs/specification/adr/adr-loop-failure-v1.md) D6's `throws` on a
 //! `Seq` already says a step can fail — and the emitter writes the awaiting
 //! form for it.
 //!
@@ -100,7 +100,9 @@ fn a_pausing_step_does_not_fit_where_nothing_said_it_would() {
 }
 
 /// **The loop gives its thread up**, which is the whole of D1 in one line of
-/// emitted Rust: the sequence is bound once and stepped with a `.next().await`.
+/// emitted Rust: the sequence is bound once and stepped with an awaited read
+/// (`next_line().await` for `io::lines()`, which reads into a pool of buffers,
+/// ADR-stream-buffers-v1 D1).
 #[test]
 fn a_for_over_a_pausing_sequence_awaits_each_step() {
     let rust = rust(
@@ -111,11 +113,11 @@ fn a_for_over_a_pausing_sequence_awaits_each_step() {
          }",
     );
     assert!(
-        rust.contains("let mut __nikaia_sequence = io::lines().await;"),
+        rust.contains("let mut __nikaia_sequence = io::lines().await.in_pool(2);"),
         "{rust}"
     );
     assert!(
-        rust.contains("while let Some(line) = __nikaia_sequence.next().await"),
+        rust.contains("while let Some(__nikaia_line) = __nikaia_sequence.next_line().await"),
         "{rust}"
     );
     // The `for` is gone, not wrapped: two loops would be two walks of one
@@ -181,7 +183,7 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
 
 /// **And a function that walks one says `throws`** — `NK2701`, the same code
 /// and the same rule a `for` over the same sequence gets
-/// ([ADR-025](../../../docs/specification/adr/adr-025.md) D1): a step that can
+/// ([ADR-loop-failure-v1](../../../docs/specification/adr/adr-loop-failure-v1.md) D1): a step that can
 /// fail fails the function around it, and nothing marks the call.
 #[test]
 fn a_walk_of_a_failing_sequence_makes_the_function_say_so() {

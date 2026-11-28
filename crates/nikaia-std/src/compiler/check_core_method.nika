@@ -38,7 +38,7 @@ fn check_core_method_str_view(ty: ref Ty) -> bool {
 }
 
 /// Whether a type is a plain `String`.
-/// `Bytes`, the language's run of bytes (ADR-283 D19).
+/// `Bytes`, the language's run of bytes (ADR-tether-v1 D19).
 fn check_core_method_bytes(ty: ref Ty) -> bool {
     return match ty {
         Ty::Named { name, args, .. } => name == "Bytes" && args.len() == 0,
@@ -169,7 +169,7 @@ fn check_core_method_witness(world: ref CheckWorld, method: ref String, config: 
 }
 
 /// Where `join`'s `on_timeout:` stands among the options, or -1: only beside
-/// a `within:` (ADR-async-5 D17).
+/// a `within:` (ADR-async-v6 D17).
 fn check_core_method_on_timeout(world: ref CheckWorld, method: ref String, config: ref Vec[ConfigArg], witness: i64) -> i64 sync {
     if method != "join" || witness < 0 {
         return -1
@@ -367,7 +367,7 @@ fn check_core_method_run(on: ref Ty) -> Ty? {
 }
 
 /// Whether the type is a task's handle, a `TaskHandle` or a
-/// `task::ChildHandle`: both take `join(within:, on_timeout:)` (ADR-async-5
+/// `task::ChildHandle`: both take `join(within:, on_timeout:)` (ADR-async-v6
 /// D17).
 fn check_core_method_task_handle(ty: ref Ty) -> bool {
     return match ty {
@@ -893,7 +893,8 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         check_core_method_or_default(state, world, expr, unviewed_type(value), span)
     }
     if key == "Seq::cloned" {
-        walked = check_core_method_cloned(state, expr, on, walked)
+        let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
+        walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
     }
     if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
         match value {
@@ -1071,13 +1072,16 @@ fn check_core_method_or_default(mut state: CheckState, world: ref CheckWorld, ex
 /// language below's `cloned`; over elements that are already owned there, it
 /// is nothing (`owned_clones`), and over views of values that copy it is the
 /// `copied` the walk is given anyway.
-fn check_core_method_cloned(mut state: CheckState, expr: ref Expr, on: ref Ty, walked: Ty) -> Ty sync {
+fn check_core_method_cloned(mut state: CheckState, expr: ref Expr, on: ref Ty, walked: Ty, lent_walk: bool) -> Ty sync {
     let item: Ty = match on {
         Ty::Seq { item, .. } => item.clone(),
         else => return walked,
     }
+    // **A tuple walked through a view is lent below** (#1303): its type says
+    // no view, the walk does (`lent_walks`), and it hands `&(i64, i64)`.
     let lent = match item {
         Ty::Named { view, .. } => view && !copies_as_a_view(item),
+        Ty::Tuple(_) => lent_walk,
         else => false,
     }
     if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(id_of(expr) as i64) {
@@ -1087,8 +1091,17 @@ fn check_core_method_cloned(mut state: CheckState, expr: ref Expr, on: ref Ty, w
         state.facts.owned_clones.insert(id_of(expr) as i64)
     }
     return match walked {
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq { item: unviewed_type(item), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape.clone() },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq { item: check_core_method_cloned_item(item), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape.clone() },
         else => walked,
+    }
+}
+
+/// The item `cloned` hands on: the type without `ref`, and a tuple with each
+/// part without it (#1303).
+fn check_core_method_cloned_item(item: ref Ty) -> Ty sync {
+    return match item {
+        Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(part) { unviewed_type(part) }).collect()),
+        else => unviewed_type(item),
     }
 }
 
@@ -1181,7 +1194,34 @@ fn check_core_method[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     return found
 }
 
-/// **`xs.par_iter(within: d)` is a walk with a deadline** (ADR-async-5
+/// **A stream's items are views of its pool in a `for` over the call**
+/// (ADR-stream-buffers-v1 D10): its signature writes them `ref String`. A
+/// method called on the call walks it the general way, which hands each item
+/// over as text of its own (`map`, `filter`, `nth`, `.cloned()` nothing), so
+/// the receiver is typed with owned items there.
+fn check_core_method_stream_walked(world: ref CheckWorld, receiver: ref Expr, on: Ty) -> Ty sync {
+    if !check_core_a_stream_call(world, receiver) {
+        return on
+    }
+    return match on {
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq { item: unviewed_type(item), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape.clone() },
+        else => on,
+    }
+}
+
+/// Whether `expr` calls a function whose ledger entry says `iterates =
+/// "stream"` (ADR-stream-buffers-v1 D1).
+fn check_core_a_stream_call(world: ref CheckWorld, expr: ref Expr) -> bool sync {
+    let func = match expr {
+        Expr::Call { func, .. } => func,
+        else => return false,
+    }
+    let named = check_core_call_free_callee(world, func) ?? return false
+    let contract = world.library.functions.get(named) ?? world.own.functions.get(named) ?? return false
+    return contract.streams
+}
+
+/// **`xs.par_iter(within: d)` is a walk with a deadline** (ADR-async-v6
 /// D27): what it hands back carries it, through `map`, `filter` and the rest,
 /// to the step that ends the walk, which throws `task::TimedOut`. So does
 /// `limit: 1`, the literal (D15): its elements run one at a time.
@@ -1249,7 +1289,7 @@ fn check_core_method_walked[H: CheckHost](mut state: CheckState, world: ref Chec
     // `join(within: d)` is `TaskHandle::join(within)` the same way (ADR-346
     // D4).
     let witness = check_core_method_witness(world, name, config)
-    // **`on_timeout:` goes with the witness of `join`** (ADR-async-5 D17):
+    // **`on_timeout:` goes with the witness of `join`** (ADR-async-v6 D17):
     // typed as `join(within, on_timeout)`'s argument once the receiver is a
     // `TaskHandle`, walked as any option otherwise.
     let on_timeout = check_core_method_on_timeout(world, name, config, witness)
@@ -1308,6 +1348,7 @@ fn check_core_method_walked[H: CheckHost](mut state: CheckState, world: ref Chec
         state.flow.empty_lists.insert(empty_map, held.clone())
     }
     on = check_core_method_literal(state, receiver, on)
+    on = check_core_method_stream_walked(world, receiver, on)
     state.open_receiver_placed(world, receiver, on, span)
     // **`x?.m(…)`** (Part I 3.5, ADR-279 D13).
     if safe {
@@ -1504,7 +1545,7 @@ fn check_core_method_walked[H: CheckHost](mut state: CheckState, world: ref Chec
 }
 
 /// **A task handle's `join()`, `cancel()` and `detach()` take it** (Part III
-/// `NK2105`, ADR-async-5 D12, #2645): the receiver of a method that takes
+/// `NK2105`, ADR-async-v6 D12, #2645): the receiver of a method that takes
 /// `self` is handed over, so a later use of the name is `NK2105`, not rustc's
 /// use of a moved value. A `join(within:)` is left out: in the handler of its
 /// `task::TimedOut` the handle is still live (Part I 8.2).

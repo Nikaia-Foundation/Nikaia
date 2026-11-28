@@ -950,6 +950,12 @@ pub mod io {
     /// costs no call; a FIFO's descriptor is dropped here, and the runtime
     /// opens the path again where waiting is allowed.
     fn read_here(path: &Path) -> Option<Result<Vec<u8>>> {
+        read_here_into(path, Vec::new())
+    }
+
+    /// [`read_here`], into `bytes`: emptied, grown where the file needs more
+    /// room than it has, and handed back filled (#2859).
+    fn read_here_into(path: &Path, mut bytes: Vec<u8>) -> Option<Result<Vec<u8>>> {
         use std::io::Read;
 
         let mut options = std::fs::OpenOptions::new();
@@ -967,7 +973,8 @@ pub mod io {
         };
         // One byte past the size, as the ring asks for: the read that finds the
         // end costs a turn rather than a reallocation (ADR-263 D3).
-        let mut bytes = Vec::with_capacity(size + 1);
+        bytes.clear();
+        bytes.reserve_exact(size + 1);
         Some(file.read_to_end(&mut bytes).map(|_| bytes))
     }
 
@@ -1043,6 +1050,19 @@ pub mod io {
                 "the runtime has already been drained",
             )))),
         }
+    }
+
+    /// [`begin_read`], into `bytes` where the file is read on this thread
+    /// (#2859): a buffer a loop freed is read into again. Elsewhere `bytes`
+    /// is dropped and the read is [`begin_read`]'s.
+    pub fn begin_read_into(path: &Path, bytes: Vec<u8>) -> InFlight {
+        off_the_io_thread();
+        if idle(handle())
+            && let Some(done) = read_here_into(path, bytes)
+        {
+            return InFlight::Done(Some(done));
+        }
+        begin_read(path)
     }
 
     /// Start writing `bytes` to `path`, and hand back the operation.
@@ -1177,6 +1197,13 @@ pub mod io {
     pub fn reading(path: &Path) -> Reading {
         Reading {
             operation: begin_read(path),
+        }
+    }
+
+    /// Read `path` whole into `bytes`, as a future ([`begin_read_into`]).
+    pub fn reading_into(path: &Path, bytes: Vec<u8>) -> Reading {
+        Reading {
+            operation: begin_read_into(path, bytes),
         }
     }
 
@@ -1434,6 +1461,62 @@ pub mod io {
                 true => Ok(answer),
                 false => Err(Error::other("the runtime has already been drained")),
             },
+        }
+    }
+
+    /// **The next chunk of standard input, read into `into`**, as something
+    /// that can be awaited (ADR-stream-buffers-v1 D1, D5): [`stdin_chunk`]
+    /// with the buffer the caller reuses and a reply channel it keeps, so a
+    /// read allocates neither. The answer is the buffer, grown by what came,
+    /// and how many bytes that was; zero is the end of the stream.
+    pub fn stdin_into<'a>(
+        into: Vec<u8>,
+        want: usize,
+        reply: &std::sync::mpsc::SyncSender<(Vec<u8>, Result<usize>)>,
+        answer: &'a std::sync::mpsc::Receiver<(Vec<u8>, Result<usize>)>,
+    ) -> Answered<'a> {
+        off_the_io_thread();
+        let runtime = handle();
+        let queued = runtime.workers.send(worker::Op::StdinInto {
+            into,
+            want,
+            reply: reply.clone(),
+        });
+        Answered {
+            answer: queued.then_some(answer),
+        }
+    }
+
+    /// What [`stdin_into`] hands back: a reply on a channel the caller keeps.
+    pub struct Answered<'a> {
+        /// The channel, or nothing where the runtime was already drained.
+        answer: Option<&'a std::sync::mpsc::Receiver<(Vec<u8>, Result<usize>)>>,
+    }
+
+    impl std::future::Future for Answered<'_> {
+        type Output = (Vec<u8>, Result<usize>);
+
+        fn poll(
+            self: std::pin::Pin<&mut Self>,
+            context: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Self::Output> {
+            use std::task::Poll;
+
+            let _ = context;
+            let Some(answer) = self.answer else {
+                return Poll::Ready((
+                    Vec::new(),
+                    Err(Error::other("the runtime has already been drained")),
+                ));
+            };
+            match answer.try_recv() {
+                Ok(done) => Poll::Ready(done),
+                Err(std::sync::mpsc::TryRecvError::Empty) => Poll::Pending,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Poll::Ready((
+                    Vec::new(),
+                    Err(Error::other("the runtime's I/O worker went away")),
+                )),
+            }
         }
     }
 

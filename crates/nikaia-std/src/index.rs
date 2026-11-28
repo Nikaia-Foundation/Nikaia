@@ -712,7 +712,7 @@ where
 ///
 /// A map read answers `Option<&V>`, because the value reached is the map's and
 /// copying it is never something a compiler does on its own
-/// ([ADR-283](../../../docs/specification/adr/adr-283.md) D3). But the fallback
+/// ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md) D3). But the fallback
 /// is written as the value it stands for — `m[k] ?? 0` — so the two sides do
 /// not have the same type, and `unwrap_or_else` cannot join them.
 ///
@@ -722,7 +722,7 @@ where
 ///
 /// `T: Copy` on the second and not `Clone`: a copy of a number is what
 /// `m[k] ?? 0` means, and a **clone** of a `String` is an allocation the
-/// program did not write ([ADR-283](../../../docs/specification/adr/adr-283.md)
+/// program did not write ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md)
 /// D5). Where the value does not copy, the fallback has to be a view too — or
 /// the program says `.to_owned()`, which is the same sentence that section has
 /// everywhere else.
@@ -748,6 +748,16 @@ impl<T: Copy> Or<T> for Option<&T> {
 impl<T: Copy> Or<T> for &Option<T> {
     fn or(self, fallback: impl FnOnce() -> T) -> T {
         (*self).unwrap_or_else(fallback)
+    }
+}
+
+/// **A view of an optional value that does not copy, with a view after
+/// `??`** (#2588): a `b` bound by a pattern over a `ref` value is
+/// `&Option<B>`, and `let o: ref B = b ?? a` answers the view either side is.
+/// Apart from the impl above: that one answers a `T`, this one a `&T`.
+impl<'a, T> Or<&'a T> for &'a Option<T> {
+    fn or(self, fallback: impl FnOnce() -> &'a T) -> &'a T {
+        self.as_ref().unwrap_or_else(fallback)
     }
 }
 
@@ -782,6 +792,15 @@ impl<'a> Or<&'a str> for Option<&'a String> {
 impl<'a> Or<&'a str> for &'a Option<String> {
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
         self.as_deref().unwrap_or_else(fallback)
+    }
+}
+
+/// **A map of held views, read, with a literal after `??`** (ADR-tether-v1
+/// D12): a map that drops entries keeps each text view as a `Held`, which
+/// derefs to the text, so the answer is a view of text as a `String`'s is.
+impl<'a> Or<&'a str> for Option<&'a crate::tether::Held> {
+    fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
+        self.map(|held| &**held).unwrap_or_else(fallback)
     }
 }
 
