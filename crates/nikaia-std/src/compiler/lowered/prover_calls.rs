@@ -927,7 +927,7 @@ impl OutsideProof {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct ProverLeaving {
+pub struct ProverLeaving {
     pub(crate) panic: bool,
     pub(crate) exit_heads: collections::BTreeSet<String>,
     pub(crate) exit_names: collections::BTreeSet<String>,
