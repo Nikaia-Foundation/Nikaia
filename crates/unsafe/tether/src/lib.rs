@@ -24,6 +24,7 @@
 use std::any::Any;
 use std::cell::UnsafeCell;
 use std::mem::MaybeUninit;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -622,21 +623,38 @@ impl Viewed for Vec<u8> {
 ///
 /// **Compared and hashed by content**, never by where it points: two files
 /// that both say `Hamburg` are one key.
+///
+/// **Counted plainly or atomically, as the compiler decided** (ADR-tether-v1
+/// D28, ADR-037 D7): `K` is the handle on the keep, [`Rc`] where the sharing
+/// analysis proved that no view and no handle of the keep reaches another
+/// thread, [`Arc`] (the default) everywhere else. The choice is the
+/// compiler's; this type only carries it.
 #[derive(Clone)]
-pub struct Held {
+pub struct Held<K: Counted = Arc<Keep>> {
     // Declared first, so it is dropped before the handle on its buffer.
     text: Dangling<&'static str>,
     /// `None` for a literal, which needs no keep (ADR-tether-v1 D8, D15).
-    _keep: Option<Arc<Keep>>,
+    _keep: Option<K>,
 }
 
-impl Held {
+/// **A handle on a [`Keep`], with the count it is counted with**
+/// (ADR-tether-v1 D28): [`Arc`], the floor, or [`Rc`] where the compiler
+/// proved the keep stays on its thread. A plain count read from two threads
+/// is a race, and `Rc` is neither `Send` nor `Sync`, so `rustc` refuses a
+/// `Held<Rc<Keep>>` that a missed crossing would hand to another thread.
+pub trait Counted: Clone + std::ops::Deref<Target = Keep> + 'static {}
+
+impl Counted for Arc<Keep> {}
+
+impl Counted for Rc<Keep> {}
+
+impl<K: Counted> Held<K> {
     fn text(&self) -> &str {
         self.text.get()
     }
 }
 
-impl Held {
+impl<K: Counted> Held<K> {
     /// `text`, held by the keep it points into: the first of `keeps` that
     /// holds it, or - where none does - a copy of it put into the first.
     ///
@@ -646,7 +664,7 @@ impl Held {
     ///
     /// **The handle given is moved in, not cloned** (ADR-tether-v1 D12,
     /// #2843): one count step when the caller made it, one when this is dropped.
-    pub fn new<const N: usize>(keeps: [Arc<Keep>; N], text: &str) -> Held {
+    pub fn new<const N: usize>(keeps: [K; N], text: &str) -> Held<K> {
         let found = keeps
             .iter()
             .enumerate()
@@ -661,7 +679,7 @@ impl Held {
         // SAFETY: `view` points into `keeps[at]` - `find` and `view` hand back
         // nothing else - which is moved in beside it below and keeps the
         // buffer alive and in place as long as this value: moving an `Arc`
-        // moves nothing it points at.
+        // or an `Rc` moves nothing it points at.
         let view = unsafe { std::mem::transmute::<&str, &'static str>(view) };
         Held {
             text: Dangling::new(view),
@@ -673,7 +691,7 @@ impl Held {
     /// at `at` ([`Keep::view_in`]: one comparison; a miss is the compiler's
     /// fault, copied in a program and a panic under `nikaia test`).
     #[track_caller]
-    pub fn in_place(keep: Arc<Keep>, at: Place, text: &str) -> Held {
+    pub fn in_place(keep: K, at: Place, text: &str) -> Held<K> {
         // SAFETY: as in `new` - `view_in` hands back nothing but a view of
         // `keep`'s own buffers, and `keep` is stored beside it.
         let view = unsafe { std::mem::transmute::<&str, &'static str>(keep.view_in(at, text)) };
@@ -685,7 +703,7 @@ impl Held {
 
     /// [`Held::in_place`], for a view that may be a literal where the plan
     /// names a buffer ([`Keep::view_near`]): a miss is copied, never a panic.
-    pub fn near(keep: Arc<Keep>, at: Place, text: &str) -> Held {
+    pub fn near(keep: K, at: Place, text: &str) -> Held<K> {
         // SAFETY: as in `in_place`.
         let view = unsafe { std::mem::transmute::<&str, &'static str>(keep.view_near(at, text)) };
         Held {
@@ -696,7 +714,7 @@ impl Held {
 
     /// **A literal, held with no keep and no copy** (ADR-tether-v1 D8, D15):
     /// it is `'static` already.
-    pub fn literal(text: &'static str) -> Held {
+    pub fn literal(text: &'static str) -> Held<K> {
         Held {
             text: Dangling::new(text),
             _keep: None,
@@ -704,40 +722,40 @@ impl Held {
     }
 }
 
-impl std::ops::Deref for Held {
+impl<K: Counted> std::ops::Deref for Held<K> {
     type Target = str;
     fn deref(&self) -> &str {
         self.text()
     }
 }
 
-impl std::borrow::Borrow<str> for Held {
+impl<K: Counted> std::borrow::Borrow<str> for Held<K> {
     fn borrow(&self) -> &str {
         self.text()
     }
 }
 
-impl AsRef<str> for Held {
+impl<K: Counted> AsRef<str> for Held<K> {
     fn as_ref(&self) -> &str {
         self.text()
     }
 }
 
-impl PartialEq for Held {
-    fn eq(&self, other: &Held) -> bool {
+impl<K: Counted> PartialEq for Held<K> {
+    fn eq(&self, other: &Held<K>) -> bool {
         self.text() == other.text()
     }
 }
 
-impl Eq for Held {}
+impl<K: Counted> Eq for Held<K> {}
 
-impl PartialEq<str> for Held {
+impl<K: Counted> PartialEq<str> for Held<K> {
     fn eq(&self, other: &str) -> bool {
         self.text() == other
     }
 }
 
-impl PartialEq<&str> for Held {
+impl<K: Counted> PartialEq<&str> for Held<K> {
     fn eq(&self, other: &&str) -> bool {
         self.text() == *other
     }
@@ -746,43 +764,43 @@ impl PartialEq<&str> for Held {
 /// **A view compared with a held one, the view on the left**
 /// (ADR-stream-buffers-v1 D2): `line == prev`, where `prev` holds an earlier
 /// line of the stream with a handle on its buffer.
-impl PartialEq<Held> for &str {
-    fn eq(&self, other: &Held) -> bool {
+impl<K: Counted> PartialEq<Held<K>> for &str {
+    fn eq(&self, other: &Held<K>) -> bool {
         *self == other.text()
     }
 }
 
-impl PartialEq<Held> for str {
-    fn eq(&self, other: &Held) -> bool {
+impl<K: Counted> PartialEq<Held<K>> for str {
+    fn eq(&self, other: &Held<K>) -> bool {
         self == other.text()
     }
 }
 
-impl PartialOrd for Held {
-    fn partial_cmp(&self, other: &Held) -> Option<std::cmp::Ordering> {
+impl<K: Counted> PartialOrd for Held<K> {
+    fn partial_cmp(&self, other: &Held<K>) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl Ord for Held {
-    fn cmp(&self, other: &Held) -> std::cmp::Ordering {
+impl<K: Counted> Ord for Held<K> {
+    fn cmp(&self, other: &Held<K>) -> std::cmp::Ordering {
         self.text().cmp(other.text())
     }
 }
 
-impl std::hash::Hash for Held {
+impl<K: Counted> std::hash::Hash for Held<K> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.text().hash(state)
     }
 }
 
-impl std::fmt::Display for Held {
+impl<K: Counted> std::fmt::Display for Held<K> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.text(), f)
     }
 }
 
-impl std::fmt::Debug for Held {
+impl<K: Counted> std::fmt::Debug for Held<K> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Debug::fmt(self.text(), f)
     }
@@ -1090,15 +1108,20 @@ rebased_tuples!(
 ///
 /// The Nikaia compiler writes it for each struct of views, as
 /// `Holding::new(keeps, move |k| Rebase::rebase(self, &k))`.
-pub trait Hold<const N: usize> {
+///
+/// `K` is the count the keeps are counted with ([`Counted`], ADR-tether-v1
+/// D28): a view of text holds either; a struct of views ([`Holding`]) is
+/// counted atomically, and the compiler keeps the keeps of a function that
+/// holds one atomic.
+pub trait Hold<const N: usize, K: Counted = Arc<Keep>> {
     type Held;
-    fn hold(self, keeps: [Arc<Keep>; N]) -> Self::Held;
+    fn hold(self, keeps: [K; N]) -> Self::Held;
 
     /// The same, where the compiler names the buffer at `at` of the first
     /// keep for the views in it (ADR-tether-v1 D15): a view of text is checked
     /// against that buffer ([`Held::near`]) instead of searched for; what is
     /// not written for it is held as [`Hold::hold`] does.
-    fn hold_near(self, keeps: [Arc<Keep>; N], at: Place) -> Self::Held
+    fn hold_near(self, keeps: [K; N], at: Place) -> Self::Held
     where
         Self: Sized,
     {
@@ -1107,12 +1130,12 @@ pub trait Hold<const N: usize> {
     }
 }
 
-impl<const N: usize> Hold<N> for &str {
-    type Held = Held;
-    fn hold(self, keeps: [Arc<Keep>; N]) -> Held {
+impl<const N: usize, K: Counted> Hold<N, K> for &str {
+    type Held = Held<K>;
+    fn hold(self, keeps: [K; N]) -> Held<K> {
         Held::new(keeps, self)
     }
-    fn hold_near(self, keeps: [Arc<Keep>; N], at: Place) -> Held {
+    fn hold_near(self, keeps: [K; N], at: Place) -> Held<K> {
         match keeps.into_iter().next() {
             Some(keep) => Held::near(keep, at, self),
             None => panic!("a held view needs a keep"),
@@ -1120,12 +1143,12 @@ impl<const N: usize> Hold<N> for &str {
     }
 }
 
-impl<const N: usize, T: Hold<N>> Hold<N> for Option<T> {
+impl<const N: usize, K: Counted, T: Hold<N, K>> Hold<N, K> for Option<T> {
     type Held = Option<T::Held>;
-    fn hold(self, keeps: [Arc<Keep>; N]) -> Option<T::Held> {
+    fn hold(self, keeps: [K; N]) -> Option<T::Held> {
         self.map(|value| value.hold(keeps))
     }
-    fn hold_near(self, keeps: [Arc<Keep>; N], at: Place) -> Option<T::Held> {
+    fn hold_near(self, keeps: [K; N], at: Place) -> Option<T::Held> {
         self.map(|value| value.hold_near(keeps, at))
     }
 }
@@ -1598,7 +1621,7 @@ mod tests {
 
     #[test]
     fn a_held_literal_takes_no_keep() {
-        let held = Held::literal("static");
+        let held: Held = Held::literal("static");
         assert_eq!(&*held, "static");
         assert!(held._keep.is_none());
         let keep = Arc::new(Keep::new());
