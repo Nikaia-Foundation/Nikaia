@@ -398,6 +398,10 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
                 said.push(format!("    `{}` holds each struct with {}\n", keeper, handles));
             } else { said.push(format!("    `{}` holds each view with its own handle\n", keeper)); }
         }
+        for at in counted_keeps(plan) {
+            let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
+            if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
+        }
         if said.is_empty() { continue; }
         lines.push(format!("{} (keeps):\n", plan.key));
         lines.reserve(said.iter().size_hint().0); for line in said.iter() { lines.push(nikaia_std::block::Text::from(line.to_string())); }

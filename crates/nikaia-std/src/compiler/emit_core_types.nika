@@ -353,7 +353,7 @@ impl EmitState {
         if ty.is_view && name == "String" && ty.generics.len() == 0 {
             // Held, where the keeper drops entries (ADR-tether-v1 D12).
             if walk.holding != null {
-                return "nikaia_std::tether::Held"
+                return self.held_type(walk)
             }
             out.push_str("str")
             return out

@@ -31,7 +31,21 @@ pub(crate) fn emit_is_element(keep: &KeepAt, at: i64) -> bool {
     }
 }
 
+pub(crate) fn emit_keep_handle(count: &Count) -> String {
+    if *count == Count::Plain { return String::from("std::rc::Rc"); }
+    String::from("std::sync::Arc")
+}
+
 impl EmitState {
+    pub(crate) fn keep_handle(&self, walk: &EmitWalk) -> String {
+        let plan = match self.keep_plans.get(&walk.keep_function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::sync::Arc") };
+        emit_keep_handle(&plan.count)
+    }
+    pub(crate) fn held_type(&self, walk: &EmitWalk) -> String {
+        let handle = self.keep_handle(walk);
+        if handle == "std::rc::Rc" { return String::from("nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"); }
+        String::from("nikaia_std::tether::Held")
+    }
     pub(crate) fn keep_plan_key(&self, walk: &EmitWalk, function: &str) -> Option<String> {
         if self.keep_plans.contains_key(function) { return Some(nikaia_std::block::Text::from(function.to_string())); }
         if self.keep_plans.contains_key(&walk.keep_function) { return Some(nikaia_std::block::Text::from(walk.keep_function.to_string())); }
@@ -59,7 +73,10 @@ impl EmitState {
             let keep = *keep;
             if emit_is_element(&keep, at) { element = true; }
         }
-        if element && emit_stream_pool(plan, at).is_none() { if plan.reads.contains(&at) { lines.push(format!("let __keep_{} = std::sync::Arc::new(nikaia_std::tether::Keep::returning(&__spare_{}));", at, at)); } else { lines.push(format!("let __keep_{} = std::sync::Arc::new(nikaia_std::tether::Keep::new());", at)); } }
+        if element && emit_stream_pool(plan, at).is_none() {
+            let handle = emit_keep_handle(&plan.count);
+            if plan.reads.contains(&at) { lines.push(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::returning(&__spare_{}));", at, handle, at)); } else { lines.push(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::new());", at, handle)); }
+        }
         if lines.is_empty() { return None; }
         Some(nikaia_std::block::Text::from(lines.join(" ")))
     }
@@ -197,9 +214,9 @@ pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_>, call: &Expr)
     None
 }
 
-pub(crate) fn emit_held_around(keeps: &str, place: Option<(i64, bool)>) -> (String, String) {
+pub(crate) fn emit_held_around(keeps: &str, place: Option<(i64, bool)>, handle: &str) -> (String, String) {
     let named = match place { Some(__nikaia_value) => __nikaia_value, None => return (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold([{}]) }}", keeps)) };
-    if named.1 { return (format!("nikaia_std::tether::Held::in_place(std::sync::Arc::clone(&__keep_{}), __place_{}, ", named.0, named.0), String::from(")")); }
+    if named.1 { return (format!("nikaia_std::tether::Held::in_place({}::clone(&__keep_{}), __place_{}, ", handle, named.0, named.0), String::from(")")); }
     (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold_near([{}], __place_{}) }}", keeps, named.0))
 }
 
@@ -252,7 +269,7 @@ impl EmitState {
             self.emit_held_arm(world, walk, out, host, value, keeps, named.0, &parts, depth, flow, scope)?;
             return Ok(());
         }
-        let (before, after) = emit_held_around(keeps, place);
+        let (before, after) = emit_held_around(keeps, place, &self.keep_handle(&walk));
         out.push(&before);
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         out.push(&after);
@@ -306,7 +323,7 @@ impl EmitState {
                 out.push(")");
             },
             _ => {
-                let (before, after) = emit_held_around(keeps, Some((buffer, parts.contains(&node_key(value)))));
+                let (before, after) = emit_held_around(keeps, Some((buffer, parts.contains(&node_key(value)))), &self.keep_handle(&walk));
                 out.push(&before);
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
                 out.push(&after);

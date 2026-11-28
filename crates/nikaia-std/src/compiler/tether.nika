@@ -589,6 +589,16 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
                 said.push(f"    `{keeper}` holds each view with its own handle\n")
             }
         }
+        // **Which count each keep is counted with, and why an atomic one
+        // is** (ADR-tether-v1 D28, #2892).
+        for at in counted_keeps(plan) {
+            let name = buffer_named(plan, at) ?? "a buffer"
+            if plan.count == Count::Plain {
+                said.push(f"    the keep of {name} counts plainly: no view of it and no handle on it reaches another thread\n")
+            } else {
+                said.push(f"    the keep of {name} counts atomically: {plan.count_why ?? "nothing proved it stays on its thread"}\n")
+            }
+        }
         if said.len() == 0 {
             continue
         }

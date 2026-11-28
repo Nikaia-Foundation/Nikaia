@@ -488,15 +488,16 @@ impl EmitState {
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let holds = match plan.holds.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let width = nikaia_std::index::or(plan.widths.get(bound), || 1);
-        let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let handle = emit_keep_handle(&plan.count); #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
         for (_, buffers) in holds.iter() {
             keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
                 let b = nikaia_std::num::value(b);
-                keeps.push(format!("std::sync::Arc::clone(&__keep_{})", b));
+                keeps.push(format!("{}::clone(&__keep_{})", handle, b));
             }
         }
         while (keeps.len() as i64) < width {
-            if keeps.is_empty() { keeps.push(String::from("std::sync::Arc::new(nikaia_std::tether::Keep::new())")); } else {
+            if keeps.is_empty() { keeps.push(format!("{}::new(nikaia_std::tether::Keep::new())", handle)); } else {
                 let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
                 keeps.push(last);
             }
@@ -630,7 +631,7 @@ impl EmitState {
         walk.holding = None;
         let streamed = names.len() == 1 && ty.is_some() && self.stream_counted(&walk, &scope.function, &bound);
         if streamed {
-            annotation = String::from(": nikaia_std::tether::Held");
+            annotation = format!(": {}", self.held_type(&walk));
             let local = self.emit_stmt_local(&bound);
             match value {
                 Expr::LitStr { text, .. } => {
@@ -642,7 +643,7 @@ impl EmitState {
             if self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound).is_none() {
                 out.push(&format!("let {}{}{} = {{ use nikaia_std::tether::Hold as _; (", mut_word, local, annotation));
                 self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
-                out.push(").hold([std::sync::Arc::new(nikaia_std::tether::Keep::new())]) };");
+                out.push(&format!(").hold([{}::new(nikaia_std::tether::Keep::new())]) }};", self.keep_handle(&walk)));
                 return Ok(());
             }
         }
@@ -671,7 +672,7 @@ impl EmitState {
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
         if held_keeps.is_some() {
             let literal = match value {
-                Expr::LitStr { .. } => annotation == "" || annotation == ": nikaia_std::tether::Held",
+                Expr::LitStr { .. } => annotation == "" || ::core::convert::identity(match (AsRef::<str>::as_ref(&(annotation)), AsRef::<str>::as_ref(&(self.held_type(&walk))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == ": ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(": ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
                 _ => false,
             };
             out.push(&format!("let {}{}{} = ", mut_word, local, annotation));

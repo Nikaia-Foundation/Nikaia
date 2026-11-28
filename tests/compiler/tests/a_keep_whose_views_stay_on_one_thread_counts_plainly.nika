@@ -1,0 +1,31 @@
+// A keep whose views stay on one thread is counted plainly (ADR-tether-v1
+// D28, #2892, option B of #2846): #2838's list that drops views, each turn's
+// buffer in a keep of its own, no view of it and no handle on it handed to a
+// task, a lambda or code this build does not read. `--tethers` says so, and
+// the lowered program, `Rc` in place of `Arc`, runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let program = "fn make(i: i64) -> String {\n    let mut g = String()\n    for k in 0..<8 {\n        g.push_str(f\"w{(i * 8 + k) % 50} \")\n    }\n    return g\n}\n\nfn main() throws {\n    let mut recent: Vec[String] = []\n    let mut total = 0\n    for i in 0..<2000 {\n        let text = make(i)\n        for w in text.split(\" \") {\n            if w.len() > 0 {\n                recent.push(w)\n            }\n        }\n        while recent.len() > 64 {\n            let old = recent.remove(0)\n            total += old.len() as i64\n        }\n    }\n    println(f\"{recent.len()} {total}\")\n}\n"
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text())
+    for line in out.stdout.lines() {
+        if line.contains(" counts plainly") || line.contains(" counts atomically") {
+            println(line.trim())
+        }
+    }
+    println(f"exit {out.code}")
+    print(out.stderr)
+    let ran = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text())
+    print(ran.stdout)
+    println(f"ran {ran.code}")
+}

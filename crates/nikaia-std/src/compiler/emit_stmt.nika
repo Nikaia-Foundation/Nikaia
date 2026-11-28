@@ -675,14 +675,15 @@ impl EmitState {
         let holds = plan.holds.get((at, bound.clone())) ?? return null
         let width = plan.widths.get(bound) ?? 1
         let mut keeps: Vec[String] = []
+        let handle = emit_keep_handle(plan.count)
         for (_, buffers) in holds {
             for b in buffers {
-                keeps.push(f"std::sync::Arc::clone(&__keep_{b})")
+                keeps.push(f"{handle}::clone(&__keep_{b})")
             }
         }
         while keeps.len() < width {
             if keeps.len() == 0 {
-                keeps.push("std::sync::Arc::new(nikaia_std::tether::Keep::new())")
+                keeps.push(f"{handle}::new(nikaia_std::tether::Keep::new())")
             } else {
                 let last = keeps[keeps.len() - 1].clone()
                 keeps.push(last)
@@ -863,7 +864,7 @@ impl EmitState {
         // its first value; a literal takes no keep (ADR-tether-v1 D15).
         let streamed = names.len() == 1 && ty != null && self.stream_counted(walk, scope.function, bound)
         if streamed {
-            annotation = ": nikaia_std::tether::Held"
+            annotation = f": {self.held_type(walk)}"
             let local = self.emit_stmt_local(bound)
             match value {
                 Expr::LitStr { text, .. } => {
@@ -875,7 +876,7 @@ impl EmitState {
             if self.emit_stmt_held_keeps(walk, scope.function, at, bound) == null {
                 out.push(f"let {mut_word}{local}{annotation} = {{ use nikaia_std::tether::Hold as _; (")
                 self.emit_expr(world, walk, out, host, value, depth, flow, inner)
-                out.push(").hold([std::sync::Arc::new(nikaia_std::tether::Keep::new())]) };")
+                out.push(f").hold([{self.keep_handle(walk)}::new(nikaia_std::tether::Keep::new())]) }};")
                 return
             }
         }
@@ -921,7 +922,7 @@ impl EmitState {
             // **A literal takes no keep** (ADR-tether-v1 D8, D15, #2842): it is
             // `'static` already, held with no handle and no copy.
             let literal = match value {
-                Expr::LitStr { .. } => annotation == "" || annotation == ": nikaia_std::tether::Held",
+                Expr::LitStr { .. } => annotation == "" || annotation == f": {self.held_type(walk)}",
                 else => false,
             }
             out.push(f"let {mut_word}{local}{annotation} = ")
