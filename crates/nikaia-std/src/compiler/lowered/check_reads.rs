@@ -213,7 +213,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_unknown() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) }
+    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_unknown() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_view_compared_with_a_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, at: &Span) {
