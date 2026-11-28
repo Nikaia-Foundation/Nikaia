@@ -7081,9 +7081,13 @@ signature = "[T](self: ref channel::Sender[T], value: ?)"
 #
 # A closed channel is the ordinary end of a stream and not a failure, so `??`
 # is what reads it. It gives the thread up rather than holding it.
+#
+# **`panics = true`**: the value's deep size moves into the receiver's budget
+# at the take (ADR-327 D9), and a value that does not fit it panics there, a
+# run-time check the build leaves in, so a panic site (ADR-async-v6 D35).
 [fn."channel::Receiver::recv"]
 pub = true
-panics = false
+panics = true
 signature = "[T](self: ref channel::Receiver[T]) -> T?"
 
 # --- The collections outside the prelude (ADR-313 D3) ------------------------
