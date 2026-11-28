@@ -1620,9 +1620,9 @@ impl EmitState {
     /// **Part I 8.2 and ADR-055 D5: a task.** `spawn fn { .. }` is
     /// `TaskHandle::start(async move { .. })`: an `async` **block** and not a
     /// closure, with `move` (Part I 8.3's implicit move), and a **handle**, always.
-    fn emit_core_spawn[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, lambda: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    fn emit_core_spawn[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, lambda: ref Expr, started: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match lambda {
-            Expr::Closure { body, .. } => self.emit_flow_task(world, walk, out, host, node_key(lambda), body, depth, flow, scope),
+            Expr::Closure { body, .. } => self.emit_flow_task(world, walk, out, host, node_key(lambda), started, body, depth, flow, scope),
             else => {
                 throw EmitRefused { message: "`spawn` takes a lambda. Write `spawn fn { … }`.", at: flow.statement }
             }
@@ -1645,12 +1645,25 @@ impl EmitState {
                 let guarded = Expr::Block(body.clone(), numbered_id(id_of(task)))
                 let caught = Expr::TryCatch { expr: guarded, handler: handler.clone(), id: numbered_id(id) }
                 let wrapped = Block { stmts: [Spanned(Stmt::Expr(caught), Span { start: at, end: at })] }
-                self.emit_flow_task(world, walk, out, host, node_key(lambda), wrapped, depth, flow, scope)
+                self.emit_flow_task(world, walk, out, host, node_key(lambda), id_of(task) as i64, wrapped, depth, flow, scope)
             },
             else => {
                 throw EmitRefused { message: "`async(detached)` takes a lambda. Write `async(detached) fn { … }`.", at: flow.statement }
             }
         }
+    }
+
+    /// Whether the task started at `started` in `function` can fail (a crash
+    /// alone does not count): its handle's set holds a member.
+    fn task_fails_alone(ref self, function: ref String, started: i64) -> bool {
+        let tasks = self.facts.task_sets.get(function) ?? return false
+        let set = tasks.get(started) ?? return false
+        for member in set {
+            if member != "task::Crashed" {
+                return true
+            }
+        }
+        return false
     }
 
     /// The handles the task whose lambda is the node `task` names
@@ -1659,7 +1672,7 @@ impl EmitState {
         self.facts.task_handles.iter().filter(fn(handle) { handle.0 == task }).map(fn(handle) { handle.1.clone() }).collect()
     }
 
-    fn emit_flow_task[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, task: i64, body: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    fn emit_flow_task[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, task: i64, started: i64, body: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **A handle the body names is duplicated, not moved** (ADR-312 D1),
         // where the name is read after the task; else it moves in (D2). The
         // step is written *outside* the future, in a block of its own, so the name
@@ -1727,11 +1740,19 @@ impl EmitState {
         // **A task whose body can fail hands its error to `join`** (ADR-346
         // D5): the body runs in the starter's channel. Whether it can fail is
         // read off the body written that way: a `?` or a `return` in it.
+        // **A task that fails where its starter cannot** (ADR-async-v6 D40):
+        // the start site counts nothing of the task's set, so it fails in the
+        // opaque channel, which only its handle's `join` reads.
+        let alone = !flow.can_throw && self.task_fails_alone(scope.function, started)
+        let mut channel: String = scope.channel.clone()
+        if alone {
+            channel = "std::boxed::Box<dyn std::error::Error>"
+        }
         let mut failing = false
         let mut inner = EmitOut::empty()
-        if flow.can_throw {
+        if flow.can_throw || alone {
             let inside = EmitFlow::plain() with { statement: flow.statement, can_throw: true }
-            let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), function: scope.function.clone(), channel: scope.channel.clone() }
+            let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), function: scope.function.clone(), channel: channel.clone() }
             if fallback_inside {
                 walk.async_bound = "__nikaia_deadline"
             }
@@ -1743,7 +1764,7 @@ impl EmitState {
         if failing {
             kind = "FailingTask"
             // A box is not `Send`: on the pool it crosses as `BoxedTask`'s.
-            if host.overlaps_user_code() && scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+            if host.overlaps_user_code() && channel == "std::boxed::Box<dyn std::error::Error>" {
                 kind = "BoxedTask"
             }
         }
@@ -1751,8 +1772,8 @@ impl EmitState {
         // `task::OrCrash` of it** (ADR-async-v6 D35, D40): the start site
         // counts none of the task's set, and its join raises a crash nothing
         // reads again (`task::uncrashed`).
-        let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(scope.channel)
-        let task_channel = if raised { f"nikaia_std::task::OrCrash<{scope.channel}>" } else { scope.channel.clone() }
+        let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(channel)
+        let task_channel = if raised { f"nikaia_std::task::OrCrash<{channel}>" } else { channel.clone() }
         if deferred {
             out.push("nikaia_std::task::Deferred::new(move || ")
         }
@@ -1781,11 +1802,11 @@ impl EmitState {
             if bound_outside {
                 out.push("__nikaia_deadline.bound(async { let __nikaia_value = ")
                 out.append(inner)
-                out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}).await?")
+                out.push(f"; Ok::<_, {channel}>(__nikaia_value) }}).await?")
             } else {
                 out.append(inner)
             }
-            out.push(f"; Ok::<_, {scope.channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})")
+            out.push(f"; Ok::<_, {channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})")
             if raised {
                 out.push(".await.map_err(nikaia_std::task::OrCrash::Failed) }")
             }

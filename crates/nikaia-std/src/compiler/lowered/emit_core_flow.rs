@@ -1021,9 +1021,9 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_spawn<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, lambda: &Expr, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_spawn<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, lambda: &Expr, started: i64, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match lambda {
-            Expr::Closure { body, .. } => { self.emit_flow_task(world, walk, out, host, node_key(lambda), body, depth, &flow, scope)?; },
+            Expr::Closure { body, .. } => { self.emit_flow_task(world, walk, out, host, node_key(lambda), started, body, depth, &flow, scope)?; },
             _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`spawn` takes a lambda. Write `spawn fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn")); },
         }
         Ok(())
@@ -1039,11 +1039,17 @@ impl EmitState {
                 let guarded = Expr::Block(body.clone(), numbered_id(id_of(task)));
                 let caught = Expr::TryCatch { expr: nikaia_std::block::Boxed::new(guarded), handler: handler.clone(), id: numbered_id(id) };
                 let wrapped = Block { stmts: vec![Spanned::new(Stmt::Expr(caught), Span { start: at, end: at })] };
-                self.emit_flow_task(world, walk, out, host, node_key(lambda), &wrapped, depth, &flow, scope)?;
+                self.emit_flow_task(world, walk, out, host, node_key(lambda), id_of(task) as i64, &wrapped, depth, &flow, scope)?;
             },
             _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn_fallback")); },
         }
         Ok(())
+    }
+    pub(crate) fn task_fails_alone(&self, function: &str, started: i64) -> bool {
+        let tasks = match self.facts.task_sets.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let set = match tasks.get(&started) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for member in set.iter() { if member != "task::Crashed" { return true; } }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1051,7 +1057,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_flow_task<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: i64, body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_flow_task<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: i64, started: i64, body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let handles = self.emit_task_handles(task);
         let deferred = walk.async_deferred;
         walk.async_deferred = false;
@@ -1085,11 +1091,14 @@ impl EmitState {
         }
         let bound_outside = deadline != "" && !fallback_inside;
         if bound_outside && !flow.can_throw { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw."), at: Some(flow.statement) }, &"emit_flow_task")); }
+        let alone = !flow.can_throw && self.task_fails_alone(&scope.function, started);
+        let mut channel: String = nikaia_std::block::Text::from(scope.channel.to_string());
+        if alone { channel = String::from("std::boxed::Box<dyn std::error::Error>"); }
         let mut failing = false;
         let mut inner = EmitOut::empty();
-        if flow.can_throw {
+        if flow.can_throw || alone {
             let inside = EmitFlow { statement: flow.statement, can_throw: true, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(scope.channel.to_string()), ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
             if fallback_inside { walk.async_bound = String::from("__nikaia_deadline"); }
             self.emit_core_block(world, walk, &mut inner, host, body, depth, inside, &inside_scope, &EmitTail::Value)?;
             walk.async_bound = String::from("");
@@ -1098,10 +1107,10 @@ impl EmitState {
         let mut kind: &'static str = "TaskHandle";
         if failing {
             kind = "FailingTask";
-            if host.overlaps_user_code() && scope.channel == "std::boxed::Box<dyn std::error::Error>" { kind = "BoxedTask"; }
+            if host.overlaps_user_code() && channel == "std::boxed::Box<dyn std::error::Error>" { kind = "BoxedTask"; }
         }
-        let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(&scope.channel);
-        let task_channel = if raised { format!("nikaia_std::task::OrCrash<{}>", scope.channel) } else { nikaia_std::block::Text::from(scope.channel.to_string()) };
+        let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(&channel);
+        let task_channel = if raised { format!("nikaia_std::task::OrCrash<{}>", channel) } else { nikaia_std::block::Text::from(channel.to_string()) };
         if deferred { out.push("nikaia_std::task::Deferred::new(move || "); }
         let mut starter: &'static str = "async move ";
         if raised { starter = "async move { nikaia_std::error::started_paused(async move "; } else if failing { starter = "nikaia_std::error::started_paused(async move "; }
@@ -1111,9 +1120,9 @@ impl EmitState {
             if bound_outside {
                 out.push("__nikaia_deadline.bound(async { let __nikaia_value = ");
                 out.append(&inner);
-                out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await?", scope.channel));
+                out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await?", channel));
             } else { out.append(&inner); }
-            out.push(&format!("; Ok::<_, {}>(__nikaia_task) }}, &{})", scope.channel, rust_string(&scope.origin)));
+            out.push(&format!("; Ok::<_, {}>(__nikaia_task) }}, &{})", channel, rust_string(&scope.origin)));
             if raised { out.push(".await.map_err(nikaia_std::task::OrCrash::Failed) }"); }
             out.push(&format!(", |e: &{}| {{ #[allow(unused_imports)] use nikaia_std::task::{{ProbeEnding as _, ProbePlain as _}}; (&&nikaia_std::task::Probe(e)).report() }})", task_channel));
         } else {
