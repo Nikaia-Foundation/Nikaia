@@ -1,7 +1,7 @@
 # ADR-tether-v1: A View That Escapes Is Tethered — Its Buffer Lives in the Keep of Whatever Keeps the View, the Compiler Decides Where, Nothing Is Written for It, and `Bytes` Is the Language's Buffer
 
 **Status:** Accepted
-**Date:** November 27, 2026 (D15 changed, owner, #2838); the other decisions October 3, 2026
+**Date:** November 28, 2026 (D28, owner, #2846); November 27, 2026 (D15 changed, owner, #2838); the other decisions October 3, 2026
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Answers:** what happens to a view (`ref String`, `ref Array[u8]`) a struct or
 a container keeps longer than the buffer it points into ([ADR-005](adr-005.md)
@@ -204,7 +204,12 @@ map whose key may be present remove an entry as `remove` does (supervisor
 decision, 2026-11-28, #2858). So does `xs[i].f = v`, an overwrite of one
 field of a held struct: the element is held again, the field's view by a
 handle on its new buffer, and the handle it replaced is dropped (supervisor
-decision, 2026-11-28, #2878).
+decision, 2026-11-28, #2878). The element's other fields keep the handles
+they had, uncopied (ADR-stream-buffers-v1 D1, #2905): the element is held
+again by the new buffer's keep beside its own, and keeps each that a field
+still points into (`Holding::within`); a container where a view field of an
+element is written has a handle per view field. A write of a field that holds
+no view (a number, text of its own) replaces no handle and removes nothing.
 
 ### D13 — Views are followed by origin, and the analysis errs towards a keep.
 
@@ -511,6 +516,52 @@ the door it leaves by.
 write, on every element ([ADR-282](adr-282.md) D7). Refusing with `.clone()` as
 the help: a refusal where the compiler knows the keep, as D24 rejects for a
 view handed back.
+
+### D28 — A keep whose views stay on one thread is counted plainly, decided as a `Shared`'s count is.
+
+A keep's count is plain (`Rc`) where the analysis proves that no view of it
+and no handle on it reaches another thread; everywhere else it stays atomic
+(`Arc`). This is [ADR-037](adr-037.md) D7's rule applied to a keep: the atomic
+count is the floor, the inference may only take an atomic away, and a missed
+seed is unsoundness. The same analysis decides it (`contracts::sharing`, the
+walk of `sharing.nika`), not a second one. No syntax and no switch asks for the
+plain count (ADR-037 D8), and `user_parallelism` chooses neither: the answer is
+the one that holds at `yes`, at both settings, so `--tethers` and the lowering
+say the same thing (ADR-312 D6). Owner, 2026-11-28, option B of
+[#2846](https://github.com/Nikaia-Foundation/Nikaia/issues/2846), whose
+measurement made a list that drops views ×1.11 to ×1.13 faster per view with
+the plain count.
+
+* **Per keep, not per view.** All views of one buffer share its count, so one
+  view that crosses makes the whole keep atomic. The answer is one per
+  function: the locals of a function may hold the views of several keeps, so
+  a function that would meet both counts keeps every keep atomic.
+* **A borrow into a task is a crossing.** A child task borrows what outlives
+  its group ([ADR-async-v6](adr-async-v6.md) D2), and a plain count read from
+  two threads is a race: a name holding a view that a child task, a `spawn` or
+  `async(detached)` body (D13 there), a `par_iter` lambda (D24 there), a
+  scope's task or a kept lambda uses is a seed, as a move is.
+* **The I/O worker carries buffers, never a handle.** `io::lines`' pool and
+  the buffer `fs::read_to_string_into` refills hand only the bytes to it
+  ([ADR-303](adr-303.md) D4). So the keep of a file read into its loop's spare
+  may be plain. The keeps of a stream's pool are `std`'s and are counted
+  atomically, one type at both settings.
+* **Where the analysis cannot see, atomic:** a view in a public signature, a
+  call nothing describes, a task's keep, a struct of views (`Holding`), a keep
+  made inside a lambda or a task, and a function other than `main` that pauses,
+  whose future a task may resume on another thread.
+* **Nothing observable changes.** `Rc` against `Arc` is not observable
+  ([`rc-or-arc.md`](../../history/rc-or-arc.md) §2). The one difference, a last
+  drop on another thread, happens only to a keep that crosses, which stays
+  atomic. D12, D15 and D17 are unchanged.
+
+`tether::Held` and `tether::Hold` take the handle as a type parameter
+(`Counted`, `Arc<Keep>` by default), so a plain keep is one platform type with
+no decision in it ([ADR-platform-layer-v1](adr-platform-layer-v1.md)): the
+compiler writes `Rc` or `Arc`, and `rustc` refuses a plain `Held` that a
+missed seed would hand to another thread, since `Rc` is neither `Send` nor
+`Sync`. `--tethers` names, per keep, which count it got and why an atomic one
+is atomic.
 
 ## 5. Consequences
 

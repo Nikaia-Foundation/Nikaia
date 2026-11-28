@@ -1,0 +1,2 @@
+the keep of `text` counts atomically: `prefix` of the public `kept` is a view, and its callers are code this build does not read
+exit 0

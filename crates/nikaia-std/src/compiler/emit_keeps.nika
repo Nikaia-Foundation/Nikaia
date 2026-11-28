@@ -54,7 +54,33 @@ fn emit_is_element(keep: ref KeepAt, at: i64) -> bool {
     }
 }
 
+/// **The handle a keep is counted with** (ADR-tether-v1 D28, #2892): `Rc`
+/// where the plan's count is plain, `Arc`, the floor, everywhere else.
+fn emit_keep_handle(count: Count) -> String {
+    if count == Count::Plain {
+        return "std::rc::Rc"
+    }
+    return "std::sync::Arc"
+}
+
 impl EmitState {
+    /// **The handle the keeps of the function being written are counted
+    /// with** (ADR-tether-v1 D28): its plan's answer, the floor where it has
+    /// none.
+    fn keep_handle(ref self, walk: ref EmitWalk) -> String {
+        let plan = self.keep_plans.get(walk.keep_function) ?? return "std::sync::Arc"
+        return emit_keep_handle(plan.count)
+    }
+
+    /// `Held` as the type of a place that holds views of those keeps.
+    fn held_type(ref self, walk: ref EmitWalk) -> String {
+        let handle = self.keep_handle(walk)
+        if handle == "std::rc::Rc" {
+            return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
+        }
+        return "nikaia_std::tether::Held"
+    }
+
     /// The key a function's plan is under: the function's own, or else the
     /// one being written.
     fn keep_plan_key(ref self, walk: ref EmitWalk, function: ref String) -> String? {
@@ -104,10 +130,13 @@ impl EmitState {
         // (ADR-stream-buffers-v1 D1): the chunk's, not one of its own.
         if element && emit_stream_pool(plan, at) == null {
             // **The keep of a turn's read hands its buffer back** (#2859).
+            // **Counted plainly where the analysis proved it stays on its
+            // thread** (ADR-tether-v1 D28).
+            let handle = emit_keep_handle(plan.count)
             if plan.reads.contains(at) {
-                lines.push(f"let __keep_{at} = std::sync::Arc::new(nikaia_std::tether::Keep::returning(&__spare_{at}));")
+                lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::returning(&__spare_{at}));")
             } else {
-                lines.push(f"let __keep_{at} = std::sync::Arc::new(nikaia_std::tether::Keep::new());")
+                lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::new());")
             }
         }
         if lines.len() == 0 {
@@ -300,10 +329,10 @@ fn emit_tethered_call(world: ref EmitWorld, call: ref Expr) -> Type? {
 /// view is checked against that buffer's place - `Held::in_place` for plainly
 /// a view of it, where a miss is the compiler's fault, `hold_near` where it
 /// may be a literal; elsewhere it is found again among the keeps.
-fn emit_held_around(keeps: ref String, place: (i64, bool)?) -> (String, String) {
+fn emit_held_around(keeps: ref String, place: (i64, bool)?, handle: ref String) -> (String, String) {
     let named = place ?? return ("{ use nikaia_std::tether::Hold as _; (", f").hold([{keeps}]) }}")
     if named.1 {
-        return (f"nikaia_std::tether::Held::in_place(std::sync::Arc::clone(&__keep_{named.0}), __place_{named.0}, ", ")")
+        return (f"nikaia_std::tether::Held::in_place({handle}::clone(&__keep_{named.0}), __place_{named.0}, ", ")")
     }
     return ("{ use nikaia_std::tether::Hold as _; (", f").hold_near([{keeps}], __place_{named.0}) }}")
 }
@@ -360,7 +389,7 @@ impl EmitState {
             self.emit_held_arm(world, walk, out, host, value, keeps, named.0, parts, depth, flow, scope)
             return
         }
-        let (before, after) = emit_held_around(keeps, place)
+        let (before, after) = emit_held_around(keeps, place, self.keep_handle(walk))
         out.push(before)
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)
         out.push(after)
@@ -416,7 +445,7 @@ impl EmitState {
                 out.push(")")
             }
             else => {
-                let (before, after) = emit_held_around(keeps, (buffer, parts.contains(node_key(value))))
+                let (before, after) = emit_held_around(keeps, (buffer, parts.contains(node_key(value))), self.keep_handle(walk))
                 out.push(before)
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)
                 out.push(after)
@@ -494,13 +523,36 @@ impl EmitState {
         return f"[{joined}]"
     }
 
+    /// **How many fields of the struct `name` hold a view** (#2905): where
+    /// one alone does, a field overwritten leaves no other field a handle
+    /// to keep.
+    fn emit_held_view_fields(ref self, world: ref EmitWorld, name: ref String) -> i64 {
+        let mut count = 0
+        for item in world.items {
+            match item.node {
+                Item::Struct { name: own, fields, .. } => {
+                    if world.words.resolve(own) == name {
+                        for field in fields {
+                            if holds_view(field.ty) || self.names_borrowing(world, field.ty) {
+                                count += 1
+                            }
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
+        return count
+    }
+
     /// **Where each field of a held struct is checked when one field of it is
     /// overwritten** (ADR-tether-v1 D12, #2878): `[At; fields]` for its
-    /// `__hold_at`, the field written at the place of the buffer the plan
-    /// names for the value (`In` where it is plainly a view of it, else
-    /// `Near`), every other field `Found` among the new keeps, so a view of a
-    /// buffer the element no longer holds is copied. Null where `name` is no
-    /// struct of views the file declares without type parameters.
+    /// `__rebase_at` in `Holding::within`, the field written at the place of
+    /// the buffer the plan names for the value (`In` where it is plainly a
+    /// view of it, else `Near`), every other field `Found` among the new keeps
+    /// and the element's own, so it keeps the handle it had (#2905). Null
+    /// where `name` is no struct of views the file declares without type
+    /// parameters.
     fn emit_held_field_at(ref self, world: ref EmitWorld, name: ref String, written: ref String, place: (i64, bool)?, buffers: ref Vec[i64]) -> String? {
         let mut declared: Vec[FieldDef]? = null
         for item in world.items {

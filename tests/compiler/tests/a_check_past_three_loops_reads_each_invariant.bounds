@@ -1,0 +1,20 @@
+bounds in tests/a_check_past_three_loops_reads_each_invariant.nika: 6 indexes, 6 proved; 12 operations, 12 proved
+    12  lo + (hi - lo) / 2  proved
+    12  hi - lo             proved
+    13  xs[mid]             proved
+    14  mid + 1             proved
+    23  lo + (hi - lo) / 2  proved
+    23  hi - lo             proved
+    24  xs[mid]             proved
+    25  mid + 1             proved
+    34  lo + (hi - lo) / 2  proved
+    34  hi - lo             proved
+    35  xs[mid]             proved
+    36  mid + 1             proved
+    43  xs[p - 1]           proved
+    43  p - 1               proved
+    44  xs[q - 1]           proved
+    44  q - 1               proved
+    45  xs[r - 1]           proved
+    45  r - 1               proved
+  derived  ends_of: 0 <= t, proved at the calls on lines 57, 57

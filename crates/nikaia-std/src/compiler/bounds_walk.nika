@@ -514,6 +514,14 @@ struct BoundsWalk {
 	/// (#1669): kept apart from `proven`, which the search puts back, and
 	/// added to its trace when the pass ends.
 	turn_rows: Vec[String],
+	/// **What each question already asked came to** (#2885), by the facts
+	/// it was asked with, in order, and its goal last. The arena only ever
+	/// appends and makes equal terms one, so an equal key is the same
+	/// question, and `ask` answers a question the same each time (a budget
+	/// counted per question, ADR-270 D25): an answer holds for the whole
+	/// body, through every walk past a loop (ADR-361 D10), so neither
+	/// `bounding_mark` nor `bounding_back` keeps or puts it back.
+	answers: collections::HashMap[Vec[i64], bool],
 }
 
 /// **A loop's candidate invariant, while its body is walked** (ADR-361 D4):
@@ -953,6 +961,7 @@ fn bounding_new(
 		trace: context.trace.clone(),
 		defining: collections::BTreeMap(),
 		turn_rows: [],
+		answers: collections::HashMap(),
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -1827,14 +1836,25 @@ struct BoundsMissed {
 }
 
 /// Whether `goal` follows from what holds, on a certificate the checker
-/// accepts.
+/// accepts. A question asked before in this body is answered as it was
+/// (`answers`, #2885).
 fn bounding_proves(
-	walk: ref BoundsWalk,
+	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	goal: i64,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
-	return ask(walk.arena, bounding_known(walk, facts, goal), goal)
+	let mut key = bounding_known(walk, facts, goal)
+	key.push(goal)
+	let held = walk.answers.get(key)
+	if held != null {
+		return held ?? false
+	}
+	key.pop()
+	let proved = ask(walk.arena, key, goal)
+	key.push(goal)
+	walk.answers.insert(key, proved)
+	return proved
 }
 
 /// **Which facts held a question about `asked` takes** (ADR-306 D30), by
@@ -6402,15 +6422,17 @@ fn bounding_could_pay(
 	open: i64,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
-	for missed in walk.missed_goals {
-		if missed.stamp <= open {
+	// By position: each question may keep its answer in `walk` (#2885).
+	for k in 0..<walk.missed_goals.len() {
+		if walk.missed_goals[k].stamp <= open {
 			continue
 		}
-		let mut there = BoundsFacts { ints: collections::BTreeSet(), facts: missed.facts.clone(), evicted: 0 }
+		let mut there = BoundsFacts { ints: collections::BTreeSet(), facts: walk.missed_goals[k].facts.clone(), evicted: 0 }
 		for guess in guesses {
 			there.facts.push(guess)
 		}
-		if bounding_proves(walk, there, missed.goal, ask) {
+		let goal = walk.missed_goals[k].goal
+		if bounding_proves(walk, there, goal, ask) {
 			return true
 		}
 	}

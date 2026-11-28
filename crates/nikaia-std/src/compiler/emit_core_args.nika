@@ -1180,7 +1180,8 @@ impl EmitState {
             let held_buffers: Vec[i64] = buffers ?? []
             let mut keeps: Vec[String] = []
             for b in held_buffers {
-                keeps.push(f"std::sync::Arc::clone(&__keep_{b})")
+                let handle = self.keep_handle(walk)
+                keeps.push(f"{handle}::clone(&__keep_{b})")
             }
             let joined = keeps.join(", ")
             // Checked against the buffer the plan names, where it names one (D15).

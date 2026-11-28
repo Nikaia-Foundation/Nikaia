@@ -1,0 +1,85 @@
+// An overwrite of one field of a held struct keeps the handles of its other
+// fields (#2905): `Pair.b` points into a buffer of its own, and writing
+// `recent[j].a` holds the element by the new value's keep beside the ones it
+// had (`Holding::within`), so `b` keeps its buffer and nothing is copied
+// (ADR-stream-buffers-v1 D1). `--tethers` says how `recent` holds its
+// structs, the lowered overwrite shows it hands the element's own keeps on,
+// and the program prints what it read.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = [
+		"struct Pair { a: String, b: String, n: i64 }",
+		"",
+		"fn make(i: i64, c: String) -> String {",
+		"    let mut g = String()",
+		"    g.push_str(f\"{c}{i % 50} \")",
+		"    for _k in 0..<16 { g.push_str(\"abcdefghijklmnopqrstuvwxyz \") }",
+		"    return g",
+		"}",
+		"",
+		"fn main() throws {",
+		"    let mut recent: Vec[Pair] = []",
+		"    let mut total = 0",
+		"    for i in 0..<400 {",
+		"        let ta = make(i, \"a\")",
+		"        let tb = make(i, \"b\")",
+		"        for w in ta.split(\" \") {",
+		"            for v in tb.split(\" \") {",
+		"                if recent.len() < 8 {",
+		"                    recent.push(Pair { a: w, b: v, n: 0 })",
+		"                } else {",
+		"                    total += recent[(i % 8)].a.len() as i64 + recent[(i % 8)].b.len() as i64",
+		"                    recent[(i % 8)].a = w",
+		"                }",
+		"                break",
+		"            }",
+		"            break",
+		"        }",
+		"    }",
+		"    println(f\"{recent.len()} {total} {recent[3].a} {recent[3].b}\")",
+		"}",
+	].join("\n")
+	fs::write("main.nika", tmp, f"{program}\n")
+	let lowered = process::run(
+		toolchain(),
+		["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text(),
+	)
+	let mut on = false
+	for line in lowered.stdout.lines() {
+		if line == "main (keeps):" {
+			on = true
+		} else if !line.starts_with(" ") {
+			on = false
+		}
+		if on {
+			println(line)
+		}
+	}
+	let rust = fs::read_to_string("main.rs", tmp)
+	let mut overwrites = 0
+	let mut handed_on = 0
+	for line in rust.lines() {
+		if line.contains("__nikaia_value.a = __nikaia_stored") {
+			overwrites += 1
+			if line.contains("__nikaia_slot.keeps()") {
+				handed_on += 1
+			}
+		}
+	}
+	println(f"overwrites {overwrites}, handing the element's keeps on {handed_on}")
+	let ran = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {lowered.code} {ran.code}")
+}

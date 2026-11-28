@@ -204,7 +204,7 @@ impl EmitState {
             return out;
         }
         if ty.is_view && name == "String" && ty.generics.is_empty() {
-            if walk.holding.is_some() { return String::from("nikaia_std::tether::Held"); }
+            if walk.holding.is_some() { return self.held_type(&walk); }
             out.push_str("str");
             return out;
         }

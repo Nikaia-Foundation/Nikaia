@@ -1042,6 +1042,10 @@ pub struct SharingWalk {
     /// Every variant this unit declares, as `Enum::Variant`: a call of one
     /// puts its arguments into the value it makes (#1651).
     pub variants: collections::BTreeSet[String],
+    /// **The names that hold a view of the function's keeps** (ADR-tether-v1
+    /// D28): a crossing that reaches one makes the keep's count atomic, as it
+    /// makes a `Shared`'s. Empty where the walk decides `Shared`s alone.
+    pub keep_holders: collections::BTreeSet[String],
 }
 
 /// **Which handovers of a handle duplicate it** (ADR-312 D2, D5, #1502), as
@@ -1077,7 +1081,7 @@ pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
 /// Where nothing can cross, every count is plain (ADR-312 D10), applied to the
 /// finished answer so the duplication sites are kept as they were found.
 pub fn sharing_of(program: ref Program, asked: ref Asked, holes_of: fn(ref Expr) -> Vec[Expr] sync, ty_of: fn(ref Type) -> Ty sync, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
-    let mut walk = SharingWalk { slots: Slots(declared_here(asked.names, program.items)), parallel: collections::BTreeSet(), function: "", scope: collections::BTreeMap(), library_keys: collections::BTreeMap(), own_keys: collections::BTreeMap(), moves: moves, variants: variants_here(asked.names, program.items) }
+    let mut walk = SharingWalk { slots: Slots(declared_here(asked.names, program.items)), parallel: collections::BTreeSet(), function: "", scope: collections::BTreeMap(), library_keys: collections::BTreeMap(), own_keys: collections::BTreeMap(), moves: moves, variants: variants_here(asked.names, program.items), keep_holders: collections::BTreeSet() }
     for item in program.items {
         match item.node {
             Item::Fn { .. } => sharing_function(item.node, "", asked, holes_of, ty_of, walk),
@@ -1103,6 +1107,69 @@ pub fn sharing_of(program: ref Program, asked: ref Asked, holes_of: fn(ref Expr)
         every_count_plain(sharing)
     }
     return sharing
+}
+
+/// The slot that stands for a function's keeps (ADR-tether-v1 D28): one per
+/// function, since the views of all of them meet in its locals.
+pub comptime KEEP: ref String = "<keep>"
+
+/// **Which count the keeps of one function get** (ADR-tether-v1 D28, ADR-037
+/// D7, #2892): the walk that decides a `Shared`'s count, run over the
+/// function with `holders` - the names that hold a view of its keeps - as the
+/// handles of one class. Plain only where nothing crosses with any of them;
+/// a view in a public signature holds the floor, as a `Shared` there does.
+/// The reason beside an atomic answer is the walk's.
+pub fn keeps_count_of(item: ref Item, owner: ref String, holders: collections::BTreeSet[String], items: ref Vec[Spanned[Item]], asked: ref Asked, holes_of: fn(ref Expr) -> Vec[Expr] sync, ty_of: fn(ref Type) -> Ty sync) -> (Count, String?) {
+    let key = match item {
+        Item::Fn { name, .. } => key_of_function(name, owner, asked.names),
+        else => return (Count::Atomic, null),
+    }
+    let mut here: collections::BTreeSet[String] = collections::BTreeSet()
+    here.insert(key.clone())
+    let mut walk = SharingWalk { slots: Slots(here), parallel: collections::BTreeSet(), function: key.clone(), scope: collections::BTreeMap(), library_keys: collections::BTreeMap(), own_keys: collections::BTreeMap(), moves: sharing_moves_unknown(), variants: variants_here(asked.names, items), keep_holders: holders }
+    walk.slots.note(key, KEEP, Ty::Unknown, false, false)
+    sharing_function(item, owner, asked, holes_of, ty_of, walk)
+    // **A view in a public signature holds the floor** (ADR-037 D8): a
+    // parameter lent as a view, or a result that is one, as the ledger's
+    // signature says - a `String` parameter is a view though it is not
+    // written `ref`.
+    let public = match item {
+        Item::Fn { is_public, .. } => is_public,
+        else => false,
+    }
+    if public {
+        let contract = asked.own.functions.get(key)
+        let signature = contract?.signature
+        if contract != null && signature != null {
+            let known = contract ?? return (Count::Atomic, null)
+            let written = signature ?? return (Count::Atomic, null)
+            let copying: Vec[ref Ledger] = [asked.library]
+            let mut viewed: Vec[String] = []
+            let mut at = 0
+            for (name, ty) in written.params {
+                if name != "self" && (ty.is_a_view() || lends_in_own(known, at, copying)) {
+                    viewed.push(f"`{name}`")
+                }
+                at = at + 1
+            }
+            if written.result?.is_a_view() ?? false {
+                viewed.push("the result")
+            }
+            if viewed.len() > 0 {
+                walk.slots.force(key, KEEP, f"{viewed.join(", ")} of the public `{key}` is a view, and its callers are code this build does not read", Fallback::PublicSignature)
+            }
+        }
+    }
+    let sharing = decided(walk.slots)
+    for decision in sharing.decisions {
+        if decision.function == key && decision.value == KEEP {
+            if decision.count == Count::Plain {
+                return (Count::Plain, null)
+            }
+            return (Count::Atomic, decision.why?.clone())
+        }
+    }
+    return (Count::Atomic, null)
 }
 
 fn public_fields(owner: ref String, fields: ref Vec[FieldDef], asked: ref Asked, ty_of: fn(ref Type) -> Ty sync, mut walk: SharingWalk) {
@@ -1314,6 +1381,11 @@ fn origin_unseen(function: ref String, named: ref String, value: ref Expr, asked
 // field, must be atomic - `send::crossing`'s transitivity asked the other way
 // round.
 fn a_crossing_reaches(named: ref String, why: ref String, fallback: Fallback?, asked: ref Asked, mut walk: SharingWalk) {
+    // **A view of a keep that crosses makes the whole keep atomic**
+    // (ADR-tether-v1 D28): every view of one buffer shares its count.
+    if walk.keep_holders.contains(named) {
+        walk.slots.force(walk.function, KEEP, f"`{named}` holds a view of it: {why}", fallback)
+    }
     let ty = walk.scope[named]?.clone() ?? return
     if holds_shared(ty) {
         walk.slots.force(walk.function, named, why.clone(), fallback)
@@ -1446,6 +1518,14 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
         Expr::Async(inner, _, within, admission) => {
             sharing_option(within, asked, holes_of, ty_of, walk)
             sharing_option(admission, asked, holes_of, ty_of, walk)
+            // **A child task borrows what outlives its group** (ADR-async-v6
+            // D2), and a plain count read from two threads is a race: a view
+            // of a keep a child task uses is a crossing (ADR-tether-v1 D28).
+            for named in names_used_by(inner, asked) {
+                if walk.keep_holders.contains(named) {
+                    walk.slots.force(walk.function, KEEP, f"`{named}` holds a view of it: a child task borrows it, and at `user_parallelism = yes` a task runs on a thread of its own", null)
+                }
+            }
             sharing_expression(inner, asked, holes_of, ty_of, walk)
         }
         Expr::Throw(inner, _) => sharing_expression(inner, asked, holes_of, ty_of, walk),
@@ -1457,6 +1537,14 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
             sharing_expression(index, asked, holes_of, ty_of, walk)
         }
         Expr::Coalesce { value, fallback, .. } => {
+            // **A held view read with `??` is `std`'s to answer** (`index::Or`
+            // for `Option<&Held>`), which takes the atomic count only: the
+            // keep holds the floor (ADR-tether-v1 D28).
+            for named in names_used_by(value, asked) {
+                if walk.keep_holders.contains(named) {
+                    walk.slots.force(walk.function, KEEP, f"`{named}` holds a view of it and is read with `??`, which `std` answers for an atomically counted view only", Fallback::UnseenMethod)
+                }
+            }
             sharing_expression(value, asked, holes_of, ty_of, walk)
             sharing_expression(fallback, asked, holes_of, ty_of, walk)
         }

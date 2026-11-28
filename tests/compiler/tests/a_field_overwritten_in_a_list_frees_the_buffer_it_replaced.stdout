@@ -1,5 +1,6 @@
 main (keeps):
     `text` lives in a keep of its own, held by each view kept of it, because what keeps the views drops entries while the loop goes on
     `recent` holds each struct with a handle on the buffer it points into
+    the keep of `text` counts atomically: a struct of views holds it, and a struct of views (`Holding`) is counted atomically
 64 11018
 exit 0 0
