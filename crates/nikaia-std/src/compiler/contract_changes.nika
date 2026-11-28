@@ -18,7 +18,9 @@ use std::collections
 /// **And `NK1265`** (ADR-277 D17): a `pub` trait method of this package whose
 /// `keeps` column moved, in either direction. `keepers` holds every trait
 /// method of the package, with the impls that keep each parameter now, as a
-/// message names them.
+/// message names them. Any other `pub` function that keeps a parameter it
+/// lent, or whose result views a parameter it did not, is `NK1208`
+/// (ADR-views-v4 D10).
 pub fn changed_contracts(now: ref Ledger, committed: ref Ledger, keepers: ref collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]], mine: fn(ref String) -> bool sync, implies: fn(ref Vec[String], ref Vec[String], ref collections::BTreeSet[String]) -> bool sync) -> String {
     let mut out: String = ""
     for (key, by_parameter) in keepers {
@@ -41,6 +43,14 @@ pub fn changed_contracts(now: ref Ledger, committed: ref Ledger, keepers: ref co
                 out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it runs `{param}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
             }
         }
+        // **A parameter kept, a result viewing one more source**
+        // (ADR-views-v4 D10): a caller that lent into it, or changes it while
+        // it uses the result, is refused now. A trait method's column is
+        // `NK1265`'s, said above.
+        if !keepers.contains_key(key) {
+            out.push_str(keeps_moved(key, old, new))
+        }
+        out.push_str(sources_moved(key, old, new))
         let names = condition_names(new)
         if !implies(old.requires, new.requires, names) {
             out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it required {conditions_said(old.requires)}, and now requires {conditions_said(new.requires)}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
@@ -118,6 +128,47 @@ fn column_moved(key: ref String, old: ref FnContract, new: ref FnContract, by_pa
         out.push_str(f"warning[NK1265]: the trait method `{key}` runs `{parameter}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
     }
     return out
+}
+
+/// `NK1208` for each parameter the `pub` function `key` keeps now and the
+/// committed entry `old` says it lends (ADR-views-v4 D2, D10). One it no
+/// longer keeps asks nothing more of a caller and is not said.
+fn keeps_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
+    let mut out: String = ""
+    for parameter in new.keeps {
+        if old.keeps.contains(parameter) {
+            continue
+        }
+        out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it keeps `{parameter}` now, and the committed ledger says it lends it.\n   = note: a caller that uses what it hands to `{parameter}` after the call is refused now (NK2101).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+    }
+    return out
+}
+
+/// `NK1208` for each parameter the result of the `pub` function `key` views
+/// now and the committed entry `old` does not name among its sources
+/// (ADR-views-v4 D8, D10). A source dropped asks nothing more of a caller
+/// and is not said.
+fn sources_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
+    let mut out: String = ""
+    for parameter in new.borrows {
+        if old.borrows.contains(parameter) {
+            continue
+        }
+        out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: its result views `{parameter}` now, and the committed ledger says it views {sources_said(old.borrows)}.\n   = note: a caller that changes what it hands to `{parameter}` while it still uses the result is refused now (NK2305).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+    }
+    return out
+}
+
+/// `` `a` or `b` ``, or `no parameter`.
+fn sources_said(list: ref Vec[String]) -> String {
+    if list.is_empty() {
+        return "no parameter"
+    }
+    let mut said: Vec[String] = []
+    for source in list {
+        said.push(f"`{source}`")
+    }
+    return said.join(" or ")
 }
 
 /// The names a condition of `contract` may read: `result`, each parameter,

@@ -1,0 +1,25 @@
+-- first build, the ledger written
+stash: signature = "(mut bx: Box, s: String) -> i64"
+pick: signature = "(a: String, b: String) -> ref(a) String"
+wide: signature = "(a: String, b: String) -> ref(a | b) String"
+-- stash keeps s, pick's result views b
+warning[NK1208]: `pick` asks more of its callers than the committed ledger says.
+   = note: its result views `b` now, and the committed ledger says it views `a`.
+   = note: a caller that changes what it hands to `b` while it still uses the result is refused now (NK2305).
+   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.
+warning[NK1208]: `stash` asks more of its callers than the committed ledger says.
+   = note: it keeps `s` now, and the committed ledger says it lends it.
+   = note: a caller that uses what it hands to `s` after the call is refused now (NK2101).
+   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.
+stash: keeps = ["s"]
+stash: signature = "(mut bx: Box, s: String) -> i64"
+pick: signature = "(a: String, b: String) -> ref(b) String"
+wide: signature = "(a: String, b: String) -> ref(a | b) String"
+-- both moved back
+warning[NK1208]: `pick` asks more of its callers than the committed ledger says.
+   = note: its result views `a` now, and the committed ledger says it views `b`.
+   = note: a caller that changes what it hands to `a` while it still uses the result is refused now (NK2305).
+   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.
+stash: signature = "(mut bx: Box, s: String) -> i64"
+pick: signature = "(a: String, b: String) -> ref(a) String"
+wide: signature = "(a: String, b: String) -> ref(a | b) String"

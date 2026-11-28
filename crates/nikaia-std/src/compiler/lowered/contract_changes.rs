@@ -13,6 +13,8 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
         let old = match committed.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !new.public || !mine(key) { continue; }
         for param in new.at_once.iter() { if !nikaia_std::list::contains(&old.at_once, &param) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it runs `{}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, param)); }; } }
+        if !keepers.contains_key(key) { out.push_str(&keeps_moved(key, old, new)); }
+        out.push_str(&sources_moved(key, old, new));
         let names = condition_names(new);
         if !implies(&old.requires, &new.requires, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it required {}, and now requires {}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.requires), conditions_said(&new.requires))); }; }
         if !implies(&new.ensures, &old.ensures, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` promises less than the committed ledger says.\n   = note: it ensured {}, and now ensures {}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.ensures), conditions_said(&new.ensures))); }; }
@@ -67,6 +69,31 @@ pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_par
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1265]: the trait method `{}` runs `{}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter)); };
     }
     out
+}
+
+pub(crate) fn keeps_moved(key: &str, old: &FnContract, new: &FnContract) -> String {
+    let mut out: String = String::from("");
+    for parameter in new.keeps.iter() {
+        if nikaia_std::list::contains(&old.keeps, &parameter) { continue; }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it keeps `{}` now, and the committed ledger says it lends it.\n   = note: a caller that uses what it hands to `{}` after the call is refused now (NK2101).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter, parameter)); };
+    }
+    out
+}
+
+pub(crate) fn sources_moved(key: &str, old: &FnContract, new: &FnContract) -> String {
+    let mut out: String = String::from("");
+    for parameter in new.borrows.iter() {
+        if nikaia_std::list::contains(&old.borrows, &parameter) { continue; }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: its result views `{}` now, and the committed ledger says it views {}.\n   = note: a caller that changes what it hands to `{}` while it still uses the result is refused now (NK2305).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter, sources_said(&old.borrows), parameter)); };
+    }
+    out
+}
+
+pub(crate) fn sources_said(list: &[String]) -> String {
+    if list.is_empty() { return String::from("no parameter"); }
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    said.reserve(list.iter().size_hint().0); for source in list.iter() { said.push(format!("`{}`", source)); }
+    nikaia_std::block::Text::from(said.join(" or "))
 }
 
 pub(crate) fn condition_names(contract: &FnContract) -> collections::BTreeSet<String> {
