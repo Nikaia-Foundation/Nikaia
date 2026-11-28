@@ -523,13 +523,36 @@ impl EmitState {
         return f"[{joined}]"
     }
 
+    /// **How many fields of the struct `name` hold a view** (#2905): where
+    /// one alone does, a field overwritten leaves no other field a handle
+    /// to keep.
+    fn emit_held_view_fields(ref self, world: ref EmitWorld, name: ref String) -> i64 {
+        let mut count = 0
+        for item in world.items {
+            match item.node {
+                Item::Struct { name: own, fields, .. } => {
+                    if world.words.resolve(own) == name {
+                        for field in fields {
+                            if holds_view(field.ty) || self.names_borrowing(world, field.ty) {
+                                count += 1
+                            }
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
+        return count
+    }
+
     /// **Where each field of a held struct is checked when one field of it is
     /// overwritten** (ADR-tether-v1 D12, #2878): `[At; fields]` for its
-    /// `__hold_at`, the field written at the place of the buffer the plan
-    /// names for the value (`In` where it is plainly a view of it, else
-    /// `Near`), every other field `Found` among the new keeps, so a view of a
-    /// buffer the element no longer holds is copied. Null where `name` is no
-    /// struct of views the file declares without type parameters.
+    /// `__rebase_at` in `Holding::within`, the field written at the place of
+    /// the buffer the plan names for the value (`In` where it is plainly a
+    /// view of it, else `Near`), every other field `Found` among the new keeps
+    /// and the element's own, so it keeps the handle it had (#2905). Null
+    /// where `name` is no struct of views the file declares without type
+    /// parameters.
     fn emit_held_field_at(ref self, world: ref EmitWorld, name: ref String, written: ref String, place: (i64, bool)?, buffers: ref Vec[i64]) -> String? {
         let mut declared: Vec[FieldDef]? = null
         for item in world.items {

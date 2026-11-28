@@ -926,7 +926,6 @@ impl EmitState {
     pub(crate) fn emit_stmt_assign_rehold<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, keeper: &Expr, index: &Expr, field: winnow_grammar::Symbol, value: &Expr, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
         let root = match emit_read_root(world, keeper) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        let keeps = match self.emit_stmt_held_keeps(&walk, &scope.function, at, &root) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let key = match self.keep_plan_key(&walk, &scope.function) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let named = match plan.keeper_structs.get(&root) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
@@ -940,6 +939,21 @@ impl EmitState {
         }
         let name = nikaia_std::block::Text::from(emit_text(world, field).to_string());
         let ats = match self.emit_held_field_at(world, &named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let handle = emit_keep_handle(&plan.count);
+        let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
+            let b = nikaia_std::num::value(b);
+            keeps.push(format!("{}::clone(&__keep_{})", handle, b));
+        }
+        if keeps.is_empty() { keeps.push(format!("{}::new(nikaia_std::tether::Keep::new())", handle)); }
+        let width = nikaia_std::index::or(plan.widths.get(&root), || 1);
+        if self.emit_held_view_fields(world, &named) <= 1 {
+            while (keeps.len() as i64) < width {
+                let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
+                keeps.push(last);
+            }
+        } else { for k in 0..width { keeps.push(format!("{}::clone(&__nikaia_held[{}])", handle, k)); } }
+        let given = nikaia_std::block::Text::from(keeps.join(", "));
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         out.push("{ let __nikaia_stored = ");
         out.push(&before);
@@ -956,7 +970,11 @@ impl EmitState {
             self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
             out.push(")]");
         }
-        out.push(&format!("; let mut __nikaia_value = __nikaia_slot.get().clone(); __nikaia_value.{} = __nikaia_stored; *__nikaia_slot = __nikaia_value.__hold_at([{}], {}); }}", escaped_name(&name), keeps, ats));
+        if self.emit_held_view_fields(world, &named) <= 1 {
+            out.push(&format!("; let mut __nikaia_value = __nikaia_slot.get().clone(); __nikaia_value.{} = __nikaia_stored; *__nikaia_slot = __nikaia_value.__hold_at([{}], {}); }}", escaped_name(&name), given, ats));
+            return Ok(true);
+        }
+        out.push(&format!("; let mut __nikaia_value = __nikaia_slot.get().clone(); __nikaia_value.{} = __nikaia_stored; let __nikaia_held = __nikaia_slot.keeps(); *__nikaia_slot = nikaia_std::tether::Holding::within([{}], move |keeps| __nikaia_value.__rebase_at(&keeps, {})); }}", escaped_name(&name), given, ats));
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

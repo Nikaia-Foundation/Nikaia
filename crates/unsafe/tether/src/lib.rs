@@ -833,6 +833,16 @@ pub trait Views {
 /// and nowhere else.
 pub struct Keeps<'a, const N: usize> {
     keeps: [&'a Keep; N],
+    /// Where a [`Holding::within`] builds the struct: which keeps a view
+    /// was taken from, and how many it may take; `None` everywhere else.
+    used: Option<&'a Used>,
+}
+
+/// **The keeps a struct built by [`Holding::within`] took a view from**, one
+/// bit each, and how many of them it may keep: those it holds afterwards.
+pub struct Used {
+    taken: std::cell::Cell<u64>,
+    room: usize,
 }
 
 impl<'a, const N: usize> Keeps<'a, N> {
@@ -840,28 +850,88 @@ impl<'a, const N: usize> Keeps<'a, N> {
     /// none of them, a copy put into the first ([`Keep::view`]).
     pub fn view(&self, text: &str) -> &'a str {
         const { assert!(N > 0, "a holding needs a keep") };
-        self.keeps
+        let found = self
+            .keeps
             .iter()
-            .find_map(|keep| keep.find(text))
-            .unwrap_or_else(|| self.keeps[0].view(text))
+            .enumerate()
+            .find_map(|(at, keep)| keep.find(text).map(|view| (at, view)));
+        match found {
+            Some((at, view)) if self.take(at) => view,
+            _ => self.keeps[self.home()].view(text),
+        }
     }
 
     /// `text`, as a view of the buffer at `at` in keep `keep`, which the
     /// compiler says it points into ([`Keep::view_in`]).
     #[track_caller]
     pub fn view_in(&self, keep: usize, at: Place, text: &str) -> &'a str {
-        self.keeps[keep].view_in(at, text)
+        if self.take(keep) {
+            return self.keeps[keep].view_in(at, text);
+        }
+        self.keeps[self.home()].view(text)
     }
 
     /// [`Keeps::view_in`], where the view may be a literal
     /// ([`Keep::view_near`]).
     pub fn view_near(&self, keep: usize, at: Place, text: &str) -> &'a str {
-        self.keeps[keep].view_near(at, text)
+        if self.take(keep) {
+            return self.keeps[keep].view_near(at, text);
+        }
+        self.keeps[self.home()].view(text)
     }
 
     /// One of the keeps.
     pub fn get(&self, at: usize) -> &'a Keep {
-        self.keeps[at]
+        if self.take(at) {
+            return self.keeps[at];
+        }
+        self.keeps[self.home()]
+    }
+
+    /// The first keep that is the same as the one at `at`: a keep given twice
+    /// (padded to the width) is taken once.
+    fn first_of(&self, at: usize) -> usize {
+        let keep = self.keeps[at];
+        (0..at)
+            .find(|&before| std::ptr::eq(self.keeps[before], keep))
+            .unwrap_or(at)
+    }
+
+    /// Whether a view may be taken from the keep at `at`: always, except in
+    /// [`Holding::within`], where it is one taken already or there is room
+    /// for one more.
+    fn take(&self, at: usize) -> bool {
+        let Some(used) = self.used else {
+            return true;
+        };
+        let taken = used.taken.get();
+        if taken & (1u64 << at) != 0 {
+            return true;
+        }
+        let bit = 1u64 << self.first_of(at);
+        if taken & bit != 0 {
+            return true;
+        }
+        if (taken.count_ones() as usize) < used.room {
+            used.taken.set(taken | bit);
+            return true;
+        }
+        false
+    }
+
+    /// The keep a view goes into that is in none it may take: the first one
+    /// taken (the first of all where none is yet) - copied, the one way left
+    /// where the struct points into more buffers than it has room for.
+    fn home(&self) -> usize {
+        let Some(used) = self.used else {
+            return 0;
+        };
+        let taken = used.taken.get();
+        if taken == 0 {
+            used.taken.set(1);
+            return 0;
+        }
+        taken.trailing_zeros() as usize
     }
 }
 
@@ -1177,6 +1247,7 @@ impl<V: Views, const N: usize> Holding<V, N> {
     ) -> Self {
         let value = build(Keeps {
             keeps: keeps.each_ref().map(|keep| &**keep),
+            used: None,
         });
         let value = std::mem::ManuallyDrop::new(value);
         // SAFETY: `V::Of<'_>` and `V::Of<'static>` are one type up to a
@@ -1187,6 +1258,65 @@ impl<V: Views, const N: usize> Holding<V, N> {
         // borrow of `self` - and `self` holds the `Arc`s that keep each
         // `Keep`, and every buffer in it, where it is.
         let value = unsafe { std::mem::transmute_copy::<V::Of<'_>, V::Of<'static>>(&value) };
+        Holding {
+            value: Dangling::new(value),
+            keeps,
+        }
+    }
+
+    /// **Build the struct from `M` keeps and hold it by the `N` it points
+    /// into** (ADR-tether-v1 D12, #2905): for one field of a held struct
+    /// overwritten, the keeps of the new value's buffers and the element's
+    /// own - each other field is found again where it points, so it keeps its
+    /// handle and nothing is copied, and the handle the field held is dropped
+    /// where no other field points into it. A keep is taken where a view is
+    /// taken from it ([`Keeps`] counts them); a view of a keep beyond the
+    /// `N` there is room for is copied into the first taken, the one copy
+    /// left where the struct points into more buffers than it has handles.
+    pub fn within<const M: usize>(
+        keeps: [Arc<Keep>; M],
+        build: impl for<'a> FnOnce(Keeps<'a, M>) -> V::Of<'a>,
+    ) -> Self {
+        const { assert!(N > 0 && N <= M && M <= 64, "a holding needs a keep") };
+        let used = Used {
+            taken: std::cell::Cell::new(0),
+            room: N,
+        };
+        let value = build(Keeps {
+            keeps: keeps.each_ref().map(|keep| &**keep),
+            used: Some(&used),
+        });
+        let value = std::mem::ManuallyDrop::new(value);
+        // SAFETY: as in `new`. Every view `build` made was taken from a keep
+        // through `Keeps`, which set that keep's bit (or the bit of the first
+        // keep that is the same one), or is `'static`; the keeps kept below
+        // are exactly those bits, so every view points into a keep stored
+        // beside it, and the keeps dropped hold nothing it points into.
+        let value = unsafe { std::mem::transmute_copy::<V::Of<'_>, V::Of<'static>>(&value) };
+        let taken = used.taken.get().max(1);
+        let count = taken.count_ones() as usize;
+        // The keeps taken, in their order, moved rather than counted again;
+        // the rest are dropped with `given`.
+        let mut given = keeps.into_iter();
+        let mut from = 0;
+        let mut next = move || loop {
+            let keep = given.next().expect("a holding needs a keep");
+            from += 1;
+            if taken & (1u64 << (from - 1)) != 0 {
+                return keep;
+            }
+        };
+        let mut pad: Option<Arc<Keep>> = None;
+        let keeps: [Arc<Keep>; N] = std::array::from_fn(|at| {
+            if at < count {
+                let keep = next();
+                if at == 0 && count < N {
+                    pad = Some(Arc::clone(&keep));
+                }
+                return keep;
+            }
+            pad.clone().expect("a holding needs a keep")
+        });
         Holding {
             value: Dangling::new(value),
             keeps,
@@ -1231,6 +1361,7 @@ impl<V: Views, const N: usize> Holding<V, N> {
     ) -> R {
         let keeps = Keeps {
             keeps: self.keeps.each_ref().map(|keep| &**keep),
+            used: None,
         };
         let value: *mut V::Of<'static> = self.value.get_mut();
         // SAFETY: the same value up to a lifetime, borrowed mutably for as

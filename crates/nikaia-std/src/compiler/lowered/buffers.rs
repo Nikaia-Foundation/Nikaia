@@ -146,6 +146,7 @@ pub(crate) struct BufferWalk {
     pub(crate) sheds: collections::BTreeMap<String, Vec<Vec<(i64, bool)>>>,
     pub(crate) puts_into: collections::BTreeMap<(i64, String), PutsAt>,
     pub(crate) struct_puts: collections::BTreeMap<String, String>,
+    pub(crate) field_widths: collections::BTreeMap<String, i64>,
     pub(crate) taken: collections::BTreeMap<String, String>,
     pub(crate) reassigned: collections::BTreeMap<i64, i64>,
     pub(crate) handed: collections::BTreeMap<i64, i64>,
@@ -523,7 +524,7 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
         Item::Fn { receiver, args, body, .. } => (receiver, args, body),
         _ => return None,
     };
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], reads: collections::BTreeSet::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], reads: collections::BTreeSet::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
         let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![] };
@@ -785,11 +786,19 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                     walk.wholes.insert((at, nikaia_std::block::Text::from(root.to_string())), nikaia_std::index::or(bound.as_ref().map(|__nikaia_it| __nikaia_it.at), || 0));
                 }
             }
+            let mut view_fields: i64 = -1;
             let overwritten = op.is_none() && match target {
                 Expr::Index { .. } => true,
-                Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); matches!(base, Expr::Index { .. }) },
+                Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match base {
+                    Expr::Index { .. } => {
+                        view_fields = written_view_fields(&root, name, ask, &walk);
+                        view_fields != 0
+                    },
+                    _ => false,
+                } },
                 _ => false,
             };
+            if overwritten && view_fields > nikaia_std::index::or(*nikaia_std::index::get(&walk.field_widths, &root), || 0) { walk.field_widths.insert(nikaia_std::block::Text::from(root.to_string()), view_fields); }
             if overwritten {
                 shed(&root, walk);
                 put_into(&root, 0, &origins, put_shape(value, &origins, ask, &walk), walk);
@@ -2315,6 +2324,11 @@ pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferA
         let width = nikaia_std::index::or(*nikaia_std::index::get(&plan.widths, &place.1), || 1);
         if widest > width { plan.widths.insert(nikaia_std::block::Text::from(place.1.to_string()), widest); } else { plan.widths.insert(nikaia_std::block::Text::from(place.1.to_string()), width); }
     }
+    for (keeper, fields) in walk.field_widths.iter() {
+        let fields = nikaia_std::num::value(fields);
+        let width = match *nikaia_std::index::get(&plan.widths, keeper) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+        if fields > width { plan.widths.insert(nikaia_std::block::Text::from(keeper.to_string()), fields); }
+    }
     for keeper in plan.element_keepers.iter() {
         let written = keeper_type(keeper, walk);
         let names_one = struct_of_views_maybe((written).as_ref(), ask);
@@ -2344,6 +2358,28 @@ pub(crate) fn a_sequence_container(written: Option<&Type>, ask: &BufferAsk<'_, '
     let ty = match written { Some(__nikaia_value) => __nikaia_value, None => return true };
     let container = ask.names.resolve(ty.name);
     container == "Vec" || container == "List" || container == "VecDeque" || container == "Deque"
+}
+
+pub(crate) fn written_view_fields(keeper: &str, field: winnow_grammar::Symbol, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> i64 {
+    let local = match local_of(keeper, walk) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let ty = match local.ty { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let named = match struct_in(ask.names, &ty, &ask.context.borrowing) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let declared = match *nikaia_std::index::get(&ask.context.structs, &named) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let wanted = ask.names.resolve(field);
+    let mut views: i64 = 0;
+    let mut written = false;
+    let mut found = false;
+    for (name, field_ty) in declared.fields.iter() {
+        let carries = ask.context.carries(ask.names, field_ty);
+        if carries { views = unsafe { nikaia_std::proven::add::<i64>(views, 1) }; }
+        if name == wanted {
+            found = true;
+            written = carries;
+        }
+    }
+    if !found { return -1; }
+    if !written { return 0; }
+    views
 }
 
 pub(crate) fn keeper_type(keeper: &str, walk: &BufferWalk) -> Option<Type> {

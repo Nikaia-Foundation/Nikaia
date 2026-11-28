@@ -50,6 +50,7 @@ anything that needs the same.
 | `within` (inside `find` and `view_in`) | `str::from_utf8_unchecked` | the bytes are found **by address**: they are the very bytes the `&str` asked about is made of, so they are UTF-8 |
 | `Held::new`, `Held::in_place`, `Held::near` | `&str` → `&'static str` | the view came from `Keep::find`, `Keep::view`, `Keep::view_in` or `Keep::view_near`, which hand back nothing but a view of that keep's own buffers, and the keep stored beside it keeps them alive |
 | `Holding::new`, `Holding::clone` | `transmute_copy` of `V::Of<'_>` to `V::Of<'static>` | the closure must work for every lifetime and is handed only the keeps, so the struct can point only into them or at `'static` data; it is private, dropped before the keeps, and handed out only through `get`, which shortens it back |
+| `Holding::within` | the same `transmute_copy` | as `Holding::new`, and every way the closure gets a view out of `Keeps` (`view`, `view_in`, `view_near`, `get`) sets the bit of the keep it came from, or copies into one already set where no room is left; exactly the keeps whose bit is set are stored beside the struct, so the keeps dropped hold nothing it points into (Nikaia's #2905) |
 
 **Two things the compiler checks for the caller**, so neither is a comment:
 

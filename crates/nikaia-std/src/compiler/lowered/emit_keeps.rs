@@ -376,6 +376,19 @@ impl EmitState {
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(format!("[{}]", joined))
     }
+    pub(crate) fn emit_held_view_fields(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> i64 {
+        let mut count: i64 = 0;
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Struct { name: own, fields, .. } => {
+                    let own = *own;
+                    if world.words.resolve(own) == name { for field in fields.iter() { if holds_view(&field.ty) || self.names_borrowing(world, &field.ty) { count += 1; } } }
+                },
+                _ => { },
+            }
+        }
+        count
+    }
     pub(crate) fn emit_held_field_at(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str, written: &str, place: Option<(i64, bool)>, buffers: &[i64]) -> Option<String> {
         let mut declared: Option<Vec<FieldDef>> = None;
         for item in world.items.iter() {

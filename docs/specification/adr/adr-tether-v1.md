@@ -204,7 +204,12 @@ map whose key may be present remove an entry as `remove` does (supervisor
 decision, 2026-11-28, #2858). So does `xs[i].f = v`, an overwrite of one
 field of a held struct: the element is held again, the field's view by a
 handle on its new buffer, and the handle it replaced is dropped (supervisor
-decision, 2026-11-28, #2878).
+decision, 2026-11-28, #2878). The element's other fields keep the handles
+they had, uncopied (ADR-stream-buffers-v1 D1, #2905): the element is held
+again by the new buffer's keep beside its own, and keeps each that a field
+still points into (`Holding::within`); a container where a view field of an
+element is written has a handle per view field. A write of a field that holds
+no view (a number, text of its own) replaces no handle and removes nothing.
 
 ### D13 — Views are followed by origin, and the analysis errs towards a keep.
 

@@ -253,6 +253,9 @@ struct BufferWalk {
     sheds: collections::BTreeMap[String, Vec[Vec[(i64, bool)]]],
     puts_into: collections::BTreeMap[(i64, String), PutsAt],
     struct_puts: collections::BTreeMap[String, String],
+    /// The keepers a view field of an element is written into (#2905), with
+    /// the number of view fields their struct has: a handle each.
+    field_widths: collections::BTreeMap[String, i64],
     taken: collections::BTreeMap[String, String],
     reassigned: collections::BTreeMap[i64, i64],
     /// An assignment of a whole buffer local to another, by the `let` of the
@@ -744,7 +747,7 @@ fn walked(item: ref Item, target: String?, carries: bool, streams: bool, ask: re
         Item::Fn { receiver, args, body, .. } => (receiver, args, body),
         else => return null,
     }
-    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], reads: collections::BTreeSet() }
+    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), field_widths: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], reads: collections::BTreeSet() }
     open_scope(walk)
     for arg in args {
         let parameter = Local { at: 0, path: [], origins: collections::BTreeSet(), ty: arg.ty.clone(), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, arg.ty), buffer: false, text: false, number: false, parts: [] }
@@ -1086,14 +1089,25 @@ fn walked_statement(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, holes_of
             // **An element overwritten drops the one it replaces** (ADR-tether-v1
             // D12, supervisor decision on #2858): `xs[i] = w` and `m[k] = w` are
             // a removal and a put, as `m.insert(k, w)` is; so is `xs[i].f = w`,
-            // one field of it (#2878): the field's handle is replaced.
+            // one field of it (#2878): the field's handle is replaced - where
+            // the field holds a view (#2905); a number or text of its own
+            // written replaces no handle.
+            let mut view_fields = -1
             let overwritten = op == null && match target {
                 Expr::Index { .. } => true,
-                Expr::Field { base, .. } => match base {
-                    Expr::Index { .. } => true,
+                Expr::Field { base, name, .. } => match base {
+                    Expr::Index { .. } => {
+                        view_fields = written_view_fields(root, name, ask, walk)
+                        view_fields != 0
+                    }
                     else => false,
                 },
                 else => false,
+            }
+            // **Room for a handle per view field** (#2905): the field written
+            // takes the new value's, the others keep theirs.
+            if overwritten && view_fields > (walk.field_widths[root] ?? 0) {
+                walk.field_widths.insert(root.clone(), view_fields)
             }
             if overwritten {
                 shed(root, walk)
@@ -3202,6 +3216,14 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
             plan.widths.insert(place.1.clone(), width)
         }
     }
+    // **A handle per view field where one is written** (#2905), so a field
+    // overwritten replaces its own and the others keep theirs, uncopied.
+    for (keeper, fields) in walk.field_widths {
+        let width = plan.widths[keeper] ?? continue
+        if fields > width {
+            plan.widths.insert(keeper.clone(), fields)
+        }
+    }
     // **Which keepers hold structs** (ADR-tether-v1 D17): read through the handle.
     for keeper in plan.element_keepers {
         let written = keeper_type(keeper, walk)
@@ -3238,6 +3260,37 @@ fn a_sequence_container(written: ref Type?, ask: ref BufferAsk) -> bool {
     let ty = written ?? return true
     let container = ask.names.resolve(ty.name)
     return container == "Vec" || container == "List" || container == "VecDeque" || container == "Deque"
+}
+
+/// **How many view fields the struct of the elements of `keeper` has**,
+/// where its field `field` holds a view (#2905); 0 where that field holds
+/// none (a number, text of its own), -1 where the struct is not known.
+fn written_view_fields(keeper: ref String, field: winnow_grammar::Symbol, ask: ref BufferAsk, walk: ref BufferWalk) -> i64 {
+    let local = local_of(keeper, walk) ?? return -1
+    let ty = local.ty ?? return -1
+    let named = struct_in(ask.names, ty, ask.context.borrowing) ?? return -1
+    let declared = ask.context.structs[named] ?? return -1
+    let wanted = ask.names.resolve(field)
+    let mut views = 0
+    let mut written = false
+    let mut found = false
+    for (name, field_ty) in declared.fields {
+        let carries = ask.context.carries(ask.names, field_ty)
+        if carries {
+            views += 1
+        }
+        if name == wanted {
+            found = true
+            written = carries
+        }
+    }
+    if !found {
+        return -1
+    }
+    if !written {
+        return 0
+    }
+    return views
 }
 
 fn keeper_type(keeper: ref String, walk: ref BufferWalk) -> Type? {

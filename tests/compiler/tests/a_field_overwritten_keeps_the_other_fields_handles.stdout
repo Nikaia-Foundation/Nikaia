@@ -1,0 +1,9 @@
+main (keeps):
+    `ta` lives in a keep of its own, held by each view kept of it, because what keeps the views drops entries while the loop goes on
+    `tb` lives in a keep of its own, held by each view kept of it, because what keeps the views drops entries while the loop goes on
+    `recent` holds each struct with a handle on each of the 2 buffers it points into
+    the keep of `ta` counts atomically: a struct of views holds it, and a struct of views (`Holding`) is counted atomically
+    the keep of `tb` counts atomically: a struct of views holds it, and a struct of views (`Holding`) is counted atomically
+overwrites 1, handing the element's keeps on 1
+8 1880 a45 b3
+exit 0 0
