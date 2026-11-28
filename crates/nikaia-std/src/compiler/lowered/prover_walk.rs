@@ -16,6 +16,7 @@ pub struct ProverWalk {
     pub std_claims: collections::BTreeMap<(i64, i64), String>,
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
     pub raw_paths: collections::BTreeMap<i64, RawPathCheck>,
+    pub leaving: ProverLeaving,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1377,7 +1378,7 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
                 for found in findings.iter() { walk.findings.push(found.clone()); }
                 return false;
             }
-            if prover_leaving_spelled(func, words) && ProverLeaving::of(program, own, words).leaves(func, &scope.locals, words) {
+            if prover_leaving_spelled(func, words) && walk.leaving.leaves(func, &scope.locals, words) {
                 prover_expr(walk, expr, span, &scope, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
                 return true;
             }

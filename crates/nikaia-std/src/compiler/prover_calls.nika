@@ -1330,8 +1330,7 @@ impl ProverLeaving {
             for item in program.items {
                 match item.node {
                     Item::Fn { name, receiver, generics, args, body, .. } => {
-                        // The cheap tests first: `of` runs at every call, and
-                        // `within` reads the whole body.
+                        // The cheap tests first: `within` reads the whole body.
                         if receiver != null || !generics.is_empty() || !prover_ends_in_leaving_call(leaving, body, words) {
                             continue
                         }
@@ -1406,8 +1405,7 @@ impl ProverLeaving {
 
 /// Whether the last statement of `body` is a call `leaving` says never comes
 /// back where no name is hidden: the cheap test before
-/// `ProverLeaving::within` reads the body (hiding only makes it false), since
-/// `of` runs at every call of a program.
+/// `ProverLeaving::within` reads the body (hiding only makes it false).
 fn prover_ends_in_leaving_call(leaving: ref ProverLeaving, body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
     let last = body.stmts.last() ?? return false
     return match last.node {
