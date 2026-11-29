@@ -2786,8 +2786,10 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             Ty::Named { .. } => true,
             else => false,
         }
+        // So is one a view handed back by a call or a `??` lends (#2687):
+        // `for name in t ?? []` over a `ref Vec[String]` binds `ref String`.
         let mut bound = element.clone()
-        if lent && !mut_view && !copied && !declared_copy && named {
+        if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named {
             bound = view_of_type(element)
         }
         let id = state.a_new_binding()

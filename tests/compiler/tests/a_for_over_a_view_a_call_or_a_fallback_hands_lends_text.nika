@@ -1,0 +1,45 @@
+// **A `for` over a view a call or a `??` hands back lends its texts**
+// (#2687): `for name in t ?? []` over a `ref Vec[String]?`, and `for name
+// in names(t)` where `names` returns `ref Vec[String]`, bind each name as
+// a view, as a walk over the place does, so a method taking a view gets
+// it as it is. Both were handed to rustc as `contains_key(&name)` (`Text:
+// Borrow<&Text>` is not satisfied).
+
+use std::collections
+
+fn names(v: ref Vec[String]) -> ref Vec[String] {
+	return v
+}
+
+fn count(m: ref collections::BTreeMap[String, i64], t: ref Vec[String]?) -> i64 {
+	let mut n = 0
+	for name in t ?? [] {
+		if m.contains_key(name) {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn count_named(m: ref collections::BTreeMap[String, i64], t: ref Vec[String]) -> i64 {
+	let mut n = 0
+	for name in names(t) {
+		if m.contains_key(name) {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut k = String()
+	k.push_str("a")
+	m.insert(k.clone(), 1)
+	let mut other = String()
+	other.push_str("b")
+	let all: Vec[String] = [k.clone(), other]
+	let v: Vec[String]? = [k]
+	let none: Vec[String]? = null
+	println(f"{count(m, v)} {count(m, none)} {count_named(m, all)}")
+}

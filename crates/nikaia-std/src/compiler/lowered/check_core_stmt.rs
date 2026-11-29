@@ -1946,7 +1946,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         if a_view { state.facts.copied_view_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let named = matches!(element, Ty::Named { .. });
         let mut bound = element.clone();
-        if lent && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
+        if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
         let id = state.a_new_binding();
         if streams { state.flow.stream_lines.insert(id); }
         if !lent && name != "_" && (state.flow.lent_walks.contains(&(id_of(iter) as i64)) || element.is_a_view()) && check_owned_text(&bound) { state.flow.lent_text_params.insert(id); }
