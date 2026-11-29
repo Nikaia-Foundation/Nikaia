@@ -551,11 +551,86 @@ pub fn proofs_ask_again_from(mut t: ProofsThread, before: ref ProofsSoFar) {
     book.used = before.used.clone()
 }
 
+/// **What the open book was asked that it holds an answer for** (#2931),
+/// as text a cache keeps beside what it answered: one line per key
+/// (`a KEY`) and per invariant's place (`u PLACE`). A key asked whose
+/// question has no entry is not written to the file, and is left out.
+pub fn proofs_recorded(t: ref ProofsThread) -> String {
+    let mut out = ""
+    let book = t.book ?? return out
+    for key in book.asked.iter() {
+        if book.entries.contains_key(key) {
+            out.push_str(f"a {key}\n")
+        }
+    }
+    for place in book.used.iter() {
+        if book.invariants.contains_key(place) {
+            out.push_str(f"u {place}\n")
+        }
+    }
+    return out
+}
+
+/// **The questions `recorded` names, asked again of the open book without
+/// asking them** (#2931): a file `lower-std` takes from its cache asks
+/// nothing, and the book keeps its answers all the same. Only where the book
+/// holds every one of them: else nothing is marked and the answer is
+/// `false`, and the file is checked again, which asks them (ADR-270 D4).
+pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
+    let mut book = t.book ?? return true
+    let mut asked: Vec[String] = []
+    let mut used: Vec[String] = []
+    for line in recorded.lines() {
+        let key = line.strip_prefix("a ")
+        if key != null {
+            let held = key ?? ""
+            if !book.entries.contains_key(held) {
+                return false
+            }
+            asked.push(held.clone())
+            continue
+        }
+        let place = line.strip_prefix("u ") ?? return false
+        if !book.invariants.contains_key(place) {
+            return false
+        }
+        used.push(place.clone())
+    }
+    for key in asked {
+        book.asked.insert(key.clone())
+    }
+    for place in used {
+        book.used.insert(place.clone())
+    }
+    return true
+}
+
 /// **The book a worker thread asks from** (ADR-270 D4): every recorded
 /// answer and invariant to read, nothing asked or searched yet, so that
 /// [`proofs_book_merge`] adds only what the worker did.
 pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
     return ProofsBook { entries: book.entries.clone(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: book.invariants.clone(), used: collections::BTreeSet(), root: book.root?.clone() }
+}
+
+/// **A worker's book cut to what it found beyond `from`**, the book it was
+/// copied from (#2931): the entries and invariants `from` holds are the
+/// copy's, and [`proofs_book_merge`] adds none of them, so a part kept until
+/// every item is done holds only what is new, not a whole copy each.
+pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
+    let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
+    for (key, entry) in part.entries.iter() {
+        if !from.entries.contains_key(key) {
+            entries.insert(key.clone(), entry.clone())
+        }
+    }
+    part.entries = entries
+    let mut invariants: collections::BTreeMap[String, String] = collections::BTreeMap()
+    for (place, parts) in part.invariants.iter() {
+        if !from.invariants.contains_key(place) {
+            invariants.insert(place.clone(), parts.clone())
+        }
+    }
+    part.invariants = invariants
 }
 
 /// **What a worker's book adds to the book it was copied from**: the

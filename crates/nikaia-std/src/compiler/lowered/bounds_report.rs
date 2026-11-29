@@ -48,10 +48,10 @@ pub(crate) fn bounds_report_no_function() -> String { String::from("a grammar's 
 #[allow(clippy::too_many_arguments)]
 pub fn bounds_report_checked(program: &Program, words: &winnow_grammar::InternerContext, source: &str, path: &str, facts: &BoundsReportFacts, bounds: &BoundsChecks, overflow: &OverflowChecks, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> String {
     let sites = bounds_report_sites(program, words, source, facts, &mut *holes_of);
-    let indexes = sites.iter().filter(|&s| { s.index }).count() as i64;
+    let indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in sites.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index }) as i64; } __nikaia_count });
     let operations = sites.len() as i64 - indexes;
-    let proved_indexes = sites.iter().filter(|&s| { s.index && s.proved }).count() as i64;
-    let proved_operations = sites.iter().filter(|&s| { !s.index && s.proved }).count() as i64;
+    let proved_indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in sites.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index && s.proved }) as i64; } __nikaia_count });
+    let proved_operations = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in sites.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { !s.index && s.proved }) as i64; } __nikaia_count });
     let mut out = format!("bounds in {}: {} indexes, {} proved; {} operations, {} proved - written without their check: indexes {}, operations {}\n", path, indexes, proved_indexes, operations, proved_operations, bounds.name(), overflow.name());
     let widest = nikaia_std::index::or(sites.iter().map(|s| { s.text.len() as i64 }).max(), || 0);
     let width = widest.min(40);

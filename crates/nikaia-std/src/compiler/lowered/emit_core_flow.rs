@@ -115,7 +115,7 @@ pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_>, value:
     };
     if !a_split { return 0; }
     match fallback {
-        Expr::Tuple(parts, _) => if parts.iter().all(|part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { 1 } else { 2 },
+        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in parts.iter() { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found }) { 1 } else { 2 },
         _ => 0,
     }
 }

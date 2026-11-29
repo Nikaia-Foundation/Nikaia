@@ -19,7 +19,7 @@ pub(crate) fn cargo_json_lines(messages: &str) -> Vec<json::Value> {
 pub(crate) fn cargo_json_member(value: Option<&json::Value>, key: &str) -> Option<json::Value> {
     let present = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
     match present {
-        json::Value::Object(members) => match members.iter().find(|&member| { member.key == key }).map(|__nikaia_it| &__nikaia_it.value) {
+        json::Value::Object(members) => match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in members.iter() { if __nikaia_apply(&__nikaia_item, |&member| { member.key == key }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }).map(|__nikaia_it| &__nikaia_it.value) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         },

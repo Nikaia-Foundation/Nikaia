@@ -3514,7 +3514,7 @@ pub(crate) fn prover_a_property(program: &Program, words: &winnow_grammar::Inter
                 let can_throw = *can_throw; let is_sync = *is_sync; let name = *name;
                 if receiver.is_none() && named_as((name).as_ref(), words, wanted) {
                     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return is_sync && !args.is_empty() && args.iter().all(|arg| { !arg.mutable }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
+                    return is_sync && !args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
                 }
             },
             _ => { },
@@ -3604,7 +3604,7 @@ pub(crate) fn prover_a_method_property(program: &Program, words: &winnow_grammar
                             if !named_as((name).as_ref(), words, wanted) { continue; }
                             let lent = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
                             let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                            if lent.is_mut || lent.is_keep || !is_sync || !args.iter().all(|arg| { !arg.mutable }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
+                            if lent.is_mut || lent.is_keep || !is_sync || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
                             found = true;
                         },
                         _ => { },
@@ -4325,7 +4325,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
             if name == key { continue; }
             let reads = match &contract.signature {
                 None => false,
-                Some(sig) => sig.mutable.iter().all(|arg| { AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&("self")) }),
+                Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in sig.mutable.iter() { if !__nikaia_apply(__nikaia_item, |arg| { AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found }),
             };
             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&name)), || true);
             methods.insert(name, before && reads);
@@ -4339,7 +4339,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
                         Item::Fn { name, args, .. } => {
                             let name = *name;
                             let named = words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                            let reads = args.iter().all(|arg| { !arg.mutable });
+                            let reads = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found });
                             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&named)), || true);
                             methods.insert(named, before && reads);
                         },

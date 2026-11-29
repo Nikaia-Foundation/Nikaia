@@ -84,13 +84,13 @@ pub(crate) fn emit_same_line_function(name: &str, stream: bool) -> String {
 
 pub(crate) fn emit_writes_a_built_in(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, called: &str, arity: i64) -> bool {
     match pattern {
-        Pattern::Seq(parts) => parts.iter().any(|part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }),
-        Pattern::Choice(parts) => parts.iter().any(|part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }),
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found }),
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(called) || args.iter().any(|arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) },
+        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(called) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found }) },
         _ => false,
     }
 }
@@ -445,7 +445,7 @@ impl EmitState {
         }
         out.push("    }\n");
         if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
-        if lines { out.push(&emit_same_line_function(name, def.rules.iter().any(|rule| { rule.stream && rule.is_entry }))); }
+        if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in def.rules.iter() { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found }))); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -760,7 +760,7 @@ pub(crate) fn stream_item(pattern: &Pattern) -> bool {
 pub(crate) fn emit_passes_a_cut(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Cut => true,
-        Pattern::Seq(parts) => parts.iter().any(|part| { emit_passes_a_cut(&part.node) }),
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { emit_passes_a_cut(&part.node) }) { __nikaia_found = true; break; } } __nikaia_found }),
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); emit_passes_a_cut(&inner.node) },
         _ => false,
     }

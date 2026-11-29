@@ -89,14 +89,14 @@ pub(crate) fn comptime_bundle_artifacts(messages: &str, named: &[String], librar
                 }
             }
         }
-        if named.iter().any(|each| { AsRef::<str>::as_ref(&(each)) == AsRef::<str>::as_ref(&(name)) }) {
-            let rlib = match files.iter().find(|&file| { cargo_json_extension(file) == "rlib" }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in named.iter() { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+            let rlib = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in files.iter() { if __nikaia_apply(&__nikaia_item, |&file| { cargo_json_extension(file) == "rlib" }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) { Some(__nikaia_value) => __nikaia_value, None => continue };
             rlibs.push((name, nikaia_std::fs::path::clone(&(rlib))));
         } else if name == library {
-            dylib = match files.iter().find(|&file| {
+            dylib = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in files.iter() { if __nikaia_apply(&__nikaia_item, |&file| {
                 let extension = cargo_json_extension(file);
                 extension == "so" || extension == "dylib" || extension == "dll"
-            }) {
+            }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) {
                 Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
                 None => None,
             };

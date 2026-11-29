@@ -362,9 +362,9 @@ pub(crate) fn a_whole_view(ty: &Ty) -> bool {
 
 pub(crate) fn holds_a_view(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { args, view, .. } => { let view = *view; view || args.iter().any(|arg| { holds_a_view(arg) }) },
+        Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found }) },
         Ty::Var { view, .. } => { let view = *view; view },
-        Ty::Tuple(parts) => parts.iter().any(|part| { holds_a_view(part) }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_a_view(inner) },
         Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
             Some(__nikaia_it) => Some(__nikaia_it.holds_views()),
@@ -388,11 +388,11 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
                 if values { return Some(String::from("values")); }
                 return None;
             }
-            if args.iter().any(|arg| { holds_a_view(arg) }) { return Some(String::from("items")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found }) { return Some(String::from("items")); }
             return None;
         },
         Ty::Tuple(parts) => {
-            if parts.iter().any(|part| { holds_a_view(part) }) { return Some(String::from("parts")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found }) { return Some(String::from("parts")); }
             return None;
         },
         Ty::Nullable(inner) => {
