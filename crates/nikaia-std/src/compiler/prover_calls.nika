@@ -878,7 +878,7 @@ fn prover_outside_tail(mut found: ProverOutside, expr: ref Expr, key: ref String
 /// D14): a literal, or a guarded name joined to a clean part, the
 /// parameters it reads unguarded kept in `leads`.
 fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref String, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    if !proof.operand_proved(value, words) {
+    if !proof.operand_proved(value, state.outside, words) {
         found.operand_valued.insert(key.clone())
     }
     let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -995,19 +995,19 @@ impl OutsideProof {
     /// piece, a `clean` name or a name a guard proved `process::is_operand`
     /// of (D18 item 2); an `if`, a `match` or a one-statement block by each
     /// value it ends in.
-    fn operand_proved(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+    fn operand_proved(ref self, value: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
         if literal_only(value) {
             return true
         }
         match value {
             Expr::If { then_branch, else_branch, .. } => {
                 let other = else_branch ?? return false
-                return self.operand_proved_tail(then_branch, words) && self.operand_proved_tail(other, words)
+                return self.operand_proved_tail(then_branch, outside, words) && self.operand_proved_tail(other, outside, words)
             },
-            Expr::Block(block, _) => return self.operand_proved_tail(block, words),
+            Expr::Block(block, _) => return self.operand_proved_tail(block, outside, words),
             Expr::Match { arms, .. } => {
                 for arm in arms {
-                    if !self.operand_proved(arm.body, words) {
+                    if !self.operand_proved(arm.body, outside, words) {
                         return false
                     }
                 }
@@ -1016,7 +1016,7 @@ impl OutsideProof {
             else => {},
         }
         let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
-        return self.operand_start(first, words)
+        return self.operand_start(first, outside, words)
     }
 
     /// Whether the part a value handed back starts with is proved: a `clean`
@@ -1025,11 +1025,17 @@ impl OutsideProof {
     /// `.to_text()` or `.display()`, which starts with the root's own text
     /// (D18 item 4, as `raw_sink_option_start` reads it at the sink): none
     /// for `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`, the
-    /// start of the first joined part for `Anywhere`.
-    fn operand_start(ref self, first: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+    /// start of the first joined part for `Anywhere`; or a call of a function
+    /// that hands back the proof itself (D18 item 2), as `outside` knows it
+    /// from the round before (`prove_outside`).
+    fn operand_start(ref self, first: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
         let name = raw_sink_name(first, words) ?? ""
         if name != "" {
             return self.operands.contains(name) || self.clean.contains(name)
+        }
+        match first {
+            Expr::Call { func, .. } => return outside.operand_result(outside_source_named(func, words) ?? ""),
+            else => {},
         }
         let mut path = first.clone()
         match first {
@@ -1059,18 +1065,18 @@ impl OutsideProof {
             if joins.is_empty() {
                 return true
             }
-            return self.operand_proved(joins[0], words)
+            return self.operand_proved(joins[0], outside, words)
         }
         let dir = raw_sink_dir(base, words) ?? return false
-        return self.operand_proved(dir, words)
+        return self.operand_proved(dir, outside, words)
     }
 
-    fn operand_proved_tail(ref self, block: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+    fn operand_proved_tail(ref self, block: ref Block, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
         if block.stmts.len() != 1 {
             return false
         }
         let tail = tail_value_of(block) ?? return false
-        return self.operand_proved(tail, words)
+        return self.operand_proved(tail, outside, words)
     }
 
     /// Whether `value` reads nothing but literals and `clean` names, through

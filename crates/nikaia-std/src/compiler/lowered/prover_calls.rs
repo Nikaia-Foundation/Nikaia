@@ -664,7 +664,7 @@ pub(crate) fn prover_outside_tail(found: &mut ProverOutside, expr: &Expr, key: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
-    if !proof.operand_proved(value, words) { found.operand_valued.insert(nikaia_std::block::Text::from(key.to_string())); }
+    if !proof.operand_proved(value, &state.outside, words) { found.operand_valued.insert(nikaia_std::block::Text::from(key.to_string())); }
     let mut leads: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if !proof.proved(value, words, &mut *holes_of, &mut leads) { found.valued.insert(nikaia_std::block::Text::from(key.to_string())); } else {
         if !leads.is_empty() {
@@ -748,26 +748,30 @@ impl OutsideProof {
         self.clean.remove(name);
         self.operands.remove(name);
     }
-    pub(crate) fn operand_proved(&self, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    pub(crate) fn operand_proved(&self, value: &Expr, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> bool {
         if literal_only(value) { return true; }
         match value {
             Expr::If { then_branch, else_branch, .. } => {
                 let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
-                return self.operand_proved_tail(then_branch, words) && self.operand_proved_tail(other, words);
+                return self.operand_proved_tail(then_branch, outside, words) && self.operand_proved_tail(other, outside, words);
             },
-            Expr::Block(block, _) => { return self.operand_proved_tail(block, words); },
+            Expr::Block(block, _) => { return self.operand_proved_tail(block, outside, words); },
             Expr::Match { arms, .. } => {
-                for arm in arms.iter() { if !self.operand_proved(&arm.body, words) { return false; } }
+                for arm in arms.iter() { if !self.operand_proved(&arm.body, outside, words) { return false; } }
                 return true;
             },
             _ => { },
         }
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        self.operand_start(&first, words)
+        self.operand_start(&first, outside, words)
     }
-    pub(crate) fn operand_start(&self, first: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    pub(crate) fn operand_start(&self, first: &Expr, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> bool {
         let name = nikaia_std::index::or(raw_sink_name(first, words), || "".into());
         if name != "" { return self.operands.contains(&name) || self.clean.contains(&name); }
+        match first {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); return outside.operand_result(&nikaia_std::index::or(outside_source_named(func, words), || "".into())); },
+            _ => { },
+        }
         let mut path = first.clone();
         match first {
             Expr::MethodCall { receiver, method, args, .. } => {
@@ -790,15 +794,15 @@ impl OutsideProof {
         if raw_sink_scratch(&base, words) { return true; }
         if raw_sink_anywhere(&base, words, &mut |e| { String::from("") }) {
             if joins.is_empty() { return true; }
-            return self.operand_proved(unsafe { nikaia_std::proven::read(&joins, (0) as usize) }, words);
+            return self.operand_proved(unsafe { nikaia_std::proven::read(&joins, (0) as usize) }, outside, words);
         }
         let dir = match raw_sink_dir(&base, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.operand_proved(&dir, words)
+        self.operand_proved(&dir, outside, words)
     }
-    pub(crate) fn operand_proved_tail(&self, block: &Block, words: &winnow_grammar::InternerContext) -> bool {
+    pub(crate) fn operand_proved_tail(&self, block: &Block, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> bool {
         if block.stmts.len() != 1 { return false; }
         let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.operand_proved(tail, words)
+        self.operand_proved(tail, outside, words)
     }
     pub(crate) fn reads_clean(&self, value: &Expr, functions: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
         if literal_only(value) { return true; }
