@@ -1,4 +1,4 @@
-// #1572 (ADR-396 D3): at `unproved-claims = "warn"` an index reached by data
+// #1572 (ADR-prover-refusals-v1 D8): at `unproved-claims = "warn"` an index reached by data
 // from outside, not proved, builds with NK1302 as a warning, and the index is
 // checked when the program runs: a month read as 12 stops it there; and
 // `--bounds` lists the index as checked because of the switch (D5).
@@ -40,7 +40,7 @@ fn main() throws {
 		println(f"exit {out.code}")
 	}
 	// `--bounds` lists the index as checked because of the switch
-	// (ADR-396 D5).
+	// (ADR-prover-refusals-v1 D10).
 	let report = process::run(
 		"sh",
 		["-c", "\"$0\" check --bounds --unproved-claims=warn month.nika", toolchain()]; dir: tmp.path().to_text(),

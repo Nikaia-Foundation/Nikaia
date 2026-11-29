@@ -1,5 +1,5 @@
 /// A private function's parameter bound is taken from its callers
-/// (ADR-391 D1, D3): both calls hand `pick` an `at` of at most
+/// (ADR-prover-found-facts-v1 D11, D13): both calls hand `pick` an `at` of at most
 /// `arms.len()`, so `arms[before]` needs no check, and `--bounds` names
 /// the derived precondition with the lines of its calls (D4).
 fn pick(arms: ref Vec[i64], at: i64) -> i64 {

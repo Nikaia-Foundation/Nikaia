@@ -195,7 +195,7 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Rules over every element</span><span class="rq-stage rq-stage-growing">partly built</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Rules over every element, about 10 % built, 35 % held back for what is not yet known"><span class="rq-known" style="width: 65%"><span class="rq-done" style="width: 15%"></span></span><span class="rq-unknown" style="width: 35%"></span></div><span class="rq-pct">10 %</span></div>
-<p class="rq-note">Claims that hold for every element of a list, used by the solver without making proofs fragile. A bound on every element of a field's or parameter's list is found by the compiler and built; nothing of the kind is written by hand. Element rules for values read out of another list and a theory of arrays are next. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a>, <a href="/docs/specification/adr/adr-306.html">ADR-306</a> D21, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1890">#1890</a>)</p>
+<p class="rq-note">Claims that hold for every element of a list, used by the solver without making proofs fragile. A bound on every element of a field's or parameter's list is found by the compiler and built; nothing of the kind is written by hand. Element rules for values read out of another list and a theory of arrays are next. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a>, <a href="/docs/specification/adr/adr-prover-found-facts-v1.html">ADR-prover-found-facts-v1</a> D2, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1890">#1890</a>)</p>
 </div>
 <p class="rq-layer">Steering</p>
 <div class="rq-comp">
@@ -312,7 +312,7 @@ and a theory of arrays carry exactly this. The procedure is decided
 about every element, such as a sorted list or a partition, which need a rule
 over all elements and invariants over list contents that the compiler has to
 find by itself. The form is decided: such a rule is found, not written
-([ADR-306](/docs/specification/adr/adr-306.html) D21). The first part is built, a bound on
+([ADR-prover-found-facts-v1](/docs/specification/adr/adr-prover-found-facts-v1.html) D2). The first part is built, a bound on
 every element of a field's or parameter's list up to the length of another
 list, and the next parts are planned in [#1890](https://github.com/Nikaia-Foundation/Nikaia/issues/1890). Finding such
 invariants without help is the hardest part of the question whether Nikaia finds every
@@ -351,7 +351,7 @@ all values yet. Whether it needs them is to be asked when a claim does
 narrow form. A bound on every element of a field's or parameter's list is
 found by the compiler from every write to that list, and no written
 `xs.all(|x| ...)` stands beside it, because a written rule would hide where
-the prover falls short ([ADR-306](/docs/specification/adr/adr-306.html) D21). That form is
+the prover falls short ([ADR-prover-found-facts-v1](/docs/specification/adr/adr-prover-found-facts-v1.html) D2). That form is
 built, and a value read out of such a list keeps its bound when the list
 later shrinks. Element rules for values read out of another list, and a
 theory of arrays for two lists that point at each other, follow in
@@ -447,7 +447,7 @@ and intervals to k-induction, guess and check, and property-directed
 reachability ([ADR-361](/docs/specification/adr/adr-361.html) D5). Effort is counted in units of
 work and not in time, so the same question gets the same answer on every
 machine, and the `proving` setting says how much a build may spend
-([ADR-306](/docs/specification/adr/adr-306.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
+([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
 
 Two parts are open. One is how a budget is shared between strategies, and
 whether engines of another kind, algebraic ones such as linear algebra over a
@@ -484,12 +484,12 @@ programs above it.
 | Idea | Recorded in |
 | :--- | :--- |
 | An `assert` is a contract, proved where possible and a refused program where not | [ADR-269](/docs/specification/adr/adr-269.html), [ADR-380](/docs/specification/adr/adr-380.html) |
-| A check is dropped only where a proof shows it cannot fail | [ADR-306](/docs/specification/adr/adr-306.html) |
+| A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
 | What a grammar matched and what a callee promises are facts | [ADR-314](/docs/specification/adr/adr-314.html), [ADR-359](/docs/specification/adr/adr-359.html) |
 | A type's rule about its fields is proved where values are built and known where they are read | [ADR-369](/docs/specification/adr/adr-369.html) |
 | A pure `bool` call is a property the prover knows by name | [ADR-381](/docs/specification/adr/adr-381.html) |
 | A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-361](/docs/specification/adr/adr-361.html) |
 | A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v4](/docs/specification/adr/adr-views-v4.html) |
 | The solver is written in Nikaia, untrusted, its proofs checked and committed | [ADR-270](/docs/specification/adr/adr-270.html) |
-| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-306](/docs/specification/adr/adr-306.html) |
+| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
 | A library promises properties its callers use as facts | [ADR-381](/docs/specification/adr/adr-381.html), [#798](https://github.com/Nikaia-Foundation/Nikaia/issues/798) |

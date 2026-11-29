@@ -1,4 +1,4 @@
-// #1516 (ADR-306 D30): what a function or a grammar rule hands back lies in
+// #1516 (ADR-prover-walk-v1 D7): what a function or a grammar rule hands back lies in
 // an interval the walk finds from its returns (`hex_value` in 0..=24, `low`
 // in 0..=7, `Hex2` in 0..=408), and a product of such values is proved.
 fn hex_value(x: scalar) -> i64 sync {

@@ -1,4 +1,4 @@
-/// A found bound on a list's values must hold at every call (ADR-306 D21,
+/// A found bound on a list's values must hold at every call (ADR-prover-found-facts-v1 D2,
 /// #1397): the second call hands `eval` a position past the end of
 /// `values`, so `values[atoms[k]]` keeps its check and only `0 <=
 /// atoms[..]` is derived. `values[0]` ends the second call before it

@@ -1,5 +1,5 @@
 // A map read through a field by an outside key reads a key, as a map
-// variable's does (ADR-396 D4, #2371): it has no bound to prove, so neither
+// variable's does (ADR-prover-refusals-v1 D9, #2371): it has no bound to prove, so neither
 // read draws NK1302.
 use std::cli
 use std::collections

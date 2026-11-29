@@ -28,7 +28,7 @@ only if every node's index is). Claim (b) needs the second only.
 | binary search `while lo < hi { mid = lo + (hi - lo) / 2; v[mid] … }` | all four checks kept (#432): needs `0 <= lo <= hi <= len`, not sortedness |
 
 Besides: a local list's elements get an inferred interval from every write
-(ADR-306 D7), not for a parameter or a field, and nothing about elements can be
+(ADR-prover-found-facts-v1 D1), not for a parameter or a field, and nothing about elements can be
 written. The logic has no quantifier (ADR-270: *asked when a claim does*;
 ADR-361: *not decided*). On 2026-10-20 (#770) the owner chose not to pursue
 **loop invariants and ghost variables written by the program**; a rule about a
@@ -43,7 +43,7 @@ type's data is a different thing, but close to it. The ledger
 | 0 | the two defects above | small | yes, #797 |
 | 1 | a pure `bool` call is a **named property**: proved by name, carried to callers, in the ledger, checked once where not proved; removes only its own check | small: one name kind in `claim_term`, keyed like `xs.len()` | yes, ADR-381, #797 |
 | 2 | `std`: `Vec::is_sorted()`, `sort()` ensures it, `binary_search` | small; `binary_search` requiring sortedness refuses unproved callers | #798 Q2 |
-| 3 | an element bound the prover **finds**, never written: ADR-306 D7 for fields (a found type invariant, ADR-369) and parameters (a found precondition), ends up to another list's length that never shrinks | medium: no quantifier in the language; one value instantiated per read | yes, ADR-306 D21 (owner, 2026-11-08: only found; the written `xs.all(\|x\| ...)` is not built) |
+| 3 | an element bound the prover **finds**, never written: ADR-prover-found-facts-v1 D1 for fields (a found type invariant, ADR-369) and parameters (a found precondition), ends up to another list's length that never shrinks | medium: no quantifier in the language; one value instantiated per read | yes, ADR-prover-found-facts-v1 D2 (owner, 2026-11-08: only found; the written `xs.all(\|x\| ...)` is not built) |
 | 4 | an order between elements (`sorted` as neighbours, then any `i < j`) | needs induction; Dafny-level | not now |
 
 Step 3 is what serves claim (b): the checker's and emitter's tables hold

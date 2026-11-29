@@ -41,7 +41,7 @@ fn refuting_values(mut arena: logic::TermArena, facts: ref Vec[i64], claim: i64,
 }
 
 /// **The values the facts force on an `i64` operation, where it overflows
-/// on them** (ADR-396 D8 step 2, ADR-270 D11, #1810): the solver, counting
+/// on them** (ADR-prover-refusals-v1 D13 step 2, ADR-270 D11, #1810): the solver, counting
 /// in `i64` and never wrapping, answers nothing about a goal at the type's
 /// ends, so `assert(x == 9223372036854775000)` then `x + 1000` is refuted
 /// by neither `refuting_values` nor `breaking_values`. A model of the facts

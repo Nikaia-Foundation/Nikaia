@@ -1,4 +1,4 @@
-// #1476 (ADR-269 D8, ADR-395 §4): a divisor or an index over a function's
+// #1476 (ADR-269 D8, ADR-prover-refusals-v1 D1-D3): a divisor or an index over a function's
 // parameters, a check nobody writes, is asked at each call whether the
 // arguments rule it out. `f(0)` over `10 / d` and `g([1, 2, 3], 5)` over
 // `xs[i]` are refused with NK1207 and the values; the check stays in the

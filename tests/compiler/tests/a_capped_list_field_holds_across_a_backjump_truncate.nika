@@ -1,5 +1,5 @@
 // A list field whose every element is at most another field's length
-// keeps that bound across a backjump (ADR-306 D21, #1785): `marks` holds
+// keeps that bound across a backjump (ADR-prover-found-facts-v1 D2, #1785): `marks` holds
 // the length of `trail` at each level, ascending; undoing the levels above
 // `target` cuts `trail` to `start = marks[target]` and `marks` to `target`,
 // so each mark left is at most `start`, the new length. `trail[i]` below

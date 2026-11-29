@@ -1,4 +1,4 @@
-// #1568 (ADR-269 D8, ADR-395 D1): a check carried through a function in
+// #1568 (ADR-269 D8, ADR-prover-refusals-v1 D2): a check carried through a function in
 // between builds where the call keeps it: `h(1)`, a guard in `h` that rules
 // the zero out, recursion (not carried around the cycle), and arguments the
 // walk does not know. The refused calls:

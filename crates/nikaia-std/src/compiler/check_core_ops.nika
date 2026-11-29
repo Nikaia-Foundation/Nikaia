@@ -45,7 +45,7 @@ fn check_core_ops_arithmetic(op: BinaryOp) -> bool {
     }
 }
 
-/// `+`, `-` and `*`: what an unchecked operation may name (ADR-306 D10).
+/// `+`, `-` and `*`: what an unchecked operation may name (ADR-prover-checks-v1 D7).
 fn check_core_ops_unchecked(op: BinaryOp) -> bool {
     return match op {
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => true,
@@ -447,7 +447,7 @@ fn check_core_ops_outcome[H: CheckHost](mut state: CheckState, world: ref CheckW
         let r = value_of_a_copy(right.unseen())
         if check_core_ops_shift(op) {
             // **A count that is not a literal is a goal of the walk**
-            // (ADR-306 D18), with the width of the shifted value's type; a
+            // (ADR-prover-walk-v1 D6), with the width of the shifted value's type; a
             // literal one is kept with its type too, which bounds what an
             // unsigned value shifted right comes to.
             let shifted = check_core_ops_whole_name(lhs, left)
@@ -531,9 +531,9 @@ fn check_core_ops_outcome[H: CheckHost](mut state: CheckState, world: ref CheckW
     // **An operator's result is a value of its own** (#1240): it points into
     // neither operand, so a view on either side does not make it one.
     let found = if check_core_ops_arithmetic(op) { unviewed_type(same) } else { same }
-    // **A division is a goal of the walk too** (ADR-396 D7, #1578): its
+    // **A division is a goal of the walk too** (ADR-prover-refusals-v1 D12, #1578): its
     // divisor, kept apart from `arithmetic`, whose proved sites lose their
-    // check; a divisor's never does (ADR-395 D3).
+    // check; a divisor's never does (ADR-prover-refusals-v1 D4).
     if op == BinaryOp::Div || op == BinaryOp::Rem {
         let divided = check_core_ops_division(lhs, left, rhs, right)
         if divided != "" {

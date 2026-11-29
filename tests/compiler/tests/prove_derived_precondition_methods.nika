@@ -1,4 +1,4 @@
-/// **A private method takes its bounds from its callers** (ADR-391 D1):
+/// **A private method takes its bounds from its callers** (ADR-prover-found-facts-v1 D11):
 /// every call of `upto` hands an `at` no larger than the receiver's
 /// `arms.len()`, so `self.arms[before]` needs no check; `first_of` takes
 /// `at < xs.len()` for its list parameter. One call of `over` hands one too

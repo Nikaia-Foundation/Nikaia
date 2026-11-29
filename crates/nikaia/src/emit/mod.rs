@@ -75,12 +75,12 @@ pub struct Build {
     pub user_parallelism: UserParallelism,
     pub reentrancy_check: ReentrancyCheck,
     /// `--optimization=remove-bounds-checks:on`
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D1): how hard the
+    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
     /// depends on it.
     pub bounds: crate::bounds::BoundsChecks,
     /// `--optimization=remove-overflow-checks:on`
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D6).
+    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6).
     pub overflow: crate::bounds::OverflowChecks,
     /// `--optimization=skip-free-at-exit:on`
     /// ([ADR-348](../../docs/specification/adr/adr-348.md) D1): what `main`
@@ -385,7 +385,7 @@ pub fn emit_std_against(
     // and the committed text must not depend on where it was lowered.
     let build = Build {
         target: Target::X86_64Linux,
-        // **The D26 default** ([ADR-306](../../docs/specification/adr/adr-306.md) D27).
+        // **The D26 default** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,
         ..Build::default()

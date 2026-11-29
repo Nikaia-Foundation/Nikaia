@@ -1,8 +1,8 @@
-// ADR-306 D23 (#1431): past a read of a list the position lies inside, also
+// ADR-prover-found-facts-v1 D4 (#1431): past a read of a list the position lies inside, also
 // where only the checker knows the base is a list - a `let` without a type
 // bound by a call, or a name a pattern binds. The second read of each is
 // proved. `at` is a `pub` function's parameter, so no caller bounds it
-// (ADR-391 D1).
+// (ADR-prover-found-facts-v1 D11).
 fn made(n: i64) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	for k in 0..<n {

@@ -1,9 +1,9 @@
 // **A found bound across a call reads the list's length as `len()` hands
-// it back** (ADR-306 D23, D24, ADR-385 D1, #1465): `k < tokens.len()`, of
+// it back** (ADR-prover-found-facts-v1 D4, D5, ADR-prover-walk-v1 D13, #1465): `k < tokens.len()`, of
 // an element of `params(tokens)`, proves `k + 2` as a counted loop's `k`
 // would, the list's elements taking space (#383). It held only where a
 // call such as `text_at(tokens, k + 2)` went to a private callee whose
-// callers ADR-391 D1 walks; `lower-std --bounds` saw `migrate_text_at`
+// callers ADR-prover-found-facts-v1 D11 walks; `lower-std --bounds` saw `migrate_text_at`
 // called from another file, and lost it. `text_at` is `pub` here for that
 // reason. A list of elements that take no space gives `k + 1` alone.
 

@@ -1,4 +1,4 @@
-/// A term's type is its range (ADR-306 D34): a field read is an `i64`, so a
+/// A term's type is its range (ADR-prover-found-facts-v1 D9): a field read is an `i64`, so a
 /// `self.splits += 1` under `self.splits < limit.cases` cannot pass the type's
 /// top, as for a parameter; and a quotient of an `i64` by a constant of at
 /// least 2 lies well inside the type, so `+ 1` on it needs no check.

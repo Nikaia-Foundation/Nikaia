@@ -2,11 +2,11 @@ bounds in tests/prove_derived_precondition_methods.nika: 3 indexes, 2 proved; 11
     16  sum += self.arms[before]              checked: a counter the loop on line 15 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
     16  self.arms[before]                     proved
     17  before += 1                           proved
-    25  xs[at] + self.arms.len()              checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    25  xs[at] + self.arms.len()              checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     25  xs[at]                                proved
-    32  k + 1                                 checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    32  k + 1                                 checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     33  sum += self.arms[k]                   checked: a counter the loop on line 32 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
-    33  self.arms[k]                          checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    33  self.arms[k]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     34  k += 1                                proved
     44  total += self.upto(k)                 checked: a call's result, which the walk knows nothing of (#382)
     45  total += self.first_of(self.arms, k)  checked: a call's result, which the walk knows nothing of (#382)

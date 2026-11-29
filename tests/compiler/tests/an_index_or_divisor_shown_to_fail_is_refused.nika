@@ -1,4 +1,4 @@
-// #1476 (ADR-306 D15, ADR-395 D1, D2): an index's bound and a divisor's
+// #1476 (ADR-prover-refusals-v1 D1, D2, D3): an index's bound and a divisor's
 // `d != 0`, checks nobody writes, are goals of the walk. Where what is known
 // rules one out every time it is reached - a list of three read at 5, an
 // empty list read at 100, a read under `len() == 0` (of a parameter's

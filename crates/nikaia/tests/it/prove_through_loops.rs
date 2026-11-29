@@ -1,6 +1,6 @@
 //! **Every build proves through loops** (ADR-361 D10, D14, #767, #1473): an
 //! index's or an overflow's check that reads a name a loop changes, and that
-//! ADR-306's walk leaves open, is asked once more through the loop's
+//! ADR-prover-walk-v1's walk leaves open, is asked once more through the loop's
 //! invariant - found from the facts the loop is reached with, and checked
 //! where the loop is reached and at every end of a turn and every `break`. A
 //! check that is not proved stays, and the program stops where it stops with
@@ -99,7 +99,7 @@ fn a_loop_that_leaves_its_table_keeps_its_check_and_stops_there() {
     let on = lowered("through-loops-runaway", ALL_ON);
     let runaway = body(&on, "runaway");
     assert!(runaway.contains("nikaia_std::index::get(&xs"), "{runaway}");
-    // The read before it bounds `at` (ADR-306 D23), so the `+ 1` is proved; the read
+    // The read before it bounds `at` (ADR-prover-found-facts-v1 D4), so the `+ 1` is proved; the read
     // of the next turn is what leaves the table, and its check stays.
     assert!(
         runaway.contains("at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };"),

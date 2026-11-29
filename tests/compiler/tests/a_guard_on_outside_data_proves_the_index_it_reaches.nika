@@ -1,5 +1,5 @@
 // The guard at the outside value proves the index: it builds, as before.
-// (ADR-396 D1, #1572)
+// (ADR-prover-refusals-v1 D6, #1572)
 use std::io
 use std::text
 

@@ -1,4 +1,4 @@
-// #1654 (ADR-306 D23, ADR-361 D13): a `for` with a path that pushes only
+// #1654 (ADR-prover-found-facts-v1 D4, ADR-361 D13): a `for` with a path that pushes only
 // one list of a `Row` does not keep their lengths equal, so `row.ks[0]`
 // under `row.cols.len() == 1` stays checked.
 struct Row {

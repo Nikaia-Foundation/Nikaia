@@ -1,4 +1,4 @@
-/// Which functions take a bound from their callers (ADR-391 D1): only a
+/// Which functions take a bound from their callers (ADR-prover-found-facts-v1 D11): only a
 /// private one called by name, every call of which the walk answers.
 /// `sum_to` is called on three lines and derives `at <= xs.len()`;
 /// `as_value` is also handed on as a value, `from_closure` is called inside

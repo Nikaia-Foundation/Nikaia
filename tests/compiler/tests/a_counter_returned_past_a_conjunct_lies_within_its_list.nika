@@ -1,4 +1,4 @@
-// #1557 (ADR-361 D13, ADR-306 D31): `while i < n && cs[i] != ' '` starts
+// #1557 (ADR-361 D13, ADR-prover-found-facts-v1 D8): `while i < n && cs[i] != ' '` starts
 // each turn with `i < n`, so a counter that grows by one stays at most `n`
 // whichever conjunct ends the loop, also where `n` is `cs.len() as i64`; a
 // function handing it back is found within its list, and `cs[k - 1]` after

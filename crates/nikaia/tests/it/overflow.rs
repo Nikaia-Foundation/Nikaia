@@ -65,7 +65,7 @@ fn lower(dir: &Path, source: &str) -> String {
         .args(["--no-cache"])
         // The overflow is the subject: build it, keep its check (ADR-269 D8).
         .args(["--refuted-claims=warn"])
-        // Every check as written: the default drops a proved one (ADR-306 D26).
+        // Every check as written: the default drops a proved one (ADR-prover-checks-v1 D11).
         .args([
             "--optimization",
             "remove-bounds-checks:off,remove-overflow-checks:off",

@@ -2,4 +2,4 @@ bounds in tests/prove_element_bound_grows.nika: 3 indexes, 2 proved; 1 operation
     14  sum += values[at]  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
     14  values[at]         proved
     31  values[at]         proved
-    49  values[at]         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-306 D7, D21)
+    49  values[at]         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

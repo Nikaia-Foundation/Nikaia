@@ -1,5 +1,5 @@
 // **A value read out of a map lies where every value put into it does**
-// (ADR-306 D24, #1453): a `let` map, a field map and one read through a
+// (ADR-prover-found-facts-v1 D5, #1453): a `let` map, a field map and one read through a
 // parameter; `?? d` within the bound where `d` is, `?? return` and
 // `?? continue` as they stand. A value over the bound keeps its check.
 use std::collections

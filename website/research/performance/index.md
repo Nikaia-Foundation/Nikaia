@@ -2,7 +2,7 @@
 
 For now, Nikaia keeps an index or overflow check wherever the compiler has
 not proved that the check cannot fail, and a proved check is left out only
-where a build asks for it ([ADR-306](/docs/specification/adr/adr-306.html)). A proof can do more
+where a build asks for it ([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)). A proof can do more
 than remove a check. A loop without a check on each step can be vectorised, a
 sum that cannot overflow can be split across vector lanes, and a number whose
 range is known can be held in a narrower type. These questions ask how far
@@ -71,7 +71,7 @@ covers the solver's arithmetic and not whether the question the compiler
 asked says what the program does. A defect there, or in the lowering, would
 turn a program that stops cleanly at a failed check into one that reads past
 the end of a list. That is why dropping proved checks is off by default and
-has to be asked for ([ADR-306](/docs/specification/adr/adr-306.html)). Having proved every check
+has to be asked for ([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)). Having proved every check
 is therefore not the same as being willing to remove them.
 
 The question is what it takes to make removing them the safe choice, and how
@@ -144,7 +144,7 @@ bodies of Nikaia's functions cost.
 
 | Idea | Recorded in |
 | :--- | :--- |
-| A check is dropped only where a proof shows it cannot fail, and dropping is asked for | [ADR-306](/docs/specification/adr/adr-306.html) |
+| A check is dropped only where a proof shows it cannot fail, and dropping is asked for | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
 | Every proof is checked by a certificate, and Alethe lets a checker from outside check it too | [ADR-270](/docs/specification/adr/adr-270.html) D5, D6 |
 | A claim about the input may be believed with `assume`, visibly, and is checked in the default build | [ADR-376](/docs/specification/adr/adr-376.html) |
 | A function declares what it keeps and changes, and a value does not change under a view | [ADR-views-v4](/docs/specification/adr/adr-views-v4.html) |

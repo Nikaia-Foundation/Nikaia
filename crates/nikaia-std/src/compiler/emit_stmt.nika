@@ -567,7 +567,7 @@ impl EmitState {
                         // A `return` that ends a function body is that
                         // function's value, written as one; brackets where
                         // it starts with a proved operation's `unsafe { … }`
-                        // (ADR-306 D26), which Rust would end the statement at.
+                        // (ADR-prover-checks-v1 D11), which Rust would end the statement at.
                         let start = out.mark()
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)
                         if out.block_headed_from(start) {
@@ -1231,8 +1231,8 @@ impl EmitState {
             },
             else => {}
         }
-        // **A position proved inside is written without its check** (ADR-306
-        // D5), as it is read.
+        // **A position proved inside is written without its check** (ADR-prover-checks-v1
+        // D4), as it is read.
         if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
             out.push("; ")
             out.open_unsafe()
@@ -1472,8 +1472,8 @@ impl EmitState {
     }
 
     /// `x += d` proved to stay inside its type (#387) is written as the
-    /// operation it is, without its check, as `x = x + d` would be (ADR-306
-    /// D10); so is `x.f += d`, a fold's counter (ADR-367 D3).
+    /// operation it is, without its check, as `x = x + d` would be (ADR-prover-checks-v1
+    /// D7); so is `x.f += d`, a fold's counter (ADR-367 D3).
     fn emit_stmt_assign_proven[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, target: ref Expr, op: ref BinaryOp?, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let at = span.start as i64
         let given = op ?? return false
@@ -2098,7 +2098,7 @@ impl EmitState {
         let start = out.mark()
         self.emit_expr(world, walk, out, host, expr, depth, flow, scope)
         // `unsafe { add(i, 3) } == n` at the head of a statement is the block
-        // and a stray `== n` to Rust (ADR-306 D26): written in brackets.
+        // and a stray `== n` to Rust (ADR-prover-checks-v1 D11): written in brackets.
         if out.block_headed_from(start) {
             out.insert_at(start, "(")
             out.push(")")

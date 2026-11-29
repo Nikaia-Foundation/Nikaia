@@ -1,5 +1,5 @@
 // A loop over a list's own length drops the check of `xs[k]` only where
-// nothing in the body can change that length (ADR-306 D3). A call that is
+// nothing in the body can change that length (ADR-prover-checks-v1 D3). A call that is
 // handed the list as an argument can: here a function and a method that take
 // it `mut` pop from it, so every index after the call keeps its check, and the
 // read past the shrunk end stops the program instead of reading past it.

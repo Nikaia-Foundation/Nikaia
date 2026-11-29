@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_derived.nika
 //
 // **A private function's preconditions, derived from its callers**
-// (ADR-391 D1, D3, D4, #1331): what every call site in the package proves
+// (ADR-prover-found-facts-v1 D11, D13, D14, #1331): what every call site in the package proves
 // about the arguments is a fact at the callee's entry. The compiler walks
 // the bodies in the order `derived_order` gives, hands each walk's answers
 // at its call sites to `derived_note`, and reads the derived preconditions
@@ -21,12 +21,12 @@ use std::collections
 
 /// **One claim over a function's parameters**: `left <= right`, or `<`
 /// where `strict`; an empty `left` is `0`, and `right` stands for its length
-/// where `length`. Where `each` (ADR-306 D21, #1397), a side that is not
+/// where `length`. Where `each` (ADR-prover-found-facts-v1 D2, #1397), a side that is not
 /// a length names a list, a parameter or a path of fields from one, and
 /// stands for every value it holds: `0 <= atoms[..]`, `atoms[..] <
 /// values.len()`. Where `fixed` is a number, `right` is that whole number
 /// (#1571): `month < 12`, the length of a list the body writes as a literal.
-/// A length side is `scale * right.len() + offset` (ADR-391 D1, #1673):
+/// A length side is `scale * right.len() + offset` (ADR-prover-found-facts-v1 D11, #1673):
 /// `l < 2 * xs.len()`; `1` and `0` everywhere else. Where `apart`, the claim
 /// is `left != fixed` instead (a divisor not zero, `g != 0`, #1832). A side
 /// that names a parameter may be a path of fields from one (`p.walked`,
@@ -181,14 +181,14 @@ fn derived_of(
 	// says so, apart from a function this file names as a value.
 	let mut beside_only: Vec[String] = []
 	for (name, gate) in derived.gates {
-		if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-391 D1)" && !own_values.contains(name) {
+		if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(name) {
 			beside_only.push(name.clone())
 		}
 	}
 	for name in beside_only {
 		derived.gates.insert(
 			name.clone(),
-			"a function another file of the package calls, whose calls the derivation does not gather (ADR-391 D1)",
+			"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)",
 		)
 	}
 	derived.order = derived_callers_first(derived, called)
@@ -214,7 +214,7 @@ fn derived_candidate(
 			let named = name ?? return
 			let text = words.resolve(named).clone()
 			let gate = if is_public {
-				"a `pub` function, whose preconditions are the ones its author writes (ADR-391 D4)"
+				"a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)"
 			} else if is_extern {
 				"an `extern` function"
 			} else if (receiver != null) != method {
@@ -226,7 +226,7 @@ fn derived_candidate(
 			} else if (defined[text] ?? 0) != 1 {
 				"a name defined more than once in the file"
 			} else if everywhere.values.contains(text) {
-				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-391 D1)"
+				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
 			} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
 				"a function no body of the package calls"
 			} else {
@@ -241,7 +241,7 @@ fn derived_candidate(
 			if claims.is_empty() {
 				derived.gates.insert(
 					text.clone(),
-					"a function whose body reads no parameter in a shape a claim is proposed for (ADR-391 D1)",
+					"a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)",
 				)
 				return
 			}
@@ -267,7 +267,7 @@ fn derived_candidate(
 }
 
 /// **Where a candidate's entry facts are kept**: its first parameter's byte,
-/// or, of a method that takes none but `self` (ADR-306 D34), its first
+/// or, of a method that takes none but `self` (ADR-prover-found-facts-v1 D9), its first
 /// statement's; none for an empty body, which reads nothing.
 fn derived_key(args: ref Vec[FnArg], body: ref Block) -> i64? {
 	if !args.is_empty() {
@@ -426,7 +426,7 @@ fn derived_claims(
 	let mut scaled: Vec[DerivedClaim] = []
 	let mut compared: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut indexed: collections::BTreeSet[String] = collections::BTreeSet()
-	// **A method's list field read at `0`** (ADR-306 D34): `self.heap[0]`
+	// **A method's list field read at `0`** (ADR-prover-found-facts-v1 D9): `self.heap[0]`
 	// asks `0 < self.heap.len()` of the receiver at each call.
 	let mut first: collections::BTreeSet[String] = collections::BTreeSet()
 	for e in visited_in_block(body) {
@@ -446,7 +446,7 @@ fn derived_claims(
 						indexed.insert(words.resolve(name).clone())
 					},
 					// A method's list field, `self.arms[at]`, is bounded
-					// at a call by the receiver's (ADR-391 D1).
+					// at a call by the receiver's (ADR-prover-found-facts-v1 D11).
 					Expr::Field { .. } => {
 						let path = path_of(base, words) ?? ""
 						if method && path.starts_with("self.") {
@@ -638,7 +638,7 @@ fn most_widened() -> i64 {
 	return 8
 }
 
-/// **The shapes ADR-391 D1 widened to** (#1832), from what the body reads:
+/// **The shapes ADR-prover-found-facts-v1 D11 widened to** (#1832), from what the body reads:
 ///
 /// * a list read at its first or its last place (`xs[0]`, `xs[xs.len() -
 ///   1]`) asks `0 < xs.len()`;
@@ -800,7 +800,7 @@ fn derived_first_or_last(index: ref Expr, list: ref String, words: ref winnow_gr
 	return false
 }
 
-/// **A position into `list` read as a step of a parameter** (ADR-391 D1,
+/// **A position into `list` read as a step of a parameter** (ADR-prover-found-facts-v1 D11,
 /// #1673): `list[p >> 1]` asks `p < 2 * list.len()`, `list[p / 2 + 1]`
 /// `p < 2 * list.len() - 2`, and `list[p + 1]` `p < list.len() - 1`, of
 /// every caller; `p < list.len()` and `p <= list.len()` are asked already.
@@ -959,7 +959,7 @@ fn derived_step_functions(
 }
 
 /// **The claims on every value of a list the body reads positions out of**
-/// (ADR-306 D21, #1397): where a value read out of `s` (`let atom =
+/// (ADR-prover-found-facts-v1 D2, #1397): where a value read out of `s` (`let atom =
 /// s[k]`, or `s[k]` itself) indexes `m`, `0 <= s[..]` and `s[..] <
 /// m.len()`. `s` is a parameter the body never changes - not `mut`, never
 /// bound again - or a path of fields from one; `m` a parameter or a path

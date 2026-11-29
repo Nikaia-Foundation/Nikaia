@@ -1,7 +1,7 @@
 /// What an early return rules out holds after it (#1482): a denied
 /// comparison states its opposite, so `if n <= 0 { return 0 }` leaves
-/// `n > 0`, and the range of `n % 3` (ADR-306 D3) reads it. Each function is
-/// `pub`, so no precondition derived from the calls (ADR-391 D1) proves it.
+/// `n > 0`, and the range of `n % 3` (ADR-prover-checks-v1 D3) reads it. Each function is
+/// `pub`, so no precondition derived from the calls (ADR-prover-found-facts-v1 D11) proves it.
 pub fn at_most(xs: Vec[i64], n: i64) -> i64 {
 	if n <= 0 {
 		return 0

@@ -81,7 +81,7 @@ fn emit_flow_is_whole(ty: ref String) -> bool {
     return signed || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "u128" || ty == "usize"
 }
 
-/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-306 D19): the
+/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v1 D10): the
 /// operation without its check, `debug_assert`ed, from `proven-index`.
 fn emit_flow_proven(op: BinaryOp) -> String {
     return match op {
@@ -677,11 +677,11 @@ impl EmitState {
             }
         }
         // **An operation proved to stay inside its type** is written without its
-        // check, naming the type the proof was about (ADR-306 D10).
+        // check, naming the type the proof was about (ADR-prover-checks-v1 D7).
         if self.proven_arithmetic.contains_key(site) && !wide.widen && !wide.inferred {
             let ty = (self.proven_arithmetic.get(site) ?? "").clone()
-            // **A shift proved to count inside its type's width** (ADR-306
-            // D18) is written as the shift that may assume it, as a proved
+            // **A shift proved to count inside its type's width** (ADR-prover-walk-v1
+            // D6) is written as the shift that may assume it, as a proved
             // index is read without its test: a masked count would hide the
             // count's range from the optimiser below, which then cannot tell
             // `x & (ONES >> (64 - 8 * n))` is `x`'s low `8 * n` bits. It is

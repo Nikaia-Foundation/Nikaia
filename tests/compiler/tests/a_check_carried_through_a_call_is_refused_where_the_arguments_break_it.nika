@@ -1,4 +1,4 @@
-// #1568 (ADR-269 D8, ADR-395 D1, ADR-396 D1): a check nobody writes in a
+// #1568 (ADR-269 D8, ADR-prover-refusals-v1 D2, D6): a check nobody writes in a
 // callee is carried through a function in between. `h(0)` hands `f` a zero
 // divisor through `h`'s parameter, `k(0)` an index past the end through two
 // calls; each is refused with NK1207 at the outer call, naming the check where

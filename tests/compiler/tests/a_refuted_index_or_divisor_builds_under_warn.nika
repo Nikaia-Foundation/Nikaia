@@ -1,4 +1,4 @@
-// #1476 (ADR-269 D8, ADR-306 D15, ADR-395): `--refuted-claims=warn` builds
+// #1476 (ADR-269 D8, ADR-prover-refusals-v1 D1-D4): `--refuted-claims=warn` builds
 // an index and a divisor shown to fail, with a warning each, and keeps their
 // checks: the program stops where it reaches them. So does a call whose
 // argument breaks a divisor over a parameter, `f(0)` over `10 / d`, and one

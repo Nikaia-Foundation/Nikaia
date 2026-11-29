@@ -2,7 +2,7 @@
 //!
 //! **The walk, the graph and the fixpoint are Nikaia** (`tools/panics.nika`).
 //! What stays here is handing in each unit with what its check and the bounds
-//! walk (ADR-306) found, which only Rust holds, and writing the answer into
+//! walk (ADR-prover-walk-v1) found, which only Rust holds, and writing the answer into
 //! the ledger.
 //!
 //! The bounds walk is asked only where it can change an answer: a first round

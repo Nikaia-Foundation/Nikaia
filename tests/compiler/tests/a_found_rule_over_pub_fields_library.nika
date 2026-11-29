@@ -1,4 +1,4 @@
-// ADR-306 D22 (#1755): in a library, the `pub` fields of a `pub` type may be
+// ADR-prover-found-facts-v1 D3 (#1755): in a library, the `pub` fields of a `pub` type may be
 // written by a package the compiler does not see, so no rule over them is
 // found and `Open`'s read stays checked; the `pub` fields of a type private
 // to the package get a found rule (`Inner`); one written in another file of

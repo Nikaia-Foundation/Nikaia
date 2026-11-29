@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_shape.nika
 //
 // **What the aggressive bounds and overflow walk reads off a body once,
-// before any pass** (ADR-306 D4, D7), moved from the compiler's `bounds`
+// before any pass** (ADR-prover-walk-v1 D1, ADR-prover-found-facts-v1 D1), moved from the compiler's `bounds`
 // (ADR-294, #125): the names bound once to a literal and their value, the
 // names that are never negative because their type is unsigned, the lists
 // whose every write the walk sees (the roots), and the names that stand for
@@ -22,10 +22,10 @@ pub struct BodyShape {
 	/// stops the program.
 	pub unsigned: collections::BTreeSet[String],
 	/// Of `unsigned`, those of a narrow type (`u8`), with the most their
-	/// type holds: a term's type is its range (ADR-306 D34), so `b / 16`
+	/// type holds: a term's type is its range (ADR-prover-found-facts-v1 D9), so `b / 16`
 	/// of a byte is below 16 (#1786).
 	pub narrow: collections::BTreeMap[String, i64],
-	/// **Lists whose every write the walk sees** (ADR-306 D7): bound once in
+	/// **Lists whose every write the walk sees** (ADR-prover-found-facts-v1 D1): bound once in
 	/// the body to a literal, never assigned, handed on or captured, and
 	/// changed only by a method that writes what the walk can read
 	/// (`writes_a_value`) or that only keeps or removes values.
@@ -39,7 +39,7 @@ pub struct BodyShape {
 	pub bound: collections::BTreeSet[String],
 	/// Of `bound`, the names bound more than once.
 	pub twice: collections::BTreeSet[String],
-	/// **The list fields whose every write the walks see** (ADR-306 D21):
+	/// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	/// `.name`, the key of its values whichever value holds it.
 	pub fields: collections::BTreeSet[String],
 }
@@ -49,9 +49,9 @@ pub struct BodyShape {
 /// program that take a parameter `mut` - they change what they are handed,
 /// whichever type they are called on.
 /// **What one walk to check the rules failed** (#2396), with the found
-/// returns of the callees it could read (`context.returns`, ADR-306 D23)
-/// and the field bounds it read (`context.around.field_bounds`, ADR-306
-/// D21), its callees' derived claims' included: in `fields` those it found,
+/// returns of the callees it could read (`context.returns`, ADR-prover-found-facts-v1 D4)
+/// and the field bounds it read (`context.around.field_bounds`, ADR-prover-found-facts-v1
+/// D2), its callees' derived claims' included: in `fields` those it found,
 /// in `absent` those it asked for and found none. It serves a walk with the
 /// same key only where those are the same.
 pub struct RulesChecked {
@@ -76,10 +76,10 @@ pub struct Around {
 	pub functions: collections::BTreeMap[String, Vec[bool]],
 	pub changing_methods: collections::BTreeSet[String],
 	/// The methods of this program that take their receiver `mut`: they
-	/// may change any field of it (ADR-306 D17).
+	/// may change any field of it (ADR-prover-walk-v1 D3).
 	pub changing_receivers: collections::BTreeSet[String],
 	/// What each function may write through `mut self` and its `mut`
-	/// parameters, by its name or by `Type::method` (ADR-391 D2,
+	/// parameters, by its name or by `Type::method` (ADR-prover-found-facts-v1 D12,
 	/// `bounds_frame.nika`): a call to one forgets only that.
 	pub frames: collections::BTreeMap[String, BoundsChanged],
 	/// The rules found between the private list fields of a type, not yet
@@ -106,17 +106,17 @@ pub struct Around {
 	/// bounds each entry read it keeps itself (`RulesChecked.fields`).
 	pub checked_returning: collections::BTreeSet[String],
 	/// The private functions whose callers may bound their parameters, and
-	/// what the walks so far proved at their calls (ADR-391 D1,
+	/// what the walks so far proved at their calls (ADR-prover-found-facts-v1 D11,
 	/// `bounds_derived.nika`).
 	pub derived: Derived,
-	/// The list fields whose every write the walks see (ADR-306 D21,
+	/// The list fields whose every write the walks see (ADR-prover-found-facts-v1 D2,
 	/// `fields_seen`), the bodies that write one, and the bounds found of
 	/// their values, program-wide (`bounds_fields`).
 	pub fields: collections::BTreeSet[String],
 	pub field_writers: collections::BTreeSet[i64],
 	pub field_bounds: collections::BTreeMap[String, Range],
 	/// **The free functions found to return a list of whole numbers**
-	/// (ADR-306 D24, `bounds_returns`): a `let` bound to a call of one is a
+	/// (ADR-prover-found-facts-v1 D5, `bounds_returns`): a `let` bound to a call of one is a
 	/// root, whose first values are what the callee is found to return.
 	pub returning: collections::BTreeSet[String],
 }
@@ -392,7 +392,7 @@ fn declared_name(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> S
 }
 
 /// **An unsigned name of a narrow type** lies at or below the most its
-/// type holds (ADR-306 D34, #1786); only the narrow ones are kept, as a fact
+/// type holds (ADR-prover-found-facts-v1 D9, #1786); only the narrow ones are kept, as a fact
 /// of a `u32` or wider bounds nothing an index reads.
 fn read_narrow(name: ref String, ty: ref String, mut seen: ShapeSeen) {
 	let held = Range::held_by_type(ty) ?? return
@@ -431,7 +431,7 @@ fn read_let(
 	}
 }
 
-/// **A call of a free function found to return a list** (ADR-306 D24):
+/// **A call of a free function found to return a list** (ADR-prover-found-facts-v1 D5):
 /// what it hands back is a list whose values the walk knows as a literal's.
 fn returning_call(
 	expr: ref Expr,
@@ -447,7 +447,7 @@ fn returning_call(
 	}
 }
 
-/// **A map made empty** (ADR-306 D24): `collections::BTreeMap()` or
+/// **A map made empty** (ADR-prover-found-facts-v1 D5): `collections::BTreeMap()` or
 /// `HashMap()`, whose values the walk sees written as a list's.
 fn is_empty_map(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
 	return match expr {

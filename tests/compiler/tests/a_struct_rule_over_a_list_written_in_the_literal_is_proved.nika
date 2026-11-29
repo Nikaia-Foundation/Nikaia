@@ -1,4 +1,4 @@
-// #797 (ADR-306 D17, ADR-369 D2): a type's rule over a list's length, at a
+// #797 (ADR-prover-walk-v1 D3, ADR-369 D2): a type's rule over a list's length, at a
 // literal that writes the list in place, counts its items: the rule
 // `root < nodes.len()` of `Tree { nodes: [n], root: 0 }` is proved, so the
 // program builds at the default `unproved-claims = "error"`.

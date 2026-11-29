@@ -402,7 +402,7 @@ impl EmitState {
             else => {},
         }
         // **A vector's load proved inside is read without its check** (ADR-377
-        // D3, ADR-306 D5), as a word read is: `proven::array` hands over the
+        // D3, ADR-prover-checks-v1 D4), as a word read is: `proven::array` hands over the
         // bytes, as many as the type reads (`simd::WIDTH` for a `Lanes`).
         let loaded = self.facts.simd_loads[node_key(func)] ?? 0
         if loaded != 0 && args.len() == 2 && self.proven_indices.contains(node_key(func)) {
@@ -2887,7 +2887,7 @@ impl EmitState {
             return
         }
         // **A word read proved inside is read without its check** (ADR-320
-        // D12, ADR-306 D5): `proven::array` hands over the bytes the proof was
+        // D12, ADR-prover-checks-v1 D4): `proven::array` hands over the bytes the proof was
         // about, and the position is written once.
         let width = bytes_word_width(name)
         if width > 0 && args.len() == 1 && self.proven_indices.contains(node_key(receiver)) {

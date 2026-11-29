@@ -35,7 +35,7 @@ at such a path is refused while the program is built)
 [ADR-017](adr-017.md) and [ADR-398](adr-398.md) (escaping in templates and in
 the log); [ADR-243](adr-243.md) (a process without a shell);
 [ADR-database-v1](adr-database-v1.md) D5 (dynamic SQL); [ADR-380](adr-380.md) D2 and
-[ADR-396](adr-396.md) D1, D2, D6 (a claim on outside data is proved, and the
+[ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6, D7, D11 (a claim on outside data is proved, and the
 way out is a guard)
 
 ## 1. Question
@@ -52,7 +52,7 @@ A request with `file=x;rm -rf ~` runs a second command. The same holds for an
 SQL text built with an f-string, for markup passed to `html::Raw`, and for a
 path from a request opened under `fs::Root::Anywhere`. The language knows
 where the value came from (ADR-010) and already proves claims about outside
-data (ADR-396). The question is whether it refuses such a call, and how a
+data (ADR-prover-refusals-v1). The question is whether it refuses such a call, and how a
 program says that it means it.
 
 ## 2. How others do it
@@ -113,13 +113,13 @@ A call is accepted when each outside part either:
 2. has a type that cannot carry an attack: a whole number, a float, a `bool`
    or an `enum` (its text is a number or a variant name);
 3. is proved to meet the precondition, from a guard where the data arrives,
-   by the prover of ADR-380 and ADR-396.
+   by the prover of ADR-380 and ADR-prover-refusals-v1.
 
 The parts are what the compiler sees where the text is built in the function:
 each hole of an f-string and each operand of `+` on `String`, judged on its
 own as ADR-398 judges the log. A value built out of sight is one part. The
 walk follows the value through every call whose body it reads, and a
-private function's sink on a parameter is asked at the call (ADR-396 D1).
+private function's sink on a parameter is asked at the call (ADR-prover-refusals-v1 D6).
 
 ### D3 — Unproved and not allowed is refused, `NK1308`.
 
@@ -174,7 +174,7 @@ one build. `raw-sinks` is read from the application only: a package's own
 ### D6 — A `pub` function states what its sink needs.
 
 A `pub` function's parameter that reaches a raw sink is outside data, as for
-an index (ADR-396 D6). The body proves the precondition with a guard, or
+an index (ADR-prover-refusals-v1 D11). The body proves the precondition with a guard, or
 states it, `assert process::is_word(name)`, published as `requires`
 (ADR-269 D18, D20), and the obligation goes to each caller; otherwise the
 package needs the `[allow]` key (D4).
@@ -225,7 +225,7 @@ enters any set.
 
 ### D8 — It is switched on when our own code builds under it.
 
-As ADR-396 D4: the build that adds `NK1308` and `NK1309` also makes every site
+As ADR-prover-refusals-v1 D9: the build that adds `NK1308` and `NK1309` also makes every site
 in the compiler, `packages/`, `examples/`, `tools/` and `scripts/` build.
 Changed by D16: a site builds by a proof of D11-D15, not by `trusted:`;
 the only `[allow]` lines in our own code are the narrow ones of D15, where
@@ -348,7 +348,7 @@ link wherever it points.
 
 Where a program does take a name from outside and opens it, the guard where
 it arrives proves one of two predicates of `std::path`, and the proof holds
-after the guard as `html::is_plain`'s does (ADR-396 D2):
+after the guard as `html::is_plain`'s does (ADR-prover-refusals-v1 D7):
 
 | Predicate | Holds when | What it admits |
 |---|---|---|

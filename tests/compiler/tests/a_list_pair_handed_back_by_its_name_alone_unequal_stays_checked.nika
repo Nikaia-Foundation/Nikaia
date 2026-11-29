@@ -1,4 +1,4 @@
-// #1653 (ADR-306 D23, ADR-369 D4): a builder that copies `cols` but leaves
+// #1653 (ADR-prover-found-facts-v1 D4, ADR-369 D4): a builder that copies `cols` but leaves
 // `ks` empty, and hands its `Row` back as a field written by its name alone
 // (`Reading { form, scale }`), breaks `cols.len() == ks.len()`, so
 // `row.ks[0]` keeps its check: the name alone is a use of the value.

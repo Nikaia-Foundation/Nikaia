@@ -61,7 +61,7 @@ pub struct Proved {
     /// `callee: condition`.
     pub std_claims: BTreeMap<(i64, i64), String>,
     /// **Each index data from outside reaches, and what became of it**
-    /// (ADR-396 D5), for `--bounds`.
+    /// (ADR-prover-refusals-v1 D10), for `--bounds`.
     pub outside: BTreeMap<(i64, String), nikaia_std::compiler::prover_claims::OutsideIndex>,
     /// **Each function's result summary, as the bounds walk asks it**
     /// (ADR-359 D14, #1904), by the ledger's key.
@@ -77,8 +77,8 @@ pub struct Proved {
 /// `let` without a written type that binds a whole number (#1358); and the
 /// entry each method call resolved to (#1446); and the divisors `NK1118`
 /// refused (#1566); and each `+`, `-`, `*`'s type and the statements
-/// `NK1116` refused, for the overflow goal (ADR-306 D15, #1476); and each
-/// `/` and `%`'s type, for a divisor's goal on outside data (ADR-396 D7); and the
+/// `NK1116` refused, for the overflow goal (ADR-prover-refusals-v1 D1, #1476); and each
+/// `/` and `%`'s type, for a divisor's goal on outside data (ADR-prover-refusals-v1 D12); and the
 /// struct each field read came from and what carries outside data (#1573).
 #[allow(clippy::too_many_arguments)]
 pub fn comptimes_of(
@@ -373,7 +373,7 @@ fn model_of(held: &TermArena, facts: &[i64], goal: i64) -> Option<BTreeMap<Strin
     prove_run::prove_model(held, facts, goal, crate::proofs::ask(held, facts, goal))
 }
 
-/// **What carries outside data in a package** (ADR-396 D1, #1573):
+/// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573):
 /// `prove_run::prove_outside`, with the literals' holes.
 pub fn outside_of(
     parsed: &Parsed,

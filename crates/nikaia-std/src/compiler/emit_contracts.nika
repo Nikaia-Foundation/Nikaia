@@ -23,7 +23,7 @@ pub struct EmitContractsProven {
 pub struct EmitContractsBuild {
     /// The check leaves every `comptime` and default alone (`Build::leaves_values`).
     pub leaves_values: bool,
-    /// `remove-bounds-checks:on` and `remove-overflow-checks:on` (ADR-306 D1, D6).
+    /// `remove-bounds-checks:on` and `remove-overflow-checks:on` (ADR-prover-checks-v1 D1, D6).
     pub bounds_removed: bool,
     pub overflow_removed: bool,
     /// The package is trusted (ADR-010 D9).
@@ -106,7 +106,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](host: ref H,
     }
     let published_contracts = prove_with_published(own_contracts, propagation.published)
     // **Proved at every build, written without the check only where the
-    // build says so** (ADR-306 D14): what is proved does not depend on
+    // build says so** (ADR-prover-checks-v1 D9): what is proved does not depend on
     // `remove-bounds-checks` or `remove-overflow-checks`.
     let proven = host.proven(propagation, published_contracts)
 
@@ -147,7 +147,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](host: ref H,
     let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
     let keep_plans: collections::BTreeMap[String, BufferPlan] = (checked_plans ?? host.buffer_plans(own_contracts)).drain().map(fn(plan) { (plan.key.clone(), plan) }).collect()
     let proven_indices: collections::BTreeSet[i64] = propagation.list_indices.iter().filter(fn(node) { build.bounds_removed && proven.indices.contains(node) }).collect()
-    // **A shift proved to count inside its width** (ADR-306 D18) is
+    // **A shift proved to count inside its width** (ADR-prover-walk-v1 D6) is
     // written as an operation proved inside its type is.
     let proven_arithmetic: collections::BTreeMap[i64, String] = propagation.arithmetic.iter().chain(propagation.shifts.iter()).filter(fn((at, _)) { build.overflow_removed && proven.arithmetic.contains(at) }).map(fn((at, ty)) { (at, ty.clone()) }).collect()
     let proven_negations: collections::BTreeMap[i64, String] = propagation.negations.iter().filter(fn((at, _)) { build.overflow_removed && proven.negations.contains(at) }).map(fn((at, ty)) { (at, ty.clone()) }).collect()

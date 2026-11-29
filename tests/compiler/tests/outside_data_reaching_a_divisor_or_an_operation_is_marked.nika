@@ -1,6 +1,6 @@
 // Outside data reaching a divisor or a plain `+`, `-` or `*` is marked
 // `outside` by `--bounds`, with its source; `wrapping_*` never is
-// (ADR-396 D7, D8, #1660).
+// (ADR-prover-refusals-v1 D12, D13, #1660).
 use std::io
 use std::text
 

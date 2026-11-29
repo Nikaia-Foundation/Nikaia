@@ -551,8 +551,8 @@ impl EmitState {
             self.emit_core_index_read(world, walk, out, host, base, index, !lent, depth, flow, scope)
             return
         }
-        // **A position proved inside is a place without its check** (ADR-306
-        // D5), as it is read: `self.slots[at].count += 1` changes the element
+        // **A position proved inside is a place without its check** (ADR-prover-checks-v1
+        // D4), as it is read: `self.slots[at].count += 1` changes the element
         // through `proven::slot`. A `mut` parameter is already a `&mut`, so it
         // is lent on rather than borrowed a second time (ADR-094 D3).
         if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {

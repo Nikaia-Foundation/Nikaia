@@ -1,4 +1,4 @@
-// #1653 (ADR-306 D23, ADR-369 D4): a builder that hands its `Row` back as a
+// #1653 (ADR-prover-found-facts-v1 D4, ADR-369 D4): a builder that hands its `Row` back as a
 // field of another literal keeps `cols.len() == ks.len()`, so `first_k`
 // reads `ks[0]` under `cols.len() == 1` without a check; by the field's name
 // alone too.

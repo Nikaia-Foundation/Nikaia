@@ -1,4 +1,4 @@
-/// An end list that only grows stays an end (ADR-306 D21, #1414): every
+/// An end list that only grows stays an end (ADR-prover-found-facts-v1 D2, #1414): every
 /// write into `kept` is below `values.len()` where it is written, and a
 /// `push` onto `values`, in the body or in a callee whose frame only adds,
 /// keeps it below. Where the end is popped, by the body or by a callee,

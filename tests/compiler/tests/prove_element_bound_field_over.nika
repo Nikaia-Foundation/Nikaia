@@ -1,4 +1,4 @@
-// ADR-306 D21 (#1397): one literal writes the field `5`, past `values`;
+// ADR-prover-found-facts-v1 D2 (#1397): one literal writes the field `5`, past `values`;
 // the field's bound takes it in and `values[atom]` stays checked.
 struct Clause {
 	atoms: Vec[i64],

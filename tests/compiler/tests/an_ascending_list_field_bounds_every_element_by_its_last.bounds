@@ -4,6 +4,6 @@ bounds in tests/an_ascending_list_field_bounds_every_element_by_its_last.nika: 4
     35  self.items[a]      proved
     48  self.items[a - 1]  proved
     48  a - 1              proved
-    63  self.items[a - 1]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-306 D7, D21)
+    63  self.items[a - 1]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
     63  a - 1              proved
   derived  mark: 0 <= x, proved at the calls on lines 72, 75, 77, 80

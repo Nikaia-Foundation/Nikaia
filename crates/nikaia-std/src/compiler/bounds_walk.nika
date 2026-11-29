@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_walk.nika
 //
-// **The aggressive bounds and overflow walk** (ADR-306 D4, D6, D7), moved
+// **The aggressive bounds and overflow walk** (ADR-prover-walk-v1 D1, ADR-prover-checks-v1 D6, ADR-prover-found-facts-v1 D1), moved
 // from the compiler's `bounds` (ADR-294, #435 step 3): each body walked
 // forward, keeping the linear facts that hold at each point - ranges, branch
 // and loop conditions, the operands of `&&` and `||`, `let`s and
@@ -57,11 +57,11 @@ pub struct BoundsContext {
 	/// node, with the bytes it reads (minus the most, for a `Lanes`).
 	pub simd_loads: collections::BTreeMap[i64, i64],
 	/// Every shift whose count is not a literal, by the byte its operator
-	/// starts at, with the shifted value's type (ADR-306 D18).
+	/// starts at, with the shifted value's type (ADR-prover-walk-v1 D6).
 	pub shifts: collections::BTreeMap[i64, String],
 	/// [`CheckFacts::divisions`]: every `/` and `%` whose divisor is not a
 	/// literal, by the byte its operator starts at, with the type it divides
-	/// in (ADR-396 D7, #1578).
+	/// in (ADR-prover-refusals-v1 D12, #1578).
 	pub divisions: collections::BTreeMap[i64, String],
 	/// **What a grammar binding matched** (ADR-314 D1), for the action it
 	/// stands in: a whole number's range by name (`dec[i32](digit{1,2})` is
@@ -77,11 +77,11 @@ pub struct BoundsContext {
 	pub text_lengths: collections::BTreeMap[String, Range],
 	pub text_classes: collections::BTreeMap[String, Range],
 	pub around: Around,
-	/// **The field reads of a whole-number type**, by node (ADR-306 D17):
+	/// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
 	/// a path of fields from a name, `p.end`, is a number of the walk.
 	pub whole_fields: collections::BTreeSet[i64],
 	/// Of `whole_fields`, each field and element read with its type
-	/// (ADR-306 D34): a term's type is its range.
+	/// (ADR-prover-found-facts-v1 D9): a term's type is its range.
 	pub whole_types: collections::BTreeMap[i64, String],
 	/// The `for` heads that bind one whole number, by the node walked,
 	/// with its type.
@@ -106,7 +106,7 @@ pub struct BoundsContext {
 	/// the value the build computed for it** (ADR-359 D7): a name of the
 	/// proof with that value, as a literal one is (#2161).
 	pub computed: collections::BTreeMap[String, i64],
-	/// **The indexed bases the checker typed as a std list** (ADR-306 D23,
+	/// **The indexed bases the checker typed as a std list** (ADR-prover-found-facts-v1 D4,
 	/// #1431), by node: a read of one stops the program outside, so past it
 	/// the position is inside, whatever bound the base.
 	pub list_indices: collections::BTreeSet[i64],
@@ -116,8 +116,8 @@ pub struct BoundsContext {
 	/// **The reads `s.scalars` of a text `s`** (ADR-320 D3), by node: a walk
 	/// over them hands at most `s.len()` scalars, as `s.chars()` did (#1974).
 	pub text_scalars: collections::BTreeSet[i64],
-	/// **What each function of the file is found to return** (ADR-306 D23),
-	/// by name: never published, like a frame (ADR-391 D4).
+	/// **What each function of the file is found to return** (ADR-prover-found-facts-v1 D4),
+	/// by name: never published, like a frame (ADR-prover-found-facts-v1 D14).
 	pub returns: collections::BTreeMap[String, BoundsReturns],
 	/// **The type whose own `impl` holds the body walked**, `""` outside
 	/// one: a call `self.m(…)` there is `T::m`, whose result summary the
@@ -125,7 +125,7 @@ pub struct BoundsContext {
 	pub owner: String,
 }
 
-/// **A callee's found postcondition** (ADR-306 D23): the list parameters, by
+/// **A callee's found postcondition** (ADR-prover-found-facts-v1 D4): the list parameters, by
 /// position, that what it returns lies below the length of, `0 <= result <
 /// p.len()`; with `each`, every element of the list it returns does (D24).
 /// `sized` holds those of them whose length the callee's walk read as one
@@ -142,7 +142,7 @@ pub struct BoundsReturns {
 	pub sized: collections::BTreeSet[i64],
 	pub range: Range?,
 	pub pending: bool,
-	/// **A whole number's relations to its arguments** (ADR-306 D31): the
+	/// **A whole number's relations to its arguments** (ADR-prover-found-facts-v1 D8): the
 	/// positions of the whole-number arguments it is at least, and of the
 	/// lists it is at most as long as.
 	pub at_least: collections::BTreeSet[i64],
@@ -151,11 +151,11 @@ pub struct BoundsReturns {
 	/// p.len()` (#1757): a search's `-1` or a position found, the floor of
 	/// `range` with it; a caller's `r >= 0` makes it an index of `p`.
 	pub under: collections::BTreeSet[i64],
-	/// **A method's receiver, as one more argument** (ADR-306 D34): the
+	/// **A method's receiver, as one more argument** (ADR-prover-found-facts-v1 D9): the
 	/// list fields of `self` a position past the last argument names, the
 	/// first of them at `args.len()`; empty for a free function.
 	pub fields: Vec[String],
-	/// **The lengths of what it hands back** (ADR-306 D23, D25, #1756): of a
+	/// **The lengths of what it hands back** (ADR-prover-found-facts-v1 D4, D6, #1756): of a
 	/// list it returns (`""`) or of each list field of a struct it returns
 	/// (the field's name), the positions of the arguments the length is
 	/// found equal to (`lengths`) or at least (`reaches`): a whole number's
@@ -170,12 +170,12 @@ pub struct BoundsReturns {
 	pub alike: collections::BTreeSet[String],
 	/// The whole-number parameters, by position, the lengths were proved
 	/// with at zero or more: a list a counted loop builds is as long as the
-	/// count only where it is not below zero (ADR-391 D1's `0 <= n` is
+	/// count only where it is not below zero (ADR-prover-found-facts-v1 D11's `0 <= n` is
 	/// derived after these rounds). A call reads each length as holding
 	/// where its argument is (`p < 0 || ...`).
 	pub guards: collections::BTreeSet[i64],
 	/// **The whole-number field of a struct result this entry reads**
-	/// (ADR-306 D35), keyed `callee#field`: what the field holds at every
+	/// (ADR-prover-found-facts-v1 D10), keyed `callee#field`: what the field holds at every
 	/// return that builds the struct by a literal; empty for the result
 	/// itself.
 	pub projected: String,
@@ -213,16 +213,16 @@ pub struct BoundsProven {
 	/// keeps them, each with the strategy that found it.
 	pub loops: collections::BTreeMap[i64, String],
 	/// **What each call of a private function proved of its claims**
-	/// (ADR-391 D1, `bounds_derived.nika`), by the call's node: the claims
+	/// (ADR-prover-found-facts-v1 D11, `bounds_derived.nika`), by the call's node: the claims
 	/// held at every visit of the call.
 	pub derived: collections::BTreeMap[i64, collections::BTreeSet[i64]],
-	/// **What the body wrote into the list fields the walks see** (ADR-306
-	/// D21): each field's values joined, and the fields it wrote something
+	/// **What the body wrote into the list fields the walks see** (ADR-prover-found-facts-v1
+	/// D2): each field's values joined, and the fields it wrote something
 	/// unbounded into.
 	pub fields: collections::BTreeMap[String, Range],
 	pub fields_lost: collections::BTreeSet[String],
 	/// **The list parameters the body's every return was proved below**
-	/// (ADR-306 D23), by position, where the walk was asked; nothing where a
+	/// (ADR-prover-found-facts-v1 D4), by position, where the walk was asked; nothing where a
 	/// return was lost.
 	pub returned: collections::BTreeSet[i64]?,
 	/// **What `--bounds-trace` shows** (#1495): each goal of the asked line,
@@ -256,7 +256,7 @@ struct BoundsFacts {
 pub struct BoundsChanged {
 	pub values: collections::BTreeSet[String],
 	pub lengths: collections::BTreeSet[String],
-	/// Values whose paths of fields may change (ADR-306 D17), their own
+	/// Values whose paths of fields may change (ADR-prover-walk-v1 D3), their own
 	/// length aside: the receivers of methods that may change them.
 	pub parts: collections::BTreeSet[String],
 	/// Of `values`, those changed otherwise than by adding to them: by a
@@ -271,7 +271,7 @@ pub struct BoundsChanged {
 	pub falls: collections::BTreeSet[String],
 	/// **Of `falls`, those that may fall otherwise than through a method of
 	/// this program called on the value the list is a field of** (#1808):
-	/// such a method keeps its type's rules at every exit (ADR-306 D21), so
+	/// such a method keeps its type's rules at every exit (ADR-prover-found-facts-v1 D2), so
 	/// a `capped` bound against the list's length stands past it
 	/// (`rules_capped_grown`). Each fall goes into both sets
 	/// (`changed_falls`); only `changed_by_method` leaves one out here.
@@ -298,7 +298,7 @@ struct BoundsWalk {
 	unsized_names: collections::BTreeSet[String],
 	/// **`0 <= len(x)` for those** (#439): a length is never negative, however
 	/// little its elements take - only the upper bound depends on memory. Its
-	/// upper bound is its type's (`typed`, ADR-385 D1).
+	/// upper bound is its type's (`typed`, ADR-prover-walk-v1 D13).
 	floors: collections::BTreeMap[String, i64],
 	/// Names a lambda, a task or an `overlap` branch changes: they may change
 	/// whenever one runs, so no fact is kept about them anywhere.
@@ -309,7 +309,7 @@ struct BoundsWalk {
 	/// its own (ADR-314 D2).
 	codes: i64,
 	/// **The calls of the condition being assumed, each by the name of its
-	/// result** (ADR-306 D23, D31, #1785): `bounding_name_calls` binds
+	/// result** (ADR-prover-found-facts-v1 D4, D8, #1785): `bounding_name_calls` binds
 	/// them for the one claim, as a `let` binds a call.
 	call_names: collections::BTreeMap[i64, String],
 	/// The binding of a `for d in x.scalars` over a text binding, with the
@@ -317,7 +317,7 @@ struct BoundsWalk {
 	loop_classes: collections::BTreeMap[String, Range],
 	/// What the body is, read once before any pass.
 	shape: BodyShape,
-	/// The bounds on lists' values this pass may read (ADR-306 D7), by key:
+	/// The bounds on lists' values this pass may read (ADR-prover-found-facts-v1 D1), by key:
 	/// a list's name for its values, `name[]` for the values of the lists it
 	/// holds.
 	assumed: collections::BTreeMap[String, Range],
@@ -345,7 +345,7 @@ struct BoundsWalk {
 	written: collections::BTreeMap[String, Range],
 	/// Keys a write this pass put something unbounded in.
 	poisoned: collections::BTreeSet[String],
-	/// **The lists each key's values lie below** (ADR-306 D21, #1397): `0
+	/// **The lists each key's values lie below** (ADR-prover-found-facts-v1 D2, #1397): `0
 	/// <= x < e.len()` for every value `x` of the key, with `e` a list the
 	/// body never changes. Found and checked as `assumed` is.
 	assumed_ends: collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -410,7 +410,7 @@ struct BoundsWalk {
 	/// holds past the loop wherever it is up.
 	flagged: collections::BTreeMap[String, Vec[i64]],
 	/// **The whole-number parameters the body never binds again**, with
-	/// their types, and every length the walk read, an `i64` (ADR-385 D1):
+	/// their types, and every length the walk read, an `i64` (ADR-prover-walk-v1 D13):
 	/// a value of such a type is what a goal may be stated against
 	/// (`bounding_relative`).
 	typed: collections::BTreeMap[String, String],
@@ -424,7 +424,7 @@ struct BoundsWalk {
 	/// facts, not among the newest `most_facts()`, and join a question that
 	/// names that element (`bounding_known`).
 	rule_facts: Vec[(String, i64)],
-	/// **The `capped` bounds among `rule_facts`** (ADR-306 D21, #1785): the
+	/// **The `capped` bounds among `rule_facts`** (ADR-prover-found-facts-v1 D2, #1785): the
 	/// fresh name that stands at most the length while it lasts, the length,
 	/// the element and the bound (`rules_capped_stand`).
 	capped: Vec[(String, String, String, i64)],
@@ -443,7 +443,7 @@ struct BoundsWalk {
 	/// rule's index, innermost last (`rules_loop_entry`, #1925, #2063):
 	/// asked for at each end of its turn (`bounding_turn_end`).
 	rule_loops: Vec[Vec[(String, i64)]],
-	/// **The value a builder builds** (`rules_builder`, ADR-306 D25): its
+	/// **The value a builder builds** (`rules_builder`, ADR-prover-found-facts-v1 D6): its
 	/// `length` rules are asked for where it is handed back and before each
 	/// method of its type is called on it, not given; empty in any other
 	/// body.
@@ -452,7 +452,7 @@ struct BoundsWalk {
 	/// asks its `length` rules where it stands (`rules_literal_holds`),
 	/// but not this one.
 	rule_built_literal: i64,
-	/// **The postcondition this walk looks for** (ADR-306 D23): the name of
+	/// **The postcondition this walk looks for** (ADR-prover-found-facts-v1 D4): the name of
 	/// each list parameter by position, empty for any other and when the
 	/// walk looks for none; whether the function returns a list (`each`).
 	return_params: Vec[String],
@@ -464,13 +464,13 @@ struct BoundsWalk {
 	return_names: collections::BTreeSet[String],
 	return_seen: collections::BTreeSet[i64],
 	return_lost: bool,
-	/// **The interval every value handed back lies in** (ADR-306 D32), where
+	/// **The interval every value handed back lies in** (ADR-prover-walk-v1 D8), where
 	/// `return_ranging` asks for it: a function or a grammar action returning
 	/// a whole number. `return_unranged` once one return has none.
 	return_ranging: bool,
 	return_range: Range?,
 	return_unranged: bool,
-	/// **The relations every value handed back holds** (ADR-306 D31): the
+	/// **The relations every value handed back holds** (ADR-prover-found-facts-v1 D8): the
 	/// name of each whole-number parameter it may be at least, and of each
 	/// list parameter it may be at most as long as, by position (empty for
 	/// none); of those, the positions every return seen was proved to hold
@@ -480,7 +480,7 @@ struct BoundsWalk {
 	return_at_least: collections::BTreeSet[i64]?,
 	return_within: collections::BTreeSet[i64]?,
 	return_under: collections::BTreeSet[i64]?,
-	/// **The lengths of what is handed back looked for** (ADR-306 D23,
+	/// **The lengths of what is handed back looked for** (ADR-prover-found-facts-v1 D4,
 	/// #1756, `BoundsReturns.lengths`): by measure, the positions asked; the
 	/// parameter each position names (empty for none) and those that are
 	/// lists; the pairs of fields asked; of those, what every return seen
@@ -497,10 +497,10 @@ struct BoundsWalk {
 	/// (`BoundsReturns.guards`).
 	return_assumed: Vec[String],
 	/// **The field of a struct result the walk reads at each return**
-	/// (ADR-306 D35), empty for the value itself: a return that builds the
+	/// (ADR-prover-found-facts-v1 D10), empty for the value itself: a return that builds the
 	/// struct otherwise than by a literal is lost.
 	return_field: String,
-	/// **A call read for one field of its struct result** (ADR-306 D35):
+	/// **A call read for one field of its struct result** (ADR-prover-found-facts-v1 D10):
 	/// the call's node and the field, so that [`bounding_found_key`] names
 	/// the entry `callee#field` of that call alone; -1 and empty otherwise.
 	found_at: i64,
@@ -558,14 +558,14 @@ fn solvable() -> i64 {
 	return 4611686018427387904
 }
 
-/// How many facts a question is asked with (ADR-306 D30): the newest of
+/// How many facts a question is asked with (ADR-prover-walk-v1 D7): the newest of
 /// those connected to its goal, so that a long body costs the solver what a
 /// short one does.
 fn most_facts() -> i64 {
 	return 48
 }
 
-/// How many facts a point keeps (ADR-306 D30): the newest; each question
+/// How many facts a point keeps (ADR-prover-walk-v1 D7): the newest; each question
 /// takes from them the facts nearest its goal (`bounding_nearest`).
 fn most_held() -> i64 {
 	return 256
@@ -622,7 +622,7 @@ fn changed_falls(mut out: BoundsChanged, name: ref String) {
 /// that are never negative anywhere.
 ///
 /// **A bound on a list's values is an invariant, found and then checked**
-/// (ADR-306 D7): each pass reads the bounds the last one found, and the last
+/// (ADR-prover-found-facts-v1 D1): each pass reads the bounds the last one found, and the last
 /// pass keeps only those every write is proved to stay within, assuming all
 /// of them. Reads before the writes they depend on, and writes that depend on
 /// each other, are why one pass is not enough; a bound that only holds by
@@ -700,7 +700,7 @@ fn bounds_rounds_settled(
 				}
 			}
 			walk.assumed = kept
-			// An end every write was proved below stays (ADR-306 D21); a key
+			// An end every write was proved below stays (ADR-prover-found-facts-v1 D2); a key
 			// this pass wrote nothing into keeps what it had.
 			let mut ends_kept = true
 			let mut ends: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
@@ -734,7 +734,7 @@ fn bounds_rounds_settled(
 		walk.proven = no_proofs()
 		bounding_pass(walk, args, body, context, program, words, ask)
 	}
-	// **What the body wrote into the list fields** (ADR-306 D21), for
+	// **What the body wrote into the list fields** (ADR-prover-found-facts-v1 D2), for
 	// `bounds_fields`.
 	for (key, bound) in walk.written {
 		if key.starts_with(".") && bound.is_bounded() {
@@ -756,8 +756,8 @@ fn bounds_rounds_settled(
 	return walk.proven.clone()
 }
 
-/// **The bounds of the list fields' values, found program-wide** (ADR-306
-/// D21, #1397): D7's rounds, over the bodies that write a field the walks
+/// **The bounds of the list fields' values, found program-wide** (ADR-prover-found-facts-v1
+/// D2, #1397): D7's rounds, over the bodies that write a field the walks
 /// see. Two rounds collect what they write, the second with what the first
 /// found assumed; then each round keeps of the assumed bounds those every
 /// write held, with them assumed, until none is dropped. Not settled, no
@@ -1081,7 +1081,7 @@ fn bounding_pass(
 			bounding_bounded(walk, facts, length_of(name), range)
 		}
 	}
-	// **What every caller proved** (ADR-391 D1): a derived precondition
+	// **What every caller proved** (ADR-prover-found-facts-v1 D11): a derived precondition
 	// holds at the entry like an `assert` written at the top.
 	bounding_derived_entry(walk, facts, args, body, context)
 	for name in walk.return_assumed.clone() {
@@ -1104,8 +1104,8 @@ fn bounding_pass(
 	}
 }
 
-/// **A value handed back, joined into the interval of every one** (ADR-306
-/// D32), where the walk asks for it; one the walk has no interval of, or a
+/// **A value handed back, joined into the interval of every one** (ADR-prover-walk-v1
+/// D8), where the walk asks for it; one the walk has no interval of, or a
 /// return without a value, leaves none.
 fn bounding_return_range(
 	mut walk: BoundsWalk,
@@ -1134,7 +1134,7 @@ fn bounding_return_range(
 	}
 }
 
-/// **A return, against the relations the walk looks for** (ADR-306 D31):
+/// **A return, against the relations the walk looks for** (ADR-prover-found-facts-v1 D8):
 /// the value proved at least each whole-number parameter of
 /// `return_scalars`, at most as long as each list of `return_lens`, the
 /// positions kept over every return.
@@ -1252,7 +1252,7 @@ fn bounding_kept(before: ref collections::BTreeSet[i64], now: ref collections::B
 }
 
 /// **What a call's found relations say of the name it is bound to**
-/// (ADR-306 D31), stated before the name moves: for each argument the
+/// (ADR-prover-found-facts-v1 D8), stated before the name moves: for each argument the
 /// result is at least, its term, or where it reads the name, the least it
 /// is known to be; for each list it is at most as long as, the length.
 /// Each is `(at least, term)`; nothing of a pending callee or one the walk
@@ -1304,7 +1304,7 @@ fn bounding_relations_of(
 }
 
 /// **Whether a call's result is found at least an argument that is at
-/// least `name`** (ADR-306 D31): what it is assigned to `name` raises it.
+/// least `name`** (ADR-prover-found-facts-v1 D8): what it is assigned to `name` raises it.
 fn bounding_relation_grows(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
@@ -1347,7 +1347,7 @@ fn bounding_relations_push(mut walk: BoundsWalk, mut facts: BoundsFacts, name: r
 	}
 }
 
-/// **The interval a body's every value handed back lies in** (ADR-306 D32):
+/// **The interval a body's every value handed back lies in** (ADR-prover-walk-v1 D8):
 /// a grammar action's, walked with `context` as its alternative's bindings
 /// give it; nothing where one value has none.
 fn bounds_action_range(
@@ -1382,7 +1382,7 @@ fn bounding_found(walk: ref BoundsWalk) -> collections::BTreeMap[String, Range] 
 	return out
 }
 
-/// The ends this pass found (ADR-306 D21): of each key, the lists every
+/// The ends this pass found (ADR-prover-found-facts-v1 D2): of each key, the lists every
 /// write into it was proved below.
 fn bounding_found_ends(walk: ref BoundsWalk) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
@@ -1418,8 +1418,8 @@ fn bounding_assumed(mut walk: BoundsWalk, key: ref String) -> Range? {
 	return bound.clone()
 }
 
-/// **`value` is written into the list whose elements are `key`** (ADR-306
-/// D7): a number joins the key's bound, a list's items join `key[]`'s, a
+/// **`value` is written into the list whose elements are `key`** (ADR-prover-found-facts-v1
+/// D1): a number joins the key's bound, a list's items join `key[]`'s, a
 /// list the walk knows joins its bound into `key[]`.
 fn bounding_write(
 	mut walk: BoundsWalk,
@@ -1468,7 +1468,7 @@ fn bounding_write(
 }
 
 /// **The lists `value`, written into `key`'s list, is proved to lie below**
-/// (ADR-306 D21, #1397): of the lengths the facts read, those of a list the
+/// (ADR-prover-found-facts-v1 D2, #1397): of the lengths the facts read, those of a list the
 /// body never changes, read through a name that is one thing all through
 /// it, `0 <= value < e.len()`. A value read out of a list takes that list's
 /// ends. What the key's writes so far were proved below keeps only these.
@@ -1568,7 +1568,7 @@ fn bounding_end_list(walk: ref BoundsWalk, list: ref String, key: ref String) ->
 }
 
 /// **What `key`'s ends say of a value read out of it**, bound to `name`:
-/// `0 <= name < e.len()` for each (ADR-306 D21).
+/// `0 <= name < e.len()` for each (ADR-prover-found-facts-v1 D2).
 fn bounding_end_facts(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String, key: ref String) {
 	let ends = walk.assumed_ends.get(key) ?? return
 	if ends.is_empty() {
@@ -1587,8 +1587,8 @@ fn bounding_end_facts(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref St
 	}
 }
 
-/// **An index read out of a list whose ends bound its values** (ADR-306
-/// D21): `list[xs[i]]` lies inside where `xs`'s ends do.
+/// **An index read out of a list whose ends bound its values** (ADR-prover-found-facts-v1
+/// D2): `list[xs[i]]` lies inside where `xs`'s ends do.
 fn bounding_end_inside(
 	mut walk: BoundsWalk,
 	len: i64,
@@ -1616,7 +1616,7 @@ fn bounding_end_inside(
 	return bounding_proves_goal(walk, known, goal, ask)
 }
 
-/// **The list fields a literal or a `with` gives** (ADR-306 D21), each the
+/// **The list fields a literal or a `with` gives** (ADR-prover-found-facts-v1 D2), each the
 /// whole list it is written: `name` alone is `name: name`.
 fn bounding_field_inits(
 	mut walk: BoundsWalk,
@@ -1653,7 +1653,7 @@ fn bounding_field_inits(
 }
 
 /// **`value`, a whole list, is written into the field whose values are
-/// `key`** (ADR-306 D21): a literal's items each, a list the walk knows its
+/// `key`** (ADR-prover-found-facts-v1 D2): a literal's items each, a list the walk knows its
 /// bound; anything else leaves the field unbounded.
 fn bounding_field_list(
 	mut walk: BoundsWalk,
@@ -1678,7 +1678,7 @@ fn bounding_field_list(
 		},
 		else => {},
 	}
-	// An empty map writes no value (ADR-306 D24).
+	// An empty map writes no value (ADR-prover-found-facts-v1 D5).
 	if is_empty_map(value, words) {
 		return
 	}
@@ -1733,7 +1733,7 @@ fn bounding_tracing(walk: ref BoundsWalk) -> bool {
 /// **A goal as `--bounds-trace` shows it** (#1495): the goal and whether it
 /// was proved, every fact the question was asked with (`bounding_known`,
 /// the rule facts among them), how many facts were connected to it and held
-/// (ADR-306 D30), how many the `most_held()` cap dropped, and
+/// (ADR-prover-walk-v1 D7), how many the `most_held()` cap dropped, and
 /// the rules of the types the body uses.
 fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, proved: bool) {
 	if !bounding_tracing(walk) {
@@ -1874,7 +1874,7 @@ fn bounding_proves(
 	return proved
 }
 
-/// **Which facts held a question about `asked` takes** (ADR-306 D30), by
+/// **Which facts held a question about `asked` takes** (ADR-prover-walk-v1 D7), by
 /// their position: at most `most` of those connected to the goal, the
 /// nearest first. A fact is reached through a name it shares with the goal
 /// or with a fact reached before, and the way through a name is as long as
@@ -2095,7 +2095,7 @@ fn bounding_merged_ids(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
 	return out
 }
 
-/// The facts a question is asked with (ADR-306 D30): every fact held
+/// The facts a question is asked with (ADR-prover-walk-v1 D7): every fact held
 /// where they are no more than `most_facts()`, else the nearest
 /// `most_facts()` to its goal (`bounding_nearest`), in the order they hold;
 /// and what the ledgers ensure of the values the walk named.
@@ -2188,7 +2188,7 @@ fn bounding_term(
 }
 
 /// **The whole-number type of a name, field or element** the walk reads as a
-/// term (ADR-306 D34), where it knows one.
+/// term (ADR-prover-found-facts-v1 D9), where it knows one.
 fn bounding_type_of(
 	walk: ref BoundsWalk,
 	expr: ref Expr,
@@ -2209,7 +2209,7 @@ fn bounding_type_of(
 }
 
 /// **The constants a whole number lies between**, where the walk can tell:
-/// a linear term by the solver, and around it `%` (ADR-306 D8), `>>`, `&`, a
+/// a linear term by the solver, and around it `%` (ADR-prover-walk-v1 D9), `>>`, `&`, a
 /// conversion, a truncation, and a value read out of a list whose values are
 /// bounded (D2). Nothing is "not a number the walk knows", which is also
 /// what anything else is.
@@ -2290,7 +2290,7 @@ fn bounding_range_shaped(
 				// `bits_as_` too (ADR-285 D42): a value the destination holds
 				// keeps it, any other is somewhere in the destination's range.
 				// Any other method of no argument is read for its found
-				// returns below (ADR-306 D34, #1920).
+				// returns below (ADR-prover-found-facts-v1 D9, #1920).
 				if name.starts_with("bits_as_") || name.starts_with("truncating_") {
 					let mut dropped = 11
 					if name.starts_with("bits_as_") {
@@ -2306,13 +2306,13 @@ fn bounding_range_shaped(
 				}
 			}
 			// **A value read out of a map lies where every value put into it
-			// does** (ADR-306 D24), as one read out of a list.
+			// does** (ADR-prover-found-facts-v1 D5), as one read out of a list.
 			if args.len() == 1 && words.resolve(method) == "get" {
 				let key = elements_key(walk.shape, receiver, words) ?? return null
 				return bounding_assumed(walk, key)
 			}
 			// **A method's value lies where its every return is found
-			// to** (ADR-306 D34), as a free function's below.
+			// to** (ADR-prover-found-facts-v1 D9), as a free function's below.
 			if !bounding_found_options(expr) {
 				let callee = bounding_found_key(walk, expr, context, words) ?? return null
 				walk.found_read.insert(callee.clone())
@@ -2328,7 +2328,7 @@ fn bounding_range_shaped(
 			return bounding_assumed(walk, key)
 		},
 		// **A call's value lies where the callee's every return is found
-		// to** (ADR-306 D23, D32): `hex_value(c)` in `0..=156678`.
+		// to** (ADR-prover-found-facts-v1 D4, ADR-prover-walk-v1 D8): `hex_value(c)` in `0..=156678`.
 		Expr::Call { func, config, .. } => {
 			if !config.is_empty() {
 				return null
@@ -2505,7 +2505,7 @@ fn bounding_range_of(
 		// **`x / d` with `1 <= d1 <= d <= d2` and `a <= x <= b`** lies
 		// between `a / d1` (`a / d2` where `a >= 0`) and `b / d1` (`b / d2`
 		// where `b < 0`): the quotient is rounded toward zero, so it moves
-		// with `x` and toward zero with `d` (ADR-306 D34).
+		// with `x` and toward zero with `d` (ADR-prover-found-facts-v1 D9).
 		BinaryOp::Div => {
 			let d = bounding_range(walk, rhs, facts, context, program, words, ask) ?? return null
 			let d1 = d.lo ?? return null
@@ -2513,7 +2513,7 @@ fn bounding_range_of(
 			if d1 < 1 {
 				return null
 			}
-			// **A term's type is its range** (ADR-306 D34), where nothing
+			// **A term's type is its range** (ADR-prover-found-facts-v1 D9), where nothing
 			// narrower is found: `self.bump / 1073741824` of an `i64`.
 			let mut x = bounding_range(walk, lhs, facts, context, program, words, ask) ?? Range::open()
 			let ty = bounding_type_of(walk, lhs, context, words)
@@ -2706,7 +2706,7 @@ fn bounding_fits(
 		let above = walk.arena.ge(t, low)
 		let below = walk.arena.le(t, high)
 		// **A constant that is not negative moves a value of the type one way
-		// only** (ADR-306 D6): `i + k` cannot leave below, nor `i - k` above,
+		// only** (ADR-prover-checks-v1 D6): `i + k` cannot leave below, nor `i - k` above,
 		// so the bound on that side is not asked.
 		let side = bounding_one_way(op, lhs, rhs)
 		let mut goal = walk.arena.and([above, below])
@@ -2794,7 +2794,7 @@ fn most_relatives() -> i64 {
 	return 8
 }
 
-/// **Goals relative to a value of the type** (ADR-306, #1054): `t <= y`
+/// **Goals relative to a value of the type** (ADR-prover-walk-v1, #1054): `t <= y`
 /// (`t >= y` where `side < 0`) for a name `y` whose type lies inside
 /// `bounds`, so that `t` does too. The names a fact of the point reads, the
 /// newest facts first and those that read a name of `t` before the others,
@@ -2912,7 +2912,7 @@ fn bounding_mixed_fits(
 	return bounding_proves_goal(walk, facts, goal, ask)
 }
 
-/// **A shift's count lies in `0..<w`** (ADR-306 D18), `w` the width of the
+/// **A shift's count lies in `0..<w`** (ADR-prover-walk-v1 D6), `w` the width of the
 /// shifted value's type `ty`.
 fn bounding_count_fits(
 	mut walk: BoundsWalk,
@@ -2941,7 +2941,7 @@ fn bounding_count_fits(
 	return lo >= 0 && hi < width
 }
 
-/// **What a `/` or `%` asks** (ADR-396 D7, ADR-395 D2, #1578): `d != 0`,
+/// **What a `/` or `%` asks** (ADR-prover-refusals-v1 D3, D12, #1578): `d != 0`,
 /// and on a signed type `d != -1` or the dividend above the type's least
 /// value. Asked once, without a loop's invariant (no `bounding_missed`): a
 /// divisor left open is listed as checked, and no new question reaches
@@ -3057,7 +3057,7 @@ fn bounding_bounded(
 
 fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 	// A conjunction is held part by part: forgetting a name then keeps the
-	// parts that do not read it (ADR-306 D33, an element in one part).
+	// parts that do not read it (ADR-prover-walk-v1 D5, an element in one part).
 	match walk.arena.nodes[fact] {
 		logic::SolverTerm::And(parts) => {
 			for part in parts {
@@ -3132,7 +3132,7 @@ fn bounding_at_least_zero(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 	let fact = walk.arena.ge(n, zero)
 	bounding_push(walk, facts, fact)
 	// **A name of a narrow unsigned type is at most what its type holds**
-	// (ADR-306 D34, #1786): `let d = b as i64` of a byte `b` is below 256,
+	// (ADR-prover-found-facts-v1 D9, #1786): `let d = b as i64` of a byte `b` is below 256,
 	// so `digits[d / 16]` of 16 digits is proved.
 	let most = walk.shape.narrow.get(name) ?? return
 	let top = walk.arena.int(most)
@@ -3141,7 +3141,7 @@ fn bounding_at_least_zero(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 }
 
 /// Nothing known about `name`, its length or a path of fields from it
-/// (ADR-306 D17) holds any more.
+/// (ADR-prover-walk-v1 D3) holds any more.
 fn bounding_forget(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
@@ -3170,7 +3170,7 @@ fn bounding_in_elements(path: ref String, name: ref String) -> bool {
 	return path.starts_with(f"{name}[") || path.contains(f"[{name}]")
 }
 
-/// What is known of the paths of fields from `name` (ADR-306 D17) holds no
+/// What is known of the paths of fields from `name` (ADR-prover-walk-v1 D3) holds no
 /// more, its own length aside: a method changed the value they are part of.
 fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let length = length_of(name)
@@ -3203,7 +3203,7 @@ fn bounding_forget_length(walk: ref BoundsWalk, mut facts: BoundsFacts, name: re
 	facts.facts = kept
 }
 
-/// **The path of a place through at most one element** (ADR-306 D17,
+/// **The path of a place through at most one element** (ADR-prover-walk-v1 D3,
 /// #781): `t.slots[at].sum`, the element's index a name. A path of fields
 /// alone is `path_of`'s.
 fn bounding_place_path(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
@@ -3238,7 +3238,7 @@ fn bounding_element_written(
 			let list = path_of(base, words)
 			if list == null {
 				// An element of an element of a list (`t.col[c][i]`): every
-				// element of that list (ADR-306 D28).
+				// element of that list (ADR-prover-found-facts-v1 D7).
 				match base {
 					Expr::Index { base: outer, .. } => {
 						let of = path_of(outer, words)
@@ -3332,7 +3332,7 @@ fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> boo
 	if keep_own && v == f"{list}[{at}]{rest}" {
 		return false
 	}
-	// Every element read by its index, and only those (ADR-306 D33).
+	// Every element read by its index, and only those (ADR-prover-walk-v1 D5).
 	if at == "*" {
 		return v.starts_with(f"{list}[")
 	}
@@ -3775,12 +3775,12 @@ fn bounding_lin(
 			let ensured = context.ensured[f"{ty}::{words.resolve(method)}"] ?? return null
 			return bounding_ensured(walk, ensured, args, facts, context, program, words)
 		},
-		// **A path of fields from a name** (ADR-306 D17), of a whole-number
+		// **A path of fields from a name** (ADR-prover-walk-v1 D3), of a whole-number
 		// type: a number of its own, `p.end`.
 		Expr::Field { .. } => {
 			if context.whole_fields.contains(node_key(expr)) {
 				let path = bounding_place_path(expr, words) ?? return null
-				// **Its type is its range** (ADR-306 D34): a goal may be
+				// **Its type is its range** (ADR-prover-found-facts-v1 D9): a goal may be
 				// stated against it as against a parameter (#1054).
 				let ty = context.whole_types[node_key(expr)]
 				if ty != null && !walk.shape.twice.contains(path) {
@@ -3789,7 +3789,7 @@ fn bounding_lin(
 				return walk.arena.var(path)
 			}
 		},
-		// **One element of a list** (ADR-306 D33), of a whole-number type,
+		// **One element of a list** (ADR-prover-walk-v1 D5), of a whole-number type,
 		// its index a name or a literal: a number of its own, `xs[c]`, within
 		// what is assumed of every element of the list (D7).
 		Expr::Index { base, .. } => {
@@ -4162,7 +4162,7 @@ fn bounding_required(
 }
 
 /// **A derived precondition, asked where a private function is called**
-/// (ADR-391 D1, D3): each claim of the callee with the call's arguments for
+/// (ADR-prover-found-facts-v1 D11, D13): each claim of the callee with the call's arguments for
 /// its parameters and their lengths, from what holds before the call. What
 /// a visit proves is kept by the call's node; a second visit keeps only what
 /// both proved, and one that cannot ask keeps nothing.
@@ -4187,7 +4187,7 @@ fn bounding_derived_call(
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
 			// What holds of every value of a list handed for a side over
-			// its values (ADR-306 D21).
+			// its values (ADR-prover-found-facts-v1 D2).
 			let mut given: Vec[i64] = []
 			// The elements an argument read out of a list stands for, of
 			// each side (#1668).
@@ -4279,7 +4279,7 @@ fn bounding_derived_call(
 /// and the side is every value the list handed holds: what the walk knows
 /// of those goes into `given`. An argument read out of a list whose every
 /// element facts bound (`self.place[v]`) is every element of it, as an
-/// index read out of one is (`rules_element_inside`, ADR-306 D22), and its
+/// index read out of one is (`rules_element_inside`, ADR-prover-found-facts-v1 D3), and its
 /// element goes into `reads` (#1668).
 fn bounding_derived_side(
 	mut walk: BoundsWalk,
@@ -4313,7 +4313,7 @@ fn bounding_derived_side(
 		}
 		return bounding_length_named(walk, path, true)
 	}
-	// **A path of fields from a parameter** (ADR-391 D1, #1832): the same
+	// **A path of fields from a parameter** (ADR-prover-found-facts-v1 D11, #1832): the same
 	// path from the argument handed for it, `w.walked` for `p.walked`.
 	let root = path_root(param)
 	if root != param {
@@ -4354,8 +4354,8 @@ fn bounding_derived_side(
 	return null
 }
 
-/// **Every value of the list a claim's side names, at a call** (ADR-306
-/// D21): the element of the path handed for it, `param`'s root replaced by
+/// **Every value of the list a claim's side names, at a call** (ADR-prover-found-facts-v1
+/// D2): the element of the path handed for it, `param`'s root replaced by
 /// the argument's path. Where the argument is a list whose every write the
 /// walk sees (D7), its bound on its values goes into `given`.
 fn bounding_derived_each(
@@ -4381,7 +4381,7 @@ fn bounding_derived_each(
 		let mut key = elements_key(walk.shape, args[k], words)
 		if !rest.is_empty() {
 			// A field's values, where the walks see every write of it
-			// (ADR-306 D21).
+			// (ADR-prover-found-facts-v1 D2).
 			key = null
 			let parts: Vec[ref String] = rest.split(".").collect()
 			let field = f".{parts[parts.len() - 1]}"
@@ -4407,7 +4407,7 @@ fn bounding_derived_each(
 	return null
 }
 
-/// **A claim's length side**, `scale * length + offset` (ADR-391 D1, #1673).
+/// **A claim's length side**, `scale * length + offset` (ADR-prover-found-facts-v1 D11, #1673).
 fn bounding_scaled(mut walk: BoundsWalk, claim: ref DerivedClaim, length: i64) -> i64 {
 	let mut term = length
 	if claim.scale != 1 {
@@ -4421,7 +4421,7 @@ fn bounding_scaled(mut walk: BoundsWalk, claim: ref DerivedClaim, length: i64) -
 	return term
 }
 
-/// **The derived preconditions at a function's entry** (ADR-391 D1): the
+/// **The derived preconditions at a function's entry** (ADR-prover-found-facts-v1 D11): the
 /// claims every call site proved, known as a written top `assert` is.
 fn bounding_derived_entry(
 	mut walk: BoundsWalk,
@@ -4433,14 +4433,14 @@ fn bounding_derived_entry(
 	let key = derived_key(args, body) ?? return
 	let held = context.around.derived.entry[key] ?? return
 	for claim in held {
-		// A side over every value of a list is its element (ADR-306 D21).
+		// A side over every value of a list is its element (ADR-prover-found-facts-v1 D2).
 		let left = if claim.left == "" { walk.arena.int(0) } else if claim.each {
 			walk.arena.var(bounding_element_of(claim.left))
 		} else {
 			walk.arena.var(claim.left)
 		}
 		let right = if claim.fixed != null { walk.arena.int(claim.fixed ?? 0) } else if claim.length {
-			// **The length is an `i64`** (ADR-385 D1), known before the
+			// **The length is an `i64`** (ADR-prover-walk-v1 D13), known before the
 			// body reads it (#1767): `at < xs.len() - 1` proves `at + 1`
 			// fits, as `bounding_length_named` states for a read length.
 			walk.typed.insert(length_of(claim.right), "i64")
@@ -4521,11 +4521,11 @@ fn bounding_each(
 				out.push(walk.arena.substitute(read, given))
 			}
 		},
-		// **Each element of a list a call is found to return** (ADR-306
-		// D23, D24): `0 <= item < p.len()`.
+		// **Each element of a list a call is found to return** (ADR-prover-found-facts-v1
+		// D4, D5): `0 <= item < p.len()`.
 		Expr::Call { .. } => {
 			let zero = walk.arena.int(0)
-			// The length is one as `len()` hands back (ADR-385 D1), so that
+			// The length is one as `len()` hands back (ADR-prover-walk-v1 D13), so that
 			// `item + 1` is proved as after a counted loop (#1465).
 			for (list, sized) in bounding_returned_below(walk, iter, true, context, words) {
 				out.push(walk.arena.ge(item, zero))
@@ -4572,7 +4572,7 @@ fn bounding_fresh(mut walk: BoundsWalk) -> i64 {
 	return walk.arena.var(name)
 }
 
-/// **An element as a name** (ADR-306 D33): what the walk assumes of every
+/// **An element as a name** (ADR-prover-walk-v1 D5): what the walk assumes of every
 /// element of its list (D7) is handed to every proof, as a length's bounds.
 fn bounding_element_var(mut walk: BoundsWalk, path: ref String, base: ref Expr, words: ref winnow_grammar::InternerContext) -> i64 {
 	let v = walk.arena.var(path)
@@ -4599,8 +4599,8 @@ fn bounding_element_of(name: ref String) -> String {
 	return f"{name}.each()"
 }
 
-/// **What holds of every element says nothing of an empty list** (ADR-306
-/// D21, #1483): `len(xs) <= 0 || fact` for each list `xs` whose element
+/// **What holds of every element says nothing of an empty list** (ADR-prover-found-facts-v1
+/// D2, #1483): `len(xs) <= 0 || fact` for each list `xs` whose element
 /// `xs.each()` the fact reads. Unguarded, `0 <= xs.each() < len(ys)` would
 /// claim `len(ys) >= 1` where `xs` is empty, and contradict `len(ys) == 0`.
 fn bounding_each_guarded(mut walk: BoundsWalk, fact: i64) -> i64 {
@@ -4699,12 +4699,12 @@ fn bounding_counted_list(list: ref String, node: i64, context: ref BoundsContext
 	return list.clone()
 }
 
-/// `name.len()` as a number of the walk: not negative, an `i64` (ADR-385
-/// D1), and below 2^60 where the elements take space (`sized`).
+/// `name.len()` as a number of the walk: not negative, an `i64` (ADR-prover-walk-v1
+/// D13), and below 2^60 where the elements take space (`sized`).
 fn bounding_length_named(mut walk: BoundsWalk, name: ref String, sized: bool) -> i64 {
 	let length = length_of(name)
 	let n = walk.arena.var(length)
-	// **Every length is at most 2^63 - 1** (ADR-385 D1): `len()` hands back
+	// **Every length is at most 2^63 - 1** (ADR-prover-walk-v1 D13): `len()` hands back
 	// an `i64`, whatever its elements take, so a goal may be stated against
 	// it as against an `i64` parameter (`bounding_relatives`): `i < n`
 	// proves `i + 1 <= n`. No constant of 2^63 goes to the solver (#444).
@@ -5244,8 +5244,8 @@ fn bounding_assume_not(
 	}
 }
 
-/// **A call compared in a condition is a number of its own** (ADR-306 D23,
-/// D31, #1785): `if self.level() <= target { return }` says what `let d =
+/// **A call compared in a condition is a number of its own** (ADR-prover-found-facts-v1 D4,
+/// D8, #1785): `if self.level() <= target { return }` says what `let d =
 /// self.level()` and `if d <= target` say. Each call a comparison reads
 /// whose callee has a found postcondition gets a fresh name, its relations
 /// and bounds stated of it among `facts`, for the one claim being assumed;
@@ -5342,7 +5342,7 @@ fn bounding_inside(
 		return false
 	}
 	let len = bounding_list_length(walk, list, node, context)
-	// **A cut lies inside where its ends do** (ADR-306 D4): `0 <= a <= b <=
+	// **A cut lies inside where its ends do** (ADR-prover-walk-v1 D1): `0 <= a <= b <=
 	// len` for `a..<b`, and `b < len` for `a..=b`.
 	match index {
 		Expr::Range { start, end, inclusive, .. } => {
@@ -5370,7 +5370,7 @@ fn bounding_inside(
 		if bounding_proves_goal(walk, facts, goal, ask) {
 			return true
 		}
-		// An element as a name (ADR-306 D33) may still be a position read
+		// An element as a name (ADR-prover-walk-v1 D5) may still be a position read
 		// out of a list of positions, below.
 		match index {
 			Expr::Index { .. } => {},
@@ -5385,8 +5385,8 @@ fn bounding_inside(
 	if bounding_end_inside(walk, len, index, facts, words, ask) {
 		return true
 	}
-	// A position read out of a list whose values are bounded (ADR-306
-	// D7), or one `%` keeps small (D3).
+	// A position read out of a list whose values are bounded (ADR-prover-found-facts-v1
+	// D1), or one `%` keeps small (D3).
 	let range = bounding_range(walk, index, facts, context, program, words, ask) ?? return false
 	let lo = range.lo ?? return false
 	let hi = range.hi ?? return false
@@ -5792,10 +5792,10 @@ fn bounding_stmt(
 						ask,
 					)
 				},
-				// **A write to a path of fields** (ADR-306 D17): the path
+				// **A write to a path of fields** (ADR-prover-walk-v1 D3): the path
 				// moves as a name does, and what was known of its parts goes.
 				Expr::Field { .. } => bounding_assign_place(walk, facts, target, op, value, context, program, words, ask),
-				// **A write to an element** (ADR-306 D33): the element moves
+				// **A write to an element** (ADR-prover-walk-v1 D5): the element moves
 				// as a name does; the others went with `bounding_forget_aliases`.
 				Expr::Index { .. } => bounding_assign_place(walk, facts, target, op, value, context, program, words, ask),
 				else => {},
@@ -5985,7 +5985,7 @@ fn bounding_while_stmt(
 }
 
 /// **A loop, and under `prove-through-loops:on` its invariant** (ADR-361 D2,
-/// D4, D10). The loop is walked as ADR-306 walks it; where that leaves a goal
+/// D4, D10). The loop is walked as ADR-prover-walk-v1 walks it; where that leaves a goal
 /// open, it is walked again with a candidate invariant assumed at the head of
 /// each turn: the facts before it that the loop's changes take away, an
 /// equality as its two halves (D5's guess and check, its candidates the
@@ -6299,7 +6299,7 @@ struct BoundsMark {
 	returns: BoundsJoined,
 }
 
-/// **What the returns walked so far joined** (ADR-306 D23, D31, D32), as
+/// **What the returns walked so far joined** (ADR-prover-found-facts-v1 D4, D8, ADR-prover-walk-v1 D8), as
 /// `bounding_pass` starts them.
 struct BoundsJoined {
 	below: collections::BTreeSet[i64]?,
@@ -7210,7 +7210,7 @@ fn bounding_while(
 	}
 	walk.rule_loops.pop()
 	// **Past a loop no `break` leaves, its turn's facts hold too**: it is
-	// left only at a head, by the condition (ADR-306 D23, D25: two lists a
+	// left only at a head, by the condition (ADR-prover-found-facts-v1 D4, D6: two lists a
 	// turn grows by fixed steps keep their lengths' relation).
 	if !breaks(body, words) {
 		bounding_assume_not(walk, facts, cond, context, program, words)
@@ -7457,7 +7457,7 @@ fn bounding_steps_up(
 	return match value {
 		Expr::Binary { op: added, lhs, rhs, .. } => added == BinaryOp::Add
 			&& ((path_of(lhs, words) ?? "") == name || (path_of(rhs, words) ?? "") == name),
-		// **A call handed the name, or the name added to** (ADR-306 D31):
+		// **A call handed the name, or the name added to** (ADR-prover-found-facts-v1 D8):
 		// `i = skip(cs, i + 1)` may raise it; the walk proves it does from
 		// what the callee is found to hold of that argument.
 		Expr::Call { args, .. } => args.iter().any(fn(arg) {
@@ -7612,7 +7612,7 @@ fn bounding_turn_steps(
 		}
 	}
 	// **A list's length a turn only pushes to** is a counter as well
-	// (ADR-306 D23, D25): `xs.push(v)` adds one to `xs.len()`.
+	// (ADR-prover-found-facts-v1 D4, D6): `xs.push(v)` adds one to `xs.len()`.
 	for list in changed.lengths {
 		let x = length_of(list)
 		if walk.pinned.contains(path_root(list)) || changed.falls.contains(list) || outside.contains(list) {
@@ -7804,7 +7804,7 @@ fn bounding_steps_block(
 	}
 }
 
-/// **`xs.push(v)` of a list a turn counts** (ADR-306 D23): one more for
+/// **`xs.push(v)` of a list a turn counts** (ADR-prover-found-facts-v1 D4): one more for
 /// `xs.len()`, and what `v` changes is no counter. False where the
 /// statement is no such push: a jump in `v` may end the turn before it.
 fn bounding_steps_push(
@@ -8467,7 +8467,7 @@ fn bounding_let(
 	// holds of the name.
 	let unwrapped = bounding_unwrapped(value)
 	// **A number the walk bounds without a linear term**: a value read out
-	// of a list, a `%` (ADR-306 D7, D8).
+	// of a list, a `%` (ADR-prover-found-facts-v1 D1, ADR-prover-walk-v1 D9).
 	let mut value_range: Range? = null
 	// A quotient's too, where what it divides is no linear term (#1631).
 	if value_lin == null || bounding_reads_own(walk, value_lin ?? 0) {
@@ -8495,8 +8495,8 @@ fn bounding_let(
 	if names.len() == 1 && value_lin == null {
 		relations = bounding_relations_of(walk, facts, words.resolve(names[0]), unwrapped, context, program, words, ask)
 	}
-	// **The lengths the callee is found to hand back** (ADR-306 D23, #1756),
-	// and of a struct result's fields (ADR-306 D35), stated before the name
+	// **The lengths the callee is found to hand back** (ADR-prover-found-facts-v1 D4, #1756),
+	// and of a struct result's fields (ADR-prover-found-facts-v1 D10), stated before the name
 	// moves, as the relations are.
 	let mut measured: Vec[i64] = []
 	let mut field_paths: Vec[String] = []
@@ -8585,12 +8585,12 @@ fn bounding_let(
 	// **What a rule between list fields says of the value** (ADR-369 D4):
 	// a method's result inside a list, an element of a list of positions.
 	rules_result_facts(walk, facts, name, value, context, words)
-	// **What the callee is found to return** (ADR-306 D23).
+	// **What the callee is found to return** (ADR-prover-found-facts-v1 D4).
 	bounding_returned_facts(walk, facts, name, unwrapped, context, words)
-	// **What the callee is found to hold of its arguments** (ADR-306 D31).
+	// **What the callee is found to hold of its arguments** (ADR-prover-found-facts-v1 D8).
 	bounding_relations_push(walk, facts, name, relations)
-	// **What each field of its struct result is found to hold** (ADR-306
-	// D35), as facts of the path.
+	// **What each field of its struct result is found to hold** (ADR-prover-found-facts-v1
+	// D10), as facts of the path.
 	for fact in field_facts {
 		bounding_push(walk, facts, fact)
 	}
@@ -8707,8 +8707,8 @@ fn bounding_reads_name(walk: ref BoundsWalk, facts: ref BoundsFacts, name: ref S
 
 /// **What every arm of a choice holds of `name`** (#1516): `let b = match
 /// k { 0 => 0, else => last(xs) }` gives `b <= xs.len()` where the first
-/// arm's value proves what the second's callee is found to hold (ADR-306
-/// D23, D31). Of each arm what a `let` of its value alone would give; of
+/// arm's value proves what the second's callee is found to hold (ADR-prover-found-facts-v1
+/// D4, D8). Of each arm what a `let` of its value alone would give; of
 /// those facts, the ones every other arm's own facts prove. Nothing where
 /// an arm is more than a value, binds a name, or is no whole number the
 /// walk reads. `facts` hold nothing of `name`.
@@ -8883,7 +8883,7 @@ fn bounding_arm_value(arm: ref Block) -> ref Expr? {
 
 /// **What a `let` of `value` alone gives of `name`** (#1516): its linear
 /// term, or of a call's whole-number result what the callee is found to
-/// return (ADR-306 D23) and to hold of its arguments (D31); nothing where
+/// return (ADR-prover-found-facts-v1 D4) and to hold of its arguments (D31); nothing where
 /// it is neither.
 fn bounding_arm_facts(
 	mut walk: BoundsWalk,
@@ -8905,7 +8905,7 @@ fn bounding_arm_facts(
 		// Both sides apart, so that each can hold of every arm alone.
 		let mut sides = [walk.arena.le(n, term), walk.arena.ge(n, term)]
 		// An element read gives what a rule says of every element, as a
-		// `let` of it does (ADR-306 D21, #1785): `if xs.len() > 0 { xs[0] }
+		// `let` of it does (ADR-prover-found-facts-v1 D2, #1785): `if xs.len() > 0 { xs[0] }
 		// else { b.len() }` of a list capped by `b`'s length.
 		let mut read = facts.clone()
 		rules_element_facts(walk, read, name, value, words)
@@ -8921,7 +8921,7 @@ fn bounding_arm_facts(
 	// which both readers below look up).
 	let call = match value {
 		Expr::Call { .. } => true,
-		// A method's, read as a free function (ADR-306 D34).
+		// A method's, read as a free function (ADR-prover-found-facts-v1 D9).
 		Expr::MethodCall { .. } => true,
 		else => false,
 	}
@@ -8950,7 +8950,7 @@ fn bounding_arm_facts(
 }
 
 /// **What `value` is an element of**: `xs` of `xs[i]` and of a map's
-/// `m.get(k)`, through a `??` that leaves (ADR-306 D21, D24).
+/// `m.get(k)`, through a `??` that leaves (ADR-prover-found-facts-v1 D2, D5).
 fn bounding_read_out_of(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
 	return match value {
 		Expr::Index { base, .. } => base,
@@ -8996,7 +8996,7 @@ fn bounding_unwrapped(value: ref Expr) -> ref Expr {
 	}
 }
 
-/// **Whether a call's whole-number result is found** (ADR-306 D23, #1758):
+/// **Whether a call's whole-number result is found** (ADR-prover-found-facts-v1 D4, #1758):
 /// a nullable one's too, which the checker does not mark a whole number.
 fn bounding_found_whole(
 	mut walk: BoundsWalk,
@@ -9035,7 +9035,7 @@ fn bounding_declared_list(ty: ref Type?, words: ref winnow_grammar::InternerCont
 }
 
 /// **A sequence collected into a list keeps what `std`'s ledger ensures of
-/// how many it yields** (ADR-306 D4, #1546): `t.split(", ").collect()` is one
+/// how many it yields** (ADR-prover-walk-v1 D1, #1546): `t.split(", ").collect()` is one
 /// piece at least, so `name.len() >= 1`. The arguments stand for the
 /// parameters, each a number of its own where the walk does not read it.
 fn bounding_collected(
@@ -9087,7 +9087,7 @@ fn bounding_declared_unsigned(ty: ref Type?, words: ref winnow_grammar::Interner
 	return words.resolve(t.name).starts_with("u")
 }
 
-/// **A write to a place** (ADR-306 D17, D33): a path of fields or an
+/// **A write to a place** (ADR-prover-walk-v1 D3, D5): a path of fields or an
 /// element moves as a name does.
 fn bounding_assign_place(
 	mut walk: BoundsWalk,
@@ -9133,7 +9133,7 @@ fn bounding_compound(
 	if walk.collecting {
 		return
 	}
-	// **`x /= d` asks what `x / d` asks** (ADR-396 D7, #1578).
+	// **`x /= d` asks what `x / d` asks** (ADR-prover-refusals-v1 D12, #1578).
 	let divided = context.divisions[at]
 	if divided != null {
 		if bounding_place_path(target, words) != null
@@ -9146,7 +9146,7 @@ fn bounding_compound(
 		return
 	}
 	// A path of fields, through at most one element (#781), or an element
-	// (ADR-306 D33).
+	// (ADR-prover-walk-v1 D5).
 	let place = bounding_place_path(target, words)
 	if place == null {
 		return
@@ -9359,13 +9359,13 @@ fn bounding_for(
 		}
 	}
 	// `for x in xs` over whole numbers: `x` is a number of the walk, of
-	// which every test in the body is a fact (ADR-306 D7, #781).
+	// which every test in the body is a fact (ADR-prover-found-facts-v1 D1, #781).
 	if bindings.len() == 1 && !counted {
 		let element = context.whole_loops.get(node_key(iter))
 		if element != null {
 			let only = words.resolve(bindings[0]).clone()
 			inner.ints.insert(only.clone())
-			// **Its type is its range** (ADR-306 D34, #1786): `for b in
+			// **Its type is its range** (ADR-prover-found-facts-v1 D9, #1786): `for b in
 			// s.bytes()` binds a number in `0..=255`.
 			let held = Range::held_by_type(element ?? "")
 			if held != null {
@@ -9383,7 +9383,7 @@ fn bounding_for(
 			}
 		}
 	}
-	// `for x in xs`, where what `xs` holds is bounded (ADR-306 D7).
+	// `for x in xs`, where what `xs` holds is bounded (ADR-prover-found-facts-v1 D1).
 	if bindings.len() == 1 && !counted {
 		let key = elements_key(walk.shape, iter, words)
 		if key != null {
@@ -9406,7 +9406,7 @@ fn bounding_for(
 		let item = walk.arena.var(only)
 		let mut stated = bounding_each(walk, iter, item, null, facts, context, program, words)
 		// An inner list of a field (`t.col[c]`, its `.clone()`) is named
-		// by its list's `t.col[]` (ADR-306 D28).
+		// by its list's `t.col[]` (ADR-prover-found-facts-v1 D7).
 		// A list field by its path (`self.at`, #1688), what its rules and
 		// reads state of every element.
 		let mut held = path_of(iter, words)
@@ -9476,7 +9476,7 @@ fn bounding_for(
 		walk.loop_classes.remove(classed ?? "")
 	}
 	// **A loop that pushes once per turn adds its count to the length**
-	// (ADR-306 D9).
+	// (ADR-prover-walk-v1 D10).
 	let mut filled: Vec[String] = []
 	let mut count = 0
 	if counted && low != null && high != null {
@@ -9806,7 +9806,7 @@ fn bounding_assign(
 			grows = bounding_proves(walk, facts, goal, ask)
 		}
 		// **A call found at least an argument that is at least the counter**
-		// (ADR-306 D31): `i = skip(cs, i + 1)` raises it.
+		// (ADR-prover-found-facts-v1 D8): `i = skip(cs, i + 1)` raises it.
 		if !grows && op == null && value_lin == null {
 			grows = bounding_relation_grows(walk, facts, name, value, context, program, words, ask)
 		}
@@ -9868,7 +9868,7 @@ fn bounding_assign(
 	if range != null {
 		bounding_bounded(walk, facts, name, range ?? Range::open())
 	}
-	// **What the callee is found to hold of its arguments** (ADR-306 D31).
+	// **What the callee is found to hold of its arguments** (ADR-prover-found-facts-v1 D8).
 	bounding_relations_push(walk, facts, name, relations)
 }
 
@@ -9914,7 +9914,7 @@ fn bounding_built(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 			let fact = walk.arena.equal(len, n)
 			bounding_push(walk, facts, fact)
 		},
-		// **A copy is as long as what it copies** (ADR-306 D4).
+		// **A copy is as long as what it copies** (ADR-prover-walk-v1 D1).
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if !args.is_empty() {
 				return
@@ -10150,7 +10150,7 @@ fn bounding_if_leaves(
 }
 
 /// **What a branch holds, under the flag that tells it from the other**
-/// (ADR-306 D9, #1634): where one branch ends with `found` up (`found >=
+/// (ADR-prover-walk-v1 D10, #1634): where one branch ends with `found` up (`found >=
 /// 1`) and the other with it down, each fact only the first holds is kept as
 /// `found <= 0 || fact`, and the other way round, so `if !found { … }` later
 /// reads what held where `found` was set. Both forms hold past the `if`,
@@ -10939,7 +10939,7 @@ fn bounding_binary(
 	}
 	bounding_expr(walk, lhs, facts, context, program, words, ask)
 	bounding_expr(walk, rhs, facts, context, program, words, ask)
-	// **A shift's count is a goal, as an index is** (ADR-306 D18): `0 <= k`
+	// **A shift's count is a goal, as an index is** (ADR-prover-walk-v1 D6): `0 <= k`
 	// and `k` below the width of the shifted value's type.
 	let shifted = context.shifts[at]
 	if shifted != null && !bounding_literal(rhs) {
@@ -10951,8 +10951,8 @@ fn bounding_binary(
 			}
 		return
 	}
-	// **A divisor that is not zero** (ADR-396 D7, #1578): proved, it is
-	// listed so by `--bounds`; its check stays (ADR-395 D3), which every
+	// **A divisor that is not zero** (ADR-prover-refusals-v1 D12, #1578): proved, it is
+	// listed so by `--bounds`; its check stays (ADR-prover-refusals-v1 D4), which every
 	// reader of `arithmetic` keeps, since none reads a `/` or `%` there.
 	let divided = context.divisions[at]
 	if divided != null {
@@ -10962,7 +10962,7 @@ fn bounding_binary(
 			}
 		return
 	}
-	// **An operation that stays inside its type** (ADR-306 D6): its
+	// **An operation that stays inside its type** (ADR-prover-checks-v1 D6): its
 	// operands first, in the order they run.
 	let arithmetic = match op {
 		BinaryOp::Add => true,
@@ -11005,14 +11005,14 @@ fn bounding_method_call(
 		}
 	}
 	// **A method of this program changes only what its frame names**
-	// (ADR-391 D2): what it writes through `mut self` and its `mut`
+	// (ADR-prover-found-facts-v1 D12): what it writes through `mut self` and its `mut`
 	// parameters, put onto the receiver and the arguments.
 	let frame = called_frame(call, method, context)
 	let receiver_path = path_of(receiver, words)
 	if walk.checking {
 		let mut handed: Vec[String] = []
 		if context.around.changing_receivers.contains(method) {
-			// An inner list (`t.col[c]`) is part of its list (ADR-306 D28).
+			// An inner list (`t.col[c]`) is part of its list (ADR-prover-found-facts-v1 D7).
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
 		}
 		if context.around.changing_methods.contains(method) {
@@ -11071,7 +11071,7 @@ fn bounding_method_call(
 			}
 		}
 		// **A method that may change its receiver changes the paths of
-		// fields from it** (ADR-306 D17): one of this program's that takes
+		// fields from it** (ADR-prover-walk-v1 D3): one of this program's that takes
 		// its receiver `mut`, or one `keeps_length` does not know. What a
 		// `truncate` leaves of an ordered list is read first (#1785).
 		let left = rules_truncated(walk, facts, name, method, args, context, program, words, ask)
@@ -11079,7 +11079,7 @@ fn bounding_method_call(
 			bounding_forget_parts(walk, facts, name)
 		} else if !keeps_items(method) {
 			// One that moves or overwrites its items (`sort`, `fill`) changes
-			// each element read by its index (ADR-306 D33).
+			// each element read by its index (ADR-prover-walk-v1 D5).
 			bounding_forget_element(walk, facts, f"{name}|*|", false)
 		}
 		bounding_method(walk, facts, name, method, args, context, program, words, ask)
@@ -11123,7 +11123,7 @@ fn bounding_method(
 		bounding_shift(walk, facts, length, one)
 		// **A list just grown holds at least one element**: a fact of the
 		// length even where none was left, as at the head of a loop that
-		// grows it, so a value below it is seen to be (ADR-306 D21).
+		// grows it, so a value below it is seen to be (ADR-prover-found-facts-v1 D2).
 		let len = walk.arena.var(length)
 		let fact = walk.arena.ge(len, one)
 		bounding_push(walk, facts, fact)
@@ -11134,8 +11134,8 @@ fn bounding_method(
 		bounding_shift(walk, facts, length, one)
 		return
 	}
-	// **`truncate(n)` with `n` at most the length leaves `n`** (ADR-306
-	// D34): `heap.truncate(last)` after `last = heap.len() - 1`. An `n`
+	// **`truncate(n)` with `n` at most the length leaves `n`** (ADR-prover-found-facts-v1
+	// D9): `heap.truncate(last)` after `last = heap.len() - 1`. An `n`
 	// that reads the length itself is not carried past it.
 	if method == "truncate" && count == 1 {
 		let to = bounding_lin(walk, args[0], facts, context, program, words)
@@ -11611,7 +11611,7 @@ fn changed_by_method(
 	words: ref winnow_grammar::InternerContext,
 	mut out: BoundsChanged,
 ) {
-	// A method of this program changes what its frame names (ADR-391 D2).
+	// A method of this program changes what its frame names (ADR-prover-found-facts-v1 D12).
 	let frame = called_frame(call, method, context)
 	if frame != null {
 		let mut got = nothing_changed()
@@ -11646,7 +11646,7 @@ fn changed_by_method(
 			}
 		}
 		// A method that may change its receiver changes the paths of fields
-		// from it (ADR-306 D17); one that moves or overwrites its items,
+		// from it (ADR-prover-walk-v1 D3); one that moves or overwrites its items,
 		// each element read by its index (D33).
 		if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 			out.parts.insert(name)
@@ -11668,9 +11668,9 @@ fn changed_by_method(
 	}
 }
 
-// --- frames (ADR-391 D2) -----------------------------------------------------
+// --- frames (ADR-prover-found-facts-v1 D12) -----------------------------------------------------
 
-/// **The frame of the method a call runs** (ADR-391 D2), found by its
+/// **The frame of the method a call runs** (ADR-prover-found-facts-v1 D12), found by its
 /// receiver's own type (`Type::method`); none where the type is not one of
 /// this program's, is generic, or the method has no frame.
 fn called_frame(call: ref Expr, method: ref String, context: ref BoundsContext) -> BoundsChanged? {
@@ -11736,7 +11736,7 @@ fn changed_by_frame(
 	bounding_extend(out, frame_at_call(frame, path_of(on, words), frame_handed(args, words)))
 }
 
-/// **What every function of the file returns, found** (ADR-306 D23): each
+/// **What every function of the file returns, found** (ADR-prover-found-facts-v1 D4): each
 /// free function that hands back a whole number or a list of them and takes
 /// a list, walked for the list parameters its every return lies below. A
 /// call in a cycle (a recursive `find`) takes the bound as D7's third pass
@@ -11756,10 +11756,10 @@ fn bounds_returns(
 	// by its name alone.
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
-	// **Each type's list fields** (ADR-306 D34): a method's `self.X`
+	// **Each type's list fields** (ADR-prover-found-facts-v1 D9): a method's `self.X`
 	// counts as the list parameters do.
 	let mut list_fields: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-	// **Each type's whole-number fields** (ADR-306 D35): a function
+	// **Each type's whole-number fields** (ADR-prover-found-facts-v1 D10): a function
 	// returning the type is walked once for each.
 	let mut whole_fields: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for item in program.items {
@@ -11811,8 +11811,8 @@ fn bounds_returns(
 				let ret = ret_type ?? continue
 				let kind = bounding_returns_kind(ret, words)
 				let measures = bounding_returns_measures(ret, list_fields, words)
-				// **A struct's whole-number fields, each its own entry** (ADR-306
-				// D35), read as a whole number is.
+				// **A struct's whole-number fields, each its own entry** (ADR-prover-found-facts-v1
+				// D10), read as a whole number is.
 				let mut projections: Vec[String] = []
 				if kind == null {
 					projections = bounding_struct_wholes(ret, whole_fields, words)
@@ -11897,7 +11897,7 @@ fn bounds_returns(
 				}
 			},
 			// **A method, read as a free function with `self` as one more
-			// argument** (ADR-306 D34): of an inherent `impl` of a type
+			// argument** (ADR-prover-found-facts-v1 D9): of an inherent `impl` of a type
 			// declared here, keyed `Type.method` (`bounding_found_key`).
 			Item::Impl { trait_name, target, methods } => {
 				if trait_name != null || !target.generics.is_empty() {
@@ -11916,8 +11916,8 @@ fn bounds_returns(
 							let ret = ret_type ?? continue
 							let kind = bounding_returns_kind(ret, words)
 							let measures = bounding_returns_measures(ret, list_fields, words)
-							// **A struct's whole-number fields, each its own entry** (ADR-306
-							// D35), read as a whole number is.
+							// **A struct's whole-number fields, each its own entry** (ADR-prover-found-facts-v1
+							// D10), read as a whole number is.
 							let mut projections: Vec[String] = []
 							if kind == null {
 								projections = bounding_struct_wholes(ret, whole_fields, words)
@@ -12076,7 +12076,7 @@ fn bounds_returns(
 }
 
 /// **The returns found, settled**: the functions a `let` root may be bound
-/// to a call of are those found to return a list (ADR-306 D24).
+/// to a call of are those found to return a list (ADR-prover-found-facts-v1 D5).
 fn bounding_returns_settle(mut context: BoundsContext, found: collections::BTreeMap[String, BoundsReturns]) {
 	context.around.returning.clear()
 	for (name, wanted) in found {
@@ -12171,7 +12171,7 @@ fn bounding_returns_round(
 			Item::Fn { args, body, receiver, .. } => {
 				let key = keys[at].clone()
 				let wanted = assumed.get(key) ?? continue
-				// `self`'s list fields, past the last argument (ADR-306 D34).
+				// `self`'s list fields, past the last argument (ADR-prover-found-facts-v1 D9).
 				let taken_mut = receiver?.is_mut ?? false
 				let mut walk = bounding_new(args, body, bp_names(nonnegative_locals(body), words), context, program, words)
 				for k in 0..<args.len() {
@@ -12401,8 +12401,8 @@ fn bounding_returns_round(
 	return found
 }
 
-/// **The range of every value of the lists a walk returned** (ADR-306
-/// D24): the join of what D7 found of each, nothing where one has none or
+/// **The range of every value of the lists a walk returned** (ADR-prover-found-facts-v1
+/// D5): the join of what D7 found of each, nothing where one has none or
 /// only empty lists were returned. A list nothing was written into holds
 /// no value to join.
 fn bounding_returned_range(walk: ref BoundsWalk) -> Range? {
@@ -12444,7 +12444,7 @@ fn bounding_returns_each(ty: ref Type, words: ref winnow_grammar::InternerContex
 	return null
 }
 
-/// **What a function's result is found as** (ADR-306 D23): as
+/// **What a function's result is found as** (ADR-prover-found-facts-v1 D4): as
 /// [`bounding_returns_each`], and a nullable whole number, `i64?`, as a whole
 /// number (#1758): what is found of every present value it hands back holds
 /// of what a caller unwraps from it (`??`, a `match` arm's name, a `let`
@@ -12485,8 +12485,8 @@ fn bounding_returns_count(returns: ref collections::BTreeMap[String, BoundsRetur
 	return out
 }
 
-/// **A return, against the postcondition the walk looks for** (ADR-306
-/// D23): a number proved `0 <= value < p.len()` for each list parameter
+/// **A return, against the postcondition the walk looks for** (ADR-prover-found-facts-v1
+/// D4): a number proved `0 <= value < p.len()` for each list parameter
 /// `p`, the positions joined over every return; a list one whose every
 /// write the walk sees, its ends read at the end. Any other return is lost.
 fn bounding_returned(
@@ -12510,7 +12510,7 @@ fn bounding_returned(
 	}
 	bounding_return_lengths(walk, facts, returned, context, program, words, ask)
 	if !walk.return_field.is_empty() {
-		// **One field of the struct handed back** (ADR-306 D35): its value
+		// **One field of the struct handed back** (ADR-prover-found-facts-v1 D10): its value
 		// in the literal; any other return gives the field nothing.
 		let built = returned ?? {
 			walk.return_lost = true
@@ -12539,8 +12539,8 @@ fn bounding_null_returned(returned: ref Expr?) -> bool {
 	}
 }
 
-/// **A value handed back, against what the walk looks for** (ADR-306 D23,
-/// D31, D32): the value itself, or one field of the struct handed back.
+/// **A value handed back, against what the walk looks for** (ADR-prover-found-facts-v1 D4,
+/// D8, ADR-prover-walk-v1 D8): the value itself, or one field of the struct handed back.
 fn bounding_returned_value(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
@@ -12622,8 +12622,8 @@ fn bounding_returned_value(
 	walk.return_below = kept
 }
 
-/// **What a function returning `ty` is found the lengths of** (ADR-306
-/// D23, #1756): `""` for a list, each list field of a struct `fields` holds
+/// **What a function returning `ty` is found the lengths of** (ADR-prover-found-facts-v1
+/// D4, #1756): `""` for a list, each list field of a struct `fields` holds
 /// for one declared here, nothing else.
 fn bounding_returns_measures(
 	ty: ref Type,
@@ -12685,7 +12685,7 @@ fn bounding_nonempty(sets: ref collections::BTreeMap[String, collections::BTreeS
 	return out
 }
 
-/// **A return, against the lengths the walk looks for** (ADR-306 D23,
+/// **A return, against the lengths the walk looks for** (ADR-prover-found-facts-v1 D4,
 /// #1756): the length of the list handed back, or of each list field of
 /// the struct, proved equal to or at least each parameter asked (its value,
 /// or a list's length), and each pair of fields proved as long as each
@@ -12825,8 +12825,8 @@ fn bounding_kept_names(before: ref collections::BTreeSet[String], now: ref colle
 	return kept
 }
 
-/// **What a call's found lengths say of the value it builds** (ADR-306
-/// D23, #1756): `name.len()`, or `name.f.len()` of a struct's field, equal
+/// **What a call's found lengths say of the value it builds** (ADR-prover-found-facts-v1
+/// D4, #1756): `name.len()`, or `name.f.len()` of a struct's field, equal
 /// to or at least the argument's value or a list argument's length, and two
 /// fields as long as each other; a struct literal's fields each, as the
 /// calls in them build them. Stated before `root` moves: a term that reads
@@ -12959,7 +12959,7 @@ fn bounding_returns_found(
 	return out
 }
 
-/// **The lists a call's result lies below** (ADR-306 D23): of a function
+/// **The lists a call's result lies below** (ADR-prover-found-facts-v1 D4): of a function
 /// the file found a bound of (`each` for a list's elements), the arguments
 /// at its positions that are paths the walk reads, each with whether its
 /// length is a sized one (`BoundsReturns.sized`).
@@ -12987,7 +12987,7 @@ fn bounding_returned_below(
 	return out
 }
 
-/// **The callee a call is found of** (ADR-306 D23, D34): a free function's
+/// **The callee a call is found of** (ADR-prover-found-facts-v1 D4, D9): a free function's
 /// name the walk does not bind again, or `Type.method` of a method, the type
 /// as `std_receivers` names the receiver's.
 fn bounding_found_key(
@@ -12997,7 +12997,7 @@ fn bounding_found_key(
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
 	let callee = bounding_found_callee(walk, value, context, words) ?? return null
-	// **The entry of one field of its struct result** (ADR-306 D35), for
+	// **The entry of one field of its struct result** (ADR-prover-found-facts-v1 D10), for
 	// the call being read for it.
 	if !walk.found_field.is_empty() && node_key(value) == walk.found_at {
 		return bounding_projected_key(callee, walk.found_field)
@@ -13039,7 +13039,7 @@ fn bounding_found_options(value: ref Expr) -> bool {
 
 /// **The path a found callee's position `k` names at a call**: the
 /// argument there, or past the last argument, the receiver's field
-/// (`BoundsReturns.fields`, ADR-306 D34).
+/// (`BoundsReturns.fields`, ADR-prover-found-facts-v1 D9).
 fn bounding_found_path(
 	value: ref Expr,
 	found: ref BoundsReturns,
@@ -13068,7 +13068,7 @@ fn bounding_found_path(
 	}
 }
 
-/// **The term of a found callee's argument `k` at a call** (ADR-306 D31).
+/// **The term of a found callee's argument `k` at a call** (ADR-prover-found-facts-v1 D8).
 fn bounding_found_term(
 	mut walk: BoundsWalk,
 	value: ref Expr,
@@ -13095,8 +13095,8 @@ fn bounding_found_term(
 	}
 }
 
-/// **The range a call's list is found to hold its values in** (ADR-306
-/// D24), of a callee the walk does not bind again; nothing while the
+/// **The range a call's list is found to hold its values in** (ADR-prover-found-facts-v1
+/// D5), of a callee the walk does not bind again; nothing while the
 /// rounds collect or where none was found.
 fn bounding_returned_values(
 	mut walk: BoundsWalk,
@@ -13121,7 +13121,7 @@ fn bounding_returned_values(
 	}
 }
 
-/// **A `let` root bound to a call's list** (ADR-306 D24): its first values
+/// **A `let` root bound to a call's list** (ADR-prover-found-facts-v1 D5): its first values
 /// lie in the range the callee is found to return, below the lists it is
 /// found to return them below; while the rounds collect, they add nothing.
 fn bounding_call_root(
@@ -13177,7 +13177,7 @@ fn bounding_argument_path(arg: ref Expr, words: ref winnow_grammar::InternerCont
 }
 
 /// **What a call's found postcondition says of the name it is bound to**
-/// (ADR-306 D23): `0 <= name < p.len()` for each list `p` it lies below.
+/// (ADR-prover-found-facts-v1 D4): `0 <= name < p.len()` for each list `p` it lies below.
 fn bounding_returned_facts(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -13201,7 +13201,7 @@ fn bounding_returned_facts(
 	}
 }
 
-/// **The key of one field of a struct result** (ADR-306 D35): `callee#field`,
+/// **The key of one field of a struct result** (ADR-prover-found-facts-v1 D10): `callee#field`,
 /// or the callee's own where no field is named.
 fn bounding_projected_key(callee: ref String, field: ref String) -> String {
 	if field.is_empty() {
@@ -13210,8 +13210,8 @@ fn bounding_projected_key(callee: ref String, field: ref String) -> String {
 	return f"{callee}#{field}"
 }
 
-/// **The whole-number fields of a struct type declared here** (ADR-306
-/// D35), each a result D23, D31 and D32 read; none of any other type.
+/// **The whole-number fields of a struct type declared here** (ADR-prover-found-facts-v1
+/// D10), each a result D23, D31 and D32 read; none of any other type.
 fn bounding_struct_wholes(
 	ty: ref Type,
 	whole_fields: ref collections::BTreeMap[String, Vec[String]],
@@ -13223,7 +13223,7 @@ fn bounding_struct_wholes(
 	return whole_fields.get(words.resolve(ty.name))?.clone() ?? []
 }
 
-/// **The value a struct literal gives `field`** (ADR-306 D35): written, or
+/// **The value a struct literal gives `field`** (ADR-prover-found-facts-v1 D10): written, or
 /// the name of the shorthand `E { offset }`; nothing of any other value.
 fn bounding_field_built(built: ref Expr, field: ref String, words: ref winnow_grammar::InternerContext) -> Expr? {
 	return match built {
@@ -13244,7 +13244,7 @@ fn bounding_field_built(built: ref Expr, field: ref String, words: ref winnow_gr
 }
 
 /// **What a call's struct result is found to hold in each whole-number
-/// field** (ADR-306 D35): of `name.field`, what a `let` of the field alone
+/// field** (ADR-prover-found-facts-v1 D10): of `name.field`, what a `let` of the field alone
 /// would give (D23, D31, D32), each path pushed onto `paths`. A fact that
 /// reads another part of `name` reads its old value, and is left out.
 fn bounding_fields_found(

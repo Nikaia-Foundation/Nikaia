@@ -1,4 +1,4 @@
-// #1476 (ADR-306 D15): an operation the walk cannot decide builds as before,
+// #1476 (ADR-prover-refusals-v1 D1): an operation the walk cannot decide builds as before,
 // with its check where it runs: a call whose argument fits, one whose
 // argument the walk does not know, and an `i64`, whose bound the solver
 // cannot state. The refused cases: `an_overflow_shown_to_fail_is_refused`.

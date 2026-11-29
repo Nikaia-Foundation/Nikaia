@@ -5,7 +5,7 @@ bounds in tests/prove_a_counter_bounded_through_a_second_counter.nika: 1 indexes
     25  a += 1       proved
     26  b += 1       proved
     37  a += 1       proved
-    39  a += 2       checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    39  a += 2       checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     40  b += 1       proved
     55  t.done += 1  proved
     56  t.seen += 1  proved

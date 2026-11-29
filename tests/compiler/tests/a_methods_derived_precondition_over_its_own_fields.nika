@@ -1,5 +1,5 @@
-/// A method's derived precondition is over `self`'s fields (ADR-306 D34,
-/// ADR-391 D1): `top` reads `self.heap[0]`, and every caller has checked the
+/// A method's derived precondition is over `self`'s fields (ADR-prover-found-facts-v1 D9,
+/// ADR-prover-found-facts-v1 D11): `top` reads `self.heap[0]`, and every caller has checked the
 /// heap is not empty, so `0 < self.heap.len()` is derived; `down` reads
 /// `self.heap[start]`, and its one caller hands it 0 after a `truncate` to a
 /// length above 0.
