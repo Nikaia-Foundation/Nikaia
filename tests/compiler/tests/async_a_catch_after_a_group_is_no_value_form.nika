@@ -1,0 +1,37 @@
+// #990: `async { … } catch { … }` is the group with an ordinary `catch` after
+// it, a block expression (ADR-async-v7 D9, D22 step 4), never the value form
+// `async EXPR catch` (D6) of a block: bound to a name it drew a false NK2110.
+struct Bad {
+    why: String,
+}
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return self.why.clone()
+    }
+}
+
+fn fails() -> i64 throws {
+    throw Bad { why: "a failed" }
+}
+
+fn two() -> i64 {
+    return 2
+}
+
+fn three() -> i64 {
+    return 3
+}
+
+fn main() throws {
+    let r = async { (async fails(), async two()) } catch {
+        println(f"bound, caught: {error}")
+        (0, 0)
+    }
+    println(f"{r.0} {r.1}")
+    let (p, q) = async { (async two(), async fails()) } catch {
+        println(f"destructured, caught: {error}")
+        (7, 7)
+    }
+    println(f"{p} {q}")
+}
