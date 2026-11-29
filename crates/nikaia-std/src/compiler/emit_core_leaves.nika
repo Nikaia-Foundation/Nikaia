@@ -879,6 +879,20 @@ impl EmitState {
     /// `if c { ... } else { ... }`, where `tail` says what the whole thing is in
     /// the position of: the branches are in the same position the `if` is.
     fn emit_core_if_expr[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, condition: ref Expr, then_block: ref Block, else_block: ref Block?, depth: i64, flow: EmitFlow, scope: ref EmitScope, tail: EmitTail) sync throws {
+        // **Two chains over a stream joined by `if` are an enum of their
+        // states** (ADR-chain-loop-v1 D7, #2899).
+        let then_value = emit_if_only_value(then_block)
+        let else_value = match else_block {
+            null => null,
+            block => emit_if_only_value(block),
+        }
+        if then_value != null && else_value != null {
+            let a = then_value ?? return
+            let b = else_value ?? return
+            if self.emit_stream_states(world, walk, out, host, condition, a, b, depth, flow, scope) {
+                return
+            }
+        }
         out.push("if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
         out.push(" ")
@@ -948,4 +962,18 @@ fn emit_leaf_a_changing_method(world: ref EmitWorld, wanted: ref String) -> bool
         }
     }
     return false
+}
+
+/// The one expression a block holds and nothing else, or `null`.
+fn emit_if_only_value(block: ref Block) -> Expr? {
+    if block.stmts.len() != 1 {
+        return null
+    }
+    for only in block.stmts {
+        return match only.node {
+            Stmt::Expr(inner) => inner.clone(),
+            else => null,
+        }
+    }
+    return null
 }

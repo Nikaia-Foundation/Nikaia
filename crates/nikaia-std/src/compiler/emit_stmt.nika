@@ -1667,6 +1667,35 @@ impl EmitState {
                     steps = []
                 }
             }
+            // **A `for` over lines a step turns into values is the loop's
+            // too** (ADR-chain-loop-v1 D6, #2899): `map` and a pausing
+            // `map` compute the value in the body, over the pool's cursor,
+            // and the name is bound to it.
+            if pool == null && self.facts.fallible_loops.contains(at) {
+                let mut mapped: Vec[Expr] = []
+                let found = emit_chain_over_stream(world, iter, ["map", "then", "filter", "then_filter", "take", "skip", "step_by", "cloned"], mapped)
+                if found != null && self.emit_stream_steps_fuse(world, mapped) {
+                    let root = found ?? return
+                    let mut lets = EmitOut::empty()
+                    let mut heads = EmitOut::empty()
+                    let mut checks = EmitOut::empty()
+                    self.emit_stream_steps(world, walk, lets, heads, checks, host, mapped, "__nikaia_item", "__nikaia_view", true, depth + 1, flow, scope)
+                    out.push("{\n")
+                    out.push(inner)
+                    out.push("let mut __nikaia_sequence = ")
+                    self.emit_expr(world, walk, out, host, root, depth + 1, flow, scope)
+                    out.push(".in_pool(2);\n")
+                    out.push(inner)
+                    out.append(lets)
+                    let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next_line(){emit_async_pause(walk)} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {checks.buf}let {bound} = __nikaia_item?;"
+                    out.push(f"{allowed}loop ")
+                    self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))
+                    out.push("\n")
+                    out.push(pad)
+                    out.push("}")
+                    return
+                }
+            }
             out.push("{\n")
             out.push(inner)
             out.push("let mut __nikaia_sequence = ")

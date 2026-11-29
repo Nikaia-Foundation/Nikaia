@@ -5417,6 +5417,10 @@ fn drive_last_report(dir: String, name: String) -> String throws {
 // as in drive_blocked_on.
 fn drive_report_waits(dir: String, name: String, report: String, handled: bool) -> Vec[String] throws {
 	let mut out = drive_blocked_on(report.clone(), handled)
+	// A HANDLED report holds only through its `Needs:` (drive_blocked_on):
+	// the supervisor's `Needs: none` re-queued #2862 and its filed Founds
+	// #2872 and #2873 dropped it again on every restart.
+	if handled { return out }
 	if !drive_field(report.clone(), "Result").to_lowercase().starts_with("blocked") { return out }
 	let founds = drive_founds(report)
 	if founds.len() == 0 { return out }

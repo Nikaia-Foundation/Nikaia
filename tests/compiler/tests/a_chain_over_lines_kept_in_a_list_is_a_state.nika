@@ -1,0 +1,14 @@
+// A chain over `io::lines()` pushed into a list and walked after `drain()`
+// is a state the compiler writes for its shape, its counter a field and its
+// step the loop's body, not a library's steps (ADR-chain-loop-v1 D7, #2899).
+use std::io
+
+fn main() throws {
+    let mut ss = []
+    for i in 1..3 {
+        ss.push(io::lines().take(i))
+    }
+    for s in ss.drain() {
+        println(f"{s.count()}")
+    }
+}
