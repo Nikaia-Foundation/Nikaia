@@ -3466,10 +3466,12 @@ pub(crate) struct TierLate {
     pub(crate) cuts: collections::BTreeSet<i64>,
     pub(crate) made: collections::BTreeSet<String>,
     pub(crate) cut_pushes: collections::BTreeMap<String, Vec<i64>>,
+    pub(crate) literal_parts: collections::BTreeMap<String, Vec<i64>>,
+    pub(crate) kept_parts: collections::BTreeSet<i64>,
 }
 
 pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> TierLateFound {
-    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new() };
+    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
     for (key, function) in declared.fns.iter() {
         let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if late_holds_text(result, declared, ask, 0) { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -3511,16 +3513,26 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
             _ => { },
         }
     }
+    let mut arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for node in late.found.iter() {
+        let node = nikaia_std::num::value(node);
+        if !late.kept_parts.contains(&node) { arms.insert(node.clone()); }
+    }
+    let mut lent: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for node in late.lent.iter() {
+        let node = nikaia_std::num::value(node);
+        if !late.kept_parts.contains(&node) { lent.insert(node.clone()); }
+    }
     let mut moved: collections::BTreeMap<i64, (String, String)> = collections::BTreeMap::new();
     let mut held: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for (node, position) in late.moved.iter() {
         let node = nikaia_std::num::value(node);
-        if late.found.contains(&node) {
+        if arms.contains(&node) {
             moved.insert(node.clone(), position.clone());
             if late.held_moves.contains(&node) { held.insert(node.clone()); }
         }
     }
-    TierLateFound { arms: late.found.copy_owned(), args: late.args.copy_owned(), params: late.params.copy_owned(), moved, held, lent: late.lent.copy_owned(), cuts: late_single_cuts(&late) }
+    TierLateFound { arms, args: late.args.copy_owned(), params: late.params.copy_owned(), moved, held, lent, cuts: late_single_cuts(&late) }
 }
 
 pub(crate) fn late_function(item: &Item, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
@@ -3683,6 +3695,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
                 if late_made_text(value) { late.made.insert(format!("{} {}", ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), late.serial)); }
                 late_held_view(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, ask, late);
                 late_holding(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, ask, late);
+                late_literal_parts(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, ask, late);
             }
         },
         Stmt::Comptime { name, value, .. } => {
@@ -3810,6 +3823,7 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             for arg in args.iter() { late_argument(arg, ask, late); }
             late_temporary(expr, ask, late);
             let callee = nikaia_std::index::or(tier_callee(func, ask), || "".into());
+            late_kept_literals(&callee, args, ask, late);
             if late.variants.contains(&callee) {
                 let (of, variant) = variant_named(&callee);
                 let mut at = 0;
@@ -4182,6 +4196,65 @@ pub(crate) fn late_lendable(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
             if late.variants.contains(&callee) { for arg in args.iter() { late_lendable_part(arg, ask, late); } }
         },
         _ => { },
+    }
+}
+
+pub(crate) fn late_literal_parts(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
+    let mut parts: Vec<i64> = vec![];
+    late_literal_nodes(value, ask, &late, &mut parts);
+    if parts.is_empty() { return; }
+    let key = match late_key(name, &late) { Some(__nikaia_value) => __nikaia_value, None => return };
+    late.literal_parts.insert(key, parts);
+}
+
+pub(crate) fn late_literal_nodes(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<i64>) {
+    match value {
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { late_literal_node(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, late, out); } },
+        Expr::ListLit { items, .. } => { for item in items.iter() { late_literal_node(item, ask, late, out); } },
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let callee = match tier_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if late.variants.contains(&callee) { for arg in args.iter() { late_literal_node(arg, ask, late, out); } }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn late_literal_node(part: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<i64>) {
+    match part {
+        Expr::Variable(_, _) => { out.push(node_key(part)); },
+        _ => { late_literal_nodes(part, ask, late, out); },
+    }
+}
+
+pub(crate) fn late_kept_literals(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
+    let params = std_params(callee, ask);
+    let mut at: i64 = 0;
+    for arg in args.iter() {
+        let kept = ((at) as usize) < params.len() && std_keeps_text_inside(&unsafe { nikaia_std::proven::read(&params, (at) as usize) }.1);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        if !kept { continue; }
+        let word = match arg {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+            _ => continue,
+        };
+        let key = match late_key(&word, &late) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let parts = match match *nikaia_std::index::get(&late.literal_parts, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for node in parts.iter() {
+            let node = nikaia_std::num::value(node);
+            late.kept_parts.insert(node);
+        }
+    }
+}
+
+pub(crate) fn std_keeps_text_inside(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { view, .. } => { let view = *view; !view && std_owns_text_inside(ty) },
+        Ty::Tuple(_) => std_owns_text_inside(ty),
+        _ => false,
     }
 }
 
