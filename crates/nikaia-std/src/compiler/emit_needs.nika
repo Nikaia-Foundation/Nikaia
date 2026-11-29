@@ -169,6 +169,7 @@ impl EmitNeeds {
         let mut out: String = ""
         if root {
             out.push_str(EMIT_PROGRAM_RECURSION_LIMIT)
+            out.push_str(EMIT_PROGRAM_GLOB_SHADOWING)
         }
         if self.uses_grammar {
             out.push_str("use winnow_grammar::grammar;\n")
