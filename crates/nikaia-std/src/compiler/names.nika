@@ -210,7 +210,7 @@ pub fn names_in_block(block: ref Block, words: ref winnow_grammar::InternerConte
     }
 }
 
-/// **The waiters of a diamond whose read can be abandoned** (ADR-async-v6
+/// **The waiters of a diamond whose read can be abandoned** (ADR-async-v7
 /// D41, D8), by statement index: `let a = async e` with no fallback, which
 /// two tasks or more read and the main line never names; every reader after
 /// the first, `let c = async g(a)` with no fallback of its own, whose binding

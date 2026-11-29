@@ -148,12 +148,12 @@ pub struct Shape {
     pub sized: bool,
     /// Walking it does not consume it.
     pub replays: bool,
-    /// **A walk with a deadline** (`par_iter(within: d)`, ADR-async-v6 D27):
+    /// **A walk with a deadline** (`par_iter(within: d)`, ADR-async-v7 D27):
     /// the step that ends it throws `task::TimedOut` once the deadline ran
     /// out. Not a word a program writes.
     pub timed: bool,
     /// **A walk whose elements run one at a time** (`par_iter(limit: 1)`,
-    /// the literal, ADR-async-v6 D15): a lambda handed to it never meets its
+    /// the literal, ADR-async-v7 D15): a lambda handed to it never meets its
     /// own other runs (D26), wherever the walk was bound. Not a word a
     /// program writes.
     pub one_at_a_time: bool,
@@ -339,7 +339,7 @@ fn named_text(name: ref String, args: ref Array[Ty], view: bool) -> String {
     } else {
         out.push_str(name)
     }
-    // **A handle's error set** (ADR-async-v6 D40) follows its value, as a
+    // **A handle's error set** (ADR-async-v7 D40) follows its value, as a
     // function type's `throws` follows its result.
     if a_handle_name(name) && args.len() == 3 {
         out.push_str(ref f"[{args[0].text()}]")
@@ -359,7 +359,7 @@ fn named_text(name: ref String, args: ref Array[Ty], view: bool) -> String {
     return out
 }
 
-/// **The marker a handle's error set is written in** (ADR-async-v6 D40): a
+/// **The marker a handle's error set is written in** (ADR-async-v7 D40): a
 /// `TaskHandle[T]` or `task::ChildHandle[T]` the checker made carries two more
 /// arguments, each this name over the errors as its own arguments: what the
 /// task throws, and what its `join` throws past the fallback. A handle whose
@@ -373,7 +373,7 @@ pub fn a_handle_name(name: ref String) -> bool {
 }
 
 /// The handle `name` of `value` whose task throws `raw` and whose `join`
-/// throws `joined` past its fallback (ADR-async-v6 D40).
+/// throws `joined` past its fallback (ADR-async-v7 D40).
 pub fn handle_carrying(name: ref String, value: ref Ty, raw: ref collections::BTreeSet[String], joined: ref collections::BTreeSet[String]) -> Ty {
     return Ty::Named { name: name.clone(), args: [value.clone(), handle_set_marker(raw), handle_set_marker(joined)], view: false }
 }
@@ -387,7 +387,7 @@ fn handle_set_marker(set: ref collections::BTreeSet[String]) -> Ty {
 }
 
 /// What a handle's task throws, or with `joined` what its `join` throws past
-/// the fallback (ADR-async-v6 D40); `null` for a handle whose type is written,
+/// the fallback (ADR-async-v7 D40); `null` for a handle whose type is written,
 /// and for any other type.
 pub fn handle_set(ty: ref Ty, joined: bool) -> collections::BTreeSet[String]? {
     return match ty {
@@ -420,7 +420,7 @@ fn set_within(inner: ref collections::BTreeSet[String], outer: ref collections::
     return true
 }
 
-// **Two handles fit by their value and their sets** (ADR-async-v6 D40): the
+// **Two handles fit by their value and their sets** (ADR-async-v7 D40): the
 // sets of the one found within the wanted one's; a handle whose type is
 // written stands for what its `join`'s contract throws, `task::Crashed`.
 fn handle_args_fit(found: ref Array[Ty], wanted: ref Array[Ty]) -> bool {
@@ -507,7 +507,7 @@ fn shown_listed(parts: ref Array[Ty]) -> String {
 /// text (ADR-184 D2), and the arguments as written.
 fn shown_named(name: ref String, args: ref Array[Ty]) -> String {
     let mut out: String = if name == TEXT_VIEW { TEXT.clone() } else { name.clone() }
-    // A handle's error set (ADR-async-v6 D40) is the checker's, not written:
+    // A handle's error set (ADR-async-v7 D40) is the checker's, not written:
     // a message shows the handle as its type is written.
     if a_handle_name(name) && args.len() == 3 {
         out.push_str(ref f"[{ty_shown(args[0])}]")
@@ -1341,7 +1341,7 @@ impl Lock {
     }
 }
 
-/// **Whether a function can panic** (ADR-async-v6 D35): not, yes, or nobody
+/// **Whether a function can panic** (ADR-async-v7 D35): not, yes, or nobody
 /// can say, which counts as yes - no guarantee is given that was not shown.
 pub enum Panics {
     No,
@@ -1785,7 +1785,7 @@ pub struct FnContract {
     /// time, takes a lambda that changes what it captures; one of these
     /// refuses it (`NK2104`), whichever file or package calls.
     pub at_once: Vec[String],
-    /// **How each `par_iter` call of its body runs** (ADR-async-v6 D25, D32;
+    /// **How each `par_iter` call of its body runs** (ADR-async-v7 D25, D32;
     /// Part III 13.5 `par_iter`): `"pieces"` on the cores, or `"tasks"`, one
     /// task per element, in the order the calls stand. The build reads the
     /// committed entry and warns (`NK2119`) where a call that ran in pieces
@@ -1797,7 +1797,7 @@ pub struct FnContract {
     pub os_text: Vec[String],
     pub mutates: bool,
     pub touches_a_lock: Lock,
-    /// **Whether it can panic** (ADR-async-v6 D35, Part III 13.5 `panics`):
+    /// **Whether it can panic** (ADR-async-v7 D35, Part III 13.5 `panics`):
     /// inferred over the call graph; absent from a ledger is `Unknown`.
     pub panics: Panics,
     /// **Whether it builds a list in the block of the task it runs in**
@@ -2592,7 +2592,7 @@ fn bind_arguments(pattern_name: ref String, pattern_args: ref Array[Ty], name: r
     // (ADR-views-v4 D11, #1209): `mut xs: Array[T]` answers a ledger's
     // `self: ref Array[T, ?]`, so `T` binds from the first argument alone.
     if args.len() != pattern_args.len() {
-        // A handle's error set binds nothing (ADR-async-v6 D40).
+        // A handle's error set binds nothing (ADR-async-v7 D40).
         if (name == "Array" || a_handle_name(name)) && args.len() >= 1 && pattern_args.len() >= 1 {
             bind(pattern_args[0], args[0], out)
         }
