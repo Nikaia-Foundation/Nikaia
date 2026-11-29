@@ -1,4 +1,4 @@
-// A position is no field (ADR-374 D6): a field of type `text::Pos`, or of a
+// A position is no field (ADR-text-positions-v1 D6): a field of type `text::Pos`, or of a
 // type holding one, is NK1284, and the help names `text::Cursor` (#743).
 use std::text
 

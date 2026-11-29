@@ -938,7 +938,7 @@ rows and `Cut:` lines in `docs/selfhosting-plan.md`.
   `wip/k3b-comptime-bundle-run2` 707d5e53, applies clean at e1a88e49; #1106
   fixed 1a5fdf6d; old report `.run2`), C1c (`c1c-ledger-lookup.md`, closes
   row C1; shape probed). **S1** is translated by hand (`.get(range)` on a
-  `String` is NK1214 by design, ADR-374). P5e waits on the O rows (#923). To check when next near
+  `String` is NK1214 by design, ADR-text-positions-v1). P5e waits on the O rows (#923). To check when next near
   `trust.rs`: `join` makes a package that reads no untrusted source all-fast
   even where keys come through a trait barrier (ADR-010 D9 point 5).
 * **Next main batch**: S1; the next plan

@@ -139,5 +139,5 @@ work is issue #1589.
 
 ## 6. What this does not decide
 
-The names `before` / `after` / `between` for cuts are ADR-374's; until they
+The names `before` / `after` / `between` for cuts are ADR-text-positions-v1's; until they
 are built the rules apply to `s[a..]` / `s[..<b]`.
