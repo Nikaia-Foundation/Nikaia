@@ -341,13 +341,14 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
         let line = nikaia_std::num::value(line);
         let mut start: i64 = 0;
         let mut end: i64 = 0;
-        for (at, text) in lines.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, text) = __nikaia_item; 
             if at as i64 + 1 == line {
                 end = start + text.trim_end().len() as i64;
                 break;
             }
             start += unsafe { nikaia_std::proven::add::<i64>(text.len() as i64, 1) };
-        }
+        } } } }
         let span = Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let notes: Vec<String> = vec![String::from("What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them.")];
         out.push(check_refusal("NK2508", &span, format!("`{}` is described with `pub = true`, and the package's own Rust stays the package's.", name), notes, Some(String::from("Write `pub = false` in this entry."))));

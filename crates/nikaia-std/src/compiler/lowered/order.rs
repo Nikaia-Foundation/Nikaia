@@ -176,10 +176,11 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
     if reduced.calls.is_empty() && !reduced.performs { return Accounted::NotAnOperation; }
     let mut reaches: Vec<Reached> = vec![];
     let mut named_by: Vec<String> = vec![];
-    for (at, call) in reduced.calls.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reduced.calls.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, call) = __nikaia_item; 
         let refused = a_call_reaches(call, beside || at < guarded, walking, &mut reaches, &mut named_by);
         if refused.is_some() { return nikaia_std::index::or(refused, || Accounted::NotAnOperation); }
-    }
+    } } } }
     for method in reduced.methods.iter() { if !reaches_nothing(method, walking) { return Accounted::NoTouches(nikaia_std::block::Text::from(method.to_string())); } }
     if reduced.refused.is_some() && (!beside || reduced.performs) {
         return nikaia_std::index::or(match reduced.refused.as_ref() {

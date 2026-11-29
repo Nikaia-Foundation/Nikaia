@@ -2116,7 +2116,8 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
         let sink = ParamSink { index: -1, kind: String::from("path"), sink: String::from("the file `process::Stream::File` opens for a program's output, which may name any file"), operation: String::from("write"), root_part: false, guard };
         for part in parts.iter() { raw_sink_part(walk, &sink, &sink.sink, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
     } else if callee.starts_with("fs::") && library.functions.contains_key(callee) {
-        for (i, written) in args.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, written) = __nikaia_item; 
             let mut joins: Vec<Expr> = vec![];
             let arg = raw_sink_root(written, scope, words, &mut *written_of, &mut joins);
             let anywhere = raw_sink_anywhere(&arg, words, &mut *written_of);
@@ -2167,7 +2168,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
                 for one in nikaia_std::index::get(&walk.findings, nikaia_std::index::at(before..)).iter() { if one.code == "NK1308" { kept.helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(one.help.as_deref(), || "").to_string())); } }
                 walk.raw_paths.insert(call, kept);
             }
-        }
+        } } } }
     } else { raw_sink_through(walk, callee, args, config, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
 }
 
@@ -2276,7 +2277,10 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
     let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
     let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut index: i64 = -1;
-    for (k, name) in function.params.iter().enumerate().map(|(at, item)| (at as i64, item)) { if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) && index < 0 { index = k; } }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
+        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) && index < 0 { index = k; }
+    } } } }
     if index < 0 { return; }
     let carried = ParamSink { index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), sink: nikaia_std::block::Text::from(sink.sink.to_string()), operation: nikaia_std::block::Text::from(sink.operation.to_string()), root_part: sink.root_part, guard: nikaia_std::block::Text::from(sink.guard.to_string()) };
     let mut found = nikaia_std::index::or(walk.state.sinks.remove(&owner), || vec![].into());
@@ -3514,7 +3518,7 @@ pub(crate) fn prover_a_property(program: &Program, words: &winnow_grammar::Inter
                 let can_throw = *can_throw; let is_sync = *is_sync; let name = *name;
                 if receiver.is_none() && named_as((name).as_ref(), words, wanted) {
                     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return is_sync && !args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
+                    return is_sync && !args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
                 }
             },
             _ => { },
@@ -3552,7 +3556,7 @@ pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTr
             rests.push(nikaia_std::block::Text::from(match named.strip_prefix("self.") { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()));
         }
         if rests.is_empty() { continue; }
-        let params: Vec<String> = signature.params.iter().map(|param| { nikaia_std::block::Text::from(param.0.to_string()) }).collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut rests = rests;
+        let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { nikaia_std::block::Text::from(param.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut rests = rests;
         found.insert(nikaia_std::block::Text::from(key.to_string()), (params, rests));
     }
     found
@@ -3604,7 +3608,7 @@ pub(crate) fn prover_a_method_property(program: &Program, words: &winnow_grammar
                             if !named_as((name).as_ref(), words, wanted) { continue; }
                             let lent = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
                             let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                            if lent.is_mut || lent.is_keep || !is_sync || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
+                            if lent.is_mut || lent.is_keep || !is_sync || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
                             found = true;
                         },
                         _ => { },
@@ -3845,7 +3849,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
 pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext) {
     #[allow(unused_mut)] let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let bound: Vec<String> = match stmt {
-        Stmt::Let { names, .. } => names.iter().map(|name| { nikaia_std::block::Text::from(words.resolve(*name).to_string()) }).collect::<Vec<_>>(),
+        Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(words.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
         _ => vec![],
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut gone = gone;
     if !prover_a_claim_stmt(stmt, words) {
@@ -3874,7 +3878,8 @@ pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: 
             let list = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
             match value {
                 Expr::ListLit { items, .. } => {
-                    for (i, item) in items.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, item) = __nikaia_item; 
                         let term = match lin_term(item, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let element = format!("{}[{}]", list, i);
                         if walk.arena.mentions(term, &list) { continue; }
@@ -3883,7 +3888,7 @@ pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: 
                         let named = walk.arena.var(&element);
                         scope.facts.push(walk.arena.equal(named, term));
                         if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(element.to_string()), nikaia_std::index::or(at_entry, || 0)); }
-                    }
+                    } } } }
                 },
                 _ => { },
             }
@@ -4325,7 +4330,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
             if name == key { continue; }
             let reads = match &contract.signature {
                 None => false,
-                Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in sig.mutable.iter() { if !__nikaia_apply(__nikaia_item, |arg| { AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found }),
+                Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sig.mutable.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
             };
             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&name)), || true);
             methods.insert(name, before && reads);
@@ -4339,7 +4344,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
                         Item::Fn { name, args, .. } => {
                             let name = *name;
                             let named = words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                            let reads = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found });
+                            let reads = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } });
                             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&named)), || true);
                             methods.insert(named, before && reads);
                         },

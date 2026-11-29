@@ -112,7 +112,7 @@ impl EmitState {
         if contract.is_some() { return emit_keeps_code(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in candidates.iter() { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     pub(crate) fn runs_code_at(&self, callee: &str, i: i64) -> bool {
         let contract = self.own_contracts.functions.get(callee);

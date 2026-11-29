@@ -576,7 +576,8 @@ pub(crate) fn prover_outside_function(found: &mut ProverOutside, item: &Spanned<
 pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key: &str, tail: bool, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     let before = proof.clone();
-    for (at, stmt) in block.stmts.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         match &stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
                 let mutable = *mutable;
@@ -642,7 +643,7 @@ pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key
         for expr in check_visit_stmt(&stmt.node) { prover_outside_expr(found, expr, key, &tainted, &sources, &proof, words, library, state, &mut &mut *holes_of); }
         for inner in check_visit_stmt_blocks(&stmt.node) { prover_outside_block(found, inner, key, false, tainted, sources, proof, words, library, state, &mut &mut *holes_of); }
         proof.guard(&stmt.node, words);
-    }
+    } } } }
     proof.restore(before);
 }
 
@@ -720,12 +721,13 @@ pub(crate) struct OutsideProof {
 impl OutsideProof {
     pub(crate) fn of(args: &[FnArg], method: bool, leaving: ProverLeaving, words: &winnow_grammar::InternerContext) -> OutsideProof {
         let mut proof = OutsideProof { params: collections::BTreeMap::new(), fixed: collections::BTreeSet::new(), guarded: collections::BTreeSet::new(), joined: collections::BTreeMap::new(), clean: collections::BTreeSet::new(), leaving };
-        for (at, arg) in args.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
             if arg.mutable { continue; }
             let n = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
             proof.fixed.insert(nikaia_std::block::Text::from(n.to_string()));
             if !method { proof.params.insert(n, at as i64); }
-        }
+        } } } }
         proof
     }
     pub(crate) fn restore(&mut self, before: OutsideProof) {

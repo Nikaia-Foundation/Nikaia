@@ -219,8 +219,10 @@ impl CheckState {
     pub(crate) fn a_view_compared_with_a_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, at: &Span) {
         let read_left = self.a_side_is_a_view(world, lhs, left) && self.a_side_is_a_value(world, rhs, right) && !check_reads_a_cut_beside_bytes(lhs, right);
         let read_right = self.a_side_is_a_view(world, rhs, right) && self.a_side_is_a_value(world, lhs, left) && !check_reads_a_cut_beside_bytes(rhs, left);
-        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right);
-        let number_right = right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left);
+        let open_right = check_number_by_form(rhs) || right.is_unknown() && !self.a_lent_name(world, rhs);
+        let open_left = check_number_by_form(lhs) || left.is_unknown() && !self.a_lent_name(world, lhs);
+        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right) || copies_as_a_view(left) && open_right;
+        let number_right = !number_left && (right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left) || copies_as_a_view(right) && open_left);
         let here = at.start as i64;
         if number_left { let added = self.facts.compared_numbers.insert((here, String::from("lhs"))); }
         if number_right { let added = self.facts.compared_numbers.insert((here, String::from("rhs"))); }

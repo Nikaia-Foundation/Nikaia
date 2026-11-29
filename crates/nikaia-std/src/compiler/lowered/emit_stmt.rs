@@ -1257,6 +1257,10 @@ impl EmitState {
             out.push("}");
             return Ok(());
         }
+        if !viewed && !self.facts.fallible_loops.contains(&at) && !self.facts.timed_loops.contains(&at) && !self.facts.lent_stream_loops.contains(&at) {
+            let copied = self.emit_stmt_loop_copies(world, bindings, at);
+            if self.emit_list_for(world, walk, out, host, iter, &bound, allowed, &copied, body, depth, flow, scope)? { return Ok(()); }
+        }
         let lent_walk = is_a_place(iter) && !viewed && !self.facts.owned_loops.contains(&at) && !self.facts.timed_loops.contains(&at);
         if lent_walk && !self.reads_through_handle(world, &walk, &scope.function, iter) {
             let grown = self.emit_stmt_for_grown(world, bindings, body);
@@ -1441,7 +1445,7 @@ impl EmitState {
             },
             Expr::ListLit { items, .. } => {
                 if !lends && !items.is_empty() {
-                    let all_ints = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in items.iter() { if !__nikaia_apply(__nikaia_item, |item| { emit_stmt_an_int_literal(item) }) { __nikaia_found = false; break; } } __nikaia_found });
+                    let all_ints = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { emit_stmt_an_int_literal(item) }) { __nikaia_found = false; break; } } __nikaia_found } } });
                     let each = if all_ints && indexed { flow.widened() } else { flow };
                     out.push("[");
                     let mut i = 0;

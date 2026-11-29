@@ -149,7 +149,7 @@ pub(crate) fn lsp_write_message(body: &json::Value) -> Result<(), nikaia_std::er
     Ok(())
 }
 
-pub(crate) fn lsp_object(members: &[(&str, json::Value)]) -> json::Value { json::Value::Object(members.iter().map(|member| { json::Member { key: nikaia_std::block::Text::from(member.0.to_string()), value: member.1.clone() } }).collect::<Vec<_>>()) }
+pub(crate) fn lsp_object(members: &[(&str, json::Value)]) -> json::Value { json::Value::Object(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |member| { json::Member { key: nikaia_std::block::Text::from(member.0.to_string()), value: member.1.clone() } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })) }
 
 pub(crate) fn lsp_string(text: &str) -> json::Value { json::Value::Str(nikaia_std::block::Text::from(text.to_string())) }
 
@@ -370,7 +370,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
         lsp_notify_diagnostics(&uri, list.copy_owned())?;
     }
     for (uri, of) in marked.iter() {
-        if now.contains_key(uri) || by_file.keys().any(|file| { lsp_uri_of(file, uris) == *uri }) { continue; }
+        if now.contains_key(uri) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_file.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |file| { lsp_uri_of(file, uris) == *uri }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         if *of == package { lsp_notify_diagnostics(uri, vec![])?; } else { now.insert(nikaia_std::block::Text::from(uri.to_string()), nikaia_std::block::Text::from(of.to_string())); }
     }
     Ok(now)
