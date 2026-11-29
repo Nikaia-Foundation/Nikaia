@@ -4370,6 +4370,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk);
+            option_values(config, ask, walk);
             own_method_options(ask.names.resolve(method), config, ask, walk);
             if walk.late_cuts.contains(&node_key(expr)) {
                 match receiver {
@@ -4388,12 +4389,14 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk);
+            option_values(config, ask, walk);
             own_method_options(ask.names.resolve(method), config, ask, walk);
             kinds
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             let kinds = call_kinds(func, args, ask, walk);
+            option_values(config, ask, walk);
             std_option_lists(func, config, ask, walk);
             program_option_texts(func, config, ask, walk);
             kinds
@@ -4850,6 +4853,8 @@ pub(crate) fn std_container_args(callee: &str, args: &[Expr], ask: &TierAsk<'_, 
         }
     }
 }
+
+pub(crate) fn option_values(config: &[ConfigArg], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) { for option in config.iter() { tier_expr(&option.value, ask, walk); } }
 
 pub(crate) fn std_option_lists(func: &Expr, config: &[ConfigArg], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     if config.is_empty() { return; }

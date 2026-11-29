@@ -6222,6 +6222,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         }
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk)
+            option_values(config, ask, walk)
             own_method_options(ask.names.resolve(method), config, ask, walk)
             // **A cut at a `text::Pos` or a trim of a local that dies at its
             // push into a parameter's list is given the local's buffer**, as
@@ -6241,11 +6242,13 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk)
+            option_values(config, ask, walk)
             own_method_options(ask.names.resolve(method), config, ask, walk)
             kinds
         },
         Expr::Call { func, args, config, .. } => {
             let kinds = call_kinds(func, args, ask, walk)
+            option_values(config, ask, walk)
             std_option_lists(func, config, ask, walk)
             program_option_texts(func, config, ask, walk)
             kinds
@@ -6847,6 +6850,17 @@ fn std_container_args(callee: ref String, args: ref Vec[Expr], ask: ref TierAsk,
 /// list literal a `let` binds, handed whole to one, is declared as it
 /// (`std_whole_list`), and every `String` inside it is text of its own, as
 /// in a list handed whole to a parameter (`std_container_args`).
+/// **A call's options are walked as its arguments are** (#2655): a variant
+/// or a struct written out in an option keeps its parts, so a name bound to
+/// a literal and put there is text of its own, as it is in `E::T(text)`
+/// handed to a parameter; `process::run(..; stdin: process::Input::Text(t))`
+/// left `t` a view the checker then refused (NK1106).
+fn option_values(config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
+    for option in config {
+        tier_expr(option.value, ask, walk)
+    }
+}
+
 fn std_option_lists(func: ref Expr, config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
     if config.len() == 0 {
         return
