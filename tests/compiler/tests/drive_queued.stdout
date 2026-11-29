@@ -1,0 +1,10 @@
+== nothing flagged (exit 0)
++10
++11
++13
+== all flagged (exit 0)
+
+== a run's issue and one gone (exit 0)
++13
+-12
+-20
