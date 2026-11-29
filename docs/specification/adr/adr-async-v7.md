@@ -13,7 +13,7 @@
 [ADR-328](adr-328.md) D1, D7, D8, D10 (supervisors are a policy, D4; a crash is an error to the waiter; a pausing child task is polled by its group, D20);
 [ADR-276](adr-276.md) D13 (no loop has a value, D30) and D16 (a task is a boundary no jump leaves, D10);
 [ADR-277](adr-277.md) D16 (a task is a block, not a callable);
-[ADR-lambdas-1](adr-lambdas-1.md) D2 (no scope lambda is a once-parameter any more);
+[ADR-lambdas-v2](adr-lambdas-v2.md) D2 (no scope lambda is a once-parameter any more);
 [ADR-372](adr-372.md) D9 (`fold`'s `step` and `merge` may change their first argument);
 [ADR-298](adr-298.md) D1, D7, D8 (`async` is reserved because a construct uses it; `spawn` is released once the move is built, D13);
 [ADR-288](adr-288.md) D1, D32 (`sync`; a body holding an `async` form pauses; `NK2211`, of which `NK2119` is the shape for a `par_iter` lambda);

@@ -1154,7 +1154,7 @@ fn check_core_method[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     for arg in args {
         check_core_method_code_lent(state, world, arg)
     }
-    // **A list's `map` whose lambda touches nothing** (ADR-342 D1): the
+    // **A list's `map` whose lambda touches nothing** (ADR-chain-loop-v1 D1): the
     // methods its walk reaches go to a frame of their own, which the lambda is
     // asked about.
     let mapped = name == "map" && args.len() == 1 && match args[0] {

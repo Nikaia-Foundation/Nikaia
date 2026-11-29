@@ -184,7 +184,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let mut names: Vec<String> = vec![];
+        #[allow(unused_mut)] let mut names: Vec<String> = vec![];
         names.reserve(params.iter().size_hint().0); for p in params.iter() {
             let p = *p;
             names.push(emit_local_name(&self.facts.comptime_names, &emit_text(world, p)));
@@ -208,7 +208,20 @@ impl EmitState {
             if self.facts.copied_item_params.contains(&(node_key(node), place)) || self.facts.copied_mut_item_params.contains(&(node_key(node), place)) { takes_out = true; }
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
         }
-        if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
+        let given: Vec<String> = nikaia_std::index::or(match walk.closure_types.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+        if !given.is_empty() && (given.len() as i64) == names.len() as i64 {
+            let lead = if pattern && names.len() == 1 { "&" } else { "" };
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut at: i64 = 0;
+            for name in names.iter() {
+                if *unsafe { nikaia_std::proven::read(&given, (at) as usize) } == "_" { written.push(format!("{}{}", lead, name)); } else { written.push(format!("{}{}: {}", lead, name, *unsafe { nikaia_std::proven::read(&given, (at) as usize) })); }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+            out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
+        } else if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             let mut at = 0;
             for name in names.iter() {

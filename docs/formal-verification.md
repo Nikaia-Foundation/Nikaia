@@ -2,8 +2,18 @@
 
 Owner's question, 2026-10-24, [#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796). Nothing concrete
 needs the answer now: no user, program or measurement waits on it. It is a
-question of direction, asked because self-hosting (#125, about 69 % today)
+question of direction, asked because self-hosting (#125, about 69 % then)
 puts the compiler's own code within reach of the language's own proofs.
+
+**How to read this paper.** It is the decision basis of 2026-10-24, decided in
+section 6; its prose is a snapshot and goes out of date as the compiler moves.
+What stays comparable: the **target** is the decision (section 6) and the
+issues in the last column of section 3, with their status labels and *Done
+when*; **what the prover reads today** is shown in [`guide/prover.md`](../guide/prover.md)
+and [`guide/contracts.md`](../guide/contracts.md), whose examples CI runs
+against the compiler (`tests/page-examples`); **the figure** is the dated table
+in section 2, one row per measurement with its commit. Section 2's list of
+what is reached was last probed on 2026-11-29.
 
 ## The topic from zero
 
@@ -53,7 +63,7 @@ build). Only (a) is what the field calls a *formally verified compiler*.
 
 **Our trusted base** today: rustc and LLVM (unverified, with known
 miscompilations), the lowering of Nikaia to Rust, the Rust half of the
-compiler (~31 %) and of `nikaia-std` and the runtime, the crates (`winnow`,
+compiler (~31 % then) and of `nikaia-std` and the runtime, the crates (`winnow`,
 `clap`), the certificate checker, the OS.
 
 **Is there a formal semantics?** No. Parts I-III (about 6,700 lines) are
@@ -102,34 +112,46 @@ the proofs.
   `assert(r >= lo)` is refused), a claim about a product of two unknowns
   (`assert(w * h >= 0)` is refused, though the overflow check of `w * h` is
   proved for bounded `w`, `h`), non-linear invariants (`2 * s == n * (n + 1)`
-  after the summing loop), quantifiers over lists and the result of a `bool`
-  call (`assert(all_pos(xs))`; named properties, ADR-381, are decided, not
-  built), strings, floats, heap shapes, termination, lemmas.
-* On the compiler's own code, measured 2026-11-29 on the tree of cd0f9070
-  with `nikaia lower-std --bounds --asserts`, which checks each of the 275
-  `tools/*.nika` files with the rest of the package beside it, as
-  `lower-std` does (#1053), summed by `scripts/proved.nika` (about five
-  minutes on one machine): **4,189 indexes, 3,316 proved (79.2 %); 2,457
-  arithmetic steps, 1,604 proved (65.3 %)**, no file refused. Every build now
-  asks its checks through a loop (ADR-361 D14), so there is no second figure
-  for `prove-through-loops`. The previous count (on 9bdbd5a, 247 files) was
-  2,677 indexes, 57.7 % proved, and 1,633 steps, 56.5 %. The tools hold 304
-  `assert`s, and 300 of them are in tests (`checked when the test runs`); of
-  the 4 that are contracts, all are proved (1 proved, 3 preconditions proved
-  at every call). There are 4 `panic(` calls in 4 files. `left at run time`
-  is 2,030: the 873 unproved indexes and 853 unproved steps (1,726 checks in
-  the compiler as it runs), the 300 test asserts, and the 4 panics. The
-  1,726 are the lane's target, and 0 would be claim (b). Most of what stays
-  checked is a value no fact bounds: 516 read a counter, a loop or a length
-  without a fact (#432, #383, #388), 400 are a parameter no precondition
-  bounds (ADR-391 D1), 314 a counter a loop changes (ADR-361 D13), 100 the
-  length of another list (#388), 30 a product of two unknowns (#386), 9 an
-  `if` or `match` value.
-  An earlier count with `nikaia check --bounds` on each file alone listed
-  fewer sites, because `check` refuses a file that names another file's types
-  and the code it cannot type drops out. The rest keep their checks: a defect
-  there stops the compiler, it does not miscompile silently. The `unsafe` in `tools/` is
-  text the lowering writes, not code the tools run.
+  after the summing loop), quantifiers over lists (`all_pos(xs)` does not give `xs[0] > 0`),
+  strings, floats, heap shapes, termination (#1577), lemmas.
+* **Named properties** (ADR-381, #797): a pure (`sync`) `bool` function of one
+  argument in a claim is a name of the prover, proved by name, carried to the
+  callers as a precondition and known after a postcondition; its body is not
+  read. Probed: `assert(is_pos(x))` in `needs` and in its caller `gives` is
+  proved at every call. Without `sync` the call is *not a comparison of whole
+  numbers the prover reads*; the method form `xs.p()` is not a property yet.
+* **The figure on the compiler's own code**, one row per measurement (the
+  target is 100 %, #1053, and the switch to `unproved-checks = "error"`,
+  #2555):
+
+  | Date | Commit | Method | Files | Indexes proved | Steps proved |
+  | :--- | :--- | :--- | ---: | ---: | ---: |
+  | 2026-10-24 | - | `check --bounds`, each file alone | 214 | 802 / 1,473 (54 %) | 491 / 1,101 (45 %) |
+  | 2026-10-31 | d206915 | `check --bounds`, each file alone | 246 | 965 / 1,821 (53 %) | 560 / 1,381 (41 %) |
+  | 2026-11-07 | dffa3bc | `lower-std --bounds` (from #1053) | - | 2,026 / 3,757 (54 %) | 1,232 / 2,302 (54 %) |
+  | - | 9bdbd5a | `lower-std --bounds --asserts` | 247 | 1,544 / 2,677 (57.7 %) | 923 / 1,633 (56.5 %) |
+  | 2026-11-29 | cd0f9070 | `lower-std --bounds --asserts` | 275 | 3,316 / 4,189 (79.2 %) | 1,604 / 2,457 (65.3 %) |
+
+  `check` on a file alone drops the code it cannot type (another file's
+  types), so the first two rows count fewer sites and are not comparable with
+  the rest. `lower-std --bounds --asserts` checks each file with the package
+  beside it, summed by `scripts/proved.nika` (about five minutes on one
+  machine); every build asks its checks through a loop (ADR-361 D14), so
+  there is no second figure for `prove-through-loops`.
+
+  On cd0f9070 no file is refused. The tools hold 304 `assert`s, 300 of them
+  in tests (`checked when the test runs`); the 4 that are contracts are all
+  proved. There are 4 `panic(` calls in 4 files. `proved.nika` prints
+  `left at run time` 2,030: the 873 unproved indexes and 853 unproved steps
+  (1,726 checks in the compiler as it runs), the 300 test asserts (counted
+  again among the reasons as `(no reason)`, #2776) and the 4 panics. By
+  reason: 516 read a counter, a loop or a length without a fact (#432),
+  400 are a parameter no precondition bounds (ADR-391 D1), 314 a counter a
+  loop changes (ADR-361 D13), 100 the length of another list, 30 a product of
+  two unknowns (#386), 9 an `if` or `match` value.
+  The unproved sites keep their checks: a defect there stops the compiler, it
+  does not miscompile silently. The `unsafe` in the compiler's Nikaia code is
+  text the lowering writes, not code it runs.
 * How often the checks speak on the whole compiler, and how often they are
   wrong: `docs/analysis-at-scale.md` (#1625). 3,569 warnings over 195,939
   lines; the seeded sample found no false alarm outside NK1111's migration
@@ -155,25 +177,25 @@ A reachable now with our tools; B some extensions; C large rebuilds of tools
 or function, huge effort; D only with external tools (proof assistants, SMT
 solvers) or major rework; E probably never.
 
-| # | Requirement | Cat. | Why |
-| :--- | :--- | :--- | :--- |
-| 1 | Count of proved / checked indexes, overflows and asserts in the compiler, tracked per commit | A | `--bounds` / `--asserts` exist; a sum over `tools/` (above) |
-| 2 | Differential testing: Rust stage against Nikaia stage | A | what every self-hosting move already does with the suite |
-| 3 | Stage 2 fixpoint: the lowered compiler lowers itself byte-identically; reproducible build | A/B | ADR-294 D5; reachable once Stage 1 is |
-| 4 | Absence of run-time errors in the compiler's Nikaia code (claim b) | B | prover extensions (`if` values, lengths and counters #432 #383 #388, `push`/`len`), then each remaining check proved or turned into a guard; incremental, rides with the moves |
-| 5 | Absence of run-time errors in the certificate checker (the trusted kernel) | B | small and leaf-shaped; first candidate for item 4 |
-| 6 | Parser against a formal grammar: the grammar declared the normative syntax, round-trip `parse(fmt(t)) == t` as a property test | B | the grammar is written down and is what the compiler parses with (section 1); missing: the specification citing it (once `parser_grammar.nika` holds the syntactic rules and no `extern rule` is left), the round-trip test, fuzzing (14.3); a proof of the parser is D |
-| 7 | Local functional contracts on components (struct rules, preconditions on the tree, spans nest) | B | ADR-369 rules, preconditions (ADR-269 D5) and postconditions (D17) exist, written as `assert`; what is missing is writing them into the compiler's code (section 2: 4 contracts in 275 files) and the prover reach for the claims they make |
-| 8 | Contracts over collections and recursion (the checker's tables are consistent, a walk visits every node); the ladder from a named property (B, ADR-381) to rules over every element is [`facts-about-data.md`](facts-about-data.md) | C | needs quantifiers, inductive predicates, lemmas, termination measures: a Dafny-level verifier in our own tool; postconditions exist (ADR-269 D17), and a postcondition at a recursive call already gives induction for partial correctness |
-| 9 | Reference semantics (optional, not needed for claim b): an executable reference interpreter declared the meaning, compiled output compared with it | B/C | today's `interpreter` evaluates nothing (Stage 0); a new one, rule by rule ([`formal-semantics.md`](formal-semantics.md), level 2) |
-| 10 | Mathematical semantics of Nikaia (formal grammar, typing, operational rules) | C/D | the grammar exists (item 6); typing and operational rules mean rewriting Parts I-II as a formal object; mechanised only in a proof assistant; levels and examples in [`formal-semantics.md`](formal-semantics.md) |
-| 11 | Soundness of the checker (well-typed programs do not go wrong; contracts imply rustc's borrow checker accepts) | D | needs item 10 and a proof assistant; rustc's borrow checker is a backstop for memory safety meanwhile |
-| 12 | Translation validation of the lowering per build (each function's Rust equals its Nikaia) | D | needs items 10 and 13 and an equivalence checker; per-rule validation (Alive2/ISLE style) for arithmetic and indexing alone is C |
-| 13 | A formal semantics of the Rust the lowering writes | D | MiniRust/RustBelt are partial; a model of our narrow safe subset in a proof assistant |
-| 14 | Semantic preservation of the lowering, CompCert-style (claim a) | D | items 10, 13 plus a proof per lowering rule; person-years. Inside our LIA prover it is E: that would turn it into a higher-order proof assistant |
-| 15 | The Rust half of `nikaia-std` and the runtime | D | Kani, Verus, Creusot, Prusti, per function |
-| 16 | rustc and LLVM in the trusted base removed | E | not ours; seL4-style validation of the binary is D at best, and a new back end moves the problem |
-| 17 | Trusting trust beyond the fixpoint (diverse double compiling against an independent compiler) | D/E | needs a second independent Nikaia compiler; rustc stays the root |
+| # | Requirement | Cat. | Why | Issues (2026-11-29) |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Count of proved / checked indexes, overflows and asserts in the compiler, tracked per commit | A | `--bounds` / `--asserts` exist; a sum over `tools/` (above) | Claim (b): today's proved figure of the compiler's Nikaia code measured and published (#1053, `ready`); Bounds reasons: split the catch-all by the form that blocks a site (#1105, `ready`); proved.nika: unproved test asserts are counted a second time as "(no reason)" sites (#2776, `decision`) |
+| 2 | Differential testing: Rust stage against Nikaia stage | A | what every self-hosting move already does with the suite | Stage 1: `main`'s pipeline runs Nikaia end to end (#125, `note`) |
+| 3 | Stage 2 fixpoint: the lowered compiler lowers itself byte-identically; reproducible build | A/B | ADR-294 D5; reachable once Stage 1 is | Stage 2: the lowered compiler lowers its own sources to byte-identical Rust (#126, `blocked`) |
+| 4 | Absence of run-time errors in the compiler's Nikaia code (claim b) | B | prover extensions (`if` values, counters #432, products #386, fields #384, lists of lists #385, call results #2552), then each remaining check proved or turned into a guard; incremental, rides with the moves | Claim (b) reached: no unproved check left in std and the toolchain, and unproved-checks = "error" by default (#2555, `ready`), which needs #1104, #1103, #1105, #1634 (closed), #384, #385, #386, #798 and the decision on call results (#2552) |
+| 5 | Absence of run-time errors in the certificate checker (the trusted kernel) | B | small and leaf-shaped; first candidate for item 4 | Claim (b): the certificate checker and the two tools panics at zero unproved checks (#1104, `ready`) |
+| 6 | Parser against a formal grammar: the grammar declared the normative syntax, round-trip `parse(fmt(t)) == t` as a property test | B | the grammar is written down and is what the compiler parses with (section 1); missing: the specification citing it (once `parser_grammar.nika` holds the syntactic rules and no `extern rule` is left), the round-trip test, fuzzing (14.3); a proof of the parser is D | none |
+| 7 | Local functional contracts on components (struct rules, preconditions on the tree, spans nest) | B | ADR-369 rules, preconditions (ADR-269 D5) and postconditions (D17) exist, written as `assert`; the compiler's code holds 4 contracts in 275 files (section 2), and by the owner's rule (2026-11-08, #1053) no `assert` is written into it to raise the figure: what the compiler can derive it derives, and a written contract states only an interface rule no caller can be derived from; what is missing is the prover reach for the claims such rules make | none |
+| 8 | Contracts over collections and recursion (the checker's tables are consistent, a walk visits every node); the ladder from a named property (B, ADR-381) to rules over every element is [`facts-about-data.md`](facts-about-data.md) | C | needs quantifiers, inductive predicates, lemmas, termination measures: a Dafny-level verifier in our own tool; postconditions exist (ADR-269 D17), and a postcondition at a recursive call already gives induction for partial correctness | Facts about data, steps 2-3: a rule over every element the prover reads (#798, `decision`); Invariants over every slot of a table (#770, `decision`); Decision: should the compiler prove that functions and loops terminate (#1577, `decision`); step 1, named properties, is built (#797, closed) |
+| 9 | Reference semantics (optional, not needed for claim b): an executable reference interpreter declared the meaning, compiled output compared with it | B/C | today's `interpreter` evaluates nothing (Stage 0); a new one, rule by rule ([`formal-semantics.md`](formal-semantics.md), level 2) | none |
+| 10 | Mathematical semantics of Nikaia (formal grammar, typing, operational rules) | C/D | the grammar exists (item 6); typing and operational rules mean rewriting Parts I-II as a formal object; mechanised only in a proof assistant; levels and examples in [`formal-semantics.md`](formal-semantics.md) | none for the language; Write down the semantics of the reduced Nikaia subset that copy-and-patch stencils are proved against (#1593, `blocked`, `future`) for a subset |
+| 11 | Soundness of the checker (well-typed programs do not go wrong; contracts imply rustc's borrow checker accepts) | D | needs item 10 and a proof assistant; rustc's borrow checker is a backstop for memory safety meanwhile | none |
+| 12 | Translation validation of the lowering per build (each function's Rust equals its Nikaia) | D | needs items 10 and 13 and an equivalence checker; per-rule validation (Alive2/ISLE style) for arithmetic and indexing alone is C | none for the lowering; Prove each copy-and-patch stencil against the processor's Sail model (#2549, `blocked`, `future`) for the stencils |
+| 13 | A formal semantics of the Rust the lowering writes | D | MiniRust/RustBelt are partial; a model of our narrow safe subset in a proof assistant | none |
+| 14 | Semantic preservation of the lowering, CompCert-style (claim a) | D | items 10, 13 plus a proof per lowering rule; person-years. Inside our LIA prover it is E: that would turn it into a higher-order proof assistant | none |
+| 15 | The Rust half of `nikaia-std` and the runtime | D | Kani, Verus, Creusot, Prusti, per function | CI: Kani proves the unsafe crates whose reasoning is arithmetic or a bit layout (#2554, `ready`) |
+| 16 | rustc and LLVM in the trusted base removed | E | not ours; seL4-style validation of the binary is D at best, and a new back end moves the problem | none |
+| 17 | Trusting trust beyond the fixpoint (diverse double compiling against an independent compiler) | D/E | needs a second independent Nikaia compiler; rustc stays the root | none |
 
 ## 4. Honest claims short of (a)
 

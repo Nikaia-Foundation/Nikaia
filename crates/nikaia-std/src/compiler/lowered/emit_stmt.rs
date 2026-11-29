@@ -1198,12 +1198,33 @@ impl EmitState {
             let stepped_bound = if pool.is_some() { String::from("__nikaia_line") } else { nikaia_std::block::Text::from(bound.to_string()) };
             let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
             let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
+            let mut steps: Vec<Expr> = vec![];
+            let mut walked: Expr = iter.clone();
+            if pool.is_some() {
+                let found = emit_chain_over_stream(world, iter, &vec![String::from("filter"), String::from("take"), String::from("skip"), String::from("step_by")], &mut steps);
+                if found.is_some() && !steps.is_empty() { walked = nikaia_std::index::or(found, || iter.clone().into()); } else { steps = vec![]; }
+            }
             out.push("{\n");
             out.push(&inner);
             out.push("let mut __nikaia_sequence = ");
-            self.emit_expr(world, walk, out, host, iter, depth + 1, flow, scope)?;
+            self.emit_expr(world, walk, out, host, &walked, depth + 1, flow, scope)?;
             out.push(&format!("{};\n", opened));
             out.push(&inner);
+            if !steps.is_empty() {
+                let mut lets = EmitOut::empty();
+                let mut heads = EmitOut::empty();
+                let mut checks = EmitOut::empty();
+                self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut checks, host, &steps, "__nikaia_text", "__nikaia_view", true, depth + 1, flow, scope)?;
+                out.append(&lets);
+                let step = if self.facts.fallible_loops.contains(&at) { "__nikaia_parts?" } else { "__nikaia_parts" };
+                let opening = format!("{}let Some(__nikaia_line) = __nikaia_sequence.next_line(){} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {}let ({}, __keep_{}, __place_{}) = {};", heads.buf, emit_async_pause(&walk), checks.buf, bound, at, at, step);
+                out.push(&format!("{}loop ", allowed));
+                self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(opening)))?;
+                out.push("\n");
+                out.push(&pad);
+                out.push("}");
+                return Ok(());
+            }
             out.push(&format!("{}while let Some({}) = __nikaia_sequence.{}(){} ", allowed, stepped_bound, stepped, emit_async_pause(&walk)));
             self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), unwrap))?;
             out.push("\n");

@@ -1939,7 +1939,7 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
-    **A chain runs element by element** ([ADR-342](adr/adr-342.md)). A list's
+    **A chain runs element by element** ([ADR-chain-loop-v1](adr/adr-chain-loop-v1.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
     them, as none is between the steps of `xs.iter().map(…).filter(…)`. This
@@ -2340,6 +2340,11 @@ names.
   `fn((name, v)) { ... }` (2.1, *Taking a tuple apart*). Two names are two
   arguments, never the parts of one tuple (`NK1101`)
 * **Arguments:** as many as the list says; the list is the only thing that says so
+* **Their types:** written, `fn(x: i64) { … }`, or taken from the first place of a
+  known function type the lambda is handed to, written in place or bound by `let`:
+  a parameter, or a field of a struct literal (`let g = fn(x) { 5 }` then
+  `H { f: g }` with `f: fn(i64) -> i64`). These are uses as 2.4 lists them;
+  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5)
 * **A lambda that names none takes none**, so `fn { ... }` is the zero-argument
   form, which is what `.or_insert_with fn { Stats(0) }` takes
 
@@ -2506,7 +2511,7 @@ fn main() throws {
 #### D. A Lambda That Runs at Most Once
 
 **A lambda handed to a parameter that runs it at most once may give away what
-it captures** ([ADR-lambdas-1](adr/adr-lambdas-1.md)). Inside any other lambda,
+it captures** ([ADR-lambdas-v2](adr/adr-lambdas-v2.md)). Inside any other lambda,
 handing a captured value to something that keeps it is refused (`NK2105`,
 6.5), because a second run would find it gone. A lambda that runs at most once
 has no second run: it may put a captured value into a field, a container or a
