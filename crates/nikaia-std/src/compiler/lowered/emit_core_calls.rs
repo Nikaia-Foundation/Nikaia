@@ -1176,7 +1176,7 @@ impl EmitState {
                 None => { },
                 Some(on) => { if self.facts.text_copies.contains(&node_key(on)) { written = String::from("to_string"); } },
             }
-        } else if name == "get" && args.len() == 1 && self.facts.mut_view_gets.contains(&on_node) { written = String::from("get_mut"); } else if name == "set" && !witness.is_empty() { written = String::from("set_after"); } else if !limit.is_empty() { written = String::from("join_within"); } else if !deadline.is_empty() { written = String::from("read_within"); }
+        } else if name == "get" && args.len() == 1 && self.facts.mut_view_gets.contains(&on_node) { written = String::from("get_mut"); } else if name == "set" && !witness.is_empty() { written = String::from("set_after"); } else if name == "join" && args.is_empty() && limit.is_empty() && self.facts.handed_joins.contains(&on_node) { written = String::from("handing().join"); } else if !limit.is_empty() { written = String::from("join_within"); } else if !deadline.is_empty() { written = String::from("read_within"); }
         if name == "fold" && receiver.is_some() {
             let folded = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if self.facts.par_folds.contains(&node_key(folded)) { written = String::from("fold_merged"); }
@@ -2185,8 +2185,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple167984| {
-        let (i, word) = __nikaia_tuple167984;
+    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple168297| {
+        let (i, word) = __nikaia_tuple168297;
         emit_tuple_part_copy(i, word)
     }).collect::<Vec<_>>();
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

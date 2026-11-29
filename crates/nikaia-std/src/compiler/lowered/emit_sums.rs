@@ -85,6 +85,24 @@ impl EmitState {
         }
         out
     }
+    pub(crate) fn task_holds_failure(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, started: i64, channel: &str) -> bool {
+        if !self.facts.held_tasks.contains(&started) { return false; }
+        if channel == "std::boxed::Box<dyn std::error::Error>" { return true; }
+        let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let set = match tasks.get(&started) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let widened = self.group_widened(world, key);
+        for member in set.iter() { if member != "task::Crashed" && !nikaia_std::list::contains(&contract.fails_with, &member) && !nikaia_std::list::contains(&widened, &member) { return false; } }
+        true
+    }
+    pub(crate) fn holds_a_detached_failure(&self, key: &str) -> bool {
+        let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for (started, _) in tasks.iter() {
+            let started = nikaia_std::num::value(started);
+            if self.facts.held_tasks.contains(&started) { return true; }
+        }
+        false
+    }
     pub(crate) fn group_sums(&self, world: &EmitWorld<'_, '_, '_, '_>, sums: &mut collections::BTreeMap<Vec<String>, String>) {
         for (key, _) in self.facts.task_sets.iter() {
             let widened = self.group_widened(world, key);
