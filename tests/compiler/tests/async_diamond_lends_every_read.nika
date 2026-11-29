@@ -1,6 +1,6 @@
 // Every task of a diamond that lends the pending value reads the one value
 // by reference, the first readers as the last does: each `keep` hands back
-// a view of it that is still there where it is printed (ADR-async-v6 D8,
+// a view of it that is still there where it is printed (ADR-async-v7 D8,
 // #2596).
 
 fn load() -> String {

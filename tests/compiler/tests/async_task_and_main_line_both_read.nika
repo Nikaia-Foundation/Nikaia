@@ -1,5 +1,5 @@
 // A pending value a task reads before the main line names it is read by both
-// (ADR-async-v6 D8, *Both read*, #2595): the task waits for it in itself, the
+// (ADR-async-v7 D8, *Both read*, #2595): the task waits for it in itself, the
 // main line where it first names it, and both read the one value, which lives
 // in `a`'s block. A number the main line copies out, text and a declared type
 // it reads where the value is kept, and a diamond's tasks with it.
