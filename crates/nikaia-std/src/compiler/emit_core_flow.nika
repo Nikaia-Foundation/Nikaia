@@ -1222,7 +1222,9 @@ impl EmitState {
         let bound_here = deadline != "" && a_block
         if bound_here {
             let boxed: String = "std::boxed::Box<dyn std::error::Error>"
-            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: false }
+            // Its own `async` block: a failing call in it leaves that block
+            // with `?`, and is not one the `catch` around would break out to.
+            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: false, caught: false }
             let bound_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: boxed.clone() }
             out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
             self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, bound_scope)

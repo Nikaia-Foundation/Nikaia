@@ -799,7 +799,7 @@ impl EmitState {
         let bound_here = deadline != "" && a_block;
         if bound_here {
             let boxed: &'static str = "std::boxed::Box<dyn std::error::Error>";
-            let bound_flow = EmitFlow { breaks_to: -1, can_throw: true, in_lambda: false, ..guarded };
+            let bound_flow = EmitFlow { breaks_to: -1, can_throw: true, in_lambda: false, caught: false, ..guarded };
             let bound_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), channel: nikaia_std::block::Text::from(boxed.to_string()), ..EmitScope::plain() };
             out.push(&format!("{}.bound(async {{ let __nikaia_value = ", deadline));
             self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, &bound_scope)?;
