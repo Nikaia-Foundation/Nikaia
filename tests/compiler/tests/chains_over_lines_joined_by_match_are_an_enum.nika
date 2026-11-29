@@ -1,0 +1,25 @@
+// Chains over `io::lines()` of different shapes joined by a `match` are an
+// enum of their states, and the walk dispatches on the arm taken
+// (ADR-chain-loop-v1 D7, #2899): a walk of lending chains reads each line in
+// the stream's pool, and one of mapping chains takes each value.
+use std::cli
+use std::io
+
+fn main() throws {
+    let k = cli::args().len()
+    let s = match k {
+        0 => io::lines().take(2),
+        1 => io::lines().skip(1).filter(fn(l) { l.len() > 1 }).take(3),
+        else => io::lines().step_by(2),
+    }
+    println(f"[{s.join(",")}]")
+    let lengths = match k {
+        0 => io::lines().map(fn(l) { l.len() }),
+        else => {
+            io::lines().filter(fn(l) { l.len() > 1 }).map(fn(l) { l.len() * 10 })
+        },
+    }
+    for n in lengths {
+        println(f"{n}")
+    }
+}

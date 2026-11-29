@@ -292,6 +292,13 @@ impl EmitState {
     /// `check_core_place_in_block`) is built there: `Place::Block`, from an
     /// array so that its items take the list's element type.
     fn emit_core_list_lit[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, items: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        // **The elements of one list that are each a chain over a stream
+        // are an enum of their states** (ADR-chain-loop-v1 D7, #2899).
+        if self.emit_stream_variants(world, walk, out, items) {
+            self.emit_core_list_lit(world, walk, out, host, node, items, depth, flow, scope)
+            out.push(" }")
+            return
+        }
         let placed = self.facts.placed_in_block.contains(node_key(node))
         if placed && items.len() == 0 {
             out.push("nikaia_std::block::list(nikaia_std::block::Place::Block)")

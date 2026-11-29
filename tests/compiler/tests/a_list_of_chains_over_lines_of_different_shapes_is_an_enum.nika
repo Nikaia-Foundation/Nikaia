@@ -1,0 +1,17 @@
+// The elements of one list that are chains over `io::lines()` of different
+// shapes are an enum of their states (ADR-chain-loop-v1 D7, #2899): the
+// list holds one type, and each walk dispatches on the element's chain. The
+// first walk reads the input into its chain's pool, so the later ones find
+// it read.
+use std::io
+
+fn main() throws {
+    let ss = [io::lines().filter(fn(l) { l.len() > 1 }).take(3), io::lines().take(1), io::lines().skip(1).step_by(2)]
+    for s in ss.drain() {
+        println(f"[{s.join(",")}]")
+    }
+    let ms = [io::lines().map(fn(l) { l.len() }), io::lines().take(2).map(fn(l) { l.len() * 10 })]
+    for m in ms.drain() {
+        println(f"{m.fold(0, fn(a, n) { a + n })}")
+    }
+}

@@ -206,6 +206,28 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
     }
 }
 
+/// **The enum of `count` kept chains' states** (ADR-chain-loop-v1 D7,
+/// #2899): one variant per chain, a step that dispatches on it, and a lent
+/// turn where every state lends (`nikaia_std::seq::Lend`).
+fn emit_stream_enum(count: i64) -> String {
+    let mut params: Vec[String] = []
+    let mut variants: Vec[String] = []
+    let mut steps: Vec[String] = []
+    let mut lends: Vec[String] = []
+    let mut stepped: Vec[String] = []
+    let mut lent: Vec[String] = []
+    for at in 0..<count {
+        params.push(f"T{at}")
+        variants.push(f"V{at}(T{at})")
+        steps.push(if at == 0 { "T0: nikaia_std::seq::Step" } else { f"T{at}: nikaia_std::seq::Step<Item = T0::Item>" })
+        lends.push(if at == 0 { "T0: nikaia_std::seq::Lend" } else { f"T{at}: nikaia_std::seq::Lend<Error = T0::Error>" })
+        stepped.push(f"Self::V{at}(s) => nikaia_std::seq::Step::step(s).await")
+        lent.push(f"Self::V{at}(s) => nikaia_std::seq::Lend::lend(s).await")
+    }
+    let named = params.join(", ")
+    return f"enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} impl<{steps.join(", ")}> nikaia_std::seq::Step for __NikaiaOneOf<{named}> {{ type Item = T0::Item; async fn step(&mut self) -> Option<Self::Item> {{ match self {{ {stepped.join(", ")} }} }} }} impl<{lends.join(", ")}> nikaia_std::seq::Lend for __NikaiaOneOf<{named}> {{ type Error = T0::Error; async fn lend(&mut self) -> Option<Option<Result<&str, T0::Error>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+}
+
 /// Whether `func` names a function whose ledger entry says `iterates =
 /// "stream"` (ADR-stream-buffers-v1 D1).
 fn emit_chain_streams(world: ref EmitWorld, func: ref Expr) -> bool {
@@ -2433,7 +2455,43 @@ impl EmitState {
         let on = receiver ?? return false
         let mut steps: Vec[(Expr, String, Vec[Expr])] = []
         let root = self.emit_stream_kept_steps(world, on, name, args, steps) ?? return false
-        self.emit_stream_state(world, walk, out, host, root, steps, true, depth, flow, scope)
+        let variant = walk.stream_variants.remove(node_key(on)) ?? -1
+        self.emit_stream_state(world, walk, out, host, root, steps, true, variant, depth, flow, scope)
+        return true
+    }
+
+    /// **Chains over a stream joined by a `match` or by the elements of one
+    /// list are an enum of their states** (ADR-chain-loop-v1 D7, #2899):
+    /// where each of `values` is a chain over a stream and there are two at
+    /// least, each is told its variant and the enum's declaration is written
+    /// into `out`, with `true`; the caller writes the `match` or the list
+    /// and closes the block with `}`.
+    fn emit_stream_variants(ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, values: ref Vec[Expr]) -> bool {
+        if values.len() < 2 {
+            return false
+        }
+        let mut receivers: Vec[i64] = []
+        for value in values {
+            let mut steps: Vec[(Expr, String, Vec[Expr])] = []
+            if self.emit_stream_value_steps(world, value, steps) == null {
+                return false
+            }
+            match value {
+                Expr::MethodCall { receiver, .. } => {
+                    if walk.stream_variants.contains_key(node_key(receiver)) {
+                        return false
+                    }
+                    receivers.push(node_key(receiver))
+                },
+                else => return false,
+            }
+        }
+        let mut at = 0
+        for receiver in receivers {
+            walk.stream_variants.insert(receiver, at)
+            at += 1
+        }
+        out.push(f"{{ {emit_stream_enum(values.len())}")
         return true
     }
 
@@ -2471,12 +2529,12 @@ impl EmitState {
         let mut second: Vec[(Expr, String, Vec[Expr])] = []
         let first_root = self.emit_stream_value_steps(world, then_value, first) ?? return false
         let second_root = self.emit_stream_value_steps(world, else_value, second) ?? return false
-        out.push("{ enum __NikaiaEither<A, B> { First(A), Second(B) } impl<A: nikaia_std::seq::Step, B: nikaia_std::seq::Step<Item = A::Item>> nikaia_std::seq::Step for __NikaiaEither<A, B> { type Item = A::Item; async fn step(&mut self) -> Option<Self::Item> { match self { Self::First(a) => nikaia_std::seq::Step::step(a).await, Self::Second(b) => nikaia_std::seq::Step::step(b).await } } } impl<A: nikaia_std::seq::Lend, B: nikaia_std::seq::Lend<Error = A::Error>> nikaia_std::seq::Lend for __NikaiaEither<A, B> { type Error = A::Error; async fn lend(&mut self) -> Option<Option<Result<&str, A::Error>>> { match self { Self::First(a) => nikaia_std::seq::Lend::lend(a).await, Self::Second(b) => nikaia_std::seq::Lend::lend(b).await } } } nikaia_std::seq::Failing(if ")
+        out.push(f"{{ {emit_stream_enum(2)}nikaia_std::seq::Failing(if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
-        out.push(" { __NikaiaEither::First(")
-        self.emit_stream_state(world, walk, out, host, first_root, first, false, depth, flow, scope)
-        out.push(") } else { __NikaiaEither::Second(")
-        self.emit_stream_state(world, walk, out, host, second_root, second, false, depth, flow, scope)
+        out.push(" { __NikaiaOneOf::V0(")
+        self.emit_stream_state(world, walk, out, host, first_root, first, false, -1, depth, flow, scope)
+        out.push(") } else { __NikaiaOneOf::V1(")
+        self.emit_stream_state(world, walk, out, host, second_root, second, false, -1, depth, flow, scope)
         out.push(") }) }")
         return true
     }
@@ -2499,11 +2557,12 @@ impl EmitState {
     /// D6 does. The steps are `steps`, each as its receiver, its name and its
     /// arguments. Where `wrapped`, the state is handed out as a walk that can
     /// fail (`nikaia_std::seq::Failing`); else bare, for the enum of
-    /// `emit_stream_states`. A line that leaves `step` is copied, since its
+    /// `emit_stream_states`. A `variant` of 0 or more puts it into that
+    /// variant of the enum `emit_stream_variants` declared. A line that leaves `step` is copied, since its
     /// walk holds it past the step; a chain that hands the lines on as they
     /// are also lends each for one turn (`nikaia_std::seq::Lend`), which a
     /// walk the checker found lending reads in place.
-    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], wrapped: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], wrapped: bool, variant: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let mut fields: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut params: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut names: Vec[String] = ["__nikaia_sequence"]
@@ -2597,11 +2656,17 @@ impl EmitState {
         if wrapped {
             out.push("nikaia_std::seq::Failing(")
         }
+        if variant >= 0 {
+            out.push(f"__NikaiaOneOf::V{variant}(")
+        }
         out.push("__nikaia_chain(")
         self.emit_expr(world, walk, out, host, root, depth, flow, scope)
         out.push(".in_pool(2)")
         out.append(made)
         out.push(")")
+        if variant >= 0 {
+            out.push(")")
+        }
         if wrapped {
             out.push(")")
         }
