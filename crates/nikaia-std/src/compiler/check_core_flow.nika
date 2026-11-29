@@ -2163,8 +2163,19 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
                                 state.expect_type(world, value.owned(), args[0], span, "catch", fn(found, wanted) { f"This fallback hands back `{found}`, but the task's value is `{wanted}`." })
                             }
                             // A fallback narrows the set a `join` throws to
-                            // its own (D40).
-                            check_core_expr_task_runs_with(state, id_of(guarded_expr) as i64, fallback_set)
+                            // its own (D40); the task holds its own failure
+                            // for a `join` under a `catch` (D22, #2808), so
+                            // the group carries both, where it can name
+                            // each of the task's own.
+                            let raw: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
+                            let mut carried = fallback_set.clone()
+                            if !raw.contains("?") {
+                                for member in raw {
+                                    carried.insert(member.clone())
+                                }
+                                state.facts.held_tasks.insert(id_of(guarded_expr) as i64)
+                            }
+                            check_core_expr_task_runs_with(state, id_of(guarded_expr) as i64, carried)
                             return handle_carrying(name, args[0], task_set ?? collections::BTreeSet(), fallback_set)
                         }
                     },

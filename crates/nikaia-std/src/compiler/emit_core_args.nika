@@ -1472,6 +1472,14 @@ fn emit_call_on_the_pool(key: ref String) -> bool {
 /// **The channel a scope's tasks fail in** (ADR-346 D7): the box where a
 /// `catch` on the call opens it, the function's where the error leaves it, and
 /// `Crashed` alone where nothing else can.
+/// **A handle that holds its task's failure** (ADR-async-v7 D22, #2808):
+/// `hold` is made before the task starts, which moves it into its fallback,
+/// and the handle keeps its twin, to say whether a `join` under a `catch`
+/// takes the failure.
+fn emit_async_holding(hold: ref String, start: ref String) -> String {
+    return f"{{ let {hold} = nikaia_std::task::Hold::new(); let __handing = {hold}.clone(); ({start}).holding(__handing) }}"
+}
+
 fn emit_call_tasks_channel(flow: EmitFlow, scope: ref EmitScope) -> String {
     if flow.handled_here {
         return "std::boxed::Box<dyn std::error::Error>"
@@ -2119,6 +2127,24 @@ impl EmitState {
             owner = ""
         }
         let inner = EmitScope::plain() with { origin: scope.origin.clone(), function: owner.clone(), channel: own.clone(), changed: scope.changed.clone(), tasks_channel: channel.clone(), tasks_function: owner.clone() }
+        // **A child task's fallback waits for its handle's word** (D22,
+        // #2808): a `join` under a `catch` takes the failure, any other end
+        // of the handle runs the fallback in the task. Only a task that
+        // pauses can wait for it; one that never pauses ran to its end where
+        // it started, before any `join`.
+        let mut hold: String = ""
+        match task {
+            Expr::TryCatch { expr: guarded, .. } => match guarded {
+                Expr::Block(_, _) => {
+                    if kind == "handle" && walk.async_pausing && !bound_inside && !fallback && !deferred && self.task_holds_failure(world, scope.function, id, own) {
+                        hold = f"__hold_{id}"
+                    }
+                },
+                else => {},
+            },
+            else => {},
+        }
+        walk.async_hold = hold.clone()
         // **The gates around it hold this task, not the ones its body
         // starts** (D15): those are polled by the task, inside its future.
         let gates = walk.async_gates.clone()
@@ -2144,6 +2170,10 @@ impl EmitState {
             walk.async_bound = ""
         }
         walk.async_gates = gates.clone()
+        walk.async_hold = ""
+        if !body.buf.contains(f"let __hold = {hold};") {
+            hold = ""
+        }
         // **A task bound by a deadline** (D16) is cancelled where it pauses
         // once the deadline has passed, and ends with `task::TimedOut`; one
         // that never pauses runs to its end before any wait could see it.
@@ -2302,6 +2332,8 @@ impl EmitState {
             }
             if kind == "join" {
                 out.push_around(emit_async_joined_paused(held, channel, fallback, line, emit_async_site(scope)), mark, body)
+            } else if hold != "" {
+                out.push_around(emit_async_holding(hold, held), mark, body)
             } else {
                 out.push_around(held, mark, body)
             }

@@ -1711,6 +1711,10 @@ impl EmitState {
             written = "get_mut"
         } else if name == "set" && witness.len() > 0 {
             written = "set_after"
+        } else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
+            // **A `join` under a `catch` takes the failure its task holds**
+            // (ADR-async-v7 D22, #2808): the handle says so before it waits.
+            written = "handing().join"
         } else if limit.len() > 0 {
             written = "join_within"
         } else if deadline.len() > 0 {
