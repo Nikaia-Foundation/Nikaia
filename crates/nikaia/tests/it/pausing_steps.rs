@@ -167,9 +167,9 @@ fn every_other_loop_keeps_its_shape() {
 #[test]
 fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
     for (call, expected) in [
-        ("count()", "io::lines().await.count().await?"),
-        ("collect()", "io::lines().await.collect().await?"),
-        ("nth(2)", "io::lines().await.nth(2).await?"),
+        ("count()", "io::lines().await.in_pool(2)"),
+        ("collect()", "io::lines().await.in_pool(2)"),
+        ("nth(2)", "io::lines().await.in_pool(2)"),
     ] {
         let rust = rust(&format!(
             "use std::io\n\nfn walk() -> i64 throws {{\n\
@@ -178,6 +178,8 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
              }}"
         ));
         assert!(rust.contains(expected), "{call}\n{rust}");
+        assert!(rust.contains(".next_line().await"), "{call}\n{rust}");
+        assert!(rust.contains("}).await?;"), "{call}\n{rust}");
     }
 }
 
