@@ -203,11 +203,11 @@ pub(crate) fn code_on_a_cycle(graph: &collections::BTreeMap<String, collections:
 
 pub(crate) fn reach_runs_code(contract: &FnContract) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in signature.params.iter() { if __nikaia_apply(__nikaia_item, |param| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| {
         match &param.1 {
             Ty::Fn { is_sync, .. } => { let is_sync = *is_sync; is_sync && !nikaia_std::list::contains(&contract.keeps, &param.0) },
             _ => false,
         }
-    }) { __nikaia_found = true; break; } } __nikaia_found })
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 

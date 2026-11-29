@@ -581,7 +581,10 @@ pub(crate) fn check_core_call_a_method_by_its_path(state: &mut CheckState, world
     let mut help: String = format!("Call it on a `{}`: `value.{}()`.", owner, method); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if !args.is_empty() {
         #[allow(unused_mut)] let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        for arg in args.iter().skip(1) { rest.push(check_walked_written(arg, world.words)); }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+            let arg = __nikaia_item; 
+            rest.push(check_walked_written(arg, world.words));
+        } } } }
         let receiver = check_walked_written(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, world.words); #[allow(unused_mut, clippy::redundant_locals)] let mut rest = rest;
         help = format!("Write `{}.{}({})`.", receiver, method, nikaia_std::block::Text::from(rest.join(", ")));
         if receiver == "…" { help = format!("Put the first argument before `.{}`: `value.{}({})`.", method, method, nikaia_std::block::Text::from(rest.join(", "))); }
@@ -667,7 +670,7 @@ pub(crate) fn check_core_call_options_handed_over(state: &mut CheckState, world:
     let moved = check_core_call_moving_options(&state, contract, written, passed);
     for option in config.iter() {
         let name = world.words.resolve(option.name);
-        let found = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in moved.iter() { if __nikaia_apply(&__nikaia_item, |m| { m.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match moved.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |m| { m.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.hands_over(world, &option.value, &found.1, &format!("passed as the option `{}` of `{}`, which keeps it", name, written), span);
     }
 }
@@ -680,7 +683,7 @@ pub(crate) fn check_core_call_moving_options(state: &CheckState, contract: &FnCo
     let options = lowered_options(contract);
     let mut out: Vec<(String, Ty)> = vec![];
     out.reserve(passed.iter().size_hint().0); for (name, ty) in passed.iter() {
-        let declared = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in options.iter() { if __nikaia_apply(&__nikaia_item, |&o| { o.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let declared = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match options.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&o| { o.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if declared.ty.is_a_view() || nikaia_std::list::contains(&signature.mutable, &name) { continue; }
         out.push((nikaia_std::block::Text::from(name.to_string()), ty.clone()));
     }

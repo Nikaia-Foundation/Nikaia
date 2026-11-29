@@ -10,7 +10,7 @@ pub struct EmitMapEntry {
 }
 
 pub fn emit_out_locate(entries: &[EmitMapEntry], offset: i64) -> Option<EmitMapEntry> {
-    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in entries.iter() { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) {
+    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }

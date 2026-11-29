@@ -2205,7 +2205,7 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
 
 pub(crate) fn a_result_of_views(result: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match result {
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { a_result_of_views(part, ask) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_result_of_views(part, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => result.is_a_view() || a_struct_of_views(result, ask),
     }
 }
@@ -2741,7 +2741,7 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
 pub(crate) fn untethered_made_list(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     if written.is_view || written.is_nullable || written.is_tuple || !is_a_container_name(ask.names.resolve(written.name)) { return false; }
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in written.generics.iter() { if __nikaia_apply(__nikaia_item, |g| { g.is_view }) { __nikaia_found = true; break; } } __nikaia_found }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match written.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |g| { g.is_view }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     !matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. })
 }
 

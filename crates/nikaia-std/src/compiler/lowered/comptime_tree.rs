@@ -64,12 +64,13 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
     match func {
         Expr::LitStr { text, .. } if text == TURN_MARK && args.len() == 4 => {
             let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-            for arg in args.iter().take(3) {
+            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = 3; for __nikaia_item in __nikaia_cursor {
+                if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let arg = __nikaia_item; 
                 match arg {
                     Expr::LitStr { text: one, .. } => { texts.push(nikaia_std::block::Text::from(one.to_string())); },
                     _ => { return None; },
                 }
-            }
+            } } } }
             Some(ComptimeTurn { on: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 0)).to_string()), field: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 1)).to_string()), local: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 2)).to_string()), value: (*nikaia_std::index::get(&args, 3)).clone() })
         },
         _ => None,
@@ -298,7 +299,7 @@ pub(crate) fn comptime_undeclared_callee(words: &winnow_grammar::InternerContext
     None
 }
 
-pub(crate) fn comptime_declares(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in items.iter() { if __nikaia_apply(__nikaia_item, |item| { comptime_declared_as(&item.node, words) == name }) { __nikaia_found = true; break; } } __nikaia_found }) }
+pub(crate) fn comptime_declares(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { comptime_declared_as(&item.node, words) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn comptime_declared_as(item: &Item, words: &winnow_grammar::InternerContext) -> String {
     match item {
@@ -322,7 +323,7 @@ pub(crate) fn comptime_key_of(words: &winnow_grammar::InternerContext, expr: &Ex
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
             Expr::Path(path, _) => {
-                let segments: Vec<String> = path.iter().map(|segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }).collect::<Vec<_>>();
+                let segments: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 Some(nikaia_std::block::Text::from(segments.join("::")))
             },
             _ => None,
@@ -696,7 +697,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let named = host.value_fn_names(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
     if named.iter().any(|name| { left_out.contains(nikaia_std::index::as_text(&name)) || absent.contains(nikaia_std::index::as_text(&name)) && known(name).is_none() }) {
         let ahead = comptime_worked_out_ahead(host, bound, &absent, &mut &mut *known, &mut &mut *typed);
-        if ahead.keys().all(|name| { known(name).is_some() }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ahead.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { known(name).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
         #[allow(unused_mut)] let mut known = |name: &str| {
             nikaia_std::index::or_maybe(known(name), || match ahead.get(name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -706,14 +707,14 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
     let home = host.unit_package(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
-    let others: Vec<i64> = units.iter().copied().filter(|&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }).collect::<Vec<_>>();
+    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }
     match comptime_shipped_disagreement(host, &packages) {
         None => { },
         Some((callee, because)) => { return CheckComputed::Forbidden { callee, because }; },
     }
-    let unit_refs: Vec<i64> = units.iter().copied().filter(|&u| { host.unit_package(u) == home }).collect::<Vec<_>>();
+    let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
     match comptime_forbidden_because(&derived) {
         None => { },
@@ -788,7 +789,7 @@ pub(crate) fn comptime_shipped_disagreement<H: ComptimeComputeHost>(host: &H, pa
 pub(crate) fn comptime_rule_answer(contract: &FnContract) -> String {
     let pauses = if contract.sync_claim.is_sync() { "never pauses" } else { "can pause" };
     if !contract.touches_known { return format!("{} and touches what nothing says", pauses); }
-    let mut touched: Vec<String> = contract.touches.iter().map(|t| { format!("`{}`", t.text()) }).collect::<Vec<_>>();
+    let mut touched: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { format!("`{}`", t.text()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     touched.sort();
     if touched.is_empty() { return format!("{} and touches nothing", pauses); }
     format!("{} and touches {}", pauses, nikaia_std::block::Text::from(touched.join(", ")))

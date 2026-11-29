@@ -314,14 +314,14 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
         match named.split_once("=") {
             Some((before, source)) => {
                 key = nikaia_std::block::Text::from(before.to_string());
-                if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in raw_sinks_allow_sources().iter() { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+                if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_sources().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     let sources = nikaia_std::block::Text::from(raw_sinks_allow_sources().join(", "));
                     return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no source of a path key. A path key takes one of: {}, after `=`.", flag, sources)), &"project_settings_allowed"));
                 }
             },
             None => { },
         }
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in raw_sinks_allow_keys().iter() { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_keys().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let expected = nikaia_std::block::Text::from(raw_sinks_allow_keys().join(", "));
             return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no raw sink. The keys are: {}, each alone or after a package's name and `:`.", flag, expected)), &"project_settings_allowed"));
         }
@@ -331,8 +331,8 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
 }
 
 pub fn project_settings_chosen_cpu(level: String, levels: &[String], target_name: &str) -> Result<Option<String>, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in levels.iter() { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(level)) }) { __nikaia_found = true; break; } } __nikaia_found }) {
-        let named = nikaia_std::block::Text::from(levels.iter().map(|known| { format!("`{}`", known) }).collect::<Vec<_>>().join(", "));
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(level)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { format!("`{}`", known) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
         return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--cpu={}` is not a CPU level of `{}`. Its levels are: {}.", level, target_name, named)), &"project_settings_chosen_cpu"));
     }
     Ok(if level != *nikaia_std::index::get(&levels, 0) { Some(level) } else { None })
