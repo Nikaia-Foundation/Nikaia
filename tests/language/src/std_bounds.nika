@@ -1,4 +1,4 @@
-// `Eq` and `Ord` are the language's (ADR-341, #592): what a bound gives the
+// `Eq` and `Ord` are the language's (ADR-traits-order-v1, #592): what a bound gives the
 // body and what an `impl` is, as it runs. The refusals and the lowering are
 // `crates/nikaia/tests/std_bounds.rs`.
 

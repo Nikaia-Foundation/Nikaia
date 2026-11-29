@@ -1,4 +1,4 @@
-// `sort` needs an ordered element, on a list and on a run (ADR-341 D4, #1209).
+// `sort` needs an ordered element, on a list and on a run (ADR-traits-order-v1 D4, #1209).
 struct Point {
     x: i64,
 }

@@ -1,5 +1,5 @@
 //! `Eq` and `Ord` are traits of the language
-//! ([ADR-341](../../../docs/specification/adr/adr-341.md), #592).
+//! ([ADR-traits-order-v1](../../../../docs/specification/adr/adr-traits-order-v1.md), #592).
 //!
 //! A bound on them gives the body the operators; an operator on a type
 //! parameter no bound allows is `NK1248`, which used to reach `rustc` as

@@ -220,7 +220,7 @@ pub struct CheckFacts {
     /// searcher, built for every call; a `char` is a `memchr`.
     pub char_patterns: collections::BTreeMap[i64, String],
     /// **`a.compare(b)` and `a.eq(b)` on a type the language orders or equates**
-    /// (ADR-341 D2), by the receiver: which side is a view (bit 0 the receiver,
+    /// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
     /// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
     pub standard_compares: collections::BTreeMap[i64, i64],
     pub count_args: collections::BTreeSet[i64],

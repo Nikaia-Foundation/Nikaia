@@ -257,7 +257,7 @@ fn check_core_call_on_fallback(state: ref CheckState, world: ref CheckWorld, on:
     return null
 }
 
-/// **`compare` and `eq` are the language's** (ADR-341 D2): by a bound, or by
+/// **`compare` and `eq` are the language's** (ADR-traits-order-v1 D2): by a bound, or by
 /// what the language orders or equates.
 fn check_core_call_on_comparable(state: ref CheckState, world: ref CheckWorld, on: ref Ty, wants_order: bool) -> bool sync {
     match on {

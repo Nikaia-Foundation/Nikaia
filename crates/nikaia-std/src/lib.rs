@@ -666,7 +666,7 @@ pub mod prelude {
     // arrives in a `catch`, and the generated file has to find it there
     // without a `use` the program did not write.
     pub use crate::fixed::Fixed;
-    // **How `Ord`'s `compare` answers** (ADR-341 D1): the standard library's
+    // **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1): the standard library's
     // own, bare, so `Ordering::Less` resolves where the program wrote it.
     pub use crate::grammar::ParseError;
     pub use crate::hash::{TrustedMap, TrustedSet};

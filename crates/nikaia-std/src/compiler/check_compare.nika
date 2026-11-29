@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/check_compare.nika
 //
-// **Whether two values of a type may be compared** (ADR-204 D1, ADR-341):
+// **Whether two values of a type may be compared** (ADR-204 D1, ADR-traits-order-v1):
 // `==`, `Eq` and `Ord`, asked of the language's own types, of a declared type
 // by its parts and of a Rust type by its ledger column; and the refusal
 // `NK1188` for `==` on a type that does not compare. Moved from the compiler's
@@ -173,7 +173,7 @@ impl CheckComparable {
 
     /// Whether the program or a library wrote `impl <trait_name> for <name>`
     /// for a language trait, unless the program declares a trait of that name
-    /// (ADR-341).
+    /// (ADR-traits-order-v1).
     pub fn implements(ref self, trait_name: ref String, name: ref String) -> bool {
         if self.own.traits.contains_key(trait_name) {
             return false
@@ -316,7 +316,7 @@ impl CheckComparable {
             return true
         }
         // **Another package's hand-written equality or hash answers** as one
-        // of this package does (ADR-341 D5, ADR-010 D12, #2031): its ledger
+        // of this package does (ADR-traits-order-v1 D5, ADR-010 D12, #2031): its ledger
         // records the `impl`, and its type has no derive to stand for it.
         if how == CompareStrength::Hashes {
             if self.implements("Hash", name) {
@@ -507,7 +507,7 @@ fn compare_declared(asking: ref CheckComparable, here: ref ParsedView) -> Compar
         if !asking.clones(Ty::Named { name: name.clone(), args: [], view: false }, unbound) {
             found.uncloned.push(name.clone())
         }
-        // An `impl Eq` is the equality (ADR-341 D5).
+        // An `impl Eq` is the equality (ADR-traits-order-v1 D5).
         if asking.implements("Eq", name) {
             continue
         }
@@ -874,7 +874,7 @@ fn compare_parameter_bounds(ty: ref Ty, parameters: ref collections::BTreeMap[St
 }
 
 /// **`NK1249`: `impl Eq` or `impl Ord` the program may not write**: for a type
-/// it does not declare, or `Ord` for a type that is not `Eq` (ADR-341).
+/// it does not declare, or `Ord` for a type that is not `Eq` (ADR-traits-order-v1).
 fn compare_language_impls(asking: ref CheckComparable, here: ref ParsedView) -> Vec[CheckFinding] {
     let mut refused: Vec[CheckFinding] = []
     for item in here.items {
