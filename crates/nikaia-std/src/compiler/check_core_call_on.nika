@@ -1633,6 +1633,15 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
             state.facts.copied_item_params.insert((id_of(args[0]) as i64, index))
         }
     }
+    // **An `access` door over a value that copies hands the value** (#2615,
+    // NK1257: a `bool` or a number is copied at a read): the block's
+    // parameter is the plain value, and the lowering takes it out of the
+    // `&T` with the pattern `&a`, as `sort_by`'s.
+    let door = key == "SharedMut::access" || key == "Locked::access"
+    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, args[0]) {
+        expected[0] = check_core_call_on_unviewed_fn(expected[0])
+        state.facts.copied_item_params.insert((id_of(args[0]) as i64, 0))
+    }
     // **A lambda handed where the contract says `throws(f)` may fail**
     // (#2736): the parameter's type allows it, and what it fails with is
     // gathered apart, to go where the call puts it.
@@ -2195,6 +2204,17 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
         else => false,
     }
     return one && !item.is_unknown() && !item.is_a_view() && !moves(item)
+}
+
+/// Whether an `access` door's block is handed one parameter over content
+/// that copies (#2615).
+fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr) -> bool {
+    let content: Ty = locked_content_of(on.unseen()) ?? return false
+    let one = match arg {
+        Expr::Closure { params, .. } => params.len() == 1,
+        else => false,
+    }
+    return one && !content.is_unknown() && door_copies_out(content)
 }
 
 /// **`NK1104`: `sort_by_key`'s key is a value of its own** (#1872, ADR-282

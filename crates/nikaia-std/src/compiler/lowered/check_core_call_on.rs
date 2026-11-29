@@ -1244,6 +1244,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
         for index in 0..handed { state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, index)); }
     }
+    let door = key == "SharedMut::access" || key == "Locked::access";
+    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
+        { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
+        state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, 0));
+    }
     let through = check_core_call_on_throws_through(contract);
     for at in through.iter() {
         let at = nikaia_std::num::value(at);
@@ -1642,6 +1647,15 @@ pub(crate) fn check_core_call_on_item_copies(on: &Ty, arg: &Expr, handed: i64) -
         _ => false,
     };
     one && !item.is_unknown() && !item.is_a_view() && !moves(&item)
+}
+
+pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr) -> bool {
+    let content: Ty = match locked_content_of(&on.unseen()) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let one = match arg {
+        Expr::Closure { params, .. } => params.len() == 1,
+        _ => false,
+    };
+    one && !content.is_unknown() && door_copies_out(&content)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

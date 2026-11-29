@@ -854,8 +854,14 @@ fn door_view_handed_back(mut state: CheckState, world: ref CheckWorld, value: re
             if name != world.words.resolve(param) {
                 return
             }
-            if content.is_unknown() || door_copies_out(content) {
+            if content.is_unknown() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64)
+                return
+            }
+            // **A value that copies is handed to the block as itself**
+            // (#2615): the parameter is no view, and handing it back is
+            // handing back the value.
+            if door_copies_out(content) {
                 return
             }
             let given_away = match content {

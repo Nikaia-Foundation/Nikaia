@@ -593,10 +593,11 @@ pub(crate) fn door_view_handed_back(state: &mut CheckState, world: &CheckWorld<'
             let symbol = *symbol;
             let name = world.words.resolve(symbol);
             if name != world.words.resolve(param) { return; }
-            if content.is_unknown() || door_copies_out(content) {
+            if content.is_unknown() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64);
                 return;
             }
+            if door_copies_out(content) { return; }
             let given_away = match content {
                 Ty::Named { view, .. } => { let view = *view; !view },
                 Ty::Tuple(_) => true,
