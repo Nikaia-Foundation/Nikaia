@@ -1,0 +1,35 @@
+// A map read in the statement before a `match` on a list's element does
+// not make the element a map's read: the arm binds the parts of a boxed
+// field by reference and the program compiles (#2938).
+
+use std::collections
+
+enum T {
+	Leaf(i64),
+	Node { left: T, args: Vec[T] },
+}
+
+fn key(t: T) -> i64 {
+	match t {
+		T::Leaf(n) => n,
+		T::Node { left: l, .. } => key(l) + 1,
+	}
+}
+
+fn main() throws {
+	let ts = [T::Node { left: T::Leaf(3), args: [T::Leaf(7)] }, T::Leaf(1)]
+	let mut m: collections::HashMap[i64, String] = collections::HashMap()
+	m.insert(3, "three")
+	let mut names: Vec[String?] = []
+	let mut less: Vec[(T, String?)] = []
+	for i in 0..<ts.len() {
+		names.push(m[i]?.clone())
+		match ts[i] {
+			T::Node { left: before, args: given } => {
+				less.push((given[0].clone(), m[key(before)]?.clone()))
+			},
+			else => {},
+		}
+	}
+	println(f"{less.len()} {names.len()} {less[0].1 ?? "none"}")
+}
