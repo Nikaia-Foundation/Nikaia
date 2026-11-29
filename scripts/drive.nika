@@ -2560,7 +2560,8 @@ fn drive_ci_red(
 // The performance gate's lines of CI run ID (#2811, `scripts/perfgate.nika`):
 // those of its passed perf job's log, each with a line break after it; ""
 // where the run has none (an arm64 leg, a documentation change). A red perf job
-// is a failed job, whose log tail drive_ci_red writes.
+// is a failed job, whose log tail drive_ci_red writes. The work gate's lines
+// (#2897, `scripts/workgate.nika`) of each passed test shard follow them.
 fn drive_ci_perf(repo: String, id: String) -> String throws {
 	let jobs = process::run(
 		"gh",
@@ -2568,7 +2569,7 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 			"api",
 			f"repos/{repo}/actions/runs/{id}/jobs?per_page=100",
 			"--jq",
-			".jobs[] | select((.name | endswith(\"perf\")) and .conclusion == \"success\") | .id",
+			".jobs[] | select(((.name | endswith(\"perf\")) or (.name | contains(\"test (\"))) and .conclusion == \"success\") | .id",
 		],
 	)
 	let mut out: String = ""
@@ -2581,20 +2582,28 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 	return out
 }
 
-// The `PERF`, `RATIO` and `Perf:` lines of a job's log, without the time
-// GitHub writes before each line (`--perf-lines` prints them for the log on
-// standard input, for tests).
+// The `PERF`, `RATIO`, `Perf:`, `WORK` and `Work:` lines of a job's log,
+// without the time GitHub writes before each line (`--perf-lines` prints them
+// for the log on standard input, for tests).
 fn drive_perf_lines(log: String) -> String throws {
 	let mut out: Vec[String] = []
 	for raw in log.split("\n") {
 		let mut l = raw.trim_end()
-		if !(l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ")) {
+		if !drive_perf_line(l) {
 			let (_, after) = l.split_once(" ") ?? continue
 			l = after
 		}
-		if l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ") { out.push(l) }
+		if drive_perf_line(l) { out.push(l) }
 	}
 	return out.join("\n")
+}
+
+// Whether `l` is a line of the performance or the work gate.
+fn drive_perf_line(l: String) -> bool {
+	for start in ["PERF ", "RATIO ", "Perf: ", "WORK ", "Work: "] {
+		if l.starts_with(start) { return true }
+	}
+	return false
 }
 
 // The passed jobs of CI run ID as `RUN START END JOB` lines (START and END in

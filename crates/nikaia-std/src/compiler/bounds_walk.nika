@@ -236,6 +236,10 @@ pub struct BoundsProven {
 	/// #2396), not given in `context.around.checked`: kept by
 	/// `bounds_proven` for the next bodies.
 	pub checked: collections::BTreeMap[String, RulesChecked],
+	/// **The work the walk did** (#2897): its `bounding_stmts` calls and
+	/// the questions it asked the solver (`BoundsWalk.walks`, `asks`).
+	pub walks: i64,
+	pub asks: i64,
 }
 
 /// What holds at one point of a body.
@@ -522,6 +526,12 @@ struct BoundsWalk {
 	/// body, through every walk past a loop (ADR-361 D10), so neither
 	/// `bounding_mark` nor `bounding_back` keeps or puts it back.
 	answers: collections::HashMap[Vec[i64], bool],
+	/// **The work of the walk, counted** (#2897): each `bounding_stmts`
+	/// call and each question handed to `ask`, over every pass and round.
+	/// Never put back by `bounding_back`; `bounds_rounds_settled` hands
+	/// them on in `BoundsProven`.
+	walks: i64,
+	asks: i64,
 }
 
 /// **A loop's candidate invariant, while its body is walked** (ADR-361 D4):
@@ -582,6 +592,8 @@ fn no_proofs() -> BoundsProven {
 		trace: [],
 		held: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
+		walks: 0,
+		asks: 0,
 	}
 }
 
@@ -739,6 +751,8 @@ fn bounds_rounds_settled(
 	}
 	walk.proven.held = found_held.clone()
 	walk.proven.checked = found_checked.clone()
+	walk.proven.walks = walk.walks
+	walk.proven.asks = walk.asks
 	return walk.proven.clone()
 }
 
@@ -962,6 +976,8 @@ fn bounding_new(
 		defining: collections::BTreeMap(),
 		turn_rows: [],
 		answers: collections::HashMap(),
+		walks: 0,
+		asks: 0,
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -1851,6 +1867,7 @@ fn bounding_proves(
 		return held ?? false
 	}
 	key.pop()
+	walk.asks += 1
 	let proved = ask(walk.arena, key, goal)
 	key.push(goal)
 	walk.answers.insert(key, proved)
@@ -5647,6 +5664,7 @@ fn bounding_stmts(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
+	walk.walks += 1
 	let mut at = from
 	for stmt in block.stmts[from..] {
 		match stmt.node {

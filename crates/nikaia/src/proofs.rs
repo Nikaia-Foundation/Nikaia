@@ -103,6 +103,19 @@ pub fn in_unit<R>(at: usize, run: impl FnOnce() -> R) -> R {
     }
 }
 
+/// **The file this thread proves now** (#2897), its path as text, or `""`
+/// where no placement is set: the bounds walk names it in its work log, a
+/// value only the host holds (ADR-platform-layer-v1 D5).
+pub fn file_here() -> String {
+    THREAD.with(|t| {
+        t.borrow()
+            .at
+            .file
+            .as_ref()
+            .map_or_else(String::new, |p| p.to_string_lossy().to_text())
+    })
+}
+
 /// `run` with every question it asks placed in `path`, whose text is
 /// `source`.
 pub fn in_file<R>(path: &Path, source: &str, run: impl FnOnce() -> R) -> R {
