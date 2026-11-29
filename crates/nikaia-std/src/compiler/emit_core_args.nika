@@ -2136,7 +2136,7 @@ impl EmitState {
         match task {
             Expr::TryCatch { expr: guarded, .. } => match guarded {
                 Expr::Block(_, _) => {
-                    if kind == "handle" && walk.async_pausing && !bound_inside && !fallback && !deferred && self.task_holds_failure(world, scope.function, id, own) {
+                    if kind == "handle" && walk.async_pausing && !fallback && self.task_holds_failure(world, scope.function, id, own) && (!bound_inside || self.task_holds_a_timeout(world, scope.function, own)) {
                         hold = f"__hold_{id}"
                     }
                 },
@@ -2252,7 +2252,11 @@ impl EmitState {
             if line != "" {
                 walk.async_gated.insert(cell)
             }
-            let made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            let mut made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            // **Its fallback waits for its handle's word too** (D22, #2940).
+            if hold != "" {
+                made_text = emit_async_holding(hold, made_text)
+            }
             if line != "" {
                 out.push_around(f"{line}.keep({made_text})", mark, body)
             } else {

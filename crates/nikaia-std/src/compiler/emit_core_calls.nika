@@ -1715,8 +1715,19 @@ impl EmitState {
             // **A `join` under a `catch` takes the failure its task holds**
             // (ADR-async-v7 D22, #2808): the handle says so before it waits.
             written = "handing().join"
+        } else if limit.len() > 0 && self.facts.handed_joins.contains(on_node) {
+            // **`join(within:)` under a `catch` takes the failure too**
+            // (D22, #2940); it lends the handle, so it hands by reference.
+            written = "hand().join_within"
         } else if limit.len() > 0 {
             written = "join_within"
+            // **A child's `join(within:)` no `catch` takes fails in its
+            // group's channel** (#2940), which carries `task::TimedOut`
+            // then, as the function's set does.
+            let timed_key = self.facts.method_callees[on_node] ?? ""
+            if timed_key.starts_with("task::ChildHandle::join") && flow.can_throw && !flow.caught && self.emit_async_tasks_channel(scope.channel) != "std::boxed::Box<dyn std::error::Error>" {
+                written = "join_within_typed"
+            }
         } else if deadline.len() > 0 {
             written = "read_within"
         }
@@ -1913,7 +1924,10 @@ impl EmitState {
         // Where the group's tasks fail in `task::OrCrash` of its channel
         // (D35), a crash a join hands on with `?` is raised again there, as
         // `emit_async_joined`'s is.
-        let uncrashing = arriving && flow.can_throw && !flow.caught && emit_async_or_crash(self.emit_async_tasks_channel(scope.channel))
+        // A child handle's `join(within:)` fails in the box, whatever the
+        // group's channel (#2940): nothing to raise again.
+        let boxed_join = joined_key.starts_with("task::ChildHandle::join") && joined_key.contains("(within") && written != "join_within_typed"
+        let uncrashing = arriving && !boxed_join && flow.can_throw && !flow.caught && emit_async_or_crash(self.emit_async_tasks_channel(scope.channel))
         if uncrashing {
             out.push("nikaia_std::task::uncrashed(")
         }
