@@ -215,7 +215,7 @@ pub struct EmitWalk {
     /// is, not made a block's text first. `-1` for none.
     pub compared_receiver: i64,
     /// **The list `map`s written as steps of the walk their consumer makes**
-    /// (ADR-342 D1), by node: `into_iter().map(f)`, with no list between.
+    /// (ADR-chain-loop-v1 D1), by node: `into_iter().map(f)`, with no list between.
     pub fused: collections::BTreeSet[i64],
     /// The receiver of the `map` in `fused` being written now, which the
     /// call's arm hands its body (keyed by the receiver). `-1` for none.

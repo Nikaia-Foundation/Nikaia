@@ -667,7 +667,7 @@ impl CheckState {
     }
 
     /// **Whether a lambda touches nothing and changes no name outside it**
-    /// (ADR-342 D1): what a `par_iter` lambda is asked, except that it may
+    /// (ADR-chain-loop-v1 D1): what a `par_iter` lambda is asked, except that it may
     /// pause. Every method the walk of its call reached (`frame`) and every
     /// free call in it is `sync`, fails with nothing, changes nothing and
     /// touches nothing; its body binds with `let` and reads, and assigns no

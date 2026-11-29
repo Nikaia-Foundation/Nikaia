@@ -1864,7 +1864,7 @@ impl EmitState {
             through_prefix = through_open
             through_suffix = through_close
             // **A list's `map` whose result goes straight into the next step
-            // runs element by element with it** (ADR-342 D1): a `len()` of it
+            // runs element by element with it** (ADR-chain-loop-v1 D1): a `len()` of it
             // counts the walk, and a `map` of it is one more step of the walk,
             // which starts with `into_iter()` at the first `map`.
             let stepping = name == "map" && walk.stepping_receiver == on_node

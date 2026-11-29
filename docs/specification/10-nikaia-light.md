@@ -1939,7 +1939,7 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
-    **A chain runs element by element** ([ADR-342](adr/adr-342.md)). A list's
+    **A chain runs element by element** ([ADR-chain-loop-v1](adr/adr-chain-loop-v1.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
     them, as none is between the steps of `xs.iter().map(…).filter(…)`. This
