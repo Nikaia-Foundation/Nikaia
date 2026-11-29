@@ -1291,7 +1291,32 @@ impl EmitState {
                         // too (D20, #1226).
                         let outer_pausing = walk.async_pausing
                         walk.async_pausing = pausing != ""
-                        if group == 0 {
+                        // **A detached task's held failure** (ADR-async-v7
+                        // D22, D40, #2808): a function with no group whose
+                        // detached task holds a failure its own set does not
+                        // name fails, inside, in the sum of both, as a
+                        // group's body does, and hands on its own.
+                        let mut widened: Vec[String] = []
+                        if group == 0 && throws_ && self.holds_a_detached_failure(key) {
+                            widened = self.group_widened(world, key)
+                        }
+                        if group == 0 && widened.len() > 0 && (widened.len() == 1 || self.sums.get(widened) != null) {
+                            let held_channel = self.channel_of(world, widened, true, "", "", false)
+                            let narrowing = self.group_narrowing(world, key, widened, channel)
+                            let held_ret = f" -> {self.rust_result()}<{returned}, {held_channel}>"
+                            let mut inner = EmitOut::empty()
+                            self.emit_function_body(world, walk, inner, host, body, depth, throws_, returns_value, awaited, key, held_channel, host.counts_steps(), host.skip_free_at_exit())
+                            if pausing != "" {
+                                out.push(f"{{ {narrowing.0}(async ||{held_ret} ")
+                                out.append(inner)
+                                out.push(f")().await{narrowing.1} }}")
+                            } else {
+                                out.push(f"{{ {narrowing.0}(||{held_ret} ")
+                                out.append(inner)
+                                out.push(f")(){narrowing.1} }}")
+                            }
+                            walk.async_pausing = outer_pausing
+                        } else if group == 0 {
                             self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())
                             walk.async_pausing = outer_pausing
                         } else {

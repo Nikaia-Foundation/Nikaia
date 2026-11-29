@@ -1155,7 +1155,16 @@ impl EmitState {
         // `Send` in a pooled task. An `if let`'s subject is dropped before
         // its `else` runs (Rust 2024).
         let unread = !host.block_mentions(handler, "error") && passing.len() == 0 && !emit_catch_is_a_scope(world, guarded_expr)
-        let an_else = unread && self.block_pauses(world, handler)
+        // **A child task's fallback asks its handle first** (ADR-async-v7
+        // D22, #2808): the failure leaves the task, in its own channel, where
+        // a `join` under a `catch` takes it; the fallback runs otherwise.
+        // The hold is its task's guarded block's: a `catch` inside it is not
+        // the one that asks.
+        let mut hold: String = ""
+        if walk.async_hold != "" && walk.async_hold == f"__hold_{node_key(guarded_expr)}" {
+            hold = walk.async_hold.clone()
+        }
+        let an_else = unread && self.block_pauses(world, handler) && hold == ""
         if an_else && dropped {
             out.push("if let Ok(_) = ")
         } else if an_else {
@@ -1249,7 +1258,10 @@ impl EmitState {
         if bracketed && !bound_here {
             out.push(")")
         }
-        if nested && a_block && !bound_here {
+        let gated = hold != "" && nested && a_block && !bound_here
+        if gated {
+            out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}")
+        } else if nested && a_block && !bound_here {
             out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }")
         } else if nested && dropped && !bound_here {
             out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(()) }")
@@ -1346,6 +1358,11 @@ impl EmitState {
         } else if boxed {
             // A handle whose body cannot fail hands `Crashed` or `Late` bare.
             opening = "let error: std::boxed::Box<dyn std::error::Error> = error.into();"
+        }
+        if gated {
+            let asked = f"if {{ let __hold = {hold}; __hold.hands_over().await }} {{ return Err({bound}); }}"
+            let then: String = opening ?? ""
+            opening = f"{asked} {then}"
         }
         if an_else {
             if dropped {
@@ -1771,6 +1788,7 @@ impl EmitState {
             channel = "std::boxed::Box<dyn std::error::Error>"
         }
         let mut failing = false
+        let mut hold: String = ""
         let mut inner = EmitOut::empty()
         if flow.can_throw || alone {
             let inside = EmitFlow::plain() with { statement: flow.statement, can_throw: true }
@@ -1778,9 +1796,19 @@ impl EmitState {
             if fallback_inside {
                 walk.async_bound = "__nikaia_deadline"
             }
+            // **A detached task's fallback waits for its handle's word**
+            // (ADR-async-v7 D22, #2808), as a child task's does.
+            if !deferred && deadline == "" && self.task_holds_failure(world, scope.function, started, channel) {
+                hold = f"__hold_{started}"
+            }
+            walk.async_hold = hold.clone()
             self.emit_core_block(world, walk, inner, host, body, depth, inside, inside_scope, EmitTail::Value)
             walk.async_bound = ""
+            walk.async_hold = ""
             failing = inner.buf.contains("?") || inner.buf.contains("return") || bound_outside
+            if !inner.buf.contains(f"let __hold = {hold};") {
+                hold = ""
+            }
         }
         let mut kind: String = "TaskHandle"
         if failing {
@@ -1810,6 +1838,9 @@ impl EmitState {
         // **At `yes` the task runs on one worker of the pool to its end**
         // (#2830): `move ||` builds its body there, so the body need not be
         // `Send`, which a body holding a group is not (ADR-async-v7 D20).
+        if hold != "" && failing {
+            out.push(f"{{ let {hold} = nikaia_std::task::Hold::new(); let __handing = {hold}.clone(); (")
+        }
         if host.overlaps_user_code() {
             out.push(f"nikaia_std::task::{kind}::start_on_pool_pinned(move || {starter}")
         } else {
@@ -1836,6 +1867,9 @@ impl EmitState {
             // of the two traits answers `report`, so the other is unused
             // (#1686).
             out.push(f", |e: &{task_channel}| {{ #[allow(unused_imports)] use nikaia_std::task::{{ProbeEnding as _, ProbePlain as _}}; (&&nikaia_std::task::Probe(e)).report() }})")
+            if hold != "" {
+                out.push(").holding(__handing) }")
+            }
         } else {
             let inside = EmitFlow::plain() with { statement: flow.statement }
             let inside_scope = EmitScope::plain()

@@ -949,6 +949,8 @@ pub(crate) fn emit_arg_passing(names: &[String], lent: &[i64]) -> String {
 
 pub(crate) fn emit_call_on_the_pool(key: &str) -> bool { key == "net::serve" || key == "net::Listener::serve" || key == "supervisor::child" || key == "supervisor::run" || key == "task::scope" }
 
+pub(crate) fn emit_async_holding(hold: &str, start: &str) -> String { format!("{{ let {} = nikaia_std::task::Hold::new(); let __handing = {}.clone(); ({}).holding(__handing) }}", hold, hold, start) }
+
 pub(crate) fn emit_call_tasks_channel(flow: &EmitFlow, scope: &EmitScope) -> String {
     if flow.handled_here { return String::from("std::boxed::Box<dyn std::error::Error>"); }
     if flow.can_throw { return nikaia_std::block::Text::from(scope.channel.to_string()); }
@@ -1335,6 +1337,15 @@ impl EmitState {
             owner = String::from("");
         }
         let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(owner.to_string()), channel: nikaia_std::block::Text::from(own.to_string()), changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: nikaia_std::block::Text::from(owner.to_string()), ..EmitScope::plain() };
+        let mut hold: String = String::from("");
+        match task {
+            Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); match guarded {
+                Expr::Block(_, _) => { if kind == "handle" && walk.async_pausing && !bound_inside && !fallback && !deferred && self.task_holds_failure(world, &scope.function, id, &own) { hold = format!("__hold_{}", id); } },
+                _ => { },
+            }; },
+            _ => { },
+        }
+        walk.async_hold = nikaia_std::block::Text::from(hold.to_string());
         let gates = walk.async_gates.copy_owned();
         walk.async_gates = vec![];
         let mut body = EmitOut::empty();
@@ -1358,6 +1369,8 @@ impl EmitState {
             walk.async_bound = String::from("");
         }
         walk.async_gates = gates.copy_owned();
+        walk.async_hold = String::from("");
+        if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         let bound = deadline != "" && body.buf.contains(".await");
         if fallback {
             let inner = body;
@@ -1433,7 +1446,7 @@ impl EmitState {
                 if line != "" { walk.async_gated.insert(cell); }
             }
             if line != "" { held = format!("async {{ {}.keep({}) }}.await", line, held); } else if asked != "" { held = format!("async {{ {}{} }}.await", asked, held); }
-            if kind == "join" { out.push_around(&emit_async_joined_paused(&held, &channel, fallback, &line, &emit_async_site(scope)), &mark, &body); } else { out.push_around(&held, &mark, &body); }
+            if kind == "join" { out.push_around(&emit_async_joined_paused(&held, &channel, fallback, &line, &emit_async_site(scope)), &mark, &body); } else if hold != "" { out.push_around(&emit_async_holding(&hold, &held), &mark, &body); } else { out.push_around(&held, &mark, &body); }
             return Ok(());
         }
         let mut enter = format!("{}{}", emit_async_wait(&gates), emit_async_occupy(&gates));

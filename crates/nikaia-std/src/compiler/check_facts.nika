@@ -395,6 +395,14 @@ pub struct CheckFacts {
     /// its fallback's where it has one. The function's group carries it to
     /// the join, where the function's own set may not.
     pub task_sets: collections::BTreeMap[String, collections::BTreeMap[i64, collections::BTreeSet[String]]],
+    /// **The handles whose task holds its failure for the join** (ADR-async-v7
+    /// D22, #2808), by the `async` node: a fallback's task whose own set the
+    /// group carries too (`task_sets` holds both), so a `join` under a
+    /// `catch` takes the failure and the fallback does not run.
+    pub held_tasks: collections::BTreeSet[i64],
+    /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
+    /// node: the handle hands its task's failure over (`handing()`).
+    pub handed_joins: collections::BTreeSet[i64],
     /// **The `async e` bindings only other tasks name, two or more of them**
     /// (ADR-async-v7 D8, a diamond, #986), or a task and then the main line
     /// (*Both read*, #2595), or one task alone that may lend it on
@@ -1097,6 +1105,8 @@ impl CheckFacts {
             flat_reads: collections::BTreeSet(),
             async_waits: collections::BTreeMap(),
             task_sets: collections::BTreeMap(),
+            held_tasks: collections::BTreeSet(),
+            handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
             async_shared_copies: collections::BTreeSet(),
             async_lone: collections::BTreeSet(),
