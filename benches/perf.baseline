@@ -30,9 +30,9 @@ nikaia kernels benches/solver-kernels.nika
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 209354402940 2 5ef890f26d917896 {nikaia} check --bounds scripts/drive.nika
+row check.drive compile 209375644402 2 3855f4bf840233d3 {nikaia} check --bounds scripts/drive.nika
 row check.gate compile 5350943716 2 2fde1241626c4a87 {nikaia} check --bounds scripts/gate.nika
-row check.game compile 2944541838 2 fa0874072ae900f2 {nikaia} check --bounds benches/game/game.nika
+row check.game compile 2800286852 2 22de4877e15a984d {nikaia} check --bounds benches/game/game.nika
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 row brc.nikaia run 49279852 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt
