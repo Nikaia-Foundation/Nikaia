@@ -8,8 +8,8 @@
 
 use std::collections
 
-/// **A check nobody writes, over a function's parameters** (ADR-306 D15,
-/// ADR-395 D1): an index's bound or a divisor's `d != 0` that the body
+/// **A check nobody writes, over a function's parameters** (ADR-prover-refusals-v1 D1,
+/// ADR-prover-refusals-v1 D2): an index's bound or a divisor's `d != 0` that the body
 /// leaves open, carried back to the entry as an `assert`'s claim is. Never a
 /// precondition: a call asks only whether its arguments rule it out
 /// (ADR-269 D8), and the check stays in the callee.
@@ -22,15 +22,15 @@ pub struct UnwrittenCheck {
     pub fails: String,
     /// The goal as a reader writes it: `d != 0`.
     pub holds: String,
-    /// Whether it is an index's or a slice's bounds (ADR-396 D1).
+    /// Whether it is an index's or a slice's bounds (ADR-prover-refusals-v1 D6).
     pub index: bool,
     /// The function the check stands in where a call carried it here, ""
     /// where it is this function's own: carried through a call only for
-    /// data from outside (ADR-396 D1).
+    /// data from outside (ADR-prover-refusals-v1 D6).
     pub within: String,
     /// Where it stands in the function it is asked of: the index or the
     /// division, or the call that carried it here - where a `pub` function
-    /// that leaves it open is refused (ADR-396 D6).
+    /// that leaves it open is refused (ADR-prover-refusals-v1 D11).
     pub site: Span,
 }
 
@@ -72,7 +72,7 @@ pub struct RawPathCheck {
 }
 
 /// **An index that data from outside the program reaches, and what became
-/// of it** (ADR-396 D5), and likewise an operation (D7), for `--bounds`:
+/// of it** (ADR-prover-refusals-v1 D10), and likewise an operation (D7), for `--bounds`:
 /// where it stands - the index, the operation, or the call that hands it
 /// the value - the name and its source, and whether the walk proved it,
 /// with the guard that did where one did.
@@ -92,20 +92,20 @@ pub struct OutsideIndex {
     pub guard_at: i64,
     /// That guard's condition, written.
     pub guard: String,
-    /// **A `/`, `%`, `+`, `-` or `*`, not an index** (ADR-396 D7, #1660):
+    /// **A `/`, `%`, `+`, `-` or `*`, not an index** (ADR-prover-refusals-v1 D12, #1660):
     /// a divisor not zero, a result inside its type. Not refused yet (D8).
     pub operation: bool,
     /// Whether the walk could state the bound as a goal: not of an operand
     /// it reads no whole number of.
     pub stated: bool,
-    /// **The window the goal was stated within** (ADR-396 D8 step 2,
+    /// **The window the goal was stated within** (ADR-prover-refusals-v1 D13 step 2,
     /// ADR-270 D11, #1810): `±2^62` for an `i64`'s `+`, `-` and `*`, `0..2^62`
     /// for a `u64`'s, whose true ends the solver, counting in `i64`, cannot
     /// state; "" where the goal is the type's own range.
     pub within: String,
     /// The byte of the operator, where the operation stands in this
     /// function: the bounds walk may prove what the prover leaves open (an
-    /// `i64`'s by ranges, ADR-395 D2). -1 for an index or a call.
+    /// `i64`'s by ranges, ADR-prover-refusals-v1 D3). -1 for an index or a call.
     pub site: i64,
 }
 

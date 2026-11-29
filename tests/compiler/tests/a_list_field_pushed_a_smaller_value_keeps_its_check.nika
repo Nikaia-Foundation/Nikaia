@@ -1,6 +1,6 @@
 /// A list field of whole numbers one method pushes a value onto that is
 /// not proved at least its last element has no found rule `ascending`
-/// (ADR-306 D21, #1688): the reads its last element would bound keep their
+/// (ADR-prover-found-facts-v1 D2, #1688): the reads its last element would bound keep their
 /// check.
 struct Marks {
 	at: Vec[i64],

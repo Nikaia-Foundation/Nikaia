@@ -233,11 +233,11 @@ pub struct Crashed {
     /// that names `task::OverBudget` takes it as that.
     pub(crate) over_budget: bool,
     /// The task did not panic: it waited for a pending value another task
-    /// waited for first, which received that value's failure (ADR-async-v6
+    /// waited for first, which received that value's failure (ADR-async-v7
     /// D8), so it was cancelled. Not a failure (D22): no group records it,
     /// no fallback takes it.
     pub(crate) cancelled: bool,
-    /// **Why the waiter was cancelled** (ADR-async-v6 D41): the pending value
+    /// **Why the waiter was cancelled** (ADR-async-v7 D41): the pending value
     /// it waited for failed. On a cancelled waiter's crash, what its unwind
     /// carried; on the crash its reader receives, what that reader throws as
     /// [`Abandoned`].
@@ -280,7 +280,7 @@ impl Crashed {
     }
 
     /// **What the reader of a waiter that was cancelled is handed**
-    /// (ADR-async-v6 D41): no crash, the failure of what it waited for, which
+    /// (ADR-async-v7 D41): no crash, the failure of what it waited for, which
     /// a channel naming `task::Abandoned` takes as that.
     pub(crate) fn abandoned(why: Box<Abandoned>) -> Crashed {
         Crashed {
@@ -293,7 +293,7 @@ impl Crashed {
     }
 
     /// **A cancelled waiter's crash, unwound again** where a fallback's body
-    /// caught it (ADR-async-v6 D8, D36): it is no failure of that body.
+    /// caught it (ADR-async-v7 D8, D36): it is no failure of that body.
     pub(crate) fn wait_again(self) -> ! {
         let why = self
             .abandoned
@@ -301,7 +301,7 @@ impl Crashed {
         std::panic::resume_unwind(Box::new(group::WaitCancelled(why)))
     }
 
-    /// **The failure a reader of this crash throws instead** (ADR-async-v6
+    /// **The failure a reader of this crash throws instead** (ADR-async-v7
     /// D41): the waiter did not crash, what it waited for failed.
     pub fn abandoned_by(&self) -> Option<&Abandoned> {
         match self.cancelled {
@@ -329,7 +329,7 @@ impl Crashed {
 }
 
 /// **What a task that ran over its memory budget hands its joiner**
-/// (ADR-327 D13, ADR-async-v6 D19): its block was full. The task's cleanups ran, the panic
+/// (ADR-327 D13, ADR-async-v7 D19): its block was full. The task's cleanups ran, the panic
 /// hook did not, and in a group it fails only its own task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverBudget;
@@ -552,7 +552,7 @@ impl<T> TaskHandle<T> {
 
     /// The request [`cancel`](TaskHandle::cancel) makes, without taking the
     /// handle: a timed-out `join(within:, on_timeout: task::OnTimeout::Cancel)`
-    /// makes it from a handle it only lends (ADR-async-v6 D17).
+    /// makes it from a handle it only lends (ADR-async-v7 D17).
     fn ask_to_stop(&self) {
         self.asked
             .asked
@@ -602,6 +602,31 @@ impl<T: Send + 'static> TaskHandle<T> {
             asked: asked.clone(),
             queues: crate::cleanup::SendQueues::default(),
             block: crate::block::for_a_task(),
+        });
+        TaskHandle { slot, asked }
+    }
+
+    /// **The same, on one worker of the pool to its end** (#2830): `make`
+    /// builds the body there, so the body need not be `Send` - a body that
+    /// holds a group is not, since a group stays on its thread (ADR-async-v7
+    /// D20, ADR-328 D10). What the emitter writes for every task at `yes`;
+    /// the bookkeeping is built here, outside every block, as in
+    /// [`start_on_pool`](TaskHandle::start_on_pool).
+    pub fn start_on_pool_pinned<F: std::future::Future<Output = T> + 'static>(
+        make: impl FnOnce() -> F + Send + 'static,
+    ) -> TaskHandle<T> {
+        let _outside = crate::block::outside();
+        let slot = crate::rt::exec::Slot::empty();
+        let asked = Cancelled::nobody_asked();
+        let (held, told) = (slot.clone(), asked.clone());
+        let queues = crate::cleanup::SendQueues::default();
+        let block = crate::block::for_a_task();
+        crate::rt::exec::start_on_pool_pinned(move || Cancellable {
+            body: Some(Box::pin(make())),
+            slot: held,
+            asked: told,
+            queues,
+            block,
         });
         TaskHandle { slot, asked }
     }
@@ -670,6 +695,28 @@ impl<T: Send + 'static, E: Send + 'static> FailingTask<T, E> {
     }
 }
 
+impl<T: Send + 'static, E: Send + 'static> FailingTask<T, E> {
+    /// The same, on one worker of the pool to its end, as
+    /// [`TaskHandle::start_on_pool_pinned`] (#2830).
+    pub fn start_on_pool_pinned<F: std::future::Future<Output = Result<T, E>> + 'static>(
+        make: impl FnOnce() -> F + Send + 'static,
+        report: fn(&E) -> Report,
+    ) -> Self {
+        let watch = Watch::armed();
+        let told = watch.clone_state();
+        FailingTask {
+            handle: TaskHandle::start_on_pool_pinned(move || async move {
+                let outcome = make().await;
+                if let Err(error) = &outcome {
+                    told.failed(report(error));
+                }
+                outcome
+            }),
+            watch,
+        }
+    }
+}
+
 impl<T, E> FailingTask<T, E> {
     /// Stop the task, as [`TaskHandle::cancel`].
     pub fn cancel(self) {
@@ -694,7 +741,7 @@ impl<T: 'static, E: 'static + From<Crashed>> FailingTask<T, E> {
 }
 
 /// **What `join(within:)` throws when the time ran out**
-/// ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md) D17, changing
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D17, changing
 /// ADR-346 D4): by default the task keeps running and the handle stays live;
 /// with [`OnTimeout::Cancel`] the task was cancelled and its cleanups ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -718,7 +765,7 @@ impl TimedOut {
 }
 
 /// **What a read of a waiter throws that was cancelled because a task it
-/// waits for failed** ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md)
+/// waits for failed** ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md)
 /// D41, D8): `let c = async g(a)` waits for `a`; `a` failed and an earlier
 /// mention received that failure, so `c` did not run to its end. It is no
 /// crash of `c`, and not `a`'s error again: it names `a`'s error, and carries
@@ -819,7 +866,7 @@ impl std::error::Error for Abandoned {
 }
 
 /// **The deadline of `async(within: d)`**
-/// ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md) D16): `d`
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D16): `d`
 /// counted from where the form starts. [`Deadline::bound`] runs a task's body
 /// against it; when it runs out first the body is dropped at its pause, as
 /// `h.cancel()` stops a task, and the task ends with [`TimedOut`], a failure
@@ -860,7 +907,7 @@ impl Deadline {
 }
 
 /// **What a `join(within:)` does with the task when its time ran out**
-/// ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md) D17):
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D17):
 /// `Keep`, the default, lets it run on and leaves the handle live; `Cancel`
 /// cancels it as `cancel()` does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -891,7 +938,7 @@ impl std::error::Error for Late {}
 
 impl<T> TaskHandle<T> {
     /// Wait for the slot, at most `span`; on time-out, cancel the task where
-    /// `on_timeout` says so (ADR-async-v6 D17). **It lends the handle**: on
+    /// `on_timeout` says so (ADR-async-v7 D17). **It lends the handle**: on
     /// time-out with [`OnTimeout::Keep`] the handle stays live and is joined
     /// again, cancelled or detached; the checker asks for it there (`NK2109`).
     async fn within(
@@ -918,7 +965,7 @@ impl<T> TaskHandle<T> {
         outcome
     }
 
-    /// **`join(within: d, on_timeout: o)`** (ADR-async-v6 D17): the value, or
+    /// **`join(within: d, on_timeout: o)`** (ADR-async-v7 D17): the value, or
     /// [`Crashed`], or [`TimedOut`] once `span` ran out - the task running on
     /// with [`OnTimeout::Keep`], cancelled with [`OnTimeout::Cancel`].
     pub async fn join_within(
@@ -1120,6 +1167,31 @@ impl<T: Send + 'static> BoxedTask<T> {
         BoxedTask {
             handle: TaskHandle::start_on_pool(async move {
                 let outcome = body.await.map_err(Carried::from_box);
+                if let Err(carried) = &outcome {
+                    told.failed(Report {
+                        text: carried.message.clone(),
+                        code: carried.fatal,
+                    });
+                }
+                outcome
+            }),
+            watch,
+        }
+    }
+
+    /// The same, on one worker of the pool to its end, as
+    /// [`TaskHandle::start_on_pool_pinned`] (#2830).
+    pub fn start_on_pool_pinned<
+        F: std::future::Future<Output = Result<T, Box<dyn std::error::Error>>> + 'static,
+    >(
+        make: impl FnOnce() -> F + Send + 'static,
+        _report: fn(&Box<dyn std::error::Error>) -> Report,
+    ) -> Self {
+        let watch = Watch::armed();
+        let told = watch.clone_state();
+        BoxedTask {
+            handle: TaskHandle::start_on_pool_pinned(move || async move {
+                let outcome = make().await.map_err(Carried::from_box);
                 if let Err(carried) = &outcome {
                     told.failed(Report {
                         text: carried.message.clone(),
@@ -1688,7 +1760,7 @@ impl Crosses for OverBudget {
 }
 
 /// A crash and a full block have no envelope to record a crossing in
-/// (ADR-async-v6 D23): the crash's own message says what it was.
+/// (ADR-async-v7 D23): the crash's own message says what it was.
 impl crate::error::Crossed for Crashed {
     fn started_at(&mut self, _site: crate::error::Origin) {}
     fn arrived_at(&mut self, _site: crate::error::Origin) {}
@@ -1711,7 +1783,7 @@ impl crate::error::Crossed for TimedOut {
     fn arrived_at(&mut self, _site: crate::error::Origin) {}
 }
 
-/// Nor has a waiter's abandoned read (ADR-async-v6 D41): no `throw` raised it.
+/// Nor has a waiter's abandoned read (ADR-async-v7 D41): no `throw` raised it.
 impl crate::error::Crossed for Abandoned {
     fn started_at(&mut self, _site: crate::error::Origin) {}
     fn arrived_at(&mut self, _site: crate::error::Origin) {}
@@ -1865,7 +1937,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         ChildHandle::deferred_now(self, body)
     }
 
-    /// **`async e` whose task never pauses** (ADR-async-v6 D6, D20, #988): it
+    /// **`async e` whose task never pauses** (ADR-async-v7 D6, D20, #988): it
     /// runs now, to its end, so it may borrow what lives shorter than the
     /// group; the handle holds its end until the wait point.
     pub fn start_here<'g, T: 'g>(
@@ -1889,7 +1961,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         self.seen.borrow_mut().absorb(seen);
     }
 
-    /// **`async e` whose task pauses** (ADR-async-v6 D6, D20, #1226): it starts
+    /// **`async e` whose task pauses** (ADR-async-v7 D6, D20, #1226): it starts
     /// here and runs to its first pause; the handle holds the rest, polled
     /// where the checker waits (`join`). It may borrow what lives shorter
     /// than the group, as [`Scope::start_here`]'s task may.
@@ -1921,7 +1993,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
     }
 
     /// **`async e` whose task pauses, under the gates of `line`**
-    /// (ADR-async-v6 D15, D18, D37, D38): as [`Scope::start_paused`] where a
+    /// (ADR-async-v7 D15, D18, D37, D38): as [`Scope::start_paused`] where a
     /// place is free in each and no task before it waits; else the task
     /// waits, unstarted, for a place, and the main line goes on, and `line`
     /// starts it when a place frees. It holds its places from its start to
@@ -1965,7 +2037,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
     }
 
     /// **`async(admission: s) e` whose task pauses, under the gates of
-    /// `line`** (ADR-async-v6 D15, D18, D37): as [`Scope::start_paused_gated`],
+    /// `line`** (ADR-async-v7 D15, D18, D37): as [`Scope::start_paused_gated`],
     /// and the task's own strategy `admission` admits it too; until it does,
     /// the task waits unstarted and the main line goes on, and `line` asks
     /// it again where the main line next pauses or waits.
@@ -2011,7 +2083,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
     }
 
     /// **`async(deferred) fn { … }` bound to a handle named later**
-    /// (ADR-async-v6 D12, #2512): as [`Scope::start_kept`], but nothing runs
+    /// (ADR-async-v7 D12, #2512): as [`Scope::start_kept`], but nothing runs
     /// here; the handle's `start()` queues the task in `rest`, and it starts
     /// where the main line next pauses or waits.
     pub fn deferred_kept<'g, 'b: 'g, T: 'b, F>(
@@ -2087,7 +2159,7 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
 }
 
 impl<E> Scope<'_, '_, E> {
-    /// **A group whose function pauses** (ADR-async-v6 D9, D20, #1226), made by
+    /// **A group whose function pauses** (ADR-async-v7 D9, D20, #1226), made by
     /// its caller and run by [`group_paused`]: its tasks borrow it for as
     /// long as they run.
     #[allow(clippy::new_without_default)]
@@ -2158,7 +2230,7 @@ pub fn scope<'env, T, E: From<Crashed> + crate::error::Joined>(
     ended(value, failed)
 }
 
-/// **`async { }`, and the innermost block as a group** (ADR-async-v6 D9, D21,
+/// **`async { }`, and the innermost block as a group** (ADR-async-v7 D9, D21,
 /// #988): `body` runs with the group, and the group ends after it and every
 /// task. Where `body` failed, its failure is what this throws, the unread ones
 /// joined to it in start order; else the first unread failure, the later ones
@@ -2179,7 +2251,7 @@ pub fn group<'env, T, E: From<Crashed> + crate::error::Joined>(
     }
 }
 
-/// **[`group`] where the group's function pauses** (ADR-async-v6 D9, D20,
+/// **[`group`] where the group's function pauses** (ADR-async-v7 D9, D20,
 /// D21, #1226): `body` is the function as a future over `scope`, which its
 /// caller made with [`Scope::new`]; the group ends after it and every task.
 /// A pausing task of `async e` is polled where it is waited for, inside
@@ -2216,7 +2288,7 @@ pub fn group_plain<'env, T>(
 }
 
 /// **The channel of a group's tasks where the function's own cannot carry a
-/// crash** (ADR-async-v6 D35, #1355): the function throws no `task::Crashed`
+/// crash** (ADR-async-v7 D35, #1355): the function throws no `task::Crashed`
 /// because none of its tasks can panic, or each one that can reads its crash
 /// in a fallback. A task's own failure travels as `Failed`; a crash, which
 /// the compiler showed cannot happen there, is raised again where it would
@@ -2244,7 +2316,7 @@ impl<E> From<Crashed> for OrCrash<E> {
     }
 }
 
-/// A task's own failure records where it crossed (ADR-async-v6 D23); a crash
+/// A task's own failure records where it crossed (ADR-async-v7 D23); a crash
 /// raised again keeps nothing.
 impl<E: crate::error::Crossed> crate::error::Crossed for OrCrash<E> {
     fn started_at(&mut self, site: crate::error::Origin) {
@@ -2266,6 +2338,24 @@ impl<E: crate::error::Joined> crate::error::Joined for OrCrash<E> {
             (OrCrash::Failed(first), OrCrash::Failed(later)) => first.joined_by(later),
             (OrCrash::Crashed(_), _) => {}
             (_, crash) => *self = crash,
+        }
+    }
+}
+
+/// A detached task's own failure ends `main` as it would in the starter's
+/// channel (ADR-345 D1, D4); a crash carries no code.
+impl<E: crate::process::Ending> crate::process::Ending for OrCrash<E> {
+    fn exit_code(&self) -> Option<i32> {
+        match self {
+            OrCrash::Failed(error) => error.exit_code(),
+            OrCrash::Crashed(_) => None,
+        }
+    }
+
+    fn fatal_code(&self) -> Option<i32> {
+        match self {
+            OrCrash::Failed(error) => error.fatal_code(),
+            OrCrash::Crashed(_) => None,
         }
     }
 }
@@ -2313,7 +2403,7 @@ pub async fn group_paused_raised<T, E: crate::error::Joined>(
     uncrashed(group_paused(scope, async { body.await.map_err(OrCrash::Failed) }).await)
 }
 
-/// **The body of a task with a fallback** (ADR-async-v6 D36, #1355): a panic
+/// **The body of a task with a fallback** (ADR-async-v7 D36, #1355): a panic
 /// in it is the task's failure, handed to its fallback, not a crash of the
 /// group, so it cancels no sibling and is not thrown where the group ends.
 pub fn fell<T>(
@@ -2339,7 +2429,7 @@ where
     }
 }
 
-/// **The end of a task with a fallback** (ADR-async-v6 D22, D35): its own
+/// **The end of a task with a fallback** (ADR-async-v7 D22, D35): its own
 /// failure and its crash alike, each for the fallback to take.
 pub fn fallen<T, E: Into<Box<dyn std::error::Error>>>(
     joined: Result<Result<T, Box<dyn std::error::Error>>, E>,
@@ -2351,8 +2441,9 @@ pub fn fallen<T, E: Into<Box<dyn std::error::Error>>>(
 }
 
 /// A task's end where only a crash can fail it: its value, or the crash
-/// raised again in the main line.
-pub fn unfailing<T>(joined: Result<T, Crashed>) -> T {
+/// raised again in the main line. A join whose set is empty (ADR-async-v7
+/// D35, D40) reads its handle's channel so, whatever that channel is.
+pub fn unfailing<T, E: std::fmt::Display>(joined: Result<T, E>) -> T {
     match joined {
         Ok(value) => value,
         Err(crash) => panic!("{crash}"),
@@ -2723,7 +2814,7 @@ async fn polled<T, F: std::future::Future<Output = ()> + ?Sized>(
                 Ok(std::task::Poll::Pending) => at += 1,
                 Err(payload) => {
                     let crash = Crashed::of(payload);
-                    // A full block fails only its own task (ADR-async-v6 D19);
+                    // A full block fails only its own task (ADR-async-v7 D19);
                     // a cancelled waiter (D8) is no failure at all.
                     if crash.cancelled {
                         drop(running.swap_remove(at));

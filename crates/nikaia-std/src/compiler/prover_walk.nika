@@ -36,7 +36,7 @@ pub struct ProverWalk {
     /// claim the program makes there, written `callee: condition`.
     pub std_claims: collections::BTreeMap[(i64, i64), String],
     /// **Each index data from outside reaches, and what became of it**
-    /// (ADR-396 D5), by where it stands and how it is written: the last
+    /// (ADR-prover-refusals-v1 D10), by where it stands and how it is written: the last
     /// walk's, for `--bounds`.
     pub outside: collections::BTreeMap[(i64, String), OutsideIndex],
     /// **Each call that hands a path from outside to `fs::Root::Anywhere`
@@ -243,7 +243,7 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
             if receiver != null {
                 scope.locals.insert("self")
                 // **A path of fields from a `self` the method does not
-                // change is a name of its own** (ADR-306 D17), as one from a
+                // change is a name of its own** (ADR-prover-walk-v1 D3), as one from a
                 // borrowed parameter is: `self.other.len()` under `if
                 // self.other.len() == 0` (#1476). A claim on one is a
                 // precondition (ADR-269 D15), since every call hands its
@@ -299,7 +299,7 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
                     scope.entry.insert(length, at_entry)
                 }
                 // **A path of fields from a borrowed parameter is a name of
-                // its own** (ADR-306 D17, ADR-269 D9): `p.end` of `p: Piece`.
+                // its own** (ADR-prover-walk-v1 D3, ADR-269 D9): `p.end` of `p: Piece`.
                 if !arg.mutable && arg.ty.generics.is_empty() {
                     prover_parameter_fields(walk, scope, params, arg_name, ty, true, program, words)
                 }
@@ -487,7 +487,7 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
         Stmt::Assign { target, op, value } => {
             prover_expr(walk, target, span, scope, nested, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             prover_expr(walk, value, span, scope, nested, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
-            // **`x op= k` is `x = x op k`** (ADR-395, #1586): its overflow
+            // **`x op= k` is `x = x op k`** (ADR-prover-refusals-v1, #1586): its overflow
             // and divisor goals, asked before the name takes the new value,
             // the operation keyed by the statement's start as the checker's.
             if op != null {
@@ -638,7 +638,7 @@ fn prover_private_fields(program: ref Program, words: ref winnow_grammar::Intern
 /// each whole number `name.f` and each length `name.f.len()`, read at the
 /// entry as a parameter is; `name` is a parameter a claim may read through.
 /// Not `entered`, they are a `let`'s of a call's result (supervisor decision,
-/// 2026-11-12, for ADR-396 D4): names of their own, with no value at the
+/// 2026-11-12, for ADR-prover-refusals-v1 D9): names of their own, with no value at the
 /// entry.
 fn prover_parameter_fields(mut walk: ProverWalk, mut scope: ProverScope, mut params: collections::BTreeSet[String], name: ref String, ty: ref String, entered: bool, program: ref Program, words: ref winnow_grammar::InternerContext) {
     for item in program.items {
@@ -679,7 +679,7 @@ fn prover_parameter_fields(mut walk: ProverWalk, mut scope: ProverScope, mut par
     }
 }
 
-/// **A literal's fields are names of the binding** (ADR-306 D17): `let p =
+/// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =
 /// Piece { end: n }` knows `p.end == n`, and `p.items.len()` is the length
 /// of the list it was given by name.
 fn prover_literal_fields(mut walk: ProverWalk, mut scope: ProverScope, name: ref String, fields: ref Vec[FieldInit], words: ref winnow_grammar::InternerContext) {
@@ -709,8 +709,8 @@ fn prover_literal_fields(mut walk: ProverWalk, mut scope: ProverScope, name: ref
                 scope.facts.push(fact)
             }
         } else {
-            // **A list written in the literal counts its items** (ADR-306
-            // D17): `Tree { nodes: [n], root: 0 }`.
+            // **A list written in the literal counts its items** (ADR-prover-walk-v1
+            // D3): `Tree { nodes: [n], root: 0 }`.
             let written = field.value ?? continue
             let counted = match written {
                 Expr::ListLit { .. } => length_given(walk.arena, words, written, scope, walk.state.pinned),
@@ -866,7 +866,7 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
             scope.fixed.insert(n.clone())
         }
     }
-    // **A map's index reads a key** (ADR-396 D4), a `let mut`'s too.
+    // **A map's index reads a key** (ADR-prover-refusals-v1 D9), a `let mut`'s too.
     if names.len() == 1 && prover_let_typed(walk, ty, span, words, 3) {
         scope.maps.insert(words.resolve(names[0]).clone())
     }
@@ -901,8 +901,8 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
     match value {
         Expr::StructLit { fields, .. } => prover_literal_fields(walk, scope, name, fields, words),
         // **A call's result is read through its fields** (supervisor
-        // decision, 2026-11-12, for ADR-396 D4), as a parameter is (ADR-306
-        // D17): `shape.code.len()` of `let shape = where_shape(lines)`.
+        // decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
+        // D3): `shape.code.len()` of `let shape = where_shape(lines)`.
         Expr::Call { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
         Expr::MethodCall { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
         else => {},
@@ -990,7 +990,7 @@ fn prover_result_fields(mut walk: ProverWalk, mut scope: ProverScope, name: ref 
 }
 
 /// **What the ledger ensures of an optional result, where `??` takes it**
-/// (supervisor decision, 2026-11-12, for ADR-396 D4): `str::find` ensures
+/// (supervisor decision, 2026-11-12, for ADR-prover-refusals-v1 D9): `str::find` ensures
 /// `result == null || (0 <= result && result + needle.len() <= self.len())`,
 /// so `let at = s.find(n) ?? return` knows the rest of `at`, and `let at =
 /// s.find(n) ?? d` knows it or `at == d`. A fallback that may hand back
@@ -1091,7 +1091,7 @@ fn prover_found_facts(mut walk: ProverWalk, name: ref String, found: ref Expr, s
     return facts
 }
 
-/// **A whole number chosen by an `if`** (ADR-396 D4): `let n = if c { x }
+/// **A whole number chosen by an `if`** (ADR-prover-refusals-v1 D9): `let n = if c { x }
 /// else { y }` is `x` where `c` holds and `y` where it does not, so `n`
 /// of `if a.len() < b.len() { a.len() } else { b.len() }` is below both.
 fn prover_chosen_value(mut walk: ProverWalk, name: ref String, value: ref Expr, mut scope: ProverScope, words: ref winnow_grammar::InternerContext) {
@@ -1130,7 +1130,7 @@ fn prover_chosen_value(mut walk: ProverWalk, name: ref String, value: ref Expr, 
     }
 }
 
-/// **What the ledger ensures of a collected list's length** (ADR-396 D4):
+/// **What the ledger ensures of a collected list's length** (ADR-prover-refusals-v1 D9):
 /// `let parts = s.split("/").collect()` has the parts `str::split` ensures,
 /// `result.len() >= 1`, so `parts[parts.len() - 1]` is in bounds.
 fn prover_collected_parts(mut walk: ProverWalk, name: ref String, value: ref Expr, mut scope: ProverScope, words: ref winnow_grammar::InternerContext, library: ref Ledger, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) {
@@ -1587,7 +1587,7 @@ fn prover_filled(mut scope: ProverScope, fills: ref collections::BTreeMap[String
     }
 }
 
-/// **A whole-number element is a whole number** (ADR-396 D2, #2393): `for
+/// **A whole-number element is a whole number** (ADR-prover-refusals-v1 D7, #2393): `for
 /// j in at` over a `Vec[i64]` reads `j`, so a guard `j < xs.len()` proves
 /// `xs[j]`; nothing pins its value more, and an unsigned one is not negative.
 fn prover_whole_element(mut walk: ProverWalk, mut inner: ProverScope, name: ref String, unsigned: bool) {
@@ -1684,7 +1684,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
             inner.tainted.insert(n)
         }
     }
-    // **An element with a length has one** (ADR-396 D4): `for line in
+    // **An element with a length has one** (ADR-prover-refusals-v1 D9): `for line in
     // s.split("\n")` knows `line.len()`, of which nothing more is known.
     // Not a `for mut` element: the walk does not follow what its body
     // changes in it, as a `mut` parameter's fields (#1624).
@@ -1702,8 +1702,8 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
                         else => prover_whole_element(walk, inner, words.resolve(bindings[0]), unsigned),
                     }
                 } else {
-                    // **A struct element has its fields' names** (ADR-396
-                    // D4), as a call's result has.
+                    // **A struct element has its fields' names** (ADR-prover-refusals-v1
+                    // D9), as a call's result has.
                     let kind = element.clone()
                     let mut not_params: collections::BTreeSet[String] = collections::BTreeSet()
                     prover_parameter_fields(walk, inner, not_params, words.resolve(bindings[0]), kind, false, program, words)
@@ -1750,7 +1750,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
             else => {},
         }
     }
-    // **An `enumerate`'s index counts from zero** (ADR-396 D2, #2371):
+    // **An `enumerate`'s index counts from zero** (ADR-prover-refusals-v1 D7, #2371):
     // `for (k, x) in xs.iter().enumerate()` knows `0 <= k`, so a guard
     // `k < other.len()` proves `other[k]`; nothing pins `k` more.
     if bindings.len() >= 2 {
@@ -2724,7 +2724,7 @@ fn prover_calls_in(mut walk: ProverWalk, expr: ref Expr, span: Span, scope: ref 
     }
 }
 
-/// **A check nobody writes, shown to fail** (ADR-306 D15, ADR-269 D8): an
+/// **A check nobody writes, shown to fail** (ADR-prover-refusals-v1 D1, ADR-269 D8): an
 /// index's bound, `0 <= i < xs.len()`, as the goal of the walk where both are
 /// whole numbers the prover reads. Where what is known rules it out every
 /// time the read is reached, or a state pinned by what reaches it breaks it,
@@ -2739,7 +2739,7 @@ fn prover_unwritten_check(mut walk: ProverWalk, expr: ref Expr, span: Span, scop
     }
     match expr {
         Expr::Index { base, index, .. } => {
-            // **A map's index reads a key** (ADR-396 D4): it has no bound,
+            // **A map's index reads a key** (ADR-prover-refusals-v1 D9): it has no bound,
             // a field's or a call's as a name's (#2371).
             if walk.state.map_indices.contains(id_of(base) as i64) {
                 return
@@ -2775,12 +2775,12 @@ fn prover_unwritten_check(mut walk: ProverWalk, expr: ref Expr, span: Span, scop
             }
             prover_refuted_check(walk, goal, written_of(expr), "is out of bounds", "An index is in `0..<len()`: if the read is right, the code before it is wrong.", span, scope, ask, model)
         },
-        // **A divisor is not zero** (ADR-395 D1, D2): `d != 0` for every `/`
+        // **A divisor is not zero** (ADR-prover-refusals-v1 D2, D3): `d != 0` for every `/`
         // and `%` on whole numbers whose divisor is not a literal. A constant
         // zero is `NK1118`'s. The check stays in the machine code (D3).
         Expr::Binary { op, lhs, rhs, span: op_at, .. } => {
             if op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul {
-                // **Data from outside reaches the operation** (ADR-396 D7):
+                // **Data from outside reaches the operation** (ADR-prover-refusals-v1 D12):
                 // recorded for `--bounds`, not refused yet (D8).
                 if !walk.state.collecting && walk.state.arithmetic.contains_key(op_at.start as i64) {
                     let left = from_outside(lhs, scope.tainted, words, library, walk.state, holes_of)
@@ -2803,7 +2803,7 @@ fn prover_unwritten_check(mut walk: ProverWalk, expr: ref Expr, span: Span, scop
                 Expr::LitInt { .. } => return,
                 else => {},
             }
-            // **Data from outside reaches the divisor** (ADR-396 D7).
+            // **Data from outside reaches the divisor** (ADR-prover-refusals-v1 D12).
             if !walk.state.collecting && from_outside(rhs, scope.tainted, words, library, walk.state, holes_of) {
                 let goal = prover_division_goal(walk, lhs, rhs, op_at.start as i64, scope, words)
                 prover_outside_operation(walk, expr, rhs, goal, op_at.start as i64, span, scope, words, library, holes_of, ask, written_of)
@@ -2831,7 +2831,7 @@ fn prover_unwritten_check(mut walk: ProverWalk, expr: ref Expr, span: Span, scop
 }
 
 /// **An index that data from outside the program reaches is proved, or the
-/// program is refused** (ADR-396 D1, D2, `NK1302`): the index's bound - a
+/// program is refused** (ADR-prover-refusals-v1 D6, D7, `NK1302`): the index's bound - a
 /// cut's `0 <= a <= b <= len` - asked of what is known where it stands,
 /// with what the earlier values make known (ADR-361 D9). Where it is not
 /// proved, a stranger may choose the value that stops the program, and the
@@ -3074,7 +3074,7 @@ fn prover_raw_sink(mut walk: ProverWalk, callee: ref String, args: ref Vec[Expr]
 }
 
 /// **A call of a function whose parameters reach a raw sink** (ADR-raw-sinks-1
-/// D2, ADR-396 D1, #2354): each argument at such a parameter is a part of
+/// D2, ADR-prover-refusals-v1 D6, #2354): each argument at such a parameter is a part of
 /// that sink here, asked as at the sink itself, and the message names the
 /// function called.
 fn raw_sink_through(mut walk: ProverWalk, callee: ref String, args: ref Vec[Expr], config: ref Vec[ConfigArg], span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) {
@@ -4367,7 +4367,7 @@ fn raw_sink_anywhere(arg: ref Expr, words: ref winnow_grammar::InternerContext, 
 }
 
 /// **An index data from outside reaches, recorded for `--bounds`**
-/// (ADR-396 D5): where it stands, the name and its source, and whether it
+/// (ADR-prover-refusals-v1 D10): where it stands, the name and its source, and whether it
 /// is proved, by the guard `guard` where one proves it; an `operation` (a
 /// `/`, `%`, `+`, `-` or `*`, D7) likewise, and whether its goal was
 /// `stated` at all.
@@ -4386,7 +4386,7 @@ fn prover_outside_record(mut walk: ProverWalk, span: Span, written: String, name
 }
 
 /// **An operation that data from outside reaches, recorded for `--bounds`**
-/// (ADR-396 D7, #1660): `goal`, a divisor not zero or a result inside its
+/// (ADR-prover-refusals-v1 D12, #1660): `goal`, a divisor not zero or a result inside its
 /// type, proved here or not, with the guard that proves it; the name from
 /// outside is the one `reached` reads. Nothing is refused yet (D8 step 3):
 /// the check stays where it is either way.
@@ -4404,7 +4404,7 @@ fn prover_outside_operation(mut walk: ProverWalk, expr: ref Expr, reached: ref E
     prover_outside_record(walk, span, f"`{written_of(expr)}`", first, source, null, false, true, goal != null, within, site)
 }
 
-/// **A division's goal on data from outside** (ADR-396 D7): `d != 0`, and on
+/// **A division's goal on data from outside** (ADR-prover-refusals-v1 D12): `d != 0`, and on
 /// a signed type not the least value by `-1`, the dividend above the least
 /// value the solver states (`2^62` below zero for an `i64`, as the bounds
 /// walk's `solvable`). Null where the divisor is no whole number it reads.
@@ -4506,12 +4506,12 @@ fn prover_outside_name(walk: ref ProverWalk, goal: i64?, index: ref Expr, scope:
     return written_of(index)
 }
 
-/// **An operation stays inside its type** (ADR-306 D15, D6): `lo <= a + b
+/// **An operation stays inside its type** (ADR-prover-refusals-v1 D1, ADR-prover-checks-v1 D6): `lo <= a + b
 /// <= hi` for a `+`, `-` or `*` of the type the checker gave it, by the byte
 /// its operator starts at. A refutation is `NK1207`, as an index's is; the
 /// check stays in the machine code. Asked of the type's true ends
 /// (`prover_type_range`), not of the window an `i64`'s and a `u64`'s proof
-/// is stated within (ADR-396 D8 step 2, #1810): leaving the window is no
+/// is stated within (ADR-prover-refusals-v1 D13 step 2, #1810): leaving the window is no
 /// overflow. An `i64`'s refutation is `prover_i64_refuted_check`'s, and
 /// carried to no caller: its ends leave the solver no room to combine them.
 /// Not once the checker folded a number and refused it with `NK1116`: that
@@ -4552,7 +4552,7 @@ fn prover_overflow_check(mut walk: ProverWalk, expr: ref Expr, op_at: i64, span:
     prover_refuted_check(walk, goal, written_of(expr), fails, help, span, scope, ask, model)
 }
 
-/// **An `i64` operation refuted only past the type** (ADR-396 D8 step 2,
+/// **An `i64` operation refuted only past the type** (ADR-prover-refusals-v1 D13 step 2,
 /// ADR-270 D11, #1810): `goal`, of the type's true ends, refuted as
 /// `prover_refuted_check` does, and then only where the operation `term`
 /// on the values that break it overflows in checked `i64` arithmetic. The
@@ -4605,7 +4605,7 @@ fn prover_type_range(ty: ref String) -> (i64, i64?)? sync {
 /// The range of a whole-number type as the solver can state it, which counts
 /// in `i64`: an `i64`'s and a `u64`'s upper end it cannot, so those two get
 /// the window `±2^62` and `0..2^62`, the bounds walk's `solvable` (#444,
-/// ADR-396 D8 step 2, #1810) - a goal within it implies the type's, and
+/// ADR-prover-refusals-v1 D13 step 2, #1810) - a goal within it implies the type's, and
 /// its constants leave the solver room. `prover_proof_window` names which
 /// ranges are such a window.
 fn prover_stated_range(ty: ref String) -> (i64, i64?)? sync {
@@ -4734,7 +4734,7 @@ fn prover_blocks_in(mut walk: ProverWalk, expr: ref Expr, scope: ref ProverScope
             }
         },
         // **An `if` inside an expression runs where the expression does**
-        // (ADR-396 D4): each branch knows the bindings around it and its
+        // (ADR-prover-refusals-v1 D9): each branch knows the bindings around it and its
         // condition, as a statement's does; `let c = if nl < s.len() {
         // s[nl + 1..] } else { "" }` reads `nl` as the `let` before set it.
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -4793,7 +4793,7 @@ fn prover_nested(mut walk: ProverWalk, block: ref Block, lambda: Vec[String]?, s
 
 /// **A call by name**: an edge of the call graph, what the call shows of
 /// the callee's precondition, and where that shows nothing broken, of the
-/// checks nobody writes in its body (ADR-395 D1): one diagnostic per call.
+/// checks nobody writes in its body (ADR-prover-refusals-v1 D2): one diagnostic per call.
 fn prover_a_call(mut walk: ProverWalk, callee: ref String, call: i64, args: ref Vec[Expr], config: ref Vec[ConfigArg], span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) {
     if scope.locals.contains(callee) {
         return
@@ -4963,7 +4963,7 @@ fn prover_std_method_call(mut walk: ProverWalk, callee: ref String, call: i64, r
 }
 
 /// **What a call's arguments show of the checks nobody writes in its
-/// callee** (ADR-306 D15, ADR-395 D1): a refutation only, as `NK1207` at the
+/// callee** (ADR-prover-refusals-v1 D1, D2): a refutation only, as `NK1207` at the
 /// call.
 fn prover_unwritten_call(mut walk: ProverWalk, callee: ref String, params: ref Vec[String], args: ref Vec[Expr], span: Span, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync) {
     let checks = walk.state.unwritten[callee]?.clone() ?? return
@@ -5638,7 +5638,7 @@ fn prover_a_method_property(program: ref Program, words: ref winnow_grammar::Int
 /// changes nothing, so a guard `return if !p(xs)` keeps what it made known,
 /// and so does an `unsafe` block of `assume`s. Nor does anything but
 /// binding it again change a path from a name bound without `mut` (#2450,
-/// ADR-306 D17): no call can be handed it to change.
+/// ADR-prover-walk-v1 D3): no call can be handed it to change.
 fn prover_property_changed(stmt: ref Stmt, base: ref String, scope: ref ProverScope, state: ref ProverState, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
     if scope.fixed.contains(path_root(base)) {
         return false
@@ -5974,7 +5974,7 @@ fn prover_follow_mutables(mut walk: ProverWalk, stmt: ref Stmt, span: Span, mut 
     }
 }
 
-/// **What is known of a list's elements is followed** (ADR-306 D33): an
+/// **What is known of a list's elements is followed** (ADR-prover-walk-v1 D5): an
 /// element `xs[c]` (`c` a name or a literal) is a name while nothing may
 /// have changed it: a write through any index of the list, a method that
 /// may change its items, the list handed on or bound again (D20, D17), or
@@ -6057,7 +6057,7 @@ fn prover_follow_elements(mut walk: ProverWalk, stmt: ref Stmt, mut scope: Prove
 }
 
 /// **An element a loop may change is unknown at the head of a turn**
-/// (ADR-306 D33), and past the loop: one whose list the body may change, or
+/// (ADR-prover-walk-v1 D5), and past the loop: one whose list the body may change, or
 /// whose index the body or the loop binds again. The list itself may be kept
 /// (`prover_loop_keeps`); its elements are not.
 fn prover_loop_elements(mut walk: ProverWalk, body: ref Block, counters: ref Vec[winnow_grammar::Symbol], mut scope: ProverScope, words: ref winnow_grammar::InternerContext) {
@@ -6065,7 +6065,7 @@ fn prover_loop_elements(mut walk: ProverWalk, body: ref Block, counters: ref Vec
     // A named property a loop's body may change goes before it (ADR-381
     // D1), whichever of its arguments the body may change. A path from a
     // name bound without `mut` changes only where the body binds it again
-    // (ADR-381 D2, ADR-306 D17, #2450): no call it is handed can change it.
+    // (ADR-381 D2, ADR-prover-walk-v1 D3, #2450): no call it is handed can change it.
     for n in scope.ints {
         for base in property_args(n) {
             let root = path_root(base)
@@ -6386,7 +6386,7 @@ fn prover_symbol_text(symbol: ref winnow_grammar::Symbol?, words: ref winnow_gra
 
 /// `prover_typed` of a `let`'s type, where a `let` written without one has
 /// the type the checker gave it: a whole number (#1358), a list, a text or
-/// a map (ADR-396 D4).
+/// a map (ADR-prover-refusals-v1 D9).
 fn prover_let_typed(walk: ref ProverWalk, ty: ref Type?, span: Span, words: ref winnow_grammar::InternerContext, asked: i64) -> bool {
     if ty != null {
         return prover_typed(ty, words, asked)
@@ -6688,17 +6688,52 @@ fn prover_assigns_inside(mut walk: ProverWalk, block: ref Block, name: ref Strin
 /// list handed to one of them keeps its length.
 /// **The functions a whole number handed to keeps its value**: the
 /// program's free functions without a `mut` parameter, and each free function
-/// of the ledgers whose signature has none.
-fn prover_value_readers(readers: ref collections::BTreeSet[String], own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[String] sync {
+/// of the ledgers whose signature has none. A method is kept as `.name`, a
+/// key no function's name can be, when every method of that name, the
+/// program's and the ledgers', takes no `mut` parameter but its receiver
+/// (Part I: only a `mut` parameter changes the caller's value, #2873): which
+/// type's method a call reaches is not known here, so each must read only.
+fn prover_value_readers(program: ref Program, words: ref winnow_grammar::InternerContext, readers: ref collections::BTreeSet[String], own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[String] sync {
     let mut all = readers.clone()
-    for (key, contract) in library.functions {
-        if prover_reads_only(contract) {
-            all.insert(key.clone())
+    let mut methods: collections::BTreeMap[String, bool] = collections::BTreeMap()
+    for ledger in [library, own] {
+        for (key, contract) in ledger.functions {
+            if prover_reads_only(contract) {
+                all.insert(key.clone())
+            }
+            let name = key.split("::").last() ?? continue
+            if name == key {
+                continue
+            }
+            let reads = match contract.signature {
+                null => false,
+                sig => sig.mutable.iter().all(fn(arg) { arg == "self" }),
+            }
+            let before = methods.get(name) ?? true
+            methods.insert(name, before && reads)
         }
     }
-    for (key, contract) in own.functions {
-        if prover_reads_only(contract) {
-            all.insert(key.clone())
+    for item in program.items {
+        match item.node {
+            Item::Impl { methods: own_methods, .. } => {
+                for method in own_methods {
+                    match method.node {
+                        Item::Fn { name, args, .. } => {
+                            let named = words.resolve(name ?? continue)
+                            let reads = args.iter().all(fn(arg) { !arg.mutable })
+                            let before = methods.get(named) ?? true
+                            methods.insert(named, before && reads)
+                        },
+                        else => {},
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    for (name, reads) in methods {
+        if reads {
+            all.insert(f".{name}")
         }
     }
     return all

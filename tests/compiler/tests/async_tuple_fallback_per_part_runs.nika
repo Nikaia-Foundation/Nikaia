@@ -1,4 +1,4 @@
-// The fallback per part of a tuple of tasks (ADR-async-v6 D22 step 3,
+// The fallback per part of a tuple of tasks (ADR-async-v7 D22 step 3,
 // #2829): both run beside each other, and the failing part's fallback
 // becomes its value at its wait point.
 enum LoadError {

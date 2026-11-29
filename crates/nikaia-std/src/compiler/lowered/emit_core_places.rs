@@ -193,6 +193,11 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_list_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, items: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if self.emit_stream_variants(world, walk, out, items) {
+            self.emit_core_list_lit(world, walk, out, host, node, items, depth, flow, scope)?;
+            out.push(" }");
+            return Ok(());
+        }
         let placed = self.facts.placed_in_block.contains(&node_key(node));
         if placed && items.is_empty() {
             out.push("nikaia_std::block::list(nikaia_std::block::Place::Block)");

@@ -81,7 +81,7 @@ fn emit_flow_is_whole(ty: ref String) -> bool {
     return signed || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "u128" || ty == "usize"
 }
 
-/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-306 D19): the
+/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v1 D10): the
 /// operation without its check, `debug_assert`ed, from `proven-index`.
 fn emit_flow_proven(op: BinaryOp) -> String {
     return match op {
@@ -289,7 +289,7 @@ impl EmitState {
             out.push("async ")
         }
         // **A `par_iter` element that places in a block runs in its piece's
-        // block** (ADR-async-v6 D28, ADR-327 D13): a full block ends that
+        // block** (ADR-async-v7 D28, ADR-327 D13): a full block ends that
         // element alone, its failure `task::OverBudget`.
         let blocked = !pauses && self.facts.blocked_lambdas.contains(node_key(node))
         if blocked {
@@ -307,7 +307,23 @@ impl EmitState {
             }
             place += 1
         }
-        if pattern && names.len() == 1 {
+        // **A lambda a chain over a stream calls in its loop is typed**
+        // (ADR-chain-loop-v1 D6): nothing else says its line is a `&str`.
+        let given: Vec[String] = walk.closure_types.get(node_key(node))?.clone() ?? []
+        if given.len() > 0 && given.len() == names.len() {
+            let lead = if pattern && names.len() == 1 { "&" } else { "" }
+            let mut written: Vec[String] = []
+            let mut at = 0
+            for name in names {
+                if given[at] == "_" {
+                    written.push(f"{lead}{name}")
+                } else {
+                    written.push(f"{lead}{name}: {given[at]}")
+                }
+                at += 1
+            }
+            out.push(f"|{written.join(", ")}| ")
+        } else if pattern && names.len() == 1 {
             out.push(f"|&{names[0]}| ")
         } else if takes_out {
             let mut written: Vec[String] = []
@@ -661,11 +677,11 @@ impl EmitState {
             }
         }
         // **An operation proved to stay inside its type** is written without its
-        // check, naming the type the proof was about (ADR-306 D10).
+        // check, naming the type the proof was about (ADR-prover-checks-v1 D7).
         if self.proven_arithmetic.contains_key(site) && !wide.widen && !wide.inferred {
             let ty = (self.proven_arithmetic.get(site) ?? "").clone()
-            // **A shift proved to count inside its type's width** (ADR-306
-            // D18) is written as the shift that may assume it, as a proved
+            // **A shift proved to count inside its type's width** (ADR-prover-walk-v1
+            // D6) is written as the shift that may assume it, as a proved
             // index is read without its test: a masked count would hide the
             // count's range from the optimiser below, which then cannot tell
             // `x & (ONES >> (64 - 8 * n))` is `x`'s low `8 * n` bits. It is
@@ -1620,16 +1636,16 @@ impl EmitState {
     /// **Part I 8.2 and ADR-055 D5: a task.** `spawn fn { .. }` is
     /// `TaskHandle::start(async move { .. })`: an `async` **block** and not a
     /// closure, with `move` (Part I 8.3's implicit move), and a **handle**, always.
-    fn emit_core_spawn[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, lambda: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    fn emit_core_spawn[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, lambda: ref Expr, started: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match lambda {
-            Expr::Closure { body, .. } => self.emit_flow_task(world, walk, out, host, node_key(lambda), body, depth, flow, scope),
+            Expr::Closure { body, .. } => self.emit_flow_task(world, walk, out, host, node_key(lambda), started, body, depth, flow, scope),
             else => {
                 throw EmitRefused { message: "`spawn` takes a lambda. Write `spawn fn { … }`.", at: flow.statement }
             }
         }
     }
 
-    /// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v6 D22):
+    /// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
     /// `async(detached) fn { body } catch { f }` starts the task as
     /// `async(detached) fn { { body } catch { f } }`, so `f` stands in for the
     /// task's value where its failure arrives, the `join`, after the task's
@@ -1645,12 +1661,25 @@ impl EmitState {
                 let guarded = Expr::Block(body.clone(), numbered_id(id_of(task)))
                 let caught = Expr::TryCatch { expr: guarded, handler: handler.clone(), id: numbered_id(id) }
                 let wrapped = Block { stmts: [Spanned(Stmt::Expr(caught), Span { start: at, end: at })] }
-                self.emit_flow_task(world, walk, out, host, node_key(lambda), wrapped, depth, flow, scope)
+                self.emit_flow_task(world, walk, out, host, node_key(lambda), id_of(task) as i64, wrapped, depth, flow, scope)
             },
             else => {
                 throw EmitRefused { message: "`async(detached)` takes a lambda. Write `async(detached) fn { … }`.", at: flow.statement }
             }
         }
+    }
+
+    /// Whether the task started at `started` in `function` can fail (a crash
+    /// alone does not count): its handle's set holds a member.
+    fn task_fails_alone(ref self, function: ref String, started: i64) -> bool {
+        let tasks = self.facts.task_sets.get(function) ?? return false
+        let set = tasks.get(started) ?? return false
+        for member in set {
+            if member != "task::Crashed" {
+                return true
+            }
+        }
+        return false
     }
 
     /// The handles the task whose lambda is the node `task` names
@@ -1659,30 +1688,30 @@ impl EmitState {
         self.facts.task_handles.iter().filter(fn(handle) { handle.0 == task }).map(fn(handle) { handle.1.clone() }).collect()
     }
 
-    fn emit_flow_task[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, task: i64, body: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    fn emit_flow_task[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, task: i64, started: i64, body: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **A handle the body names is duplicated, not moved** (ADR-312 D1),
         // where the name is read after the task; else it moves in (D2). The
         // step is written *outside* the future, in a block of its own, so the name
         // the body moves is the new handle and the caller's own survives the
         // `spawn`.
         let handles = self.emit_task_handles(task)
-        // **A deferred task** (`async(detached, deferred)`, ADR-async-v6 D12):
+        // **A deferred task** (`async(detached, deferred)`, ADR-async-v7 D12):
         // the start below is a closure its handle's `start()` calls, so the
         // setting and the body's channel pick the handle as for `spawn`.
         let deferred = walk.async_deferred
         walk.async_deferred = false
-        // **A deadline** (ADR-async-v6 D16, #986) counts from here, outside
+        // **A deadline** (ADR-async-v7 D16, #986) counts from here, outside
         // the future; a fallback inside the task binds its guarded block by
         // it, so `task::TimedOut` reaches the fallback.
         let deadline = walk.async_within.clone()
         walk.async_within = ""
-        // **Its own strategy** (`admission: s`, ADR-async-v6 D15, D18): read
+        // **Its own strategy** (`admission: s`, ADR-async-v7 D15, D18): read
         // here, outside the future; the task waits in it, unstarted, until
         // the strategy admits it.
         let admission = walk.async_admission.clone()
         walk.async_admission = ""
         // **A free task polls no gate of the group it starts in**
-        // (ADR-async-v6 D13, D37): it runs on past that group, so a pause in
+        // (ADR-async-v7 D13, D37): it runs on past that group, so a pause in
         // its body is a plain `.await`, as in a child task's body.
         let outer_gates = walk.async_gates.clone()
         walk.async_gates = []
@@ -1727,11 +1756,19 @@ impl EmitState {
         // **A task whose body can fail hands its error to `join`** (ADR-346
         // D5): the body runs in the starter's channel. Whether it can fail is
         // read off the body written that way: a `?` or a `return` in it.
+        // **A task that fails where its starter cannot** (ADR-async-v7 D40):
+        // the start site counts nothing of the task's set, so it fails in the
+        // opaque channel, which only its handle's `join` reads.
+        let alone = !flow.can_throw && self.task_fails_alone(scope.function, started)
+        let mut channel: String = scope.channel.clone()
+        if alone {
+            channel = "std::boxed::Box<dyn std::error::Error>"
+        }
         let mut failing = false
         let mut inner = EmitOut::empty()
-        if flow.can_throw {
+        if flow.can_throw || alone {
             let inside = EmitFlow::plain() with { statement: flow.statement, can_throw: true }
-            let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), function: scope.function.clone(), channel: scope.channel.clone() }
+            let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), function: scope.function.clone(), channel: channel.clone() }
             if fallback_inside {
                 walk.async_bound = "__nikaia_deadline"
             }
@@ -1743,21 +1780,32 @@ impl EmitState {
         if failing {
             kind = "FailingTask"
             // A box is not `Send`: on the pool it crosses as `BoxedTask`'s.
-            if host.overlaps_user_code() && scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+            if host.overlaps_user_code() && channel == "std::boxed::Box<dyn std::error::Error>" {
                 kind = "BoxedTask"
             }
         }
+        // **A task whose crash its starter's channel cannot carry fails in
+        // `task::OrCrash` of it** (ADR-async-v7 D35, D40): the start site
+        // counts none of the task's set, and its join raises a crash nothing
+        // reads again (`task::uncrashed`).
+        let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(channel)
+        let task_channel = if raised { f"nikaia_std::task::OrCrash<{channel}>" } else { channel.clone() }
         if deferred {
             out.push("nikaia_std::task::Deferred::new(move || ")
         }
         // **A failure leaves the task with where it was started**
-        // (ADR-async-v6 D23, `error::started_paused`).
+        // (ADR-async-v7 D23, `error::started_paused`).
         let mut starter: String = "async move "
-        if failing {
+        if raised {
+            starter = "async move { nikaia_std::error::started_paused(async move "
+        } else if failing {
             starter = "nikaia_std::error::started_paused(async move "
         }
+        // **At `yes` the task runs on one worker of the pool to its end**
+        // (#2830): `move ||` builds its body there, so the body need not be
+        // `Send`, which a body holding a group is not (ADR-async-v7 D20).
         if host.overlaps_user_code() {
-            out.push(f"nikaia_std::task::{kind}::start_on_pool({starter}")
+            out.push(f"nikaia_std::task::{kind}::start_on_pool_pinned(move || {starter}")
         } else {
             out.push(f"nikaia_std::task::{kind}::start({starter}")
         }
@@ -1770,15 +1818,18 @@ impl EmitState {
             if bound_outside {
                 out.push("__nikaia_deadline.bound(async { let __nikaia_value = ")
                 out.append(inner)
-                out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}).await?")
+                out.push(f"; Ok::<_, {channel}>(__nikaia_value) }}).await?")
             } else {
                 out.append(inner)
             }
-            out.push(f"; Ok::<_, {scope.channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})")
+            out.push(f"; Ok::<_, {channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})")
+            if raised {
+                out.push(".await.map_err(nikaia_std::task::OrCrash::Failed) }")
+            }
             // What its error says in the log if nobody waits (ADR-346 D6). One
             // of the two traits answers `report`, so the other is unused
             // (#1686).
-            out.push(f", |e: &{scope.channel}| {{ #[allow(unused_imports)] use nikaia_std::task::{{ProbeEnding as _, ProbePlain as _}}; (&&nikaia_std::task::Probe(e)).report() }})")
+            out.push(f", |e: &{task_channel}| {{ #[allow(unused_imports)] use nikaia_std::task::{{ProbeEnding as _, ProbePlain as _}}; (&&nikaia_std::task::Probe(e)).report() }})")
         } else {
             let inside = EmitFlow::plain() with { statement: flow.statement }
             let inside_scope = EmitScope::plain()

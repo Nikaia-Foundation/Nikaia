@@ -32,7 +32,7 @@ pub struct ProjectWords {
     pub reentrancy_check: String,
     /// `--optimization`, or `[build] optimization`: `name:level` words,
     /// comma-separated, the last one for a name deciding
-    /// ([ADR-306](../../../docs/specification/adr/adr-306.md) D1). Empty where
+    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Empty where
     /// neither says anything.
     pub optimization: String,
     /// **What a claim shown false with values is**
@@ -46,8 +46,8 @@ pub struct ProjectWords {
     /// claim a warning and a check where it is reached.
     pub unproved_claims: String,
     /// **What an index, an overflow or a division the compiler does not
-    /// prove is** ([ADR-306](../../../docs/specification/adr/adr-306.md)
-    /// D29): `allow`, the default, builds it with its check; `error` refuses
+    /// prove is** ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md)
+    /// D5): `allow`, the default, builds it with its check; `error` refuses
     /// the program (`NK1313`), each such site with the guard that proves it.
     pub unproved_checks: String,
     /// **What data from outside at a raw sink is, unproved and not allowed**
@@ -112,7 +112,7 @@ pub fn unproved_claims(word: String) -> String throws {
 }
 
 /// `allow` or `error`, what `--unproved-checks` and `[build]
-/// unproved-checks` may say ([ADR-306](../../../docs/specification/adr/adr-306.md) D29).
+/// unproved-checks` may say ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
 pub fn unproved_checks(word: String) -> String throws {
     return match word {
         "allow" | "error" => word,
@@ -139,11 +139,11 @@ pub fn environment(word: String) -> String throws {
 }
 
 /// **`name:on` or `name:off` words, comma-separated**, to what they decide
-/// ([ADR-306](../../../docs/specification/adr/adr-306.md) D14). The names are
+/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D9). The names are
 /// `remove-bounds-checks` and `remove-overflow-checks`
-/// ([ADR-306](../../../docs/specification/adr/adr-306.md) D6); a later word for
+/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6); a later word for
 /// a name wins over an earlier one. **A name the words leave out is `on`**
-/// ([ADR-306](../../../docs/specification/adr/adr-306.md) D26): a check the
+/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D11): a check the
 /// walk proved is dropped unless the build says `off`.
 pub fn optimizations(words: String) -> (BoundsChecks, OverflowChecks) throws {
     let mut bounds = BoundsChecks::Removed
@@ -190,7 +190,7 @@ pub fn skip_free_at_exit(words: String) -> bool {
     return (words.split(",").map(fn(w) { w.trim() }).filter_map(fn(w) { w.strip_prefix("skip-free-at-exit:") }).last() ?? "") == "on"
 }
 
-/// **The words before ADR-306 D14**: `basic` and `aggressive` were levels of
+/// **The words before ADR-prover-checks-v1 D9**: `basic` and `aggressive` were levels of
 /// how hard the compiler proved and whether it dropped what it proved, in one
 /// word. What is proved no longer depends on the option, so the old words name
 /// the one thing they still mean.
@@ -231,7 +231,7 @@ pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: Over
     // The same for a claim not proved (ADR-380 D2).
     let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" }
     // A build that refuses every unproved check must not take the lowering
-    // of one that let them through (ADR-306 D29).
+    // of one that let them through (ADR-prover-refusals-v1 D5).
     let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" }
     // A build that refuses a raw sink's data must not take the lowering of
     // one that let it through (ADR-raw-sinks-1 D3); `warn` is the default.
@@ -303,13 +303,13 @@ comptime PROJECT_SETTINGS_PARALLELISM_VAR: ref String = "NIKAIA_USER_PARALLELISM
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md) D36).
 comptime PROJECT_SETTINGS_REENTRANCY_VAR: ref String = "NIKAIA_REENTRANCY_CHECK"
 /// `--optimization`'s words, resolved
-/// ([ADR-306](../../../docs/specification/adr/adr-306.md) D1).
+/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1).
 comptime PROJECT_SETTINGS_OPTIMIZATION_VAR: ref String = "NIKAIA_OPTIMIZATION"
 /// `--refuted-claims`, resolved ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
 comptime PROJECT_SETTINGS_REFUTED_VAR: ref String = "NIKAIA_REFUTED_CLAIMS"
 /// `--unproved-claims`, resolved ([ADR-380](../../../docs/specification/adr/adr-380.md) D2).
 comptime PROJECT_SETTINGS_UNPROVED_VAR: ref String = "NIKAIA_UNPROVED_CLAIMS"
-/// `--unproved-checks`, resolved ([ADR-306](../../../docs/specification/adr/adr-306.md) D29).
+/// `--unproved-checks`, resolved ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
 comptime PROJECT_SETTINGS_UNPROVED_CHECKS_VAR: ref String = "NIKAIA_UNPROVED_CHECKS"
 /// `--raw-sinks`, resolved (ADR-raw-sinks-1 D3).
 comptime PROJECT_SETTINGS_RAW_SINKS_VAR: ref String = "NIKAIA_RAW_SINKS"
@@ -417,7 +417,7 @@ pub fn project_settings_refutations(words: ref ProjectWords, refuted: String?, u
 }
 
 /// **The command line's `--unproved-checks` over the manifest's**
-/// ([ADR-306](../../../docs/specification/adr/adr-306.md) D29): the word the
+/// ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5): the word the
 /// build then has.
 pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) -> String throws {
     return match flag?.clone() {

@@ -1,4 +1,4 @@
-// #1328 (ADR-391 D2): a call forgets only what its callee may write, its
+// #1328 (ADR-prover-found-facts-v1 D12): a call forgets only what its callee may write, its
 // frame, found over the call graph. `walk`'s `self.note(1)` writes
 // `self.hits` alone, so `self.rows[r]` and `r += 1` are proved; so are
 // `deep`'s, whose callee writes `hits` through a recursion, and `handed`'s,

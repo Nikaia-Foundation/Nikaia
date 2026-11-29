@@ -1,7 +1,7 @@
 /// A whole number bound out of a choice, `text::parse_i64(s) ?? 1`, is a
 /// number of the bounds walk (#1571): what the guard says of it holds below,
 /// so `names[month]` needs no check, and the call under the same guard
-/// proves the derived precondition of `pick` (ADR-391 D1).
+/// proves the derived precondition of `pick` (ADR-prover-found-facts-v1 D11).
 use std::text
 
 fn given() -> String {

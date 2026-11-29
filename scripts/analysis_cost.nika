@@ -46,9 +46,9 @@ use std::text
 fn analyses() -> Vec[(String, Vec[String])] {
     return [
         ("handles (ADR-312)", ["check_core_places_lowered::check_core_places_store_handle", "check_core_places_lowered::check_core_places_give_handle", "CheckState>::a_handle_handed_on", "CheckState>::crosses_into_a_task", "CheckState>::crosses_into_an_unseen_call"]),
-        ("outside data (ADR-396)", ["check_walked_lowered::check_walked_outside"]),
-        ("bounds (ADR-385)", ["check_walked_lowered::check_walked_unsigned_slots"]),
-        ("proofs (ADR-269 D4, ADR-396 D5)", ["check_walked_lowered::check_walked_prove"]),
+        ("outside data (ADR-prover-refusals-v1)", ["check_walked_lowered::check_walked_outside"]),
+        ("bounds (ADR-prover-walk-v1)", ["check_walked_lowered::check_walked_unsigned_slots"]),
+        ("proofs (ADR-269 D4, ADR-prover-refusals-v1 D10)", ["check_walked_lowered::check_walked_prove"]),
         ("views (NK2302, NK2305, NK2303)", ["check_walked_lowered::check_walked_views"]),
         ("lints (NK1261, NK1350)", ["types_lowered::types_text_by_ref", "CheckState>::a_clone_seen", "CheckState>::a_loop_over_a_needless_clone", "CheckState>::needless_place_clones_said", "CheckState>::needless_clones_said"]),
     ]

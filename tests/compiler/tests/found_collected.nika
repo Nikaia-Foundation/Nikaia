@@ -54,7 +54,7 @@ fn main() throws {
     fs::write("b.md.report.md", tmp, head + "Found: NK1131 refuses a lent field (probe p.nika)\nFound: describe writes ? for [T; N] (probe q.nika)\nFound: none\nDeviation: none\n")
     let two = process::run(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/b.md"]; dir: repo.clone())
     print(f"two: {two.stdout}")
-    fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision: ADR-306 has no rule for a struct result's fields\n")
+    fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision: ADR-prover-found-facts-v1 has no rule for a struct result's fields\n")
     let gap = process::run(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]; dir: repo.clone())
     print(f"needs gap: {gap.stdout}")
     fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision\n")

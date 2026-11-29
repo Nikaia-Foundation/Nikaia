@@ -1,9 +1,9 @@
 // crates/nikaia-std/src/compiler/bounds_report.nika
 //
-// **The `--bounds` report's walk** (ADR-306, #389), moved from the compiler's
+// **The `--bounds` report's walk** (ADR-prover-walk-v1, #389), moved from the compiler's
 // `bounds_report` (ADR-294, #125): every index into a list and every `+`, `-`
-// and `*` the optimizations of ADR-306 may drop the check of, every `/` and
-// `%` whose divisor is not a literal (ADR-396 D7, #1578), and what became of
+// and `*` the optimizations of ADR-prover-checks-v1 may drop the check of, every `/` and
+// `%` whose divisor is not a literal (ADR-prover-refusals-v1 D12, #1578), and what became of
 // each. The reason a check stayed is `bounds_reasons.nika`; what is proved
 // is handed in as sets of nodes, built by the compiler.
 
@@ -16,26 +16,26 @@ use std::text
 pub struct BoundsReportFacts {
 	pub lists: collections::BTreeSet[i64],
 	pub arithmetic: collections::BTreeMap[i64, String],
-	/// **Every `/` and `%` whose divisor is not a literal** (ADR-396 D7,
+	/// **Every `/` and `%` whose divisor is not a literal** (ADR-prover-refusals-v1 D12,
 	/// #1578), as `CheckFacts::divisions` has them; proved ones are in
-	/// `proven_arithmetic`, and their check stays (ADR-395 D3).
+	/// `proven_arithmetic`, and their check stays (ADR-prover-refusals-v1 D4).
 	pub divisions: collections::BTreeMap[i64, String],
 	pub negations: collections::BTreeMap[i64, String],
 	pub proven_indices: collections::BTreeSet[i64],
 	pub proven_arithmetic: collections::BTreeSet[i64],
 	pub proven_negations: collections::BTreeSet[i64],
 	/// The derived preconditions, each with the call sites that prove it
-	/// (ADR-391 D4, `derived_rows`).
+	/// (ADR-prover-found-facts-v1 D14, `derived_rows`).
 	pub derived: Vec[String],
 	/// What keeps each function from its callers' bounds, as the prover's
 	/// derivation found it (`derived_gates`, #1863).
 	pub gates: collections::BTreeMap[String, String],
-	/// **Each index data from outside reaches** (ADR-396 D5), and each
+	/// **Each index data from outside reaches** (ADR-prover-refusals-v1 D10), and each
 	/// `/`, `%`, `+`, `-` and `*` (D7), as the prover's walk left it
 	/// (`CheckFacts::outside_indices`).
 	pub outside: collections::BTreeMap[(i64, String), OutsideIndex],
 	/// Whether the build lets an unproved claim through with a check
-	/// (`unproved-claims = "warn"`, ADR-396 D3).
+	/// (`unproved-claims = "warn"`, ADR-prover-refusals-v1 D8).
 	pub unproved_warn: bool,
 }
 
@@ -61,8 +61,8 @@ struct BoundsReportWalk {
 	seen: collections::BTreeSet[i64],
 	sites: Vec[BoundsReportSite],
 	/// What keeps the function walked from its callers' bounds
-	/// (`derived_gates`, #1863): `""` where its callers bound it (ADR-391
-	/// D1).
+	/// (`derived_gates`, #1863): `""` where its callers bound it (ADR-prover-found-facts-v1
+	/// D11).
 	gate: String,
 	/// The statement walked, where a site has no span of its own.
 	at: Span,
@@ -80,7 +80,7 @@ fn bounds_report_no_function() -> String {
 }
 
 /// The report, for one file, over a check the caller ran. What is proved does
-/// not depend on what the build drops (ADR-306 D14); the first line says
+/// not depend on what the build drops (ADR-prover-checks-v1 D9); the first line says
 /// whether this build writes it without its check.
 pub fn bounds_report_checked(
 	program: ref Program,
@@ -111,13 +111,13 @@ pub fn bounds_report_checked(
 		let line = site.line.to_string()
 		out.push_str(f"  {bounds_report_spaces(line, 4)}{line}  {site.text}{bounds_report_spaces(site.text, width)}  {how}\n")
 	}
-	// **Each index data from outside reaches** (ADR-396 D5): its source,
+	// **Each index data from outside reaches** (ADR-prover-refusals-v1 D10): its source,
 	// and whether it is proved, with the guard that proves it, refused
 	// (`NK1302`), or checked because the build lets it through.
 	for row in bounds_report_outside(facts, source) {
 		out.push_str(f"  outside  {row}\n")
 	}
-	// **What callers proved** (ADR-391 D4): each derived precondition, with
+	// **What callers proved** (ADR-prover-found-facts-v1 D14): each derived precondition, with
 	// the lines of the calls that prove it.
 	for row in bounds_report_derived(facts.derived, source) {
 		out.push_str(f"  derived  {row}\n")
@@ -126,7 +126,7 @@ pub fn bounds_report_checked(
 }
 
 /// **`unproved-checks = "error"`: each check the walk does not prove is
-/// refused** ([ADR-306](../../docs/specification/adr/adr-306.md) D29,
+/// refused** ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5,
 /// `NK1313`): the sites `--bounds` reports as checked, each with the walk's
 /// reason as a note and the guard where the value arrives as the help.
 pub fn bounds_report_unproved(
@@ -245,7 +245,7 @@ fn bounds_report_sites(
 }
 
 /// **Each index and operation data from outside reaches, as `--bounds`
-/// writes it** (ADR-396 D5, D7), in the order of the file: the line it stands at (the call
+/// writes it** (ADR-prover-refusals-v1 D10, D12), in the order of the file: the line it stands at (the call
 /// that hands it the value, where a call does), the index, the name and its
 /// source, and the verdict - `proved by the guard on line 14
 /// (`!(0 <= m && m < 12)`)`, `refused NK1302`, or `checked (unproved-claims =
@@ -261,23 +261,23 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Ve
 		}
 		let mut verdict = "refused NK1302"
 		if found.operation && !found.proved && found.site >= 0 && facts.proven_arithmetic.contains(found.site) {
-			// **The bounds walk proved it** (ADR-395 D2): by ranges, where
+			// **The bounds walk proved it** (ADR-prover-refusals-v1 D3): by ranges, where
 			// the prover states no goal or leaves it open - an `i64`'s
 			// `n + 1` after `if n > 1000 { return }`.
 			verdict = "proved by the bounds walk's ranges"
 		} else if found.operation && !found.proved {
-			// **Not refused yet** (ADR-396 D7, D8 step 3): the site
+			// **Not refused yet** (ADR-prover-refusals-v1 D12, D13 step 3): the site
 			// `NK1303` will refuse, and whether the walk stated its goal.
-			verdict = "checked: not proved, an NK1303 site (ADR-396 D8)"
+			verdict = "checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)"
 			if found.within != "" {
 				// **The goal an `i64` or `u64` was asked within** (D8 step
 				// 2, #1810): the window, not the type's ends.
-				verdict = f"checked: not proved within {found.within}, an NK1303 site (ADR-396 D8)"
+				verdict = f"checked: not proved within {found.within}, an NK1303 site (ADR-prover-refusals-v1 D13)"
 			} else if !found.stated {
 				// Every whole-number type has its goal now (#1810): only an
 				// operand the prover reads no whole number of, `line.len()`,
 				// leaves it unstated.
-				verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-396 D8)"
+				verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"
 			}
 		} else if found.proved {
 			verdict = "proved"
@@ -292,7 +292,7 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Ve
 	return rows
 }
 
-/// **Each derived precondition as the reports write it** (ADR-391 D4), from
+/// **Each derived precondition as the reports write it** (ADR-prover-found-facts-v1 D14), from
 /// `derived_rows`: the function, its claims and the lines of the calls that
 /// prove them (`pick: 0 <= at, proved at the calls on lines 17, 18`).
 /// `--bounds` and `--asserts` both list these.
@@ -434,7 +434,7 @@ fn bounds_report_block(
 }
 
 /// Whether an operator is one the walk asks about: `+`, `-`, `*`, and `/`
-/// and `%`, whose divisor is a goal (ADR-396 D7, #1578).
+/// and `%`, whose divisor is a goal (ADR-prover-refusals-v1 D12, #1578).
 fn bounds_report_checked_op(op: BinaryOp) -> bool {
 	return match op {
 		BinaryOp::Add => true,
@@ -476,7 +476,7 @@ fn bounds_report_stmt(
 	let at = span.start as i64
 	let line = bounds_report_line(source, at)
 	walk.at = Span { start: span.start, end: span.end }
-	// **A compound assignment is its operation** (ADR-306 D5a): keyed by the
+	// **A compound assignment is its operation** (ADR-prover-checks-v1 D5): keyed by the
 	// statement's first byte, where no operator of an expression stands.
 	match stmt {
 		Stmt::Assign { target, op, value } => {
@@ -676,8 +676,8 @@ fn bounds_report_keeps(op: BinaryOp) -> String {
 	}
 }
 
-/// **The guard that proves an index** where the value arrives (ADR-306
-/// D29): `return if i < 0 || i >= xs.len()`, a cut's bounds likewise.
+/// **The guard that proves an index** where the value arrives (ADR-prover-refusals-v1
+/// D5): `return if i < 0 || i >= xs.len()`, a cut's bounds likewise.
 fn bounds_report_index_guard(words: ref winnow_grammar::InternerContext, base: ref Expr, index: ref Expr) -> String {
 	let list = written_expression(words, base)
 	let guard = match index {
@@ -696,7 +696,7 @@ fn bounds_report_index_guard(words: ref winnow_grammar::InternerContext, base: r
 }
 
 /// **The guard that proves an operation** where its operands arrive
-/// (ADR-306 D29): a divisor that is not zero, or the operands bounded.
+/// (ADR-prover-refusals-v1 D5): a divisor that is not zero, or the operands bounded.
 fn bounds_report_operation_guard(op: BinaryOp, words: ref winnow_grammar::InternerContext, lhs: ref Expr, rhs: ref Expr) -> String {
 	let left = written_expression(words, lhs)
 	let right = written_expression(words, rhs)

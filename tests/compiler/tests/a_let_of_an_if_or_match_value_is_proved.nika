@@ -1,6 +1,6 @@
 /// A `let` of an `if` or a `match` value holds what every arm's value holds
 /// (#1516): `end` lies within `input` whichever arm gives it, a linear term
-/// or a call whose result is found within the list (ADR-306 D31), so the
+/// or a call whose result is found within the list (ADR-prover-found-facts-v1 D8), so the
 /// slices need no check. An arm of `n - 1`, which is -1 of an empty input,
 /// keeps its check.
 enum Cut {

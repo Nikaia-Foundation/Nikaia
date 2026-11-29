@@ -57,6 +57,26 @@ pub trait Step {
     fn step(&mut self) -> impl Future<Output = Option<Self::Item>>;
 }
 
+/// **One turn of a kept chain that lends its lines** (ADR-chain-loop-v1 D7,
+/// #2899): the state the compiler writes for a chain over a stream's lines
+/// hands each line out as a view of the stream's pool, which the walk reads
+/// before the next turn. `None` where the chain is over, `Some(None)` where
+/// a step left the line out.
+pub trait Lend {
+    /// What a step fails with.
+    type Error;
+    /// The next turn, the line a view for that turn alone.
+    #[allow(clippy::type_complexity)]
+    fn lend(&mut self) -> impl Future<Output = Option<Option<Result<&str, Self::Error>>>>;
+}
+
+impl<S: Lend> Lend for Failing<S> {
+    type Error = S::Error;
+    async fn lend(&mut self) -> Option<Option<Result<&str, S::Error>>> {
+        self.0.lend().await
+    }
+}
+
 /// A plain sequence, stepped as one that may pause.
 pub struct Ready<I>(I);
 
@@ -219,7 +239,7 @@ impl<S: Step> Paused<S> {
     }
 
     /// **`fold(init, step, merge; order:, limit:)` after a step that pauses**
-    /// (ADR-async-v6 D29, `xs.par_iter().map fn(u) { http::get(u) }.fold(…)`):
+    /// (ADR-async-v7 D29, `xs.par_iter().map fn(u) { http::get(u) }.fold(…)`):
     /// one accumulator, the items in order as they come, `merge` never
     /// called. The options are checked and do nothing else.
     #[track_caller]
@@ -440,7 +460,7 @@ impl<S: Step<Item = Result<T, E>>, T, E, J: Iterator> Step for OkZip<S, J> {
 /// item or the failure; a lambda handed to a walk sees the item, and the
 /// failure goes on to whatever walks the result - the eager walks here end at
 /// the first one and hand it back, which is where the program's `?` is.
-pub struct Failing<S>(pub(crate) S);
+pub struct Failing<S>(pub S);
 
 impl<S: Step<Item = Result<T, E>>, T, E> Failing<S> {
     /// The next item or failure, pausing while the step does - the shape a
@@ -596,7 +616,7 @@ pub fn then_filter<I: IntoIterator, F: AsyncFnMut(&I::Item) -> bool>(
 }
 
 /// **A `par_iter` step whose lambda pauses runs one task per element**
-/// (ADR-async-v6 D24, D25): every element's lambda is started, at most the
+/// (ADR-async-v7 D24, D25): every element's lambda is started, at most the
 /// walk's `limit:` at once, and the call polls them all until each has ended;
 /// the results come back in input order, whatever order they end in (D26).
 /// The call is their group (D4): it returns when every one has ended. The
@@ -691,7 +711,7 @@ impl<I: Iterator, F: AsyncFn(&I::Item) -> bool> Step for FanFilter<I, F> {
     }
 }
 
-/// **`map` of a `par_iter` walk with a lambda that pauses** (ADR-async-v6
+/// **`map` of a `par_iter` walk with a lambda that pauses** (ADR-async-v7
 /// D25): one task per element, results in input order.
 pub fn fan_map<W: crate::par::Fanned, U, F: AsyncFn(W::Item) -> U>(
     walk: W,
@@ -705,7 +725,7 @@ pub fn fan_map<W: crate::par::Fanned, U, F: AsyncFn(W::Item) -> U>(
     })
 }
 
-/// **`filter` of a `par_iter` walk with a lambda that pauses** (ADR-async-v6
+/// **`filter` of a `par_iter` walk with a lambda that pauses** (ADR-async-v7
 /// D25).
 pub fn fan_filter<W: crate::par::Fanned, F: AsyncFn(&W::Item) -> bool>(
     walk: W,
@@ -719,7 +739,7 @@ pub fn fan_filter<W: crate::par::Fanned, F: AsyncFn(&W::Item) -> bool>(
     })
 }
 
-/// **`for_each` of a `par_iter` walk with a lambda that pauses** (ADR-async-v6
+/// **`for_each` of a `par_iter` walk with a lambda that pauses** (ADR-async-v7
 /// D25): one task per element, and the call returns when every one has ended.
 pub async fn fan_for_each<W: crate::par::Fanned, F: AsyncFn(W::Item)>(walk: W, f: F) {
     let limit = walk.task_limit();

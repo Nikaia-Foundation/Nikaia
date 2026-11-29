@@ -17,7 +17,7 @@ pub struct BmMatched {
     pub text_lengths: collections::BTreeMap[String, Range],
     pub text_classes: collections::BTreeMap[String, Range],
     /// A binding of a rule of the grammar's own, by name, with the rule's
-    /// name: its value is what the rule's actions hand back (ADR-306 D32).
+    /// name: its value is what the rule's actions hand back (ADR-prover-walk-v1 D8).
     pub rule_binds: collections::BTreeMap[String, String],
 }
 
@@ -212,7 +212,7 @@ fn bm_ensured(ledgers: ref Vec[ref Ledger], read: fn(ref String, ref collections
 }
 
 /// **What each sequence the ledgers describe ensures of how many it yields**
-/// (ADR-306 D4, #1546), read back over its parameters and `result.len()`, by
+/// (ADR-prover-walk-v1 D1, #1546), read back over its parameters and `result.len()`, by
 /// the ledger's key (`str::split`): what a list it is collected into holds of
 /// its length. The first ledger that has an entry answers; a condition that
 /// does not read back is left out.

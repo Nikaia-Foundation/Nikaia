@@ -1,5 +1,5 @@
 /// A list's values bounded by the length of another list the body never
-/// changes (ADR-306 D21, #1397): every write into `kept` is a position of
+/// changes (ADR-prover-found-facts-v1 D2, #1397): every write into `kept` is a position of
 /// `values`, proved where it is written, so each value read out of `kept`
 /// indexes `values` with no check - through a `for`, a `let` and a list
 /// copied from it, and when the other list is a parameter's field. Where

@@ -48,7 +48,7 @@ benches/brc/brc.sh 200000     # quicker
   * **Nikaia optimized**: every `optimization` on (`remove-bounds-checks`,
     `remove-overflow-checks`, `skip-free-at-exit`). A
     check the compiler proved is written without it, in `unsafe` Rust
-    (`nikaia_std::proven`, ADR-306 D18); an `assume` is believed, as
+    (`nikaia_std::proven`, ADR-prover-walk-v1 D6); an `assume` is believed, as
     `core::hint::assert_unchecked`; the memory `main` holds at its end is
     left to the operating system, through an allocator that is `unsafe` too.
     A check that is not proved stays. The program means the same; what
@@ -321,7 +321,7 @@ inlining, so the blocks are address ranges of it, read off the disassembly).
 row). What `fast.nika` runs more is checks and what they cost around them:
 each word read tests its position (three a row, two or three branches each),
 the temperature's `.` is tested once (`28 - dot` and the shift by it are
-then proved, ADR-306 D18), the slice of a
+then proved, ADR-prover-walk-v1 D6), the slice of a
 long name is computed and tested every row though only a long name uses it,
 the table's index is tested, and six additions test for overflow. The
 values the checks keep alive are stored on the stack and read back. Its mispredictions, 0.14 a row

@@ -916,7 +916,7 @@ pub(crate) fn rules_literal_holds(walk: &mut BoundsWalk, name: &str, fields: &[F
                 continue;
             }
             let goal = walk.arena.le(match a { Some(__nikaia_value) => __nikaia_value, None => continue }, match b { Some(__nikaia_value) => __nikaia_value, None => continue });
-            let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+            let proved = bounding_proves(walk, facts, goal, &mut *ask);
             bounding_traced(walk, facts, goal, proved);
             if !proved { walk.rule_failed.insert(at); }
             continue;
@@ -931,7 +931,7 @@ pub(crate) fn rules_literal_holds(walk: &mut BoundsWalk, name: &str, fields: &[F
         }
         let multiple = rules_times(walk, rule.times, b);
         let goal = walk.arena.equal(a, multiple);
-        let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+        let proved = bounding_proves(walk, facts, goal, &mut *ask);
         bounding_traced(walk, facts, goal, proved);
         if !proved { walk.rule_failed.insert(at); }
     }
@@ -1640,7 +1640,7 @@ pub(crate) fn rules_capped_holds(walk: &mut BoundsWalk, facts: &BoundsFacts, rul
     let len = walk.arena.var(&length);
     let high_each = walk.arena.le(each, len);
     let goal = bounding_each_guarded(walk, high_each);
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1672,7 +1672,7 @@ pub(crate) fn rules_field_holds(walk: &mut BoundsWalk, facts: &BoundsFacts, rule
         let zero = walk.arena.int(0);
         walk.arena.ge(a, zero)
     };
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1784,7 +1784,7 @@ pub(crate) fn rules_element_inside(walk: &mut BoundsWalk, len: i64, index: &Expr
     let high = walk.arena.lt(each, len);
     let inside = walk.arena.and(vec![low, high]);
     let goal = bounding_each_guarded(walk, inside);
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1826,7 +1826,7 @@ pub(crate) fn rules_same_length(walk: &mut BoundsWalk, facts: &BoundsFacts, rule
     let b = walk.arena.var(&length_of(&format!("{}.{}", root, rule.b)));
     let multiple = rules_times(walk, rule.times, b);
     let goal = walk.arena.equal(a, multiple);
-    let proved = rules_length_known(&walk, facts, rule, root) || bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = rules_length_known(&walk, facts, rule, root) || bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1875,7 +1875,7 @@ pub(crate) fn rules_position(walk: &mut BoundsWalk, facts: &BoundsFacts, value: 
     let high = walk.arena.lt(v, len);
     let inside = walk.arena.and(vec![low, high]);
     let goal = if read.is_some() { bounding_each_guarded(walk, inside) } else { inside };
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1899,7 +1899,7 @@ pub(crate) fn rules_up_to(walk: &mut BoundsWalk, facts: &BoundsFacts, value: &Ex
     let low = walk.arena.ge(v, zero);
     let high = walk.arena.le(v, len);
     let goal = walk.arena.and(vec![low, high]);
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1910,7 +1910,7 @@ pub(crate) fn rules_at_least_each(walk: &mut BoundsWalk, facts: &BoundsFacts, va
     let each = walk.arena.var(&bounding_element_of(list));
     let above = walk.arena.ge(v, each);
     let goal = bounding_each_guarded(walk, above);
-    let proved = bounding_proves(&walk, facts, goal, &mut *ask);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
     bounding_traced(walk, facts, goal, proved);
     proved
 }
@@ -1947,7 +1947,7 @@ pub(crate) fn rules_ascending_facts(walk: &mut BoundsWalk, facts: &mut BoundsFac
         let next = walk.arena.add(k, one);
         let len = walk.arena.var(&length_of(&path));
         let last = walk.arena.ge(next, len);
-        if !bounding_proves(&walk, &facts, last, &mut *ask) { return; }
+        if !bounding_proves(walk, &facts, last, &mut *ask) { return; }
     }
     let n = walk.arena.var(name);
     let each = walk.arena.var(&bounding_element_of(&path));
@@ -1985,7 +1985,7 @@ pub(crate) fn rules_truncated(walk: &mut BoundsWalk, facts: &BoundsFacts, name: 
     for (marker, path, at, v) in walk.ordered.copy_owned() {
         if path != name || !facts.facts.iter().copied().any(|f| { walk.arena.mentions(f, &marker) && walk.arena.mentions(f, &v) && walk.arena.mentions(f, &length) }) { continue; }
         let goal = walk.arena.le(to, at);
-        if !bounding_proves(&walk, facts, goal, &mut *ask) { continue; }
+        if !bounding_proves(walk, facts, goal, &mut *ask) { continue; }
         let each = walk.arena.var(&bounding_element_of(name));
         let n = walk.arena.var(&v);
         let below = walk.arena.le(each, n);

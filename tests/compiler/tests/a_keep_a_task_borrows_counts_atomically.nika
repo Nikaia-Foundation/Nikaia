@@ -1,0 +1,26 @@
+// A view of a keep that a child task borrows makes the keep atomic
+// (ADR-tether-v1 D28, ADR-async-v7 D2, #2892): a child task borrows what
+// outlives its group, and a plain count read from two threads is a race.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let program = "fn make(i: i64) -> String {\n    let mut g = String()\n    for k in 0..<8 {\n        g.push_str(f\"w{(i * 8 + k) % 50} \")\n    }\n    return g\n}\n\nfn count(xs: Vec[String]) -> i64 {\n    let mut n = 0\n    for x in xs {\n        n += x.len()\n    }\n    return n\n}\n\nfn main() throws {\n    let mut recent: Vec[String] = []\n    let mut total = 0\n    for i in 0..<2000 {\n        let text = make(i)\n        for w in text.split(\" \") {\n            if w.len() > 0 {\n                recent.push(w)\n            }\n        }\n        while recent.len() > 64 {\n            let old = recent.remove(0)\n            total += old.len() as i64\n        }\n    }\n    let both = async {\n        let a = async count(recent)\n        let b = async count(recent)\n        a + b\n    }\n    println(f\"{recent.len()} {total} {both}\")\n}\n"
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text())
+    for line in out.stdout.lines() {
+        if line.contains(" counts plainly") || line.contains(" counts atomically") {
+            println(line.trim())
+        }
+    }
+    println(f"exit {out.code}")
+    print(out.stderr)
+}

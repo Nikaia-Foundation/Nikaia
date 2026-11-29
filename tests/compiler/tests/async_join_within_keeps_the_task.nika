@@ -1,4 +1,4 @@
-// `h.join(within: d)` limits the wait, not the task (ADR-async-v6 D17): on
+// `h.join(within: d)` limits the wait, not the task (ADR-async-v7 D17): on
 // time-out it throws `task::TimedOut`, the task keeps running, and the handle
 // stays live, so the handler joins it again and gets the value.
 
@@ -15,7 +15,7 @@ fn main() throws {
 		match error {
 			task::TimedOut => {
 				println("timed out, the task runs on")
-				h.join() catch { -1 }
+				h.join()
 			},
 			else => -1,
 		}

@@ -324,6 +324,11 @@ jobs:
           - heavy-sysroot-pair
           - heavy-corpus
           - heavy-rest
+          - heavy-tethers
+          - heavy-sharing
+          - heavy-bytes
+          - heavy-contracts
+          - heavy-fmt
           - compiler-0
           - compiler-1
           - compiler-2
@@ -352,11 +357,14 @@ jobs:
       HEAVY_CORPUS: >-
         sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
         language::the_build_time_package_passes_its_own_tests
-      HEAVY_REST: >-
-        project::the_http_package_serves_its_example
-        bytes::the_corpus_needs_no_tether
-        contracts::a_toolchain_module_is_not_part_of_std
-        fmt::every_nika_file_formats_to_the_same_tree_and_a_fixed_point
+      HEAVY_REST: project::the_http_package_serves_its_example
+      # One runner each (CI speed, 2026-11-28): each ran 30-40 minutes and
+      # held its shard's wall time alone.
+      HEAVY_TETHERS: tethers::nothing_in_the_corpus_needs_a_tether
+      HEAVY_SHARING: sharing::the_one_shared_in_the_repository_comes_out_atomic_undecided
+      HEAVY_BYTES: bytes::the_corpus_needs_no_tether
+      HEAVY_CONTRACTS: contracts::a_toolchain_module_is_not_part_of_std
+      HEAVY_FMT: fmt::every_nika_file_formats_to_the_same_tree_and_a_fixed_point
       HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
     steps:
       - name: Checkout Code
@@ -499,7 +507,7 @@ jobs:
           export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
           it=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)
           itdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)
-          heavy="$HEAVY_MAP_TRUST $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_REST $HEAVY_ELSEWHERE"
+          heavy="$HEAVY_MAP_TRUST $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_REST $HEAVY_TETHERS $HEAVY_SHARING $HEAVY_BYTES $HEAVY_CONTRACTS $HEAVY_FMT $HEAVY_ELSEWHERE"
           run_it() { (cd "$itdir" && "$it" --exact "$@"); }
           case "$SHARD" in
           it-*)
@@ -651,7 +659,8 @@ jobs:
           (cd tests/compiler && nikaia build --locked)
           # So are those of every example and package with one, built on a
           # clean target where no warm cache hides a new proof question (#1591).
-          env -u NIKAIA_DUMP_ACCEPTED nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/release/nikaia"
+          # Their bounds walks' work goes into the work gate's log (#2897).
+          env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG="$PWD/target/work.log" nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/release/nikaia"
 
       # The accepted-programs sweep (#705) of this shard's own dump, right
       # after its tests: no job waits for the slowest shard to sweep them all.
@@ -660,6 +669,7 @@ jobs:
         env:
           NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
           NIKAIA_SWEEP_PART: '1'
+          NIKAIA_WORK_LOG: ${{ github.workspace }}/target/work.log
         run: |
           set -o pipefail
           mkdir -p "$NIKAIA_DUMP_ACCEPTED"
@@ -672,6 +682,21 @@ jobs:
         if: failure()
         run: |
           grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+
+      # **The work gate** (#2897): the bounds walks' statement walks and
+      # solver questions per file, which the ledgers' clean builds and the
+      # sweep logged, against `benches/work.baseline`; a file that grew by
+      # more than 25 % and 1000, or a body over four times the baseline's
+      # worst (a walk turned exponential), fails the job. Its `WORK` and
+      # `Work:` lines go into the driver's suite log (`drive_ci_perf`).
+      - name: The bounds prover's work per file (workgate)
+        if: success() || failure()
+        run: |
+          if [ -s target/work.log ]; then
+            ./target/release/nikaia run scripts/workgate.nika -- --log target/work.log
+          else
+            echo "Work: no log"
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()

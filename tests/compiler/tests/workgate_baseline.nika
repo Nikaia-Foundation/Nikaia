@@ -1,0 +1,74 @@
+// scripts/workgate.nika (#2897): the bounds prover's walks and asks per file,
+// read against a baseline. A file within the tolerance stays green, one that
+// grew by more than 25 % and 1000 turns red, a body over the ceiling (four
+// times the baseline's worst) turns red in a file the baseline does not name,
+// and `--bless` writes the log back as the baseline, which then holds.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(nikaia: String, repo: String, at: ref fs::Root, name: String, log: String, extra: Vec[String]) throws {
+	fs::write("work.log", at, log)
+	let mut args: Vec[String] = ["run", f"{repo}/scripts/workgate.nika", "--", "--log", "work.log", "--baseline", "work.baseline"]
+	for a in extra {
+		args.push(a.clone())
+	}
+	let out = process::run(nikaia, args; dir: at.path().to_text())
+	println(f"== {name} (exit {out.code})")
+	println(out.stdout.trim())
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let at = fs::scratch()
+	fs::write(
+		"work.baseline",
+		at,
+		"# the test's baseline\nfile examples/a/src/main.nika 10000 500 A.f 3000\nfile examples/b/src/main.nika 10000 500 g 100\n",
+	)
+	case(
+		nikaia.clone(),
+		repo.clone(),
+		at,
+		"one within, one above",
+		"WORK /tmp/x1/examples/a/src/main.nika walks 6000 asks 300 worst A.f 2000\nWORK /tmp/x1/examples/a/src/main.nika walks 5000 asks 250 worst h 1000\nWORK /tmp/x2/examples/b/src/main.nika walks 20000 asks 500 worst g 150\n",
+		[],
+	)
+	case(
+		nikaia.clone(),
+		repo.clone(),
+		at,
+		"a walk over the ceiling",
+		"WORK /tmp/x1/examples/a/src/main.nika walks 10000 asks 500 worst A.f 3000\nWORK /tmp/accepted/it-0f3a.nika walks 13000 asks 40 worst doubled 12001\n",
+		[],
+	)
+	case(nikaia.clone(), repo.clone(), at, "no line", "nothing\n", [])
+	case(
+		nikaia.clone(),
+		repo.clone(),
+		at,
+		"bless",
+		"WORK /tmp/x1/examples/a/src/main.nika walks 11000 asks 520 worst A.f 3100\nWORK /tmp/accepted/it-0f3a.nika walks 900 asks 40 worst p 70\n",
+		["--bless"],
+	)
+	println(fs::read_to_string("work.baseline", at).trim())
+	case(
+		nikaia,
+		repo,
+		at,
+		"blessed",
+		"WORK /tmp/x1/examples/a/src/main.nika walks 11000 asks 520 worst A.f 3100\nWORK /tmp/accepted/it-0f3a.nika walks 900 asks 40 worst p 70\n",
+		[],
+	)
+}

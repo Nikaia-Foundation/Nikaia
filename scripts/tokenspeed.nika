@@ -502,7 +502,7 @@ fn ts_short(at: fs::Root, location: String, root: String) throws {
     for i in 0..<agents.len() {
         if agents[i].end > agents[best].end { best = i }
     }
-    // `agents` is read from the transcripts (ADR-396 D2, #2371).
+    // `agents` is read from the transcripts (ADR-prover-refusals-v1 D7, #2371).
     if best < 0 || best >= agents.len() {
         return
     }

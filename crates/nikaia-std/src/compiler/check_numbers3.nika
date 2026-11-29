@@ -256,7 +256,7 @@ impl CheckState {
                         self.facts.number_lets.insert(member.1.at.start as i64, written)
                     }
                     // **An operation over it is a site of the overflow proof**
-                    // as one over a typed name is (ADR-306 D6).
+                    // as one over a typed name is (ADR-prover-checks-v1 D6).
                     for site in member.1.sites {
                         self.facts.arithmetic.insert(site, ty.clone())
                     }

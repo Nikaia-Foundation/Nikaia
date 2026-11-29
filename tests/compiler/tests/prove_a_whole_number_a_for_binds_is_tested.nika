@@ -1,5 +1,5 @@
-// **A `for` over whole numbers binds a number of the bounds walk** (ADR-306
-// D7, #1414): every test of the binding in the body is a fact, over a list,
+// **A `for` over whole numbers binds a number of the bounds walk** (ADR-prover-found-facts-v1
+// D1, #1414): every test of the binding in the body is a fact, over a list,
 // a set or a `continue` that leaves the turn. An untested one keeps its
 // check.
 use std::collections

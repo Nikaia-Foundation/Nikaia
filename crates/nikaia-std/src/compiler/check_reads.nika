@@ -309,9 +309,13 @@ impl CheckState {
         return (!ty.is_a_view() && !check_owned_text(ty) && self.a_lent_parameter(world, side)) || self.a_lent_let(world, side)
     }
 
-    /// Whether `side`, of type `ty`, is a value below.
+    /// Whether `side`, of type `ty`, is a value below. A name bound out of a
+    /// `std` `get` with a jumping `??` is the `&T` below (#2886: `was ==
+    /// held` with `was` out of `m.get(k) ?? return false` and `held` a lent
+    /// `Vec` compared a `&List` with `*held`).
     fn a_side_is_a_value(ref self, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
         return !ty.is_unknown() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty)
+            && !check_core_stmt_got_compared(self, world, side, ty)
     }
 
     /// **A view compared with a value** (ADR-081 D1): `*op == UnaryOp::Neg` is

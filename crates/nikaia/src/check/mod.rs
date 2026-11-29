@@ -763,7 +763,7 @@ pub fn value_node(expr: &Expr) -> i64 {
 /// what the build may read and compile, so that a `comptime` a call computes
 /// and a call run for a claim (ADR-359 D7, D11) answer here as they did there.
 ///
-/// **With the preconditions derived from the callers** (ADR-391 D4): the
+/// **With the preconditions derived from the callers** (ADR-prover-found-facts-v1 D14): the
 /// `--bounds` walk over `package` (the package's other files) and
 /// `through_loops` finds them, each listed with the calls that prove it.
 #[allow(clippy::too_many_arguments)]

@@ -1,5 +1,5 @@
 // A name bound without `mut` keeps what a guard proved of it through a
-// loop whose body hands it to a call (ADR-381 D2, ADR-306 D17, #2450): no
+// loop whose body hands it to a call (ADR-381 D2, ADR-prover-walk-v1 D3, #2450): no
 // call can change it, only binding it again could, and a loop cannot bind
 // a `let` again. So `dir`, checked by `is_below` and `is_operand` before
 // the loop, still leads the operand `{dir}/x` in every turn. Its twin

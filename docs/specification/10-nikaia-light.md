@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1561 (Draft)
-**Date:** 2026-11-28
+**Version:** 0.0.1564 (Draft)
+**Date:** 2026-11-29
 
 ---
 
@@ -231,7 +231,7 @@ waits and takes the first to finish (Part II, 12.4).
 
 **`async` is reserved for its construct**: the prefix that starts a task (8.1.2).
 
-**`spawn` stays reserved until the move to `async(detached)` is built** (8.2): `spawn fn { … }` is still accepted and means `async(detached) fn { … }`, and the commit that removes the form releases the word ([ADR-async-v6](adr/adr-async-v6.md) D13).
+**`spawn` stays reserved until the move to `async(detached)` is built** (8.2): `spawn fn { … }` is still accepted and means `async(detached) fn { … }`, and the commit that removes the form releases the word ([ADR-async-v7](adr/adr-async-v7.md) D13).
 
 **`test` is reserved for its construct**: a `test "name" { … }` block of the
 package it stands in (Part III 14.1).
@@ -393,7 +393,7 @@ names its limits, `T::MIN` and `T::MAX`, values of type `T`: `i64::MIN` is
 conversion is written, because the compiler emits both. A negative index
 reports as an access out of bounds (Part III, A.2). An index whose value comes
 from outside the program and that the compiler does not prove in bounds is
-refused (`NK1302`, Part III 14.2, [ADR-396](adr/adr-396.md)): the guard that
+refused (`NK1302`, Part III 14.2, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md)): the guard that
 keeps it in bounds is written where the value arrives.
 
 **An integer that does not fit aborts, at every build.** An `i32` holds what an
@@ -1939,7 +1939,7 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
-    **A chain runs element by element** ([ADR-342](adr/adr-342.md)). A list's
+    **A chain runs element by element** ([ADR-chain-loop-v1](adr/adr-chain-loop-v1.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
     them, as none is between the steps of `xs.iter().map(…).filter(…)`. This
@@ -2224,7 +2224,7 @@ with `NK1130`. A method whose implementation **pauses** where the declaration
 says `sync` is refused with `NK1129`. A trait method has no **default body**,
 and a trait is not a type: there is no `dyn` and no `fn f(x: Summarize)`.
 
-**`Eq` and `Ord` are traits of the language**, in scope everywhere (a program that declares a trait or an enum of the same name keeps its own): `Eq` has `eq(self, other: Self) -> bool sync`, `Ord` has `compare(self, other: Self) -> Ordering sync`, and `Ordering` is the enum `Less | Equal | Greater`; they are the standard library's `Eq`, `Ord` and `std::cmp::Ordering` in the Rust a program lowers to, so a type with an `impl Ord` is an `Ord` type to Rust code. A bound `[T: Eq]` gives the body `==` and `!=` on two `T`; `[T: Ord]` gives `<`, `<=`, `>`, `>=`, `compare`, and also `==` and `!=`, because an ordered type is an `Eq` one. An operator on a type parameter that no bound allows is refused with `NK1248`. A bound is answered by an `impl`, and where there is none by the language: the numbers except the floats, `bool`, `scalar`, `String` and `Bytes` are `Eq` and `Ord`, a float is neither, and a container is when what it holds is, and so is a view of a run: two views of `u8` runs are equal where their bytes are. A `struct` or an `enum` the program declares is `Eq` where its parts are, and `Ord` only where the program writes `impl Ord` for it. `impl Eq` and `impl Ord` are written for a type the program declares, and `impl Ord` only for a type that is `Eq`; any other is `NK1249`. An `impl Eq` replaces the equality the type would have had, and a body of either that can pause is `NK1129`. The laws are the program's: equality is reflexive, symmetric and transitive, the order is total, and `compare` is `Equal` exactly where `eq` is `true`. The compiler does not check them. **`Hash` is a trait of the language too**: `hash(self, mut into: Hasher) sync`, where the body hands the parts that make a value what it is to `into.add(x)`, each of a type that hashes; it is Rust's `Hash`. `impl Hash` is written for a type the program declares and that is `Eq`, any other is `NK1249`; it replaces the hash the type would have had, and a type with an `impl Eq` is a hash map's key only through one. Its law is the program's as well: two values `eq` calls equal feed `add` the same values. **`Hash` is a standard bound** beside `Eq` and `Ord` ([ADR-010](adr/adr-010.md) D13): `[T: Hash]` gives the body `==` and `!=`, as `[T: Eq]` does, and lowers to Rust's `Hash + Eq`; until a program's own type can hash, the language answers it for the types it hashes itself (the numbers except the floats, `bool`, `scalar`, `String`, `Bytes`, and a tuple, list or option of those). A type parameter in a hashed position (a hash map's key, a set's element, or an argument to a parameter bounded by `Hash`) needs `[T: Hash]`, and `[T: Eq]` alone is `NK1248`, whose help writes `[T: Hash]`. **`Clone` is a trait of the language too**: `clone(self) -> Self sync`, Rust's `Clone`. A bound `[T: Clone]` gives the body `.clone()` on a `T`. The language answers it, and an `impl Clone` is not written: a clone is always the copy of the parts. The numbers, `bool`, `scalar`, `String`, `Bytes` and a view copy; a container, a tuple and an option copy where what they hold does, and a `struct` or an `enum` the program declares where its parts do. A task's handle and a lock do not copy, and a call that passes one where `[T: Clone]` is wanted is `NK1164`.
+**`Eq` and `Ord` are traits of the language**, in scope everywhere (a program that declares a trait or an enum of the same name keeps its own): `Eq` has `eq(self, other: Self) -> bool sync`, `Ord` has `compare(self, other: Self) -> Ordering sync`, and `Ordering` is the enum `Less | Equal | Greater`, with Rust's methods: `x.then(y)` is `y` only where `x` is `Equal`, `x.then_with(f)` runs `f` only there, `x.reverse()` swaps `Less` and `Greater`, and `is_eq`, `is_ne`, `is_lt`, `is_gt`, `is_le` and `is_ge` test it ([ADR-traits-order-v1](adr/adr-traits-order-v1.md) D7-D9); they are the standard library's `Eq`, `Ord` and `std::cmp::Ordering` in the Rust a program lowers to, so a type with an `impl Ord` is an `Ord` type to Rust code. A bound `[T: Eq]` gives the body `==` and `!=` on two `T`; `[T: Ord]` gives `<`, `<=`, `>`, `>=`, `compare`, and also `==` and `!=`, because an ordered type is an `Eq` one. An operator on a type parameter that no bound allows is refused with `NK1248`. A bound is answered by an `impl`, and where there is none by the language: the numbers except the floats, `bool`, `scalar`, `String` and `Bytes` are `Eq` and `Ord`, a float is neither, and a container is when what it holds is, and so is a view of a run: two views of `u8` runs are equal where their bytes are. A `struct` or an `enum` the program declares is `Eq` where its parts are, and `Ord` only where the program writes `impl Ord` for it. `impl Eq` and `impl Ord` are written for a type the program declares, and `impl Ord` only for a type that is `Eq`; any other is `NK1249`. An `impl Eq` replaces the equality the type would have had, and a body of either that can pause is `NK1129`. The laws are the program's: equality is reflexive, symmetric and transitive, the order is total, and `compare` is `Equal` exactly where `eq` is `true`. The compiler does not check them. **`Hash` is a trait of the language too**: `hash(self, mut into: Hasher) sync`, where the body hands the parts that make a value what it is to `into.add(x)`, each of a type that hashes; it is Rust's `Hash`. `impl Hash` is written for a type the program declares and that is `Eq`, any other is `NK1249`; it replaces the hash the type would have had, and a type with an `impl Eq` is a hash map's key only through one. Its law is the program's as well: two values `eq` calls equal feed `add` the same values. **`Hash` is a standard bound** beside `Eq` and `Ord` ([ADR-010](adr/adr-010.md) D13): `[T: Hash]` gives the body `==` and `!=`, as `[T: Eq]` does, and lowers to Rust's `Hash + Eq`; until a program's own type can hash, the language answers it for the types it hashes itself (the numbers except the floats, `bool`, `scalar`, `String`, `Bytes`, and a tuple, list or option of those). A type parameter in a hashed position (a hash map's key, a set's element, or an argument to a parameter bounded by `Hash`) needs `[T: Hash]`, and `[T: Eq]` alone is `NK1248`, whose help writes `[T: Hash]`. **`Clone` is a trait of the language too**: `clone(self) -> Self sync`, Rust's `Clone`. A bound `[T: Clone]` gives the body `.clone()` on a `T`. The language answers it, and an `impl Clone` is not written: a clone is always the copy of the parts. The numbers, `bool`, `scalar`, `String`, `Bytes` and a view copy; a container, a tuple and an option copy where what they hold does, and a `struct` or an `enum` the program declares where its parts do. A task's handle and a lock do not copy, and a call that passes one where `[T: Clone]` is wanted is `NK1164`.
 
 ---
 
@@ -2340,6 +2340,11 @@ names.
   `fn((name, v)) { ... }` (2.1, *Taking a tuple apart*). Two names are two
   arguments, never the parts of one tuple (`NK1101`)
 * **Arguments:** as many as the list says; the list is the only thing that says so
+* **Their types:** written, `fn(x: i64) { … }`, or taken from the first place of a
+  known function type the lambda is handed to, written in place or bound by `let`:
+  a parameter, or a field of a struct literal (`let g = fn(x) { 5 }` then
+  `H { f: g }` with `f: fn(i64) -> i64`). These are uses as 2.4 lists them;
+  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5)
 * **A lambda that names none takes none**, so `fn { ... }` is the zero-argument
   form, which is what `.or_insert_with fn { Stats(0) }` takes
 
@@ -2485,7 +2490,9 @@ binding: the change would reach only the lambda's own copy, never the binding
 the reader sees (#2047). A kept lambda that only reads what it captures, or
 changes its own locals, is unchanged, and so is a lambda run in place, which
 changes the binding itself ([ADR-views-v4](adr/adr-views-v4.md) D17). A field that holds one is called like a method, `button.on_click(4)`, where the
-struct has no method of that name. A named function stands where a function
+struct has no method of that name. Any other expression of a function type is
+called where it stands, its `(` on its line, `adder(3)(1)` or `fs[0](2)`
+([ADR-callable-v1](adr/adr-callable-v1.md)). A named function stands where a function
 value is wanted. A kept value handed to a parameter that only runs it is lent.
 Two values of a type that holds a function are not compared (`NK1188`).
 
@@ -2506,7 +2513,7 @@ fn main() throws {
 #### D. A Lambda That Runs at Most Once
 
 **A lambda handed to a parameter that runs it at most once may give away what
-it captures** ([ADR-lambdas-1](adr/adr-lambdas-1.md)). Inside any other lambda,
+it captures** ([ADR-lambdas-v2](adr/adr-lambdas-v2.md)). Inside any other lambda,
 handing a captured value to something that keeps it is refused (`NK2105`,
 6.5), because a second run would find it gone. A lambda that runs at most once
 has no second run: it may put a captured value into a field, a container or a
@@ -4016,7 +4023,7 @@ innermost block that holds the `async` form. **`async` starts only tasks whose
 number stands in the source**: an `async` form inside a loop's body is refused
 (`NK2120`), and the help writes `xs.par_iter().for_each fn(x) { … }`. A free
 task, `async(detached)`, is not counted: its group is the process (8.2), so it
-may stand in a loop's body ([ADR-async-v6](adr/adr-async-v6.md) D42). A
+may stand in a loop's body ([ADR-async-v7](adr/adr-async-v7.md) D42). A
 lambda's body is a function of its own (5.3), so a lambda written in a loop may
 hold one. What was bound inside the group, in a block that ends before the
 group does, the task takes with it as a free task does (8.3). A `break`,
@@ -4047,7 +4054,10 @@ waits for `a` where it first names it. Where `b`'s task takes `a` by value,
 `a` is handed over where `b` starts, and a later mention of `a` is `NK2105`.
 Two tasks that read `a` read the one value. Where `a` fails, the first
 mention of it in written order receives the failure, and every other task that
-waits for `a` is cancelled.
+waits for `a` is cancelled. A later read of such a cancelled task, or of `a`
+itself once that mention received its failure, throws `task::Abandoned`, which
+names `a`'s failure as its cause and is not that failure again
+([ADR-async-v7](adr/adr-async-v7.md) D41, D43).
 
 **Options.** `async(limit: n, within: d, admission: s)` stands before `{` and
 before the task's expression; options and the handle options are written in
@@ -4131,7 +4141,7 @@ and cancels none.
 task whose body has no panic site, and calls nothing that can panic, adds no
 failure, so nothing is asked of the code around it; one that can panic makes
 the form throw `task::Crashed`, which is caught or declared with `throws` as
-any failure is ([ADR-async-v6](adr/adr-async-v6.md) D35). A crash that the
+any failure is ([ADR-async-v7](adr/adr-async-v7.md) D35). A crash that the
 task's own fallback takes is handled there and cancels no sibling (D36). A task whose memory block is full ends with
 `task::OverBudget` (Part II, Chapter 12) and fails only itself.
 
@@ -4160,7 +4170,7 @@ async(detached) fn { println("I am running in the background!") }
 ```
 
 `spawn fn { … }`, the form this replaces, is still accepted and means the same
-until every program is moved; then `spawn` is released ([ADR-async-v6](adr/adr-async-v6.md) D13).
+until every program is moved; then `spawn` is released ([ADR-async-v7](adr/adr-async-v7.md) D13).
 
 A free task does not end the program. An error that arrives in a task ends the task, `process::Exit` (7.1) included, and every such error has a receiver ([ADR-346](adr/adr-346.md)):
 

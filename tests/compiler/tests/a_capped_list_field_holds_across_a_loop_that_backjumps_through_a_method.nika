@@ -1,6 +1,6 @@
 // A list field whose every element is at most another field's length
 // keeps that bound past a loop that shortens the other field only through
-// a method of its own value (ADR-306 D21, #1808): `search` calls
+// a method of its own value (ADR-prover-found-facts-v1 D2, #1808): `search` calls
 // `self.backjump` in a `while`, and `backjump` is itself checked to keep
 // the rule, so the bound stands at the loop's head and at the exit, and
 // `trail[i]` below the first mark in `carried` is proved.

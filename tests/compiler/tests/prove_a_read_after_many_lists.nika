@@ -1,5 +1,5 @@
-/// **A read after a loop that grows many lists keeps its relation** (ADR-306
-/// D30, #1500): one loop pushes to `xs`, `ys` and 30 other local lists, so
+/// **A read after a loop that grows many lists keeps its relation** (ADR-prover-walk-v1
+/// D7, #1500): one loop pushes to `xs`, `ys` and 30 other local lists, so
 /// the point after it holds more turn facts than a question is asked with.
 /// Every turn fact reads the loop's `#turn`, so all of them are connected to
 /// the goal of `ys[i]`; the question takes the nearest, and `xs`'s and `ys`'s

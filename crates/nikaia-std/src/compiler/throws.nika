@@ -54,6 +54,9 @@ pub struct ThrowsGraph {
     /// The fatal error types (ADR-345 D1), for a library's method a `catch`
     /// keeps.
     pub fatal: collections::BTreeSet[String],
+    /// **What the handles a function joins throw** (ADR-async-v7 D40), per
+    /// function: the sets their types carry, met outside a `catch`.
+    pub joined: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 /// **The graph before any unit is walked**: the type checker's method calls
@@ -61,11 +64,15 @@ pub struct ThrowsGraph {
 /// (ADR-345 D1).
 pub fn throws_graph(own: ref Ledger, library: ref Ledger, resolved: ref collections::BTreeMap[String, CheckMethodCalls]) -> ThrowsGraph {
     let mut methods: collections::BTreeMap[String, MethodsCalled] = collections::BTreeMap()
+    let mut joined: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
     for (key, calls) in resolved {
         let called = MethodsCalled { resolved: calls.resolved.clone(), unseen: calls.unresolved || calls.code_fails, fields: calls.fields_called.clone(), swallowed: calls.swallowed.clone() }
         methods.insert(key.clone(), called)
+        if calls.joined.len() > 0 {
+            joined.insert(key.clone(), calls.joined.clone())
+        }
     }
-    return ThrowsGraph { methods: methods, direct: collections::BTreeMap(), calls: collections::BTreeMap(), fatal_calls: collections::BTreeMap(), fatal: fatal_types(own, library) }
+    return ThrowsGraph { methods: methods, direct: collections::BTreeMap(), calls: collections::BTreeMap(), fatal_calls: collections::BTreeMap(), fatal: fatal_types(own, library), joined: joined }
 }
 
 /// **The fatal error types** (ADR-345 D1): every type an `impl Fatal` names,
@@ -149,6 +156,7 @@ pub fn unit_throws(program: ref Program, names: ref winnow_grammar::InternerCont
 // after all is `?`, as an unresolved one is.
 fn with_methods(key: ref String, thrown: ref Thrown, own: ref Ledger, library: ref Ledger, mut graph: ThrowsGraph) {
     let mut named = thrown.direct.clone()
+    named.extend(graph.joined[key]?.clone() ?? collections::BTreeSet())
     let mut called: collections::BTreeSet[String] = collections::BTreeSet()
     // **A call by a name is the place of that name** (ADR-351 D1, D4): a
     // parameter or a name of code the checker saw called, `?` where not.
@@ -686,7 +694,7 @@ pub struct Thrown {
     /// **Under `raw-sinks = "warn"`, a raw sink's part throws its error**
     /// (ADR-raw-sinks-1 D7): what `raw_sink_thrown` reads.
     raw_sinks_warn: bool,
-    /// **Whether a value-form task's failure is caught** (ADR-async-v6 D6,
+    /// **Whether a value-form task's failure is caught** (ADR-async-v7 D6,
     /// D22, #2829): a part of a tuple, an argument or an operand of a
     /// `catch`'s guarded expression is waited for before them, where that
     /// `catch` is not, so it keeps what held outside it; the task the `catch`
@@ -775,7 +783,7 @@ fn raw_sink_has_a_part(expr: ref Expr, holes_of: fn(ref Expr) -> Vec[Expr] sync)
 // it is the handler of a `catch`, which is where `throw error` passes on what
 // the guarded half threw rather than naming something new.
 fn thrown_in_block(block: ref Block, names: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, contribution_of: fn(ref Expr) -> Contribution sync, in_a_handler: bool, mut out: Thrown) {
-    // **A diamond's later waiter can be abandoned** (ADR-async-v6 D41): a
+    // **A diamond's later waiter can be abandoned** (ADR-async-v7 D41): a
     // read of it throws `task::Abandoned` where the task it waits for can
     // fail: throws itself, or calls what may.
     for (_, shared) in diamond_waiters(block, names) {
@@ -856,7 +864,7 @@ fn thrown_in(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_o
             }
         }
         Expr::MethodCall { receiver, method, args, config, .. } => {
-            // **`xs.par_iter(within: d)`** (ADR-async-v6 D27): the step that
+            // **`xs.par_iter(within: d)`** (ADR-async-v7 D27): the step that
             // ends the walk throws `task::TimedOut` once `d` ran out.
             if !caught && names.resolve(method) == "par_iter" && config.iter().any(fn(setting) { names.resolve(setting.name) == "within" }) {
                 out.direct.insert("task::TimedOut")
@@ -887,7 +895,7 @@ fn thrown_in(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_o
         // **A task's crash is an error to whoever waits for it** (Part II
         // 12.7, ADR-328 D8): the function that starts it throws
         // `task::Crashed`, as a `task::scope` in it does, where the task can
-        // panic (ADR-async-v6 D35); the host's answer for the form says so.
+        // panic (ADR-async-v7 D35); the host's answer for the form says so.
         Expr::Async(inner, _, within, _) => {
             let waited = out.task_caught
             if !waited {
@@ -897,10 +905,12 @@ fn thrown_in(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_o
             thrown_in(inner, names, holes_of, contribution_of, in_a_handler, waited, out)
         }
         // **A deadline that runs out is the failure `task::TimedOut`**
-        // (ADR-async-v6 D16, #986): it arrives where the task's own do, so a
+        // (ADR-async-v7 D16, #986): it arrives where the task's own do, so a
         // fallback stands in for it.
         Expr::AsyncGroup(_, _, within, _, _) => thrown_by_a_deadline(within, names, holes_of, contribution_of, in_a_handler, caught, out),
-        Expr::Spawn { within, .. } => thrown_by_a_deadline(within, names, holes_of, contribution_of, in_a_handler, caught, out),
+        // **A task's deadline is its handle's** (ADR-async-v7 D40): it fails
+        // the task, whose set the handle carries to its `join`.
+        Expr::Spawn { .. } => {}
         Expr::Throw(inner, _) => thrown_in(inner, names, holes_of, contribution_of, in_a_handler, caught, out),
         Expr::Cast { expr, .. } => thrown_in(expr, names, holes_of, contribution_of, in_a_handler, caught, out),
         Expr::Field { base, .. } => thrown_in(base, names, holes_of, contribution_of, in_a_handler, caught, out),
@@ -988,9 +998,9 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
         Expr::Unsafe(block, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
         Expr::Overlap(block, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
         Expr::Closure { body, .. } => thrown_in_block(body, names, holes_of, contribution_of, in_a_handler, out),
-        // ADR-346 D5: a task's errors reach whoever joins it; the starter is
-        // where its handle is joined or handed on.
-        Expr::Spawn { body, .. } => thrown_in_blocks(body, names, holes_of, contribution_of, in_a_handler, out),
+        // ADR-346 D5, ADR-async-v7 D40: a task's errors reach whoever joins
+        // it, through its handle's set; the start site counts none of them.
+        Expr::Spawn { .. } => {}
         Expr::Call { func, args, config, .. } => {
             thrown_in_blocks(func, names, holes_of, contribution_of, in_a_handler, out)
             for arg in args {
@@ -1024,7 +1034,15 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
         }
         Expr::TryCatch { expr, handler, .. } => {
             thrown_in_blocks(expr, names, holes_of, contribution_of, in_a_handler, out)
-            thrown_in_block(handler, names, holes_of, contribution_of, true, out)
+            // **A task's fallback is its handle's** (ADR-async-v7 D40): what it
+            // throws reaches the `join`, not the start site.
+            let fallback_of_a_task = match expr {
+                Expr::Spawn { written_async, .. } => written_async,
+                else => false,
+            }
+            if !fallback_of_a_task {
+                thrown_in_block(handler, names, holes_of, contribution_of, true, out)
+            }
         }
         Expr::Match { arms, .. } => {
             for arm in arms {
@@ -1196,7 +1214,7 @@ fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
     return null
 }
 
-// `within: d` of an `async(…)` form (ADR-async-v6 D16): `d` itself, and the
+// `within: d` of an `async(…)` form (ADR-async-v7 D16): `d` itself, and the
 // `task::TimedOut` its running out ends the task with.
 fn thrown_by_a_deadline(within: ref Expr?, names: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, contribution_of: fn(ref Expr) -> Contribution sync, in_a_handler: bool, caught: bool, mut out: Thrown) {
     let d = within ?? return

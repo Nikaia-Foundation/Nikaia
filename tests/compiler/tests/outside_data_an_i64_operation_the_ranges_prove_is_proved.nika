@@ -1,6 +1,6 @@
 // An `i64` operation outside data reaches, which the prover states no goal
 // of but the bounds walk proves by ranges after a guard, is marked `proved`
-// by `--bounds`, not an NK1303 site (ADR-395 D2, ADR-396 D7, #1660).
+// by `--bounds`, not an NK1303 site (ADR-prover-refusals-v1 D3, D12, #1660).
 use std::io
 use std::text
 

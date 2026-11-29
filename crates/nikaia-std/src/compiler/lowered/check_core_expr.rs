@@ -82,6 +82,73 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     ty
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CheckHeldTask {
+    pub(crate) guarded: Option<CheckGuarded>,
+    pub(crate) caught: bool,
+    pub(crate) swallowed: Option<collections::BTreeSet<String>>,
+    pub(crate) handed: Option<CheckHanded>,
+    pub(crate) probing: bool,
+    pub(crate) held: bool,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_hold_a_task(state: &mut CheckState) -> CheckHeldTask {
+    let saved = CheckHeldTask { guarded: match state.flow.guarded.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, caught: state.flow.caught, swallowed: match state.flow.swallowed.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, handed: match state.handed_over.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, probing: state.flow.task_probe, held: state.flow.task_held };
+    state.flow.guarded = Some(CheckGuarded::nothing());
+    state.flow.caught = true;
+    state.flow.swallowed = Some(collections::BTreeSet::new());
+    state.handed_over = None;
+    state.flow.task_probe = true;
+    state.flow.task_held = true;
+    saved
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_task_held(state: &mut CheckState, saved: CheckHeldTask) -> collections::BTreeSet<String> {
+    let found: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || CheckGuarded::nothing());
+    state.flow.guarded = saved.guarded;
+    state.flow.caught = saved.caught;
+    state.flow.swallowed = saved.swallowed;
+    state.handed_over = saved.handed;
+    state.flow.task_probe = saved.probing;
+    state.flow.task_held = saved.held;
+    let mut raw = found.thrown.copy_owned();
+    if found.unanswered { raw.insert(String::from("?")); }
+    raw
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_task_runs_with(state: &mut CheckState, task: i64, set: &collections::BTreeSet<String>) {
+    let function = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.task_sets.entry(String::from(function)).or_insert(collections::BTreeMap::new()).insert(task, set.copy_owned());
+}
+
+pub(crate) fn check_core_expr_carrying(ty: &Ty, raw: &collections::BTreeSet<String>) -> Ty {
+    match ty {
+        Ty::Named { name, args, .. } => if a_handle_name(name) && !args.is_empty() { handle_carrying(name, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, raw, raw) } else { ty.clone() },
+        _ => ty.clone(),
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> Ty {
@@ -362,7 +429,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because the task started here waits for a pending value another task waits for too.", "Where that value fails, the task that waits for it first receives the failure; this one is cancelled where it waits, and reading it throws `task::Abandoned` (ADR-async-v6 D41).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
+                check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because the task started here waits for a pending value another task waits for too.", "Where that value fails, the task that waits for it first receives the failure; this one is cancelled where it waits, and reading it throws `task::Abandoned` (ADR-async-v7 D41).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
             }
             if state.flow.async_group.is_some() { state.a_task_takes_inner_names(world, inner, id_of(expr) as i64, span); }
             let mut at = changed_from;
@@ -453,16 +520,22 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         },
         Expr::Spawn { body, written_async, child, within, admission, .. } => {
             let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let child = *child; let written_async = *written_async;
-            check_core_async_within(state, world, host, (within).as_ref(), span);
             check_core_async_admission(state, world, host, (admission).as_ref(), span);
-            if written_async && state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
+            if written_async && child && state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
             if !written_async && !child { state.a_spawn_replaced(world, expr, span); }
             if child {
                 state.flow.async_started += 1;
                 state.flow.starts_async = true;
                 state.an_async_inside_a_door(span);
             }
-            check_core_ops_spawn(state, world, host, body, written_async, child, span)
+            let held = check_core_expr_hold_a_task(state);
+            check_core_async_within(state, world, host, (within).as_ref(), span);
+            let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span);
+            check_core_async_crash(state, world, host, body, span);
+            let raw = check_core_expr_task_held(state, held);
+            let carrying = check_core_expr_carrying(&ty, &raw);
+            if handle_set(&carrying, false).is_some() { check_core_expr_task_runs_with(state, id_of(expr) as i64, &raw); }
+            carrying
         },
         Expr::Dsl { target, package, context, content, .. } => { let context = *context; let package = *package; let target = *target; check_core_expr_dsl(state, world, host, expr, target, package, context, content, span) },
         Expr::Asm { .. } => {
@@ -758,7 +831,7 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v6 D16).", &format!("Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v7 D16).", &format!("Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", function));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -786,7 +859,7 @@ pub(crate) fn check_core_async_admission<H: CheckHost>(state: &mut CheckState, w
         if types.contains(&named) { return; }
     }
     if !state.structs.contains_key(&named) && !state.enums.contains_key(&named) { return; }
-    state.findings.push(check_refusal("NK1164", span, format!("`admission:` needs a `task::Admission` here, but `{}` isn't one.", named), vec![String::from("The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v6 D18).")], Some(format!("Write `impl task::Admission for {} {{ … }}`, or pass a type that already has one.", named))));
+    state.findings.push(check_refusal("NK1164", span, format!("`admission:` needs a `task::Admission` here, but `{}` isn't one.", named), vec![String::from("The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v7 D18).")], Some(format!("Write `impl task::Admission for {} {{ … }}`, or pass a type that already has one.", named))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -807,7 +880,7 @@ pub(crate) fn check_core_async_crash<H: CheckHost>(state: &mut CheckState, world
     }, || "".into());
     if places_of_task(task, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library) { check_core_async_fails(state, span, "task::OverBudget", "This function can fail, because the task started here can run over its memory budget.", "A task builds its lists and texts in its own block; when the block is full, whoever waits for the task gets `task::OverBudget` (ADR-327 D13).", &format!("Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", function)); }
     if !panics_of_task(task, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library) { return; }
-    check_core_async_fails(state, span, "task::Crashed", "This function can fail, because the task started here can panic.", "A panic in a task ends that task, and whoever waits for it gets `task::Crashed` (ADR-async-v6 D35).", &format!("Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::Crashed", "This function can fail, because the task started here can panic.", "A panic in a task ends that task, and whoever waits for it gets `task::Crashed` (ADR-async-v7 D35).", &format!("Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", function));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -817,7 +890,7 @@ pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v6 D27).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v7 D27).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

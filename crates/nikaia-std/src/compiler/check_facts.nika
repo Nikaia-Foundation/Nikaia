@@ -82,7 +82,7 @@ pub struct FactClaim {
     pub assumed: bool,
 }
 
-/// **Where a task of `async e` is waited for** (ADR-async-v6 D6), for the
+/// **Where a task of `async e` is waited for** (ADR-async-v7 D6), for the
 /// lowering onto tasks (#986): before a call or an operation (its node), before
 /// a statement of the binding's block (its span's start), or at its group's end.
 /// `Handle` is an `async(handle)`'s task (D11): waited for where its handle is
@@ -220,7 +220,7 @@ pub struct CheckFacts {
     /// searcher, built for every call; a `char` is a `memchr`.
     pub char_patterns: collections::BTreeMap[i64, String],
     /// **`a.compare(b)` and `a.eq(b)` on a type the language orders or equates**
-    /// (ADR-341 D2), by the receiver: which side is a view (bit 0 the receiver,
+    /// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
     /// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
     pub standard_compares: collections::BTreeMap[i64, i64],
     pub count_args: collections::BTreeSet[i64],
@@ -228,7 +228,7 @@ pub struct CheckFacts {
     pub map_keys: collections::BTreeMap[(i64, bool), FactKeyForm],
     pub slice_indices: collections::BTreeSet[i64],
     pub list_indices: collections::BTreeSet[i64],
-    /// **The base of each index that reads a map's key** (ADR-396 D4,
+    /// **The base of each index that reads a map's key** (ADR-prover-refusals-v1 D9,
     /// #2371), by its node: such an index has no bound, so outside data in
     /// its key is no `NK1302`, whatever the base is written as.
     pub map_indices: collections::BTreeSet[i64],
@@ -259,25 +259,25 @@ pub struct CheckFacts {
     pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
     pub std_lengths: collections::BTreeSet[i64],
     pub sized_lengths: collections::BTreeSet[i64],
-    /// **The field reads of a whole-number type**, by node (ADR-306 D17):
+    /// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
     /// the bounds walk reads a path of fields to one as a number. And the
     /// calls of that type a `let` binds (#781).
     pub whole_fields: collections::BTreeSet[i64],
     /// **Of `whole_fields`, the field and element reads, with their type**
-    /// (ADR-306 D34): a term's type is its range.
+    /// (ADR-prover-found-facts-v1 D9): a term's type is its range.
     pub whole_types: collections::BTreeMap[i64, String],
     /// **The `for` heads that bind one whole number**, by the node of what
-    /// they walk (ADR-306 D7), with its type: the bounds walk reads the
+    /// they walk (ADR-prover-found-facts-v1 D1), with its type: the bounds walk reads the
     /// binding as a number in its type's range (D34).
     pub whole_loops: collections::BTreeMap[i64, String],
     /// **The `for` heads that bind several names**, by the node of what they
     /// walk, with the positions of the names bound to a whole number
-    /// (ADR-306 D7): `for (at, unit) in rows` reads each as a number.
+    /// (ADR-prover-found-facts-v1 D1): `for (at, unit) in rows` reads each as a number.
     pub whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
     /// **Each `let` of one name without a written type whose value is a whole
     /// number**, by the statement's start, with the type (#1358): the prover
     /// reads the name as a whole number, as it reads `let n: i64`. A list, a
-    /// text or a map is kept too, by its type's name (ADR-396 D4), and so is
+    /// text or a map is kept too, by its type's name (ADR-prover-refusals-v1 D9), and so is
     /// the type of a call's result, whose fields the prover then reads, and
     /// an element with a length a `for` binds, by the `for`'s start.
     pub whole_lets: collections::BTreeMap[i64, String],
@@ -285,7 +285,7 @@ pub struct CheckFacts {
     /// checker folds is its refusal, and the prover asks no `d != 0` of it.
     pub zero_divisors: collections::BTreeSet[i64],
     /// **Each statement `NK1116` refused a folded number at**, by its start:
-    /// the prover refuses no overflow there again (ADR-306 D15).
+    /// the prover refuses no overflow there again (ADR-prover-refusals-v1 D1).
     pub unfit_numbers: collections::BTreeSet[i64],
     /// **The `N` of each `Array[T, N]` read or counted**, by node (#711).
     pub array_lengths: collections::BTreeMap[i64, i64],
@@ -294,13 +294,13 @@ pub struct CheckFacts {
     pub negations: collections::BTreeMap[i64, String],
     /// **Every `x << k` and `x >> k` whose count is not a literal**, by the
     /// byte its operator starts at, with `x`'s whole-number type: its count is
-    /// a goal of the bounds walk (ADR-306 D18).
+    /// a goal of the bounds walk (ADR-prover-walk-v1 D6).
     pub shifts: collections::BTreeMap[i64, String],
     /// **Every `/` and `%` on one whole-number type**, by the byte its
     /// operator starts at (the statement's first byte for `x /= d`), with
     /// that type: `d != 0`, and on a signed type not the least value by
-    /// `-1`, is a goal of the bounds walk, which `--bounds` lists (ADR-396
-    /// D7, #1578). The check stays in the machine code (ADR-395 D3).
+    /// `-1`, is a goal of the bounds walk, which `--bounds` lists (ADR-prover-refusals-v1
+    /// D12, #1578). The check stays in the machine code (ADR-prover-refusals-v1 D4).
     pub divisions: collections::BTreeMap[i64, String],
     /// **A method call on a type `std`'s ledger describes**, by the call's
     /// node, with that type's name as the ledger keys it (`Bytes`, `u64`):
@@ -318,7 +318,7 @@ pub struct CheckFacts {
     /// **The struct a field is read from** (#1573), by the node of the
     /// field's base: the prover carries outside data through `Type.field`.
     pub field_owners: collections::BTreeMap[i64, String],
-    /// **What carries outside data in the package** (ADR-396 D1, #1573):
+    /// **What carries outside data in the package** (ADR-prover-refusals-v1 D6, #1573):
     /// read off the walk's facts in the ledger's pass too, which runs no
     /// prover, so a dependency's ledger names its sources.
     pub outside: ProverOutside,
@@ -388,15 +388,20 @@ pub struct CheckFacts {
     pub optional_fallbacks: collections::BTreeSet[i64],
     pub flat_reads: collections::BTreeSet[i64],
     /// **Where each `async e` task is waited for**, by the `async` node
-    /// (ADR-async-v6 D6, D9): what the lowering joins it at.
+    /// (ADR-async-v7 D6, D9): what the lowering joins it at.
     pub async_waits: collections::BTreeMap[i64, CheckAsyncWait],
+    /// **What each handle's task can fail with where it runs**, by its
+    /// function and its `async` node (ADR-async-v7 D40): the task's set, or
+    /// its fallback's where it has one. The function's group carries it to
+    /// the join, where the function's own set may not.
+    pub task_sets: collections::BTreeMap[String, collections::BTreeMap[i64, collections::BTreeSet[String]]],
     /// **The `async e` bindings only other tasks name, two or more of them**
-    /// (ADR-async-v6 D8, a diamond, #986), by the `async` node: they read the
+    /// (ADR-async-v7 D8, a diamond, #986), by the `async` node: they read the
     /// one value, so the lowering keeps it for all (`task::Read`). One that
     /// moves it leaves the other's mention refused (`NK2105`).
     pub async_shared: collections::BTreeSet[i64],
     /// **The later readers of such a binding, whose own binding is read**
-    /// (ADR-async-v6 D41), by their `async` node, each with the shared task's
+    /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
     /// these are cancelled where they wait, so a read of one throws
     /// `task::Abandoned` (`names::diamond_waiters`).
@@ -552,7 +557,7 @@ pub struct CheckFacts {
     pub kept_results: collections::BTreeMap[i64, String],
     pub kept_hulls: collections::BTreeMap[i64, Vec[String]],
     pub kept_owned: collections::BTreeMap[i64, Vec[String]],
-    /// **The names a task of `async e` takes** (ADR-async-v6 D2, #2653), by
+    /// **The names a task of `async e` takes** (ADR-async-v7 D2, #2653), by
     /// the `async` node: those bound in a block inside its group, numbers and
     /// views among them, which the lowering moves into the task, since its
     /// rest may outlive their block under a gate.
@@ -584,14 +589,18 @@ pub struct CheckFacts {
     /// element's `Result`; with what the walk fails with, read off its type
     /// (#2742), for a `catch` around the walk to open.
     pub failing_item_receivers: collections::BTreeMap[i64, Vec[String]],
+    /// **A walk of a kept chain that lends its lines** (ADR-chain-loop-v1
+    /// D7, #2899), by its receiver's node: `count`, `join`, `fold`, `any` or
+    /// `all` reads each line where the chain's state lends it, copying none.
+    pub lent_walks: collections::BTreeSet[i64],
     /// **A step that ends a `par_iter` walk whose elements or lambda can
-    /// fail** (ADR-async-v6 D26, #2681), by its receiver's node: every element
+    /// fail** (ADR-async-v7 D26, #2681), by its receiver's node: every element
     /// runs, the first failure in input order is the call's and the others its
     /// `secondary` list (`par::kept_failures`), where a sequence stops at the
     /// first.
     pub kept_failure_ends: collections::BTreeSet[i64],
     /// **A `par_iter` lambda that never pauses and places an allocation in
-    /// a block** (ADR-async-v6 D28, ADR-327 D13), by its node: each element
+    /// a block** (ADR-async-v7 D28, ADR-327 D13), by its node: each element
     /// runs with a task's budget in its piece's block, and a full block ends
     /// that element alone with `task::OverBudget`, kept among the call's
     /// failures (`par::in_block`).
@@ -644,7 +653,7 @@ pub struct CheckFacts {
     pub generic_fn_slots: collections::BTreeMap[i64, Vec[bool]],
     pub pausing_lambdas: collections::BTreeMap[i64, FactPausing],
     /// **The list `map`s that may run element by element with the step their
-    /// result goes into** (ADR-342 D1), by the call's id: the receiver is a
+    /// result goes into** (ADR-chain-loop-v1 D1), by the call's id: the receiver is a
     /// list and the lambda touches nothing and changes no name outside it.
     pub fused_maps: collections::BTreeSet[i64],
     pub paused_scopes: collections::BTreeSet[i64],
@@ -787,7 +796,7 @@ pub struct CheckFacts {
     pub reaches: collections::BTreeMap[(String, String), CallReach],
     pub published: collections::BTreeMap[String, Published],
     /// **Each index data from outside reaches, and what became of it**
-    /// (ADR-396 D5), by where it stands and how it is written, as the
+    /// (ADR-prover-refusals-v1 D10), by where it stands and how it is written, as the
     /// prover's last walk left it: `--bounds` lists them.
     pub outside_indices: collections::BTreeMap[(i64, String), OutsideIndex],
     /// **Each call that hands a path from outside to `fs::Root::Anywhere`
@@ -913,7 +922,7 @@ pub struct CheckFacts {
     /// `fold_merged` below, which a list's `iter()` at `no` has as well as a
     /// walk on every core, beside the language below's own two-argument `fold`.
     pub par_folds: collections::BTreeSet[i64],
-    /// **The steps that end a walk with `within:`** (ADR-async-v6 D27), by
+    /// **The steps that end a walk with `within:`** (ADR-async-v7 D27), by
     /// their receiver's node: the lowering writes `par::ended(…)` around
     /// each, which throws `task::TimedOut`.
     pub timed_ends: collections::BTreeSet[i64],
@@ -1073,6 +1082,7 @@ impl CheckFacts {
             optional_fallbacks: collections::BTreeSet(),
             flat_reads: collections::BTreeSet(),
             async_waits: collections::BTreeMap(),
+            task_sets: collections::BTreeMap(),
             async_shared: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
@@ -1136,6 +1146,7 @@ impl CheckFacts {
             failing_through_lambdas: collections::BTreeMap(),
             failing_through_calls: collections::BTreeMap(),
             failing_item_receivers: collections::BTreeMap(),
+            lent_walks: collections::BTreeSet(),
             kept_failure_ends: collections::BTreeSet(),
             blocked_lambdas: collections::BTreeSet(),
             valueless_lambdas: collections::BTreeSet(),
@@ -1358,7 +1369,7 @@ fn check_claim_refused(held: ref ClaimHeld?) -> String? {
 /// `main`'s preconditions carried back from a callee (ADR-269 D15, ADR-cli-v1
 /// D3), which no `assert` of `main` states: each is a row of its own.
 /// `derived` gives the preconditions the build derived from a private
-/// function's callers (ADR-391 D4), as `bounds_report_derived` writes them:
+/// function's callers (ADR-prover-found-facts-v1 D14), as `bounds_report_derived` writes them:
 /// each a row marked `derived`, in green after the rest, counted apart from
 /// the asserts.
 ///
@@ -1467,7 +1478,7 @@ pub fn check_claims_report(claims: ref collections::BTreeMap[(i64, i64), FactCla
     if assumed.len() > 0 {
         vouched = f"; assumed {assumed.len()}"
     }
-    // **What callers proved** (ADR-391 D4): no `assert` states it, so it is
+    // **What callers proved** (ADR-prover-found-facts-v1 D14): no `assert` states it, so it is
     // counted on its own.
     if derived.len() > 0 {
         vouched = f"{vouched}; derived from the callers {derived.len()}"

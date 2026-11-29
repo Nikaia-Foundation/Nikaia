@@ -1,5 +1,5 @@
 // The bounds walk's cost probe (#2052): a type of six lists of one length,
-// whose marks are capped by the trail's length (ADR-306 D21), and a
+// whose marks are capped by the trail's length (ADR-prover-found-facts-v1 D2), and a
 // builder that calls its methods fifteen times a turn. Each call asks the
 // type's rules of the value built (`rules_lengths_hold`), each exit what
 // the function returns (`bounding_returned`). The callgrind total of

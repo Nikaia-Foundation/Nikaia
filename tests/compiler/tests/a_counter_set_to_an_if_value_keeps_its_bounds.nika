@@ -1,4 +1,4 @@
-// #1669 (ADR-306): a loop counter set to another name's value keeps what
+// #1669 (ADR-prover-walk-v1): a loop counter set to another name's value keeps what
 // tied that name to the counter's old value. `i = child` past `let child =
 // if … { l + 1 } else { l }`, where the arms give `l <= child <= l + 1` and
 // `l == 2 * i + 1`, keeps `i >= 0`; the walk forgot `l`'s tie to `i` and

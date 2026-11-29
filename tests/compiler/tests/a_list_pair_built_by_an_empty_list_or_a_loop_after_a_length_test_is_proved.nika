@@ -1,4 +1,4 @@
-// #1655 (ADR-306 D23, ADR-369 D4): `ks` set in the arms of a `match`, and
+// #1655 (ADR-prover-found-facts-v1 D4, ADR-369 D4): `ks` set in the arms of a `match`, and
 // `cols` built after it by `if ks.len() == 0 { cols = [] } else { for k
 // in ks { cols.push(..) } }`: each branch leaves the lists as long as each
 // other, so the one construction of `Row` keeps the rule and `row.ks[0]`

@@ -5,8 +5,9 @@ work** (owner, 2026-11-14): the sessions running at the same time (a solver, a
 CI session, a lane) form a swarm, each with its own driver
 (`scripts/drive.nika`) and its own agents. Each one talks to the owner and
 takes new `NK` codes for its own agents. **The work order is the issue**: the
-driver queues its lane's `ready` issues itself and renders the agent's prompt
-from each; nobody writes briefs by hand. **The release is the driver's**: after
+driver queues its lane's `ready` issues itself, marks each queued one with
+the label `queued` until its run sets `wip` (`drive_queued_sync`), and renders
+the agent's prompt from each; nobody writes briefs by hand. **The release is the driver's**: after
 each push it runs `scripts/release.nika`, which raises the version and writes
 the `CHANGELOG.md` entry from the reports' `Changelog:` lines; the session
 checks that it ran (`DIR/released.txt` must exist) and does not do it by hand.
@@ -171,7 +172,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   workflow, `drive.nika --ci-wait` follows it with `gh api`); green, it pushes the
   tested commit; red, a QA agent (`.claude/agents/qa.md`) gets the briefs and
   reports of the unpushed commits and fixes forward, at most two rounds, then
-  the driver escalates.
+  the driver escalates. A green run whose job (or the whole run) took more
+  than twice its median over the last 10 green `ci/` runs and at least 10
+  minutes more gets `SLOW <job> <minutes> min, median <minutes> min` lines and
+  one `Slow: <jobs>` line in the driver log, next to `Gate: green` (#2898): a
+  warning, never red. The supervisor reports a `Slow:` line to the owner and
+  files it as an issue naming the job and both durations; the issue counts
+  the cost (`docs/measuring.md`), since wall time on shared runners is noisy.
 * **Order of work: the score (`docs/priorities.md`), delegated by
   the owner (2026-10-25).** Bugs before moving is the default: as a rule one
   builder works on compiler bugs and one on self-hosting, and self-hosting
@@ -627,7 +634,7 @@ own driver run:
   brought down. Data from outside that smuggles itself into a log, a query or
   a command (injection); memory safety, ownership and sharing (doors, tasks,
   `--sharing`); robustness when the program's own memory runs out; and the
-  rules that refuse an unsafe use of outside data (ADR-269 D6, ADR-396), as
+  rules that refuse an unsafe use of outside data (ADR-269 D6, ADR-prover-refusals-v1), as
   rules and diagnostics. It does not make the prover stronger: where a rule
   waits for a proof the prover cannot give, the lane files that for the solver
   lane and the rule's issue is `blocked` on it.
@@ -657,7 +664,7 @@ own driver run:
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
-  labelled `async`: the build of ADR-async-v6 (the umbrella "async: one
+  labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.

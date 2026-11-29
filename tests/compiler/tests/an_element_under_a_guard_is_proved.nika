@@ -1,4 +1,4 @@
-// #1596 (ADR-306 D33): an element `xs[c]` of a whole-number type is a number
+// #1596 (ADR-prover-walk-v1 D5): an element `xs[c]` of a whole-number type is a number
 // of its own, so a guard on it bounds `xs[c] += 1`, and the add is written
 // without its check.
 

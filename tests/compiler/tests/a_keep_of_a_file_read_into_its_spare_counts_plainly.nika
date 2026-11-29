@@ -1,0 +1,31 @@
+// The keep of a file read into its loop's spare is counted plainly
+// (ADR-tether-v1 D28, #2892, #2859): `fs::read_to_string_into` hands the
+// buffer to the I/O worker and the keep's handle stays on the loop's thread.
+// A loop over `io::lines()` that holds lines is atomic: `std`'s pool counts
+// its keeps atomically, one type at both settings.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let program = "use std::cli\nuse std::fs\nuse std::io\n\nfn body(n: i64) -> String {\n    let mut g = String()\n    g.push_str(f\"w{n} \")\n    for _k in 0..<8 {\n        g.push_str(\"abcdefgh \")\n    }\n    return g\n}\n\nfn lines() -> String throws {\n    let mut before: String = \"\"\n    let mut prev: String = \"\"\n    for line in io::lines() {\n        before = prev\n        prev = line\n    }\n    return f\"{before}{prev}\"\n}\n\nfn main() throws {\n    let root = fs::scratch()\n    for n in 0..<10 {\n        fs::write(f\"f{n}.txt\", root, body(n))\n    }\n    let mut recent: Vec[String] = []\n    let mut total = 0\n    for i in 0..<400 {\n        let text = fs::read_to_string(f\"f{i % 10}.txt\", root)\n        for w in text.split(\" \") {\n            if w.len() > 0 {\n                if recent.len() < 16 {\n                    recent.push(w)\n                } else {\n                    total += recent[(i % 16)].len() as i64\n                    recent[(i % 16)] = w\n                }\n                break\n            }\n        }\n    }\n    println(f\"{recent.len()} {total} {recent[0]}\")\n    if cli::args().len() > 99 {\n        println(lines())\n    }\n}\n"
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text())
+    for line in out.stdout.lines() {
+        if line.contains(" counts plainly") || line.contains(" counts atomically") {
+            println(line.trim())
+        }
+    }
+    println(f"exit {out.code}")
+    print(out.stderr)
+    let ran = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text())
+    print(ran.stdout)
+    println(f"ran {ran.code}")
+}

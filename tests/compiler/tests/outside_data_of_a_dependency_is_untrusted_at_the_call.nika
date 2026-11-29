@@ -1,6 +1,6 @@
 // #1573: a `pub` function of another package whose result comes from
 // outside carries `provenance = "untrusted"` in that package's ledger, and
-// the call reads it (ADR-396 D1): the query of a request the dependency read
+// the call reads it (ADR-prover-refusals-v1 D6): the query of a request the dependency read
 // is data from outside here too, an index on it NK1302 and an `assert` NK1202.
 use std::env
 use std::fs

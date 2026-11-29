@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_body.nika
 //
 // **What a loop's body does, as the aggressive bounds and overflow walk asks
-// it** (ADR-306 D4, D7), moved from the compiler's `bounds` (ADR-294, #125):
+// it** (ADR-prover-walk-v1 D1, ADR-prover-found-facts-v1 D1), moved from the compiler's `bounds` (ADR-294, #125):
 // whether a `break` leaves the loop from its body, which lists a turn pushes
 // onto exactly once, and which names a lambda, a task, an `overlap` branch or
 // a `select` arm changes or hands on - a name the walk may not keep a fact
@@ -169,8 +169,8 @@ fn std_list_bound(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) ->
     }
 }
 
-/// **The lists a loop's body pushes onto exactly once per turn** (ADR-306
-/// D4): one `xs.push(v)` among the body's own statements, nothing else that
+/// **The lists a loop's body pushes onto exactly once per turn** (ADR-prover-walk-v1
+/// D1): one `xs.push(v)` among the body's own statements, nothing else that
 /// changes `xs`'s length or hands it on, nothing that binds it again, it is
 /// not `pinned`, and there is no way out of a turn before its end.
 fn filled_once(body: ref Block, pinned: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> Vec[String] {
@@ -482,15 +482,18 @@ fn tally_here(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_gr
                     add_variable(receiver, words, tally.names)
                 }
                 let on = variable_text(receiver, words) ?? ""
-                if deferred || on == "" || !readers.contains(f"{on}.{words.resolve(method)}") {
+                let name = words.resolve(method)
+                if deferred || !readers.contains(f".{name}") && (on == "" || !readers.contains(f"{on}.{name}")) {
                     add_variables(args, words, tally.names)
                 }
             },
-            Expr::SafeMethod { receiver, args, .. } => {
+            Expr::SafeMethod { receiver, method, args, .. } => {
                 if deferred {
                     add_variable(receiver, words, tally.names)
                 }
-                add_variables(args, words, tally.names)
+                if deferred || !readers.contains(f".{words.resolve(method)}") {
+                    add_variables(args, words, tally.names)
+                }
             },
             Expr::Call { func, args, .. } => {
                 if deferred || !readers.contains(body_callee_text(func, words) ?? "") {
@@ -500,7 +503,7 @@ fn tally_here(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_gr
             else => {},
         },
         // **A deferred body that may change a value pins the name it is
-        // under** (ADR-306 D17): `t.slots.push(x)` in a lambda pins `t`.
+        // under** (ADR-prover-walk-v1 D3): `t.slots.push(x)` in a lambda pins `t`.
         Ask::Pinned => {
             if deferred {
                 match expr {

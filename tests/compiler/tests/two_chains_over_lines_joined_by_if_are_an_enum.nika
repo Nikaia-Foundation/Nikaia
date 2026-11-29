@@ -1,0 +1,15 @@
+// Two chains over `io::lines()` of different shapes joined by `if` are an
+// enum of their states, and the walk dispatches on the branch taken
+// (ADR-chain-loop-v1 D7, #2899).
+use std::cli
+use std::io
+
+fn main() throws {
+    let a = cli::args().len() < 5
+    let s = if a { io::lines().take(2) } else { io::lines().skip(1) }
+    println(f"{s.count()}")
+    let lengths = if a { io::lines().filter(fn(l) { l.len() > 1 }).map(fn(l) { l.len() }) } else { io::lines().map(fn(l) { l.len() * 10 }) }
+    for n in lengths {
+        println(f"{n}")
+    }
+}

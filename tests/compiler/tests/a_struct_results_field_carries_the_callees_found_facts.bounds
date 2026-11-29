@@ -1,5 +1,5 @@
 bounds in tests/a_struct_results_field_carries_the_callees_found_facts.nika: 1 indexes, 0 proved; 9 operations, 6 proved
-    21  at + 1            checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    21  at + 1            checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     50  e.offset - 1      proved
     51  xs[e.offset - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     51  e.offset - 1      proved

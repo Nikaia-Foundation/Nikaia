@@ -1,4 +1,4 @@
-/// A found rule over `pub` fields (ADR-306 D22, ADR-369 D4, #1755): in a
+/// A found rule over `pub` fields (ADR-prover-found-facts-v1 D3, ADR-369 D4, #1755): in a
 /// program every write to them is in the build, so `n <= cols.len()`,
 /// which every literal builds and every method keeps, proves `last`'s
 /// read. A method taking a `mut` parameter of a type no field has (`Book`)

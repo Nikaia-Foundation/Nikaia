@@ -1,4 +1,4 @@
-// #1652 (ADR-306 D23, ADR-369 D4): a literal that gives both lists of a
+// #1652 (ADR-prover-found-facts-v1 D4, ADR-369 D4): a literal that gives both lists of a
 // `Row` by a name, after a guard that returns when their lengths differ,
 // builds them as long as each other, so `row.ks[0]` under
 // `row.cols.len() == 1` is proved.

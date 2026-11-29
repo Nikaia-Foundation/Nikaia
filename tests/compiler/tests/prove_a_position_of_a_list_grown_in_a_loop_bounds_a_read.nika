@@ -1,5 +1,5 @@
 // **A position below a list's length, taken in a loop that grows the list,
-// bounds a read of it** (ADR-306 D21): a list just grown holds at least one
+// bounds a read of it** (ADR-prover-found-facts-v1 D2): a list just grown holds at least one
 // element, so `held.len() - 1` is below its length, at the head of a loop
 // as outside one. A position taken before the push keeps its check.
 

@@ -1,5 +1,5 @@
 // **A test of a name a `for` binds out of a tuple bounds a read with it**
-// (ADR-306 D7): each name bound to a whole number - a part of a tuple, a
+// (ADR-prover-found-facts-v1 D1): each name bound to a whole number - a part of a tuple, a
 // map's key or value, a part of a nested pattern - is a number of the walk,
 // as the one name of `for u in us` is. A read without the test keeps its
 // check.

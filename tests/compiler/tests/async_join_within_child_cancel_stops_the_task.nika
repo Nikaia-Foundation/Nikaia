@@ -1,5 +1,5 @@
 // `on_timeout: task::OnTimeout::Cancel` on a `task::ChildHandle` cancels the
-// task when the wait runs out (Part I 8.2, ADR-async-v6 D17): it never reaches
+// task when the wait runs out (Part I 8.2, ADR-async-v7 D17): it never reaches
 // its last line, and the handle is used up. A join with
 // `task::OnTimeout::Keep` that does not time out gives the value.
 
@@ -24,7 +24,7 @@ fn main() throws {
 	let quick = async(handle) fn { 5 }
 	let w = quick.join(within: 2.seconds(), on_timeout: task::OnTimeout::Keep) catch {
 		match error {
-			task::TimedOut => quick.join() catch { -1 },
+			task::TimedOut => quick.join(),
 			else => -1,
 		}
 	}

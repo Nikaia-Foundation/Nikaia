@@ -1,7 +1,7 @@
 // What `http1::Head::size()`, `length()` and `http1::Buffer::len()` hand back
 // has a range in `std`'s ledger: a head is at least its blank line long, and a
 // length and a count of bytes are never negative. So the operations a server
-// does on them are proved (ADR-314 D3, ADR-396 D8 step 2, #1811).
+// does on them are proved (ADR-314 D3, ADR-prover-refusals-v1 D13 step 2, #1811).
 use std::http1
 
 fn main() throws {

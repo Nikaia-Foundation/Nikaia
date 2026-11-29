@@ -12,15 +12,3 @@ a lowered file changed and staged:
   run `nikaia lower-std` and stage what it writes
   derived skipped
   exit 1
-a source of tests/compiler changed and staged:
-  lowered-digest skipped
-  derived red
-  tests/compiler/src/list_beside_caller.nika: hashes otherwise than recorded
-  run `cd tests/compiler && nikaia build` and stage the ledgers it writes (tests/compiler/nikaia.derived is stale)
-  exit 1
-a new source of tests/compiler staged:
-  lowered-digest skipped
-  derived red
-  tests/compiler/src/added.nika: not in [sources]
-  run `cd tests/compiler && nikaia build` and stage the ledgers it writes (tests/compiler/nikaia.derived is stale)
-  exit 1

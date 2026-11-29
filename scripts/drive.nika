@@ -17,7 +17,10 @@
 // <area> empty, skipped`); every area empty escalates. Before each cycle the open
 // issues labelled `ready` and the area's name, without `wip`, are appended to
 // DIR/batch.txt as `#N` (`QUEUED #N <area>`, drive_queue; one a commit on
-// develop already `Fixes`: `SKIPPED #N fixed on develop`). A run on issue N
+// develop already `Fixes`: `SKIPPED #N fixed on develop`). Every issue a
+// batch holds without a run yet carries the label `queued` beside `ready`
+// (`QUEUED-FLAG +#N`); the label goes when no batch holds it any more or a
+// run sets `wip` (`QUEUED-FLAG -#N`, drive_queued_sync). A run on issue N
 // sets `wip` on it first and, by its report, keeps it (done, `Fixes:` names
 // #N; the driver closes the issue once it is pushed, drive_close_pushed), swaps `ready` for `blocked` (blocked), or
 // removes it (anything else), drive_wip_after; an escalation mid-run leaves
@@ -37,7 +40,8 @@
 // dependencies taken as open), `--queue-check LIST [OPEN...]` (the same with
 // the form check, scripts/issue-check.nika, OPEN the issues taken as open,
 // each skipped issue's comment after its line), `--report-aside DIR NAME [HELD...]`
-// (drive_report_aside),
+// (drive_report_aside), `--queued-diff DIR [FLAGGED...] [-- WIP...]`
+// (drive_queued_diff on DIR/batch.txt's pending issues),
 // `--wip-after RESULT FIXES N`, `--found-issue NAME N FOUND NEEDS`,
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
@@ -812,7 +816,7 @@ fn drive_fields(body: String, key: String) -> Vec[String] {
 // A report with none whose `Needs:` names its gap (`Needs: supervisor
 // decision: <gap>`) gives that gap (drive_needs_gap) as its one Found, so it
 // is filed as a `decision` issue (drive_found_labels), not buried in the
-// improvement issue (#1744: #1557's run put its ADR-306 question there).
+// improvement issue (#1744: #1557's run put its ADR-prover-found-facts-v1 question there).
 // A blocked report's Found that only says the issue waits for issues its
 // `Needs:` names is a dependency, not a defect, and is not filed
 // (drive_found_dependency; #1898 was filed from #1857's `Found: #1857 waits
@@ -2499,7 +2503,9 @@ fn drive_waiter_state(sha: String) -> String throws {
 
 // `--ci-wait SHA LOG EXIT`: follows the CI run of the push of SHA to a `ci/`
 // branch, polling `gh api` every 30 s. Green writes the perf job's `PERF`
-// lines (#2811, drive_ci_perf) and `Gate: green` to LOG; red
+// lines (#2811, drive_ci_perf), the `SLOW` and `Slow:` lines of a job that took
+// over twice its median (#2898, drive_slow_lines; a warning, never red) and
+// `Gate: green` to LOG; red
 // (failure, timed out, or cancelled three times: a cancel is started again)
 // writes `Gate: red <job names>` and the last
 // 200 lines of each failed job's log; the first failed or timed-out job of a
@@ -2554,7 +2560,8 @@ fn drive_ci_red(
 // The performance gate's lines of CI run ID (#2811, `scripts/perfgate.nika`):
 // those of its passed perf job's log, each with a line break after it; ""
 // where the run has none (an arm64 leg, a documentation change). A red perf job
-// is a failed job, whose log tail drive_ci_red writes.
+// is a failed job, whose log tail drive_ci_red writes. The work gate's lines
+// (#2897, `scripts/workgate.nika`) of each passed test shard follow them.
 fn drive_ci_perf(repo: String, id: String) -> String throws {
 	let jobs = process::run(
 		"gh",
@@ -2562,7 +2569,7 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 			"api",
 			f"repos/{repo}/actions/runs/{id}/jobs?per_page=100",
 			"--jq",
-			".jobs[] | select((.name | endswith(\"perf\")) and .conclusion == \"success\") | .id",
+			".jobs[] | select(((.name | endswith(\"perf\")) or (.name | contains(\"test (\"))) and .conclusion == \"success\") | .id",
 		],
 	)
 	let mut out: String = ""
@@ -2575,19 +2582,173 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 	return out
 }
 
-// The `PERF`, `RATIO` and `Perf:` lines of a job's log, without the time
-// GitHub writes before each line (`--perf-lines` prints them for the log on
-// standard input, for tests).
+// The `PERF`, `RATIO`, `Perf:`, `WORK` and `Work:` lines of a job's log,
+// without the time GitHub writes before each line (`--perf-lines` prints them
+// for the log on standard input, for tests).
 fn drive_perf_lines(log: String) -> String throws {
 	let mut out: Vec[String] = []
 	for raw in log.split("\n") {
 		let mut l = raw.trim_end()
-		if !(l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ")) {
+		if !drive_perf_line(l) {
 			let (_, after) = l.split_once(" ") ?? continue
 			l = after
 		}
-		if l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ") { out.push(l) }
+		if drive_perf_line(l) { out.push(l) }
 	}
+	return out.join("\n")
+}
+
+// Whether `l` is a line of the performance or the work gate.
+fn drive_perf_line(l: String) -> bool {
+	for start in ["PERF ", "RATIO ", "Perf: ", "WORK ", "Work: "] {
+		if l.starts_with(start) { return true }
+	}
+	return false
+}
+
+// The passed jobs of CI run ID as `RUN START END JOB` lines (START and END in
+// seconds since the epoch), those of run ID first, then those of the last 10
+// green runs of the workflow Nikaia on `ci/` branches before it (#2898):
+// what drive_slow_lines compares.
+fn drive_ci_jobs(repo: String, id: String) -> String throws {
+	let out = process::run(
+		"gh",
+		[
+			"api",
+			f"repos/{repo}/actions/runs/{id}/jobs?per_page=100",
+			"--jq",
+			".jobs[] | select(.conclusion == \"success\" and .started_at != null and .completed_at != null) | \"\\(.started_at | fromdateiso8601) \\(.completed_at | fromdateiso8601) \\(.name)\"",
+		],
+	)
+	let mut lines: Vec[String] = []
+	for l in out.stdout.trim().split("\n") {
+		if l.trim() != "" { lines.push(f"{id} {l.trim()}") }
+	}
+	return lines.join("\n")
+}
+
+fn drive_ci_durations(repo: String, id: String) -> String throws {
+	let runs = process::run(
+		"gh",
+		[
+			"api",
+			f"repos/{repo}/actions/runs?status=success&event=push&per_page=50",
+			"--jq",
+			".workflow_runs[] | select(.name == \"Nikaia\" and (.head_branch | startswith(\"ci/\"))) | .id",
+		],
+	)
+	let mut out: Vec[String] = []
+	let current = drive_ci_jobs(repo.clone(), id.clone())
+	if current != "" { out.push(current) }
+	let mut past: i64 = 0
+	for r in runs.stdout.trim().split("\n") {
+		let rid = r.trim()
+		if rid == "" || rid == id || past >= 10 { continue }
+		let jobs = drive_ci_jobs(repo.clone(), rid.clone())
+		if jobs != "" {
+			out.push(jobs)
+			past += 1
+		}
+	}
+	return out.join("\n")
+}
+
+// The upper middle of SPANS (sorted in place), 0 for none.
+fn drive_median(mut spans: Vec[i64]) -> i64 {
+	if spans.len() == 0 { return 0 }
+	spans.sort()
+	return spans[spans.len() / 2]
+}
+
+// Whole minutes of SECONDS, rounded.
+fn drive_minutes(seconds: i64) -> i64 {
+	return (seconds + 30) / 60
+}
+
+// The slow-job warning of a green CI run (#2898; `--slow-lines` prints it for
+// the lines on standard input, for tests): LINES are `RUN START END JOB`
+// (drive_ci_durations), the first line's RUN the run judged, every other RUN
+// one of the green runs before it. Each job of that run, and the whole run
+// (`run`, its first start to its last end), that took more than twice its
+// median over the runs before and at least 10 minutes more gives `SLOW <job>
+// <minutes> min, median <minutes> min` (spaces in a job name as `_`), then one
+// line `Slow: <jobs>`; "" when none did, or the runs before have under three
+// figures of it. A warning only: wall time on shared runners is noisy, and the
+// line points at where to count (docs/measuring.md).
+fn drive_slow_lines(lines: String) -> String throws {
+	let mut runs: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut spans: Vec[i64] = []
+	let mut starts: Vec[i64] = []
+	let mut ends: Vec[i64] = []
+	for raw in lines.split("\n") {
+		let cells: Vec[String] = raw.trim().split(" ").collect()
+		if cells.len() < 4 { continue }
+		let start = text::parse_i64(cells[1].clone()) ?? continue
+		let end = text::parse_i64(cells[2].clone()) ?? continue
+		let mut name = cells[3].clone()
+		let mut k: i64 = 4
+		while k < cells.len() {
+			name = name + "_" + cells[k]
+			k += 1
+		}
+		runs.push(cells[0].clone())
+		names.push(name)
+		spans.push(end - start)
+		starts.push(start)
+		ends.push(end)
+	}
+	if runs.len() == 0 { return "" }
+	// The whole of each run, as a job named `run`.
+	let mut seen: Vec[String] = []
+	let count = runs.len()
+	let mut i: i64 = 0
+	while i < count {
+		let run = runs[i].clone()
+		if !seen.contains(run.clone()) {
+			seen.push(run.clone())
+			let mut first = starts[i]
+			let mut last = ends[i]
+			let mut j = i
+			while j < count {
+				if runs[j] == run {
+					if starts[j] < first { first = starts[j] }
+					if ends[j] > last { last = ends[j] }
+				}
+				j += 1
+			}
+			runs.push(run)
+			names.push("run")
+			spans.push(last - first)
+		}
+		i += 1
+	}
+	let judged = runs[0].clone()
+	let mut out: Vec[String] = []
+	let mut slow: Vec[String] = []
+	let mut n: i64 = 0
+	while n < runs.len() {
+		if runs[n] == judged {
+			let mut before: Vec[i64] = []
+			let mut m: i64 = 0
+			while m < runs.len() {
+				if runs[m] != judged && names[m] == names[n] { before.push(spans[m]) }
+				m += 1
+			}
+			if before.len() >= 3 {
+				let median = drive_median(before)
+				let took = spans[n]
+				if took > 2 * median && took - median >= 600 {
+					let job = names[n].clone()
+					out.push(f"SLOW {job} {drive_minutes(took)} min, median {drive_minutes(median)} min")
+					slow.push(job)
+				}
+			}
+		}
+		n += 1
+	}
+	if slow.len() == 0 { return "" }
+	out.push("Slow: " + slow.join(" "))
 	return out.join("\n")
 }
 
@@ -2623,8 +2784,10 @@ fn drive_ci_poll(sha: String) -> (String, bool) throws {
 				continue
 			}
 			if words[2] == "success" {
-				let perf = drive_ci_perf(repo, id)
-				return (f"CI run {url}: success\n{perf}Gate: green\n", true)
+				let perf = drive_ci_perf(repo.clone(), id.clone())
+				let slow = drive_slow_lines(drive_ci_durations(repo, id))
+				let warn = if slow == "" { "" } else { slow + "\n" }
+				return (f"CI run {url}: success\n{perf}{warn}Gate: green\n", true)
 			} else {
 				let all = ".conclusion == \"failure\" or .conclusion == \"cancelled\" or .conclusion == \"timed_out\""
 				return (drive_ci_red(repo, id, url, words[2], all), false)
@@ -3698,7 +3861,8 @@ fn drive_label_remove(issue: String, label: String) throws {
 
 // Before a run on issue N (owner, 2026-11-06): the issue gets the label
 // `wip` in place of `ready` (one status label per issue, CLAUDE.md), so
-// drive_queue does not queue it again while it is worked on. No issue, or a
+// drive_queue does not queue it again while it is worked on; its `queued`
+// flag goes too (drive_queued_sync). No issue, or a
 // failed call, is logged (`wip failed for <brief>`) and stops nothing.
 fn drive_wip_start(dry: bool, brief: String) throws {
 	let issue = drive_issue(brief)
@@ -3706,7 +3870,8 @@ fn drive_wip_start(dry: bool, brief: String) throws {
 	drive_say(dry, f"gh api -X POST repos/{drive_repo()}/issues/{issue}/labels -f labels[]=wip")
 	if dry { return }
 	if !drive_label_add(issue.clone(), "wip") { println(f"wip failed for {drive_stem(brief)}") }
-	drive_label_remove(issue, "ready")
+	drive_label_remove(issue.clone(), "ready")
+	drive_label_remove(issue, "queued")
 }
 
 // What a run's end does to the labels of its issue N, by the report's
@@ -5257,6 +5422,10 @@ fn drive_last_report(dir: String, name: String) -> String throws {
 // as in drive_blocked_on.
 fn drive_report_waits(dir: String, name: String, report: String, handled: bool) -> Vec[String] throws {
 	let mut out = drive_blocked_on(report.clone(), handled)
+	// A HANDLED report holds only through its `Needs:` (drive_blocked_on):
+	// the supervisor's `Needs: none` re-queued #2862 and its filed Founds
+	// #2872 and #2873 dropped it again on every restart.
+	if handled { return out }
 	if !drive_field(report.clone(), "Result").to_lowercase().starts_with("blocked") { return out }
 	let founds = drive_founds(report)
 	if founds.len() == 0 { return out }
@@ -5500,8 +5669,120 @@ fn drive_wait_block(n: String, line: String) throws {
 // 2026-11-22) is never queued: a stranger cannot set `ready`, but a member
 // can, by mistake, on a stranger's issue; its `ready` is swapped for
 // `decision` with a comment (drive_untrusted_comment). Closed ones still queued are dropped first
-// (drive_queue_prune), and so are those that wait for an open issue.
+// (drive_queue_prune), and so are those that wait for an open issue. Then
+// the area's `queued` flags are set to what the batches hold
+// (drive_queued_sync).
 fn drive_queue(dir: String, area: String) throws {
+	drive_queue_issues(dir.clone(), area.clone())
+	drive_queued_sync(dir, area)
+}
+
+// The issues of DIR/batch.txt still waiting for their run: the numbers of
+// the `#N [SUFFIX]` lines whose brief `issue-N[-SUFFIX].md` has no report
+// yet (drive_report_of), in order, each once.
+fn drive_queued_pending(dir: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for l in drive_read(f"{dir}/batch.txt").split("\n") {
+		let w = l.trim().clone()
+		if !w.starts_with("#") { continue }
+		let words: Vec[String] = w.split(" ").collect()
+		let n = (words[0].strip_prefix("#") ?? "").clone()
+		if n == "" || !process::is_operand(n.clone()) || out.contains(n.clone()) { continue }
+		let mut name = f"issue-{n}"
+		if words.len() > 1 && words[1].trim() != "" { name = name + "-" + words[1].trim().clone() }
+		if drive_report_of(f"{dir}/{name}.md") != "" { continue }
+		out.push(n)
+	}
+	return out
+}
+
+// The lane directories whose batches count as queued: DIR and every
+// directory under docs/briefs/ with a batch.txt (a fix-forward `#N` line
+// may sit in another lane's batch than its area's).
+fn drive_queued_dirs(dir: String) -> Vec[String] throws {
+	let mut dirs: Vec[String] = [dir.trim_end_matches("/").clone()]
+	let root = "docs/briefs"
+	if !fs::exists(root, drive_here()) { return dirs }
+	let at = drive_here().join(root)
+	for entry in fs::read_dir(".", at) {
+		let name = entry.to_text()
+		let lane = f"{root}/{name}"
+		if !fs::metadata(name.clone(), at).is_dir() || dirs.contains(lane.clone()) { continue }
+		if fs::exists(f"{lane}/batch.txt", drive_here()) { dirs.push(lane) }
+	}
+	return dirs
+}
+
+// The `queued` flag changes that make the flags match the batches: `+N` for
+// each issue of OWN (the lane's pending issues) not FLAGGED and not WIP (a
+// run has it), `-N` for each FLAGGED one that is in no batch (PENDING, all
+// lanes' pending issues) or is WIP. `queued` is no status label: it sits
+// beside `ready` from the queueing until the run sets `wip`.
+fn drive_queued_diff(own: Vec[String], pending: Vec[String], flagged: Vec[String], wip: Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for n in own {
+		if !flagged.contains(n.clone()) && !wip.contains(n.clone()) { out.push(f"+{n}") }
+	}
+	for n in flagged {
+		if !pending.contains(n.clone()) || wip.contains(n.clone()) { out.push(f"-{n}") }
+	}
+	return out
+}
+
+// The open issues labelled LABEL and AREA, as numbers; `ok` false when the
+// call failed.
+fn drive_labelled(label: String, area: String) -> (Vec[String], bool) throws {
+	let repo = drive_repo()
+	let got = process::run(
+		"gh",
+		[
+			"api",
+			f"repos/{repo}/issues?state=open&labels={label},{area}&per_page=100",
+			"--jq",
+			".[] | select(.pull_request == null) | .number",
+		],
+	)
+	let mut out: Vec[String] = []
+	if !got.ok { return (out, false) }
+	for l in got.stdout.split("\n") {
+		if l.trim() != "" { out.push(l.trim().clone()) }
+	}
+	return (out, true)
+}
+
+// Sets the label `queued` on every issue DIR/batch.txt holds without a run
+// yet (drive_queued_pending) and takes it off every issue of AREA that no
+// batch holds any more (run, dropped, closed, blocked) or that a run has
+// (`wip`), drive_queued_diff; prints `QUEUED-FLAG +#N` / `QUEUED-FLAG -#N`.
+// So the issue list shows which issues the drivers have queued. A failed
+// listing changes nothing.
+fn drive_queued_sync(dir: String, area: String) throws {
+	let own = drive_queued_pending(dir.clone())
+	let mut pending: Vec[String] = []
+	for d in drive_queued_dirs(dir) {
+		for n in drive_queued_pending(d) {
+			if !pending.contains(n.clone()) { pending.push(n) }
+		}
+	}
+	let (flagged, ok) = drive_labelled("queued", area.clone())
+	if !ok { return }
+	let (wip, ok_wip) = drive_labelled("wip", area)
+	if !ok_wip { return }
+	for change in drive_queued_diff(own, pending, flagged, wip) {
+		let add = change.starts_with("+")
+		let n = ((if add { change.strip_prefix("+") } else { change.strip_prefix("-") }) ?? "").clone()
+		if add {
+			if drive_label_add(n.clone(), "queued") { println(f"QUEUED-FLAG +#{n}") }
+		} else {
+			drive_label_remove(n.clone(), "queued")
+			println(f"QUEUED-FLAG -#{n}")
+		}
+	}
+}
+
+// drive_queue without the flags: prunes DIR/batch.txt and appends AREA's
+// ready issues.
+fn drive_queue_issues(dir: String, area: String) throws {
 	drive_queue_prune(dir.clone())
 	let repo = drive_repo()
 	let got = process::run(
@@ -5915,6 +6196,19 @@ fn main() throws {
 		drive_report_aside(aside, args[3].clone(), held)
 		return
 	}
+	if args.len() >= 3 && args[1] == "--queued-diff" {
+		// --queued-diff DIR [FLAGGED...] [-- WIP...]: DIR/batch.txt's pending
+		// issues as own and all pending, the flag changes drive_queued_sync makes.
+		let own = drive_queued_pending(args[2].clone())
+		let mut flagged: Vec[String] = []
+		let mut wip: Vec[String] = []
+		let mut after = false
+		for k in 3..<args.len() {
+			if args[k] == "--" { after = true } else if after { wip.push(args[k].clone()) } else { flagged.push(args[k].clone()) }
+		}
+		for change in drive_queued_diff(own.clone(), own, flagged, wip) { println(change) }
+		return
+	}
 	if args.len() == 5 && args[1] == "--wip-after" {
 		println(drive_wip_after(args[2].clone(), args[3].clone(), args[4].clone()))
 		return
@@ -6142,6 +6436,10 @@ fn main() throws {
 	}
 	if args.len() == 2 && args[1] == "--perf-lines" {
 		println(drive_perf_lines(drive_stdin()))
+		return
+	}
+	if args.len() == 2 && args[1] == "--slow-lines" {
+		println(drive_slow_lines(drive_stdin()))
 		return
 	}
 	if args.len() == 2 && args[1] == "--named-filters" {

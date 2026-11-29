@@ -1,5 +1,5 @@
 /// An argument read out of a list of positions proves a callee's derived
-/// precondition (ADR-306 D22, D34, ADR-391 D1, #1668): the walk finds that
+/// precondition (ADR-prover-found-facts-v1 D3, D9, D11, #1668): the walk finds that
 /// every element of `place` is a position of `heap`, so `self.place[v]`
 /// handed to `set` is below `self.heap.len()`, as it is where it indexes
 /// `heap` directly. Two such reads handed to `between` stand for two

@@ -116,7 +116,7 @@ impl EmitState {
     /// two or more that no function's is, each a sum too: in the box a
     /// `par_iter` walk's failures could not cross a worker (it is not
     /// `Send`), and a `par_iter` element's `task::OverBudget` joins what its
-    /// lambda throws (ADR-async-v6 D28). Only in a file alone or the entry,
+    /// lambda throws (ADR-async-v7 D28). Only in a file alone or the entry,
     /// which writes its sums at the crate root: another module of several
     /// names a sum the entry writes, which knows nothing of its lambdas, so
     /// there the box stays.
@@ -135,6 +135,81 @@ impl EmitState {
                 sums.insert(thrown.clone(), sum_name(thrown))
             }
         }
+    }
+
+    /// **What the group of function `key` carries to its joins** (ADR-async-v7
+    /// D40): its own set and what each handle's task fails with where it
+    /// runs, where that holds more than its own; empty where it holds
+    /// nothing more, or a member no name says, or one with a view.
+    fn group_widened(ref self, world: ref EmitWorld, key: ref String) -> Vec[String] {
+        let tasks = self.facts.task_sets.get(key) ?? return []
+        let contract = self.own_contracts.functions.get(key) ?? return []
+        let mut all: collections::BTreeSet[String] = collections::BTreeSet()
+        for member in contract.fails_with {
+            all.insert(member.clone())
+        }
+        let mut more = false
+        for (_, set) in tasks {
+            for member in set {
+                if member == "task::Crashed" || all.contains(member) {
+                    continue
+                }
+                if member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) {
+                    return []
+                }
+                all.insert(member.clone())
+                more = true
+            }
+        }
+        if !more {
+            return []
+        }
+        let mut out: Vec[String] = []
+        for member in all {
+            if self.name_of_error(world, member) == 0 || self.borrows_named(world, member) {
+                return []
+            }
+            out.push(member.clone())
+        }
+        return out
+    }
+
+    /// **The sums a function's group carries to its joins** (ADR-async-v7
+    /// D40), where they are two or more that no function's set is; in the
+    /// files `lambda_sums` writes its own in.
+    fn group_sums(ref self, world: ref EmitWorld, mut sums: collections::BTreeMap[Vec[String], String]) {
+        for (key, _) in self.facts.task_sets {
+            let widened = self.group_widened(world, key)
+            if widened.len() >= 2 && !sums.contains_key(widened) {
+                sums.insert(widened.clone(), sum_name(widened))
+            }
+        }
+    }
+
+    /// **The group's failure, handed on in the function's own channel**
+    /// (ADR-async-v7 D40): `widened`'s members the function fails with go on,
+    /// any other is a task's failure no join read, raised as a crash (#2808).
+    /// What goes before the group and after it; the function's `channel`,
+    /// `""` for one that fails with nothing.
+    fn group_narrowing(ref self, world: ref EmitWorld, key: ref String, widened: ref Vec[String], channel: ref String) -> (String, String) {
+        let contract = self.own_contracts.functions.get(key) ?? return ("", "")
+        if contract.fails_with.is_empty() {
+            return ("match ", " { Ok(value) => value, Err(error) => panic!(\"{error}\") }")
+        }
+        let wide = self.sums.get(widened) ?? return ("", "")
+        let root = self.sum_root()
+        let mut arms: String = ""
+        for member in widened {
+            let variant = sum_variant(member)
+            if !contract.fails_with.contains(member) {
+                arms = f"{arms}{root}{wide}::{variant}(error) => panic!(\"{{error}}\"), "
+            } else if contract.fails_with.len() == 1 {
+                arms = f"{arms}{root}{wide}::{variant}(error) => error, "
+            } else {
+                arms = f"{arms}{root}{wide}::{variant}(error) => {channel}::{variant}(error), "
+            }
+        }
+        return ("(", f").map_err(|error| match error {{ {arms}}})")
     }
 
     /// **The sums the functions this file declares fail with**, by name: in
@@ -226,7 +301,7 @@ impl EmitState {
             out.push("}\n")
             // **A full block arrives as a crash marked over budget** (ADR-327
             // D13), and **a waiter's abandoned read as a crash that carries
-            // why** (ADR-async-v6 D41): a sum holding `task::OverBudget` or
+            // why** (ADR-async-v7 D41): a sum holding `task::OverBudget` or
             // `task::Abandoned` takes it apart, and one without
             // `task::Crashed` hands any other crash on unwinding.
             let mut over = false
@@ -349,7 +424,7 @@ impl EmitState {
             // for `Send` and `Sync`, which a scope's channel has and a
             // supervisor's `Handed` has not: only a scope's, and one holding
             // `task::OverBudget`, a task's or a `par_iter` element's, whose
-            // failures cross workers too (ADR-async-v6 D26, D28). **So is
+            // failures cross workers too (ADR-async-v7 D26, D28). **So is
             // the set a lambda a `std` step fails through** (#2779): a
             // `par_iter` element's failure arrives at the call, so each
             // member is a value that may cross (ADR-005 §1 Group B), and a
@@ -382,7 +457,7 @@ impl EmitState {
                 }
             }
             out.push("            _ => {}\n        }\n    }\n}\n")
-            // **Where a failure crossed a task's boundary** (ADR-async-v6
+            // **Where a failure crossed a task's boundary** (ADR-async-v7
             // D23): a member in an envelope records it there; one without
             // keeps nothing.
             let mut crossed: String = ""

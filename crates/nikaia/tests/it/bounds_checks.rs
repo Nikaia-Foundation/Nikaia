@@ -1,4 +1,4 @@
-//! **`--optimization=remove-bounds-checks`** ([ADR-306](../../../docs/specification/adr/adr-306.md)):
+//! **`--optimization=remove-bounds-checks`** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md)):
 //! an index's check is dropped where it is proved inside, and only there.
 //!
 //! Every program here is lowered at each level, compiled and run, and prints
@@ -271,7 +271,7 @@ fn main() throws {
 fn the_option_is_read_and_a_wrong_word_is_refused() {
     use nikaia::project::optimizations;
     let bounds = |words: &str| optimizations(words).unwrap().0;
-    // ADR-306 D26: a name the words leave out is `on`.
+    // ADR-prover-checks-v1 D11: a name the words leave out is `on`.
     assert_eq!(bounds(""), BoundsChecks::Removed);
     assert_eq!(
         optimizations("remove-bounds-checks:off").unwrap().1,
@@ -393,7 +393,7 @@ fn main() throws {
 ";
 
 /// #698: a `Bytes` read and a `Bytes` cut are proved as a list's read is
-/// (ADR-320 D7, ADR-306 D4), and written through `proven`.
+/// (ADR-320 D7, ADR-prover-walk-v1 D1), and written through `proven`.
 #[test]
 fn a_bytes_read_and_cut_under_a_guard_are_proved() {
     assert_eq!(unchecked(&lowered(BYTES_READ, BoundsChecks::Kept)), 0);
@@ -445,7 +445,7 @@ fn main() throws {
 ";
 
 /// #709: a word read of a `Bytes` under the guard its cut needs is proved
-/// (ADR-320 D12, ADR-306 D4) and read through `proven::array`, without a
+/// (ADR-320 D12, ADR-prover-walk-v1 D1) and read through `proven::array`, without a
 /// check; one ending exactly at the end is inside.
 #[test]
 fn a_bytes_word_under_a_guard_is_proved() {
@@ -514,11 +514,11 @@ fn main() throws {
     );
 }
 
-/// ADR-306 D5: a field of an element is written through the element's place,
+/// ADR-prover-checks-v1 D4: a field of an element is written through the element's place,
 /// and a position proved inside is that place without its check, as it is
 /// read - a local list and a `mut` parameter alike. One nothing proves keeps
 /// its check, and stops at the index: `put` is `pub`, so its callers bound
-/// nothing (ADR-391 D1).
+/// nothing (ADR-prover-found-facts-v1 D11).
 #[test]
 fn a_field_of_an_element_proved_inside_is_written_without_its_check() {
     let source = "\

@@ -8,6 +8,28 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1564] — 2026-11-29
+
+**Builders' changes (#2871, #2886, #2897, #2898)**
+- benches/lowering's corpus is now a copy of the yaml package (21 454 tokens) built as a project with a committed proofs book, so a check or lower reads its proofs; the former rs2nika snapshot, which no longer checked, is deleted and its figure retired.
+- Prover: a whole number handed to a method that cannot change it (no `mut` parameter in any method of that name) keeps what the prover knows of it (NK1300 before). Tests: the corpus's crossings and hello-http's atomic counters are checked as the toolchain answers them.
+- A walk past a loop whose invariant does not stand leaves no return facts, flags or leaving guesses behind (ADR-361 D10); proofs over std and packages/logic are unchanged
+- A name bound out of a `std` `get` with a jumping `??`, compared with a lent parameter, builds: neither side is read through `*` (ADR-081 D1)
+- Work gate (#2897): the bounds prover counts its statement walks and solver asks per file into NIKAIA_WORK_LOG; scripts/workgate.nika holds them against benches/work.baseline in CI (red on growth over 25 % and 1000, or a body over 4x the worst), and the driver prints the Work: line next to Perf:.
+- Driver: a green CI run whose job takes over twice its median of the last 10 green runs and 10 minutes more gets `SLOW` and `Slow:` warning lines in the driver log (#2898).
+
+## [0.0.1563] — 2026-11-29
+
+**async(detached) may stand in a loop's body; NK2123 gives its edit there (ADR-async-v6 D42) (#2828)**
+- async(detached) inside a loop's body: a free task's group is the process, so `NK2120` no longer refuses it (ADR-async-v6 D42), and `NK2123` writes `async(detached)` for a `spawn` in a loop too.
+
+## [0.0.1562] — 2026-11-29
+
+**Builders' changes (#1213, #2799, #2830)**
+- A `pub` function that now keeps a parameter its committed ledger lends, or whose result now views a parameter the committed ledger does not name, is warned as a contract change (NK1208) until `nikaia.contracts` is committed.
+- Async handles carry their task's error set: `join` throws exactly the task's errors (plus `task::Crashed` only where the task can panic), a join whose task cannot fail is no longer `throws`, and the starting function counts none of the task's set (ADR-async-v6 D35, D40).
+- Async: a task or trait method holding a group builds at user-parallelism yes - a pooled task runs pinned to the worker that first polls it, and trait methods no longer promise Send (#2830)
+
 ## [0.0.1561] — 2026-11-28
 
 **Builders' changes (#2787, #2829)**

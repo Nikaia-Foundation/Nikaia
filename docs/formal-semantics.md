@@ -7,6 +7,16 @@ what it would look like. Companion to [`formal-verification.md`](formal-verifica
 measurement waits on it. It is the precondition of claim (a), a compiler proved
 to preserve meaning, which is not aimed at.
 
+**How to read this paper.** It is a decision basis of 2026-10-24; its probes
+(version 0.0.1204) are a snapshot. The open questions are the owner's (the
+last section) and are not decided. Issues that touch a formal semantics, as of
+2026-11-29: none for the language as a whole; Write down the semantics of the
+reduced Nikaia subset that copy-and-patch stencils are proved against (#1593,
+`blocked`, `future`) for a subset; Decision: should the compiler prove that
+functions and loops terminate (#1577, `decision`); Generated programs and
+raw-sink test variants find wrong proofs the suite does not reach (#2730,
+`blocked`), which is use 4 below without a reference interpreter.
+
 ## From zero
 
 A program's **meaning** is what it does when it runs: the values it computes,
@@ -16,6 +26,19 @@ what the compiler does, because a program is lowered to Rust and Rust decides
 the rest. A **formal semantics** writes the meaning a third time, as rules in a
 mathematical notation, so precise that a machine can check a proof about it.
 It is to the prose what a grammar is to "a statement is roughly a line".
+
+It has three parts: the **syntax** (which texts are programs), the **static
+semantics** (typing, ownership, what is refused) and the **dynamic semantics**
+(what a program does when it runs). The first exists already in a formal
+notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
+(about 430 rules), which the compiler parses with, moving to
+`crates/nikaia-std/src/compiler/parser_grammar.nika`
+([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
+lacks to be the formal syntax is in [`formal-verification.md`](formal-verification.md)
+section 1 and item 6: the specification does not cite it, six rules are Rust
+outside it, and a PEG's ordered choice means the order of its alternatives is
+part of what it says. This paper is about the other two parts; everything
+below, the gaps included, is about them.
 
 Take this program (probed on `target/fast/nikaia`, 0.0.1204):
 
@@ -49,7 +72,8 @@ fn sum_to(n: i64) -> i64 sync {
 --bounds` keeps all four arithmetic checks (*a product of two unknowns*, #386;
 *no fact bounds what it reads*, #432). `nikaia interpret` prints `{} {}`: the
 interpreter (`tools/interpreter.nika`, 129 lines) walks `main` and evaluates
-nothing (Stage 0). So no part of the toolchain today computes a program's
+nothing (Stage 0; still so on 2026-11-29, now
+`crates/nikaia-std/src/compiler/interpreter.nika`). So no part of the toolchain today computes a program's
 meaning except the compiled binary.
 
 ## The same three constructs, three ways
@@ -92,7 +116,11 @@ over an enum is complete when every variant is named*, the static side of
 * **Operand order is not stated.** 8.1.1 fixes *statement* order; nothing says
   whether `f() * g()` runs `f` or `g` first. MUL above silently chose left to
   right. With a `print` in each function the two choices are two different
-  programs; today Rust's left-to-right decides.
+  programs; today Rust's left-to-right decides. (Checked again 2026-11-29:
+  Part I still states no operand order; ADR-293 D31 names "arguments,
+  operands and struct fields left to right" only as the order its walk of
+  reads follows, the order "the language below evaluates", and Part I 8.1.2
+  fixes left to right only for the start of `async` tasks.)
 * **Which `stop`?** 2.2 says *the program stops*; A.2 of Part III gives the
   exit status; the text a user sees is Rust's panic message. A formal rule must
   say whether the message is part of the meaning.
@@ -122,6 +150,7 @@ over an enum is complete when every variant is named*, the static side of
 
 | Part of the language | Difficulty | Why |
 | :--- | :--- | :--- |
+| Syntax | **written** | the grammar above; declaring it normative and a round-trip test (`formal-verification.md` item 6) |
 | Integers, overflow, `wrapping_`/`checked_`, `if`, loops, `match`, structs, enums, calls | low | textbook; the rules above; floats need IEEE-754 as a library |
 | `T?`, `??`, `throws`/`try`, `panic`, `break`/`continue`/`return` | low-medium | one outcome kind each, passed outward |
 | Ownership, `ref`, views, the four doors (Ch. 6), the tether and the ledger | **high** | RustBelt and Stacked/Tree Borrows show the size: research-level; the typing side (what is refused) is larger than the running side |
@@ -150,7 +179,7 @@ language; that would be an exception to the rule, and it is the owner's.
 
 | Level | What | Serves | Cost |
 | :--- | :--- | :--- | :--- |
-| 0 | Prose as today | - | - |
+| 0 | Prose as today; the syntax already a grammar the compiler parses with | - | - |
 | 1 | Paper rules for a core, beside the prose (as the Wasm specification does), not machine-checked | gaps (1) | small; drifts unless kept with the prose |
 | 2 | **Executable semantics**: a reference interpreter in Nikaia, one function per rule, each citing its section; the compiled binary diffed against it on the suite and on generated programs | gaps (1), oracle (4), a second implementation (5) | medium; replaces today's Stage 0 interpreter, so it is a new build, not a check of an existing one |
 | 3 | Mechanised core in a proof assistant; type soundness of the core | (2), (3) for the core | large; another language |

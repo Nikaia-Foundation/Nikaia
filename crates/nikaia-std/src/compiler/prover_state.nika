@@ -18,22 +18,22 @@ pub struct ProverState {
     /// pass repeats until they stop changing.
     pub known: collections::BTreeMap[String, Precondition],
     /// **The checks nobody writes that a body leaves open over its
-    /// parameters** (ADR-306 D15, ADR-395 D1), by function, as pass 1 found
+    /// parameters** (ADR-prover-refusals-v1 D1, D2), by function, as pass 1 found
     /// them: a call whose arguments rule one out is refused (`NK1207`).
     pub unwritten: collections::BTreeMap[String, Vec[UnwrittenCheck]],
     /// **The walk before's `unwritten`**, which pass 1 carries through a
     /// call to the caller's entry, for data from outside that a caller may
-    /// hand on (ADR-396 D1): the pass repeats until they stop changing.
+    /// hand on (ADR-prover-refusals-v1 D6): the pass repeats until they stop changing.
     pub known_unwritten: collections::BTreeMap[String, Vec[UnwrittenCheck]],
     /// **The checks a body leaves open over its parameters where the path
     /// to them does not carry to the entry**, by function, as pass 1 found
     /// them: asked of no caller, but a `pub` function that leaves one open
-    /// is refused all the same (ADR-396 D6).
+    /// is refused all the same (ADR-prover-refusals-v1 D11).
     pub unstated: collections::BTreeMap[String, Vec[UnwrittenCheck]],
     /// **The raw sinks each function's parameters reach** (ADR-raw-sinks-1
     /// D2, #2354), by function, as pass 1 found them: a call that hands one
     /// data from outside is reported there (`NK1308`), as a private
-    /// function's index is asked at the call (ADR-396 D1).
+    /// function's index is asked at the call (ADR-prover-refusals-v1 D6).
     pub sinks: collections::BTreeMap[String, Vec[ParamSink]],
     /// **The walk before's `sinks`**, which pass 1 carries through a call to
     /// the caller's parameters and pass 2 asks at each call: the pass
@@ -83,16 +83,16 @@ pub struct ProverState {
     /// whose result does and the `Type.field`s a struct literal fills with it.
     pub outside: ProverOutside,
     /// **The type of each `+`, `-` and `*` on whole numbers**, by the byte
-    /// its operator starts at, as the checker's `arithmetic` (ADR-306 D15).
+    /// its operator starts at, as the checker's `arithmetic` (ADR-prover-refusals-v1 D1).
     pub arithmetic: collections::BTreeMap[i64, String],
     /// The type of each `/` and `%` whose divisor is not a literal, by the
-    /// byte its operator starts at, as the checker's `divisions` (ADR-396 D7).
+    /// byte its operator starts at, as the checker's `divisions` (ADR-prover-refusals-v1 D12).
     pub divisions: collections::BTreeMap[i64, String],
     /// **Each statement the checker refused a folded number at with
     /// `NK1116`**, by its start: no overflow is refused there again.
     pub unfit_numbers: collections::BTreeSet[i64],
     /// The checker's `map_indices`: the base of each index that reads a
-    /// map's key, by its node (ADR-396 D4, #2371).
+    /// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
     pub map_indices: collections::BTreeSet[i64],
     /// **The `std` entry each method call resolved to**, by its receiver's
     /// node, as the checker's `method_callees` keys it (#1446).
@@ -919,7 +919,7 @@ impl ProverState {
     }
 
     /// **A call that makes a check nobody writes in its callee fail**
-    /// (ADR-306 D15, ADR-395 D1): each of the callee's `checks`, with this
+    /// (ADR-prover-refusals-v1 D1, D2): each of the callee's `checks`, with this
     /// call's arguments in place of its `params`, asked as a precondition is
     /// at a call, but for a refutation only (ADR-269 D8) - every time, or for
     /// a state that reaches the call. Nothing on *unknown*, and no check moves:
@@ -937,7 +937,7 @@ impl ProverState {
                     tainted = true
                 }
             }
-            // **Data from outside reaches the check** (ADR-396 D1): proved
+            // **Data from outside reaches the check** (ADR-prover-refusals-v1 D6): proved
             // at this call, or refused, `NK1302`.
             if tainted && check.index {
                 let found = self.outside_call(arena, callee, check, goal, at_call, span, scope, ask, model, outside)
@@ -946,8 +946,8 @@ impl ProverState {
                 }
                 continue
             }
-            // **Data from outside reaches an operation's check** (ADR-396
-            // D7): recorded for `--bounds`, proved here or not; not refused
+            // **Data from outside reaches an operation's check** (ADR-prover-refusals-v1
+            // D12): recorded for `--bounds`, proved here or not; not refused
             // yet (D8).
             if tainted {
                 let ignored = self.outside_call(arena, callee, check, goal, at_call, span, scope, ask, model, outside)
@@ -977,7 +977,7 @@ impl ProverState {
     }
 
     /// **A check nobody writes in a callee, at a call that hands it data
-    /// from outside the program** (ADR-396 D1, D2): proved here from what
+    /// from outside the program** (ADR-prover-refusals-v1 D6, D7): proved here from what
     /// is known - the guard where the value arrived - or refused, `NK1302`,
     /// with the case the walk could not exclude, as the callee's parameters
     /// have it. A caller of the callee's caller is not asked: data from
@@ -994,7 +994,7 @@ impl ProverState {
             }
         }
         let source = scope.sources[first]?.clone()
-        // **What became of it, for `--bounds`** (ADR-396 D5), by the call
+        // **What became of it, for `--bounds`** (ADR-prover-refusals-v1 D10), by the call
         // and the index as this call reaches it.
         let mut written = f"`{check.written}` in `{callee}`"
         if check.within != "" {
@@ -1035,7 +1035,7 @@ impl ProverState {
     }
 
     /// **A check nobody writes that this body leaves open is asked of its
-    /// callers** (ADR-306 D15, ADR-395 D1), in pass 1: carried back to the
+    /// callers** (ADR-prover-refusals-v1 D1, D2), in pass 1: carried back to the
     /// entry as an `assert`'s claim is, where that reads only the
     /// parameters. Not where what is known proves it or rules it out - the
     /// body says that itself - nor about data from outside (ADR-269 D6), nor
@@ -1071,7 +1071,7 @@ impl ProverState {
         self.unwritten.insert(owner, found)
     }
 
-    /// **A callee's open checks, carried through the call** (ADR-396 D1), in
+    /// **A callee's open checks, carried through the call** (ADR-prover-refusals-v1 D6), in
     /// pass 1: each as the call's arguments state it, asked of this function
     /// as its own unwritten check would be, so that a caller further out
     /// that hands data from outside, or values that break it (`NK1207`,
@@ -1395,7 +1395,7 @@ fn prover_pinned(pinned: ref collections::BTreeMap[String, i64], scope: ref Prov
     return pinned[name]
 }
 
-/// **A parameter's paths of fields, as a call gives them** (ADR-306 D17):
+/// **A parameter's paths of fields, as a call gives them** (ADR-prover-walk-v1 D3):
 /// `p.end` is `q.end` for an argument `q`, the field's value for a literal
 /// `Piece { end: n }`, and `p.items.len()` the length of the list it names.
 fn given_paths(mut arena: logic::TermArena, words: ref winnow_grammar::InternerContext, read: ref collections::BTreeSet[String], params: ref Vec[String], args: ref Vec[Expr], scope: ref ProverScope, pinned: ref collections::BTreeMap[String, i64], mut given_by: collections::BTreeMap[String, i64]) {
@@ -1484,7 +1484,7 @@ fn given_path(mut arena: logic::TermArena, words: ref winnow_grammar::InternerCo
                     let value = field.value ?? return null
                     if counted {
                         // **A list written in the literal counts its items**
-                        // (ADR-306 D17): `Tree { nodes: [n], root: 0 }`.
+                        // (ADR-prover-walk-v1 D3): `Tree { nodes: [n], root: 0 }`.
                         let list = path_of(value, words) ?? return length_given(arena, words, value, scope, pinned)
                         let length = length_of(list)
                         if !scope.ints.contains(length) {
@@ -1598,7 +1598,7 @@ fn values_given(arena: ref logic::TermArena, given_by: ref collections::BTreeMap
 }
 
 /// **Where the value of an index that outside data reaches came from**
-/// (ADR-396 D1), as `NK1302`'s first note says it.
+/// (ADR-prover-refusals-v1 D6), as `NK1302`'s first note says it.
 fn outside_note(first: ref String, source: ref String?) -> String {
     if source != null && (source ?? "") != first {
         return f"`{first}` comes from `{source ?? ""}`: whoever sends it chooses the value, so nothing the compiler can see says what it holds."
@@ -1606,7 +1606,7 @@ fn outside_note(first: ref String, source: ref String?) -> String {
     return f"`{first}` comes from outside the program: whoever sends it chooses the value, so nothing the compiler can see says what it holds."
 }
 
-/// **The way out of `NK1302`** (ADR-396 D2): a guard where the value
+/// **The way out of `NK1302`** (ADR-prover-refusals-v1 D7): a guard where the value
 /// arrives, after which the index is proved. Not an `assert` (NK1202).
 fn outside_help(first: ref String, holds: ref String) -> String {
     return f"Check it where it arrives, with a guard the program handles: `throw BadInput({first}) if !({holds})`, or the early `return` that rejects it. After that line, the index is proved."

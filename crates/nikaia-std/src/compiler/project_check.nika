@@ -129,7 +129,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
         refused.push(f"{together} branch{hole_84} that cannot run beside the others")
     }
     // **A name a parallel lambda or an `async` task changes** (ADR-235 D2,
-    // ADR-async-v6 D7): the way out is a value combined afterwards, or a
+    // ADR-async-v7 D7): the way out is a value combined afterwards, or a
     // lock, which is neither line above.
     let raced = project_check_count(findings, "NK2107")
     if raced > 0 {
@@ -261,7 +261,7 @@ fn project_check_let_refuted_claims_through(mut findings: Vec[CheckFinding], ref
 /// ([ADR-380](../../docs/specification/adr/adr-380.md) D2), as a warning, and
 /// is checked where it is reached, as every claim was before the switch. An
 /// index that data from outside reaches and the build does not prove
-/// (`NK1302`) is such a claim too ([ADR-396](../../docs/specification/adr/adr-396.md) D3).
+/// (`NK1302`) is such a claim too ([ADR-prover-refusals-v1](../../docs/specification/adr/adr-prover-refusals-v1.md) D8).
 fn project_check_let_unproved_claims_through(mut findings: Vec[CheckFinding], unproved_claims: String) {
     if unproved_claims != "warn" {
         return
@@ -460,7 +460,7 @@ pub trait ProjectCheckHost {
     /// the manifest rather than a ledger.
     fn foreign_check(ref self) -> Vec[CheckFinding] sync
     /// **Each index, overflow and division the walk does not prove**, as
-    /// `NK1313` (`bounds_report_unproved`, ADR-306 D29), over the facts
+    /// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
     /// `check_against` kept; asked only at `unproved-checks = "error"`.
     fn unproved_checks(ref self, source: ref String) -> Vec[CheckFinding] sync
     /// How many calls a `sync` function may not make (`contracts::sync`); the
@@ -498,7 +498,7 @@ pub struct ProjectCheckSaid {
 /// (`project_check_lint_where_nothing_crosses`).
 ///
 /// `unproved_checks` is the package's `unproved-checks`: at `error` each
-/// check the walk does not prove is refused (ADR-306 D29); a dependency is
+/// check the walk does not prove is refused (ADR-prover-refusals-v1 D5); a dependency is
 /// checked at `allow`.
 pub fn project_check_check[H: ProjectCheckHost](host: ref H, path: String, source: String, user_parallelism: String, refuted_claims: String, unproved_claims: String, unproved_checks: String, raw_sinks: String, allow: ref Vec[String], package: String, building_a_library: bool) -> ProjectCheckSaid {
     let mut all = host.check_against()

@@ -1,5 +1,5 @@
 // A guard on `path::is_component` is a fact after it (ADR-raw-sinks-1 D14,
-// ADR-396 D2): the precondition of `opened`, the `assert` that leads its
+// ADR-prover-refusals-v1 D7): the precondition of `opened`, the `assert` that leads its
 // body (Part III 14.2), is proved from it.
 use std::path
 

@@ -3,7 +3,7 @@
 // package's ledger records what the check derived for its types, so `==` on
 // `lib::Point`, on an `enum` that holds one, a `HashSet` of them and a copy
 // are not refused with NK1188, NK1260 or NK2105. A type with a float part
-// compares, and one with its own `impl Eq` compares by it (ADR-341 D5).
+// compares, and one with its own `impl Eq` compares by it (ADR-traits-order-v1 D5).
 use std::env
 use std::fs
 use std::process

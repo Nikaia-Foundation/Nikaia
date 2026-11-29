@@ -115,6 +115,15 @@ pub struct BufferPlan {
     /// when the last view of it dies, and the next turn's read reads into it
     /// (Perceus's reuse, ADR-stream-buffers-v1 D5).
     pub reads: collections::BTreeSet[i64],
+    /// **The count the function's keeps are counted with** (ADR-tether-v1
+    /// D28, #2892): plain where the sharing analysis proved that no view and
+    /// no handle of them reaches another thread, atomic everywhere else - one
+    /// answer for every keep of the function, since its locals may hold the
+    /// views of several.
+    pub count: Count,
+    /// Why the count is atomic, where the function has a keep with a count:
+    /// the crossing the analysis found or what it could not see.
+    pub count_why: String?,
 }
 
 /// **A loop over a stream** (ADR-stream-buffers-v1 D1-D3): the name it binds,
@@ -244,6 +253,9 @@ struct BufferWalk {
     sheds: collections::BTreeMap[String, Vec[Vec[(i64, bool)]]],
     puts_into: collections::BTreeMap[(i64, String), PutsAt],
     struct_puts: collections::BTreeMap[String, String],
+    /// The keepers a view field of an element is written into (#2905), with
+    /// the number of view fields their struct has: a handle each.
+    field_widths: collections::BTreeMap[String, i64],
     taken: collections::BTreeMap[String, String],
     reassigned: collections::BTreeMap[i64, i64],
     /// An assignment of a whole buffer local to another, by the `let` of the
@@ -382,7 +394,8 @@ fn plan_of(item: ref Item, target: String?, ask: ref BufferAsk, holes_of: fn(ref
         Item::Fn { name, body, .. } => (name, body),
         else => return null,
     }
-    let key = key_of_function(name, target?.clone() ?? "", ask.names)
+    let owner = target?.clone() ?? ""
+    let key = key_of_function(name, owner, ask.names)
     let carries = match item {
         Item::Fn { ret_type, .. } => carries_maybe(ret_type, ask),
         else => false,
@@ -425,7 +438,151 @@ fn plan_of(item: ref Item, target: String?, ask: ref BufferAsk, holes_of: fn(ref
     }
     late_puts(walk, plan)
     places(walk, plan)
+    keeps_count(item, owner, walk, plan, ask, holes_of)
     return plan
+}
+
+/// **The statements of a keep that carries a count** (ADR-tether-v1 D28): a
+/// keep of its own per element, made `Arc::new` or `Rc::new` where it stands.
+pub fn counted_keeps(plan: ref BufferPlan) -> collections::BTreeSet[i64] {
+    let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+    for (_, keep) in plan.puts {
+        match keep {
+            KeepAt::Element(at) => out.insert(at),
+            else => {}
+        }
+    }
+    for (_, keep) in plan.calls {
+        match keep {
+            KeepAt::Element(at) => out.insert(at),
+            else => {}
+        }
+    }
+    return out
+}
+
+// **Which count the function's keeps get** (ADR-tether-v1 D28, ADR-037 D7,
+// #2892), decided by the sharing analysis over the names that hold a view of
+// them. Before it, what that analysis does not see holds the floor: a task's
+// keep, a struct of views (`Holding` is counted atomically), `std`'s pool
+// of a stream, a keep made inside a lambda or a task, and a function that
+// pauses, whose future a task may move to another thread at `yes`.
+fn keeps_count(item: ref Item, owner: ref String, walk: ref BufferWalk, mut plan: BufferPlan, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
+    let counted = counted_keeps(plan)
+    if counted.len() == 0 {
+        return
+    }
+    if plan.task_keep {
+        plan.count_why = "a task packs views of it, and a task runs on a thread of its own"
+        return
+    }
+    if plan.struct_keepers.len() > 0 || plan.keeper_structs.len() > 0 || plan.field_places.len() > 0 || plan.tethered.len() > 0 {
+        plan.count_why = "a struct of views holds it, and a struct of views (`Holding`) is counted atomically"
+        return
+    }
+    for stream in plan.streams {
+        if stream.counted.len() > 0 {
+            plan.count_why = f"`{stream.binding}` over `{stream.callee}()` is held in `std`'s pool, whose keeps `std` counts atomically"
+            return
+        }
+    }
+    let (body, function) = match item {
+        Item::Fn { name, body, .. } => (body, key_of_function(name, owner, ask.names)),
+        else => return,
+    }
+    let mut outside: collections::BTreeSet[i64] = collections::BTreeSet()
+    statements_outside_tasks(body, outside)
+    for at in counted {
+        if !outside.contains(at) {
+            plan.count_why = "it is made inside a lambda or a task, which may run on another thread"
+            return
+        }
+    }
+    if function != "main" && call_pauses(ask.own, function) {
+        plan.count_why = f"`{function}` pauses, and at `user_parallelism = yes` a task that awaits it may resume on another thread"
+        return
+    }
+    // **The names that hold a view of a keep**: the buffers, the places that
+    // hold their views with a handle each, and every local a view of them may
+    // be in.
+    let mut holders: collections::BTreeSet[String] = collections::BTreeSet()
+    for keeper in plan.element_keepers {
+        holders.insert(keeper.clone())
+    }
+    for held in plan.held_locals {
+        holders.insert(held.clone())
+    }
+    for (source, _) in plan.escapes {
+        match source {
+            Source::Buffer { at, name, .. } => {
+                if counted.contains(at) {
+                    holders.insert(name.clone())
+                }
+            },
+            else => {}
+        }
+    }
+    for (name, local) in walk.last_seen {
+        for (origin, _) in local.origins {
+            if counted.contains(origin) {
+                holders.insert(name.clone())
+            }
+        }
+    }
+    let asked = Asked { names: ask.names, own: ask.own, library: ask.library }
+    let no_aliases: collections::BTreeMap[String, String] = collections::BTreeMap()
+    let (count, why) = keeps_count_of(item, owner, holders, ask.items, asked, holes_of, fn(ty) { written_ty(ask.names, no_aliases, ty) })
+    plan.count = count
+    plan.count_why = why
+}
+
+// The statements of `block` that run on its own thread: not inside a lambda,
+// a `spawn` body or a child task.
+fn statements_outside_tasks(block: ref Block, mut out: collections::BTreeSet[i64]) {
+    for stmt in block.stmts {
+        out.insert(stmt.span.start as i64)
+        match stmt.node {
+            Stmt::Let { value, .. } => expression_outside_tasks(value, out),
+            Stmt::Assign { value, .. } => expression_outside_tasks(value, out),
+            Stmt::For { iter, body, .. } => {
+                expression_outside_tasks(iter, out)
+                statements_outside_tasks(body, out)
+            }
+            Stmt::While { cond, body } => {
+                expression_outside_tasks(cond, out)
+                statements_outside_tasks(body, out)
+            }
+            Stmt::Return(value) => returned_outside_tasks(value, out),
+            Stmt::Expr(value) => expression_outside_tasks(value, out),
+            else => {}
+        }
+    }
+}
+
+fn returned_outside_tasks(value: ref Expr?, mut out: collections::BTreeSet[i64]) {
+    expression_outside_tasks(value ?? return, out)
+}
+
+fn expression_outside_tasks(expr: ref Expr, mut out: collections::BTreeSet[i64]) {
+    match expr {
+        Expr::Block(block, _) => statements_outside_tasks(block, out),
+        Expr::Overlap(block, _) => statements_outside_tasks(block, out),
+        Expr::AsyncGroup(block, _, _, _, _) => statements_outside_tasks(block, out),
+        Expr::If { then_branch, else_branch, .. } => {
+            statements_outside_tasks(then_branch, out)
+            statements_outside_tasks(else_branch ?? return, out)
+        }
+        Expr::Match { arms, .. } => {
+            for arm in arms {
+                expression_outside_tasks(arm.body, out)
+            }
+        }
+        Expr::TryCatch { expr, handler, .. } => {
+            expression_outside_tasks(expr, out)
+            statements_outside_tasks(handler, out)
+        }
+        else => {}
+    }
 }
 
 // **Where the views of each stream's items live** (ADR-stream-buffers-v1
@@ -511,7 +668,7 @@ fn stream_callee(iter: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -
 
 // The call a `for` reads a stream's lines from as views of its pool
 // (ADR-stream-buffers-v1 D1): the call itself, or a step the runtime walks
-// as views that hands them on as they are (`nikaia_std::io::Views`).
+// as views that hands them on as they are (the loop the emitter writes, ADR-chain-loop-v1 D6).
 fn stream_walked(iter: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> String? {
     return match iter {
         Expr::MethodCall { receiver, method, .. } => match ["filter", "take", "skip", "step_by"].contains(ask.names.resolve(method)) {
@@ -590,7 +747,7 @@ fn walked(item: ref Item, target: String?, carries: bool, streams: bool, ask: re
         Item::Fn { receiver, args, body, .. } => (receiver, args, body),
         else => return null,
     }
-    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], reads: collections::BTreeSet() }
+    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), field_widths: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], reads: collections::BTreeSet() }
     open_scope(walk)
     for arg in args {
         let parameter = Local { at: 0, path: [], origins: collections::BTreeSet(), ty: arg.ty.clone(), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, arg.ty), buffer: false, text: false, number: false, parts: [] }
@@ -932,14 +1089,25 @@ fn walked_statement(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, holes_of
             // **An element overwritten drops the one it replaces** (ADR-tether-v1
             // D12, supervisor decision on #2858): `xs[i] = w` and `m[k] = w` are
             // a removal and a put, as `m.insert(k, w)` is; so is `xs[i].f = w`,
-            // one field of it (#2878): the field's handle is replaced.
+            // one field of it (#2878): the field's handle is replaced - where
+            // the field holds a view (#2905); a number or text of its own
+            // written replaces no handle.
+            let mut view_fields = -1
             let overwritten = op == null && match target {
                 Expr::Index { .. } => true,
-                Expr::Field { base, .. } => match base {
-                    Expr::Index { .. } => true,
+                Expr::Field { base, name, .. } => match base {
+                    Expr::Index { .. } => {
+                        view_fields = written_view_fields(root, name, ask, walk)
+                        view_fields != 0
+                    }
                     else => false,
                 },
                 else => false,
+            }
+            // **Room for a handle per view field** (#2905): the field written
+            // takes the new value's, the others keep theirs.
+            if overwritten && view_fields > (walk.field_widths[root] ?? 0) {
+                walk.field_widths.insert(root.clone(), view_fields)
             }
             if overwritten {
                 shed(root, walk)
@@ -3018,7 +3186,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
     if body.stmts.len() > 0 {
         first = body.stmts[0].span.start as i64
     }
-    let mut plan = BufferPlan { key: key, first: first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet(), puts: collections::BTreeMap(), calls: collections::BTreeMap(), tethered: collections::BTreeMap(), element_keepers: collections::BTreeSet(), struct_keepers: collections::BTreeSet(), widths: collections::BTreeMap(), keeper_structs: collections::BTreeMap(), held_locals: collections::BTreeSet(), holds: collections::BTreeMap(), escapes: [], refusals: [], reputs: collections::BTreeMap(), opaque_puts: collections::BTreeSet(), late_puts: collections::BTreeMap(), places: collections::BTreeMap(), placed: collections::BTreeSet(), plain_parts: collections::BTreeSet(), field_places: collections::BTreeMap(), reput_places: collections::BTreeMap(), streams: [], reads: collections::BTreeSet() }
+    let mut plan = BufferPlan { key: key, first: first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet(), puts: collections::BTreeMap(), calls: collections::BTreeMap(), tethered: collections::BTreeMap(), element_keepers: collections::BTreeSet(), struct_keepers: collections::BTreeSet(), widths: collections::BTreeMap(), keeper_structs: collections::BTreeMap(), held_locals: collections::BTreeSet(), holds: collections::BTreeMap(), escapes: [], refusals: [], reputs: collections::BTreeMap(), opaque_puts: collections::BTreeSet(), late_puts: collections::BTreeMap(), places: collections::BTreeMap(), placed: collections::BTreeSet(), plain_parts: collections::BTreeSet(), field_places: collections::BTreeMap(), reput_places: collections::BTreeMap(), streams: [], reads: collections::BTreeSet(), count: Count::Atomic, count_why: null }
     for (id, found) in walk.sources {
         decide_source(id.clone(), found.source, found.path, walk, plan)
     }
@@ -3046,6 +3214,14 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
             plan.widths.insert(place.1.clone(), widest)
         } else {
             plan.widths.insert(place.1.clone(), width)
+        }
+    }
+    // **A handle per view field where one is written** (#2905), so a field
+    // overwritten replaces its own and the others keep theirs, uncopied.
+    for (keeper, fields) in walk.field_widths {
+        let width = plan.widths[keeper] ?? continue
+        if fields > width {
+            plan.widths.insert(keeper.clone(), fields)
         }
     }
     // **Which keepers hold structs** (ADR-tether-v1 D17): read through the handle.
@@ -3084,6 +3260,37 @@ fn a_sequence_container(written: ref Type?, ask: ref BufferAsk) -> bool {
     let ty = written ?? return true
     let container = ask.names.resolve(ty.name)
     return container == "Vec" || container == "List" || container == "VecDeque" || container == "Deque"
+}
+
+/// **How many view fields the struct of the elements of `keeper` has**,
+/// where its field `field` holds a view (#2905); 0 where that field holds
+/// none (a number, text of its own), -1 where the struct is not known.
+fn written_view_fields(keeper: ref String, field: winnow_grammar::Symbol, ask: ref BufferAsk, walk: ref BufferWalk) -> i64 {
+    let local = local_of(keeper, walk) ?? return -1
+    let ty = local.ty ?? return -1
+    let named = struct_in(ask.names, ty, ask.context.borrowing) ?? return -1
+    let declared = ask.context.structs[named] ?? return -1
+    let wanted = ask.names.resolve(field)
+    let mut views = 0
+    let mut written = false
+    let mut found = false
+    for (name, field_ty) in declared.fields {
+        let carries = ask.context.carries(ask.names, field_ty)
+        if carries {
+            views += 1
+        }
+        if name == wanted {
+            found = true
+            written = carries
+        }
+    }
+    if !found {
+        return -1
+    }
+    if !written {
+        return 0
+    }
+    return views
 }
 
 fn keeper_type(keeper: ref String, walk: ref BufferWalk) -> Type? {
@@ -3132,6 +3339,9 @@ fn decide_source(id: (i64, String), source: ref Source, path: ref Vec[(i64, bool
     // **A keeper that drops entries across a loop** (D4): the buffer is read
     // inside a loop the keeper is declared outside of, and the entries are
     // dropped inside that same loop - while it goes on reading.
+    // **Every keeper of it drops** (D4): one that only grows (`v.push(a)` beside
+    // `m.insert(a, b)`) holds its views past the turn, so the buffer is the
+    // frame's, as where no keeper sheds (QA of #2858).
     let mut shedding: Vec[String] = []
     for keeper in outer {
         if sheds_across(keeper, path, walk) {
@@ -3149,7 +3359,7 @@ fn decide_source(id: (i64, String), source: ref Source, path: ref Vec[(i64, bool
     } else if leaves {
         keep = KeepAt::Param
         plan.takes_keep = true
-    } else if shedding.len() > 0 {
+    } else if shedding.len() > 0 && shedding.len() == outer.len() {
         keep = KeepAt::Element(source_at(source))
         // **Every keeper of its views holds them, not only the one that drops
         // entries**: the keep is one per buffer now, so a list that only pushes

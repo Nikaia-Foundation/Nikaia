@@ -88,7 +88,7 @@ pub const STD: &str = include_str!("../../../nikaia-std/std.contracts");
 /// `throws`; since ADR-288 it reads **bodies** for `sync`, since ADR-023 D1 for
 /// the *errors* a `throws` names, and since ADR-037 D7 for `sharing` - the name
 /// says which half is which.
-/// Since ADR-396 D1 it reads them for a result's `provenance` too.
+/// Since ADR-prover-refusals-v1 D6 it reads them for a result's `provenance` too.
 /// The whole-program analysis of ADR-005 D3 will read bodies for the borrow
 /// contract too and will write a different name again.
 ///

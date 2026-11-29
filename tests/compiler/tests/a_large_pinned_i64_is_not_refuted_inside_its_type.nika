@@ -1,5 +1,5 @@
 // An `i64` past the prover's window `±2^62` but inside its type is no
-// overflow (ADR-396 D8 step 2, ADR-270 D11, #1810): `x + 1` at
+// overflow (ADR-prover-refusals-v1 D13 step 2, ADR-270 D11, #1810): `x + 1` at
 // `3000000000000000000` builds and runs, and so does `a + 1` under a branch
 // that takes `a` past the window, where only `a` at the type's end would
 // overflow. Neither is `NK1207`.

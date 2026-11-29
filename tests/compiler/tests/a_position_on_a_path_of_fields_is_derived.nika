@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) may be over a path
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) may be over a path
 /// of fields of a parameter (#1832): every caller of `step` hands a walk
 /// whose `walked` is a place in its `order`, so `around.order[around.walked]`
 /// needs no check. `peek`'s caller hands a `walked` no fact bounds, and its

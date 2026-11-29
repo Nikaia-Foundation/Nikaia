@@ -1,4 +1,4 @@
-// #1654 (ADR-306 D23, ADR-361 D13, ADR-369 D4): a `for` whose every turn
+// #1654 (ADR-prover-found-facts-v1 D4, ADR-361 D13, ADR-369 D4): a `for` whose every turn
 // pushes both lists of a `Row` or neither (`if k != 0 { .. }`) keeps their
 // lengths equal, on a field of a local and on two locals handed to a
 // literal, so `row.ks[0]` under `row.cols.len() == 1` is proved.

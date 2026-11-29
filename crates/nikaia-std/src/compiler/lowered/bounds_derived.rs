@@ -109,8 +109,8 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
         }
     }
     let mut beside_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-391 D1)" && !own_values.contains(name) { beside_only.push(nikaia_std::block::Text::from(name.to_string())); } }
-    for name in beside_only.iter() { derived.gates.insert(nikaia_std::block::Text::from(name.to_string()), String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-391 D1)")); }
+    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(name) { beside_only.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in beside_only.iter() { derived.gates.insert(nikaia_std::block::Text::from(name.to_string()), String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)")); }
     derived.order = derived_callers_first(&derived, &called);
     derived
 }
@@ -122,7 +122,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let is_extern = *is_extern; let is_public = *is_public; let name = *name; let spread = *spread;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
-            let gate: String = if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-391 D4)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(&text) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-391 D1)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, &text) {
+            let gate: String = if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(&text) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, &text) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0) == 0 { String::from("a function no body of the package calls") } else { String::from("") };
@@ -133,7 +133,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let sites = match *nikaia_std::index::get(&everywhere.calls, &text) { Some(__nikaia_value) => __nikaia_value, None => return };
             let claims = derived_claims(args, body, method, steps, words);
             if claims.is_empty() {
-                derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-391 D1)"));
+                derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)"));
                 return;
             }
             let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };

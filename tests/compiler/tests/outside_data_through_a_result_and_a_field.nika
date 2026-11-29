@@ -1,5 +1,5 @@
 // What a function of the package hands back, and what a struct field holds,
-// is as untrusted as the source it was read from (ADR-396 D1, #1573): an
+// is as untrusted as the source it was read from (ADR-prover-refusals-v1 D6, #1573): an
 // index on it is NK1302 and an `assert` about it NK1202, the note naming the
 // source, not the function or the field.
 use std::io

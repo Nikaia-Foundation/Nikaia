@@ -132,7 +132,7 @@ impl project_settings::ProjectSettingsHost for SettingsHost {
 }
 
 /// `--optimization`'s words to what they decide
-/// ([ADR-306](../../docs/specification/adr/adr-306.md) D14):
+/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D9):
 /// `project_settings::optimizations`, its refusal as an error.
 pub fn optimizations(
     words: &str,
@@ -212,7 +212,7 @@ impl Settings {
     }
 
     /// **The command line's `--optimization` over the manifest's**
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D1). Nothing a
+    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Nothing a
     /// program means depends on it, so a single build may say it, as it may
     /// say `--target`.
     /// **The command line's `--refuted-claims` over the manifest's**
@@ -229,7 +229,7 @@ impl Settings {
     }
 
     /// **The command line's `--unproved-checks` over the manifest's**
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D29).
+    /// ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
     pub fn checks(&mut self, unproved: Option<&str>) -> Result<()> {
         self.words.unproved_checks =
             project_settings::project_settings_unproved_checks(&self.words, unproved)
@@ -1354,7 +1354,7 @@ struct LowerHost<'a> {
     checking: RefCell<Option<Checking>>,
     checked_facts: RefCell<BTreeMap<usize, check::CheckFacts>>,
     /// Every `par_iter` call of the program's own units and the execution
-    /// their check chose, and the `NK2119` each would say (ADR-async-v6 D32).
+    /// their check chose, and the `NK2119` each would say (ADR-async-v7 D32).
     par_sites: RefCell<Vec<nikaia_std::compiler::order::ParSite>>,
     pieces_lost: RefCell<Vec<nikaia_std::compiler::modules::SyncLost>>,
     /// The calls of each unit whose path from outside is checked where they
@@ -1509,7 +1509,7 @@ fn check_unit_of(
             &settings.words.user_parallelism,
             &settings.words.refuted_claims,
             &settings.words.unproved_claims,
-            // A dependency is built at `allow` (ADR-306 D29).
+            // A dependency is built at `allow` (ADR-prover-refusals-v1 D5).
             if unit.package.is_none() {
                 &settings.words.unproved_checks
             } else {
@@ -2113,7 +2113,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 self.raw_path_checks.borrow_mut().insert(at, checks);
             }
         }
-        // **How each `par_iter` call runs** (ADR-async-v6 D32), in Nikaia.
+        // **How each `par_iter` call runs** (ADR-async-v7 D32), in Nikaia.
         if let Ok(_) = &checked
             && unit.package.is_none()
             && let Some(facts) = &facts
@@ -2967,7 +2967,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         let unit = &program.units[at as usize];
         match kind {
             // The `overlap { … }` blocks, then the tasks `async` forms start
-            // (ADR-async-v6 D32).
+            // (ADR-async-v7 D32).
             "overlaps" => {
                 crate::contracts::order::overlap_report(
                     &unit.parsed,

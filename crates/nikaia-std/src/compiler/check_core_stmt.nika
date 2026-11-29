@@ -1132,13 +1132,13 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     }
     // **A whole number bound without a type is one to the prover** (#1358):
     // `let n = text::parse_i64(s) ?? 0` is read as `let n: i64 = …` is. So
-    // is a list, a text or a map (ADR-396 D4): `let parts = s.split("/")
+    // is a list, a text or a map (ADR-prover-refusals-v1 D9): `let parts = s.split("/")
     // .collect()` has a length, and `m[k]` of a map is no list index.
     if ty == null && names.len() == 1 && shape.len() == 0 {
         match found {
             Ty::Named { name, args, view } => {
                 // **A call's result of a type of fields** (supervisor
-                // decision, 2026-11-12, for ADR-396 D4): its field paths are
+                // decision, 2026-11-12, for ADR-prover-refusals-v1 D9): its field paths are
                 // names of the prover, as a parameter's are.
                 let whole = args.is_empty() && !view && is_whole_number(name)
                 let fields = args.is_empty() && check_core_stmt_a_call(value)
@@ -2231,7 +2231,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         let o: ref BinaryOp = op ?? return check_core_stmt_unit()
         state.shift_count_fits(world, o.clone(), target, value_of_a_copy(into.unseen()), value, span)
     }
-    // **`x op= k` is `x = x op k`** (ADR-395, #1586): a constant divisor of
+    // **`x op= k` is `x = x op k`** (ADR-prover-refusals-v1, #1586): a constant divisor of
     // zero is `NK1118`, a sum of constants past its type `NK1116`, as the
     // operation written out is; read before the assignment follows `x`.
     if op != null && !check_core_stmt_a_shift(op) {
@@ -2288,7 +2288,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
             state.a_compound_over_two_integer_types(world, o.clone(), target, into, value, found, span)
         }
     }
-    // **`x /= d` divides as `x / d`** (ADR-396 D7, #1578): a goal of the
+    // **`x /= d` divides as `x / d`** (ADR-prover-refusals-v1 D12, #1578): a goal of the
     // walk, by the statement's first byte, where `x` is a path of fields; a
     // literal divisor is no check.
     if check_core_stmt_divides(op) && check_core_stmt_a_name_or_field(target) {
@@ -2300,7 +2300,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     }
     // **`x += d` is `x = x + d`, and may be proved as one** (#387), and so
     // is `x.f += d`, a fold's counter (ADR-367 D3), and `xs[c] += d`, an
-    // element the prover follows as a name (ADR-306 D33).
+    // element the prover follows as a name (ADR-prover-walk-v1 D5).
     if check_core_stmt_add_sub_mul(op) && (check_core_stmt_a_name_or_field(target) || check_core_stmt_an_index(target)) {
         let plain = check_core_stmt_plain_name(into.unseen())
         if plain != null {
@@ -2530,7 +2530,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     state.fallible_step(world, over, width, span)
     // A fallible walk bound to several names is `NK2701` already.
     let stepped_fallibly = state.findings.len() > before
-    // **A `for` over a walk with `within:` ends it** (ADR-async-v6 D27): the
+    // **A `for` over a walk with `within:` ends it** (ADR-async-v7 D27): the
     // walk is listed first, and throws `task::TimedOut` there.
     if shape_timed(over) {
         state.facts.timed_loops.insert(span.start as i64)
@@ -2547,7 +2547,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         elements = state.nested_pattern_parts(world, elements, shape, bindings.len() as i64, "A `for`", span)
     }
     // **A `for` over whole numbers binds a number of the bounds walk**
-    // (ADR-306 D7): `for k in ks` is bounded by every test of `k` in the
+    // (ADR-prover-found-facts-v1 D1): `for k in ks` is bounded by every test of `k` in the
     // body, as a name bound to a call's whole result is (#781).
     if bindings.len() == 1 && elements.len() == 1 {
         match elements[0] {
@@ -2559,7 +2559,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             else => {}
         }
     }
-    // **An element with a length** (ADR-396 D4): `for line in s.split("\n")`
+    // **An element with a length** (ADR-prover-refusals-v1 D9): `for line in s.split("\n")`
     // binds a text, whose `line.len()` the prover reads, by the start of the
     // `for` as a `let`'s type is.
     if bindings.len() == 1 && elements.len() == 1 {
@@ -2567,7 +2567,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             Ty::Named { name, args, .. } => {
                 // A struct element has the fields of a parameter's type, and
                 // a whole-number element is a whole number of the prover
-                // (ADR-396 D2, #2393).
+                // (ADR-prover-refusals-v1 D7, #2393).
                 if has_a_length(name) || args.is_empty() {
                     state.facts.whole_lets.insert(span.start as i64, name.clone())
                 }
@@ -2998,7 +2998,7 @@ fn check_core_stmt[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
 }
 
 /// **A binding that holds a task's value**, `let x = async e` with no
-/// fallback and a task that can fail (ADR-async-v6 D22): kept by its id, with the `let` as written, for
+/// fallback and a task that can fail (ADR-async-v7 D22): kept by its id, with the `let` as written, for
 /// `NK1134`'s help where a `catch` around a mention of it handles nothing.
 fn check_core_stmt_a_pending_task(mut state: CheckState, world: ref CheckWorld, names: ref Vec[winnow_grammar::Symbol], value: ref Expr) sync {
     if names.len() != 1 {
@@ -4328,7 +4328,7 @@ fn check_async_group_ended(state: ref CheckState, block: ref Block) -> i64? sync
     return -1 - block.stmts[0].span.start as i64
 }
 
-/// **The wait points of the tasks one block starts** (ADR-async-v6 D6, D7,
+/// **The wait points of the tasks one block starts** (ADR-async-v7 D6, D7,
 /// D9), into `facts.async_waits` by the `async` node, and `NK2110` where a
 /// task's window is empty. The group is the `async { }` this block is the body
 /// of, else the innermost one around it in the function, else the block
@@ -4341,7 +4341,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
         return
     }
     // A diamond's later waiters, whose read can throw `task::Abandoned`
-    // (ADR-async-v6 D41).
+    // (ADR-async-v7 D41).
     for (waiter, shared) in diamond_waiters(block, world.words) {
         let waits_for = match block.stmts[shared].node {
             Stmt::Let { value, .. } => id_of(value) as i64,
@@ -4661,7 +4661,7 @@ fn check_async_operands(mut state: CheckState, parts: ref Vec[ref Expr], at: i64
         }
     }
     for part in parts {
-        // **A part with its own fallback is a task too** (ADR-async-v6 D22
+        // **A part with its own fallback is a task too** (ADR-async-v7 D22
         // step 3, #2829): `(async a() catch { … }, async b() catch { … })`
         // runs both, each fallback at its wait point.
         let task: ref Expr = match part {

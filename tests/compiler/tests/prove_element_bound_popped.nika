@@ -1,5 +1,5 @@
 /// A found bound on a list's values against another list's length holds
-/// only while that list does not shrink (ADR-306 D21, #1397): `eval` pops
+/// only while that list does not shrink (ADR-prover-found-facts-v1 D2, #1397): `eval` pops
 /// `values` before reading it, so `values[atom]` keeps its check though the
 /// call proves the precondition.
 fn eval(atoms: ref Vec[i64], mut values: Vec[bool]) -> bool {

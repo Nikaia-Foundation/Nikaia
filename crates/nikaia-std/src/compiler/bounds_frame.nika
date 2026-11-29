@@ -1,10 +1,10 @@
 // crates/nikaia-std/src/compiler/bounds_frame.nika
 //
-// **What each function of the program may write** (ADR-391 D2, #1328): its
+// **What each function of the program may write** (ADR-prover-found-facts-v1 D12, #1328): its
 // frame, the paths it may change through `mut self` and through each `mut`
 // parameter - a field, a field's length, an element. A call then forgets
 // only what its callee's frame names, where it forgot every fact about the
-// receiver (ADR-306 D17).
+// receiver (ADR-prover-walk-v1 D3).
 //
 // A frame is what the walk takes a block to change (`bounding_changed`),
 // read off the function's body and kept for the paths that start at `self`
@@ -16,7 +16,7 @@
 // it wrote before: every path it is handed, any part of its receiver.
 //
 // Nothing here changes a meaning or a check: a frame only keeps facts the
-// walk would throw away (ADR-391 D2), and it is never published (D4).
+// walk would throw away (ADR-prover-found-facts-v1 D12), and it is never published (D4).
 
 use std::collections
 
@@ -37,10 +37,10 @@ fn frame_rounds() -> i64 {
 /// **What the program around every body says about a call**: each free
 /// function's parameters, `true` where one is `mut`; the methods that take a
 /// parameter `mut`, of this program and of what `ledgers` describe; those
-/// that take their receiver `mut` (ADR-306 D17); and every function's frame,
-/// by its name or by `Type::method` (ADR-391 D2). `beside` is what each of
+/// that take their receiver `mut` (ADR-prover-walk-v1 D3); and every function's frame,
+/// by its name or by `Type::method` (ADR-prover-found-facts-v1 D12). `beside` is what each of
 /// the package's other files says ([`bounds_beside`]): a private function's
-/// call sites may stand there (ADR-391 D1).
+/// call sites may stand there (ADR-prover-found-facts-v1 D11).
 fn bounds_around(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
@@ -121,9 +121,9 @@ fn bounds_around(
 	let rules = rules_candidates(program, beside, context, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1
-	// **The private functions their callers may bound** (ADR-391 D1).
+	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11).
 	context.around.derived = derived_of(program, beside, words)
-	// **The list fields whose every write the walks see** (ADR-306 D21):
+	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, words)
 	context.around.fields = seen.keys
@@ -495,7 +495,7 @@ fn frame_pattern_names(
 
 // --- a frame at a call -------------------------------------------------------
 
-/// **What a call changes by its callee's frame** (ADR-391 D2): each path put
+/// **What a call changes by its callee's frame** (ADR-prover-found-facts-v1 D12): each path put
 /// onto the receiver's path and the arguments' (`handed`, none where one is
 /// not a path of fields). A value written is a value changed otherwise than
 /// by a step, and its length with it.
@@ -569,7 +569,7 @@ fn frame_from(entry: ref String, root: ref String) -> bool {
 	return path_root(frame_list(entry)) == root
 }
 
-/// **The list fields every write of which a walk sees** (ADR-306 D21,
+/// **The list fields every write of which a walk sees** (ADR-prover-found-facts-v1 D2,
 /// #1397): a field of whole numbers no other package writes (D22), of a
 /// type with no parameters, with no default, named by no other field and
 /// written by nothing beside (#1414); each
@@ -626,9 +626,9 @@ struct FieldsScan {
 
 /// **What a file beside the one proved says to its walks**, read once per
 /// file of the package rather than once for each file proved (#1581): the
-/// names its items call or hand on (`derived_item_names`, ADR-391 D1), the
-/// fields its structs declare, its `pub` fields of `pub` structs (ADR-306
-/// D22), whether it declares `main`, and every field it writes or
+/// names its items call or hand on (`derived_item_names`, ADR-prover-found-facts-v1 D11), the
+/// fields its structs declare, its `pub` fields of `pub` structs (ADR-prover-found-facts-v1
+/// D3), whether it declares `main`, and every field it writes or
 /// mentions where it may be handed on (#1414). Each takes out of the file
 /// proved exactly what reading the file beside whole took out.
 pub struct BoundsBeside {
@@ -886,7 +886,7 @@ fn fields_seen(
 	}
 	// **A `pub` field of a `pub` type** is written only by this package's
 	// files where the package is a program, which no other package
-	// imports (ADR-306 D22); a library's may be written anywhere.
+	// imports (ADR-prover-found-facts-v1 D3); a library's may be written anywhere.
 	if !a_program {
 		for name in reached {
 			fields_lose(name, scan)
@@ -913,7 +913,7 @@ fn fields_seen(
 }
 
 /// Every field a struct declares: a candidate where `here` and it is one,
-/// a `pub` field of a `pub` struct in `reached` (ADR-306 D22). Whether the
+/// a `pub` field of a `pub` struct in `reached` (ADR-prover-found-facts-v1 D3). Whether the
 /// file declares the function `main`.
 fn fields_declared(
 	program: ref Program,
@@ -939,7 +939,7 @@ fn fields_declared(
 					let mut fits = here && generics.is_empty() && !is_extern
 						&& field.default == null && field.attributes.is_empty()
 					let list = words.resolve(ty.name)
-					// A map's values are held as a list's (ADR-306 D24).
+					// A map's values are held as a list's (ADR-prover-found-facts-v1 D5).
 					let map_name: String = (list.split("::").last() ?? "").clone()
 					let map = (map_name == "BTreeMap" || map_name == "HashMap") && ty.generics.len() == 2
 					fits = fits && (((list == "Vec" || list == "List") && ty.generics.len() == 1) || map)

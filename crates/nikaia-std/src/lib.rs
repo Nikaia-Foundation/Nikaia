@@ -22,7 +22,7 @@
 // crate of its own under `crates/unsafe/`, with its argument and its own
 // checks, and this crate uses it through a safe API. The one exception is the
 // lowered code (ADR-218 D5): the emitter's `unsafe` around a
-// `nikaia_std::proven` call at a proved site (ADR-306 D27, ADR-378). Each
+// `nikaia_std::proven` call at a proved site (ADR-prover-checks-v1 D12, ADR-378). Each
 // lowered file's module takes `#[allow(unsafe_code)]`, which a `forbid` would
 // refuse; hand-written Rust here stays under the `deny`.
 #![deny(unsafe_code)]
@@ -98,7 +98,7 @@ mod tls;
 pub use c_boundary;
 /// **An index the compiler proved inside**, read and written without its
 /// check: `--optimization=remove-bounds-checks`
-/// ([ADR-306](../../docs/specification/adr/adr-306.md) D5). The generated code
+/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
 pub mod time;
@@ -194,7 +194,7 @@ pub mod meta {
 /// writes by hand for its provenance (#1601).
 ///
 /// `unnecessary_cast`, as in `tools` below: a proved index at a literal is
-/// lowered `proven::read(&xs, (0) as usize)` (ADR-306 D27). `too_many_arguments`
+/// lowered `proven::read(&xs, (0) as usize)` (ADR-prover-checks-v1 D12). `too_many_arguments`
 /// and `useless_conversion`, as there too: a `?? default` is lowered
 /// `index::or(x, || d.into())` (#1253).
 /// `needless_borrow`, as there too: a `Bytes` local is lowered a `&[u8]` and
@@ -603,7 +603,7 @@ pub mod prelude {
     // ([ADR-269](../../../docs/specification/adr/adr-269.md) D2): the emitter
     // writes `.shown()` on each, and a method needs its trait in scope.
     pub use crate::abort::{ShownByDebug as _, ShownByNothing as _};
-    // **A pause of a gated group's main line** (ADR-async-v6 D37): the
+    // **A pause of a gated group's main line** (ADR-async-v7 D37): the
     // emitter writes `.on_line(&line)` on the future it awaits.
     pub use crate::bytes::Bytes;
     pub use crate::task::OnLine as _;
@@ -666,7 +666,7 @@ pub mod prelude {
     // arrives in a `catch`, and the generated file has to find it there
     // without a `use` the program did not write.
     pub use crate::fixed::Fixed;
-    // **How `Ord`'s `compare` answers** (ADR-341 D1): the standard library's
+    // **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1): the standard library's
     // own, bare, so `Ordering::Less` resolves where the program wrote it.
     pub use crate::grammar::ParseError;
     pub use crate::hash::{TrustedMap, TrustedSet};

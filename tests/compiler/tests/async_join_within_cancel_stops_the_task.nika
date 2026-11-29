@@ -1,5 +1,5 @@
 // `on_timeout: task::OnTimeout::Cancel` cancels the task when the wait runs
-// out (ADR-async-v6 D17): it never reaches its last line, and the handle is
+// out (ADR-async-v7 D17): it never reaches its last line, and the handle is
 // used up, so the handler need not take it (`NK2109` is not asked).
 
 use std::time
@@ -23,7 +23,7 @@ fn main() throws {
 	let quick = async(detached) fn { 5 }
 	let w = quick.join(within: 2.seconds(), on_timeout: task::OnTimeout::Keep) catch {
 		match error {
-			task::TimedOut => quick.join() catch { -1 },
+			task::TimedOut => quick.join(),
 			else => -1,
 		}
 	}

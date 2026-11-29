@@ -2,7 +2,8 @@
 # What lowering costs (#727): (a) a cold `nikaia lower-std` of the tools
 # package, its phases (NIKAIA_LOWER_TIMES) and a check that `lowered.rs` and `lowered/` come
 # out byte for byte as committed; (b) callgrind's instruction count (Ir) of a
-# cold `nikaia lower` of one mid-size real source.
+# cold `nikaia lower` of one mid-size real project, `src/main.nika` here, a
+# copy of `packages/yaml` (README). PROFILE=fast measures `target/fast/nikaia`.
 #
 #   benches/lowering/lower.sh          both
 #   benches/lowering/lower.sh std      only (a)
@@ -12,11 +13,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 what=${1:-all}
 work=${TMPDIR:-/tmp}/lowering-bench
-nikaia="$root/target/release/nikaia"
-source_file="$root/benches/lowering/source.nika"
+profile=${PROFILE:-release}
+nikaia="$root/target/$profile/nikaia"
+source_file="$root/benches/lowering/src/main.nika"
 mkdir -p "$work"
 
-cargo build --manifest-path "$root/Cargo.toml" --release --quiet -p nikaia --bin nikaia
+cargo build --manifest-path "$root/Cargo.toml" --profile "$profile" --quiet -p nikaia --bin nikaia
 
 if [ "$what" = all ] || [ "$what" = std ]; then
     rm -rf "$work/cache" && mkdir -p "$work/cache"

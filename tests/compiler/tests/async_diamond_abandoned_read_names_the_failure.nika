@@ -1,5 +1,5 @@
 // A read of a diamond's waiter that was cancelled because the task it waits
-// for failed (ADR-async-v6 D41, D8, #2787): `b`'s and `c`'s tasks both wait
+// for failed (ADR-async-v7 D41, D8, #2787): `b`'s and `c`'s tasks both wait
 // for `a`; `a` throws, `b`'s fallback receives the error, and `c` is
 // cancelled where it waits. Reading `c` throws `task::Abandoned`, which says
 // `c` did not run to its end because `a` failed and names `a`'s error: not

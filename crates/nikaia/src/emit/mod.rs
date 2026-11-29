@@ -75,12 +75,12 @@ pub struct Build {
     pub user_parallelism: UserParallelism,
     pub reentrancy_check: ReentrancyCheck,
     /// `--optimization=remove-bounds-checks:on`
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D1): how hard the
+    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
     /// depends on it.
     pub bounds: crate::bounds::BoundsChecks,
     /// `--optimization=remove-overflow-checks:on`
-    /// ([ADR-306](../../docs/specification/adr/adr-306.md) D6).
+    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6).
     pub overflow: crate::bounds::OverflowChecks,
     /// `--optimization=skip-free-at-exit:on`
     /// ([ADR-348](../../docs/specification/adr/adr-348.md) D1): what `main`
@@ -385,7 +385,7 @@ pub fn emit_std_against(
     // and the committed text must not depend on where it was lowered.
     let build = Build {
         target: Target::X86_64Linux,
-        // **The D26 default** ([ADR-306](../../docs/specification/adr/adr-306.md) D27).
+        // **The D26 default** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,
         ..Build::default()
@@ -1080,7 +1080,7 @@ pub fn branch_starts_first<'p>(
 }
 
 /// **Every task an `async` form starts**, for `--overlaps`
-/// ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md) D32): the
+/// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md) D32): the
 /// report is `tools/order.nika`'s; what it reads is the check's record of each
 /// task's wait point and group, and whether a task pauses, both the emitter's
 /// (ADR-292b), so it is handed an emitter built as `branch_starts_first`'s.
@@ -1108,7 +1108,7 @@ pub fn task_report(
         &emitter.s.facts.async_waits,
         &mut |task: &Expr| emitter.s.task_pauses(&emitter.world, task),
     );
-    // Every `par_iter` call and the execution chosen for it (ADR-async-v6
+    // Every `par_iter` call and the execution chosen for it (ADR-async-v7
     // D25, D32): the lambdas the checker handed to a `fan_*` entry.
     let fanned = &emitter.s.facts.pausing_lambdas;
     tasks
