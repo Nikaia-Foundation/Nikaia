@@ -623,18 +623,17 @@ pub(crate) fn word_off(tail: &str, word: &str) -> Option<String> {
 }
 
 pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut rest: String = nikaia_std::block::Text::from(viewed.to_string());
     let mut mutable = false;
     if rest.starts_with("mut ") {
         mutable = true;
-        let shorter = __keep_frame.put(cut(&rest, 4, 0));
+        let shorter = cut(&rest, 4, 0);
         rest = nikaia_std::block::Text::from(shorter.trim_start().to_string());
     }
     let mut absent = false;
     if rest.ends_with('?') {
         absent = true;
-        let shorter = __keep_frame.put(cut(&rest, 0, 1));
+        let shorter = cut(&rest, 0, 1);
         rest = nikaia_std::block::Text::from(shorter.trim_end().to_string());
     }
     let mut slice = false;

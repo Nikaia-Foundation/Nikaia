@@ -754,9 +754,18 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
         Stmt::Assign { target, op, value } => {
             spawns_in(value, ask, &mut &mut *holes_of, walk);
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-            let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             let whole = op.is_none() && matches!(target, Expr::Variable(_, _));
+            if whole && (text_local(&root, ask, &walk) || a_buffer_local(&root, &walk)) {
+                match value {
+                    Expr::MethodCall { method, .. } => {
+                        let method = *method;
+                        if ask.names.resolve(method) == "clone" { origins = collections::BTreeSet::new(); }
+                    },
+                    _ => { },
+                }
+            }
             if !whole { note_change(&root, at, walk); }
             walk.stream_how = String::from("element");
             if op.is_some() { walk.stream_how = String::from("copy"); } else if whole { walk.stream_how = String::from("name"); } else {
