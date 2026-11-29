@@ -7,6 +7,16 @@ what it would look like. Companion to [`formal-verification.md`](formal-verifica
 measurement waits on it. It is the precondition of claim (a), a compiler proved
 to preserve meaning, which is not aimed at.
 
+**How to read this paper.** It is a decision basis of 2026-10-24; its probes
+(version 0.0.1204) are a snapshot. The open questions are the owner's (the
+last section) and are not decided. Issues that touch a formal semantics, as of
+2026-11-29: none for the language as a whole; Write down the semantics of the
+reduced Nikaia subset that copy-and-patch stencils are proved against (#1593,
+`blocked`, `future`) for a subset; Decision: should the compiler prove that
+functions and loops terminate (#1577, `decision`); Generated programs and
+raw-sink test variants find wrong proofs the suite does not reach (#2730,
+`blocked`), which is use 4 below without a reference interpreter.
+
 ## From zero
 
 A program's **meaning** is what it does when it runs: the values it computes,
@@ -62,7 +72,8 @@ fn sum_to(n: i64) -> i64 sync {
 --bounds` keeps all four arithmetic checks (*a product of two unknowns*, #386;
 *no fact bounds what it reads*, #432). `nikaia interpret` prints `{} {}`: the
 interpreter (`tools/interpreter.nika`, 129 lines) walks `main` and evaluates
-nothing (Stage 0). So no part of the toolchain today computes a program's
+nothing (Stage 0; still so on 2026-11-29, now
+`crates/nikaia-std/src/compiler/interpreter.nika`). So no part of the toolchain today computes a program's
 meaning except the compiled binary.
 
 ## The same three constructs, three ways
@@ -105,7 +116,11 @@ over an enum is complete when every variant is named*, the static side of
 * **Operand order is not stated.** 8.1.1 fixes *statement* order; nothing says
   whether `f() * g()` runs `f` or `g` first. MUL above silently chose left to
   right. With a `print` in each function the two choices are two different
-  programs; today Rust's left-to-right decides.
+  programs; today Rust's left-to-right decides. (Checked again 2026-11-29:
+  Part I still states no operand order; ADR-293 D31 names "arguments,
+  operands and struct fields left to right" only as the order its walk of
+  reads follows, the order "the language below evaluates", and Part I 8.1.2
+  fixes left to right only for the start of `async` tasks.)
 * **Which `stop`?** 2.2 says *the program stops*; A.2 of Part III gives the
   exit status; the text a user sees is Rust's panic message. A formal rule must
   say whether the message is part of the meaning.
