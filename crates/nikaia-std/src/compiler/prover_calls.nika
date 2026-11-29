@@ -1016,8 +1016,53 @@ impl OutsideProof {
             else => {},
         }
         let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
-        let name = raw_sink_name(first, words) ?? return false
-        return self.operands.contains(name) || self.clean.contains(name)
+        return self.operand_start(first, words)
+    }
+
+    /// Whether the part a value handed back starts with is proved: a `clean`
+    /// name or one a guard proved `process::is_operand` of (D18 item 2), or
+    /// the path of a root, `root.path()` or `root.join(part).path()` through
+    /// `.to_text()` or `.display()`, which starts with the root's own text
+    /// (D18 item 4, as `raw_sink_option_start` reads it at the sink): none
+    /// for `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`, the
+    /// start of the first joined part for `Anywhere`.
+    fn operand_start(ref self, first: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+        let name = raw_sink_name(first, words) ?? ""
+        if name != "" {
+            return self.operands.contains(name) || self.clean.contains(name)
+        }
+        let mut path = first.clone()
+        match first {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let m = words.resolve(method)
+                if args.is_empty() && (m == "to_text" || m == "display") {
+                    path = receiver.clone()
+                }
+            },
+            else => {},
+        }
+        let receiver = match path {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                if !args.is_empty() || words.resolve(method) != "path" {
+                    return false
+                }
+                receiver.clone()
+            },
+            else => return false,
+        }
+        let mut joins: Vec[Expr] = []
+        let base = proof_root_base(receiver, words, joins)
+        if raw_sink_scratch(base, words) {
+            return true
+        }
+        if raw_sink_anywhere(base, words, fn(e) { "" }) {
+            if joins.is_empty() {
+                return true
+            }
+            return self.operand_proved(joins[0], words)
+        }
+        let dir = raw_sink_dir(base, words) ?? return false
+        return self.operand_proved(dir, words)
     }
 
     fn operand_proved_tail(ref self, block: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
@@ -1049,6 +1094,19 @@ impl OutsideProof {
             },
             Expr::Binary { lhs, rhs, .. } => self.reads_clean(lhs, functions, words, holes_of) && self.reads_clean(rhs, functions, words, holes_of),
             Expr::Coalesce { value, fallback, .. } => self.reads_clean(value, functions, words, holes_of) && self.reads_clean(fallback, functions, words, holes_of),
+            // A method of a value that reads no parameter, handed arguments
+            // that read none, reads none either (#2694).
+            Expr::MethodCall { receiver, args, .. } => {
+                if !self.reads_clean(receiver, functions, words, holes_of) {
+                    return false
+                }
+                for arg in args {
+                    if !self.reads_clean(arg, functions, words, holes_of) {
+                        return false
+                    }
+                }
+                true
+            },
             Expr::Call { func, args, config, .. } => {
                 match func {
                     Expr::Path(_, _) => {},
@@ -1542,4 +1600,21 @@ fn prover_outside_expr(mut found: ProverOutside, expr: ref Expr, key: ref String
         },
         else => {},
     }
+}
+
+/// The root a chain of `.join(part)` calls starts from, with the joined parts
+/// in order into `joins`: the receiver below the last `.join` that is not
+/// one itself (#2694).
+fn proof_root_base(arg: ref Expr, words: ref winnow_grammar::InternerContext, mut joins: Vec[Expr]) -> Expr {
+    match arg {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if words.resolve(method) == "join" && args.len() == 1 {
+                let base = proof_root_base(receiver, words, joins)
+                joins.push(args[0].clone())
+                return base
+            }
+        },
+        else => {},
+    }
+    return arg.clone()
 }

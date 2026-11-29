@@ -763,8 +763,37 @@ impl OutsideProof {
             _ => { },
         }
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        let name = match raw_sink_name(&first, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.operands.contains(&name) || self.clean.contains(&name)
+        self.operand_start(&first, words)
+    }
+    pub(crate) fn operand_start(&self, first: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+        let name = nikaia_std::index::or(raw_sink_name(first, words), || "".into());
+        if name != "" { return self.operands.contains(&name) || self.clean.contains(&name); }
+        let mut path = first.clone();
+        match first {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let m = words.resolve(method);
+                if args.is_empty() && (m == "to_text" || m == "display") { path = receiver.clone(); }
+            },
+            _ => { },
+        }
+        let receiver = match path {
+            Expr::MethodCall { ref receiver, method, ref args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                if !args.is_empty() || words.resolve(method) != "path" { return false; }
+                receiver.clone()
+            },
+            _ => return false,
+        };
+        let mut joins: Vec<Expr> = vec![];
+        let base = proof_root_base(&receiver, words, &mut joins);
+        if raw_sink_scratch(&base, words) { return true; }
+        if raw_sink_anywhere(&base, words, &mut |e| { String::from("") }) {
+            if joins.is_empty() { return true; }
+            return self.operand_proved(unsafe { nikaia_std::proven::read(&joins, (0) as usize) }, words);
+        }
+        let dir = match raw_sink_dir(&base, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.operand_proved(&dir, words)
     }
     pub(crate) fn operand_proved_tail(&self, block: &Block, words: &winnow_grammar::InternerContext) -> bool {
         if block.stmts.len() != 1 { return false; }
@@ -781,6 +810,12 @@ impl OutsideProof {
             },
             Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); self.reads_clean(lhs, functions, words, &mut &mut *holes_of) && self.reads_clean(rhs, functions, words, &mut &mut *holes_of) },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); self.reads_clean(value, functions, words, &mut &mut *holes_of) && self.reads_clean(fallback, functions, words, &mut &mut *holes_of) },
+            Expr::MethodCall { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                if !self.reads_clean(receiver, functions, words, &mut &mut *holes_of) { return false; }
+                for arg in args.iter() { if !self.reads_clean(arg, functions, words, &mut &mut *holes_of) { return false; } }
+                true
+            },
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
@@ -1125,5 +1160,20 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
         },
         _ => { },
     }
+}
+
+pub(crate) fn proof_root_base(arg: &Expr, words: &winnow_grammar::InternerContext, joins: &mut Vec<Expr>) -> Expr {
+    match arg {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if words.resolve(method) == "join" && args.len() == 1 {
+                let base = proof_root_base(receiver, words, joins);
+                joins.push((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone());
+                return base;
+            }
+        },
+        _ => { },
+    }
+    arg.clone()
 }
 
