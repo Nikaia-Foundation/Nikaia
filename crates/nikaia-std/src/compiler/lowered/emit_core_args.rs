@@ -1525,6 +1525,12 @@ impl EmitState {
         if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` under a `catch` yet (#988)."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
         let outer = emit_call_tasks_channel(&flow, scope);
         let channel = self.emit_async_tasks_channel(&outer);
+        let mut lead: &'static str = "";
+        let mut leave: String = String::from("?");
+        if flow.breaks_to >= 0 {
+            lead = "match ";
+            leave = format!(" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{} Err(error.into()) }}", flow.breaks_to);
+        }
         let plain = channel != outer;
         let name = emit_async_group_name(id);
         let deadline = self.emit_async_deadline(world, walk, host, within, depth, &flow, scope)?;
@@ -1558,23 +1564,23 @@ impl EmitState {
             let mut waiting = format!("nikaia_std::task::Waiting::new(&{}_gate)", name);
             let outer = emit_async_line(&walk.async_gates);
             if outer != "" { waiting = format!("nikaia_std::task::Waiting::nested(&{}, &{}_gate)", outer, name); }
-            body.push_around(&format!("{{ let {}_gate = nikaia_std::task::Gate::new({}_limit, {}_admission); let {}_waiting = {}; {} }}", name, name, name, name, waiting, mark), &mark, &inner);
+            body.push_around(&format!("{{ let {}_gate = nikaia_std::task::Gate::new({}_limit, {}_admission); let {}_waiting = {}; #[allow(unused_braces)] let __grouped = {}; __grouped }}", name, name, name, name, waiting, mark), &mark, &inner);
         }
         if body.buf.contains("return ") || body.buf.contains(".await") && !walk.async_pausing { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` yet where it holds a `return` or a pause (#988)."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
         if walk.async_pausing {
             if plain {
-                out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({}, (async || -> {}<_, {}> {{ let __value = {}; Ok(__value) }})()).await, {})? }}", opened, name, name, self.rust_result(), outer, mark, emit_async_site(scope)), &mark, &body);
+                out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); {}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({}, (async || -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }})()).await, {}){} }}", opened, name, lead, name, self.rust_result(), outer, mark, emit_async_site(scope), leave), &mark, &body);
                 return Ok(());
             }
             if channel == "nikaia_std::task::Crashed" {
                 out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({}, async {}).await }}", opened, name, name, mark), &mark, &body);
                 return Ok(());
             }
-            out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {}>({}, (async || -> {}<_, {}> {{ let __value = {}; Ok(__value) }})()).await, {})? }}", opened, name, channel, name, self.rust_result(), channel, mark, emit_async_site(scope)), &mark, &body);
+            out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); {}nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {}>({}, (async || -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }})()).await, {}){} }}", opened, name, lead, channel, name, self.rust_result(), channel, mark, emit_async_site(scope), leave), &mark, &body);
             return Ok(());
         }
         if opened != "" { out.push(&format!("{{ {}", opened)); }
-        if plain { out.push_around(&format!("nikaia_std::error::arrived(nikaia_std::task::group_raised(|{}| -> {}<_, {}> {{ let __value = {}; Ok(__value) }}), {})?", name, self.rust_result(), outer, mark, emit_async_site(scope)), &mark, &body); } else if channel == "nikaia_std::task::Crashed" { out.push_around(&format!("nikaia_std::task::group_plain(|{}| {})", name, mark), &mark, &body); } else { out.push_around(&format!("nikaia_std::error::arrived(nikaia_std::task::group::<_, {}>(|{}| -> {}<_, {}> {{ let __value = {}; Ok(__value) }}), {})?", channel, name, self.rust_result(), channel, mark, emit_async_site(scope)), &mark, &body); }
+        if plain { out.push_around(&format!("{}nikaia_std::error::arrived(nikaia_std::task::group_raised(|{}| -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }}), {}){}", lead, name, self.rust_result(), outer, mark, emit_async_site(scope), leave), &mark, &body); } else if channel == "nikaia_std::task::Crashed" { out.push_around(&format!("nikaia_std::task::group_plain(|{}| {})", name, mark), &mark, &body); } else { out.push_around(&format!("{}nikaia_std::error::arrived(nikaia_std::task::group::<_, {}>(|{}| -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }}), {}){}", lead, channel, name, self.rust_result(), channel, mark, emit_async_site(scope), leave), &mark, &body); }
         if opened != "" { out.push(" }"); }
         Ok(())
     }
