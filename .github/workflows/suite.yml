@@ -59,6 +59,12 @@ jobs:
       - name: Install the toolchain the repository names
         run: rustup show
 
+      # The runner's `rustc -V` as a key part, named before the first cache
+      # is restored: the build below and the program std are keyed on it.
+      - name: Name the rustc of this runner
+        id: rlib-key
+        run: echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+
       # **Nothing built twice, across runs either.** The build is
       # incremental and its state is cached per commit: the next run restores
       # the newest one and rustc recompiles only what changed (measured
@@ -68,6 +74,13 @@ jobs:
       # first, or the checkout's fresh mtimes rebuild every crate (#2403).
       # A cache keyed on `Cargo.lock` alone hit exactly
       # and was never saved again, so our own crates were rebuilt every time.
+      # **One rustc per tree** (#2614): the key holds `rustc -V`, as the
+      # program std's does. `rust-toolchain.toml` says `stable`, so its hash
+      # does not move when the runner images change rustc; on 2026-11-20
+      # they alternated between 1.99.1 and 1.100.0, one tree took both
+      # builds and grew from 2612 MB (run 44726537733) to 7004 MB (run
+      # 44814968025), restored and saved on every push. A new rustc now
+      # starts a fresh tree; no restore key falls back across versions.
       - name: Restore the build of an earlier commit
         id: incr
         uses: actions/cache/restore@v4
@@ -76,10 +89,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
-            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-
+            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-
 
       # **Unchanged sources are dated back before the build** (#2403). Cargo
       # holds a path crate fresh only while no source is newer than its
@@ -162,10 +175,6 @@ jobs:
       # (ADR-021 D14); both live in `target/nikaia-project-tests`, removed
       # again before the build is saved. The wrapper's trace says per crate
       # whether rustc ran or its outputs were reused from the store.
-      - name: Name the program std
-        id: rlib-key
-        run: echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
-
       - name: Restore the program std
         id: rlib
         uses: actions/cache/restore@v4
@@ -277,7 +286,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
   # The `unsafe` crates' own tests on ARM, natively, beside the build (the
   # memory-model check; lints and Miri run on x86 in nikaia.yml).
