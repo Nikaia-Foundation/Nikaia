@@ -109,7 +109,7 @@ fn main() throws {
     let shas: Vec[String] = process::run("git", ["log", "--format=%h", "--abbrev=12"]; dir: g.clone()).stdout.trim().split("\n").collect()
     for sha in shas { process::run("mkdir", ["-p", f"{g}/target/bins/{sha}"]) }
     process::run("mkdir", ["-p", f"{g}/target/bins/0123456789ab"])
-    let user = process::run("sh", ["-c", f"sh -c 'sleep 60; :' {g}/target/bins/{shas[4]}/nikaia >/dev/null 2>&1 & echo $!"]).stdout.trim().clone()
+    let user = process::run("sh", ["-c", f"sh -c 'sleep 600; :' {g}/target/bins/{shas[4]}/nikaia >/dev/null 2>&1 & echo $!"]).stdout.trim().clone()
     process::run("mkdir", ["-p", f"{g}/gh", f"{g}/docs/briefs/lane", f"{g}/tmp"])
     fs::write("gh/gh", git, "#!/bin/sh\ncase \"$2\" in */issues/1|*/issues/4) echo closed;; *) echo open;; esac\n")
     process::run("chmod", ["+x", f"{g}/gh/gh"])
