@@ -269,17 +269,60 @@ pub fn project_tests_tests_of(root: &std::path::Path, input: &std::path::Path) -
     project_tests_is_program(&main, root)
 }
 
-pub fn project_tests_program_manifest(root: &std::path::Path, package: Option<String>) -> ProjectMembersManifest {
+pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFile) -> ProjectMembersManifest {
     #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
     let mut paths: Vec<(String, fs::Path)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    match package {
+    let mut versions: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    match &file.name {
         None => { },
         Some(name) => {
             keys.push(nikaia_std::block::Text::from(name.to_string()));
-            paths.push((name, project_members_canonical(root)));
+            paths.push((nikaia_std::block::Text::from(name.to_string()), project_members_canonical(root)));
         },
     }
-    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions: vec![], foreign: vec![], has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None }
+    keys.reserve(file.dependencies.iter().size_hint().0); for (key, declared) in file.dependencies.iter() {
+        if nikaia_std::index::or(file.name.as_deref(), || "") == key { continue; }
+        match declared.shape {
+            DependencyShape::Rust => { continue; },
+            _ => { },
+        }
+        keys.push(nikaia_std::block::Text::from(key.to_string()));
+        match &declared.path {
+            None => { },
+            Some(path) => { paths.push((nikaia_std::block::Text::from(key.to_string()), project_members_canonical(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(path)))))); },
+        }
+        match &declared.cargo {
+            None => { },
+            Some(cargo) => { versions.push((nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(cargo.to_string()))); },
+        }
+    }
+    keys.sort();
+    paths.sort();
+    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions, foreign: vec![], has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None }
+}
+
+pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &ManifestFile) -> String {
+    let mut table = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+    match &file.name {
+        None => { },
+        Some(name) => {
+            let at = nikaia_std::fs::path::display(&(project_members_canonical(root)));
+            { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", name, at)); };
+        },
+    }
+    for (key, declared) in file.dependencies.iter() {
+        if nikaia_std::index::or(file.name.as_deref(), || "") == key { continue; }
+        match declared.shape {
+            DependencyShape::Path => {
+                let at = nikaia_std::fs::path::display(&(project_members_canonical(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(nikaia_std::index::or(declared.path.as_deref(), || "")))))));
+                { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", key, at)); };
+            },
+            DependencyShape::Nikaia => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+            DependencyShape::Rust => { },
+        }
+    }
+    if table.is_empty() { return String::from("[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"); }
+    format!("[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n\n[dependencies]\n{}", table)
 }
 
 pub async fn program_tests(root: &std::path::Path) -> Result<Vec<ProgramTest>, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
@@ -602,7 +645,7 @@ pub(crate) fn project_tests_build_timed_out_outcome(limit: i64, said: &str) -> P
 }
 
 pub trait ProjectTestsProgramHost {
-    fn package_name(&self, root: &std::path::Path) -> Result<Option<String>, std::boxed::Box<dyn std::error::Error>>;
+    fn manifest(&self, root: &std::path::Path) -> Result<ManifestFile, std::boxed::Box<dyn std::error::Error>>;
     fn compiler(&self, verb: &str, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
     fn explained(&self, args: &[String], entry: &std::path::Path, own: &std::path::Path, main: &std::path::Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>;
     fn built(&self, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<Option<ProjectTestsRan>, std::boxed::Box<dyn std::error::Error>>;
@@ -691,14 +734,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
     if env::var("NIKAIA_TEST_NO_BATCH").is_some() { return Ok(found); }
     let wanted: Vec<ProgramTest> = programs.iter().map(|program| { program.clone() }).collect::<Vec<_>>();
     if (wanted.len() as i64) < project_tests_batch_least() { return Ok(found); }
-    let dependency: String = match host.package_name(root)? {
-        None => String::from(""),
-        Some(ref name) => {
-            let at = nikaia_std::fs::path::display(&(project_members_canonical(root)));
-            format!("\n[dependencies]\n{} = {{ path = {:?} }}\n", name, at)
-        },
-    };
-    let manifest = format!("[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n{}", dependency);
+    let manifest = project_tests_program_toml(root, &host.manifest(root)?);
     let mut chunks: Vec<Vec<ProgramTest>> = nikaia_std::block::List::from_array_in([wanted], nikaia_std::block::Place::Block);
     let mut made: i64 = 0;
     while !chunks.is_empty() {
@@ -839,14 +875,7 @@ pub(crate) async fn project_tests_prepared<H: ProjectTestsProgramHost>(host: &H,
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_prepared")); },
     };
-    let dependency: String = match host.package_name(root)? {
-        None => String::from(""),
-        Some(ref name) => {
-            let at = nikaia_std::fs::path::display(&(project_members_canonical(root)));
-            format!("\n[dependencies]\n{} = {{ path = {:?} }}\n", name, at)
-        },
-    };
-    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, format!("[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n{}", dependency), false, true).await?;
+    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, project_tests_program_toml(root, &host.manifest(root)?), false, true).await?;
     Ok(entry)
 }
 

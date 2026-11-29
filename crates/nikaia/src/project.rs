@@ -730,10 +730,7 @@ pub fn packages_of_file(input: &Path) -> Result<Vec<modules::Dependency>> {
         // **A test program depends on the package** (ADR-269 D22, #972),
         // under the manifest `nikaia test` builds it with.
         true => packages_of_view(
-            &project_tests::project_tests_program_manifest(
-                &layout.root,
-                manifest.package_name().map(str::to_text),
-            ),
+            &project_tests::project_tests_program_manifest(&layout.root, manifest.file()),
             &layout.root,
             false,
         ),
@@ -4312,11 +4309,8 @@ impl ProgramHost {
 }
 
 impl project_tests::ProjectTestsProgramHost for ProgramHost {
-    fn package_name(&self, root: &Path) -> HostResult<Option<String>> {
-        self.held(
-            Manifest::read(&root.join("nikaia.toml"))
-                .map(|manifest| manifest.package_name().map(str::to_text)),
-        )
+    fn manifest(&self, root: &Path) -> HostResult<nikaia_std::compiler::manifest::ManifestFile> {
+        self.held(Manifest::read(&root.join("nikaia.toml")).map(|manifest| manifest.file().clone()))
     }
 
     fn compiler(
