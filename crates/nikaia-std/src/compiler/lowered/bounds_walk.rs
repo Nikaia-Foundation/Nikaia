@@ -3680,9 +3680,97 @@ pub(crate) struct BoundsMark {
     pub(crate) checked_results: collections::BTreeSet<i64>,
     pub(crate) rule_failed: collections::BTreeSet<i64>,
     pub(crate) bound: Vec<String>,
+    pub(crate) flagged: collections::BTreeMap<String, Vec<i64>>,
+    pub(crate) leaving: collections::BTreeSet<i64>,
+    pub(crate) returns: BoundsJoined,
 }
 
-pub(crate) fn bounding_mark(walk: &BoundsWalk, facts: &BoundsFacts, bound: &[String]) -> BoundsMark { BoundsMark { facts: facts.clone(), proven: walk.proven.clone(), written: walk.written.copy_owned(), poisoned: walk.poisoned.copy_owned(), open: walk.open, missed: walk.missed.copy_owned(), missed_goals: walk.missed_goals.copy_owned(), turns: walk.turns.copy_owned(), grow_failed: walk.grow_failed.copy_owned(), fall_failed: walk.fall_failed.copy_owned(), checked_results: walk.checked_results.copy_owned(), rule_failed: walk.rule_failed.copy_owned(), bound: bound.copy_owned() } }
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct BoundsJoined {
+    pub(crate) below: Option<collections::BTreeSet<i64>>,
+    pub(crate) names: collections::BTreeSet<String>,
+    pub(crate) seen: collections::BTreeSet<i64>,
+    pub(crate) lost: bool,
+    pub(crate) range: Option<Range>,
+    pub(crate) unranged: bool,
+    pub(crate) at_least: Option<collections::BTreeSet<i64>>,
+    pub(crate) within: Option<collections::BTreeSet<i64>>,
+    pub(crate) under: Option<collections::BTreeSet<i64>>,
+    pub(crate) lengths: Option<collections::BTreeMap<String, collections::BTreeSet<i64>>>,
+    pub(crate) reaches: Option<collections::BTreeMap<String, collections::BTreeSet<i64>>>,
+    pub(crate) alike: Option<collections::BTreeSet<String>>,
+    pub(crate) measured: collections::BTreeSet<i64>,
+}
+
+pub(crate) fn bounding_joined(walk: &BoundsWalk) -> BoundsJoined {
+    BoundsJoined { below: match walk.return_below.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, names: walk.return_names.copy_owned(), seen: walk.return_seen.copy_owned(), lost: walk.return_lost, range: match walk.return_range.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, unranged: walk.return_unranged, at_least: match walk.return_at_least.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, within: match walk.return_within.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, under: match walk.return_under.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, lengths: match walk.return_lengths.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, reaches: match walk.return_reaches.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, alike: match walk.return_alike.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, measured: walk.return_measured.copy_owned() }
+}
+
+pub(crate) fn bounding_joined_back(walk: &mut BoundsWalk, joined: &BoundsJoined) {
+    walk.return_below = match joined.below.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_names = joined.names.copy_owned();
+    walk.return_seen = joined.seen.copy_owned();
+    walk.return_lost = joined.lost;
+    walk.return_range = match joined.range.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_unranged = joined.unranged;
+    walk.return_at_least = match joined.at_least.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_within = match joined.within.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_under = match joined.under.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_lengths = match joined.lengths.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_reaches = match joined.reaches.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_alike = match joined.alike.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    walk.return_measured = joined.measured.copy_owned();
+}
+
+pub(crate) fn bounding_mark(walk: &BoundsWalk, facts: &BoundsFacts, bound: &[String]) -> BoundsMark { BoundsMark { facts: facts.clone(), proven: walk.proven.clone(), written: walk.written.copy_owned(), poisoned: walk.poisoned.copy_owned(), open: walk.open, missed: walk.missed.copy_owned(), missed_goals: walk.missed_goals.copy_owned(), turns: walk.turns.copy_owned(), grow_failed: walk.grow_failed.copy_owned(), fall_failed: walk.fall_failed.copy_owned(), checked_results: walk.checked_results.copy_owned(), rule_failed: walk.rule_failed.copy_owned(), bound: bound.copy_owned(), flagged: walk.flagged.copy_owned(), leaving: walk.leaving.copy_owned(), returns: bounding_joined(walk) } }
 
 pub(crate) fn bounding_back(walk: &mut BoundsWalk, facts: &mut BoundsFacts, bound: &mut Vec<String>, mark: &BoundsMark) {
     facts.facts = mark.facts.facts.copy_owned();
@@ -3698,8 +3786,24 @@ pub(crate) fn bounding_back(walk: &mut BoundsWalk, facts: &mut BoundsFacts, boun
     walk.fall_failed = mark.fall_failed.copy_owned();
     walk.checked_results = mark.checked_results.copy_owned();
     walk.rule_failed = mark.rule_failed.copy_owned();
+    walk.flagged = mark.flagged.copy_owned();
+    walk.leaving = mark.leaving.copy_owned();
+    bounding_joined_back(walk, &mark.returns);
     bound.clear();
     bound.reserve(mark.bound.iter().size_hint().0); for name in mark.bound.iter() { bound.push(nikaia_std::block::Text::from(name.to_string())); }
+}
+
+pub(crate) fn bounding_searched(walk: &mut BoundsWalk, end: &BoundsMark, searched: &BoundsMark) {
+    for (key, held) in searched.flagged.iter() { if !bounding_held_same(&end.flagged, key, held) { walk.flagged.insert(nikaia_std::block::Text::from(key.to_string()), held.copy_owned()); } }
+    for guess in searched.leaving.iter() {
+        let guess = nikaia_std::num::value(guess);
+        if !end.leaving.contains(&guess) { walk.leaving.insert(guess); }
+    }
+}
+
+pub(crate) fn bounding_held_same(map: &collections::BTreeMap<String, Vec<i64>>, key: &str, held: &[i64]) -> bool {
+    let was = match map.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    was == held
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3737,7 +3841,9 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
     if found.is_some() {
         let invariant = match found { Some(__nikaia_value) => __nikaia_value, None => return leaves };
         if invariant.settled {
+            let searched = bounding_mark(&walk, &facts, &bound);
             bounding_back(walk, facts, bound, &past);
+            bounding_searched(walk, &end, &searched);
             facts.facts = invariant.past.facts.copy_owned();
             facts.ints = invariant.past.ints.copy_owned();
             bounding_loop_left(&walk, facts, &invariant.guesses, &changed);

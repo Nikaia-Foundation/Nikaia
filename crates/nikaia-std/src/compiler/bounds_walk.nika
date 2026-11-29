@@ -6257,7 +6257,11 @@ fn bounding_loop_left(
 
 /// **Where the walk stands**, to walk the statements after a loop again
 /// (ADR-361 D10): what holds, what it proved and every set a statement adds
-/// to.
+/// to, the returns it joined and its flags among them (#2886), so that a
+/// walk that does not stand leaves nothing behind. The fresh-name counters,
+/// the arena and `turn_rows` only grow: a name is a label. The `axioms`
+/// only grow too: each holds whatever the program did, and taking them
+/// back lost a proof the walk had (`logic_smtlib.nika`, #2886).
 struct BoundsMark {
 	facts: BoundsFacts,
 	proven: BoundsProven,
@@ -6272,6 +6276,61 @@ struct BoundsMark {
 	checked_results: collections::BTreeSet[i64],
 	rule_failed: collections::BTreeSet[i64],
 	bound: Vec[String],
+	flagged: collections::BTreeMap[String, Vec[i64]],
+	leaving: collections::BTreeSet[i64],
+	returns: BoundsJoined,
+}
+
+/// **What the returns walked so far joined** (ADR-306 D23, D31, D32), as
+/// `bounding_pass` starts them.
+struct BoundsJoined {
+	below: collections::BTreeSet[i64]?,
+	names: collections::BTreeSet[String],
+	seen: collections::BTreeSet[i64],
+	lost: bool,
+	range: Range?,
+	unranged: bool,
+	at_least: collections::BTreeSet[i64]?,
+	within: collections::BTreeSet[i64]?,
+	under: collections::BTreeSet[i64]?,
+	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
+	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
+	alike: collections::BTreeSet[String]?,
+	measured: collections::BTreeSet[i64],
+}
+
+fn bounding_joined(walk: ref BoundsWalk) -> BoundsJoined {
+	return BoundsJoined {
+		below: walk.return_below?.clone(),
+		names: walk.return_names.clone(),
+		seen: walk.return_seen.clone(),
+		lost: walk.return_lost,
+		range: walk.return_range?.clone(),
+		unranged: walk.return_unranged,
+		at_least: walk.return_at_least?.clone(),
+		within: walk.return_within?.clone(),
+		under: walk.return_under?.clone(),
+		lengths: walk.return_lengths?.clone(),
+		reaches: walk.return_reaches?.clone(),
+		alike: walk.return_alike?.clone(),
+		measured: walk.return_measured.clone(),
+	}
+}
+
+fn bounding_joined_back(mut walk: BoundsWalk, joined: ref BoundsJoined) {
+	walk.return_below = joined.below?.clone()
+	walk.return_names = joined.names.clone()
+	walk.return_seen = joined.seen.clone()
+	walk.return_lost = joined.lost
+	walk.return_range = joined.range?.clone()
+	walk.return_unranged = joined.unranged
+	walk.return_at_least = joined.at_least?.clone()
+	walk.return_within = joined.within?.clone()
+	walk.return_under = joined.under?.clone()
+	walk.return_lengths = joined.lengths?.clone()
+	walk.return_reaches = joined.reaches?.clone()
+	walk.return_alike = joined.alike?.clone()
+	walk.return_measured = joined.measured.clone()
 }
 
 fn bounding_mark(walk: ref BoundsWalk, facts: ref BoundsFacts, bound: ref Vec[String]) -> BoundsMark {
@@ -6289,6 +6348,9 @@ fn bounding_mark(walk: ref BoundsWalk, facts: ref BoundsFacts, bound: ref Vec[St
 		checked_results: walk.checked_results.clone(),
 		rule_failed: walk.rule_failed.clone(),
 		bound: bound.clone(),
+		flagged: walk.flagged.clone(),
+		leaving: walk.leaving.clone(),
+		returns: bounding_joined(walk),
 	}
 }
 
@@ -6311,10 +6373,36 @@ fn bounding_back(
 	walk.fall_failed = mark.fall_failed.clone()
 	walk.checked_results = mark.checked_results.clone()
 	walk.rule_failed = mark.rule_failed.clone()
+	walk.flagged = mark.flagged.clone()
+	walk.leaving = mark.leaving.clone()
+	bounding_joined_back(walk, mark.returns)
 	bound.clear()
 	for name in mark.bound {
 		bound.push(name.clone())
 	}
+}
+
+/// **What the search for a loop's invariant added** to the flags and the
+/// leaving guesses (#2886): kept past `bounding_back` to where the
+/// walk stood before the losing walk (`end` is the mark after it,
+/// `searched` the one after the search), for the walk that stands.
+fn bounding_searched(mut walk: BoundsWalk, end: ref BoundsMark, searched: ref BoundsMark) {
+	for (key, held) in searched.flagged {
+		if !bounding_held_same(end.flagged, key, held) {
+			walk.flagged.insert(key.clone(), held.clone())
+		}
+	}
+	for guess in searched.leaving {
+		if !end.leaving.contains(guess) {
+			walk.leaving.insert(guess)
+		}
+	}
+}
+
+/// Whether `held` is what `map` holds at `key`.
+fn bounding_held_same(map: ref collections::BTreeMap[String, Vec[i64]], key: ref String, held: ref Vec[i64]) -> bool {
+	let was = map.get(key) ?? return false
+	return was == held
 }
 
 /// **A check after a loop, asked through it** (ADR-361 D10, #1383): the
@@ -6399,7 +6487,12 @@ fn bounding_past_loop(
 	if found != null {
 		let invariant = found ?? return leaves
 		if invariant.settled {
+			// The walk past the loop without its invariant does not stand
+			// here: what it joined and added goes, what the search added
+			// stays (#2886).
+			let searched = bounding_mark(walk, facts, bound)
 			bounding_back(walk, facts, bound, past)
+			bounding_searched(walk, end, searched)
 			facts.facts = invariant.past.facts.clone()
 			facts.ints = invariant.past.ints.clone()
 			bounding_loop_left(walk, facts, invariant.guesses, changed)
