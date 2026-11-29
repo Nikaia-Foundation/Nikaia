@@ -1,13 +1,12 @@
-// scripts/pre-push.nika sees two generated records go stale (#2850): a
-// comments-only change through adr-rename.nika passed it and turned develop
-// red, `LOWERED_DIGEST` naming another lowered set and `tests/compiler`'s
-// `nikaia.derived` an old source hash. In a temp repository made of HEAD with
-// this checkout's scripts: a docs file staged skips both checks; a compiler
-// `.nika` staged with the lowered set as it is keeps `lowered-digest` green; a
-// lowered file changed and staged turns it red, naming `nikaia lower-std`; a
-// source of `tests/compiler` changed and staged turns `derived` red, naming
-// the build that records its hashes, and so does a new source the record
-// does not list. The hashes vary with HEAD and are cut from the lines.
+// scripts/pre-push.nika sees the lowered set go stale (#2850): a comments-only
+// change through adr-rename.nika passed it and turned develop red,
+// `LOWERED_DIGEST` naming another lowered set. In a temp repository made of
+// HEAD with this checkout's scripts: a docs file staged skips the check; a
+// compiler `.nika` staged with the lowered set as it is keeps `lowered-digest`
+// green; a lowered file changed and staged turns it red, naming `nikaia
+// lower-std`. The hashes vary with HEAD and are cut from the lines. Each run
+// of pre-push costs about 100 s on a CI runner, so the derived record's checks
+// are their own program (pre_push_derived.nika), under the 300 s limit.
 use std::env
 use std::fs
 use std::process
@@ -57,12 +56,11 @@ fn main() throws {
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     let tool = "crates/nikaia-std/src/compiler/fmt.nika"
     let lowered = "crates/nikaia-std/src/compiler/lowered/fmt.rs"
-    let source = "tests/compiler/src/list_beside_caller.nika"
     // As pre_push_staged_only.nika: this checkout's objects, HEAD's tree in
     // the index, only the files the test changes written out.
     let objects = sh(repo.clone(), "realpath $(git rev-parse --git-path objects)")
     sh(tmp.path().to_text(), f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates")
-    sh(dir.clone(), f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {tool} {lowered} {source}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika scripts/check-adr-refs.nika scripts/bump.py scripts/badges.py scripts/self_hosting.py\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s; git commit -q -m base")
+    sh(dir.clone(), f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {tool} {lowered}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika scripts/check-adr-refs.nika scripts/bump.py scripts/badges.py scripts/self_hosting.py\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s; git commit -q -m base")
     sh(dir.clone(), "echo note >> README.md; git add README.md")
     println("a docs file staged:")
     println(steps(nikaia.clone(), work))
@@ -72,10 +70,4 @@ fn main() throws {
     sh(dir.clone(), f"echo '// a comment' >> {lowered}; git add {lowered}")
     println("a lowered file changed and staged:")
     println(steps(nikaia.clone(), work))
-    sh(dir.clone(), f"git reset -q HEAD -- {tool} {lowered}; echo '// a comment' >> {source}; git add {source}")
-    println("a source of tests/compiler changed and staged:")
-    println(steps(nikaia.clone(), work))
-    sh(dir.clone(), f"git reset -q HEAD -- {source}; echo 'fn f() {{}}' > tests/compiler/src/added.nika; git add tests/compiler/src/added.nika")
-    println("a new source of tests/compiler staged:")
-    println(steps(nikaia, work))
 }

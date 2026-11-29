@@ -320,6 +320,7 @@ pub fn proven_asked(
         through_loops,
         trace,
         rules,
+        &crate::proofs::file_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |arena, known, goal| {
             crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved

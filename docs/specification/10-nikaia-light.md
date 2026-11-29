@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1563 (Draft)
+**Version:** 0.0.1564 (Draft)
 **Date:** 2026-11-29
 
 ---
@@ -2490,7 +2490,9 @@ binding: the change would reach only the lambda's own copy, never the binding
 the reader sees (#2047). A kept lambda that only reads what it captures, or
 changes its own locals, is unchanged, and so is a lambda run in place, which
 changes the binding itself ([ADR-views-v4](adr/adr-views-v4.md) D17). A field that holds one is called like a method, `button.on_click(4)`, where the
-struct has no method of that name. A named function stands where a function
+struct has no method of that name. Any other expression of a function type is
+called where it stands, its `(` on its line, `adder(3)(1)` or `fs[0](2)`
+([ADR-callable-v1](adr/adr-callable-v1.md)). A named function stands where a function
 value is wanted. A kept value handed to a parameter that only runs it is lent.
 Two values of a type that holds a function are not compared (`NK1188`).
 
