@@ -2351,6 +2351,26 @@ sync = true
 touches = []
 signature = "(data: ref Vec[u8]) -> String"
 
+# Whether this machine offers SHA-256 in hardware (x86-64's SHA extensions),
+# a platform primitive (ADR-platform-layer-v1): the choice of path is the
+# caller's.
+[fn."hash::sha256_hardware"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> bool"
+
+# SHA-256's compression of the 64 bytes at `off` into `state`, in hardware
+# (ADR-platform-layer-v1): one platform operation, called only where
+# `sha256_hardware()` said yes.
+[fn."hash::sha256_block_hardware"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(mut state: Vec[u32], data: ref Vec[u8], off: i64)"
+
 # ## The environment (#922)
 #
 # **`env::var(name)` is the value of an environment variable, null where it is

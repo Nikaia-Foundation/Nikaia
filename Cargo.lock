@@ -566,6 +566,7 @@ dependencies = [
  "regex-automata",
  "rustls",
  "rustls-native-certs",
+ "sha256-ni",
  "shared-bytes",
  "task-block",
  "tether",
@@ -949,6 +950,10 @@ dependencies = [
  "cpufeatures",
  "digest",
 ]
+
+[[package]]
+name = "sha256-ni"
+version = "0.1.0"
 
 [[package]]
 name = "shared-bytes"

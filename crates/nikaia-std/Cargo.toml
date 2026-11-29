@@ -86,6 +86,8 @@ low-bits = { path = "../unsafe/low-bits" }
 # `hash::crc32c(crc, word)` as one `crc32` where the build has SSE 4.2
 # (ADR-371 D2, D5).
 crc32c = { path = "../unsafe/crc32c" }
+# `hash::sha256_block_hardware` with the SHA extensions (ADR-platform-layer-v1).
+sha256-ni = { path = "../unsafe/sha256-ni" }
 # Whether a map's key type is text, decided per type when compiling, and its
 # bytes where it is: a text key is hashed and compared a word at a time
 # (ADR-grammar-lowering-v1 D5).

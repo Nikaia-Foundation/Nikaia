@@ -302,3 +302,20 @@ fn sha256_block(state: &mut [u32; 8], block: &[u8; 64]) {
         *slot = slot.wrapping_add(v);
     }
 }
+
+/// Whether this machine offers SHA-256 in hardware: a platform primitive
+/// (ADR-platform-layer-v1); which path to take is the caller's choice.
+pub fn sha256_hardware() -> bool {
+    sha256_ni::available()
+}
+
+/// SHA-256's compression of `data[off..off + 64]` into `state` in hardware, a
+/// platform primitive (ADR-platform-layer-v1). Its contract requires
+/// `sha256_hardware()`, eight words of state and the block inside `data`.
+#[inline]
+pub fn sha256_block_hardware(state: &mut [u32], data: &[u8], off: i64) {
+    let state: &mut [u32; 8] = state.try_into().expect("state holds eight words");
+    let at = off as usize;
+    let block: &[u8; 64] = data[at..at + 64].try_into().expect("a 64-byte block");
+    sha256_ni::block(state, block)
+}
