@@ -1,5 +1,5 @@
 // A view of a keep that a `par_iter` lambda captures makes the keep atomic
-// (ADR-tether-v1 D28, ADR-async-v6 D24, #2892): the lambda runs on every
+// (ADR-tether-v1 D28, ADR-async-v7 D24, #2892): the lambda runs on every
 // core at `user_parallelism = yes`.
 use std::env
 use std::fs

@@ -77,28 +77,54 @@ the proofs.
 ## 2. What the language proves today (probed on `target/fast/nikaia`)
 
 * Linear integer arithmetic over bindings that do not change, `let mut`
-  followed through assignments, loop invariants (ADR-361), struct rules
-  (ADR-369), preconditions at every call (ADR-269 D5), `comptime` values;
-  refutation with a model (`NK1207`); certificates checked before use.
-* Not reached: an `if` used as a value (`let r = if .. { lo } else ..` gives
-  *`r` is not a whole number the prover reads*), quantifiers over lists,
-  recursive definitions and induction, strings, heap shapes, termination,
-  postconditions (`ensures`), lemmas.
-* On the compiler's own code, measured on the tree of the commit that
-  builds ADR-385 D1 (#1053, on 9bdbd5a) with
-  `nikaia lower-std --bounds --asserts`, which checks each of the 247
+  followed through assignments and both sides of an `if`, struct rules
+  (ADR-369), `comptime` values; refutation with a model (`NK1207`);
+  certificates checked before use.
+* **Contracts, written as `assert`** (ADR-269): an `assert` at the top of a
+  function is its precondition, proved at every call or carried back to the
+  caller (D5); a claim about the value every `return` hands back is its
+  postcondition (D17), and a caller proves with it; a `pub fn`'s contract is
+  published in its package's ledger. There is no separate `ensures` or
+  `requires` clause, on purpose: a contract is an `assert`. Probed
+  (2026-11-29): `clamp2` with `assert(r >= lo && r <= hi)` before its
+  `return` gives its caller `c >= 0 && c <= 100` for `clamp2(x, 0, 100)`.
+* **Loop invariants** are found (ADR-361 D5), and an `assert` inside the loop
+  may be one (D3): `assert(s <= i * 1000)` in a summing loop is proved with the
+  invariant `… && s <= i * 1000 && …`, "found by closed forms and asserts".
+  Writing one is never required.
+* **Recursion, partially**: a function's postcondition holds at its own
+  recursive call, which is induction over the calls for partial correctness:
+  in `fact(n)` (`return 1` or `return r` after `let r = fact(n - 1)`),
+  `assert(r >= 1)` is proved. A precondition is not carried back through a
+  call that can come back to the function (ADR-269 D5); termination is not
+  proved.
+* Not reached: an `if` used as a value (`let r = if .. { lo } else ..`, then
+  `assert(r >= lo)` is refused), a claim about a product of two unknowns
+  (`assert(w * h >= 0)` is refused, though the overflow check of `w * h` is
+  proved for bounded `w`, `h`), non-linear invariants (`2 * s == n * (n + 1)`
+  after the summing loop), quantifiers over lists and the result of a `bool`
+  call (`assert(all_pos(xs))`; named properties, ADR-381, are decided, not
+  built), strings, floats, heap shapes, termination, lemmas.
+* On the compiler's own code, measured 2026-11-29 on the tree of cd0f9070
+  with `nikaia lower-std --bounds --asserts`, which checks each of the 275
   `tools/*.nika` files with the rest of the package beside it, as
-  `lower-std` does (#1053), summed by `scripts/proved.nika`: **2,677
-  indexes, 1,544 proved (57.7 %); 1,633 arithmetic steps, 923 proved
-  (56.5 %)**, no file refused. With `--optimization prove-through-loops:on`:
-  1,576 indexes proved (58.9 %), 929 steps (56.9 %). The tools hold no
-  `assert` yet (`claims: 0 asserts`) and 3 `panic(` calls in 3 files, one
-  of them in text the lowering writes for a test build. So the checks left
-  at run time number 1,846, and 1,808 with loops proved through: that
-  figure is the lane's target, and 0 would be claim (b). Most of what stays
-  checked is a value no fact bounds: of the 1,843 unproved sites, 708 read
-  a counter, a loop or a length without a fact, 396 are a counter a loop
-  changes, and 382 a parameter no precondition bounds (#432, #383, #388).
+  `lower-std` does (#1053), summed by `scripts/proved.nika` (about five
+  minutes on one machine): **4,189 indexes, 3,316 proved (79.2 %); 2,457
+  arithmetic steps, 1,604 proved (65.3 %)**, no file refused. Every build now
+  asks its checks through a loop (ADR-361 D14), so there is no second figure
+  for `prove-through-loops`. The previous count (on 9bdbd5a, 247 files) was
+  2,677 indexes, 57.7 % proved, and 1,633 steps, 56.5 %. The tools hold 304
+  `assert`s, and 300 of them are in tests (`checked when the test runs`); of
+  the 4 that are contracts, all are proved (1 proved, 3 preconditions proved
+  at every call). There are 4 `panic(` calls in 4 files. `left at run time`
+  is 2,030: the 873 unproved indexes and 853 unproved steps (1,726 checks in
+  the compiler as it runs), the 300 test asserts, and the 4 panics. The
+  1,726 are the lane's target, and 0 would be claim (b). Most of what stays
+  checked is a value no fact bounds: 516 read a counter, a loop or a length
+  without a fact (#432, #383, #388), 400 are a parameter no precondition
+  bounds (ADR-391 D1), 314 a counter a loop changes (ADR-361 D13), 100 the
+  length of another list (#388), 30 a product of two unknowns (#386), 9 an
+  `if` or `match` value.
   An earlier count with `nikaia check --bounds` on each file alone listed
   fewer sites, because `check` refuses a file that names another file's types
   and the code it cannot type drops out. The rest keep their checks: a defect
@@ -114,8 +140,9 @@ the proofs.
   relative goal against an `i64` (`bounding_relatives`), and every length is
   such an `i64` (ADR-385 D1). It keeps no type for a local, only for
   parameters. Its loop guesses are halves of the facts the loop starts with,
-  never the prover's relational closed forms (`s == i`), and its `if` join
-  forgets every name a branch changes. A list's length is known where the
+  never the prover's relational closed forms (`s == i`). (Its `if` join no
+  longer forgets the names a branch changes: `xs[i]` after
+  `if big { i = 9 } else { i = 3 }` on a list of 10 is proved, 2026-11-29.) A list's length is known where the
   checker records it (`std_lengths` / `sized_lengths`: a `.len()` receiver,
   a `for`'s collection), and below 2^60 only where its elements take space
   (ADR-306 D12), which now includes a struct another tools file declares.
@@ -136,8 +163,8 @@ solvers) or major rework; E probably never.
 | 4 | Absence of run-time errors in the compiler's Nikaia code (claim b) | B | prover extensions (`if` values, lengths and counters #432 #383 #388, `push`/`len`), then each remaining check proved or turned into a guard; incremental, rides with the moves |
 | 5 | Absence of run-time errors in the certificate checker (the trusted kernel) | B | small and leaf-shaped; first candidate for item 4 |
 | 6 | Parser against a formal grammar: the grammar declared the normative syntax, round-trip `parse(fmt(t)) == t` as a property test | B | the grammar is written down and is what the compiler parses with (section 1); missing: the specification citing it (once `parser_grammar.nika` holds the syntactic rules and no `extern rule` is left), the round-trip test, fuzzing (14.3); a proof of the parser is D |
-| 7 | Local functional contracts on components (struct rules, preconditions on the tree, spans nest) | B | ADR-369 rules and ADR-269 D5 exist; need postconditions |
-| 8 | Contracts over collections and recursion (the checker's tables are consistent, a walk visits every node); the ladder from a named property (B, ADR-381) to rules over every element is [`facts-about-data.md`](facts-about-data.md) | C | needs quantifiers, inductive predicates, `ensures`, lemmas, termination measures: a Dafny-level verifier in our own tool |
+| 7 | Local functional contracts on components (struct rules, preconditions on the tree, spans nest) | B | ADR-369 rules, preconditions (ADR-269 D5) and postconditions (D17) exist, written as `assert`; what is missing is writing them into the compiler's code (section 2: 4 contracts in 275 files) and the prover reach for the claims they make |
+| 8 | Contracts over collections and recursion (the checker's tables are consistent, a walk visits every node); the ladder from a named property (B, ADR-381) to rules over every element is [`facts-about-data.md`](facts-about-data.md) | C | needs quantifiers, inductive predicates, lemmas, termination measures: a Dafny-level verifier in our own tool; postconditions exist (ADR-269 D17), and a postcondition at a recursive call already gives induction for partial correctness |
 | 9 | Reference semantics (optional, not needed for claim b): an executable reference interpreter declared the meaning, compiled output compared with it | B/C | today's `interpreter` evaluates nothing (Stage 0); a new one, rule by rule ([`formal-semantics.md`](formal-semantics.md), level 2) |
 | 10 | Mathematical semantics of Nikaia (formal grammar, typing, operational rules) | C/D | the grammar exists (item 6); typing and operational rules mean rewriting Parts I-II as a formal object; mechanised only in a proof assistant; levels and examples in [`formal-semantics.md`](formal-semantics.md) |
 | 11 | Soundness of the checker (well-typed programs do not go wrong; contracts imply rustc's borrow checker accepts) | D | needs item 10 and a proof assistant; rustc's borrow checker is a backstop for memory safety meanwhile |
@@ -150,9 +177,9 @@ solvers) or major rework; E probably never.
 
 ## 4. Honest claims short of (a)
 
-* **Now (A):** "the compiler's Nikaia code proves 58 % of its indexes and 56 %
-  of its arithmetic (on ae09d77, `nikaia lower-std --bounds --asserts`, §2) and
-  checks the rest, 1,846 checks at run time; no unproved `assert` builds; every
+* **Now (A):** "the compiler's Nikaia code proves 79 % of its indexes and 65 %
+  of its arithmetic (on cd0f9070, `nikaia lower-std --bounds --asserts`, §2) and
+  checks the rest, 1,726 checks at run time; no unproved `assert` builds; every
   dropped check rests on a checked certificate"; "Stage 1 and the Rust stage
   agree on the whole suite".
 * **With extensions (B):** "the proof kernel is free of run-time errors"

@@ -1,5 +1,5 @@
 // A view of a keep that a child task borrows makes the keep atomic
-// (ADR-tether-v1 D28, ADR-async-v6 D2, #2892): a child task borrows what
+// (ADR-tether-v1 D28, ADR-async-v7 D2, #2892): a child task borrows what
 // outlives its group, and a plain count read from two threads is a race.
 use std::env
 use std::fs

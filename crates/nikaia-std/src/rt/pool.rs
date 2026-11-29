@@ -79,7 +79,7 @@ struct Cell {
     state: AtomicU8,
     future: Mutex<Option<Task>>,
     pool: std::sync::Weak<Pool>,
-    /// **A task that runs on one worker to its end** (#2830, ADR-async-v6
+    /// **A task that runs on one worker to its end** (#2830, ADR-async-v7
     /// D20 at `yes`): its future is not `Send`, so `future` stays empty, the
     /// first worker to take it builds the future from `make` and keeps it in
     /// [`PINNED`], and every later wake queues it on that worker alone.
@@ -268,7 +268,7 @@ impl Pool {
     /// **Start a task that runs on one worker to its end** (#2830): `make`
     /// builds its future on the first worker free to take it, and that worker
     /// alone polls it from then on. A group's runtime is a one-thread thing by
-    /// design (ADR-async-v6 D20, ADR-328 D10), so a future that holds one is
+    /// design (ADR-async-v7 D20, ADR-328 D10), so a future that holds one is
     /// not `Send`; this is how such a task runs at `yes` without making it so.
     pub fn start_on_pool_pinned<F: Future<Output = ()> + 'static>(
         self: &Arc<Pool>,

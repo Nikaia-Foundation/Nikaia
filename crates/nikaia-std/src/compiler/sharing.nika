@@ -1518,7 +1518,7 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
         Expr::Async(inner, _, within, admission) => {
             sharing_option(within, asked, holes_of, ty_of, walk)
             sharing_option(admission, asked, holes_of, ty_of, walk)
-            // **A child task borrows what outlives its group** (ADR-async-v6
+            // **A child task borrows what outlives its group** (ADR-async-v7
             // D2), and a plain count read from two threads is a race: a view
             // of a keep a child task uses is a crossing (ADR-tether-v1 D28).
             for named in names_used_by(inner, asked) {

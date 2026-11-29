@@ -1,4 +1,4 @@
-// A join whose set is empty is unwrapped (ADR-async-v6 D35, D40, #2799):
+// A join whose set is empty is unwrapped (ADR-async-v7 D35, D40, #2799):
 // the fallback takes the task's whole set, so `h.join()` throws nothing
 // and `run` needs no `throws`.
 struct Bad {}

@@ -1,6 +1,6 @@
 // A detached task whose body holds a group builds and runs at both
 // settings: at `yes` it runs on one worker of the pool to its end (#2830,
-// ADR-async-v6 D20).
+// ADR-async-v7 D20).
 enum Failed { Missing }
 
 impl Error for Failed {
