@@ -12,7 +12,24 @@ error[NK2507]: `words` is both a Rust module of this package and a Nikaia one.
    |
    = note: The package's Rust declares `mod words` in `rust/words.rs`, and this file names `std::fs` `words`: a path such as `words::f` would mean both.
    = help: Rename one of them: the Rust module in `rust/words.rs`, or this `use` with `as`.
-1 name both a Rust and a Nikaia module
+error[NK1171]: `words` has no function called `twice`.
+  --> src/demo.nika:6:5
+   |
+ 6 |     return words::twice(words::twice(x))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: What can be called is what is written down: `words::twice` is in no declaration, ledger or description this program reads.
+   = help: Did you mean `words::twice`?
+error[NK2202]: `quad` is `sync`, but it calls `fs::twice`, which can pause.
+  --> src/demo.nika:6:5
+   |
+ 6 |     return words::twice(words::twice(x))
+   |     ^ this can pause
+   |
+   = note: A `sync` function promises that it never pauses and does no I/O.
+   = note: `fs::twice` isn't declared `sync` in this program.
+   = help: Remove `sync` from `quad`, or move the call out of it.
+1 type error, 1 name both a Rust and a Nikaia module, 1 call a `sync` function may not make
 --- narrow: exit 1
 error[NK2505]: The package's own Rust has changed since its description was reviewed.
   --> src/demo.nika:5:5

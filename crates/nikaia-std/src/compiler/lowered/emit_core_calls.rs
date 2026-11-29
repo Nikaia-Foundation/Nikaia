@@ -427,7 +427,7 @@ impl EmitState {
         let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
         let rust_result = self.emit_call_rust_owner_result(world, func);
         let fails_here = flow.can_throw && !flow.caught;
-        let wraps_result = rust_result.is_some() && (fails_here || !call_can_fail(world.words, &self.own_contracts, world.library, &self.described, func));
+        let wraps_result = rust_result.is_some() && (fails_here || !call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func));
         let mut result_open: String = String::new();
         let mut result_close: String = String::new();
         if wraps_result {
@@ -451,7 +451,7 @@ impl EmitState {
         if pausing.is_some() || awaits_a_parameter || decided && !settled { out.push(&emit_async_pause(&walk)); }
         if settled { out.push(")"); }
         let code_fails = self.facts.run_code_fails.contains(&node_key(func));
-        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, &self.own_contracts, world.library, &self.described, func)) {
+        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func)) {
             if code_fails { out.push(&self.box_into_channel(world, scope)); }
             out.push("?");
         }
@@ -1714,8 +1714,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple130860| {
-        let (i, word) = __nikaia_tuple130860;
+    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple130890| {
+        let (i, word) = __nikaia_tuple130890;
         emit_tuple_part_copy(i, word)
     }).collect::<Vec<_>>();
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

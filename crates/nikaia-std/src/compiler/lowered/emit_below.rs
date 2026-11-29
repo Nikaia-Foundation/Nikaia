@@ -225,7 +225,7 @@ impl EmitState {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                return call_can_fail(world.words, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
+                return call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;

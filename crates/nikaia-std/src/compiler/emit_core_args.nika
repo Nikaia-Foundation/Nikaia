@@ -3274,11 +3274,13 @@ impl EmitState {
     /// (ADR-313 D3), and a type another *package* publishes (ADR-100 D1).
     fn emit_call_by_path[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, segments: ref Vec[winnow_grammar::Symbol], args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         if segments.len() == 2 {
-            let module = emit_text(world, segments[0])
+            let written = emit_text(world, segments[0])
             let name = emit_text(world, segments[1])
             // **The key carries the module**, because that is where the ledger
             // keeps a type that lives in one: `collections::HashMap` and its
-            // `::new` beside it.
+            // `::new` beside it. **Unaliased** (ADR-286 D12, #2612): `c::BTreeMap()`
+            // after `use std::collections as c` is `collections::BTreeMap()`.
+            let module: String = (world.aliases[written] ?? written).clone()
             let key = f"{module}::{name}::new"
             if world.library.functions.contains_key(key) {
                 let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name.clone(), "new"])}"
