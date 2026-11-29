@@ -1909,11 +1909,14 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
 /// is such a value: `String.with_capacity(64)` names `String`'s, not the
 /// type, whose own functions are written with `::`.
 fn check_core_call_on_code(mut state: CheckState, world: ref CheckWorld, on: ref Ty, receiver: ref Expr, entry: ref String, span: ref Span) sync {
-    let code = match on {
+    let typed = match on {
         Ty::Fn { .. } => true,
         else => false,
     }
-    if !code {
+    // **A lambda no use typed yet is code too** (Part III C.1, #2682):
+    // written in place, or a name a `let` bound to one.
+    let untyped = !typed && on.is_unknown() && check_core_call_on_a_lambda(state, world, receiver)
+    if !typed && !untyped {
         return
     }
     let written = check_walked_written(receiver, world.words)
@@ -1925,7 +1928,32 @@ fn check_core_call_on_code(mut state: CheckState, world: ref CheckWorld, on: ref
     if named {
         help = f"`{written}` here is its constructor: call it, `{written}(…)` with the options it takes, and call `{entry}` on the value it makes, or write `{written}::{entry}(…)` for a function of the type."
     }
-    state.findings.push(check_refusal("NK1171", span, f"`{written}` is code, and code has no method called `{entry}`.", [f"A value of type `{on.shown()}` is called, `{written}(…)`; no declaration, ledger or description gives it methods."], help))
+    let mut note: String = f"A value of type `{on.shown()}` is called, `{written}(…)`; no declaration, ledger or description gives it methods."
+    if untyped {
+        note = f"A lambda is called, `{written}(…)`; no declaration, ledger or description gives it methods."
+    }
+    let in_place = match check_peeled(receiver) {
+        Expr::Closure { .. } => true,
+        else => false,
+    }
+    if in_place {
+        state.findings.push(check_refusal("NK1171", span, f"This lambda is code, and code has no method called `{entry}`.", ["A lambda is called; no declaration, ledger or description gives it methods."], f"Bind it, `let f = fn(…) {{ … }}`, and call `{entry}` on what `f(…)` hands back."))
+        return
+    }
+    state.findings.push(check_refusal("NK1171", span, f"`{written}` is code, and code has no method called `{entry}`.", [note], help))
+}
+
+/// Whether `receiver` is a lambda: written in place, or a name a `let`
+/// without a type bound to one (#2682).
+fn check_core_call_on_a_lambda(state: ref CheckState, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+    return match check_peeled(receiver) {
+        Expr::Closure { .. } => true,
+        Expr::Variable(name, _) => {
+            let bound: CheckLocal = state.binding(world.words.resolve(name).clone()) ?? return false
+            state.flow.untyped_lambdas.contains(bound.id)
+        },
+        else => false,
+    }
 }
 
 /// **One method call, whichever way it was spelled** (ADR-278): `x.m()` and

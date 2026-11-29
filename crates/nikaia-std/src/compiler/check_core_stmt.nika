@@ -1781,6 +1781,11 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     if !mutable && ty == null && names.len() == 1 && shape.len() == 0 && state.an_element_of_a_made_list(world, value) {
         state.flow.made_elements.insert(local.id)
     }
+    // **A lambda no use typed is code all the same** (Part III C.1, #2682):
+    // a method called on the name is refused, not left to the language below.
+    if ty == null && names.len() == 1 && shape.len() == 0 && local.ty.is_unknown() && check_core_stmt_a_lambda(value) {
+        state.flow.untyped_lambdas.insert(local.id)
+    }
     local.constant = constant
     local.lent = read_through_a_jump
     local.empty_list = pending
@@ -3173,6 +3178,14 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](world: ref CheckWorld, host: ref 
         i += 1
     }
     return null
+}
+
+/// Whether `value` is a lambda, in brackets or not.
+fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
+    return match check_peeled(value) {
+        Expr::Closure { .. } => true,
+        else => false,
+    }
 }
 
 /// Whether `value` is a lambda that names parameters.

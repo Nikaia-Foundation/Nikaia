@@ -1452,8 +1452,9 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str, span: &Span) {
-    let code = matches!(on, Ty::Fn { .. });
-    if !code { return; }
+    let typed = matches!(on, Ty::Fn { .. });
+    let untyped = !typed && on.is_unknown() && check_core_call_on_a_lambda(&state, world, receiver);
+    if !typed && !untyped { return; }
     let written = check_walked_written(receiver, world.words);
     let mut help: String = format!("Call it first, `{}(…).{}()`, for a method of what it hands back.", written, entry);
     let named = match receiver {
@@ -1461,7 +1462,28 @@ pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld
         _ => false,
     };
     if named { help = format!("`{}` here is its constructor: call it, `{}(…)` with the options it takes, and call `{}` on the value it makes, or write `{}::{}(…)` for a function of the type.", written, written, entry, written, entry); }
-    state.findings.push(check_refusal("NK1171", span, format!("`{}` is code, and code has no method called `{}`.", written, entry), vec![format!("A value of type `{}` is called, `{}(…)`; no declaration, ledger or description gives it methods.", on.shown(), written)], Some(help)));
+    let mut note: String = format!("A value of type `{}` is called, `{}(…)`; no declaration, ledger or description gives it methods.", on.shown(), written);
+    if untyped { note = format!("A lambda is called, `{}(…)`; no declaration, ledger or description gives it methods.", written); }
+    let in_place = matches!(check_peeled(receiver), Expr::Closure { .. });
+    if in_place {
+        state.findings.push(check_refusal("NK1171", span, format!("This lambda is code, and code has no method called `{}`.", entry), vec![String::from("A lambda is called; no declaration, ledger or description gives it methods.")], Some(format!("Bind it, `let f = fn(…) {{ … }}`, and call `{}` on what `f(…)` hands back.", entry))));
+        return;
+    }
+    state.findings.push(check_refusal("NK1171", span, format!("`{}` is code, and code has no method called `{}`.", written, entry), vec![note], Some(help)));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_lambda(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    match check_peeled(receiver) {
+        Expr::Closure { .. } => true,
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let bound: CheckLocal = match state.binding(&nikaia_std::block::Text::from(world.words.resolve(name).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            state.flow.untyped_lambdas.contains(&bound.id)
+        },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
