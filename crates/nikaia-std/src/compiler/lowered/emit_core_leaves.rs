@@ -654,6 +654,16 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_if_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, condition: &Expr, then_block: &Block, else_block: Option<&Block>, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let then_value = emit_if_only_value(then_block);
+        let else_value = match else_block {
+            None => None,
+            Some(block) => emit_if_only_value(block),
+        };
+        if then_value.is_some() && else_value.is_some() {
+            let a = match then_value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let b = match else_value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            if self.emit_stream_states(world, walk, out, host, condition, &a, &b, depth, flow, scope)? { return Ok(()); }
+        }
         out.push("if ");
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" ");
@@ -707,5 +717,16 @@ pub(crate) fn emit_leaf_a_changing_method(world: &EmitWorld<'_, '_, '_, '_>, wan
         }
     }
     false
+}
+
+pub(crate) fn emit_if_only_value(block: &Block) -> Option<Expr> {
+    if block.stmts.len() != 1 { return None; }
+    for only in block.stmts.iter() {
+        return match &only.node {
+            Stmt::Expr(inner) => Some(inner.clone()),
+            _ => None,
+        };
+    }
+    None
 }
 

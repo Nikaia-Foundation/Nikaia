@@ -1,0 +1,13 @@
+// `io::lines()`, or a chain over it, kept in a name and walked later by
+// `count`, `join`, `fold`, `any` or `all` is a loop the compiler writes over
+// its items, with no step library under it (ADR-chain-loop-v1 D6, D7, #2899).
+use std::io
+
+fn main() throws {
+    let s = io::lines().map(fn(l) { l.len() })
+    println(f"{s.fold(0, fn(a, n) { a + n })}")
+    let t = io::lines()
+    println(f"{t.any(fn(l) { l == "f" })}")
+    let u = io::lines()
+    println(f"[{u.join(",")}]")
+}
