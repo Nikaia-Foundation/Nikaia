@@ -1,0 +1,45 @@
+// A chain over `io::lines()` kept as a value, pushed into a list and walked
+// after `drain()` or named and walked later, lends each line to its walk as
+// a view of the stream's pool (ADR-chain-loop-v1 D7, ADR-stream-buffers-v1
+// D1, D10): `count`, `join`, `fold`, `any` and `all` over the state the
+// compiler writes copy no line, so a walk asks for the pool and what it
+// builds, a few requests however many lines it reads. Two lending chains
+// joined by `if` lend too. Each walk reads part of the input.
+use std::cli
+use std::io
+use std::mem
+
+fn few(requests: i64) -> String {
+    return if requests < 30 { "a few requests" } else { f"{requests} requests" }
+}
+
+fn main() throws {
+    let mut start = mem::allocations()
+    let mut ss = []
+    ss.push(io::lines().filter(fn(l) { l.len() > 30 }).take(300))
+    let mut long = 0
+    for s in ss.drain() {
+        long = s.count()
+    }
+    println(f"count: {long} long lines, {few(mem::allocations() - start)}")
+
+    start = mem::allocations()
+    let widths = io::lines().skip(10).take(200)
+    let bytes = widths.fold(0, fn(sum, l) { sum + l.len() })
+    println(f"fold: {bytes} bytes, {few(mem::allocations() - start)}")
+
+    start = mem::allocations()
+    let short = io::lines().step_by(2).take(100)
+    let seen = short.any(fn(l) { l.len() == 14 })
+    println(f"any: {seen}, {few(mem::allocations() - start)}")
+
+    start = mem::allocations()
+    let most = if cli::args().len() < 5 { io::lines().take(150) } else { io::lines().skip(1) }
+    let named = most.all(fn(l) { l.starts_with("line ") })
+    println(f"all: {named}, {few(mem::allocations() - start)}")
+
+    start = mem::allocations()
+    let last = io::lines().filter(fn(l) { l.len() < 12 })
+    let joined = last.join(",")
+    println(f"join: {joined.len()} bytes, {few(mem::allocations() - start)}")
+}

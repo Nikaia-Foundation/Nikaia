@@ -1422,6 +1422,19 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             _ => shaped,
         };
     }
+    if !failed_through && check_core_call_on_hands_on_lines(key) {
+        let from_stream = match receiver {
+            Expr::MethodCall { .. } => shape_lends(on),
+            _ => check_core_a_stream_call(world, receiver),
+        };
+        if from_stream {
+            shaped = match shaped {
+                Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), parallel, shape: Shape { lends: true, ..shape } } },
+                _ => shaped,
+            };
+        }
+    }
+    if walks && !hands_back_a_sequence && shape_lends(on) { state.facts.lent_walks.insert(node); }
     let paused = check_crossings_a_lambda_that_pauses_at_an_entry(state, key, receiver, on, args, lambda_at, shaped, span);
     let receiver_seen = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64));
     state.stamped_through(contract, &found, receiver_seen, paused)

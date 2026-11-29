@@ -1,5 +1,5 @@
-// **What a callee is found to return bounds a read in its caller** (ADR-306
-// D23, #1414): a position below a list parameter's length, found at every
+// **What a callee is found to return bounds a read in its caller** (ADR-prover-found-facts-v1
+// D4, #1414): a position below a list parameter's length, found at every
 // return of the callee, holds of the call's result where that list's length
 // has not changed since; a recursive `find` takes it as assumed, then
 // proved. Each element of a list of positions a callee returns too (D24).

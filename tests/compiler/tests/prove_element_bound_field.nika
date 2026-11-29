@@ -1,4 +1,4 @@
-// ADR-306 D21 (#1397): a private list field written only by literals the
+// ADR-prover-found-facts-v1 D2 (#1397): a private list field written only by literals the
 // walks see has its values bounded program-wide, and a caller proves
 // `eval`'s derived precondition from that bound.
 struct Clause {

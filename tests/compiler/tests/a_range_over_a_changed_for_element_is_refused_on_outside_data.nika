@@ -1,6 +1,6 @@
 // A `for mut` element changed in the body keeps no length for the prover:
 // `f.lines.clear()` empties the list the range was taken from, so
-// `f.lines[i]` on outside data is refused (ADR-396 D1, D4; #1624).
+// `f.lines[i]` on outside data is refused (ADR-prover-refusals-v1 D6, D9; #1624).
 use std::process
 
 struct F {

@@ -104,6 +104,20 @@ fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
             let inner = the_types_meet_with_holes(x, y) ?? return null
             Ty::Nullable(inner)
         },
+        // **Two kept chains meet as a lending one only where both lend**
+        // (ADR-chain-loop-v1 D7, #2899): the enum of their states lends
+        // where each state does.
+        (Ty::Seq { item, is_sync, pauses, fails, parallel, shape }, Ty::Seq { shape: other, .. }) => {
+            let plain = Ty::Seq { item: item.clone(), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape.clone() with { lends: false } }
+            let other_plain = match b {
+                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => Ty::Seq { item: item.clone(), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: other.clone() with { lends: false } },
+                else => b.clone(),
+            }
+            if plain != other_plain {
+                return null
+            }
+            if shape.lends && other.lends { a.clone() } else { plain }
+        },
         else => {
             if a != b {
                 return null

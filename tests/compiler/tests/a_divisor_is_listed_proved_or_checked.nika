@@ -1,5 +1,5 @@
 // `--bounds` lists each `/` and `%` whose divisor is not a literal, proved
-// or checked (ADR-396 D7, #1578); a literal divisor is no check.
+// or checked (ADR-prover-refusals-v1 D12, #1578); a literal divisor is no check.
 
 fn halves(n: i64, d: i64) -> i64 {
     if d > 0 {

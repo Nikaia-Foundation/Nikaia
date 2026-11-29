@@ -1140,6 +1140,23 @@ impl EmitState {
     /// `matches!` (0.0.249); one over the error a `catch` binds, where that
     /// travels in a sum, taken apart by member (ADR-280 D17).
     fn emit_core_match[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, arms: ref Vec[MatchArm], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        // **Chains over a stream joined by a `match` are an enum of their
+        // states** (ADR-chain-loop-v1 D7, #2899): each arm writes its
+        // state into its variant.
+        let mut chains: Vec[Expr] = []
+        for arm in arms {
+            let body: Expr? = match arm.body {
+                Expr::Block(block, _) => emit_if_only_value(block),
+                else => arm.body.clone(),
+            }
+            let chain = body ?? break
+            chains.push(chain)
+        }
+        if chains.len() == arms.len() && self.emit_stream_variants(world, walk, out, chains) {
+            self.emit_core_match(world, walk, out, host, value, arms, depth, flow, scope)
+            out.push(" }")
+            return
+        }
         // **A `match` on a kind is the one arm this copy's type takes**
         // (ADR-330 D4).
         if self.facts.kind_matches.contains(node_key(value)) {

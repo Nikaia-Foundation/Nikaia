@@ -1,4 +1,4 @@
-/// **What no private method derives** (ADR-391 D1): a name two `impl`s
+/// **What no private method derives** (ADR-prover-found-facts-v1 D11): a name two `impl`s
 /// define, a method also called inside a lambda, and a trait's method, each
 /// keep the check on `self.arms[at]`, though every call here is in bounds.
 struct A {

@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) may say that a
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) may say that a
 /// divisor is not zero (#1832): every caller hands `ratio` and `rest` a `g`
 /// between 1 and 3, so `0 <= g` and `g != 0` hold at their entry and `n / g`
 /// and `a % b` need no check. `share`'s caller hands a divisor read out of a

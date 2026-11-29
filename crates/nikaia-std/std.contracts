@@ -633,7 +633,7 @@ signature = "(part: ref String) -> bool"
 
 # Whether `p` is one component of a path: not empty, not `.` or `..`, no `/`
 # and no `\` (ADR-raw-sinks-1 D14). A pure `bool` call, so a guard on it is a
-# fact the prover reads (ADR-396 D2). Written in Nikaia,
+# fact the prover reads (ADR-prover-refusals-v1 D7). Written in Nikaia,
 # `src/runtime/paths.nika`.
 [fn."path::is_component"]
 pub = true

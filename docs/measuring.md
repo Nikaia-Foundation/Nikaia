@@ -114,7 +114,7 @@ quotes a figure.
   `nikaia run scripts/analysis_cost.nika` runs `target/fast/nikaia lower-std
   --findings` under callgrind, collecting only inside the check walk of each
   file (`check_walked_walk`), and prints one row per analysis: handles
-  (ADR-312), outside data (ADR-396), bounds (ADR-385), proofs, views, lints,
+  (ADR-312), outside data (ADR-prover-refusals-v1), bounds (ADR-prover-walk-v1), proofs, views, lints,
   then *rest of the walk* and *the walk*. It takes hours (valgrind runs the
   whole command); `--read FILE` reads an output kept from an earlier run,
   `--sysroot DIR` checks a cut of the package laid out as the checkout.

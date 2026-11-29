@@ -78,7 +78,7 @@ pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} 
 
 pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 
-pub(crate) fn not_proved_by_callers() -> String { String::from("a parameter whose callers do not prove a bound (ADR-391 D1)") }
+pub(crate) fn not_proved_by_callers() -> String { String::from("a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)") }
 
 pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
@@ -249,9 +249,9 @@ pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &winnow_gram
     }
 }
 
-pub(crate) fn reason_map() -> String { format!("{}: a map's value (ADR-306 D24)", element()) }
+pub(crate) fn reason_map() -> String { format!("{}: a map's value (ADR-prover-found-facts-v1 D5)", element()) }
 
-pub(crate) fn reason_called() -> String { format!("{}: an element of a call's result (ADR-306 D24)", element()) }
+pub(crate) fn reason_called() -> String { format!("{}: an element of a call's result (ADR-prover-found-facts-v1 D5)", element()) }
 
 pub(crate) fn reason_element_by(receiver: &Expr, method: &str, top: &Block, words: &winnow_grammar::InternerContext) -> String {
     if method == "get" { return reason_map(); }
@@ -269,9 +269,9 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar
         Expr::Call { .. } => reason_called(),
         Expr::Variable(name, _) => {
             let name = *name;
-            if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { format!("{}: an element of a named list (ADR-306 D7, D21)", element()) }
+            if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) }
         },
-        _ => { if a_path(list) { format!("{}: an element of a named list (ADR-306 D7, D21)", element()) } else { format!("{}: another read", element()) } },
+        _ => { if a_path(list) { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) } else { format!("{}: another read", element()) } },
     }
 }
 

@@ -1,5 +1,5 @@
 // scripts/pub-callers.nika lists the `pub fn` of the compiler package no
-// file outside it names (#1831, ADR-391 D4). Shown on a fixture tree given
+// file outside it names (#1831, ADR-prover-found-facts-v1 D14). Shown on a fixture tree given
 // with `--root`, below the directory a copy of it runs in: a tree where the
 // host names every `pub fn`, then one with a `pub fn` and a `pub` method
 // only the compiler's own lowered Rust names, beside a private `fn`.

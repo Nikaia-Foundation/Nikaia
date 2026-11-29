@@ -1,4 +1,4 @@
-// Outside data reaches each index, and each is proved (ADR-396 D4, #1572):
+// Outside data reaches each index, and each is proved (ADR-prover-refusals-v1 D9, #1572):
 // a split's parts are at least one, as the ledger ensures; a list, a text or
 // a map bound without a type is read by the type it has; a map's key is no
 // position; a whole number an `if` chooses is what the branch taken gives.

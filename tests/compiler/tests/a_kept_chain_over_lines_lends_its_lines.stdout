@@ -1,0 +1,5 @@
+count: 300 long lines, a few requests
+fold: 8145 bytes, a few requests
+any: true, a few requests
+all: true, a few requests
+join: 23 bytes, a few requests

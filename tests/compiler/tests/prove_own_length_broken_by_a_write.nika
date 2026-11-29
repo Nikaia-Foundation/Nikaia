@@ -1,4 +1,4 @@
-// ADR-306 D22 (#1414): a write of what is not shown to be a position of
+// ADR-prover-found-facts-v1 D3 (#1414): a write of what is not shown to be a position of
 // `parent` (`other + 1`) breaks `parent`'s rule: `self.parent[up]`
 // stays checked. `find` still returns a position (its loop's condition
 // read it), so `union`'s reads stay proved.

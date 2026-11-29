@@ -1132,13 +1132,13 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     }
     // **A whole number bound without a type is one to the prover** (#1358):
     // `let n = text::parse_i64(s) ?? 0` is read as `let n: i64 = …` is. So
-    // is a list, a text or a map (ADR-396 D4): `let parts = s.split("/")
+    // is a list, a text or a map (ADR-prover-refusals-v1 D9): `let parts = s.split("/")
     // .collect()` has a length, and `m[k]` of a map is no list index.
     if ty == null && names.len() == 1 && shape.len() == 0 {
         match found {
             Ty::Named { name, args, view } => {
                 // **A call's result of a type of fields** (supervisor
-                // decision, 2026-11-12, for ADR-396 D4): its field paths are
+                // decision, 2026-11-12, for ADR-prover-refusals-v1 D9): its field paths are
                 // names of the prover, as a parameter's are.
                 let whole = args.is_empty() && !view && is_whole_number(name)
                 let fields = args.is_empty() && check_core_stmt_a_call(value)
@@ -2238,7 +2238,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         let o: ref BinaryOp = op ?? return check_core_stmt_unit()
         state.shift_count_fits(world, o.clone(), target, value_of_a_copy(into.unseen()), value, span)
     }
-    // **`x op= k` is `x = x op k`** (ADR-395, #1586): a constant divisor of
+    // **`x op= k` is `x = x op k`** (ADR-prover-refusals-v1, #1586): a constant divisor of
     // zero is `NK1118`, a sum of constants past its type `NK1116`, as the
     // operation written out is; read before the assignment follows `x`.
     if op != null && !check_core_stmt_a_shift(op) {
@@ -2295,7 +2295,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
             state.a_compound_over_two_integer_types(world, o.clone(), target, into, value, found, span)
         }
     }
-    // **`x /= d` divides as `x / d`** (ADR-396 D7, #1578): a goal of the
+    // **`x /= d` divides as `x / d`** (ADR-prover-refusals-v1 D12, #1578): a goal of the
     // walk, by the statement's first byte, where `x` is a path of fields; a
     // literal divisor is no check.
     if check_core_stmt_divides(op) && check_core_stmt_a_name_or_field(target) {
@@ -2307,7 +2307,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     }
     // **`x += d` is `x = x + d`, and may be proved as one** (#387), and so
     // is `x.f += d`, a fold's counter (ADR-367 D3), and `xs[c] += d`, an
-    // element the prover follows as a name (ADR-306 D33).
+    // element the prover follows as a name (ADR-prover-walk-v1 D5).
     if check_core_stmt_add_sub_mul(op) && (check_core_stmt_a_name_or_field(target) || check_core_stmt_an_index(target)) {
         let plain = check_core_stmt_plain_name(into.unseen())
         if plain != null {
@@ -2588,7 +2588,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         elements = state.nested_pattern_parts(world, elements, shape, bindings.len() as i64, "A `for`", span)
     }
     // **A `for` over whole numbers binds a number of the bounds walk**
-    // (ADR-306 D7): `for k in ks` is bounded by every test of `k` in the
+    // (ADR-prover-found-facts-v1 D1): `for k in ks` is bounded by every test of `k` in the
     // body, as a name bound to a call's whole result is (#781).
     if bindings.len() == 1 && elements.len() == 1 {
         match elements[0] {
@@ -2600,7 +2600,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             else => {}
         }
     }
-    // **An element with a length** (ADR-396 D4): `for line in s.split("\n")`
+    // **An element with a length** (ADR-prover-refusals-v1 D9): `for line in s.split("\n")`
     // binds a text, whose `line.len()` the prover reads, by the start of the
     // `for` as a `let`'s type is.
     if bindings.len() == 1 && elements.len() == 1 {
@@ -2608,7 +2608,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             Ty::Named { name, args, .. } => {
                 // A struct element has the fields of a parameter's type, and
                 // a whole-number element is a whole number of the prover
-                // (ADR-396 D2, #2393).
+                // (ADR-prover-refusals-v1 D7, #2393).
                 if has_a_length(name) || args.is_empty() {
                     state.facts.whole_lets.insert(span.start as i64, name.clone())
                 }

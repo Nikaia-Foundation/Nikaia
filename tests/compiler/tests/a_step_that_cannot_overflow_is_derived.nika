@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) may keep a step of
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) may keep a step of
 /// a parameter from overflowing (#1832): every caller hands `after` a `from`
 /// below `xs.len()` and `before` a `high` not below zero, so `from + 1` and
 /// `high - 1` need no check. `beyond`'s caller hands a number read out of a

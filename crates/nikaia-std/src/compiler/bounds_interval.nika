@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_interval.nika
 //
-// **Intervals, and the bounds the facts imply** (ADR-306 D4, D7), moved from
+// **Intervals, and the bounds the facts imply** (ADR-prover-walk-v1 D1, ADR-prover-found-facts-v1 D1), moved from
 // the compiler's `bounds` (ADR-294, #125, #435 step 2): a closed interval of
 // whole numbers with either end open, and the interval propagation that
 // proposes a candidate bound for a linear term over the walk's facts.

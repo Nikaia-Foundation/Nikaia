@@ -1,4 +1,4 @@
-// #2464: the rounds of the found returns (ADR-306 D23, D32) walk a body
+// #2464: the rounds of the found returns (ADR-prover-found-facts-v1 D4, ADR-prover-walk-v1 D8) walk a body
 // again only where its callees' returns, the bounds asked or the rules held
 // changed. `step`'s interval is found only in the round after `level`'s,
 // and the round after that walks `step` again with it, so `main`'s

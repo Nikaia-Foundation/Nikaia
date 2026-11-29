@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) may bound a
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) may bound a
 /// parameter by a multiple of a length plus a number (#1673): every caller
 /// hands `half` an `l` below `2 * xs.len()`, so `xs[l >> 1]` needs no check;
 /// `next` reads `xs[at + 1]` under `at < xs.len() - 1`, which proves `at + 1`

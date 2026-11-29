@@ -1,4 +1,4 @@
-// ADR-306 D22 and D23 (#1414): union-find. `parent` holds positions of
+// ADR-prover-found-facts-v1 D3 and D4 (#1414): union-find. `parent` holds positions of
 // itself: every write puts a position of it (`self.parent[up]`, a
 // `find`, the length before a push), so a read of it lies inside
 // `parent`. A checked read stops the program where it lies outside, so

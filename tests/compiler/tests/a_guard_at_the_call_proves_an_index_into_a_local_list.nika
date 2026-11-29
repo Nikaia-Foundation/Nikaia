@@ -1,5 +1,5 @@
 /// A guard at the call proves an index into a list the callee writes as a
-/// literal (#1571, ADR-391 D1): the derived precondition's side is the
+/// literal (#1571, ADR-prover-found-facts-v1 D11): the derived precondition's side is the
 /// list's length as a number, `month < 12`, proved by the guard of a value
 /// read from outside and by a constant argument.
 use std::text

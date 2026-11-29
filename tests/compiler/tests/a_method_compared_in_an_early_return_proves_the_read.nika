@@ -1,5 +1,5 @@
 // A method's found relation, read in a condition, proves an index
-// (ADR-306 D23, D31, #1785): `if self.level() <= at { return }` says what
+// (ADR-prover-found-facts-v1 D4, D8, #1785): `if self.level() <= at { return }` says what
 // `let d = self.level()` and `if d <= at` say, and `self.marks[at]` is
 // proved. A list that shrinks after the guard takes the fact with it.
 

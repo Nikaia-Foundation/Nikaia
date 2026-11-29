@@ -170,12 +170,12 @@ fn check_core_places_a_named_field(mut state: CheckState, world: ref CheckWorld,
     // `take`, `skip`, `count` and `for`, borrowed from the text.
     if (ty == "String" || ty == "str") && field == "scalars" {
         state.facts.text_scalars.insert(id_of(expr) as i64)
-        return Ty::Seq { item: check_core_places_named("scalar"), is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false } }
+        return Ty::Seq { item: check_core_places_named("scalar"), is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
     }
     if (ty == "String" || ty == "str") && field == "graphemes" {
         state.facts.text_graphemes.insert(id_of(expr) as i64)
         let grapheme = check_core_places_str_view()
-        return Ty::Seq { item: grapheme, is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false } }
+        return Ty::Seq { item: grapheme, is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
     }
     // **A boxed field is read through its box** (ADR-246 D2).
     let boxed = state.facts.boxed_members.get(ty)
@@ -350,7 +350,7 @@ fn check_core_field_walked[H: CheckHost](mut state: CheckState, world: ref Check
         Ty::Tuple(parts) => {
             let part = check_core_places_tuple_part(state, parts, field, span)
             // **A tuple's whole-number part is a number of the bounds walk**
-            // (#2629), as a field of a whole-number type is (ADR-306 D17):
+            // (#2629), as a field of a whole-number type is (ADR-prover-walk-v1 D3):
             // `let row = line_at(lines, at).0` is bounded by its guards.
             match part {
                 Ty::Named { name, args, .. } => {
@@ -381,7 +381,7 @@ fn check_core_field_walked[H: CheckHost](mut state: CheckState, world: ref Check
     }
     let got = check_core_places_a_named_field(state, world, expr, seen, ty, field, span)
     // **A field of a whole-number type is a number of the bounds walk**
-    // (ADR-306 D17), read through its path.
+    // (ADR-prover-walk-v1 D3), read through its path.
     match got {
         Ty::Named { name, args, .. } => {
             if args.is_empty() && is_whole_number(name) {
@@ -1403,7 +1403,7 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
             return check_core_places_str_view()
         }
         // **A cut of a `Bytes` is a `Bytes`** (ADR-320 D7), and a candidate
-        // for a proof that it lies inside, as a list's read is (ADR-306 D4).
+        // for a proof that it lies inside, as a list's read is (ADR-prover-walk-v1 D1).
         if b == "Bytes" && args.len() == 0 {
             if written_range {
                 state.facts.list_indices.insert(id_of(base) as i64)
@@ -1415,7 +1415,7 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
         return Ty::Unknown
     }
     // **A `Bytes` is read as a run of bytes** (ADR-320 D7), and its read is a
-    // candidate for a proof, as a list's is (ADR-306 D4).
+    // candidate for a proof, as a list's is (ADR-prover-walk-v1 D1).
     if b == "Bytes" && args.len() == 0 {
         state.facts.list_indices.insert(id_of(base) as i64)
         return check_core_places_named("u8")
@@ -1424,7 +1424,7 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
     if check_core_places_a_list(b) && args.len() > 0 {
         state.facts.list_indices.insert(id_of(base) as i64)
         // **An element of a whole-number type is a number of the bounds
-        // walk** (ADR-306 D33), read through its path as a field is (D17).
+        // walk** (ADR-prover-walk-v1 D5), read through its path as a field is (D17).
         match args[0] {
             Ty::Named { name: item, args: inner, .. } => {
                 if inner.is_empty() && is_whole_number(item) {
@@ -1532,5 +1532,5 @@ fn check_core_range[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
     if item.is_unknown() {
         item = to
     }
-    return Ty::Seq { item: item, is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false } }
+    return Ty::Seq { item: item, is_sync: true, pauses: false, fails: [], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
 }

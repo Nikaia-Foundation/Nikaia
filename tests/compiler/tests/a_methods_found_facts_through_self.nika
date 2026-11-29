@@ -1,5 +1,5 @@
 /// A method's found facts are read as a free function's, with `self` as one
-/// more argument (ADR-306 D34): `push_len` hands back a position below
+/// more argument (ADR-prover-found-facts-v1 D9): `push_len` hands back a position below
 /// `self.items.len()` at its every return, so the caller's `s.items[i]` is
 /// proved; `count` takes `self` lent, so what it hands back is at most
 /// `self.items.len()`, and `pick` hands back one below it from a method of

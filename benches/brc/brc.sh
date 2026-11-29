@@ -53,7 +53,7 @@ done
 # `1brc.nika` and `fast.nika` are built in two modes, `fast-unsafe.nika`
 # optimized only:
 # * optimized, every optimization the compiler offers on: a check the
-#   compiler proved is written without it, in `unsafe` Rust (ADR-306 D18,
+#   compiler proved is written without it, in `unsafe` Rust (ADR-prover-walk-v1 D6,
 #   ADR-378), and an `assume` is believed;
 # * safe (`SAFE`), no optimization: what is proved is the same in every
 #   build (ADR-361 D14), and nothing proved is dropped: every check is kept, and the emitted Rust holds no `unsafe` at all, so every guarantee of safe

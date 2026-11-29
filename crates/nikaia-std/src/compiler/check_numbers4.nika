@@ -632,7 +632,7 @@ impl CheckState {
     }
 
     /// **An operation over an open number is a site of the overflow proof**
-    /// (ADR-306 D6) once the number's type is written: kept with the number
+    /// (ADR-prover-checks-v1 D6) once the number's type is written: kept with the number
     /// until then. `values` are the operation's sides.
     fn open_number_site(ref mut self, world: ref CheckWorld, values: ref Vec[ref Expr], site: i64) sync {
         let mut numbers: Vec[i64] = []

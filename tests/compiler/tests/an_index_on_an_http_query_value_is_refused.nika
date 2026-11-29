@@ -1,5 +1,5 @@
 // An index on a value read from an http request's query string, not proved, is
-// refused with NK1302, the note naming the read (ADR-396 D1, ADR-010 D2, #1572).
+// refused with NK1302, the note naming the read (ADR-prover-refusals-v1 D6, ADR-010 D2, #1572).
 use std::http1
 use std::text
 

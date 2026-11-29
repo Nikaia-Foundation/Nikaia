@@ -1,6 +1,6 @@
 // A list field whose every element is at most another field's length
 // keeps that bound through a loop that only adds to the other list
-// (ADR-306 D21, #1785): `fill` pushes onto `trail` itself and `replay`
+// (ADR-prover-found-facts-v1 D2, #1785): `fill` pushes onto `trail` itself and `replay`
 // through `assign`, so each mark of `marks` stays at most the length and
 // `trail[i]` below the first mark is proved in `carried`.
 

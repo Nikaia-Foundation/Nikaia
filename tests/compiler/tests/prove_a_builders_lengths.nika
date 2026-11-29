@@ -1,5 +1,5 @@
-/// **A builder's lists keep the lengths it hands them back with** (ADR-306
-/// D25, #1470): a free function that builds a value from a literal, fills
+/// **A builder's lists keep the lengths it hands them back with** (ADR-prover-found-facts-v1
+/// D6, #1470): a free function that builds a value from a literal, fills
 /// its lists and hands it back, using it otherwise only through its fields
 /// and its type's methods, is asked for the `length` rules where it hands
 /// it back and before each method it calls on it, not at its literal. `W`'s

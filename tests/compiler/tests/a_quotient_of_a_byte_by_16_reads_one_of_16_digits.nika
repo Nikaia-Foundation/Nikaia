@@ -1,5 +1,5 @@
 /// A byte divided by 16 reads one of 16 digits (#1786): a name of a narrow
-/// unsigned type lies in its type's range (ADR-306 D34), so `let d = b as
+/// unsigned type lies in its type's range (ADR-prover-found-facts-v1 D9), so `let d = b as
 /// i64` of a byte is at most 255 and `d / 16` at most 15. The byte is a
 /// `for` over `bytes()` (the shape of `lsp_path_uri`), a parameter and a
 /// `let` declared `u8` that is assigned again; a quotient of an `i64` keeps

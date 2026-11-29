@@ -65,7 +65,7 @@ pub struct CheckOpenNumber {
     pub typed: bool,
     /// The operations over it that stay inside their type or stop the
     /// program, by the byte they stand at: sites of the overflow proof
-    /// (ADR-306 D6) once the number's type is written.
+    /// (ADR-prover-checks-v1 D6) once the number's type is written.
     pub sites: Vec[i64],
 }
 

@@ -69,16 +69,16 @@ pub struct ProveComptimes {
     /// node (#1566).
     pub zero_divisors: collections::BTreeSet[i64],
     /// The checker's `arithmetic`: the type of each `+`, `-` and `*`, by its
-    /// operator's start (ADR-306 D15).
+    /// operator's start (ADR-prover-refusals-v1 D1).
     pub arithmetic: collections::BTreeMap[i64, String],
     /// The checker's `divisions`: the type of each `/` and `%` whose divisor
-    /// is not a literal, by its operator's start (ADR-396 D7).
+    /// is not a literal, by its operator's start (ADR-prover-refusals-v1 D12).
     pub divisions: collections::BTreeMap[i64, String],
     /// The checker's `unfit_numbers`: each statement `NK1116` refused a
     /// folded number at, by its start.
     pub unfit_numbers: collections::BTreeSet[i64],
     /// The checker's `map_indices`: the base of each index that reads a
-    /// map's key, by its node (ADR-396 D4, #2371).
+    /// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
     pub map_indices: collections::BTreeSet[i64],
 }
 
@@ -320,7 +320,7 @@ pub fn prove_with_published(own: ref Ledger, published: ref collections::BTreeMa
     return ledger
 }
 
-/// **What carries outside data in a package** (ADR-396 D1, #1573): the
+/// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573): the
 /// rounds of `prover_outside` over the checker's `method_callees` and
 /// `field_owners`, until a round adds nothing. Each round can only add, so
 /// as many rounds as items settle it. A function of a dependency whose

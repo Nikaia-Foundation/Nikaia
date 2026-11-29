@@ -51,10 +51,11 @@ pub struct Shape {
     pub timed: bool,
     pub one_at_a_time: bool,
     pub failing_items: bool,
+    pub lends: bool,
 }
 
 impl Shape {
-    pub fn none() -> Shape { Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false } }
+    pub fn none() -> Shape { Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
     pub fn meets(&self, wanted: &Shape) -> bool { self.missing(wanted).is_empty() }
     pub fn missing(&self, wanted: &Shape) -> Vec<String> {
         let mut words: Vec<String> = vec![];
@@ -750,7 +751,7 @@ pub(crate) fn a_sequence(written: &str, word: &str, parallel: bool) -> Option<Ty
     if is_sync && pauses { return None; }
     if !tail.is_empty() { return None; }
     let item = parse(&between(&c, 1, close));
-    let shape = Shape { ends, sized, replays, timed: false, one_at_a_time: false, failing_items: false };
+    let shape = Shape { ends, sized, replays, timed: false, one_at_a_time: false, failing_items: false, lends: false };
     Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync, pauses, fails: if can_throw { unnamed_failure() } else { vec![] }, parallel, shape })
 }
 

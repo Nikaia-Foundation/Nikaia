@@ -1,9 +1,9 @@
-// ADR-306 D23 (#1414): a read of a list stops the program where its
+// ADR-prover-found-facts-v1 D4 (#1414): a read of a list stops the program where its
 // position lies outside, so past it the position lies inside, as past an
 // `assert`: the second read of `xs[at]` is proved, and `ys[at]` where `ys`
 // is at least as long. A map's read hands back `null` instead of stopping,
 // so past `counts[at]` nothing is known and `ys[at]` stays checked. Both
-// are `pub`, so no caller bounds `at` (ADR-391 D1).
+// are `pub`, so no caller bounds `at` (ADR-prover-found-facts-v1 D11).
 use std::collections
 
 pub fn twice(xs: ref Vec[i64], ys: ref Vec[i64], at: i64) -> i64 {

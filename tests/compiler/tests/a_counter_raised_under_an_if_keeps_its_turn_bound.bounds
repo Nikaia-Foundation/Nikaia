@@ -3,7 +3,7 @@ bounds in tests/a_counter_raised_under_an_if_keeps_its_turn_bound.nika: 4 indexe
     16  i + 1     proved
     18  a[i]      proved
     19  j + 1     proved
-    21  s - a[i]  checked: a parameter whose callers do not prove a bound (ADR-391 D1)
+    21  s - a[i]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     21  a[i]      proved
     31  i + 1     proved
     32  j + 1     proved

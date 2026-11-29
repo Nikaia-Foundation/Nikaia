@@ -1,5 +1,5 @@
 // A counted loop over a lent list: the prover drops the check of `xs[k]`
-// (ADR-306 D19), so it is emitted as `proven::read`, and the loop is the one
+// (ADR-prover-checks-v1 D10), so it is emitted as `proven::read`, and the loop is the one
 // Kani gets an invariant on (#2720). The probe by hand
 // found Kani's loop contracts accept this `for` as emitted.
 fn total(xs: Vec[i64]) -> i64 {

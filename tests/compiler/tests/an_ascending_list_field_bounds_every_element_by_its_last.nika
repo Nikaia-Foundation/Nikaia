@@ -1,5 +1,5 @@
 /// A list field of whole numbers that each push grows upwards has the found
-/// rule `ascending` (ADR-306 D21, #1688): its last element, or the one a
+/// rule `ascending` (ADR-prover-found-facts-v1 D2, #1688): its last element, or the one a
 /// `pop` took, bounds every element left, so a guard on that one element
 /// proves the reads of all of them. `pop`, `truncate` and `clear` keep the
 /// order; a push is proved to put at least every element.

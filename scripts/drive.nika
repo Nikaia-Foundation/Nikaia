@@ -816,7 +816,7 @@ fn drive_fields(body: String, key: String) -> Vec[String] {
 // A report with none whose `Needs:` names its gap (`Needs: supervisor
 // decision: <gap>`) gives that gap (drive_needs_gap) as its one Found, so it
 // is filed as a `decision` issue (drive_found_labels), not buried in the
-// improvement issue (#1744: #1557's run put its ADR-306 question there).
+// improvement issue (#1744: #1557's run put its ADR-prover-found-facts-v1 question there).
 // A blocked report's Found that only says the issue waits for issues its
 // `Needs:` names is a dependency, not a defect, and is not filed
 // (drive_found_dependency; #1898 was filed from #1857's `Found: #1857 waits

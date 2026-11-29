@@ -14,13 +14,13 @@ pub struct ProverScope {
     pub ints: collections::BTreeSet[String],
     /// Names whose value came from outside the program (ADR-010).
     pub tainted: collections::BTreeSet[String],
-    /// **Where each name of `tainted` came from** (ADR-396 D1): the source
+    /// **Where each name of `tainted` came from** (ADR-prover-refusals-v1 D6): the source
     /// its value reads (`io::read_to_string`, `Request::query`), for the
     /// message of an index it reaches. Read only for a name `tainted` holds.
     pub sources: collections::BTreeMap[String, String],
     /// **Names whose value reads a parameter** (ADR-raw-sinks-1 D2, #2354):
     /// a parameter itself and what a binding makes of one, so that a raw
-    /// sink it reaches is asked at each call, of the argument (ADR-396 D1).
+    /// sink it reaches is asked at each call, of the argument (ADR-prover-refusals-v1 D6).
     pub carried: collections::BTreeSet[String],
     /// **The parameter each name of `carried` reads**, as `sources` names
     /// the source of a name of `tainted`.
@@ -94,8 +94,8 @@ pub struct ProverScope {
     /// by a deferred body. Each is a variable of the proof until the next
     /// assignment, and a loop that changes it is read through its invariant.
     pub mutables: collections::BTreeSet[String],
-    /// **Names whose binding here is not `mut`** (ADR-381 D2, ADR-306
-    /// D17, #2450): a `let` or a parameter without `mut`. No call can change
+    /// **Names whose binding here is not `mut`** (ADR-381 D2, ADR-prover-walk-v1
+    /// D3, #2450): a `let` or a parameter without `mut`. No call can change
     /// one (a `mut` parameter refuses it, `NK1139`), so what a named
     /// property knows of it goes only where it is bound again.
     pub fixed: collections::BTreeSet[String],
@@ -117,10 +117,10 @@ pub struct ProverScope {
     /// the value they were last given has (`prover_bit_range`), kept so a
     /// loop that gives them only such values keeps them (D-a, #776).
     pub bits: collections::BTreeMap[String, ProverBits],
-    /// **The names bound to a map** (ADR-396 D4): `m[k]` reads a key, not a
+    /// **The names bound to a map** (ADR-prover-refusals-v1 D9): `m[k]` reads a key, not a
     /// position, so no index bound is asked of it.
     pub maps: collections::BTreeSet[String],
-    /// **The guards that made a fact of `facts`** (ADR-396 D5), by the fact:
+    /// **The guards that made a fact of `facts`** (ADR-prover-refusals-v1 D10), by the fact:
     /// the byte of the guard and its condition, written, for `--bounds` to
     /// name the guard that proves an index data from outside reaches.
     pub guards: collections::BTreeMap[i64, (i64, String)],
@@ -199,9 +199,9 @@ impl ProverScope {
 
     /// `name` is bound again: nothing known about the old binding holds.
     fn rebind(ref mut self, arena: ref logic::TermArena, name: ref String) {
-        // **The paths of fields from it go with it** (ADR-306 D17).
+        // **The paths of fields from it go with it** (ADR-prover-walk-v1 D3).
         let under = f"{name}."
-        // **And its elements, and the elements it indexes** (ADR-306 D33).
+        // **And its elements, and the elements it indexes** (ADR-prover-walk-v1 D5).
         let element = f"{name}["
         let index = f"[{name}]"
         let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
@@ -356,7 +356,7 @@ impl ProverScope {
         self.ints = ints
     }
 
-    /// **The guard that proves `goal`, where one does** (ADR-396 D5): the
+    /// **The guard that proves `goal`, where one does** (ADR-prover-refusals-v1 D10): the
     /// last fact a guard made that reads a name the goal reads, as
     /// `guards` has it - its byte and its condition, written.
     fn guard_of(ref self, arena: ref logic::TermArena, goal: i64) -> (i64, String)? {
@@ -493,7 +493,7 @@ impl ProverScope {
 
     /// **The claim alone at the entry**, where the path to it does not carry
     /// there (a condition on a value the body made): what a `pub` function
-    /// that leaves the check open must still state (ADR-396 D6) - no path,
+    /// that leaves the check open must still state (ADR-prover-refusals-v1 D11) - no path,
     /// so it asks for more than the body needs, never less.
     fn claim_at_entry(ref self, mut arena: logic::TermArena, claim: i64, params: ref collections::BTreeSet[String]) -> i64? {
         let term = self.at_entry(arena, claim) ?? return null
