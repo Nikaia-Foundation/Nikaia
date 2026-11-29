@@ -3494,9 +3494,11 @@ fn raw_sink_worded_call(func: ref Expr, program: ref Program, words: ref winnow_
 }
 
 /// Whether a value of the type `ty` shows as one of a few fixed words: a
-/// `bool`, or an `enum` of this program whose variants carry nothing.
+/// `bool`, or an `enum` of this program whose variants carry nothing; or as
+/// a number, a float (#2634), which proves a raw sink's part as a whole
+/// number does (ADR-raw-sinks-1 D2).
 fn raw_sink_few_words(ty: ref String, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
-    if ty == "bool" {
+    if ty == "bool" || ty == "f64" || ty == "f32" {
         return true
     }
     for item in program.items {

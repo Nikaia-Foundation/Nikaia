@@ -2502,7 +2502,7 @@ pub(crate) fn raw_sink_worded_call(func: &Expr, program: &Program, words: &winno
 }
 
 pub(crate) fn raw_sink_few_words(ty: &str, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
-    if ty == "bool" { return true; }
+    if ty == "bool" || ty == "f64" || ty == "f32" { return true; }
     for item in program.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
