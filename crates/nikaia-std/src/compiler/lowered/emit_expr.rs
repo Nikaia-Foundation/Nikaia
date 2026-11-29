@@ -406,12 +406,12 @@ impl EmitState {
                 let kind = self.emit_child_kind(id.get() as i64, &flow)?;
                 self.emit_async_task(world, walk, out, host, body, id.get() as i64, &kind, depth, &flow, scope)?;
             },
-            Expr::Spawn { body, deferred, within, admission, .. } => {
-                let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let deferred = *deferred;
+            Expr::Spawn { body, deferred, within, admission, id, .. } => {
+                let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let deferred = *deferred; let id = *id;
                 walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
                 walk.async_admission = self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?;
                 walk.async_deferred = deferred;
-                self.emit_core_spawn(world, walk, out, host, body, depth, &flow, scope)?;
+                self.emit_core_spawn(world, walk, out, host, body, id.get() as i64, depth, &flow, scope)?;
             },
             Expr::Async(task, id, within, admission) => {
                 let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;

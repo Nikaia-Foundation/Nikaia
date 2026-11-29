@@ -1,0 +1,62 @@
+// #1213, ADR-views-v4 D10: a `pub` function that keeps a parameter the
+// committed ledger lends, or whose result views a parameter the committed
+// ledger does not name, is a contract change (`NK1208`) until the ledger is
+// committed. A written `from` is recorded as written, a source the body does
+// not reach included; a keep or a source dropped asks nothing more of a
+// caller and is not said.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
+    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    let mut inside = false
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("warning[") || line.starts_with("error[") {
+            inside = line.contains("NK1208") || line.starts_with("error[")
+        } else if !line.starts_with(" ") {
+            inside = false
+        }
+        if inside && !line.trim().starts_with("|") && !line.trim().starts_with("^") {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+    let ledger = fs::read_to_string("nikaia.contracts", tmp)
+    for name in ["stash", "pick", "wide"] {
+        let parts: Vec[String] = ledger.split(f"[fn.\"{name}\"]").collect()
+        if parts.len() < 2 {
+            println(f"no entry for {name}")
+            continue
+        }
+        let own: Vec[String] = parts[1].split("\n\n").collect()
+        for line in own[0].lines() {
+            if line.starts_with("keeps") || line.starts_with("signature") {
+                println(f"{name}: {line}")
+            }
+        }
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"pubcol\"\nversion = \"0.1.0\"\n")
+    let common = "pub struct Box { held: Vec[String] }\npub fn wide(a: String, b: String) -> String from a | b {\n    return a.trim()\n}\n"
+    let lends = "pub fn stash(mut bx: Box, s: String) -> i64 {\n    return s.len()\n}\npub fn pick(a: String, b: String) -> String {\n    return a.trim()\n}\n"
+    let keeps = "pub fn stash(mut bx: Box, keep s: String) -> i64 {\n    bx.held.push(s)\n    return bx.held.len()\n}\npub fn pick(a: String, b: String) -> String {\n    return b.trim()\n}\n"
+    let main = "fn main() throws {\n    let mut bx = Box { held: [] }\n    let mut s = String()\n    s.push_str(\"x\")\n    println(stash(bx, s))\n    println(pick(\"a\", \"b\"))\n    println(wide(\"a\", \"b\"))\n}\n"
+    fs::write("src/main.nika", tmp, f"{common}{lends}{main}")
+    build(nikaia, tmp, "first build, the ledger written")
+    fs::write("src/main.nika", tmp, f"{common}{keeps}{main}")
+    build(nikaia, tmp, "stash keeps s, pick's result views b")
+    fs::write("src/main.nika", tmp, f"{common}{lends}{main}")
+    build(nikaia, tmp, "both moved back")
+}

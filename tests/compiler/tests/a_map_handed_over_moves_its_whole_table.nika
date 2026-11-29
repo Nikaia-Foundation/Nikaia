@@ -37,10 +37,9 @@ fn drain(rx: channel::Receiver[Batch]) -> i64 {
 
 fn joiner(tx: channel::Sender[Batch]) -> i64 throws {
 	let p = async(detached) fn { produce(tx) }
-	return p.join() catch {
-		println(f"producer failed: {error}")
-		0
-	}
+	// The producer only sends, which cannot panic, so its join cannot fail
+	// (ADR-async-v6 D35, D40).
+	return p.join()
 }
 
 fn main() throws {

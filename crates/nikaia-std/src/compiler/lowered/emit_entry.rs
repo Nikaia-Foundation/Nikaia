@@ -241,7 +241,7 @@ impl EmitState {
 
 pub(crate) fn main_exits(own: &Ledger) -> bool {
     let contract = match own.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for error in contract.fails_with.iter() { if error == "process::Exit" || error == "supervisor::Handed" { return true; } }
+    for error in contract.fails_with.iter() { if error == "process::Exit" || error == "supervisor::Handed" || error == "?" { return true; } }
     false
 }
 

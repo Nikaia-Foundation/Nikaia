@@ -5,8 +5,9 @@ work** (owner, 2026-11-14): the sessions running at the same time (a solver, a
 CI session, a lane) form a swarm, each with its own driver
 (`scripts/drive.nika`) and its own agents. Each one talks to the owner and
 takes new `NK` codes for its own agents. **The work order is the issue**: the
-driver queues its lane's `ready` issues itself and renders the agent's prompt
-from each; nobody writes briefs by hand. **The release is the driver's**: after
+driver queues its lane's `ready` issues itself, marks each queued one with
+the label `queued` until its run sets `wip` (`drive_queued_sync`), and renders
+the agent's prompt from each; nobody writes briefs by hand. **The release is the driver's**: after
 each push it runs `scripts/release.nika`, which raises the version and writes
 the `CHANGELOG.md` entry from the reports' `Changelog:` lines; the session
 checks that it ran (`DIR/released.txt` must exist) and does not do it by hand.

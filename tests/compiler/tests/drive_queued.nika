@@ -1,0 +1,39 @@
+// scripts/drive.nika --queued-diff DIR [FLAGGED...] [-- WIP...]: the
+// `queued` flag (drive_queued_sync) follows the batch: every `#N` line of
+// DIR/batch.txt without a report gets it, unless a run has the issue
+// (`wip`); a flagged issue that no batch holds any more, or that a run has,
+// loses it. A brief line and a repeated `#N` line count once or not at all.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let id = fs::scratch().path().file_name()?.to_text() ?? "run"
+    let lane = f"target/drive-test/queued/{id}"
+    let at = fs::Root::Dir(repo.clone())
+    fs::create_dir(lane.clone(), at; recursive: true)
+    fs::write(f"{lane}/batch.txt", at, "v43-a.md\n#10\n#11 retry\n#12\n#10\n#13\n")
+    // #12 has run: its report is there.
+    fs::write(f"{lane}/issue-12.md.report.md", at, "Result: done\n")
+    case(nikaia.clone(), repo.clone(), "nothing flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone()])
+    case(nikaia.clone(), repo.clone(), "all flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone(), "10", "11", "13"])
+    case(nikaia, repo, "a run's issue and one gone", ["run", "scripts/drive.nika", "--", "--queued-diff", lane, "10", "12", "20", "--", "11", "12"])
+}
+
+fn case(nikaia: String, repo: String, name: String, args: Vec[String]) throws {
+    let out = process::run(nikaia, args; dir: repo)
+    println(f"== {name} (exit {out.code})")
+    println(out.stdout.trim())
+}

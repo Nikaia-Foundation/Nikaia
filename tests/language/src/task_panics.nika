@@ -17,7 +17,7 @@ test "a crashed task is an error to its joiner" {
     let t = async(detached) fn { panic("boom") }
     let said = t.join() catch { f"{error.message}" }
     let u = async(detached) fn { 41 + 1 }
-    let n = u.join() catch { 0 }
+    let n = u.join()
     assert(said == "boom")
     assert(n == 42)
 }

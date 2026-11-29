@@ -20,7 +20,7 @@ use std::time
 pub extern fn napped(ms: i64) -> i64 {
     let other = spawn fn { 21 * 2 }
     time::sleep(ms.millis())
-    let got = other.join() catch { 0 }
+    let got = other.join()
     return ms + got
 }
 
