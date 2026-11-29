@@ -146,7 +146,7 @@ pub(crate) fn emit_rust_owner_param(described: &Ledger, callee: &str, i: i64, in
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let params = call_arguments(signature);
     if i >= params.len() as i64 { return None; }
-    let ty = unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1.clone();
+    let ty = nikaia_std::index::get(&params, nikaia_std::index::at(i)).1.clone();
     if inside {
         return match ty {
             Ty::Nullable(ref item) => { let item = nikaia_std::boxed::open(item); emit_rust_crossing(item, true, 0) },
@@ -505,7 +505,7 @@ impl EmitState {
             return Ok(());
         }
         let arg_start = out.buf.len() as i64;
-        if i < part_counts.len() as i64 { walk.hull_count = Some(*unsafe { nikaia_std::proven::read(&part_counts, (i) as usize) }); } else { walk.hull_count = None; }
+        if i < part_counts.len() as i64 { walk.hull_count = Some(*nikaia_std::index::get(&part_counts, nikaia_std::index::at(i))); } else { walk.hull_count = None; }
         let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
         if copies { walk.uncopied = node_key(arg); }
         let scalar = nikaia_std::index::or(self.facts.char_patterns.get(&node_key(arg)), || "");
@@ -545,7 +545,7 @@ impl EmitState {
                 _ => { },
             }
         }
-        let boxed_here = i < boxed_mask.len() as i64 && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) };
+        let boxed_here = i < boxed_mask.len() as i64 && *nikaia_std::index::get(&boxed_mask, nikaia_std::index::at(i));
         if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
@@ -562,7 +562,7 @@ impl EmitState {
                 return Ok(());
             }
         }
-        let shares_a_handle = i < takes_a_handle.len() as i64 && *unsafe { nikaia_std::proven::read(&takes_a_handle, (i) as usize) } && emit_arg_names_a_place(arg) && !self.facts.moved_handles.contains(&node);
+        let shares_a_handle = i < takes_a_handle.len() as i64 && *nikaia_std::index::get(&takes_a_handle, nikaia_std::index::at(i)) && emit_arg_names_a_place(arg) && !self.facts.moved_handles.contains(&node);
         let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
@@ -585,7 +585,7 @@ impl EmitState {
         if self.foreign_params.contains_key(callee) {
             let params = match self.foreign_params.get(callee) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if i < params.len() as i64 {
-                let ty = (*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).clone();
+                let ty = (*nikaia_std::index::get(&params, nikaia_std::index::at(i))).clone();
                 pointer = emit_arg_pointer_code((self.pointer_for(world, callee, &ty)).as_ref());
             }
         }

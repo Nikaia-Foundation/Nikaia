@@ -1,5 +1,5 @@
 // A handle dropped unjoined runs its task's fallback in the task, once
-// (Part I 8.1.2, ADR-async-v6 D22 step 3, #2808).
+// (Part I 8.1.2, ADR-async-v7 D22 step 3, #2808).
 use std::time
 
 struct Bad {}

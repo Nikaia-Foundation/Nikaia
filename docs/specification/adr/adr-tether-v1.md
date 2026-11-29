@@ -537,7 +537,7 @@ the plain count.
   function: the locals of a function may hold the views of several keeps, so
   a function that would meet both counts keeps every keep atomic.
 * **A borrow into a task is a crossing.** A child task borrows what outlives
-  its group ([ADR-async-v6](adr-async-v6.md) D2), and a plain count read from
+  its group ([ADR-async-v7](adr-async-v7.md) D2), and a plain count read from
   two threads is a race: a name holding a view that a child task, a `spawn` or
   `async(detached)` body (D13 there), a `par_iter` lambda (D24 there), a
   scope's task or a kept lambda uses is a seed, as a move is.

@@ -378,8 +378,9 @@ asserts in limits.nika: 6 - not proved 5 (refused 5, checked at run time 0, chec
 
 In order, the prover today does not reason about:
 
-* the product of two names, such as `w * h`: its logic is linear arithmetic, so a product is
-  a value it knows nothing about;
+* a claim about the product of two names, such as `a >= 0` for `a = w * h`: its logic is
+  linear arithmetic, so a product is a value it knows nothing about. The overflow check of
+  `w * h` is a different question, and it is proved where `w` and `h` have bounds;
 * floating-point numbers;
 * what the elements of a list hold: a claim about every element would need a quantifier,
   which its logic does not have;
@@ -482,8 +483,9 @@ The search for loop invariants is a portfolio that grows
 and guess-and-check; octagons, k-induction and property-directed reachability are the next
 strategies in the record. The same record describes `nikaia prove --propose`, by which an
 outside program, a language model among them, may suggest invariants that the compiler then
-checks like any other (D6); that command is not built yet. Invariants and ghost code written
-by hand are not part of the plan
+checks like any other (D6); that command is not built yet. An `assert` inside a loop is
+already one of the candidates the search tries, so you may write an invariant that way, and
+never have to (D3). A separate syntax for invariants and ghost code is not part of the plan
 ([#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)): finding the invariant
 stays the compiler's job.
 

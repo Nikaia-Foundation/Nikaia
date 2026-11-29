@@ -289,7 +289,7 @@ impl EmitState {
             out.push("async ")
         }
         // **A `par_iter` element that places in a block runs in its piece's
-        // block** (ADR-async-v6 D28, ADR-327 D13): a full block ends that
+        // block** (ADR-async-v7 D28, ADR-327 D13): a full block ends that
         // element alone, its failure `task::OverBudget`.
         let blocked = !pauses && self.facts.blocked_lambdas.contains(node_key(node))
         if blocked {
@@ -307,7 +307,23 @@ impl EmitState {
             }
             place += 1
         }
-        if pattern && names.len() == 1 {
+        // **A lambda a chain over a stream calls in its loop is typed**
+        // (ADR-chain-loop-v1 D6): nothing else says its line is a `&str`.
+        let given: Vec[String] = walk.closure_types.get(node_key(node))?.clone() ?? []
+        if given.len() > 0 && given.len() == names.len() {
+            let lead = if pattern && names.len() == 1 { "&" } else { "" }
+            let mut written: Vec[String] = []
+            let mut at = 0
+            for name in names {
+                if given[at] == "_" {
+                    written.push(f"{lead}{name}")
+                } else {
+                    written.push(f"{lead}{name}: {given[at]}")
+                }
+                at += 1
+            }
+            out.push(f"|{written.join(", ")}| ")
+        } else if pattern && names.len() == 1 {
             out.push(f"|&{names[0]}| ")
         } else if takes_out {
             let mut written: Vec[String] = []
@@ -1133,7 +1149,7 @@ impl EmitState {
         // `Send` in a pooled task. An `if let`'s subject is dropped before
         // its `else` runs (Rust 2024).
         let unread = !host.block_mentions(handler, "error") && passing.len() == 0 && !emit_catch_is_a_scope(world, guarded_expr)
-        // **A child task's fallback asks its handle first** (ADR-async-v6
+        // **A child task's fallback asks its handle first** (ADR-async-v7
         // D22, #2808): the failure leaves the task, in its own channel, where
         // a `join` under a `catch` takes it; the fallback runs otherwise.
         // The hold is its task's guarded block's: a `catch` inside it is not
@@ -1646,7 +1662,7 @@ impl EmitState {
         }
     }
 
-    /// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v6 D22):
+    /// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
     /// `async(detached) fn { body } catch { f }` starts the task as
     /// `async(detached) fn { { body } catch { f } }`, so `f` stands in for the
     /// task's value where its failure arrives, the `join`, after the task's
@@ -1696,23 +1712,23 @@ impl EmitState {
         // the body moves is the new handle and the caller's own survives the
         // `spawn`.
         let handles = self.emit_task_handles(task)
-        // **A deferred task** (`async(detached, deferred)`, ADR-async-v6 D12):
+        // **A deferred task** (`async(detached, deferred)`, ADR-async-v7 D12):
         // the start below is a closure its handle's `start()` calls, so the
         // setting and the body's channel pick the handle as for `spawn`.
         let deferred = walk.async_deferred
         walk.async_deferred = false
-        // **A deadline** (ADR-async-v6 D16, #986) counts from here, outside
+        // **A deadline** (ADR-async-v7 D16, #986) counts from here, outside
         // the future; a fallback inside the task binds its guarded block by
         // it, so `task::TimedOut` reaches the fallback.
         let deadline = walk.async_within.clone()
         walk.async_within = ""
-        // **Its own strategy** (`admission: s`, ADR-async-v6 D15, D18): read
+        // **Its own strategy** (`admission: s`, ADR-async-v7 D15, D18): read
         // here, outside the future; the task waits in it, unstarted, until
         // the strategy admits it.
         let admission = walk.async_admission.clone()
         walk.async_admission = ""
         // **A free task polls no gate of the group it starts in**
-        // (ADR-async-v6 D13, D37): it runs on past that group, so a pause in
+        // (ADR-async-v7 D13, D37): it runs on past that group, so a pause in
         // its body is a plain `.await`, as in a child task's body.
         let outer_gates = walk.async_gates.clone()
         walk.async_gates = []
@@ -1757,7 +1773,7 @@ impl EmitState {
         // **A task whose body can fail hands its error to `join`** (ADR-346
         // D5): the body runs in the starter's channel. Whether it can fail is
         // read off the body written that way: a `?` or a `return` in it.
-        // **A task that fails where its starter cannot** (ADR-async-v6 D40):
+        // **A task that fails where its starter cannot** (ADR-async-v7 D40):
         // the start site counts nothing of the task's set, so it fails in the
         // opaque channel, which only its handle's `join` reads.
         let alone = !flow.can_throw && self.task_fails_alone(scope.function, started)
@@ -1775,7 +1791,7 @@ impl EmitState {
                 walk.async_bound = "__nikaia_deadline"
             }
             // **A detached task's fallback waits for its handle's word**
-            // (ADR-async-v6 D22, #2808), as a child task's does.
+            // (ADR-async-v7 D22, #2808), as a child task's does.
             if !deferred && deadline == "" && self.task_holds_failure(world, scope.function, started, channel) {
                 hold = f"__hold_{started}"
             }
@@ -1797,7 +1813,7 @@ impl EmitState {
             }
         }
         // **A task whose crash its starter's channel cannot carry fails in
-        // `task::OrCrash` of it** (ADR-async-v6 D35, D40): the start site
+        // `task::OrCrash` of it** (ADR-async-v7 D35, D40): the start site
         // counts none of the task's set, and its join raises a crash nothing
         // reads again (`task::uncrashed`).
         let raised = kind == "FailingTask" && !self.emit_channel_holds_a_crash(channel)
@@ -1806,7 +1822,7 @@ impl EmitState {
             out.push("nikaia_std::task::Deferred::new(move || ")
         }
         // **A failure leaves the task with where it was started**
-        // (ADR-async-v6 D23, `error::started_paused`).
+        // (ADR-async-v7 D23, `error::started_paused`).
         let mut starter: String = "async move "
         if raised {
             starter = "async move { nikaia_std::error::started_paused(async move "
@@ -1815,7 +1831,7 @@ impl EmitState {
         }
         // **At `yes` the task runs on one worker of the pool to its end**
         // (#2830): `move ||` builds its body there, so the body need not be
-        // `Send`, which a body holding a group is not (ADR-async-v6 D20).
+        // `Send`, which a body holding a group is not (ADR-async-v7 D20).
         if hold != "" && failing {
             out.push(f"{{ let {hold} = nikaia_std::task::Hold::new(); let __handing = {hold}.clone(); (")
         }

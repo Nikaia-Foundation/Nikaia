@@ -2503,7 +2503,9 @@ fn drive_waiter_state(sha: String) -> String throws {
 
 // `--ci-wait SHA LOG EXIT`: follows the CI run of the push of SHA to a `ci/`
 // branch, polling `gh api` every 30 s. Green writes the perf job's `PERF`
-// lines (#2811, drive_ci_perf) and `Gate: green` to LOG; red
+// lines (#2811, drive_ci_perf), the `SLOW` and `Slow:` lines of a job that took
+// over twice its median (#2898, drive_slow_lines; a warning, never red) and
+// `Gate: green` to LOG; red
 // (failure, timed out, or cancelled three times: a cancel is started again)
 // writes `Gate: red <job names>` and the last
 // 200 lines of each failed job's log; the first failed or timed-out job of a
@@ -2558,7 +2560,8 @@ fn drive_ci_red(
 // The performance gate's lines of CI run ID (#2811, `scripts/perfgate.nika`):
 // those of its passed perf job's log, each with a line break after it; ""
 // where the run has none (an arm64 leg, a documentation change). A red perf job
-// is a failed job, whose log tail drive_ci_red writes.
+// is a failed job, whose log tail drive_ci_red writes. The work gate's lines
+// (#2897, `scripts/workgate.nika`) of each passed test shard follow them.
 fn drive_ci_perf(repo: String, id: String) -> String throws {
 	let jobs = process::run(
 		"gh",
@@ -2566,7 +2569,7 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 			"api",
 			f"repos/{repo}/actions/runs/{id}/jobs?per_page=100",
 			"--jq",
-			".jobs[] | select((.name | endswith(\"perf\")) and .conclusion == \"success\") | .id",
+			".jobs[] | select(((.name | endswith(\"perf\")) or (.name | contains(\"test (\"))) and .conclusion == \"success\") | .id",
 		],
 	)
 	let mut out: String = ""
@@ -2579,19 +2582,173 @@ fn drive_ci_perf(repo: String, id: String) -> String throws {
 	return out
 }
 
-// The `PERF`, `RATIO` and `Perf:` lines of a job's log, without the time
-// GitHub writes before each line (`--perf-lines` prints them for the log on
-// standard input, for tests).
+// The `PERF`, `RATIO`, `Perf:`, `WORK` and `Work:` lines of a job's log,
+// without the time GitHub writes before each line (`--perf-lines` prints them
+// for the log on standard input, for tests).
 fn drive_perf_lines(log: String) -> String throws {
 	let mut out: Vec[String] = []
 	for raw in log.split("\n") {
 		let mut l = raw.trim_end()
-		if !(l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ")) {
+		if !drive_perf_line(l) {
 			let (_, after) = l.split_once(" ") ?? continue
 			l = after
 		}
-		if l.starts_with("PERF ") || l.starts_with("RATIO ") || l.starts_with("Perf: ") { out.push(l) }
+		if drive_perf_line(l) { out.push(l) }
 	}
+	return out.join("\n")
+}
+
+// Whether `l` is a line of the performance or the work gate.
+fn drive_perf_line(l: String) -> bool {
+	for start in ["PERF ", "RATIO ", "Perf: ", "WORK ", "Work: "] {
+		if l.starts_with(start) { return true }
+	}
+	return false
+}
+
+// The passed jobs of CI run ID as `RUN START END JOB` lines (START and END in
+// seconds since the epoch), those of run ID first, then those of the last 10
+// green runs of the workflow Nikaia on `ci/` branches before it (#2898):
+// what drive_slow_lines compares.
+fn drive_ci_jobs(repo: String, id: String) -> String throws {
+	let out = process::run(
+		"gh",
+		[
+			"api",
+			f"repos/{repo}/actions/runs/{id}/jobs?per_page=100",
+			"--jq",
+			".jobs[] | select(.conclusion == \"success\" and .started_at != null and .completed_at != null) | \"\\(.started_at | fromdateiso8601) \\(.completed_at | fromdateiso8601) \\(.name)\"",
+		],
+	)
+	let mut lines: Vec[String] = []
+	for l in out.stdout.trim().split("\n") {
+		if l.trim() != "" { lines.push(f"{id} {l.trim()}") }
+	}
+	return lines.join("\n")
+}
+
+fn drive_ci_durations(repo: String, id: String) -> String throws {
+	let runs = process::run(
+		"gh",
+		[
+			"api",
+			f"repos/{repo}/actions/runs?status=success&event=push&per_page=50",
+			"--jq",
+			".workflow_runs[] | select(.name == \"Nikaia\" and (.head_branch | startswith(\"ci/\"))) | .id",
+		],
+	)
+	let mut out: Vec[String] = []
+	let current = drive_ci_jobs(repo.clone(), id.clone())
+	if current != "" { out.push(current) }
+	let mut past: i64 = 0
+	for r in runs.stdout.trim().split("\n") {
+		let rid = r.trim()
+		if rid == "" || rid == id || past >= 10 { continue }
+		let jobs = drive_ci_jobs(repo.clone(), rid.clone())
+		if jobs != "" {
+			out.push(jobs)
+			past += 1
+		}
+	}
+	return out.join("\n")
+}
+
+// The upper middle of SPANS (sorted in place), 0 for none.
+fn drive_median(mut spans: Vec[i64]) -> i64 {
+	if spans.len() == 0 { return 0 }
+	spans.sort()
+	return spans[spans.len() / 2]
+}
+
+// Whole minutes of SECONDS, rounded.
+fn drive_minutes(seconds: i64) -> i64 {
+	return (seconds + 30) / 60
+}
+
+// The slow-job warning of a green CI run (#2898; `--slow-lines` prints it for
+// the lines on standard input, for tests): LINES are `RUN START END JOB`
+// (drive_ci_durations), the first line's RUN the run judged, every other RUN
+// one of the green runs before it. Each job of that run, and the whole run
+// (`run`, its first start to its last end), that took more than twice its
+// median over the runs before and at least 10 minutes more gives `SLOW <job>
+// <minutes> min, median <minutes> min` (spaces in a job name as `_`), then one
+// line `Slow: <jobs>`; "" when none did, or the runs before have under three
+// figures of it. A warning only: wall time on shared runners is noisy, and the
+// line points at where to count (docs/measuring.md).
+fn drive_slow_lines(lines: String) -> String throws {
+	let mut runs: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut spans: Vec[i64] = []
+	let mut starts: Vec[i64] = []
+	let mut ends: Vec[i64] = []
+	for raw in lines.split("\n") {
+		let cells: Vec[String] = raw.trim().split(" ").collect()
+		if cells.len() < 4 { continue }
+		let start = text::parse_i64(cells[1].clone()) ?? continue
+		let end = text::parse_i64(cells[2].clone()) ?? continue
+		let mut name = cells[3].clone()
+		let mut k: i64 = 4
+		while k < cells.len() {
+			name = name + "_" + cells[k]
+			k += 1
+		}
+		runs.push(cells[0].clone())
+		names.push(name)
+		spans.push(end - start)
+		starts.push(start)
+		ends.push(end)
+	}
+	if runs.len() == 0 { return "" }
+	// The whole of each run, as a job named `run`.
+	let mut seen: Vec[String] = []
+	let count = runs.len()
+	let mut i: i64 = 0
+	while i < count {
+		let run = runs[i].clone()
+		if !seen.contains(run.clone()) {
+			seen.push(run.clone())
+			let mut first = starts[i]
+			let mut last = ends[i]
+			let mut j = i
+			while j < count {
+				if runs[j] == run {
+					if starts[j] < first { first = starts[j] }
+					if ends[j] > last { last = ends[j] }
+				}
+				j += 1
+			}
+			runs.push(run)
+			names.push("run")
+			spans.push(last - first)
+		}
+		i += 1
+	}
+	let judged = runs[0].clone()
+	let mut out: Vec[String] = []
+	let mut slow: Vec[String] = []
+	let mut n: i64 = 0
+	while n < runs.len() {
+		if runs[n] == judged {
+			let mut before: Vec[i64] = []
+			let mut m: i64 = 0
+			while m < runs.len() {
+				if runs[m] != judged && names[m] == names[n] { before.push(spans[m]) }
+				m += 1
+			}
+			if before.len() >= 3 {
+				let median = drive_median(before)
+				let took = spans[n]
+				if took > 2 * median && took - median >= 600 {
+					let job = names[n].clone()
+					out.push(f"SLOW {job} {drive_minutes(took)} min, median {drive_minutes(median)} min")
+					slow.push(job)
+				}
+			}
+		}
+		n += 1
+	}
+	if slow.len() == 0 { return "" }
+	out.push("Slow: " + slow.join(" "))
 	return out.join("\n")
 }
 
@@ -2627,8 +2784,10 @@ fn drive_ci_poll(sha: String) -> (String, bool) throws {
 				continue
 			}
 			if words[2] == "success" {
-				let perf = drive_ci_perf(repo, id)
-				return (f"CI run {url}: success\n{perf}Gate: green\n", true)
+				let perf = drive_ci_perf(repo.clone(), id.clone())
+				let slow = drive_slow_lines(drive_ci_durations(repo, id))
+				let warn = if slow == "" { "" } else { slow + "\n" }
+				return (f"CI run {url}: success\n{perf}{warn}Gate: green\n", true)
 			} else {
 				let all = ".conclusion == \"failure\" or .conclusion == \"cancelled\" or .conclusion == \"timed_out\""
 				return (drive_ci_red(repo, id, url, words[2], all), false)
@@ -6227,6 +6386,10 @@ fn main() throws {
 	}
 	if args.len() == 2 && args[1] == "--perf-lines" {
 		println(drive_perf_lines(drive_stdin()))
+		return
+	}
+	if args.len() == 2 && args[1] == "--slow-lines" {
+		println(drive_slow_lines(drive_stdin()))
 		return
 	}
 	if args.len() == 2 && args[1] == "--named-filters" {

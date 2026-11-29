@@ -378,7 +378,7 @@ impl EmitState {
 
 /// Whether `process::Exit` may leave `main` (ADR-345 D4): named in its set, or
 /// among what the set cannot name (`?`, the opaque channel, which answers
-/// `Ending`: a joined task's `Exit` arrives so, ADR-346 D5, ADR-async-v6 D40).
+/// `Ending`: a joined task's `Exit` arrives so, ADR-346 D5, ADR-async-v7 D40).
 fn main_exits(own: ref Ledger) -> bool {
     let contract = own.functions.get("main") ?? return false
     for error in contract.fails_with {

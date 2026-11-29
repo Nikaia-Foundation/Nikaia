@@ -1,6 +1,6 @@
 // A child task's failure is held until its join: a join under a catch
 // takes it, so the task's fallback does not run; a plain join runs the
-// fallback there (Part I 8.1.2, ADR-async-v6 D22 steps 2 and 3, #2808).
+// fallback there (Part I 8.1.2, ADR-async-v7 D22 steps 2 and 3, #2808).
 struct Bad {}
 
 impl Error for Bad {

@@ -1916,7 +1916,7 @@ fn check_core_flow_widened_by_null(value: ref Ty, answers: ref Ty) -> bool sync 
 }
 
 /// **The value-form tasks of a guarded expression its `catch` does not
-/// enclose** (ADR-async-v6 D6, D22, #2829): a part of a tuple, an argument,
+/// enclose** (ADR-async-v7 D6, D22, #2829): a part of a tuple, an argument,
 /// an operand, outside its blocks and lambdas, is waited for before the
 /// tuple, the call or the operation. The `async` the `catch` is written
 /// directly after (`top`) is the fallback's own task (step 3), and a nested
@@ -1997,7 +1997,7 @@ fn check_core_flow_fallbacks_written(state: ref CheckState, world: ref CheckWorl
 /// **`expr catch { … }`** (Part I 7.1): the guarded expression needs no
 /// `throws` (`NK2605`), the handler binds `error`, and the value is the
 /// guarded one's type where the handler agrees (0.0.230).
-/// **The set a task's fallback takes** (ADR-async-v6 D22, D40): where the
+/// **The set a task's fallback takes** (ADR-async-v7 D22, D40): where the
 /// guarded half is a task started with a handle, what that handle carries;
 /// `null` elsewhere.
 fn check_core_flow_fallback_set(guarded: ref Expr, answers: ref Ty) -> collections::BTreeSet[String]? {
@@ -2023,7 +2023,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     // A `catch` inside a task's walk is a handler again (`NK2402`).
     let probing = state.flow.task_probe
     state.flow.task_probe = false
-    // **The tasks this `catch` does not enclose** (ADR-async-v6 D6, D22,
+    // **The tasks this `catch` does not enclose** (ADR-async-v7 D6, D22,
     // #2829): each is waited for before its tuple, call or operation.
     let mut past: collections::BTreeSet[i64] = collections::BTreeSet()
     check_core_flow_tasks_beside(guarded_expr, true, past)
@@ -2032,7 +2032,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     }
     let escaped_outer: CheckGuarded? = state.flow.escaped?.clone()
     state.flow.escaped = null
-    // A `join` in it is under this `catch` (ADR-async-v6 D40).
+    // A `join` in it is under this `catch` (ADR-async-v7 D40).
     let task_held = state.flow.task_held
     state.flow.task_held = false
     let answers = check_core_expr(state, world, host, guarded_expr, span)
@@ -2061,7 +2061,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         },
         null => {},
     }
-    // **A task's fallback takes what its handle holds** (ADR-async-v6 D22,
+    // **A task's fallback takes what its handle holds** (ADR-async-v7 D22,
     // D40): the task's set, which its walk kept from the start site.
     let task_set: collections::BTreeSet[String]? = check_core_flow_fallback_set(guarded_expr, answers)
     if task_set != null {
@@ -2086,7 +2086,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
     state.a_fatal_error_passes(world, guarded, handler, span)
     let caught = check_core_flow_caught_type(guarded)
-    // **A pending binding named in it** (ADR-async-v6 D22): its task's
+    // **A pending binding named in it** (ADR-async-v7 D22): its task's
     // failure arrives before the statement, where this `catch` is not.
     let mut named: collections::BTreeSet[String] = collections::BTreeSet()
     names_in(guarded_expr, world.words, named)
@@ -2127,7 +2127,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     if dropped {
         check_core_stmt_body_discarded(state, handler)
     }
-    // **The fallback runs in the join, or in the task** (ADR-async-v6 D40):
+    // **The fallback runs in the join, or in the task** (ADR-async-v7 D40):
     // what it throws is the handle's to hand on, not the start site's.
     let fallback_held: CheckHeldTask? = if task_set != null { check_core_expr_hold_a_task(state) } else { null }
     let handled = check_core_block(state, world, host, handler)
@@ -2149,7 +2149,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         return check_core_stmt_unit()
     }
     let value = literal ?? handled
-    // **The fallback of a detached task** (Part I 8.1.2, ADR-async-v6 D22):
+    // **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
     // `async(detached) fn { … } catch { f }` gives the handle, and `f`
     // stands in for the task's value, so it is of the `T` of
     // `TaskHandle[T]`.

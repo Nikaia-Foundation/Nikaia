@@ -172,7 +172,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   workflow, `drive.nika --ci-wait` follows it with `gh api`); green, it pushes the
   tested commit; red, a QA agent (`.claude/agents/qa.md`) gets the briefs and
   reports of the unpushed commits and fixes forward, at most two rounds, then
-  the driver escalates.
+  the driver escalates. A green run whose job (or the whole run) took more
+  than twice its median over the last 10 green `ci/` runs and at least 10
+  minutes more gets `SLOW <job> <minutes> min, median <minutes> min` lines and
+  one `Slow: <jobs>` line in the driver log, next to `Gate: green` (#2898): a
+  warning, never red. The supervisor reports a `Slow:` line to the owner and
+  files it as an issue naming the job and both durations; the issue counts
+  the cost (`docs/measuring.md`), since wall time on shared runners is noisy.
 * **Order of work: the score (`docs/priorities.md`), delegated by
   the owner (2026-10-25).** Bugs before moving is the default: as a rule one
   builder works on compiler bugs and one on self-hosting, and self-hosting
@@ -658,7 +664,7 @@ own driver run:
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
-  labelled `async`: the build of ADR-async-v6 (the umbrella "async: one
+  labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.

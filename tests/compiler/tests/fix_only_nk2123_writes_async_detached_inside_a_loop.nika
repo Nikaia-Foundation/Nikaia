@@ -1,5 +1,5 @@
 // #2828: `nikaia fix --only NK2123` writes `async(detached)` for a `spawn`
-// inside a loop's body too, where a free task may stand (ADR-async-v6 D42).
+// inside a loop's body too, where a free task may stand (ADR-async-v7 D42).
 use std::env
 use std::fs
 use std::process

@@ -1,4 +1,4 @@
-// A join outside a `catch` throws the set its handle carries (ADR-async-v6
+// A join outside a `catch` throws the set its handle carries (ADR-async-v7
 // D40, #2799): `run` fails with the task's `Bad`.
 struct Bad {}
 

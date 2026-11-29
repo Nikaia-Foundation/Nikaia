@@ -1,0 +1,61 @@
+// scripts/drive.nika --slow-lines (`RUN START END JOB` lines on standard
+// input, #2898): the warning a green CI run gets when a job, or the whole run,
+// took more than twice its median over the green runs before it and at least
+// 10 minutes more: `SLOW <job> <minutes> min, median <minutes> min` and one
+// `Slow:` line; nothing on an ordinary run, nor with under three runs before.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(nikaia: String, repo: String, name: String, lines: String) throws {
+	let out = process::run(
+		nikaia,
+		["run", "scripts/drive.nika", "--", "--slow-lines"]; dir: repo,
+		stdin: process::Input::Text(lines),
+	)
+	println(f"== {name}")
+	println(out.stdout.trim())
+}
+
+// Run RUN's two jobs: `test suite` of SUITE seconds, `check` of 300 s, both
+// from START.
+fn run(id: String, start: i64, suite: i64) -> String {
+	let s = start + suite
+	let c = start + 300
+	return f"{id} {start} {s} test suite\n{id} {start} {c} check\n"
+}
+
+fn past() -> String {
+	return run("11", 1000, 1200) + run("12", 9000, 1080) + run("13", 20000, 1320)
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	// The suite took 2.5 times its median of 1200 s (20 min): 3000 s.
+	case(nikaia.clone(), repo.clone(), "slow suite", run("20", 50000, 3000) + past())
+	case(nikaia.clone(), repo.clone(), "ordinary run", run("20", 50000, 1260) + past())
+	// Twice the median and more, but under 10 minutes more.
+	case(
+		nikaia.clone(),
+		repo.clone(),
+		"short job",
+		"20 0 840 check\n11 0 300 check\n12 0 300 check\n13 0 300 check\n",
+	)
+	case(
+		nikaia.clone(),
+		repo.clone(),
+		"too few runs before",
+		run("20", 50000, 3000) + run("11", 1000, 1200),
+	)
+	case(nikaia.clone(), repo.clone(), "nothing", "")
+}

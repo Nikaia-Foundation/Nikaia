@@ -283,7 +283,7 @@ impl EmitState {
             walk.async_keeps = keeps
             rendered.record(block.stmts[0].span, st)
             // A statement task's cell is waited for at the block's end
-            // (ADR-async-v6 D37), which only the long form writes.
+            // (ADR-async-v7 D37), which only the long form writes.
             if !rendered.buf.contains("\n") && walk.async_rests.len() == rests {
                 out.push("{ ")
                 out.append(rendered)
@@ -373,7 +373,7 @@ impl EmitState {
             out.record(block.stmts[i].span, st)
             // **The value of a block that waits for cells at its end** is
             // taken before the waits; the cells the last statement asked for
-            // (a statement task's, ADR-async-v6 D37) are declared outside it.
+            // (a statement task's, ADR-async-v7 D37) are declared outside it.
             let ending = i == last && walk.async_rests.len() > rests
             if ending && here.is_value() {
                 let mut at = st
@@ -1653,14 +1653,43 @@ impl EmitState {
             let stepped_bound = if pool != null { "__nikaia_line" } else { bound.clone() }
             let pad = "    ".repeat(depth)
             let inner = "    ".repeat(depth + 1)
+            // **The steps between the stream and the loop are the loop's**
+            // (ADR-chain-loop-v1 D6, #2899): `filter`, `take`, `skip` and
+            // `step_by` are conditions and counters before the body, over
+            // the pool's cursor, and no library walks them.
+            let mut steps: Vec[Expr] = []
+            let mut walked: Expr = iter.clone()
+            if pool != null {
+                let found = emit_chain_over_stream(world, iter, ["filter", "take", "skip", "step_by"], steps)
+                if found != null && steps.len() > 0 {
+                    walked = found ?? iter.clone()
+                } else {
+                    steps = []
+                }
+            }
             out.push("{\n")
             out.push(inner)
             out.push("let mut __nikaia_sequence = ")
-            self.emit_expr(world, walk, out, host, iter, depth + 1, flow, scope)
+            self.emit_expr(world, walk, out, host, walked, depth + 1, flow, scope)
             // A produced sequence is walked by value (ADR-105 D2).
             out.push(f"{opened};\n")
             out.push(inner)
-            // **Each step is a pause of the main line** (ADR-async-v6 D37):
+            if steps.len() > 0 {
+                let mut lets = EmitOut::empty()
+                let mut heads = EmitOut::empty()
+                let mut checks = EmitOut::empty()
+                self.emit_stream_steps(world, walk, lets, heads, checks, host, steps, "__nikaia_text", "__nikaia_view", true, depth + 1, flow, scope)
+                out.append(lets)
+                let step = if self.facts.fallible_loops.contains(at) { "__nikaia_parts?" } else { "__nikaia_parts" }
+                let opening = f"{heads.buf}let Some(__nikaia_line) = __nikaia_sequence.next_line(){emit_async_pause(walk)} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {checks.buf}let ({bound}, __keep_{at}, __place_{at}) = {step};"
+                out.push(f"{allowed}loop ")
+                self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))
+                out.push("\n")
+                out.push(pad)
+                out.push("}")
+                return
+            }
+            // **Each step is a pause of the main line** (ADR-async-v7 D37):
             // under a gate, the waiting tasks start meanwhile.
             out.push(f"{allowed}while let Some({stepped_bound}) = __nikaia_sequence.{stepped}(){emit_async_pause(walk)} ")
             self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), unwrap))
@@ -1684,7 +1713,7 @@ impl EmitState {
             }
         }
         out.push(f"{allowed}for {bound} in ")
-        // **A `for` over a walk with `within:` lists it first** (ADR-async-v6
+        // **A `for` over a walk with `within:` lists it first** (ADR-async-v7
         // D27), and throws `task::TimedOut` there where its deadline ran out.
         let timed = self.facts.timed_loops.contains(at)
         if timed {
@@ -1973,7 +2002,7 @@ impl EmitState {
             self.emit_core_postfix_base(world, walk, out, host, iter, depth, flow, scope)
         } else {
             // **A list's `map` walked by a `for` runs element by element with
-            // its body** (ADR-342 D1): no list is built to be walked.
+            // its body** (ADR-chain-loop-v1 D1): no list is built to be walked.
             if self.facts.fused_maps.contains(node_key(iter)) {
                 walk.fused.insert(node_key(iter))
             }
@@ -2053,7 +2082,7 @@ impl EmitState {
         }
         // `if x { … };` is legal and noisy; a block-shaped statement ends where
         // its brace does. `async { … }` is not one: it is written as the call
-        // of `task::group` (ADR-async-v6 D9), which a `;` ends.
+        // of `task::group` (ADR-async-v7 D9), which a `;` ends.
         let block_shaped = match expr {
             Expr::If { .. } => true,
             Expr::Block(_, _) => true,
@@ -2122,7 +2151,7 @@ fn emit_stmt_declare_slots(mut walk: EmitWalk, mut out: EmitOut, mark: i64, slot
 /// **The end of a block that declared cells of rests** (Part I 8.2, #987):
 /// each still running is waited for here, in the order they started; the
 /// cells leave the walk. Under a gate the group's tasks run meanwhile, and
-/// those still waiting for a place start as places free (ADR-async-v6 D37).
+/// those still waiting for a place start as places free (ADR-async-v7 D37).
 fn emit_stmt_finish_rests(mut walk: EmitWalk, rests: i64, pad: ref String) -> String {
     let mut finished = ""
     let line = emit_async_line(walk.async_gates)

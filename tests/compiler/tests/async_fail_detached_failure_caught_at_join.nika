@@ -1,6 +1,6 @@
 // A detached task's failure is held until its join, as a child task's is:
 // a join under a catch takes it, a plain join runs the fallback (Part I
-// 8.1.2, ADR-async-v6 D22 steps 2 and 3, #2808).
+// 8.1.2, ADR-async-v7 D22 steps 2 and 3, #2808).
 struct Bad {}
 
 impl Error for Bad {

@@ -1,0 +1,3777 @@
+use std::text
+use std::collections
+
+// The official `yaml` package (ADR-yaml-1): YAML text, as `Bytes`, into a tree
+// of `Node`s that points into the input.
+//
+//     use yaml
+//     let docs = yaml::parse(input) catch { ... }
+//
+// A program takes it in by path: `yaml = { path = "../packages/yaml" }`.
+//
+// The input is `ref Bytes` (a mapped file, a buffer), so every position is a
+// byte offset and every `String` in the tree is a view of the input: nothing
+// is copied while parsing (D2, D4). Each `Node` carries its span, `start` to
+// `end`, from its first byte to just after its last, never a trailing space,
+// a comment or the line break. A stream gives one `Node` per document.
+//
+// A scalar keeps its text as written (`raw`) and its `style`; plain scalars
+// resolve by the YAML 1.2 core schema (D5): `yes`, `no`, `on`, `off` are
+// strings. `Int` and `Float` keep their text, as `json` keeps a number. A
+// failure is an `Error`: the line and the column (from 1, in characters) and
+// the byte offset where reading stopped.
+//
+// Limits are on by default (D8): `parse(input; limits: l)` raises or lowers
+// them, none is switched off by leaving it out.
+
+pub struct Node {
+	pub start: u32,
+	pub end: u32,
+	pub anchor: String?,
+	// The tag, read through `tag()`: as written in the parsed tree (a view of
+	// the input), resolved by `load` (text of its own where a `%TAG` prefix
+	// is joined to the suffix), so it holds either kind (ADR-282 D22).
+	tag: String?,
+	// True for a flow sequence or mapping (`[a]`, `{a: b}`, the single pair
+	// `[a: b]`), false for everything else.
+	pub flow: bool,
+	// A scalar's text as written, whatever its `Value` (D7): a view, as
+	// `Scalar`'s `raw` takes it, between the quotes or after a block header,
+	// the escapes not decoded; and the style it was written in. So `~` and
+	// `null`, `True` and `true`, `!!int "1"` and `!!int 1` stay apart. A
+	// collection, an alias and an empty node have `""` and `Plain`.
+	pub raw: String,
+	pub style: Style,
+	pub value: Value,
+}
+
+// A document of the stream: its root node, and whether `---` was written
+// before it (`start`) and `...` after it (`end`), as the events tell (D7).
+// `directives` are the document's own, where `events` resolves a tag.
+pub struct Document {
+	pub root: Node,
+	pub start: bool,
+	pub end: bool,
+	directives: Vec[Dir],
+}
+
+// A document as the grammar reads it after the first: whether `...` was
+// written before it, which ends the document before.
+struct Next {
+	ended: bool,
+	doc: Document,
+}
+
+pub enum Value {
+	Null,
+	Bool(bool),
+	Int(String),
+	Float(String),
+	Str(Scalar),
+	Seq(Vec[Node]),
+	Map(Vec[Entry]),
+	Alias(String),
+}
+
+pub struct Entry {
+	pub key: Node,
+	pub value: Node,
+}
+
+// `raw` is the text as written; `value` is what it says where the grammar
+// already knows it: for a double-quoted scalar with an escape or a line break
+// its decoded text, of its own (D11); for every other scalar a view of the
+// input, `raw` again, folded on request by `text()` (D4). `value` is private
+// and read through `text()`, since it holds either kind (ADR-282 D22).
+pub struct Scalar {
+	pub raw: String,
+	value: String,
+	pub style: Style,
+	// A block scalar's content indentation and chomping (YAML 1.2.2 8.1.1),
+	// which `text()` needs; 0 and `Clip` for a flow scalar.
+	indent: i64,
+	chomp: Chomp,
+}
+
+// How a block scalar's final line break and trailing empty lines are kept
+// (YAML 1.2.2 8.1.1.2): `-` strips them, `+` keeps them, no indicator clips
+// them to the one break.
+enum Chomp {
+	Clip,
+	Strip,
+	Keep,
+}
+
+// A block scalar's header: the indentation indicator (0 where none is
+// written) and the chomping.
+struct Head {
+	indent: i64,
+	chomp: Chomp,
+}
+
+pub enum Style {
+	Plain,
+	Single,
+	Double,
+	Literal,
+	Folded,
+}
+
+// The limits of a parse (D8). `depth`: how deeply collections may nest
+// (default 128). `bytes`: how long the input may be (default 4 GiB less one,
+// the range of a span). `alias_nodes`: the nodes an alias expansion may
+// produce beyond ten times the document's own (default 10 000), checked by
+// `load`, not by the parse. An exceeded limit is an `Error` naming it, its
+// value and the position.
+pub struct Limits {
+	pub depth: i64,
+	pub alias_nodes: i64,
+	pub bytes: i64,
+}
+
+pub fn default_limits() -> Limits sync {
+	return Limits { depth: 128, alias_nodes: 10000, bytes: 4294967295 }
+}
+
+// A directive (YAML 1.2.2 6.8) by its name; a `%TAG` one's handle and prefix,
+// empty for the others.
+struct Dir {
+	name: String,
+	handle: String,
+	prefix: String,
+}
+
+// A failure: what went wrong (`kind`, so that a caller such as the serde_yaml
+// facade can word it its own way, D10), the message, and where: the line and
+// the column (from 1, in characters) and the byte offset. `tag` and `text`
+// are an `InvalidTagged` scalar's core tag (`tag:yaml.org,2002:bool`) and its
+// text as written, empty for every other kind.
+pub struct Error {
+	pub kind: ErrorKind,
+	pub message: String,
+	pub line: i64,
+	pub column: i64,
+	pub offset: i64,
+	pub tag: String,
+	pub text: String,
+}
+
+pub enum ErrorKind {
+	// Text the grammar refuses, where none of the kinds below says more.
+	Syntax,
+	// `@` or `` ` `` where a token begins (YAML 1.2.2 5.3, `c-reserved`), at it.
+	Reserved,
+	// `]` or `}` first on a line where a block node's content belongs, at it.
+	NoContent,
+	// Nesting deeper than `Limits.depth`, at the collection that passes it.
+	DepthLimit,
+	// Input longer than `Limits.bytes`, at the first byte past the limit.
+	SizeLimit,
+	// A scalar whose text does not fit its core tag (`!!bool str`, D5), at
+	// the scalar's first property.
+	InvalidTagged,
+	// `load`: an alias to no anchor before it, at the alias.
+	UnknownAnchor,
+	// `load`: an alias inside its own anchor's node, at the alias.
+	RecursiveAlias,
+	// `load`: aliases producing more nodes than `Limits.alias_nodes` allows.
+	AliasLimit,
+	// `load`: a key given twice in one mapping, at the second.
+	DuplicateKey,
+	// `load`: a `<<` whose value is no mapping or list of mappings.
+	Merge,
+}
+
+impl Error for Error {
+	fn message(ref self) -> String {
+		return f"{self.line}:{self.column}: {self.message}"
+	}
+}
+
+// The block contexts that change what a node may be (YAML 1.2.2 4.1): a
+// sequence entry's content may be a compact collection (`- - a`, `- k: v`), a
+// mapping's value may be a sequence at the mapping's own indentation.
+enum Ctx {
+	BlockIn,
+	BlockOut,
+}
+
+// What a node's tag says of its kind (D5): none, the non-specific `!`, a
+// core tag that fixes the kind (`!!str` or `!<tag:yaml.org,2002:str>`), or
+// any other, kept on the node and resolved as if it were not there.
+enum TagKind {
+	Untagged,
+	NonSpecific,
+	Null,
+	Bool,
+	Int,
+	Float,
+	Str,
+	Seq,
+	Map,
+	Other,
+}
+
+// A node's properties (YAML 1.2.2 6.9): the anchor's name and the tag as
+// written, and where they stand.
+struct Props {
+	start: u32,
+	end: u32,
+	anchor: String?,
+	tag: String?,
+}
+
+// What a plain scalar's text resolves to by the core schema (D5).
+enum Kind {
+	Null,
+	True,
+	False,
+	Int,
+	Float,
+	Str,
+}
+
+fn is_space(x: scalar) -> bool sync {
+	return x == ' ' || x == '\t' || x == '\n' || x == '\r'
+}
+
+fn is_flow_indicator(x: scalar) -> bool sync {
+	return x == ',' || x == '[' || x == ']' || x == '{' || x == '}'
+}
+
+// The characters after `\\` that YAML names (`c-ns-esc-char`) and that stand
+// for one character each; `x`, `u`, `U` and the line break are rules.
+fn is_escape(x: scalar) -> bool sync {
+	return x == '0'
+		|| x == 'a'
+		|| x == 'b'
+		|| x == 't'
+		|| x == '\t'
+		|| x == 'n'
+		|| x == 'v'
+		|| x == 'f'
+		|| x == 'r'
+		|| x == 'e'
+		|| x == ' '
+		|| x == '"'
+		|| x == '/'
+		|| x == '\\'
+		|| x == 'N'
+		|| x == '_'
+		|| x == 'L'
+		|| x == 'P'
+}
+
+// The character an escape of `is_escape` stands for.
+fn escaped(e: scalar) -> String sync {
+	let c = match e {
+		'0' => '\u{0}'
+		'a' => '\u{7}'
+		'b' => '\u{8}'
+		't' => '\t'
+		'n' => '\n'
+		'v' => '\u{b}'
+		'f' => '\u{c}'
+		'r' => '\r'
+		'e' => '\u{1b}'
+		'N' => '\u{85}'
+		'_' => '\u{a0}'
+		'L' => '\u{2028}'
+		'P' => '\u{2029}'
+		else => e
+	}
+	return one(c)
+}
+
+fn one(c: scalar) -> String sync {
+	let mut out = String()
+	out.push(c)
+	return out
+}
+
+// `n` line breaks.
+fn breaks(n: i64) -> String sync {
+	let mut out = String()
+	for _ in 0..<n {
+		out.push('\n')
+	}
+	return out
+}
+
+// `c-indicator`: no plain scalar starts with one (`-`, `?`, `:` may, when a
+// safe character follows: `-1`, `:x`).
+fn is_indicator(x: scalar) -> bool sync {
+	return x == '-'
+		|| x == '?'
+		|| x == ':'
+		|| is_flow_indicator(x)
+		|| x == '#'
+		|| x == '&'
+		|| x == '*'
+		|| x == '!'
+		|| x == '|'
+		|| x == '>'
+		|| x == '\''
+		|| x == '"'
+		|| x == '%'
+		|| x == '@'
+		|| x == '`'
+}
+
+// `ns-plain-safe(c)`: inside flow, the flow indicators end a plain scalar.
+fn plain_safe(x: scalar, flow: bool) -> bool sync {
+	return !is_space(x) && !(flow && is_flow_indicator(x))
+}
+
+fn plain_first(x: scalar) -> bool sync {
+	return !is_space(x) && !is_indicator(x)
+}
+
+// `ns-plain-char(c)` other than `:`, which needs a safe character after it;
+// `#` only where no space stands before it.
+fn plain_char(x: scalar, flow: bool, after_space: bool) -> bool sync {
+	return plain_safe(x, flow) && x != ':' && !(after_space && x == '#')
+}
+
+// The grammar is public for its `@stream` entry: `for ev in
+// yaml::Yaml::events(input)` walks the stream's events as the parse reaches
+// them (D7, ADR-grammar-typed-read-v2 D7).
+pub grammar Yaml {
+	// Whitespace is structure: nothing is skipped, every space is written.
+	rule WS = "" -> { }
+
+	// `l-yaml-stream`: documents, with comments and blank lines between them.
+	// `lim` holds the parse's limits (D8): the nesting depth is handed down the
+	// rules as the levels `left`, which each collection takes one of.
+	entry rule stream(lim: Limits) -> Vec[Document] =
+		Bom? Blanks DocEnd* docs:Docs(lim.depth)? eof -> { docs ?? [] }
+	// `c-byte-order-mark` (YAML 1.2.2 5.2): it may start the stream and each
+	// document's prefix; it is not content.
+	rule Bom = "\u{feff}" Blanks -> { }
+
+	// `l-yaml-stream` as events (ADR-grammar-typed-read-v2 D7): the
+	// stream's start at once, then each document's events, its end and, after
+	// the last, the stream's end, handed over with `emit` as soon as the parse
+	// has read the document and what follows it. A block node stays open to
+	// the alternatives around it until its document is read (a key is one
+	// only at its `:`), so a document is the unit handed over. The events are
+	// those of `events(documents(input))`; a `break` in the walk stops the
+	// parse, and the documents after it are never read.
+	@stream entry rule events(limits: Limits = default_limits()) -> Event =
+		Opened Bom? Blanks DocEnd* FirstEvents(limits.depth) NextEvents(limits.depth)* DocEnd* eof
+	rule Opened = "" -> { emit bare(EventKind::StreamStart, 0, 0) }
+	// The first document, as `Docs` reads it, or none: then the stream ends.
+	rule FirstEvents(left: i64) =
+		d:AnyDoc(left) e:Ended z:AtEnd -> {
+			let mut all = handed_over(d, e, z)
+			for ev in all.drain() {
+				emit ev
+			}
+		}
+		| peek(eof) -> { emit bare(EventKind::StreamEnd, 0, 0) }
+	// A further document, as `NextDoc` reads it.
+	rule NextEvents(left: i64) =
+		DocEnd+ Bom? d:AnyDoc(left) e:Ended z:AtEnd -> {
+			let mut all = handed_over(d, e, z)
+			for ev in all.drain() {
+				emit ev
+			}
+		}
+		| Bom? v:Explicit([], left) e:Ended z:AtEnd -> {
+			let mut all = handed_over(Document { root: v, start: true, end: e, directives: [] }, e, z)
+			for ev in all.drain() {
+				emit ev
+			}
+		}
+	// Whether `...` ends the document just read, and whether it is the last.
+	rule Ended -> bool = peek(DocEnd) -> { true } | "" -> { false }
+	rule AtEnd -> bool = peek(DocEnd* eof) -> { true } | "" -> { false }
+
+	// A bare document (no `---`) comes first or after `...` (`l-yaml-stream`).
+	// A `...` belongs to the document before it: each further document says
+	// whether one came before it, and the stream's last `...` ends the last.
+	rule Docs(left: i64) -> Vec[Document] =
+		first:AnyDoc(left) rest:NextDoc(left)* last:count(DocEnd) -> {
+			let mut all: Vec[Document] = []
+			let mut d = first
+			for r in rest.drain() {
+				d.end = r.ended
+				all.push(d)
+				d = r.doc
+			}
+			d.end = last > 0
+			all.push(d)
+			all
+		}
+	// The rules below take the document's directives `ds`, where a tag's
+	// handle is looked up, and the nesting levels `left` still allowed.
+	rule NextDoc(left: i64) -> Next =
+		DocEnd+ Bom? v:AnyDoc(left) -> { Next { ended: true, doc: v } }
+		| Bom? v:Explicit([], left) -> {
+			Next {
+				ended: false,
+				doc: Document { root: v, start: true, end: false, directives: [] },
+			}
+		}
+	rule AnyDoc(left: i64) -> Document =
+		v:Directed(left) -> { v }
+		| v:Explicit([], left) -> { Document { root: v, start: true, end: false, directives: [] } }
+		| not(Marker) v:Block([], left, -1) -> {
+			Document { root: v, start: false, end: false, directives: [] }
+		}
+	rule Explicit(ds: Vec[Dir], left: i64) -> Node = "---" v:DocAfter(ds, left) -> { v }
+
+	// `l-directive-document`: directives, then `---`; they hold for this
+	// document only. One `%YAML`, one `%TAG` per handle (YAML 1.2.2 6.8).
+	rule Directed(left: i64) -> Document =
+		ds:Directive+
+		if(yaml_once(ds), "one %YAML directive")
+		if(handles_once(ds), "one %TAG directive per handle")
+		v:Explicit(ds, left) -> { Document { root: v, start: true, end: false, directives: ds } }
+	// `l-directive`: `%YAML` with a version of major 1 (`1.1`, `1.3` read as
+	// 1.2), `%TAG` with a handle and its prefix, or a reserved directive,
+	// ignored (6.8.1).
+	rule Directive -> Dir =
+		"%" n:text("YAML") Sep1 v:dec[i64](digit+) if(v == 1, "a YAML version 1.x")
+		"." digit+ Eol Blanks -> {
+			Dir { name: n, handle: "", prefix: "" }
+		}
+		| "%" n:text("TAG") Sep1 h:text(Handle) Sep1 p:text(TagPrefix) Eol Blanks -> {
+			Dir { name: n, handle: h, prefix: p }
+		}
+		| "%" n:text(DirChar+) if(n != "YAML" && n != "TAG", "a directive") (Sep1 not("#") DirChar+)* Eol Blanks -> {
+			Dir { name: n, handle: "", prefix: "" }
+		}
+	rule DirChar = x:any if(!is_space(x)) -> { }
+	// `c-tag-handle` and `ns-tag-prefix`.
+	rule Handle = "!" WordChar* "!" -> { } | "!" -> { }
+	rule TagPrefix = "!" UriChar* -> { } | TagChar UriChar* -> { }
+
+	// `c-document-end`.
+	rule DocEnd = "..." Eol Blanks -> { }
+
+	// What follows `---`: a node on that line, on the lines below, or none.
+	rule DocAfter(ds: Vec[Dir], left: i64) -> Node =
+		s:count(" " | "\t") if(s > 0) v:Propped(ds, left, -1) -> { v }
+		| s:count(" " | "\t") if(s > 0) v:BlockScalar(-1) BlockTail -> { v }
+		| s:count(" " | "\t") if(s > 0) v:Inline(ds, left, -1) Eol Blanks -> { v }
+		| Eol i:Indentation Unmarked(i) v:BlockAt(ds, left, i, -1) -> { v }
+		| a:here Eol Blanks -> {
+			Node {
+				start: a,
+				end: a,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Null,
+			}
+		}
+
+	// `---` or `...` at the start of a line, where a document begins or ends;
+	// a byte order mark may stand before it (5.2), and is no scalar's content.
+	rule Marker = "\u{feff}"? ("---" | "...") (" " | "\t" | "\n" | eof) -> { }
+
+	// Spaces and tabs inside a line.
+	rule Sp = (" " | "\t")* -> { }
+	// The rest of a line: spaces, a comment after one of them, the line break
+	// or the end (`s-l-comments`: a comment is separated from what precedes).
+	rule Eol = s:count(" " | "\t") (if(s > 0) Comment)? ("\n" | eof) -> { }
+	rule Comment = "#" until("\n" | eof) -> { }
+	// Lines holding nothing but spaces and a comment.
+	// A line is scanned for its spaces once: on a line with content, which
+	// every node's `Blanks` ends at, the alternatives after the spaces fail
+	// at its first character.
+	rule Blanks = BlankOrLast* -> { }
+	// One such line: with its line break, or the last one, at the end of the
+	// input, holding a comment or at least one space.
+	rule BlankOrLast = s:count(" " | "\t") (Comment? "\n" | Comment eof | if(s > 0) eof) -> { }
+	rule Blank = (" " | "\t")* Comment? "\n" -> { }
+
+	// A block node on the lines below its parent at indentation `n`, at the
+	// indentation of its first line, which exceeds `n` (`s-l+block-node`). A
+	// sequence that is a mapping's value may sit at the mapping's own
+	// indentation (`seq-spaces(n, block-out)`).
+	// `k` is the tag a property line above gave it.
+	rule Block(ds: Vec[Dir], left: i64, n: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		not(Marker) m:count(" ") v:BlockAt(ds, left, m, n; c: c, k: k) -> { v }
+	// The same after the `m` spaces of its first line, counted once: by
+	// `Block`, or by `Indentation` below a line that ends (`Eol`).
+	rule BlockAt(ds: Vec[Dir], left: i64, m: i64, n: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		if(m > n) v:Content(ds, left, m, n; c: c, k: k) -> { v }
+		| if(c == Ctx::BlockOut && m == n) v:Seq(ds, left, m) -> { v }
+		| if(m > n) Sep1 v:Spaced(ds, left, n; c: c, k: k) -> { v }
+	// The lines below a line's end that hold nothing but spaces and a
+	// comment, and the spaces of the next line, how many: `Blanks` and the
+	// indentation `Block` counts, with each line's spaces scanned once. On
+	// that next line the step of the fold fails at its first character.
+	rule Indentation -> i64 =
+		m:count(" ") r:fold(BlankThenSpaces, no_line, fn(_a, s) { s }) -> { if r < 0 { m } else { r } }
+	rule BlankThenSpaces -> i64 = (" " | "\t")* Comment? "\n" m:count(" ") -> { m }
+	// No document marker begins a node: one stands at the start of a line.
+	rule Unmarked(m: i64) = if(m > 0) -> { } | not(Marker) -> { }
+	// A node after tabs past the indentation (`s-separate-in-line`): a tab
+	// never indents, so no block collection begins there (`s-indent` is
+	// spaces only), but properties, a block scalar or a flow node may.
+	rule Spaced(ds: Vec[Dir], left: i64, n: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		v:Propped(ds, left, n; c: c, k: k) -> { v }
+		| v:BlockScalar(n; k: k) BlockTail -> { v }
+		| v:Inline(ds, left, n; k: k) Eol Blanks -> { v }
+
+	// A node whose first character is at column `m`, under a parent at `n`;
+	// it ends after its last line's break and the blank lines behind it.
+	rule Content(ds: Vec[Dir], left: i64, m: i64, n: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		v:Seq(ds, left, m) -> { v }
+		| v:Map(ds, left, m) -> { v }
+		| v:Propped(ds, left, n; c: c, k: k) -> { v }
+		| v:BlockScalar(n; k: k) BlockTail -> { v }
+		| v:Inline(ds, left, n; k: k) Eol Blanks -> { v }
+
+	// A collection takes one nesting level (D8); past the last, the parse
+	// stops here.
+	rule Seq(ds: Vec[Dir], left: i64, m: i64) -> Node =
+		SeqLevel(left) a:here first:SeqEntry(ds, left - 1, m) rest:SeqMore(ds, left - 1, m)* -> {
+			let mut b = first.end
+			for r in rest {
+				b = r.end
+			}
+			let mut all = [first]
+			all.extend(rest)
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Seq(all),
+			}
+		}
+	rule SeqMore(ds: Vec[Dir], left: i64, m: i64) -> Node = " "{m} e:SeqEntry(ds, left, m) -> { e }
+	rule SeqEntry(ds: Vec[Dir], left: i64, m: i64) -> Node = "-" v:After(ds, left, m) -> { v }
+
+	rule Map(ds: Vec[Dir], left: i64, m: i64) -> Node =
+		MapLevel(ds, left) a:here first:MapEntry(ds, left - 1, m) rest:MapMore(ds, left - 1, m)
+		* -> {
+			let mut b = first.value.end
+			for r in rest {
+				b = r.value.end
+			}
+			let mut all = [first]
+			all.extend(rest)
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Map(all),
+			}
+		}
+	// Where a block collection surely begins (`- `, `? `, `key:`, `: `), a
+	// level past the last is an error at once (the cut), not a reason to try
+	// reading the line as a scalar.
+	rule SeqLevel(left: i64) = peek(Dash) => if(left > 0, "nesting within the depth limit") -> { }
+	rule Dash = "-" Gap -> { }
+	rule MapLevel(ds: Vec[Dir], left: i64) =
+		peek(MapStart(ds, left - 1)) => if(left > 0, "nesting within the depth limit") -> { }
+	rule MapStart(ds: Vec[Dir], left: i64) = "?" Gap -> { } | ":" Gap -> { } | Key(ds, left) Sp ":" -> { }
+	rule Gap = (" " | "\t" | "\n" | eof) -> { }
+	rule MapMore(ds: Vec[Dir], left: i64, m: i64) -> Entry = " "{m} e:MapEntry(ds, left, m) -> { e }
+	// An explicit entry (`ns-l-block-map-explicit-entry`): `?` and the key,
+	// any node, a collection too; then `:` and the value at the same
+	// indentation, or none, a null. Or an implicit entry, `key: value`.
+	rule MapEntry(ds: Vec[Dir], left: i64, m: i64) -> Entry =
+		"?" k:Indented(ds, left, m) v:ExplicitValue(ds, left, m)? -> {
+			let b = k.end
+			Entry {
+				key: k,
+				value: v
+					?? Node {
+						start: b,
+						end: b,
+						anchor: null,
+						tag: null,
+						flow: false,
+						raw: "",
+						style: Style::Plain,
+						value: Value::Null,
+					},
+			}
+		}
+		| k:Key(ds, left) Sp ":" v:After(ds, left, m; c: Ctx::BlockOut) -> {
+			Entry { key: k, value: v }
+		}
+		| a:here ":" v:After(ds, left, m; c: Ctx::BlockOut) -> {
+			Entry {
+				key: Node {
+					start: a,
+					end: a,
+					anchor: null,
+					tag: null,
+					flow: false,
+					raw: "",
+					style: Style::Plain,
+					value: Value::Null,
+				},
+				value: v,
+			}
+		}
+	rule ExplicitValue(ds: Vec[Dir], left: i64, m: i64) -> Node =
+		" "{m} ":" v:Indented(ds, left, m) -> { v }
+	// `s-l+block-indented(m, block-out)`: a compact collection on the
+	// indicator's line, or what may follow a mapping's `:`.
+	rule Indented(ds: Vec[Dir], left: i64, m: i64) -> Node =
+		s:count(" ") if(s > 0) v:Compact(ds, left, m + 1 + s) -> { v }
+		| v:After(ds, left, m; c: Ctx::BlockOut) -> { v }
+
+	// An implicit key: one line (`ns-s-implicit-yaml-key`, `c-s-implicit-json-key`),
+	// a flow collection, a quoted or a plain scalar.
+	rule Key(ds: Vec[Dir], left: i64) -> Node =
+		p:Props(ds) v:KeyTail(ds, left, p) -> { v }
+		| t:bytes(v:KeyNode(ds, left, TagKind::Untagged)) if(one_line(t), "an implicit key on one line") -> {
+			v
+		}
+	// What follows a key's properties `p`, read once: a node, or none.
+	rule KeyTail(ds: Vec[Dir], left: i64, p: Props) -> Node =
+		Sep1 t:bytes(v:KeyNode(ds, left, tag_kind(ds, p.tag))) if(one_line(t), "an implicit key on one line") if(fits_node(tag_kind(ds, p.tag), v), "a node its tag fits") -> {
+			Node {
+				start: p.start,
+				end: v.end,
+				anchor: p.anchor,
+				tag: p.tag,
+				flow: v.flow,
+				raw: v.raw,
+				style: v.style,
+				value: v.value,
+			}
+		}
+		| if(empty_fits(tag_kind(ds, p.tag)), "a node its tag fits") peek(Sp ":" Gap) -> {
+			empty_of(tag_kind(ds, p.tag), p)
+		}
+	rule KeyNode(ds: Vec[Dir], left: i64, k: TagKind) -> Node =
+		v:FlowSeq(ds, left, -1) -> { v }
+		| v:FlowMap(ds, left, -1) -> { v }
+		| v:Double(-1, k) -> { v }
+		| v:Single(-1, k) -> { v }
+		| v:Alias -> { v }
+		| v:Plain(-1, false, false; k: k) -> { v }
+
+	// A block node that begins with properties (YAML 1.2.2 6.9, 8.2.3): its
+	// content on the same line, a block scalar, a node on the lines below (a
+	// block collection, as a rule), or none, an empty node. A core tag that
+	// fixes a kind is checked here, against a collection, and where a scalar
+	// is read, against its text; an alias takes no properties. Properties on
+	// a line of their own may be split over two lines, the tag on one and
+	// the anchor on the other (`c-ns-properties` with `s-separate-lines`):
+	// the node below then holds the other one, and the two join. `k` is the
+	// tag a property line above gave it.
+	rule Propped(ds: Vec[Dir], left: i64, n: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		p:Props(ds) v:PropTail(ds, left, n, p; c: c, k: k) -> { v }
+	// What follows the properties `p` of `Propped`, read once.
+	rule PropTail(ds: Vec[Dir], left: i64, n: i64, p: Props; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> Node =
+		s:count(" " | "\t") if(s > 0) v:BlockScalar(n; k: kind_with(ds, p.tag, k)) BlockTail -> {
+			Node {
+				start: p.start,
+				end: v.end,
+				anchor: p.anchor,
+				tag: p.tag,
+				flow: v.flow,
+				raw: v.raw,
+				style: v.style,
+				value: v.value,
+			}
+		}
+		| s:count(" " | "\t") if(s > 0) v:Inline(ds, left, n; k: kind_with(ds, p.tag, k)) if(fits_node(kind_with(ds, p.tag, k), v), "a node its tag fits") Eol Blanks -> {
+			Node {
+				start: p.start,
+				end: v.end,
+				anchor: p.anchor,
+				tag: p.tag,
+				flow: v.flow,
+				raw: v.raw,
+				style: v.style,
+				value: v.value,
+			}
+		}
+		| Eol i:Indentation Unmarked(i) v:BlockAt(ds, left, i, n; c: c, k: kind_with(ds, p.tag, k)) if(fits_node(kind_with(ds, p.tag, k), v), "a node its tag fits") if(p.anchor == null || v.anchor == null, "one anchor to a node") if(p.tag == null || v.tag == null, "one tag to a node") -> {
+			Node {
+				start: p.start,
+				end: v.end,
+				anchor: p.anchor ?? v.anchor,
+				tag: p.tag ?? v.tag,
+				flow: v.flow,
+				raw: v.raw,
+				style: v.style,
+				value: v.value,
+			}
+		}
+		| if(empty_fits(kind_with(ds, p.tag, k)), "a node its tag fits") Eol Blanks -> {
+			empty_of(kind_with(ds, p.tag, k), p)
+		}
+	rule Nothing = "" -> { }
+
+	// `c-ns-properties`: a tag and an anchor, in either order, or one alone.
+	// The first property is read once; the second, after blanks, may follow.
+	rule Props(ds: Vec[Dir]) -> Props =
+		a:here t:Tag(ds) n:AnchorAfter? b:here -> { Props { start: a, end: b, anchor: n, tag: t } }
+		| a:here n:Anchor t:TagAfter(ds)? b:here -> {
+			Props { start: a, end: b, anchor: n, tag: t }
+		}
+	rule AnchorAfter -> String = Sep1 n:Anchor -> { n }
+	rule TagAfter(ds: Vec[Dir]) -> String = Sep1 t:Tag(ds) -> { t }
+	rule Sep1 = (" " | "\t")+ -> { }
+	// `c-ns-anchor-property`: the name, after `&`.
+	rule Anchor -> String = "&" s:text(AnchorChar+) -> { s }
+	rule AnchorChar = x:any if(!is_space(x) && !is_flow_indicator(x)) -> { }
+	// `c-ns-alias-node`: `*` and an anchor's name, not resolved (D6).
+	rule Alias -> Node = a:here "*" s:text(AnchorChar+) b:here -> {
+		Node {
+			start: a,
+			end: b,
+			anchor: null,
+			tag: null,
+			flow: false,
+			raw: "",
+			style: Style::Plain,
+			value: Value::Alias(s),
+		}
+	}
+	// `c-ns-tag-property`, as written: verbatim `!<uri>`, a shorthand with a
+	// named or the secondary handle (`!e!x`, `!!str`), with the primary one
+	// (`!local`), or the non-specific `!`. Its shape is checked here, by the
+	// characters a URI may hold (`ns-uri-char`, `ns-tag-char`); a named
+	// handle, by the document's `%TAG` directives (6.8.2.1).
+	rule Tag(ds: Vec[Dir]) -> String =
+		s:text(TagForm) => if(declared(ds, s), "a tag handle a %TAG directive declares") -> { s }
+	rule TagForm =
+		"!<" UriChar+ ">" -> { }
+		| "!" WordChar* "!" TagChar+ -> { }
+		| "!" TagChar+ -> { }
+		| "!" -> { }
+	rule WordChar = x:any if(is_word(x)) -> { }
+	rule UriChar = "%" hex_digit hex_digit -> { } | x:any if(is_uri(x)) -> { }
+	rule TagChar = "%" hex_digit hex_digit -> { } | x:any if(is_uri(x) && x != '!' && !is_flow_indicator(x)) -> { }
+
+	// What follows `-` or `key:` at indentation `m`: a node on this line, on
+	// the lines below, or none (`Null`, where the indicator ends). After `-`
+	// that may be a compact collection, whose further entries are at the
+	// column it began in.
+	rule After(ds: Vec[Dir], left: i64, m: i64; c: Ctx = Ctx::BlockIn) -> Node =
+		s:count(" ") if(s > 0 && c == Ctx::BlockIn) v:Compact(ds, left, m + 1 + s) -> { v }
+		| s:count(" " | "\t") if(s > 0) v:Propped(ds, left, m; c: c) -> { v }
+		| s:count(" " | "\t") if(s > 0) v:BlockScalar(m) BlockTail -> { v }
+		| s:count(" " | "\t") if(s > 0) v:Inline(ds, left, m) Eol Blanks -> { v }
+		| Eol i:Indentation Unmarked(i) v:BlockAt(ds, left, i, m; c: c) -> { v }
+		| a:here Eol Blanks -> {
+			Node {
+				start: a,
+				end: a,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Null,
+			}
+		}
+
+	rule Compact(ds: Vec[Dir], left: i64, m: i64) -> Node =
+		v:Seq(ds, left, m) -> { v }
+		| v:Map(ds, left, m) -> { v }
+
+	// A node in flow style inside a block, under a parent at `n`.
+	rule Inline(ds: Vec[Dir], left: i64, n: i64; k: TagKind = TagKind::Untagged) -> Node =
+		v:FlowSeq(ds, left, n) -> { v }
+		| v:FlowMap(ds, left, n) -> { v }
+		| v:Double(n, k) -> { v }
+		| v:Single(n, k) -> { v }
+		| v:Alias -> { v }
+		| v:Plain(n, false, true; k: k) -> { v }
+
+	// Flow collections: spaces, comments and line breaks between their parts
+	// (`s-separate-lines`); a trailing comma.
+	// A comment needs a space before it; a line the content goes on in is
+	// indented past `n` and is no document marker (`s-flow-line-prefix(n)`,
+	// `c-forbidden`); blank and comment lines between need neither.
+	rule Fs(n: i64) = s:count(" " | "\t") (if(s > 0) Comment)? FsBreak(n)? -> { }
+	rule FsBreak(n: i64) = "\n" Blank* Indent(n) Sp -> { }
+	// The start of a further line of a flow or a quoted node under a parent
+	// at `n`: no document marker, and more than `n` spaces.
+	rule Indent(n: i64) = not(Marker) m:count(" ") if(m > n, "a line indented past its parent") -> { }
+
+	rule FlowSeq(ds: Vec[Dir], left: i64, n: i64) -> Node =
+		a:here "[" if(left > 0, "nesting within the depth limit")
+		Fs(n) first:FlowItem(ds, left - 1, n) Fs(n) rest:FlowNext(ds, left - 1, n)
+		* ("," Fs(n))? "]" b:here -> {
+			let mut all = [first]
+			all.extend(rest)
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Seq(all),
+			}
+		}
+		| a:here "[" if(left > 0, "nesting within the depth limit") Fs(n) "]" b:here -> {
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Seq([]),
+			}
+		}
+	rule FlowNext(ds: Vec[Dir], left: i64, n: i64) -> Node = "," Fs(n) v:FlowItem(ds, left, n) Fs(n) -> {
+		v
+	}
+	// A flow sequence's entry may be a single pair, `[a: b]`, `[? a : b]` or
+	// `[: b]` with an empty key (`c-ns-flow-map-empty-key-entry`), a mapping
+	// that takes a nesting level.
+	rule FlowItem(ds: Vec[Dir], left: i64, n: i64) -> Node =
+		if(left > 0, "nesting within the depth limit") a:here "?" not(PlainSafe(true)) Fs(n) p:FlowExplicit(ds, left - 1, n) -> {
+			let b = p.value.end
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Map([p]),
+			}
+		}
+		| kt:bytes(k:FlowAny(ds, left, n)) t:FlowTail(ds, left - 1, n; pair: true)?
+		if(t == null || one_line(kt), "an implicit key on one line")
+		if(pair_fits(left, k, t), "nesting within the depth limit") -> {
+			let a = k.start
+			match t {
+				null => k
+				v => {
+					let b = v.end
+					Node {
+						start: a,
+						end: b,
+						anchor: null,
+						tag: null,
+						flow: true,
+						raw: "",
+						style: Style::Plain,
+						value: Value::Map([Entry { key: k, value: v }]),
+					}
+				}
+			}
+		}
+		| if(left > 0, "nesting within the depth limit") a:here t:FlowTail(ds, left - 1, n; pair: true) -> {
+			let b = t.end
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Map([
+					Entry {
+						key: Node {
+							start: a,
+							end: a,
+							anchor: null,
+							tag: null,
+							flow: false,
+							raw: "",
+							style: Style::Plain,
+							value: Value::Null,
+						},
+						value: t,
+					},
+				]),
+			}
+		}
+	// A pair's `:` and its value, or none, `Null` where the `:` ends
+	// (`c-ns-flow-map-separate-value`). The key before it is read once, so a
+	// nested key is not read again for each way its entry may end. A pair in
+	// a sequence (`pair`) has its `:` on its key's line (`ns-flow-pair-entry`).
+	rule FlowTail(ds: Vec[Dir], left: i64, n: i64; pair: bool = false) -> Node =
+		KeyGap(n, pair) ":" Fs(n) v:FlowAny(ds, left, n) -> { v }
+		| KeyGap(n, pair) ":" b:here -> {
+			Node {
+				start: b,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Null,
+			}
+		}
+
+	rule KeyGap(n: i64, pair: bool) = if(pair) Sp -> { } | if(!pair) Fs(n) -> { }
+
+	rule FlowMap(ds: Vec[Dir], left: i64, n: i64) -> Node =
+		a:here "{" if(left > 0, "nesting within the depth limit")
+		Fs(n) first:FlowEntry(ds, left - 1, n) Fs(n) rest:FlowEntryNext(ds, left - 1, n)
+		* ("," Fs(n))? "}" b:here -> {
+			let mut all = [first]
+			all.extend(rest)
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Map(all),
+			}
+		}
+		| a:here "{" if(left > 0, "nesting within the depth limit") Fs(n) "}" b:here -> {
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: true,
+				raw: "",
+				style: Style::Plain,
+				value: Value::Map([]),
+			}
+		}
+	rule FlowEntryNext(ds: Vec[Dir], left: i64, n: i64) -> Entry = "," Fs(n) e:FlowEntry(ds, left, n) Fs(n) -> {
+		e
+	}
+	// An explicit entry, `? a : b`, or an implicit one.
+	rule FlowEntry(ds: Vec[Dir], left: i64, n: i64) -> Entry =
+		"?" not(PlainSafe(true)) Fs(n) e:FlowExplicit(ds, left, n) -> { e }
+		| e:FlowImplicit(ds, left, n) -> { e }
+	// What follows `?` (`ns-flow-map-explicit-entry`): an implicit entry, or
+	// nothing, an empty key and value.
+	rule FlowExplicit(ds: Vec[Dir], left: i64, n: i64) -> Entry =
+		e:FlowImplicit(ds, left, n) -> { e }
+		| a:here -> {
+			Entry {
+				key: Node {
+					start: a,
+					end: a,
+					anchor: null,
+					tag: null,
+					flow: false,
+					raw: "",
+					style: Style::Plain,
+					value: Value::Null,
+				},
+				value: Node {
+					start: a,
+					end: a,
+					anchor: null,
+					tag: null,
+					flow: false,
+					raw: "",
+					style: Style::Plain,
+					value: Value::Null,
+				},
+			}
+		}
+	// `{a: b}`, `{a: }`, `{a}`, `{: b}` and `{:}`: a missing key or value is
+	// `Null`.
+	rule FlowImplicit(ds: Vec[Dir], left: i64, n: i64) -> Entry =
+		k:FlowAny(ds, left, n) t:FlowTail(ds, left, n)? -> {
+			let b = k.end
+			Entry {
+				key: k,
+				value: t
+					?? Node {
+						start: b,
+						end: b,
+						anchor: null,
+						tag: null,
+						flow: false,
+						raw: "",
+						style: Style::Plain,
+						value: Value::Null,
+					},
+			}
+		}
+		| a:here t:FlowTail(ds, left, n) -> {
+			Entry {
+				key: Node {
+					start: a,
+					end: a,
+					anchor: null,
+					tag: null,
+					flow: false,
+					raw: "",
+					style: Style::Plain,
+					value: Value::Null,
+				},
+				value: t,
+			}
+		}
+
+	// A flow node, with properties or without; properties alone are an empty
+	// node.
+	rule FlowAny(ds: Vec[Dir], left: i64, n: i64) -> Node =
+		p:Props(ds) v:FlowPropTail(ds, left, n, p) -> { v }
+		| v:FlowNode(ds, left, n, TagKind::Untagged) -> { v }
+	// What follows a flow node's properties `p`, read once: a node, or none.
+	rule FlowPropTail(ds: Vec[Dir], left: i64, n: i64, p: Props) -> Node =
+		Fs(n) v:FlowNode(ds, left, n, tag_kind(ds, p.tag)) if(fits_node(tag_kind(ds, p.tag), v), "a node its tag fits") -> {
+			Node {
+				start: p.start,
+				end: v.end,
+				anchor: p.anchor,
+				tag: p.tag,
+				flow: v.flow,
+				raw: v.raw,
+				style: v.style,
+				value: v.value,
+			}
+		}
+		| if(empty_fits(tag_kind(ds, p.tag)), "a node its tag fits") e:text(Nothing) -> {
+			let v = match tag_kind(ds, p.tag) {
+				TagKind::Str => Value::Str(Scalar {
+					raw: e,
+					value: e,
+					style: Style::Plain,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+				TagKind::NonSpecific => Value::Str(Scalar {
+					raw: e,
+					value: e,
+					style: Style::Plain,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+				else => Value::Null
+			}
+			Node {
+				start: p.start,
+				end: p.end,
+				anchor: p.anchor,
+				tag: p.tag,
+				flow: false,
+				raw: "",
+				style: Style::Plain,
+				value: v,
+			}
+		}
+	rule FlowNode(ds: Vec[Dir], left: i64, n: i64, k: TagKind) -> Node =
+		v:FlowSeq(ds, left, n) -> { v }
+		| v:FlowMap(ds, left, n) -> { v }
+		| v:Double(n, k) -> { v }
+		| v:Single(n, k) -> { v }
+		| v:Alias -> { v }
+		| v:Plain(n, true, true; k: k) -> { v }
+
+	// `c-double-quoted`: `raw` is the text between the quotes, as written. A
+	// scalar with neither an escape nor a line break is its own value, a view;
+	// any other is read in one pass part by part, `raw` the text the parts
+	// cover, each escape checked and decoded once, here (D11): its digits by
+	// a guard per digit, its range by a guard on its value, so that an invalid
+	// escape is a parse error with its line and column, and `scalar::from` is
+	// proved by the guard before it.
+	// `k` is the node's tag: a core tag that fixes a kind other than a string
+	// reads the text between the quotes as that kind, its shape checked by
+	// `mistagged` once the document is read.
+	rule Double(n: i64, k: TagKind) -> Node =
+		a:here "\"" s:text((not("\"") not("\\") not("\n") any)*) "\"" b:here if(scalar_fits(k), "a scalar its tag fits") -> {
+			let v = match resolve(k, s, false) {
+				Kind::Null => Value::Null
+				Kind::True => Value::Bool(true)
+				Kind::False => Value::Bool(false)
+				Kind::Int => Value::Int(s)
+				Kind::Float => Value::Float(s)
+				Kind::Str => Value::Str(Scalar {
+					raw: s,
+					value: s,
+					style: Style::Double,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+			}
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: s,
+				style: Style::Double,
+				value: v,
+			}
+		}
+		| a:here "\"" s:text(parts:DoublePart(n)*) "\"" b:here if(scalar_fits(k), "a scalar its tag fits") -> {
+			let mut d = String()
+			for p in parts {
+				d.push_str(p)
+			}
+			let v = match resolve(k, s, false) {
+				Kind::Null => Value::Null
+				Kind::True => Value::Bool(true)
+				Kind::False => Value::Bool(false)
+				Kind::Int => Value::Int(s)
+				Kind::Float => Value::Float(s)
+				Kind::Str => Value::Str(Scalar {
+					raw: s,
+					value: d,
+					style: Style::Double,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+			}
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: s,
+				style: Style::Double,
+				value: v,
+			}
+		}
+	// One part of a double-quoted scalar's value (YAML 1.2.2 7.3.1): a run of
+	// characters, a folded line break (6.5), an escaped line break, an
+	// escape. A further line is indented past the parent at `n`
+	// (`s-flow-line-prefix(n)`) and is no document marker. Each run up to a
+	// quote, a backslash or a line break is one search for those three bytes
+	// (#2418); a run a line break ends leaves its spaces and tabs out.
+	rule DoublePart(n: i64) -> String =
+		t:text((not("\"") not("\\") not("\n") any)+) e:AtBreak -> { line_part(t, e).clone() }
+		| (" " | "\t")* "\n" e:count(Empty) Indent(n) (" " | "\t")* -> {
+			if e == 0 {
+				" "
+			} else {
+				breaks(e)
+			}
+		}
+		| "\\\n" e:count(Empty) Indent(n) (" " | "\t")* -> { breaks(e) }
+		| "\\x" v:Hex2 if(v >= 0 && v <= 0xFF) -> { one(scalar::from(v)) }
+		| "\\u" v:Hex4 if(v >= 0 && v <= 0xFFFF && (v < 0xD800 || v > 0xDFFF)) -> {
+			one(scalar::from(v))
+		}
+		| "\\U" v:Hex8 if(v >= 0 && v <= 0x10FFFF && (v < 0xD800 || v > 0xDFFF)) -> {
+			one(scalar::from(v))
+		}
+		| "\\" x:any if(is_escape(x), "an escape") -> { escaped(x) }
+	rule AtBreak -> bool = peek("\n") -> { true } | "" -> { false }
+	rule Hex -> i64 = h:hex_digit -> { hex_value(h) }
+	rule Hex2 -> i64 = a:Hex b:Hex -> { a * 16 + b }
+	rule Hex4 -> i64 = a:Hex2 b:Hex2 -> { a * 256 + b }
+	rule Hex8 -> i64 = a:Hex4 b:Hex4 -> { a * 65536 + b }
+
+	// `c-l+literal(n)` and `c-l+folded(n)` (YAML 1.2.2 8.1): the header, then
+	// the content lines, indented past `n` as far as the indentation indicator
+	// says or, without one, as far as the first non-empty line is. `raw` is the
+	// content lines as written, the empty lines behind them included; `text()`
+	// takes off the indentation, folds and chomps (no escapes, nothing to check
+	// twice). The header is checked here: a wrong indicator is a parse error.
+	// Any scalar style may carry any scalar tag (YAML 1.2.2 6.9.1): a core tag
+	// that fixes a kind reads the folded and chomped content as that kind, its
+	// shape checked here, as for the flow scalars; a collection tag fits none.
+	// Content that fits such a tag is one word, the written text trimmed: the
+	// value keeps that view, as `Value::Int` and `Value::Float` do.
+	rule BlockScalar(n: i64; k: TagKind = TagKind::Untagged) -> Node =
+		a:here st:BlockStyle if(scalar_fits(k), "a scalar its tag fits") h:Head e:here HeadEnd r:here s:text(i:BlockBody(n, h.indent))
+		if(block_content_fits(k, s, i, h.chomp, st), "a scalar its tag fits") -> {
+			let v = match k {
+				TagKind::Null => Value::Null
+				TagKind::Bool => Value::Bool(is_true(s.trim()))
+				TagKind::Int => Value::Int(s.trim())
+				TagKind::Float => Value::Float(s.trim())
+				else => Value::Str(Scalar {
+					raw: s,
+					value: s,
+					style: st,
+					indent: i,
+					chomp: h.chomp,
+				})
+			}
+			Node {
+				start: a,
+				end: block_end(e, r, s),
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: s,
+				style: st,
+				value: v,
+			}
+		}
+	// What may follow a block scalar (`l-chomped-empty`): its lines of spaces
+	// are its own, then comment lines, the first at most as indented as its
+	// content; a line of tabs is no empty line, and none follows (8.1.1.2).
+	rule BlockTail = (" " | "\t")* Comment Eol Blanks -> { } | " "* eof -> { } | "" -> { }
+	rule BlockStyle -> Style = "|" -> { Style::Literal } | ">" -> { Style::Folded }
+	// `c-b-block-header`: the two indicators in either order, each optional.
+	rule Head -> Head =
+		d:IndentInd c:ChompInd -> { Head { indent: d, chomp: c } }
+		| c:ChompInd d:IndentInd -> { Head { indent: d, chomp: c } }
+		| d:IndentInd -> { Head { indent: d, chomp: Chomp::Clip } }
+		| c:ChompInd -> { Head { indent: 0, chomp: c } }
+		| "" -> { Head { indent: 0, chomp: Chomp::Clip } }
+	rule IndentInd -> i64 = x:any if(x >= '1' && x <= '9') -> { x as i64 - 48 }
+	rule ChompInd -> Chomp = "-" -> { Chomp::Strip } | "+" -> { Chomp::Keep }
+	// The rest of the header's line: a comment, after a space.
+	rule HeadEnd = s:count(" " | "\t") (if(s > 0) Comment)? ("\n" | eof) -> { }
+	// The content lines; their indentation is the result, where there is no
+	// text line the most spaces an empty line holds, so each is empty. Without an indicator, the leading empty lines may not be
+	// indented past the first text line (`l-literal-content`).
+	rule BlockBody(n: i64, d: i64) -> i64 =
+		if(d > 0) BlockLine(explicit_indent(n, d))* -> { explicit_indent(n, d) }
+		| lead:LeadLine* not(Marker) m:count(" ") if(m > n && m >= most(lead)) x:any if(x != '\n') until("\n" | eof) ("\n" | eof) BlockLine(m)* -> {
+			m
+		}
+		| lead:LeadLine* not(TextLine(n)) -> { most(lead) }
+	// A line of text indented past `n`: where it follows empty lines indented
+	// further, those are an error, not the scalar's lines (8.1.1.1).
+	rule TextLine(n: i64) = not(Marker) m:count(" ") if(m > n) x:any if(x != '\n') -> { }
+	// An empty line; the last may end at the end of the input.
+	rule LeadLine -> i64 = s:count(" ") "\n" -> { s } | s:count(" ") if(s > 0) eof -> { s }
+	// A text line indented `k` or more, or an empty line indented less.
+	rule BlockLine(k: i64) =
+		not(Marker) " "{k} x:any if(x != '\n') until("\n" | eof) ("\n" | eof) -> { }
+		| " "* "\n" -> { }
+
+	// `c-single-quoted`: `''` is a quote.
+	rule Single(n: i64, k: TagKind) -> Node =
+		a:here "'" s:text(SingleChar(n)*) "'" b:here if(scalar_fits(k), "a scalar its tag fits") -> {
+			let v = match resolve(k, s, false) {
+				Kind::Null => Value::Null
+				Kind::True => Value::Bool(true)
+				Kind::False => Value::Bool(false)
+				Kind::Int => Value::Int(s)
+				Kind::Float => Value::Float(s)
+				Kind::Str => Value::Str(Scalar {
+					raw: s,
+					value: s,
+					style: Style::Single,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+			}
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: s,
+				style: Style::Single,
+				value: v,
+			}
+		}
+	rule SingleChar(n: i64) =
+		"''" -> { }
+		| "\n" Empty* Indent(n) -> { }
+		| (not("'") not("\n") any)+ -> { }
+
+	// A plain scalar, resolved by the core schema. In flow the flow
+	// indicators end it; `multi` lets it go on over lines indented past `n`.
+	// `k` is the node's tag: a core tag fixes the kind, its shape checked
+	// by `mistagged`; no tag, or another, resolves by the core schema.
+	rule Plain(n: i64, flow: bool, multi: bool; k: TagKind = TagKind::Untagged) -> Node =
+		a:here s:text(PlainFirst(flow) PlainMore(n, flow, multi)*) b:here if(scalar_fits(k), "a scalar its tag fits") -> {
+			let v = match resolve(k, s, true) {
+				Kind::Null => Value::Null
+				Kind::True => Value::Bool(true)
+				Kind::False => Value::Bool(false)
+				Kind::Int => Value::Int(s)
+				Kind::Float => Value::Float(s)
+				Kind::Str => Value::Str(Scalar {
+					raw: s,
+					value: s,
+					style: Style::Plain,
+					indent: 0,
+					chomp: Chomp::Clip,
+				})
+			}
+			Node {
+				start: a,
+				end: b,
+				anchor: null,
+				tag: null,
+				flow: false,
+				raw: s,
+				style: Style::Plain,
+				value: v,
+			}
+		}
+	rule PlainFirst(flow: bool) =
+		x:any if(plain_first(x)) -> { }
+		| ("-" | "?" | ":") peek(PlainSafe(flow)) -> { }
+	rule PlainSafe(flow: bool) = x:any if(plain_safe(x, flow)) -> { }
+	rule PlainChar(flow: bool; after_space: bool = false) =
+		":" peek(PlainSafe(flow)) -> { }
+		| x:any if(plain_char(x, flow, after_space)) -> { }
+	// What may follow inside the scalar: a run of characters, matched as one
+	// repetition rather than a rule call per character; a `:` a safe
+	// character follows; spaces and a character; or a line break and a
+	// further line (`s-ns-plain-next-line`).
+	rule PlainMore(n: i64, flow: bool, multi: bool) =
+		(x:any if(plain_char(x, flow, false)))+ -> { }
+		| ":" peek(PlainSafe(flow)) -> { }
+		| (" " | "\t")+ PlainChar(flow; after_space: true) -> { }
+		| if(multi) (" " | "\t")* "\n" Empty* not(Marker) m:count(" ") if(m > n) (" " | "\t")* PlainChar(flow; after_space: true) -> { }
+	rule Empty = (" " | "\t")* "\n" -> { }
+}
+
+// A run of a double-quoted scalar: as written, or without the spaces and
+// tabs that end it when a line break follows (`s-flow-folded`, 6.5).
+fn line_part(t: String, at_break: bool) -> String sync {
+	let mut r = t
+	while at_break && (r.ends_with(" ") || r.ends_with("\t")) {
+		r = r.trim_end_matches(' ').trim_end_matches('\t')
+	}
+	return r
+}
+
+// Whether an implicit key's bytes stay on their line, read unchecked (#2409).
+fn one_line(t: ref Bytes) -> bool sync {
+	return t.find(10) == null
+}
+
+fn is_word(x: scalar) -> bool sync {
+	return (x >= '0' && x <= '9') || (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x == '-'
+}
+
+// `ns-uri-char` other than `%`, which comes with two hexadecimal digits.
+fn is_uri(x: scalar) -> bool sync {
+	return is_word(x) || "#;/?:@&=+$,_.!~*'()[]".contains(x)
+}
+
+// Whether a tag's handle is declared: a named handle (`!e!x`) by a `%TAG`
+// directive of its document; the primary `!`, the secondary `!!` and a
+// verbatim tag need none (6.8.2.1, 6.9.1).
+fn declared(ds: ref Vec[Dir], t: String) -> bool sync {
+	let rest = t.strip_prefix("!") ?? ""
+	if rest.starts_with("!") || rest.starts_with("<") || !rest.contains('!') {
+		return true
+	}
+	return ds.iter().any(fn(d) { d.handle.len() > 2 && t.starts_with(d.handle) })
+}
+
+fn yaml_once(ds: ref Vec[Dir]) -> bool sync {
+	return ds.iter().filter(fn(d) { d.name == "YAML" }).count() <= 1
+}
+
+fn handles_once(ds: ref Vec[Dir]) -> bool sync {
+	return ds.iter().all(fn(d) {
+		d.name != "TAG"
+			|| ds.iter().filter(fn(e) { e.name == "TAG" && e.handle == d.handle }).count() == 1
+	})
+}
+
+// What a tag, as written, says of a node's kind (D5).
+fn tag_kind(ds: ref Vec[Dir], t: String?) -> TagKind sync {
+	let s = match t {
+		null => return TagKind::Untagged
+		x => x
+	}
+	if s == "!" {
+		return TagKind::NonSpecific
+	}
+	if is_core(ds, s, "null") {
+		return TagKind::Null
+	}
+	if is_core(ds, s, "bool") {
+		return TagKind::Bool
+	}
+	if is_core(ds, s, "int") {
+		return TagKind::Int
+	}
+	if is_core(ds, s, "float") {
+		return TagKind::Float
+	}
+	if is_core(ds, s, "str") {
+		return TagKind::Str
+	}
+	if is_core(ds, s, "seq") {
+		return TagKind::Seq
+	}
+	if is_core(ds, s, "map") {
+		return TagKind::Map
+	}
+	return TagKind::Other
+}
+
+// Whether a tag names `tag:yaml.org,2002:name`: verbatim, or by its handle's
+// prefix, which a `%TAG` directive of the document gives (`!!` is
+// `tag:yaml.org,2002:` where none does).
+fn is_core(ds: ref Vec[Dir], s: String, name: String) -> bool sync {
+	let core = f"tag:yaml.org,2002:{name}"
+	if s == f"!<{core}>" {
+		return true
+	}
+	let primary = !s.starts_with("!<") && !(s.strip_prefix("!") ?? "").contains('!')
+	for d in ds {
+		let mut named = primary
+		if d.handle != "!" {
+			named = d.handle.len() > 1 && s.starts_with(d.handle)
+		}
+		if d.name == "TAG" && named {
+			return f"{d.prefix}{s.strip_prefix(d.handle) ?? ""}" == core
+		}
+	}
+	return s == f"!!{name}"
+}
+
+// Whether a scalar's text has the shape its tag's kind needs (D5): checked
+// once, here, so that `as_i64` checks no digit again.
+fn fits(k: TagKind, s: String) -> bool sync {
+	return match k {
+		TagKind::Null => s == "" || is_null(s)
+		TagKind::Bool => is_true(s) || is_false(s)
+		TagKind::Int => is_int(s)
+		TagKind::Float => is_float(s)
+		TagKind::Seq => false
+		TagKind::Map => false
+		else => true
+	}
+}
+
+// Whether a scalar may carry the tag: any but a collection's. Whether a
+// flow scalar's text fits a core tag is checked once the document is read
+// (`mistagged`), so that a mismatch is an error of its own kind at the
+// scalar, not a syntax error where the grammar gave up.
+fn scalar_fits(k: TagKind) -> bool sync {
+	return match k {
+		TagKind::Seq => false
+		TagKind::Map => false
+		else => true
+	}
+}
+
+// Whether a block scalar's content fits its tag: a core tag that fixes a
+// kind wants the content, as `text()` gives it, to be of the tag's shape (`|`
+// keeps the line break after `7200`, so that does not fit `!!int`); any other
+// tag fits.
+fn block_content_fits(
+	k: TagKind,
+	raw: String,
+	indent: i64,
+	chomp: Chomp,
+	style: Style,
+) -> bool sync {
+	return match k {
+		TagKind::Null => fits(k, block_text(raw, indent, chomp, style))
+		TagKind::Bool => fits(k, block_text(raw, indent, chomp, style))
+		TagKind::Int => fits(k, block_text(raw, indent, chomp, style))
+		TagKind::Float => fits(k, block_text(raw, indent, chomp, style))
+		else => true
+	}
+}
+
+// A block scalar's content as `text()` gives it: unindented, folded for `>`,
+// chomped.
+fn block_text(raw: String, indent: i64, chomp: Chomp, style: Style) -> String sync {
+	return match style {
+		Style::Folded => block(raw, indent, chomp, true)
+		else => block(raw, indent, chomp, false)
+	}
+}
+
+// How deeply a node's collections nest: 0 for a scalar.
+fn depth_of(n: ref Node) -> i64 sync {
+	let mut d = 0
+	match n.value {
+		Value::Seq(items) => {
+			for x in items {
+				d = d.max(depth_of(x) + 1)
+			}
+			d = d.max(1)
+		}
+		Value::Map(entries) => {
+			for e in entries {
+				d = d.max(depth_of(e.key) + 1).max(depth_of(e.value) + 1)
+			}
+			d = d.max(1)
+		}
+		else => {}
+	}
+	return d
+}
+
+// Whether a flow sequence's entry fits the levels `left`: a single pair is a
+// mapping, one level more, so its key, read before that was known, must
+// nest less deeply than `left` (its value was read within `left - 1`).
+fn pair_fits(left: i64, k: ref Node, t: ref Node?) -> bool sync {
+	return match t {
+		null => true
+		v => depth_of(k) < left
+	}
+}
+
+// An empty node is null, or with `!!str` or `!` an empty string.
+fn empty_fits(k: TagKind) -> bool sync {
+	return match k {
+		TagKind::Bool => false
+		TagKind::Int => false
+		TagKind::Float => false
+		TagKind::Seq => false
+		TagKind::Map => false
+		else => true
+	}
+}
+
+// The kind a node's own tag `t` says, or, with none, the kind `k` a property
+// line above gave it.
+fn kind_with(ds: ref Vec[Dir], t: String?, k: TagKind) -> TagKind sync {
+	return match t {
+		null => k
+		x => tag_kind(ds, t)
+	}
+}
+
+// An empty node with properties `p` and kind `k`: null, or with `!!str` or
+// `!` the empty string.
+fn empty_of(k: TagKind, p: Props) -> Node sync {
+	let v = match k {
+		TagKind::Str => Value::Str(Scalar {
+			raw: "",
+			value: "",
+			style: Style::Plain,
+			indent: 0,
+			chomp: Chomp::Clip,
+		})
+		TagKind::NonSpecific => Value::Str(Scalar {
+			raw: "",
+			value: "",
+			style: Style::Plain,
+			indent: 0,
+			chomp: Chomp::Clip,
+		})
+		else => Value::Null
+	}
+	return Node {
+		start: p.start,
+		end: p.end,
+		anchor: p.anchor,
+		tag: p.tag,
+		flow: false,
+		raw: "",
+		style: Style::Plain,
+		value: v,
+	}
+}
+
+// Whether a node fits its tag where the scalars' texts are checked already:
+// a collection against `!!seq` and `!!map`; an alias takes no properties.
+fn fits_node(k: TagKind, v: ref Node) -> bool sync {
+	return match v.value {
+		Value::Seq(items) => k == TagKind::Untagged
+			|| k == TagKind::Other
+			|| k == TagKind::NonSpecific
+			|| k == TagKind::Seq
+		Value::Map(entries) => k == TagKind::Untagged
+			|| k == TagKind::Other
+			|| k == TagKind::NonSpecific
+			|| k == TagKind::Map
+		Value::Alias(name) => false
+		else => true
+	}
+}
+
+// What a scalar's text is, by its tag `k` (D5): a core tag fixes the kind;
+// with none, or another, a plain scalar resolves by the core schema and a
+// quoted one is a string.
+fn resolve(k: TagKind, s: String, plain: bool) -> Kind sync {
+	return match k {
+		TagKind::Null => Kind::Null
+		TagKind::Bool => if is_true(s) { Kind::True } else { Kind::False }
+		TagKind::Int => Kind::Int
+		TagKind::Float => Kind::Float
+		TagKind::Untagged => if plain { plain_kind(s) } else { Kind::Str }
+		TagKind::Other => if plain { plain_kind(s) } else { Kind::Str }
+		else => Kind::Str
+	}
+}
+
+fn is_null(s: String) -> bool sync {
+	return s == "~" || s == "null" || s == "Null" || s == "NULL"
+}
+
+fn is_true(s: String) -> bool sync {
+	return s == "true" || s == "True" || s == "TRUE"
+}
+
+fn is_false(s: String) -> bool sync {
+	return s == "false" || s == "False" || s == "FALSE"
+}
+
+// The core schema's resolution of a plain scalar's text (D5).
+fn plain_kind(s: String) -> Kind sync {
+	if is_null(s) {
+		return Kind::Null
+	}
+	if is_true(s) {
+		return Kind::True
+	}
+	if is_false(s) {
+		return Kind::False
+	}
+	if is_int(s) {
+		return Kind::Int
+	}
+	if is_float(s) {
+		return Kind::Float
+	}
+	return Kind::Str
+}
+
+// Whether `s` holds only digits of `radix` from byte `from` on, and one at
+// least. A digit is ASCII, so the bytes are read in place (ADR-320 D6).
+fn digits_in(s: String, from: i64, radix: i64) -> bool sync {
+	let bs = s.bytes
+	let n = bs.len() as i64
+	if from >= n {
+		return false
+	}
+	let mut i = from
+	while i < n {
+		let c = bs[i]
+		let ok = if radix == 2 {
+			c == 48 || c == 49
+		} else if radix == 8 {
+			c >= 48 && c <= 55
+		} else if radix == 16 {
+			(c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70)
+		} else {
+			c >= 48 && c <= 57
+		}
+		if !ok {
+			return false
+		}
+		i += 1
+	}
+	return true
+}
+
+// `[-+]?[0-9]+`, `0o[0-7]+`, `0x[0-9a-fA-F]+`, of a number that fits, as
+// serde_yaml resolves them (#1516): a decimal one an `i64` or a `u64` holds,
+// else it is a float (`is_float` takes its digits); a `0x…` or `0o…` one an
+// `i64` holds, else it stays a string.
+fn is_int(s: String) -> bool sync {
+	if s.starts_with("0o") {
+		return digits_in(s, 2, 8) && radix_value(s, 8) != null
+	}
+	if s.starts_with("0x") {
+		return digits_in(s, 2, 16) && radix_value(s, 16) != null
+	}
+	let from = if s.starts_with("-") || s.starts_with("+") { 1 } else { 0 }
+	if !digits_in(s, from, 10) {
+		return false
+	}
+	return text::parse_i64(s) != null || text::parse_u64(s) != null
+}
+
+// `[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?`, and `.inf`, `.nan`
+// in their three spellings.
+fn is_float(s: String) -> bool sync {
+	let bs = s.bytes
+	let n = bs.len() as i64
+	let mut i = 0
+	if s.starts_with("-") || s.starts_with("+") {
+		i = 1
+	}
+	let body = s.strip_prefix("-") ?? (s.strip_prefix("+") ?? s)
+	if body == ".inf" || body == ".Inf" || body == ".INF" {
+		return true
+	}
+	if s == ".nan" || s == ".NaN" || s == ".NAN" {
+		return true
+	}
+	let mut whole = 0
+	while i < n && bs[i] >= 48 && bs[i] <= 57 {
+		whole += 1
+		i += 1
+	}
+	let mut fraction = 0
+	if i < n && bs[i] == 46 {
+		i += 1
+		while i < n && bs[i] >= 48 && bs[i] <= 57 {
+			fraction += 1
+			i += 1
+		}
+	}
+	if whole == 0 && fraction == 0 {
+		return false
+	}
+	if i < n && (bs[i] == 101 || bs[i] == 69) {
+		i += 1
+		if i < n && (bs[i] == 45 || bs[i] == 43) {
+			i += 1
+		}
+		let mut exponent = 0
+		while i < n && bs[i] >= 48 && bs[i] <= 57 {
+			exponent += 1
+			i += 1
+		}
+		if exponent == 0 {
+			return false
+		}
+	}
+	return i == n
+}
+
+// The decimal number at the start of `t`, 0 where none is or where it does
+// not fit an `i64`: the place the library writes itself, which a number of
+// more digits than that can only mean is broken, never a stop.
+fn leading_number(t: String) -> i64 sync {
+	let mut n = 0
+	for b in t.bytes {
+		if b < 48 || b > 57 {
+			break
+		}
+		let tens = n.checked_mul(10) ?? return 0
+		n = tens.checked_add((b - 48) as i64) ?? return 0
+	}
+	return n
+}
+
+// The byte offset of a line and a column (from 1, the column in characters).
+fn offset_of(input: ref Bytes, line: i64, column: i64) -> i64 sync {
+	let n = input.len() as i64
+	let mut at_line = 1
+	let mut at_column = 1
+	let mut i = 0
+	while i < n {
+		let b = input[i]
+		// A byte that is no UTF-8 continuation byte starts a character.
+		let starts = b < 128 || b >= 192
+		if starts && at_line == line && at_column == column {
+			return i
+		}
+		if b == 10 {
+			if at_line == line {
+				return i
+			}
+			at_line += 1
+			at_column = 1
+		} else if starts {
+			at_column += 1
+		}
+		i += 1
+	}
+	return n
+}
+
+// An error of `kind` at a byte offset, its line and column counted.
+fn error_at(input: ref Bytes, offset: i64, kind: ErrorKind, message: String) -> Error sync {
+	let (line, column) = place_of(input, offset)
+	return Error {
+		kind: kind,
+		message: message,
+		line: line,
+		column: column,
+		offset: offset,
+		tag: "",
+		text: "",
+	}
+}
+
+// A `ParseError` carries the parser's rendered message and nothing else
+// (Part II 10.8): the message, then `at line L, column C` and the line it
+// stopped in.
+fn error_of(input: ref Bytes, rendered: String) -> Error sync {
+	let (message, place) = rendered.split_once(" at line ") ?? return Error {
+		kind: ErrorKind::Syntax,
+		message: rendered.clone(),
+		line: 1,
+		column: 1,
+		offset: 0,
+		tag: "",
+		text: "",
+	}
+	let line = leading_number(place)
+	let column = match place.split_once(", column ") {
+		null => 1
+		(_, after) => leading_number(after)
+	}
+	return Error {
+		kind: ErrorKind::Syntax,
+		message: message.clone(),
+		line: line,
+		column: column,
+		offset: offset_of(input, line, column),
+		tag: "",
+		text: "",
+	}
+}
+
+// The grammar's refusal as an `Error` of its kind. The parse stops at the
+// character it could not take or just past it: a depth guard after the `[`
+// or `{` it guards, a reserved indicator or a flow indicator, read as a token
+// that then cannot go on, before what follows it. So the depth limit is
+// placed at the opening that passes it, and the character the parse stopped
+// at, or the one before, names the kind where it begins a token.
+fn syntax_error(input: ref Bytes, rendered: String, depth: i64) -> Error sync {
+	let e = error_of(input, rendered)
+	let n = input.len() as i64
+	if rendered.contains("nesting within the depth limit") {
+		let mut at = e.offset
+		if at > 0 && at <= n && (input[at - 1] == 91 || input[at - 1] == 123) {
+			at -= 1
+		}
+		return error_at(
+			input,
+			at,
+			ErrorKind::DepthLimit,
+			f"nesting deeper than the depth limit of {depth}",
+		)
+	}
+	for at in [e.offset - 1, e.offset] {
+		if at >= 0 && at < n && starts_a_token(input, at) {
+			let b = input[at]
+			// `@` and `` ` ``
+			if b == 64 || b == 96 {
+				return error_at(
+					input,
+					at,
+					ErrorKind::Reserved,
+					f"`{b as char}` is reserved and cannot start a node",
+				)
+			}
+			// `]` and `}`
+			if (b == 93 || b == 125) && first_on_its_line(input, at) {
+				return error_at(
+					input,
+					at,
+					ErrorKind::NoContent,
+					f"`{b as char}` where a block node's content belongs",
+				)
+			}
+		}
+	}
+	return e
+}
+
+// Whether the byte at `at` begins a token: the input's first, or after a
+// space, a tab or a line break.
+fn starts_a_token(input: ref Bytes, at: i64) -> bool sync {
+	return at == 0 || input[at - 1] == 32 || input[at - 1] == 9 || input[at - 1] == 10
+}
+
+// Whether only spaces stand before the byte at `at` on its line.
+fn first_on_its_line(input: ref Bytes, at: i64) -> bool sync {
+	let mut i = at - 1
+	while i >= 0 && input[i] == 32 {
+		i -= 1
+	}
+	return i < 0 || input[i] == 10
+}
+
+// The line and the column (from 1, the column in characters) of a byte
+// offset.
+fn place_of(input: ref Bytes, offset: i64) -> (i64, i64) sync {
+	let mut line = 1
+	let mut column = 1
+	let mut i = 0
+	while i < offset && i < input.len() as i64 {
+		let b = input[i]
+		if b == 10 {
+			line += 1
+			column = 1
+		} else if b < 128 || b >= 192 {
+			column += 1
+		}
+		i += 1
+	}
+	return (line, column)
+}
+
+// The stream read as far as it is good: the documents before the first one
+// that fails, and that one's error, null where none does.
+pub struct Documents {
+	pub documents: Vec[Document],
+	pub error: Error?,
+}
+
+// The stream's documents, each with its root node and its `---` and `...`
+// (D7), within `limits` (D8): an input longer than `limits.bytes` is refused
+// before it is read, nesting deeper than `limits.depth` at the opening that
+// passes the limit. A scalar whose text does not fit its core tag
+// (`!!bool str`, D5) fails at the scalar. The first failure fails the whole
+// stream; `read` gives the documents before it too.
+pub fn documents(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Document] sync throws {
+	if input.len() as i64 > limits.bytes {
+		throw error_at(
+			input,
+			limits.bytes,
+			ErrorKind::SizeLimit,
+			f"input longer than the size limit of {limits.bytes} bytes",
+		)
+	}
+	let depth = limits.depth
+	let docs = Yaml::stream(input, limits) catch {
+		throw syntax_error(input, f"{error}", depth)
+	}
+	for d in docs {
+		tags_fit(input, d.directives, d.root)
+	}
+	return docs
+}
+
+// The stream's documents as `documents` reads them, up to the first that
+// fails (D7, D8): the good ones before it, then its error, as serde_yaml's
+// loader hands out the documents before a broken one. Where a document fails,
+// the documents before it are read again up to the document marker that
+// begins it: a `---` or `...` first on its line always ends what stands before
+// it (YAML 1.2.2 9.1.4), so they are a stream of their own, and an error of
+// theirs, before where that one begins, is the first.
+pub fn read(input: ref Bytes; limits: Limits = default_limits()) -> Documents sync {
+	let docs = documents(input; limits: limits) catch {
+		let b = match error.kind {
+			ErrorKind::SizeLimit => 0
+			else => marker_before(input, error.offset)
+		}
+		if b <= 0 {
+			return Documents { documents: [], error: error }
+		}
+		let first = read(input[0..<b]; limits: limits)
+		match first.error {
+			null => {}
+			x => if x.offset < b {
+				return first
+			}
+		}
+		return Documents { documents: first.documents, error: error }
+	}
+	return Documents { documents: docs, error: null }
+}
+
+// The start of the last line at or before `at` that begins with a document
+// marker, `---` or `...` with a space, a tab, a line break or the end after
+// it; 0 where none does.
+fn marker_before(input: ref Bytes, at: i64) -> i64 sync {
+	let n = input.len() as i64
+	let mut i = at.min(n)
+	while i > 0 {
+		if input[i - 1] == 10 && is_marker_at(input, i) {
+			return i
+		}
+		i -= 1
+	}
+	return 0
+}
+
+fn is_marker_at(input: ref Bytes, i: i64) -> bool sync {
+	let n = input.len() as i64
+	if i + 3 > n {
+		return false
+	}
+	let c = input[i]
+	if c != 45 && c != 46 {
+		return false
+	}
+	if input[i + 1] != c || input[i + 2] != c {
+		return false
+	}
+	return i + 3 == n || input[i + 3] == 32 || input[i + 3] == 9 || input[i + 3] == 10
+}
+
+// Fails at the first scalar of a document's tree, in the order it is
+// written, whose text does not fit its core tag (D5). A block scalar's
+// content is checked by the grammar, which knows its indentation and
+// chomping.
+fn tags_fit(input: ref Bytes, ds: ref Vec[Dir], n: ref Node) sync throws {
+	match n.value {
+		Value::Seq(items) => {
+			for x in items {
+				tags_fit(input, ds, x)
+			}
+		}
+		Value::Map(entries) => {
+			for x in entries {
+				tags_fit(input, ds, x.key)
+				tags_fit(input, ds, x.value)
+			}
+		}
+		Value::Alias(_) => {}
+		else => {
+			let k = tag_kind(ds, n.tag)
+			let block = n.style == Style::Literal || n.style == Style::Folded
+			if !block && !fits(k, n.raw) {
+				throw invalid_tagged(input, n, core_name(k))
+			}
+		}
+	}
+}
+
+// An `InvalidTagged` error at the scalar's first property: the core tag it
+// carries, `core`, and its text as written.
+fn invalid_tagged(input: ref Bytes, n: ref Node, core: String) -> Error sync {
+	let (line, column) = place_of(input, n.start as i64)
+	return Error {
+		kind: ErrorKind::InvalidTagged,
+		message: f"`{n.raw}` does not fit its tag {core}",
+		line: line,
+		column: column,
+		offset: n.start as i64,
+		tag: f"tag:yaml.org,2002:{core}",
+		text: n.raw.clone(),
+	}
+}
+
+// The name of a core tag that fixes a scalar's kind.
+fn core_name(k: TagKind) -> String sync {
+	return match k {
+		TagKind::Null => "null"
+		TagKind::Bool => "bool"
+		TagKind::Int => "int"
+		TagKind::Float => "float"
+		else => "str"
+	}
+}
+
+// The stream's documents, one root `Node` each: `documents` with each root
+// taken out, within the same `limits`.
+pub fn parse(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
+	let mut docs = documents(input; limits: limits)
+	let mut roots: Vec[Node] = []
+	for d in docs.drain() {
+		roots.push(d.root)
+	}
+	return roots
+}
+
+// An anchor's resolved node while `load` resolves a document, with its node
+// count, its own expansions included; `node` is null while the anchored node
+// is still being resolved, so an alias inside it is told from one after it.
+struct Anchored {
+	node: Node?,
+	nodes: i64,
+}
+
+// What `load` keeps while it resolves one document (anchors do not cross
+// documents): the most recent anchor of each name, the nodes made so far, the
+// nodes the aliases produced, and the most they may produce (D8).
+struct Loader {
+	anchors: collections::HashMap[ref String, Anchored],
+	made: i64,
+	expanded: i64,
+	limit: i64,
+	alias_nodes: i64,
+	directives: Vec[Dir],
+}
+
+// The stream's documents as a program reads them (D6): one root `Node` each,
+// every alias replaced by a copy of the resolved node of the most recent
+// anchor of its name before it in the same document (the structure copied,
+// the strings still views of the input), a key given twice in one mapping an
+// error, and `<<` an ordinary key. Anchors stay on the nodes; each tag is
+// resolved by its document's `%TAG` directives (YAML 1.2.2 6.8.2, 6.9.1), as
+// the events give it (`resolved`): `!e!foo` under `%TAG !e! tag:example.com,2000:`
+// is `tag:example.com,2000:foo`, `!!str` is `tag:yaml.org,2002:str`, a local
+// `!x` and the non-specific `!` stay. The handles are presentation and are not
+// kept. The nodes the aliases produce in a document may not exceed ten times its own
+// nodes plus `limits.alias_nodes`, checked before each copy (D8).
+pub fn load(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
+	let alias_nodes = limits.alias_nodes
+	let mut docs = documents(input; limits: limits)
+	let mut out: Vec[Node] = []
+	for d in docs.drain() {
+		let mut ld = Loader {
+			anchors: collections::HashMap(),
+			made: 0,
+			expanded: 0,
+			limit: 10 * nodes_in(d.root) + alias_nodes,
+			alias_nodes: alias_nodes,
+			directives: d.directives,
+		}
+		out.push(ld.resolved(d.root, input))
+	}
+	return out
+}
+
+// The nodes of a parsed tree, an alias one node.
+fn nodes_in(n: ref Node) -> i64 sync {
+	return match n.value {
+		Value::Seq(items) => 1 + items.iter().map(fn(x) { nodes_in(x) }).sum()
+		Value::Map(entries) => 1
+			+ entries.iter().map(fn(e) { nodes_in(e.key) + nodes_in(e.value) }).sum()
+		else => 1
+	}
+}
+
+fn load_error(input: ref Bytes, start: u32, kind: ErrorKind, message: String) -> Error sync {
+	return error_at(input, start as i64, kind, message)
+}
+
+impl Loader {
+	// A node with its aliases replaced, its anchor recorded for the aliases
+	// after it.
+	fn resolved(ref mut self, n: Node, input: ref Bytes) -> Node sync throws {
+		let name = match n.value {
+			Value::Alias(a) => a
+			else => ""
+		}
+		if name != "" {
+			return self.expansion(name, n.start, input)
+		}
+		let before = self.made
+		let anchor = n.anchor
+		if anchor != null {
+			self.anchors.insert(anchor ?? "", Anchored { node: null, nodes: 0 })
+		}
+		let value = match n.value {
+			Value::Seq(items) => {
+				let mut out: Vec[Node] = []
+				for x in items.drain() {
+					out.push(self.resolved(x, input))
+				}
+				Value::Seq(out)
+			}
+			Value::Map(entries) => Value::Map(self.resolved_entries(entries, input))
+			else => n.value
+		}
+		self.made += 1
+		let out = Node {
+			start: n.start,
+			end: n.end,
+			anchor: n.anchor,
+			tag: resolved(self.directives, n.tag),
+			flow: n.flow,
+			raw: n.raw,
+			style: n.style,
+			value: value,
+		}
+		if anchor != null {
+			self.anchors.insert(
+				anchor ?? "",
+				Anchored { node: out.clone(), nodes: self.made - before },
+			)
+		}
+		return out
+	}
+
+	// The copy an alias at `start` stands for, within the alias limit, checked
+	// before the copy is made.
+	fn expansion(ref mut self, name: String, start: u32, input: ref Bytes) -> Node sync throws {
+		let a = match self.anchors.get(name) {
+			null => throw load_error(
+				input,
+				start,
+				ErrorKind::UnknownAnchor,
+				f"unknown anchor *{name}",
+			)
+			x => x
+		}
+		let nodes = a.nodes
+		let node = match a.node {
+			null => throw load_error(
+				input,
+				start,
+				ErrorKind::RecursiveAlias,
+				f"alias *{name} inside its own anchor",
+			)
+			x => x
+		}
+		if self.expanded + nodes > self.limit {
+			throw load_error(
+				input,
+				start,
+				ErrorKind::AliasLimit,
+				f"alias expansion exceeds {self.limit} nodes (alias_nodes limit {self.alias_nodes})",
+			)
+		}
+		let copy = node.clone()
+		self.expanded += nodes
+		self.made += nodes
+		return copy
+	}
+
+	// A mapping's entries resolved; a key equal to an earlier one (`key_of`)
+	// is an error at its position naming the first's.
+	fn resolved_entries(
+		ref mut self,
+		entries: Vec[Entry],
+		input: ref Bytes,
+	) -> Vec[Entry] sync throws {
+		let mut out: Vec[Entry] = []
+		let mut seen: collections::HashMap[String, u32] = collections::HashMap()
+		for e in entries.drain() {
+			let at = e.key.start
+			let key = self.resolved(e.key, input)
+			let k = key_of(key)
+			if k != null {
+				let s = k ?? ""
+				let first = seen.get(s)
+				if first != null {
+					let (line, column) = place_of(input, (first ?? 0) as i64)
+					let here = load_error(input, at, ErrorKind::DuplicateKey, "")
+					throw Error {
+						kind: ErrorKind::DuplicateKey,
+						message: f"duplicate key at {here.line}:{here.column}, first at {line}:{column}",
+						line: here.line,
+						column: here.column,
+						offset: here.offset,
+						tag: "",
+						text: "",
+					}
+				}
+				seen.insert(s, at)
+			}
+			out.push(Entry { key: key, value: self.resolved(e.value, input) })
+		}
+		return out
+	}
+}
+
+// A key by its kind and value, as text two keys share exactly when they are
+// equal (D6): `a` and `"a"` one key (`text()`), `16` and `0x10` one key
+// (`as_i64`, the text where it does not fit), `1.0` and `1.00` one key
+// (`as_f64`), collections element by element and entry by entry; null for a
+// key equal to no key (a NaN, or a collection holding one).
+fn key_of(n: ref Node) -> String? sync {
+	return match n.value {
+		Value::Null => "n"
+		Value::Bool(b) => f"b{b}"
+		Value::Str(s) => {
+			let t = text(s)
+			f"s{t.len()}:{t}"
+		}
+		Value::Int(t) => {
+			let i = as_i64(n.value) catch {
+				return f"I{t.len()}:{t}"
+			}
+			f"i{i}"
+		}
+		Value::Float(t) => {
+			let f = as_f64(n.value) catch {
+				return f"F{t.len()}:{t}"
+			}
+			if f.is_nan() {
+				return null
+			}
+			if f == 0.0 { "f0" } else { f"f{f}" }
+		}
+		Value::Seq(items) => {
+			let mut out = f"q{items.len()}"
+			for x in items {
+				let k = key_of(x)
+				if k == null {
+					return null
+				}
+				out = f"{out}[{k ?? ""}]"
+			}
+			out
+		}
+		Value::Map(entries) => {
+			let mut out = f"m{entries.len()}"
+			for e in entries {
+				let k = key_of(e.key)
+				let v = key_of(e.value)
+				if k == null || v == null {
+					return null
+				}
+				out = f"{out}[{k ?? ""}={v ?? ""}]"
+			}
+			out
+		}
+		Value::Alias(a) => f"a{a}"
+	}
+}
+
+// The tree from `load` with every `<<` merge key applied (D6, as serde_yaml
+// 0.9's `apply_merge` and the YAML 1.1 merge key), in every mapping at every
+// depth. A mapping's entry whose key is the plain scalar `<<` is taken out;
+// its value, a mapping or a sequence of mappings, each merged first, gives
+// its entries after the mapping's own, in order, each only when its key
+// (`key_of`) is not there yet: the mapping's own keys win, then the first
+// merged mapping over a later one. Any other value of `<<` is an `Error` at
+// its position; a quoted `"<<"` is an ordinary key.
+pub fn merge(node: Node, input: ref Bytes) -> Node sync throws {
+	let value = match node.value {
+		Value::Seq(items) => {
+			let mut out: Vec[Node] = []
+			for x in items.drain() {
+				out.push(merge(x, input))
+			}
+			Value::Seq(out)
+		}
+		Value::Map(entries) => Value::Map(merged_entries(entries, input))
+		else => node.value
+	}
+	return Node {
+		start: node.start,
+		end: node.end,
+		anchor: node.anchor,
+		tag: node.tag,
+		flow: node.flow,
+		raw: node.raw,
+		style: node.style,
+		value: value,
+	}
+}
+
+// A mapping's entries merged: its own first, then those of its `<<` value's
+// mappings whose keys it does not hold yet.
+fn merged_entries(entries: Vec[Entry], input: ref Bytes) -> Vec[Entry] sync throws {
+	let mut out: Vec[Entry] = []
+	let mut sources: Vec[Node] = []
+	for e in entries.drain() {
+		if is_merge_key(e.key) {
+			sources.push(e.value)
+		} else {
+			out.push(Entry { key: merge(e.key, input), value: merge(e.value, input) })
+		}
+	}
+	if sources.is_empty() {
+		return out
+	}
+	let mut seen: collections::HashSet[String] = collections::HashSet()
+	for e in out {
+		let k = key_of(e.key)
+		if k != null {
+			seen.insert(k ?? "")
+		}
+	}
+	for s in sources.drain() {
+		for m in merge_sources(s, input).drain() {
+			for e in merged_map(m, input).drain() {
+				let k = key_of(e.key)
+				if k == null {
+					out.push(e)
+				} else {
+					let s = k ?? ""
+					if !seen.contains(s) {
+						seen.insert(s)
+						out.push(e)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// True for a key written as the plain scalar `<<`.
+fn is_merge_key(k: ref Node) -> bool sync {
+	return match k.value {
+		Value::Str(s) => s.raw == "<<" && match s.style {
+			Style::Plain => true
+			else => false
+		}
+		else => false
+	}
+}
+
+// The mappings a `<<` value names: itself, or the items of its sequence;
+// anything else an error at its position.
+fn merge_sources(v: Node, input: ref Bytes) -> Vec[Node] sync throws {
+	return match v.value {
+		Value::Map(_) => [v]
+		Value::Seq(items) => {
+			let mut out: Vec[Node] = []
+			for x in items.drain() {
+				if !is_a_map(x) {
+					throw load_error(
+						input,
+						x.start,
+						ErrorKind::Merge,
+						f"expected a mapping to merge in the list, found {kind_of(x)}",
+					)
+				}
+				out.push(x)
+			}
+			out
+		}
+		else => throw load_error(
+			input,
+			v.start,
+			ErrorKind::Merge,
+			f"expected a mapping or a list of mappings to merge, found {kind_of(v)}",
+		)
+	}
+}
+
+// A mapping to merge in, its own `<<` applied first, as its entries.
+fn merged_map(m: Node, input: ref Bytes) -> Vec[Entry] sync throws {
+	let merged = merge(m, input)
+	return match merged.value {
+		Value::Map(entries) => entries
+		else => []
+	}
+}
+
+fn is_a_map(n: ref Node) -> bool sync {
+	return match n.value {
+		Value::Map(_) => true
+		else => false
+	}
+}
+
+// What a node is, for an error.
+fn kind_of(n: ref Node) -> String sync {
+	return match n.value {
+		Value::Null => "null"
+		Value::Bool(_) => "a boolean"
+		Value::Int(_) => "an integer"
+		Value::Float(_) => "a float"
+		Value::Str(_) => "a string"
+		Value::Seq(_) => "a list"
+		Value::Map(_) => "a mapping"
+		Value::Alias(a) => f"the unresolved alias *{a}"
+	}
+}
+
+// A scalar's value: for a double-quoted one what the grammar decoded (D11);
+// line folding (YAML 1.2.2 6.5) and `''` of a plain or a single-quoted one,
+// a copy of its own computed on request.
+pub fn text(s: ref Scalar) -> String sync {
+	return match s.style {
+		Style::Plain => fold(s.raw, false)
+		Style::Single => fold(s.raw, true)
+		Style::Double => s.value.clone()
+		Style::Literal => block(s.raw, s.indent, s.chomp, false)
+		Style::Folded => block(s.raw, s.indent, s.chomp, true)
+	}
+}
+
+// What an event says (D7), in the yaml-test-suite's vocabulary.
+pub enum EventKind {
+	StreamStart,
+	StreamEnd,
+	DocumentStart,
+	DocumentEnd,
+	SequenceStart,
+	SequenceEnd,
+	MappingStart,
+	MappingEnd,
+	Scalar,
+	Alias,
+}
+
+// One event of the walk of the parsed tree (D7). `start` to `end` is the
+// span: a document's, a collection's or a scalar's start event has its node's
+// span (a document its root's), an end event the empty span at the node's
+// end, the stream's start 0 and its end the last document's end. `explicit`:
+// `---` written before the document (its start), `...` after it (its end).
+// `flow`: a flow collection's start. `anchor` as the tree has it, `tag`
+// resolved to its full name by the document's directives (`!!int` is
+// `tag:yaml.org,2002:int`, a verbatim `!<t>` is `t`); `style` and `value` a
+// scalar's as written (`Node.raw`), and `text` a `Value::Str`'s value through
+// `text()` (null for every other event); `value` is an alias's name; `""` and
+// `Plain` elsewhere. An event owns its text (ADR-grammar-typed-read-v2 D7): it
+// outlives the input, so a walk of `Yaml::events` may keep it.
+pub struct Event {
+	pub kind: EventKind,
+	pub start: u32,
+	pub end: u32,
+	pub explicit: bool,
+	pub flow: bool,
+	pub anchor: String?,
+	pub tag: String?,
+	pub style: Style,
+	pub value: String,
+	pub text: String?,
+}
+
+fn bare(kind: EventKind, start: u32, end: u32) -> Event sync {
+	return marker(kind, start, end, false)
+}
+
+// A stream's, a document's or a collection's end event, or a document's
+// start, with `explicit` as given.
+fn marker(kind: EventKind, start: u32, end: u32, explicit: bool) -> Event sync {
+	return Event {
+		kind: kind,
+		start: start,
+		end: end,
+		explicit: explicit,
+		flow: false,
+		anchor: null,
+		tag: null,
+		style: Style::Plain,
+		value: "",
+		text: null,
+	}
+}
+
+// A node's tag resolved to its full name by the directives `ds` of its
+// document (YAML 1.2.2 6.8.2, D7): a shorthand's handle replaced by the prefix
+// a `%TAG` directive gives it, else `!!` by `tag:yaml.org,2002:` and the
+// primary `!` kept, and the suffix's `%xx` decoded (`uri_decoded`); a
+// verbatim `!<t>` is `t`, its `%xx` decoded as libyaml does, the non-specific `!` stays. A named handle no
+// directive declares is refused while parsing.
+fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
+	let s = match t {
+		null => return null
+		x => x
+	}
+	if s == "!" {
+		return "!"
+	}
+	let rest = s.strip_prefix("!") ?? ""
+	let inner = rest.strip_prefix("<") ?? ""
+	let verbatim = inner.strip_suffix(">")
+	if verbatim != null {
+		return uri_decoded(verbatim ?? "")
+	}
+	let mut handle = "!"
+	if rest.starts_with("!") {
+		handle = "!!"
+	} else if rest.contains('!') {
+		let name = rest.split('!').next() ?? ""
+		handle = f"!{name}!"
+	}
+	let suffix = uri_decoded(s.strip_prefix(handle) ?? "")
+	for d in ds {
+		if d.name == "TAG" && d.handle == handle {
+			return f"{d.prefix}{suffix}"
+		}
+	}
+	if handle == "!!" {
+		return f"tag:yaml.org,2002:{suffix}"
+	}
+	return f"{handle}{suffix}"
+}
+
+// A tag shorthand's suffix with each `%xx` decoded to its byte (YAML 1.2.2
+// 6.9.1: `!e!tag%21` is `tag!` after the prefix); the grammar has checked
+// that two hexadecimal digits follow every `%` (`TagChar`). The decoded bytes
+// are taken as UTF-8, a run that is not as U+FFFD.
+fn uri_decoded(s: String) -> String sync {
+	if !s.contains('%') {
+		return s
+	}
+	let bs = s.bytes
+	let n = bs.len() as i64
+	let mut out: Vec[u8] = []
+	let mut i = 0
+	while i < n {
+		if bs[i] == 37 && i + 2 < n {
+			out.push((hex_value(bs[i + 1] as scalar) * 16 + hex_value(bs[i + 2] as scalar)) as u8)
+			i += 3
+		} else {
+			out.push(bs[i])
+			i += 1
+		}
+	}
+	return Bytes(out).text_lossy()
+}
+
+// A node's start event: its span, anchor and tag (resolved, by `resolved`).
+fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
+	return Event {
+		kind: kind,
+		start: n.start,
+		end: n.end,
+		explicit: false,
+		flow: n.flow,
+		anchor: n.anchor?.clone(),
+		tag: resolved(ds, n.tag),
+		style: Style::Plain,
+		value: "",
+		text: null,
+	}
+}
+
+// A node's events, pushed onto `out`: a collection's start, its children's
+// events and its end; a scalar's or an alias's one event. One list for the
+// whole walk, so no event is copied once per level around it.
+fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
+	match n.value {
+		Value::Seq(items) => {
+			out.push(opening(EventKind::SequenceStart, n, ds))
+			for x in items {
+				walk(x, ds, out)
+			}
+			out.push(bare(EventKind::SequenceEnd, n.end, n.end))
+		}
+		Value::Map(entries) => {
+			out.push(opening(EventKind::MappingStart, n, ds))
+			for e in entries {
+				walk(e.key, ds, out)
+				walk(e.value, ds, out)
+			}
+			out.push(bare(EventKind::MappingEnd, n.end, n.end))
+		}
+		Value::Alias(a) => out.push(Event {
+			kind: EventKind::Alias,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: null,
+			tag: null,
+			style: Style::Plain,
+			value: a.clone(),
+			text: null,
+		})
+		Value::Str(s) => out.push(Event {
+			kind: EventKind::Scalar,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: n.anchor?.clone(),
+			tag: resolved(ds, n.tag),
+			style: s.style,
+			value: n.raw.clone(),
+			text: text(s),
+		})
+		else => out.push(Event {
+			kind: EventKind::Scalar,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: n.anchor?.clone(),
+			tag: resolved(ds, n.tag),
+			style: n.style,
+			value: n.raw.clone(),
+			text: null,
+		})
+	}
+}
+
+// The stream's events, a walk of `documents`' tree (D7): the stream's start,
+// each document's start, its root's events and its end, the stream's end.
+pub fn events(docs: ref Vec[Document]) -> Vec[Event] sync {
+	let mut out: Vec[Event] = [bare(EventKind::StreamStart, 0, 0)]
+	let mut last: u32 = 0
+	for d in docs {
+		document_events(d, d.end, out)
+		last = d.root.end
+	}
+	out.push(bare(EventKind::StreamEnd, last, last))
+	return out
+}
+
+// A document's events, pushed onto `out`: its start, its root's events and
+// its end, `ended` by a `...`.
+fn document_events(d: ref Document, ended: bool, mut out: Vec[Event]) sync {
+	out.push(marker(EventKind::DocumentStart, d.root.start, d.root.end, d.start))
+	walk(d.root, d.directives, out)
+	out.push(marker(EventKind::DocumentEnd, d.root.end, d.root.end, ended))
+}
+
+// What `Yaml::events` hands over for a document it has read: the document's
+// events and, after the `last` one, the stream's end.
+fn handed_over(d: ref Document, ended: bool, last: bool) -> Vec[Event] sync {
+	let mut out: Vec[Event] = []
+	document_events(d, ended, out)
+	if last {
+		out.push(bare(EventKind::StreamEnd, d.root.end, d.root.end))
+	}
+	return out
+}
+
+// An event's line in the yaml-test-suite's `test.event` form: `+STR`,
+// `+DOC ---`, `+MAP {} &a <tag>`, `=VAL &x :1`, `=ALI *x`. A tag is written
+// as the event holds it, resolved, between angle brackets.
+pub fn event_line(e: ref Event) -> String sync {
+	return match e.kind {
+		EventKind::StreamStart => "+STR"
+		EventKind::StreamEnd => "-STR"
+		EventKind::DocumentStart => if e.explicit { "+DOC ---" } else { "+DOC" }
+		EventKind::DocumentEnd => if e.explicit { "-DOC ..." } else { "-DOC" }
+		EventKind::SequenceStart => {
+			let f = if e.flow { " []" } else { "" }
+			f"+SEQ{f}{properties(e)}"
+		}
+		EventKind::SequenceEnd => "-SEQ"
+		EventKind::MappingStart => {
+			let f = if e.flow { " {}" } else { "" }
+			f"+MAP{f}{properties(e)}"
+		}
+		EventKind::MappingEnd => "-MAP"
+		EventKind::Scalar => {
+			let v = match e.text {
+				null => escape_event(e.value)
+				t => escape_event(t)
+			}
+			f"=VAL{properties(e)} {style_mark(e.style)}{v}"
+		}
+		EventKind::Alias => f"=ALI *{e.value}"
+	}
+}
+
+fn properties(e: ref Event) -> String sync {
+	let a = match e.anchor {
+		null => ""
+		x => f" &{x}"
+	}
+	let t = match e.tag {
+		null => ""
+		x => f" <{x}>"
+	}
+	return f"{a}{t}"
+}
+
+fn style_mark(s: Style) -> String sync {
+	return match s {
+		Style::Plain => ":"
+		Style::Single => "'"
+		Style::Double => "\""
+		Style::Literal => "|"
+		Style::Folded => ">"
+	}
+}
+
+// A value as the suite writes it: `\`, a line break, a tab, a backspace and
+// a carriage return escaped.
+fn escape_event(v: String) -> String sync {
+	let mut out = String()
+	for c in v.scalars {
+		match c {
+			'\\' => out.push_str("\\\\")
+			'\n' => out.push_str("\\n")
+			'\t' => out.push_str("\\t")
+			'\u{8}' => out.push_str("\\b")
+			'\r' => out.push_str("\\r")
+			else => out.push(c)
+		}
+	}
+	return out
+}
+
+// The content indentation an indentation indicator `d` gives under a parent
+// at `n`; a document's top node has none (`n` is -1) and counts from 0.
+// The start of `Indentation`'s fold: no blank line read yet.
+fn no_line() -> i64 sync {
+	return -1
+}
+
+fn explicit_indent(n: i64, d: i64) -> i64 sync {
+	if n < 0 {
+		return d
+	}
+	return n + d
+}
+
+fn most(xs: ref Vec[i64]) -> i64 sync {
+	let mut m = 0
+	for x in xs {
+		if x > m {
+			m = x
+		}
+	}
+	return m
+}
+
+// A block scalar's end: after its last character that is no space and no
+// line break, or after its header where it has no text.
+fn block_end(header: u32, from: u32, s: String) -> u32 sync {
+	let bs = s.bytes
+	let mut n = bs.len() as i64
+	while n > 0 && (bs[n - 1] == 32 || bs[n - 1] == 10) {
+		n -= 1
+	}
+	if n == 0 {
+		return header
+	}
+	return from + n as u32
+}
+
+// A block scalar's value (YAML 1.2.2 8.1): each content line less its
+// indentation `indent`; for a folded one (8.1.3) a single break between two
+// lines that start with no space is a space and each empty line between them
+// a break, every other break kept; the end chomped (8.1.1.2). The lines are
+// views of the raw text, copied out as cuts at text positions; the
+// indentation is spaces (8.1.1.1), so each of its columns is one byte.
+fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
+	// The columns each line skips; a negative indentation skips none.
+	let mut skip = 0
+	if indent > 0 {
+		skip = indent
+	}
+	let mut out = String()
+	// The line's index (its row); the previous text line's, -1 before the
+	// first, and whether that one starts with a space or a tab (more
+	// indented).
+	let mut row = 0
+	let mut prev = -1
+	let mut prev_more = false
+	// The last line has no break only at the end of the input; one that
+	// holds only spaces there counts as broken, an empty line or one spaces
+	// past the indentation (`l-chomped-empty`), as the suite's reference
+	// parser reads it.
+	let mut broken = true
+	// The segment after the last break is a line only when it is not empty.
+	let mut last_empty = true
+	for line in raw.split('\n') {
+		let bs = line.bytes
+		let size = bs.len() as i64
+		broken = size == 0 || skip >= size || line.trim_start_matches(' ').len() == 0
+		last_empty = size == 0
+		if skip < size {
+			let more = bs[skip] == 32 || bs[skip] == 9
+			if prev < 0 {
+				out.push_str(breaks(row))
+			} else if folded && !prev_more && !more {
+				if row - prev == 1 {
+					out.push(' ')
+				} else {
+					out.push_str(breaks(row - prev - 1))
+				}
+			} else {
+				out.push_str(breaks(row - prev))
+			}
+			push_between(out, line, skip, size)
+			prev = row
+			prev_more = more
+		}
+		row += 1
+	}
+	if last_empty {
+		row -= 1
+	}
+	let rows = row
+	if prev < 0 {
+		return match chomp {
+			Chomp::Keep => breaks(rows)
+			else => out
+		}
+	}
+	if prev == rows - 1 && !broken {
+		return out
+	}
+	match chomp {
+		Chomp::Strip => {}
+		Chomp::Clip => out.push('\n')
+		Chomp::Keep => out.push_str(breaks(rows - prev))
+	}
+	return out
+}
+
+// The bytes `a..<b` of `t` onto `out`. The caller ends both at an ASCII byte
+// it tested or at an end of `t`, so each is a scalar boundary: the cut moves
+// by bytes (ADR-374 D4) and copies the text without checking it as UTF-8
+// again, as a cut of the bytes back into text would (#2453). Inlined into
+// its two callers, `block` and `fold`: out of line, the call costs more than
+// the check it saves (callgrind, events.off, ADR-370).
+@inline(always)
+fn push_between(mut out: String, t: String, a: i64, b: i64) sync {
+	let p = t.start().forward(bytes: a) ?? return
+	let q = t.start().forward(bytes: b) ?? return
+	out.push_str(t.between(p, q))
+}
+
+// Folds the lines of a flow scalar: the spaces around a line break go, one
+// break is a space, each further (empty) line a line break; in a
+// single-quoted one `''` is `'`. Every byte it decides on is ASCII, so it
+// walks the bytes in place (ADR-320 D6) and copies the runs between them at
+// text positions (`push_between`); a scalar with nothing to fold is its raw
+// text, copied in one.
+fn fold(raw: String, single: bool) -> String sync {
+	let bs = raw.bytes
+	let n = bs.len() as i64
+	let mut out = String()
+	let mut i = 0
+	while i < n {
+		// The run up to the next line break, or quote in a single-quoted one.
+		let start = i
+		let mut j = start
+		while j < n && bs[j] != 10 && bs[j] != 13 && !(single && bs[j] == 39) {
+			j += 1
+		}
+		if j >= n {
+			if start == 0 {
+				// Nothing to fold: the raw text, valid already.
+				return raw.clone()
+			}
+			push_between(out, raw, start, j)
+			break
+		}
+		if bs[j] == 39 {
+			// `''` is `'`.
+			push_between(out, raw, start, j)
+			out.push('\'')
+			i = j + 2
+			continue
+		}
+		// The spaces and tabs around a break go.
+		let mut e = j
+		while e > start && (bs[e - 1] == 32 || bs[e - 1] == 9) {
+			e -= 1
+		}
+		push_between(out, raw, start, e)
+		// One break is a space, each further one (an empty line) a break.
+		i = j + 1
+		let mut breaks = 0
+		while i < n && (bs[i] == 32 || bs[i] == 9 || bs[i] == 10) {
+			if bs[i] == 10 {
+				breaks += 1
+			}
+			i += 1
+		}
+		if breaks == 0 {
+			out.push(' ')
+		}
+		while breaks > 0 {
+			out.push('\n')
+			breaks -= 1
+		}
+	}
+	return out
+}
+
+// A value asked for as a number it is not, or does not fit.
+pub struct ConvertError {
+	pub message: String,
+}
+
+impl Error for ConvertError {
+	fn message(ref self) -> String {
+		return self.message
+	}
+}
+
+// An `Int` as an `i64`. **`Value::Int` is built only by the core schema's
+// resolution** (`plain_kind`, in the grammar's action on a plain scalar), so
+// its text has one of the shapes D5 names, checked there, and is converted
+// for that shape without checking a digit again (D5): `[-+]?[0-9]+` by
+// `text::parse_i64` (`012` is 12), `0x…` and `0o…` by `radix_value`. A
+// `Value::Int` a program builds itself with other text is read as if it had
+// that shape.
+pub fn as_i64(v: ref Value) -> i64 sync throws {
+	let t = match v {
+		Value::Int(t) => t
+		else => throw ConvertError { message: "not an integer" }
+	}
+	let n = if t.starts_with("0x") {
+		radix_value(t, 16)
+	} else if t.starts_with("0o") {
+		radix_value(t, 8)
+	} else {
+		text::parse_i64(t)
+	}
+	if n == null {
+		throw ConvertError { message: f"`{t}` does not fit in an i64" }
+	}
+	return n ?? 0
+}
+
+// The value of `0x…` (`radix` 16) or `0o…` (8), whose digits the core
+// schema's resolution has checked. Whether it fits an `i64` is decided by the
+// count of its significant digits, leading zeros not counted, never by
+// checked arithmetic: `0x` up to 15 always, 16 where the first is at most
+// `7`, 17 or more never (`i64::MAX` is `0x7FFFFFFFFFFFFFFF`); `0o` up to 21
+// (63 bits, `0o777777777777777777777`), 22 or more never. A digit's value is
+// `hex_value`'s, branch free.
+fn radix_value(t: String, radix: i64) -> i64? sync {
+	let bs = t.bytes
+	let n = bs.len() as i64
+	let mut i = 2
+	while i < n && bs[i] == 48 {
+		i += 1
+	}
+	let digits = n - i
+	if radix == 16 && (digits > 16 || (digits == 16 && bs[i] > 55)) {
+		return null
+	}
+	if radix == 8 && digits > 21 {
+		return null
+	}
+	let mut value = 0
+	while i < n {
+		value = value * radix + hex_value(bs[i] as scalar)
+		i += 1
+	}
+	return value
+}
+
+// A hexadecimal digit's value, branch free over a digit already checked
+// (`benches/brc/fast.nika`): `0`-`9` are their low four bits, `a`-`f` and
+// `A`-`F` have one to six there, and bit 6 set, which adds nine.
+fn hex_value(x: scalar) -> i64 sync {
+	let c = x as i64
+	return (c & 15) + 9 * (c >> 6)
+}
+
+// An `Int` or a `Float` as an `f64`: YAML's spelling (`.5`, `1.`, `.inf`,
+// `-.Inf`, `.NaN`) rewritten into the one `text::parse_f64` reads (ADR-285
+// D35: no `.5`, no `1.`); `0x…` and `0o…` as `as_i64` reads them.
+pub fn as_f64(v: ref Value) -> f64 sync throws {
+	let t = match v {
+		Value::Int(t) => t
+		Value::Float(t) => t
+		else => throw ConvertError { message: "not a number" }
+	}
+	if t.starts_with("0x") || t.starts_with("0o") {
+		return as_i64(v) as f64
+	}
+	// Every byte the spelling decides on is ASCII; one that is not makes
+	// `text::parse_f64` refuse the text either way.
+	let bs = t.bytes
+	let n = bs.len() as i64
+	let digits = if n > 0 && (bs[0] == 45 || bs[0] == 43) { 1 } else { 0 }
+	let mut point = 0
+	while point < n && bs[point] != 46 {
+		point += 1
+	}
+	let mut spelled = String()
+	spelled.push_str(bs[0..<point].text() catch { "" })
+	if point < n {
+		if point == digits {
+			let word: String = (t.strip_prefix(spelled) ?? "").to_lowercase()
+			if word == ".inf" || word == ".nan" {
+				spelled.push_str(word.strip_prefix(".") ?? "")
+				return text::parse_f64(spelled) ?? 0.0
+			}
+			spelled.push('0')
+		}
+		// A `0` after a point no digit follows (a second point makes
+		// `text::parse_f64` refuse the text either way).
+		spelled.push('.')
+		if point + 1 >= n || bs[point + 1] < 48 || bs[point + 1] > 57 {
+			spelled.push('0')
+		}
+		spelled.push_str(bs[point + 1..<n].text() catch { "" })
+	}
+	let x = text::parse_f64(spelled)
+	if x == null {
+		throw ConvertError { message: f"`{t}` is not a number" }
+	}
+	return x ?? 0.0
+}
+
+// The writer (#1515): a stream of documents in block style, two spaces of
+// indentation, as serde_yaml 0.9 writes it through libyaml's emitter, byte
+// for byte: an empty collection in flow style (`[]`, `{}`), a key that is
+// not a short single-line scalar as an explicit `? ` key, and the scalar
+// styles libyaml chooses. `out` holds the document being written; `column`,
+// `indent` (-1 before the root), `whitespace` (the last character written
+// was white space) and `indention` (only indentation on the line so far) are
+// libyaml's; `open_ended` is 2 after a literal scalar that keeps its final
+// line breaks (`|+`), which the stream's end closes with `...`.
+pub struct Writer {
+	out: String,
+	column: i64,
+	indent: i64,
+	indents: Vec[i64],
+	whitespace: bool,
+	indention: bool,
+	open_ended: i64,
+	first: bool,
+}
+
+// What the text of a scalar allows (libyaml's `analyze_scalar`).
+struct Allowed {
+	multiline: bool,
+	plain: bool,
+	single: bool,
+	block: bool,
+}
+
+// A writer before the first document.
+pub fn writer() -> Writer sync {
+	return Writer {
+		out: String(),
+		column: 0,
+		indent: -1,
+		indents: [],
+		whitespace: true,
+		indention: true,
+		open_ended: 0,
+		first: true,
+	}
+}
+
+// The stream of `nodes`, one document each, `---` between them, as `load`
+// reads it back. Tags are resolved ones, as `load` gives them: a tag the
+// default handles (`!`, `!!`) do not abbreviate is written verbatim,
+// `!<tag:example.com,2000:foo>`.
+pub fn write(nodes: ref Vec[Node]) -> String sync {
+	let mut w = writer()
+	let mut out = String()
+	for n in nodes.iter() {
+		out.push_str(w.document(n))
+	}
+	out.push_str(w.end())
+	return out
+}
+
+// A node's tag (YAML 1.2.2 6.9.1): in the parsed tree as written (`!!str`,
+// `!e!foo`, `!<t>`), in `load`'s tree resolved (`tag:yaml.org,2002:str`,
+// `tag:example.com,2000:foo`, `t`); a local `!x` and the non-specific `!`
+// stay as they are. Null for an untagged node.
+pub fn tag(n: ref Node) -> String? sync {
+	return match n.tag {
+		null => null
+		t => t.clone()
+	}
+}
+
+// A string node a program builds to write it, `t` its value: `Plain`, so
+// `write` quotes it by serde_yaml's rule, and `raw` `""`, as nothing was
+// read for it.
+pub fn string_node(t: String) -> Node sync {
+	return Node {
+		start: 0,
+		end: 0,
+		anchor: null,
+		tag: null,
+		flow: false,
+		raw: "",
+		style: Style::Plain,
+		value: Value::Str(Scalar {
+			raw: "",
+			value: t,
+			style: Style::Double,
+			indent: 0,
+			chomp: Chomp::Clip,
+		}),
+	}
+}
+
+// A string node as `string_node` builds it, asked for single-quoted, as
+// serde_yaml writes a `char`.
+pub fn quoted_node(t: String) -> Node sync {
+	return string_node(t) with { style: Style::Single }
+}
+
+// A node a program builds to write it, untagged, `value` its value: `Null`,
+// `Bool`, `Int` or `Float` with its text, `Seq`, `Map` (a string is
+// `string_node`'s).
+pub fn node(value: Value) -> Node sync {
+	return Node {
+		start: 0,
+		end: 0,
+		anchor: null,
+		tag: null,
+		flow: false,
+		raw: "",
+		style: Style::Plain,
+		value: value,
+	}
+}
+
+// `n` with the tag `tag`, a resolved one as `write` takes it: `!x` a local
+// tag, `tag:yaml.org,2002:str` a core one.
+pub fn tagged(n: Node, tag: String) -> Node sync {
+	return n with { tag: tag }
+}
+
+impl Writer {
+	// The text of one document with `root` as its root: `---` before it
+	// unless it is the first, a line break after it.
+	pub fn document(ref mut self, root: ref Node) -> String sync {
+		self.out = String()
+		if !self.first {
+			self.line()
+			self.indicator("---", true, false, false)
+		}
+		self.first = false
+		self.open_ended = 0
+		self.node(root, false, false)
+		self.line()
+		if self.open_ended == 0 {
+			self.open_ended = 1
+		}
+		return self.out
+	}
+
+	// The text that ends the stream: `...` after a document that ended in
+	// a `|+` scalar, else nothing.
+	pub fn end(ref mut self) -> String sync {
+		self.out = String()
+		if self.open_ended == 2 {
+			self.indicator("...", true, false, false)
+			self.open_ended = 0
+			self.line()
+		}
+		return self.out
+	}
+
+	fn put(ref mut self, c: scalar) sync {
+		self.out.push(c)
+		self.column += 1
+	}
+
+	fn put_text(ref mut self, s: String) sync {
+		for c in s.scalars {
+			self.put(c)
+		}
+	}
+
+	fn put_break(ref mut self) sync {
+		self.out.push('\n')
+		self.column = 0
+	}
+
+	// A line break of the text as written: `\n` as the writer's own, any
+	// other unchanged.
+	fn put_text_break(ref mut self, c: scalar) sync {
+		if c == '\n' {
+			self.put_break()
+		} else {
+			self.out.push(c)
+			self.column = 0
+		}
+	}
+
+	// libyaml's `write_indent`: a new line where the current one has more
+	// than indentation on it, then spaces up to the indentation.
+	fn line(ref mut self) sync {
+		let indent = if self.indent >= 0 { self.indent } else { 0 }
+		if !self.indention || self.column > indent || (self.column == indent && !self.whitespace) {
+			self.put_break()
+		}
+		while self.column < indent {
+			self.put(' ')
+		}
+		self.whitespace = true
+		self.indention = true
+	}
+
+	fn indicator(
+		ref mut self,
+		s: String,
+		need_space: bool,
+		is_space: bool,
+		is_indention: bool,
+	) sync {
+		if need_space && !self.whitespace {
+			self.put(' ')
+		}
+		self.put_text(s)
+		self.whitespace = is_space
+		self.indention = self.indention && is_indention
+	}
+
+	fn increase(ref mut self, flow: bool, indentless: bool) sync {
+		self.indents.push(self.indent)
+		if self.indent < 0 {
+			self.indent = if flow { 2 } else { 0 }
+		} else if !indentless {
+			self.indent += 2
+		}
+	}
+
+	fn decrease(ref mut self) sync {
+		self.indent = self.indents.pop() ?? -1
+	}
+
+	// An anchor's and a tag's text, as written before a node; the tag is a
+	// resolved one, as `load` gives it, written by `tag_written`.
+	fn properties(ref mut self, n: ref Node) sync {
+		let anchor = n.anchor
+		if anchor != null {
+			self.indicator("&", true, false, false)
+			self.put_text(anchor ?? "")
+			self.whitespace = false
+			self.indention = false
+		}
+		if n.tag != null {
+			if !self.whitespace {
+				self.put(' ')
+			}
+			self.put_text(tag_written(n.tag ?? ""))
+			self.whitespace = false
+			self.indention = false
+		}
+	}
+
+	// A node, as a value of a mapping (`mapping`) or as a key on its line
+	// (`simple`).
+	fn node(ref mut self, n: ref Node, mapping: bool, simple: bool) sync {
+		match n.value {
+			Value::Alias(a) => {
+				self.indicator("*", true, false, false)
+				self.put_text(a)
+				self.whitespace = false
+				self.indention = false
+				if simple {
+					self.put(' ')
+				}
+			}
+			Value::Seq(items) => {
+				self.properties(n)
+				if items.len() == 0 {
+					self.indicator("[", true, true, false)
+					self.indicator("]", false, false, false)
+				} else {
+					self.increase(false, mapping && !self.indention)
+					for item in items.iter() {
+						self.line()
+						self.indicator("-", true, false, true)
+						self.node(item, false, false)
+					}
+					self.decrease()
+				}
+			}
+			Value::Map(entries) => {
+				self.properties(n)
+				if entries.len() == 0 {
+					self.indicator("{", true, true, false)
+					self.indicator("}", false, false, false)
+				} else {
+					self.increase(false, false)
+					for e in entries.iter() {
+						self.line()
+						if simple_key(e.key) {
+							self.node(e.key, true, true)
+							self.indicator(":", false, false, false)
+						} else {
+							self.indicator("?", true, false, true)
+							self.node(e.key, true, false)
+							self.line()
+							self.indicator(":", true, false, true)
+						}
+						self.node(e.value, true, false)
+					}
+					self.decrease()
+				}
+			}
+			else => self.scalar(n, simple)
+		}
+	}
+
+	// A scalar in the style libyaml's `select_scalar_style` gives the
+	// requested one (`requested`): 0 plain, 1 single-quoted, 2
+	// double-quoted, 3 literal.
+	fn scalar(ref mut self, n: ref Node, simple: bool) sync {
+		let t = scalar_text(n)
+		let a = allowed(t)
+		let mut style = requested(n, t)
+		if simple && a.multiline {
+			style = 2
+		}
+		if style == 0 && (!a.plain || (t.len() == 0 && simple)) {
+			style = 1
+		}
+		if style == 1 && !a.single {
+			style = 2
+		}
+		if style == 3 && (!a.block || simple) {
+			style = 2
+		}
+		self.properties(n)
+		self.increase(true, false)
+		if style == 0 {
+			self.plain(t)
+		} else if style == 1 {
+			self.single(t)
+		} else if style == 2 {
+			self.double(t)
+		} else {
+			self.literal(t)
+		}
+		self.decrease()
+	}
+
+	fn plain(ref mut self, t: String) sync {
+		if !self.whitespace && t.len() != 0 {
+			self.put(' ')
+		}
+		self.put_text(t)
+		self.whitespace = false
+		self.indention = false
+	}
+
+	fn single(ref mut self, t: String) sync {
+		self.indicator("'", true, false, false)
+		let mut breaks = false
+		for c in t.scalars {
+			if c == ' ' {
+				self.put(c)
+			} else if is_break(c) {
+				if !breaks && c == '\n' {
+					self.put_break()
+				}
+				self.put_text_break(c)
+				self.indention = true
+				breaks = true
+			} else {
+				if breaks {
+					self.line()
+				}
+				if c == '\'' {
+					self.put('\'')
+				}
+				self.put(c)
+				self.indention = false
+				breaks = false
+			}
+		}
+		if breaks {
+			self.line()
+		}
+		self.indicator("'", false, false, false)
+		self.whitespace = false
+		self.indention = false
+	}
+
+	fn double(ref mut self, t: String) sync {
+		self.indicator("\"", true, false, false)
+		for c in t.scalars {
+			if !printable(c) || is_break(c) || c == '"' || c == '\\' {
+				self.put('\\')
+				self.put_text(escape(c))
+			} else {
+				self.put(c)
+			}
+		}
+		self.indicator("\"", false, false, false)
+		self.whitespace = false
+		self.indention = false
+	}
+
+	// `|`, the indentation indicator where the text starts with a space or
+	// a line break, the chomping indicator (`-` without a final line break,
+	// `+` with more than one), then the lines.
+	fn literal(ref mut self, t: String) sync {
+		self.indicator("|", true, false, false)
+		// The first, the last and the last but one character, and how many
+		// there are, as far as two.
+		let mut n = 0
+		let mut first = ' '
+		let mut before = ' '
+		let mut last = ' '
+		for c in t.scalars {
+			if n == 0 {
+				first = c
+			}
+			before = last
+			last = c
+			if n < 2 {
+				n += 1
+			}
+		}
+		if n > 0 && (first == ' ' || is_break(first)) {
+			self.indicator("2", false, false, false)
+		}
+		self.open_ended = 0
+		if n == 0 || !is_break(last) {
+			self.indicator("-", false, false, false)
+		} else if n == 1 || is_break(before) {
+			self.indicator("+", false, false, false)
+			self.open_ended = 2
+		}
+		self.put_break()
+		self.indention = true
+		self.whitespace = true
+		let mut breaks = true
+		for c in t.scalars {
+			if is_break(c) {
+				self.put_text_break(c)
+				self.indention = true
+				breaks = true
+			} else {
+				if breaks {
+					self.line()
+				}
+				self.put(c)
+				self.indention = false
+				breaks = false
+			}
+		}
+	}
+}
+
+// A scalar node's text as written: `null`, `true`, `false`, a number's
+// text, a string's value.
+fn scalar_text(n: ref Node) -> String sync {
+	return match n.value {
+		Value::Bool(b) => if b { "true" } else { "false" }
+		Value::Int(t) => t
+		Value::Float(t) => t
+		Value::Str(s) => text(s)
+		else => "null"
+	}
+}
+
+// The style asked for (0 plain, 1 single-quoted, 2 double-quoted, 3
+// literal): a string's as it was read, and for a plain one serde_yaml's
+// rule, literal with a line break, single-quoted where it would read back
+// as another kind; plain for every other scalar.
+fn requested(n: ref Node, t: String) -> i64 sync {
+	let quoted = match n.value {
+		Value::Str(_) => true
+		else => false
+	}
+	if !quoted {
+		return 0
+	}
+	return match n.style {
+		Style::Plain => if t.contains("\n") { 3 } else if reads_as_other(t) { 1 } else { 0 }
+		Style::Single => 1
+		Style::Double => 2
+		else => 3
+	}
+}
+
+// Whether serde_yaml 0.9 reads the plain text `t` as other than a string:
+// empty, null, a boolean, an integer (decimal, `0x`, `0o`, `0b`, a sign
+// before any) or a float, or digits after a leading zero.
+fn reads_as_other(t: String) -> bool sync {
+	if t.len() == 0 || is_null(t) || is_true(t) || is_false(t) || leading_zero_digits(t) {
+		return true
+	}
+	let unsigned = t.strip_prefix("+") ?? (t.strip_prefix("-") ?? t)
+	if unsigned.starts_with("0x") {
+		return digits_in(unsigned, 2, 16)
+	}
+	if unsigned.starts_with("0o") {
+		return digits_in(unsigned, 2, 8)
+	}
+	if unsigned.starts_with("0b") {
+		return digits_in(unsigned, 2, 2)
+	}
+	return digits_in(unsigned, 0, 10) || is_float(t)
+}
+
+// serde_yaml's `digits_but_not_number`: a sign, then `0` and more digits.
+fn leading_zero_digits(t: String) -> bool sync {
+	let unsigned = t.strip_prefix("+") ?? (t.strip_prefix("-") ?? t)
+	return unsigned.len() > 1 && unsigned.starts_with("0") && digits_in(unsigned, 1, 10)
+}
+
+// Whether a key fits on its line (libyaml's `check_simple_key`): a
+// single-line scalar, an alias or an empty collection, of at most 128 bytes
+// with its anchor and tag.
+fn simple_key(n: ref Node) -> bool sync {
+	let mut length = (n.anchor ?? "").len() as i64 + tag_length(n.tag)
+	match n.value {
+		Value::Alias(a) => {
+			length = a.len() as i64
+		}
+		Value::Seq(items) => {
+			if items.len() != 0 {
+				return false
+			}
+		}
+		Value::Map(entries) => {
+			if entries.len() != 0 {
+				return false
+			}
+		}
+		else => {
+			let t = scalar_text(n)
+			if allowed(t).multiline {
+				return false
+			}
+			length += t.len() as i64
+		}
+	}
+	return length <= 128
+}
+
+// A tag's length as libyaml counts it: a verbatim `!<t>` without its
+// brackets.
+fn tag_length(tag: ref String?) -> i64 sync {
+	if tag == null {
+		return 0
+	}
+	let t = tag_written(tag ?? "")
+	if t.starts_with("!<") {
+		return t.len() as i64 - 3
+	}
+	return t.len() as i64
+}
+
+// A resolved tag as a node's property: the non-specific `!` as itself, any
+// other by `written_tag`.
+fn tag_written(tag: String) -> String sync {
+	if tag == "!" {
+		return "!"
+	}
+	return written_tag(tag)
+}
+
+// A tag as libyaml writes it: `!x` for a local tag `x` or `!x`, `!!x` for
+// `tag:yaml.org,2002:x`, the suffix's characters outside a URI's as `%XX`;
+// any other tag verbatim, `!<tag>`.
+pub fn written_tag(tag: String) -> String sync {
+	let core = "tag:yaml.org,2002:"
+	if tag.starts_with(core) && tag.len() > core.len() {
+		return f"!!{uri_escaped(tag.strip_prefix(core) ?? "")}"
+	}
+	if tag.starts_with("!") && tag.len() > 1 {
+		return f"!{uri_escaped(tag.strip_prefix("!") ?? "")}"
+	}
+	return f"!<{uri_escaped(tag)}>"
+}
+
+// A tag's text with each byte outside a URI's characters as `%XX`.
+fn uri_escaped(t: String) -> String sync {
+	let mut out = String()
+	for b in t.bytes {
+		let c = b as scalar
+		let alpha = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		if b < 128 && (alpha || "-_;/?:@&=+$,.~*'()[]".contains(c)) {
+			out.push(c)
+		} else {
+			out.push('%')
+			out.push_str(hex(b as i64, 2))
+		}
+	}
+	return out
+}
+
+// `width` upper-case hexadecimal digits of `v`.
+fn hex(v: i64, width: i64) -> String sync {
+	let mut out = String()
+	let mut k = (width - 1) * 4
+	while k >= 0 {
+		// `0`-`9` from 48 on, `A`-`F` from 65 on.
+		let d = ((v >> k) & 15) as u8
+		out.push((if d < 10 { d + 48 } else { d + 55 }) as scalar)
+		k -= 4
+	}
+	return out
+}
+
+// libyaml's line breaks: CR, LF, NEL, LS and PS.
+fn is_break(c: scalar) -> bool sync {
+	let v = c as i64
+	return v == 13 || v == 10 || v == 133 || v == 8232 || v == 8233
+}
+
+// libyaml's printable characters: LF, ASCII from the space to `~`, and from
+// U+A0 on except the surrogates, the byte order mark, U+FFFE and U+FFFF.
+fn printable(c: scalar) -> bool sync {
+	let v = c as i64
+	return v == 10 || (v >= 32 && v <= 126) || (v >= 160 && v <= 55295)
+		|| (v >= 57344 && v <= 65533 && v != 65279) || v >= 65536
+}
+
+// A character's escape in a double-quoted scalar, after its `\`.
+fn escape(c: scalar) -> String sync {
+	let v = c as i64
+	return match v {
+		0 => "0"
+		7 => "a"
+		8 => "b"
+		9 => "t"
+		10 => "n"
+		11 => "v"
+		12 => "f"
+		13 => "r"
+		27 => "e"
+		34 => "\""
+		92 => "\\"
+		133 => "N"
+		160 => "_"
+		8232 => "L"
+		8233 => "P"
+		else => if v
+			<= 255 { f"x{hex(v, 2)}" } else if v
+			<= 65535 { f"u{hex(v, 4)}" } else { f"U{hex(v, 8)}" }
+	}
+}
+
+// What the text `t` allows (libyaml's `analyze_scalar`, in block context):
+// plain not where it starts or ends with white space, holds a line break, an
+// indicator or a special character; single quotes not where a line break
+// meets a space or a special character is; a block scalar not with trailing
+// spaces, a space before a line break or a special character.
+fn allowed(t: String) -> Allowed sync {
+	if t.is_empty() {
+		return Allowed { multiline: false, plain: true, single: true, block: false }
+	}
+	let mut indicators = t.starts_with("---") || t.starts_with("...")
+	let mut line_breaks = false
+	let mut special = false
+	let mut edge_space = false
+	let mut trailing_space = false
+	let mut break_space = false
+	let mut space_break = false
+	let mut previous_space = false
+	let mut previous_break = false
+	let mut preceded = true
+	// The character read and the byte offsets of it and of the next.
+	let bs = t.bytes
+	let n = bs.len() as i64
+	let mut at = 0
+	for c in t.scalars {
+		let next = at + utf8_length(c)
+		let first = at == 0
+		let last = next >= n
+		let followed = blank_at(bs, next)
+		if first {
+			if "#,[]{}&*!|>'\"%@`".contains(c)
+				|| ((c == '?' || c == ':' || c == '-') && followed) {
+					indicators = true
+				}
+		} else if (c == ':' && followed) || (c == '#' && preceded) {
+			indicators = true
+		}
+		if !printable(c) {
+			special = true
+		}
+		if c == ' ' {
+			if first || last {
+				edge_space = true
+			}
+			if last {
+				trailing_space = true
+			}
+			if previous_break {
+				break_space = true
+			}
+			previous_space = true
+			previous_break = false
+		} else if is_break(c) {
+			line_breaks = true
+			if first || last {
+				edge_space = true
+			}
+			if previous_space {
+				space_break = true
+			}
+			previous_space = false
+			previous_break = true
+		} else {
+			previous_space = false
+			previous_break = false
+		}
+		preceded = blank(c)
+		at = next
+	}
+	let mixed = space_break || special
+	return Allowed {
+		multiline: line_breaks,
+		plain: !(edge_space || break_space || mixed || line_breaks || indicators),
+		single: !(break_space || mixed),
+		block: !(trailing_space || mixed),
+	}
+}
+
+// libyaml's `IS_BLANKZ` short of the end: a space, a tab or a line break.
+fn blank(c: scalar) -> bool sync {
+	return c == ' ' || c == '\t' || is_break(c)
+}
+
+// `blank` of the character at byte `i` of `bs`, or the end there (libyaml's
+// `IS_BLANKZ`): LF, CR, a space or a tab, NEL (`C2 85`), LS and PS (`E2 80
+// A8`, `E2 80 A9`).
+fn blank_at(bs: ref Bytes, i: i64) -> bool sync {
+	let n = bs.len() as i64
+	if i < 0 || i >= n {
+		return true
+	}
+	let b = bs[i]
+	if b == 32 || b == 9 || b == 10 || b == 13 {
+		return true
+	}
+	if b == 194 {
+		return i + 1 < n && bs[i + 1] == 133
+	}
+	return b == 226 && i + 2 < n && bs[i + 1] == 128 && (bs[i + 2] == 168 || bs[i + 2] == 169)
+}
+
+// The bytes a character takes in UTF-8.
+fn utf8_length(c: scalar) -> i64 sync {
+	let v = c as i64
+	return if v < 128 { 1 } else if v < 2048 { 2 } else if v < 65536 { 3 } else { 4 }
+}

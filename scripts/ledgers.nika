@@ -7,8 +7,9 @@
 //
 // A ledger directory is every project built in place outside `crates/`
 // (#2797): `examples/*`, `examples/foreign-runtime/serve`, `packages/*`,
-// `packages/logic/rod`, `tests/page-examples`, `tests/language`,
-// `tests/build-time` and `tests/compiler`, each found by its `nikaia.toml`.
+// `packages/logic/rod`, `benches/lowering`, `tests/page-examples`,
+// `tests/language`, `tests/build-time` and `tests/compiler`, each found by
+// its `nikaia.toml`.
 // Each commits its `nikaia.lock` and the ledgers its build writes
 // (`nikaia.contracts`, `nikaia.derived`, `nikaia.proofs`). Of
 // `tests/compiler` only the manifest, the ledgers and `src/` are copied, not
@@ -107,7 +108,7 @@ fn ledgers_dirs(tmp: String) -> Vec[String] throws {
 		"sh",
 		[
 			"-c",
-			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
+			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
 		],
 	).stdout
 	let mut dirs: Vec[String] = []
@@ -131,7 +132,7 @@ fn ledgers_command(dir: String, locked: bool) -> Vec[String] throws {
 fn ledgers_copy(tree: String) -> fs::Root throws {
 	let copy = fs::scratch()
 	let tmp = copy.path().to_text()
-	let roots = "examples packages tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
+	let roots = "examples packages benches/lowering tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
 	let copied = if tree == "" {
 		process::run(
 			"sh",
