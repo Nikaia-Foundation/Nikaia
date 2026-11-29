@@ -1920,7 +1920,7 @@ pub struct TypeContract {
     /// (`NK1247`).
     pub orders: bool,
     /// **Its equality is an equivalence** - Rust's `Eq` - for a type whose
-    /// parts are the library's (ADR-341 D4). Absent means it is not taken for one.
+    /// parts are the library's (ADR-traits-order-v1 D4). Absent means it is not taken for one.
     pub equates: bool,
     /// **A key of a hash map** (`HashMap`, `HashSet`): Rust's `Hash` beside
     /// `Eq`, for a type whose parts are the library's. Absent means it has

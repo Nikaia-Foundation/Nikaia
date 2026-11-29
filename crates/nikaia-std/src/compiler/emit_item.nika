@@ -582,7 +582,7 @@ impl EmitState {
             return
         }
         // **`impl Eq`, `impl Ord` and `impl Hash` are the language's**
-        // (ADR-341 D1, ADR-010 D12), unless the program declares a trait of
+        // (ADR-traits-order-v1 D1, ADR-010 D12), unless the program declares a trait of
         // the name.
         if has_trait && (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash") && !emit_item_declares_trait(world, trait_text) {
             out.push(f"impl{declares} {target_name}{applied} {{\n")

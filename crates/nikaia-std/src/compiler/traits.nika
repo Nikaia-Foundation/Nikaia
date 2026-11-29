@@ -23,7 +23,7 @@ pub fn check_impls(names: ref winnow_grammar::InternerContext, items: ref Vec[Sp
                 for one in receivers(names, items, named, methods) {
                     found.push(one)
                 }
-                // **`Eq`, `Ord` and `Hash` are the language's** (ADR-341 D1,
+                // **`Eq`, `Ord` and `Hash` are the language's** (ADR-traits-order-v1 D1,
                 // ADR-010 D12): a program that declares a trait of the name has
                 // its own, and one that does not owes the one method each names.
                 if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(ref named) {
@@ -79,7 +79,7 @@ pub fn check_impls(names: ref winnow_grammar::InternerContext, items: ref Vec[Sp
 }
 
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
-/// (ADR-341 D1, ADR-010 D12): `eq`, `compare` or `hash`, and no other method.
+/// (ADR-traits-order-v1 D1, ADR-010 D12): `eq`, `compare` or `hash`, and no other method.
 fn language_trait(names: ref winnow_grammar::InternerContext, own: ref Ledger, trait_name: ref String, target: ref String, methods: ref Vec[Spanned[Item]], span: Span) -> Vec[Finding] {
     let mut found: Vec[Finding] = []
     let mut wanted: String = "eq"
@@ -108,7 +108,7 @@ fn language_trait(names: ref winnow_grammar::InternerContext, own: ref Ledger, t
         found.push(incomplete(trait_name, target, missing, span.clone()))
     }
     // **The bridge to the standard library's trait is not asynchronous**
-    // (ADR-341 D1): a body that can pause cannot answer `==` or `<`, nor
+    // (ADR-traits-order-v1 D1): a body that can pause cannot answer `==` or `<`, nor
     // hash a key the map is looking up (ADR-010 D12).
     let key = f"{target}::{wanted}"
     if own.functions.contains_key(ref key) {

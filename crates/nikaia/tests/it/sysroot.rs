@@ -292,7 +292,7 @@ fn a_sysroot_module_is_checked_before_it_is_lowered() {
 /// ([ADR-294](../../../docs/specification/adr/adr-294.md) D9.3): a module in
 /// `tools/` is checked and lowered against `tools/described.contracts` too, so
 /// a `winnow_grammar::Symbol` copies, compares (and equates: `equates = true`,
-/// ADR-341 D4) and `resolve` does not pause. A module of `std` itself is not: a program's `std` names no crate of
+/// ADR-traits-order-v1 D4) and `resolve` does not pause. A module of `std` itself is not: a program's `std` names no crate of
 /// the toolchain's.
 #[test]
 fn a_tool_reads_the_names_of_the_tree_as_described() {

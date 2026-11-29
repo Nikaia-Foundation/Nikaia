@@ -3993,7 +3993,7 @@ signature = "(self: ref Vec[?]) -> i64"
 # allocation, no generated code, and the lookup shape decided from the key count
 # while the program was built.
 #
-# **How two values of an ordered type compare** (ADR-341 D1): `Ord`'s `compare`
+# **How two values of an ordered type compare** (ADR-traits-order-v1 D1): `Ord`'s `compare`
 # answers one of the three. Keyed with no module in front, like `Fixed`, and the
 # standard library's own `std::cmp::Ordering` in the generated file.
 [type."Ordering"]
@@ -4014,7 +4014,7 @@ variants = ["Less", "Equal", "Greater"]
 [type."Hasher"]
 pub = true
 
-# **`compare` and `eq`, the language's** (ADR-341 D2): what a bound `[T: Ord]` or
+# **`compare` and `eq`, the language's** (ADR-traits-order-v1 D2): what a bound `[T: Ord]` or
 # `[T: Eq]` gives the body, and what a number, a text or a container has. They
 # never pause, which is what lets them stand in an `assert` and an operator.
 [fn."Ord::compare"]
@@ -4130,7 +4130,7 @@ signature = "[T](self: ref Array[T, ?]) -> Seq[ref(self) T] sync ends sized"
 # Rust's `[T]` methods.
 #
 # Put the elements in their natural order, in place. It is **stable**, and
-# the elements need an order (`NK1164` otherwise, ADR-341 D4).
+# the elements need an order (`NK1164` otherwise, ADR-traits-order-v1 D4).
 [fn."Array::sort"]
 pub = true
 panics = false
@@ -4839,7 +4839,7 @@ signature = "[T](mut self: ref Vec[T], items: ?)"
 # It is **stable**: elements the order does not separate keep the order they
 # had, which is what lets two passes express a compound order.
 #
-# The elements need an order (`NK1164` otherwise, ADR-341 D4). It **ensures
+# The elements need an order (`NK1164` otherwise, ADR-traits-order-v1 D4). It **ensures
 # the list sorted** (ADR-381 D5): `xs.is_sorted()` is known after it, until
 # the list may change, so a search by halving right after owes nothing.
 [fn."Vec::sort"]
