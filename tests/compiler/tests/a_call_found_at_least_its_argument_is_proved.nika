@@ -1,4 +1,4 @@
-// #1516 (ADR-306 D29): what a call's result is found to hold of its
+// #1516 (ADR-prover-refusals-v1 D5): what a call's result is found to hold of its
 // arguments: `skip(cs, from)` hands back at least `from` and at most
 // `cs.len()`, so a loop that steps with `i = skip(cs, i + 1)` grows, and an
 // index `cs[j]` after `j < cs.len()` needs no lower bound of its own.

@@ -1,5 +1,5 @@
 // A path guard holds past a call handed the guarded name (ADR-raw-sinks-1
-// D14, ADR-381 D2, ADR-306 D17, #2450): a name bound without `mut` cannot be
+// D14, ADR-381 D2, ADR-prover-walk-v1 D3, #2450): a name bound without `mut` cannot be
 // handed to a call to change (`NK1139`), so `fs::exists(key, ...)`,
 // `root.join(key)` and a function of the program taking it leave the proof
 // of `path::is_component(key)` standing for the joined path after them.

@@ -1,5 +1,5 @@
 // A list field's bound by another field's length is lost where that field
-// shrinks below its elements (ADR-306 D21, #1785): `undo` cuts `trail` and
+// shrinks below its elements (ADR-prover-found-facts-v1 D2, #1785): `undo` cuts `trail` and
 // leaves `marks`, so a mark may exceed the length and `trail[i]` below the
 // first mark keeps its check.
 

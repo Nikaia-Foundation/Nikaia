@@ -82,7 +82,7 @@ What the compiler did:
   [Carcara](https://github.com/ufmg-smite/carcara).
 * **A proved check can be dropped.** Where a proof shows that an index or overflow check
   cannot fail, a build that asks for it (`--optimization`,
-  [ADR-306](../docs/specification/adr/adr-306.md)) drops the check.
+  [ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md)) drops the check.
 
 ## A claim decided while building
 

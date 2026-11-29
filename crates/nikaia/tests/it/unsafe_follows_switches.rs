@@ -45,7 +45,7 @@ fn main() throws {
 "#;
 
 const ON: &str = "remove-bounds-checks:on,remove-overflow-checks:on";
-/// Both `off`, named: the default is `on` (ADR-306 D26).
+/// Both `off`, named: the default is `on` (ADR-prover-checks-v1 D11).
 const OFF: &str = "remove-bounds-checks:off,remove-overflow-checks:off";
 
 fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {

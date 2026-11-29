@@ -63,7 +63,7 @@ fn every_site_is_listed_with_what_became_of_it() {
         "{out}"
     );
     assert!(line("total + xs[i]").contains("checked"), "{out}");
-    // A field of a name is a name of the walk (ADR-306 D17), and the
+    // A field of a name is a name of the walk (ADR-prover-walk-v1 D3), and the
     // literal that built `g` gives it a value (#1634): that product is
     // proved, and what is left is the product of two unknowns.
     assert!(line("xs[0] * g.width").ends_with("proved"), "{out}");
@@ -76,7 +76,7 @@ fn every_site_is_listed_with_what_became_of_it() {
     );
 }
 
-/// **What is proved does not depend on the build** (ADR-306 D14): a build
+/// **What is proved does not depend on the build** (ADR-prover-checks-v1 D9): a build
 /// that removes no check is reported with the same proofs, and the first line
 /// says it writes every check.
 #[test]

@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) may say that a list
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) may say that a list
 /// is not empty (#1832): every caller hands `last` and `first` a list it
 /// knows holds something, so `xs[xs.len() - 1]` and `xs[0]` need no check,
 /// also through a path of fields (`body.stmts`, as `check_function.nika`

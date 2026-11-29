@@ -137,7 +137,7 @@ direction, in short:
   ([#118](https://github.com/Nikaia-Foundation/Nikaia/issues/118)).
 * **Safety against outside data** (safety lane): an index, a divisor or an
   overflow that data from outside reaches is proved or refused, `NK1302` and
-  `NK1303` ([ADR-396](specification/adr/adr-396.md),
+  `NK1303` ([ADR-prover-refusals-v1](specification/adr/adr-prover-refusals-v1.md),
   [#1572](https://github.com/Nikaia-Foundation/Nikaia/issues/1572)); `--bounds` already shows each such index with its source,
   and a request's query, header and body count as outside data. How outside
   data may reach a shell, SQL, the terminal or a path is open

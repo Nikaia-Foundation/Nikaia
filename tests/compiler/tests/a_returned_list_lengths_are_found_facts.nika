@@ -1,4 +1,4 @@
-/// The lengths a function hands back are found facts (ADR-306 D23, #1756):
+/// The lengths a function hands back are found facts (ADR-prover-found-facts-v1 D4, #1756):
 /// `mk` returns a struct whose two list fields are each as long as `n`, so
 /// the caller's `p.b[i]` below `p.a.len()` is proved; `ones` returns a list
 /// as long as its argument, so `o[j]` below `n` is proved.

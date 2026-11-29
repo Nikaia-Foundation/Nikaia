@@ -1,4 +1,4 @@
-// #1653 (ADR-306 D23, ADR-369 D4): a builder that pushes two `ks` and no
+// #1653 (ADR-prover-found-facts-v1 D4, ADR-369 D4): a builder that pushes two `ks` and no
 // `cols` and hands its `Row` back inside another literal breaks
 // `cols.len() == ks.len()`, so `row.ks[0]` keeps its check.
 struct Row {

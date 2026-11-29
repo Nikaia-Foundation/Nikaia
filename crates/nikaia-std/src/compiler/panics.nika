@@ -9,7 +9,7 @@
 // shown.
 //
 // What a check is and whether it was proved are the checker's and the bounds
-// walk's (ADR-306), handed in as `PanicFacts`; the method calls are the type
+// walk's (ADR-prover-walk-v1), handed in as `PanicFacts`; the method calls are the type
 // checker's (`MethodsCalled`, ADR-288). The fixpoint grows each answer by its
 // callees', `No` below `Unknown` below `Yes`, until nothing changes.
 //
@@ -477,7 +477,7 @@ fn panics_stmt(stmt: ref Stmt, span: ref Span, items: ref Vec[Spanned[Item]], na
         Stmt::Let { value, .. } => panics_expr(value, items, names, holes_of, facts, own, library, reach),
         Stmt::Comptime { .. } => {}
         Stmt::Assign { target, op, value } => {
-            // **A compound assignment is its operation** (ADR-306 D5a), keyed
+            // **A compound assignment is its operation** (ADR-prover-checks-v1 D5), keyed
             // by the statement's first byte; a `/=` or `%=` divides.
             let at = span.start as i64
             match op {

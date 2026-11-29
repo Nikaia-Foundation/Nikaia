@@ -1,6 +1,6 @@
 // A `for` element's fields have paths for the prover, through `ref` and by
 // value: `for i in 0..<f.lines.len()` proves `f.lines[i]` where the lines
-// come from outside the program (ADR-396 D1, D4; #1624).
+// come from outside the program (ADR-prover-refusals-v1 D6, D9; #1624).
 use std::process
 
 struct F {

@@ -1059,7 +1059,7 @@ test "a number no use types reaches an index through a loop" {
 
 // A list of `u32` written with a literal no `i32` holds (0.0.373): the literal
 // took the widening of a number nothing asked - `4294967295i64` - inside a
-// `Vec<u32>`, and `rustc` refused the file. Found writing ADR-306's tests.
+// `Vec<u32>`, and `rustc` refused the file. Found writing ADR-prover-checks-v1's tests.
 test "a large literal in a list of u32 is a u32" {
     let x: Vec[u32] = [4294967295, 7]
     let line = f"{x[0]} {x[1]}"

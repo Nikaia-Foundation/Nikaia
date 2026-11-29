@@ -837,7 +837,7 @@ fn ledger_option_default[H: LedgerInferHost](view: ref ParsedView, computed: ref
 }
 
 /// **A function whose result comes from outside is a source** (ADR-010 D2,
-/// ADR-396 D1, #1573): the check found outside data reaches its result, so
+/// ADR-prover-refusals-v1 D6, #1573): the check found outside data reaches its result, so
 /// the ledger writes it `provenance = "untrusted"`, and a package that
 /// calls it treats the result as `std`'s sources are treated.
 fn ledger_untrusted_results(mut ledger: Ledger, results: ref collections::BTreeSet[String]) sync {

@@ -1,4 +1,4 @@
-// An `enumerate`'s index counts from zero (ADR-396 D2, #2371): over a list
+// An `enumerate`'s index counts from zero (ADR-prover-refusals-v1 D7, #2371): over a list
 // from outside it is outside, and a guard against another list's length
 // proves the read in bounds, an early `continue` as an `if` around it.
 use std::cli

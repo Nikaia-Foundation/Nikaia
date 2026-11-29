@@ -297,7 +297,7 @@ pub fn load<V: Vector>(bytes: &[u8], at: i64) -> V {
     V::from_bytes(cut)
 }
 
-/// **A load the bounds walk proved inside** (ADR-306 D5): the bytes it
+/// **A load the bounds walk proved inside** (ADR-prover-checks-v1 D4): the bytes it
 /// reads, handed over by `proven::array`.
 #[inline(always)]
 pub fn load_proven<V: Vector, const B: usize>(bytes: &[u8; B]) -> V {

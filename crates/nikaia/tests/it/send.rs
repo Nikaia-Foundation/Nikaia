@@ -137,7 +137,7 @@ fn refused_at(source: &str, user_parallelism: &str) -> Option<String> {
         user_parallelism,
         "error",
         "error",
-        // `unproved-checks` at its default (ADR-306 D29).
+        // `unproved-checks` at its default (ADR-prover-refusals-v1 D5).
         "allow",
         // `raw-sinks` at its default, nothing allowed, no package (#2303).
         "warn",

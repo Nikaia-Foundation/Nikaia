@@ -1,5 +1,5 @@
-// A false `assert` checked at run time (`unproved-claims = "warn"`, ADR-396
-// D3) whose operands have a type parameter's type stops with the claim as it
+// A false `assert` checked at run time (`unproved-claims = "warn"`, ADR-prover-refusals-v1
+// D8) whose operands have a type parameter's type stops with the claim as it
 // was written and no operand line: such an operand is not `Debug` in the
 // generated Rust, so it is left out of the message rather than refused
 // (ADR-269 D2). Moved from the `nikaia-std` unit test

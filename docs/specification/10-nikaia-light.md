@@ -393,7 +393,7 @@ names its limits, `T::MIN` and `T::MAX`, values of type `T`: `i64::MIN` is
 conversion is written, because the compiler emits both. A negative index
 reports as an access out of bounds (Part III, A.2). An index whose value comes
 from outside the program and that the compiler does not prove in bounds is
-refused (`NK1302`, Part III 14.2, [ADR-396](adr/adr-396.md)): the guard that
+refused (`NK1302`, Part III 14.2, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md)): the guard that
 keeps it in bounds is written where the value arrives.
 
 **An integer that does not fit aborts, at every build.** An `i32` holds what an

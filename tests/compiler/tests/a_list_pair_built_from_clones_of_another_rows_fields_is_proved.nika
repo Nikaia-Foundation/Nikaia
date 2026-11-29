@@ -1,4 +1,4 @@
-// #1888 (ADR-306 D23): a literal that gives both lists of a `Row` by a
+// #1888 (ADR-prover-found-facts-v1 D4): a literal that gives both lists of a `Row` by a
 // clone of another `Row`'s fields (or by its fields themselves) builds them
 // as long as each other, since that `Row`'s lists are, so `row.ks[0]` under
 // `row.cols.len() == 1` is proved.

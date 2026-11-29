@@ -162,13 +162,20 @@ pub struct Shape {
     /// below's `Result`s, which the step that ends it unwraps at the first
     /// failure. Not a word a program writes.
     pub failing_items: bool,
+    /// **A kept chain over a stream's lines that lends its items**
+    /// (ADR-chain-loop-v1 D7, #2899): the state the compiler writes for a
+    /// chain of `filter`, `then_filter`, `take`, `skip` and `step_by` over
+    /// the stream's call hands each line out as a view of its pool for one
+    /// turn, so a walk of it copies no line. Two arms meet with it only where
+    /// both have it. Not a word a program writes.
+    pub lends: bool,
 }
 
 impl Shape {
     /// None of the three: what a sequence is when nobody said. Named rather
     /// than a `Default`, for ADR-294 D9.4's reason.
     pub fn none() -> Shape {
-        return Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false }
+        return Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false }
     }
 
     /// Whether a sequence of this shape can go where `wanted` is demanded.
@@ -1209,7 +1216,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
         return null
     }
     let item = parse(between(c, 1, close))
-    let shape = Shape { ends: ends, sized: sized, replays: replays, timed: false, one_at_a_time: false, failing_items: false }
+    let shape = Shape { ends: ends, sized: sized, replays: replays, timed: false, one_at_a_time: false, failing_items: false, lends: false }
     return Ty::Seq { item: item, is_sync: is_sync, pauses: pauses, fails: if can_throw { unnamed_failure() } else { [] }, parallel: parallel, shape: shape }
 }
 

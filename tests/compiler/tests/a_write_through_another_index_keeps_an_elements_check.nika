@@ -1,4 +1,4 @@
-// #1596 (ADR-306 D33, D20): what is known of `xs[0]` goes when the list is
+// #1596 (ADR-prover-walk-v1 D5, D4): what is known of `xs[0]` goes when the list is
 // written through any index, `xs[j]` with `j` unknown: `bump(0, 1)` sets
 // `xs[0]` back to 0 first, so it is not refused, and `xs[0] += k` keeps its
 // check.

@@ -1,4 +1,4 @@
-// #1702 (ADR-306 D23, ADR-369 D4): `ks` pushed once per element of a row's
+// #1702 (ADR-prover-found-facts-v1 D4, ADR-369 D4): `ks` pushed once per element of a row's
 // `ks`, set to `[]` in one branch of an `if` or of a `match` arm, and
 // `cols = if ks.len() == 0 { [] } else { row.cols.clone() }` after it: the
 // list `ks` empties keeps `ks.len() == 0 || ks.len() == r.ks.len()`, so

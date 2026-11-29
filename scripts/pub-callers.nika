@@ -3,7 +3,7 @@
 // back (#1831). Files of one package share one namespace: a sibling file's
 // private `fn` is called by its bare name, and `pub` is only for what another
 // package or the Rust host calls. A needless `pub` costs proofs: the bounds
-// walk derives no precondition for a `pub fn` from its callers (ADR-391 D4),
+// walk derives no precondition for a `pub fn` from its callers (ADR-prover-found-facts-v1 D14),
 // so its sites stay checked.
 //
 //     nikaia run scripts/pub-callers.nika [-- --root DIR]
@@ -124,7 +124,7 @@ fn main() throws {
 		println(f"every pub fn of the compiler is named outside it ({checked} checked)")
 		return
 	}
-	println(f"{needless.len()} pub fn of the compiler named nowhere outside it (drop `pub`, ADR-391 D4):")
+	println(f"{needless.len()} pub fn of the compiler named nowhere outside it (drop `pub`, ADR-prover-found-facts-v1 D14):")
 	for row in needless { println(row) }
 	process::exit(1)
 }

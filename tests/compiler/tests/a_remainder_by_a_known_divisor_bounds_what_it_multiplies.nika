@@ -1,5 +1,5 @@
 /// `x % m` for a known `m > 0` lies within `-(m - 1)..=m - 1`, and within
-/// `0..=m - 1` where it is known not negative (ADR-306 D8, D32, #1643): the
+/// `0..=m - 1` where it is known not negative (ADR-prover-walk-v1 D9, D8, #1643): the
 /// `*` and `+` of `next` are proved; the edge is `m - 1` exactly, so the
 /// product one past it stays checked, as does a remainder by an unknown `m`.
 fn next(state: i64) -> i64 {

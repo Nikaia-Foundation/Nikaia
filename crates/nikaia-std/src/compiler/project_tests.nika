@@ -327,7 +327,7 @@ pub fn project_tests_stray_bounds(root: ref fs::Path) -> Vec[String] {
 /// (#1069): the report whose first line names `written` (`tests/NAME.nika`,
 /// the path already rewritten so), and the lines under it. The first line's
 /// tail, what this build writes without its check, is cut: it depends on the
-/// build, what is proved does not (ADR-306 D14).
+/// build, what is proved does not (ADR-prover-checks-v1 D9).
 fn project_tests_bounds_report(printed: String, written: String) -> Bytes {
     let head = f"bounds in {written}: "
     let mut report: String = ""
@@ -694,8 +694,8 @@ fn project_tests_capped_outcome(cap: i64, stdout: Bytes, said: String) -> Projec
 /// the run goes on and names it. Ten runs' time leaves a cold build, which
 /// compiles `std` in minutes, room to end. A batch build that runs past it
 /// is dropped, and its programs are built alone. Ten times a run's limit set
-/// past what an `i64` holds is the most it holds, not an overflow (ADR-396
-/// D7, #1660).
+/// past what an `i64` holds is the most it holds, not an overflow (ADR-prover-refusals-v1
+/// D12, #1660).
 fn project_tests_build_time_limit() -> i64 {
     let given = text::parse_i64((env::var("NIKAIA_TEST_BUILD_TIME_LIMIT") ?? "").trim())
     return match given {
@@ -1074,7 +1074,7 @@ pub struct ProjectTestsReports {
 /// --asserts` and `check --sharing` compute them for
 /// the program in a package prepared in `own`. **Once per program, not once
 /// per setting**: what is proved does not depend on the build's settings
-/// (ADR-306 D14, ADR-361 D14), and a check of a program that stresses the
+/// (ADR-prover-checks-v1 D9, ADR-361 D14), and a check of a program that stresses the
 /// prover is the longest part of its test. Nothing is checked for a program
 /// that expects neither.
 pub fn project_tests_reports[H: ProjectTestsProgramHost](host: ref H, program: ref ProgramTest, root: ref fs::Path, own: ref fs::Path) -> ProjectTestsReports throws {

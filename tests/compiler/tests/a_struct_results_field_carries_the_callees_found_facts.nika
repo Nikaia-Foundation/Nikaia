@@ -1,4 +1,4 @@
-// #1920 (ADR-306 D35): a whole-number field of a call's struct result
+// #1920 (ADR-prover-found-facts-v1 D10): a whole-number field of a call's struct result
 // carries what the callee is found to return in it at every return that
 // builds the struct by a literal: an interval (D32), a bound against a
 // list's length (D23, D31), a relation to an argument (D31); a method's

@@ -1,5 +1,5 @@
 // Outside data reaches each cut, and each is proved (supervisor decision,
-// 2026-11-12, for ADR-396 D4, #1572): `find` and `rfind` ensure the match
+// 2026-11-12, for ADR-prover-refusals-v1 D9, #1572): `find` and `rfind` ensure the match
 // lies inside the text, so the value past `??` is that match or the
 // fallback, and past `?? return` the match; an `if` inside a `let` knows
 // what holds around it; a text's bytes are as many as its length.

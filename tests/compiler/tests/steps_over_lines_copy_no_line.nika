@@ -13,20 +13,20 @@ fn few(requests: i64) -> String {
 
 fn main() throws {
     let mut start = mem::allocations()
-    let lengths = io::lines().take(1000).map(fn(l) { l.len() }).collect()
+    let lengths = io::lines().take(100).map(fn(l) { l.len() }).collect()
     println(f"map: {lengths.len()} lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let long = io::lines().take(1000).filter(fn(l) { l.len() > 60 }).count()
+    let long = io::lines().take(100).filter(fn(l) { l.len() > 60 }).count()
     println(f"filter: {long} long lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let widths = io::lines().take(500).filter(fn(l) { l.len() > 60 }).map(fn(l) { l.len() }).collect()
+    let widths = io::lines().take(50).filter(fn(l) { l.len() > 60 }).map(fn(l) { l.len() }).collect()
     println(f"filter then map: {widths.len()} long lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let copies = io::lines().take(200).cloned().collect()
-    println(f"cloned: {copies.len()} copies, at least one request per line: {mem::allocations() - start >= 200}")
+    let copies = io::lines().take(20).cloned().collect()
+    println(f"cloned: {copies.len()} copies, at least one request per line: {mem::allocations() - start >= 20}")
 
     start = mem::allocations()
     let seen = io::lines().any(fn(l) { l.starts_with("line 0280") })

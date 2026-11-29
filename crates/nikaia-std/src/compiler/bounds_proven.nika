@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_proven.nika
 //
-// **Which index checks a proof shows are not needed** (ADR-306), moved from
+// **Which index checks a proof shows are not needed** (ADR-prover-checks-v1), moved from
 // the compiler's `bounds::proven` (ADR-294, #125, #1431).
 //
 // An index into a list stops the program where it is outside (Part III A.2).
@@ -43,7 +43,7 @@ use logic
 /// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
 /// their type (ADR-314 D5), the method calls whose callee's precondition holds
 /// (ADR-269 D20) with the callee's ledger key, and the derived preconditions
-/// for `--bounds` (ADR-391 D4).
+/// for `--bounds` (ADR-prover-found-facts-v1 D14).
 pub struct BoundsAllProven {
 	pub indices: collections::BTreeSet[i64],
 	pub arithmetic: collections::BTreeSet[i64],
@@ -52,7 +52,7 @@ pub struct BoundsAllProven {
 	pub calls: collections::BTreeMap[i64, String],
 	pub derived: Vec[String],
 	/// **What keeps each function from its callers' bounds** (#1863), for
-	/// `--bounds`: `derived_gates`, `""` where they bound it (ADR-391 D1).
+	/// `--bounds`: `derived_gates`, `""` where they bound it (ADR-prover-found-facts-v1 D11).
 	pub gates: collections::BTreeMap[String, String],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
@@ -62,10 +62,10 @@ pub struct BoundsAllProven {
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
-/// does with them (ADR-306 D14). `facts` are the checker's: what may be read
+/// does with them (ADR-prover-checks-v1 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-314 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
-/// is what the package's other files say (`bounds_beside`, ADR-391 D1).
+/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).
 pub fn bounds_proven(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -95,8 +95,8 @@ pub fn bounds_proven(
 		trace: [],
 		rules: [],
 	}
-	// What each call may change, each function's frame among it (ADR-306
-	// D17, ADR-391 D2): `tools/bounds_frame.nika`.
+	// What each call may change, each function's frame among it (ADR-prover-walk-v1
+	// D3, ADR-prover-found-facts-v1 D12): `tools/bounds_frame.nika`.
 	let around = bounds_around(program, beside, ledgers, facts.std_receivers, facts.simd_loads, words)
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths.clone(),
@@ -137,10 +137,10 @@ pub fn bounds_proven(
 	// **What each function's result summary says** (ADR-359 D14, #1904),
 	// the prover's, assumed of a call as a ledger's `ensures` is.
 	bp_summed(context, facts.summaries)
-	// **The list fields' bounds, found program-wide** (ADR-306 D21):
+	// **The list fields' bounds, found program-wide** (ADR-prover-found-facts-v1 D2):
 	// `tools/bounds_walk.nika`.
 	bounds_fields(context, program, words, ask)
-	// **What each function returns, found** (ADR-306 D23).
+	// **What each function returns, found** (ADR-prover-found-facts-v1 D4).
 	bounds_returns(context, program, words, ask)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
@@ -160,7 +160,7 @@ pub fn bounds_proven(
 			else => {},
 		}
 	}
-	// Callers before callees (ADR-391 D1): `tools/bounds_derived.nika`.
+	// Callers before callees (ADR-prover-found-facts-v1 D11): `tools/bounds_derived.nika`.
 	let mut starts: Vec[i64] = []
 	for body in bodies {
 		starts.push(body.span.start as i64)
@@ -300,7 +300,7 @@ fn bp_work_log(file: ref String, work: ref BpWork) sync {
 	out.close() catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
 }
 
-/// **The interval each rule of a grammar hands back** (ADR-306 D32): the
+/// **The interval each rule of a grammar hands back** (ADR-prover-walk-v1 D8): the
 /// join of what each of its alternatives' actions hands back, walked with
 /// what its bindings matched, a binding of a rule found before among them.
 /// A rule with an alternative without an action, or one whose value has no

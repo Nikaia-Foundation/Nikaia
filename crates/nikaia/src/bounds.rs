@@ -1,5 +1,5 @@
 //! **Which index checks a proof shows are not needed**
-//! ([ADR-306](../../docs/specification/adr/adr-306.md)).
+//! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)).
 //!
 //! An index into a list stops the program where it is outside (Part III A.2).
 //! `--optimization=remove-bounds-checks:<level>` drops that check where it is
@@ -22,9 +22,9 @@
 //! reads where it writes an index of a list.
 //!
 //! **`--optimization=remove-overflow-checks:aggressive`**
-//! ([ADR-306](../../docs/specification/adr/adr-306.md) D6) asks the same walk
+//! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D6) asks the same walk
 //! whether a `+`, `-` or `*` stays inside its type, and the walk knows more
-//! than ADR-306 gave it: a bound on **every value a list holds**, the join of
+//! than ADR-prover-found-facts-v1 gave it: a bound on **every value a list holds**, the join of
 //! what each write puts in, proved where it is written (D2); `x % n` (D3); and
 //! the length a loop that pushes once per turn leaves (D4).
 
@@ -39,8 +39,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::parser::Parsed;
 
-/// What happens to an index or overflow check the walk proved (ADR-306
-/// D14): `tools/emit_build.nika`. The default of both is `Kept`.
+/// What happens to an index or overflow check the walk proved (ADR-prover-checks-v1
+/// D9): `tools/emit_build.nika`. The default of both is `Kept`.
 pub use nikaia_std::compiler::emit_build::{BoundsChecks, OverflowChecks};
 
 /// What the walk proved: index nodes ([`crate::check::value_node`] of the
@@ -65,7 +65,7 @@ pub struct Proven {
     /// stand** ([ADR-269](../../docs/specification/adr/adr-269.md) D20, #776),
     /// by the receiver's node, with the callee's ledger key.
     pub calls: BTreeMap<i64, String>,
-    /// The derived preconditions, for `--bounds` (ADR-391 D4).
+    /// The derived preconditions, for `--bounds` (ADR-prover-found-facts-v1 D14).
     pub derived: Vec<String>,
     /// What keeps each function from its callers' bounds (#1863).
     pub gates: BTreeMap<String, String>,
@@ -80,7 +80,7 @@ pub struct Proven {
 /// (`tools/bounds_proven.nika`): `facts` are the checker's, what may be read
 /// and proved; `ledgers` answer what a callee ensures (ADR-314 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
-/// are the package's other files (ADR-391 D1).
+/// are the package's other files (ADR-prover-found-facts-v1 D11).
 pub fn proven(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -305,7 +305,7 @@ pub fn proven_asked(
     let all = nikaia_std::compiler::bounds_proven::bounds_proven(
         &parsed.program,
         &parsed.interner,
-        // **Only the other files** (ADR-391 D1): a caller that hands the
+        // **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that hands the
         // whole package (`modules.rs`, the emitter's `ContractsHost`) names
         // this file among them, and read beside itself each field it declares
         // is "declared in a file beside", no rule's candidate (#2447).

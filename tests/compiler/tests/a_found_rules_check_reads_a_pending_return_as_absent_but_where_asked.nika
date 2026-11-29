@@ -1,6 +1,6 @@
 /// A method's check of the found rules is kept by the found returns it
 /// read (#2464): a callee's entry pending in the first round of the found
-/// returns (ADR-306 D23) reads as an absent one, except where the walk asks
+/// returns (ADR-prover-found-facts-v1 D4) reads as an absent one, except where the walk asks
 /// whether a call's whole-number result is found (`match` on it, #1758) or
 /// which lists a call's result lies below.
 pub fn find(xs: ref Vec[i64], v: i64) -> i64 {

@@ -1,4 +1,4 @@
-// ADR-306 D26: with both remove-*-checks on by default, a proved read whose
+// ADR-prover-checks-v1 D11: with both remove-*-checks on by default, a proved read whose
 // index is itself a proved read, or a proved addition, is written inside one
 // `unsafe` block, not one in another: `rustc` calls the inner one
 // unnecessary, and its warning shows in what the program prints. Off, no

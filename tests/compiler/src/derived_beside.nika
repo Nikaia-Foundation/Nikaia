@@ -1,4 +1,4 @@
-/// A private function another file of the package calls too (ADR-391 D1):
+/// A private function another file of the package calls too (ADR-prover-found-facts-v1 D11):
 /// this file's call proves `at <= xs.len()`, the call in
 /// `src/derived_beside_caller.nika` does not, so `xs[k]` keeps its check
 /// (`nikaia check --bounds src/derived_beside.nika`,

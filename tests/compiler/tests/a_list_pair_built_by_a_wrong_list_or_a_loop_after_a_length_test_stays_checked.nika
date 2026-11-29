@@ -1,4 +1,4 @@
-// #1655 (ADR-306 D23, ADR-369 D4): as the proved twin, but the branch
+// #1655 (ADR-prover-found-facts-v1 D4, ADR-369 D4): as the proved twin, but the branch
 // for an empty `ks` gives `cols` one item, so the lists are not as long
 // as each other on every path and `row.ks[0]` under `row.cols.len() == 1`
 // stays checked.

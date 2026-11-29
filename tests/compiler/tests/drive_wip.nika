@@ -73,7 +73,7 @@ fn main() throws {
     drive(repo.clone(), nikaia.clone(), ["--found-issue", "issue-1267", "1267", "a Bytes field filled from a[1..] fails at rustc (Into &[u8] -> Bytes), not covered by the issue", "none"])
     drive(repo.clone(), nikaia.clone(), ["--found-issue", "v45-x", "", "a short gap", "supervisor decision"])
     // A Found that says it has no decision is a `decision` issue (#1745).
-    drive(repo.clone(), nikaia.clone(), ["--found-issue", "v45-y", "", "a struct result's fields: no decision yet in ADR-306", "none"])
+    drive(repo.clone(), nikaia.clone(), ["--found-issue", "v45-y", "", "a struct result's fields: no decision yet in ADR-prover-found-facts-v1", "none"])
     // A Found that names its probe by a scratchpad path says it is gone (#1824).
     drive(repo.clone(), nikaia.clone(), ["--found-issue", "issue-1751", "1751", "a churn of SharedMut runs over the budget: /tmp/claude-0/x/scratchpad/issue-1751/p.nika", "none"])
     // A report with two Founds gives neither its one `Needs:` (#1769).
@@ -96,7 +96,7 @@ fn main() throws {
     drive_in(repo.clone(), nikaia.clone(), ["--improve-issue", "issue-1740", "1740"], fs::read_to_string("built.md", reports))
     fs::write("built.md", reports, "Result: done\nIssue: Fits docs/issues.md; item 3's cause turned out to be a compiler defect\nFriction: none\n")
     drive_in(repo.clone(), nikaia.clone(), ["--improve-issue", "issue-1820", "1820"], fs::read_to_string("built.md", reports))
-    fs::write("built.md", reports, "Result: blocked\nFound: none\nNeeds: supervisor decision: ADR-306 has no rule for a struct result's fields\nFriction: none\n")
+    fs::write("built.md", reports, "Result: blocked\nFound: none\nNeeds: supervisor decision: ADR-prover-found-facts-v1 has no rule for a struct result's fields\nFriction: none\n")
     drive_in(repo.clone(), nikaia.clone(), ["--improve-issue", "issue-1557", "1557"], fs::read_to_string("built.md", reports))
     fs::write("found.txt", batch, "issue-1700: filed #9\nissue-1749: filed #1801\nissue-1749: filed #1802\n")
     fs::write("built.md", reports, "Result: done\nFound: `xs.sort_by(f)` on an untyped list is NK1171\nFound: none\nFound: a stale guide example\nIssue: rules-gap: the second defect, see Found\nFriction: none\n")

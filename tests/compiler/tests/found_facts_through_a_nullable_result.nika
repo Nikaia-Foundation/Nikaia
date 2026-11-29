@@ -1,5 +1,5 @@
 /// A found postcondition on the value inside a `T?` result holds for what a
-/// caller unwraps from it (ADR-306 D23, #1758): `pick` hands back `null` or a
+/// caller unwraps from it (ADR-prover-found-facts-v1 D4, #1758): `pick` hands back `null` or a
 /// loop index below `xs.len()`, so the value a `let` narrowed by `!= null`, a
 /// `?? return`, a `match` arm's name, or a `??` whose default is in range
 /// hands on indexes `xs`.

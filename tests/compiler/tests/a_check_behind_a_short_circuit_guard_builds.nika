@@ -1,4 +1,4 @@
-// #1476 (ADR-306 D15, ADR-269 D8): the right side of `&&` runs only where
+// #1476 (ADR-prover-refusals-v1 D1, ADR-269 D8): the right side of `&&` runs only where
 // the left holds, of `||` only where it fails, so an index there is asked
 // under that guard and not refused on a state that never reaches it; a call
 // whose argument the guard rules out builds too.

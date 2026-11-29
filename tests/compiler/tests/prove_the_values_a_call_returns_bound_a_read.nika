@@ -1,5 +1,5 @@
 // **What each element of a list a callee returns holds bounds a read in
-// its caller** (ADR-306 D24, #1453): the range D7 finds of the values of
+// its caller** (ADR-prover-found-facts-v1 D5, #1453): the range D7 finds of the values of
 // every list the callee returns - a `for` over the call and an element of a
 // `let` bound to it read within it. A recursive callee takes the range as
 // assumed, then proved; one whose values grow with each call, and one that

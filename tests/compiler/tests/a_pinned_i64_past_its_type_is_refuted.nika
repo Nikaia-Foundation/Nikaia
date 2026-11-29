@@ -1,5 +1,5 @@
 // An `i64` the facts pin past what the operation leaves room for is still
-// refuted (ADR-396 D8 step 2, ADR-270 D11, #1810): the solver, counting in
+// refuted (ADR-prover-refusals-v1 D13 step 2, ADR-270 D11, #1810): the solver, counting in
 // `i64`, answers nothing at the type's ends, so the pinned value is tried in
 // checked arithmetic, and `x + 1000` at `9223372036854775000` is `NK1207`,
 // as its `i32` twin is. The window `±2^62` refutes nothing alone: `y + 1`

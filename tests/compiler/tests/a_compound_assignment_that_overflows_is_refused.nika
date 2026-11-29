@@ -1,4 +1,4 @@
-// #1586 (ADR-395): `x op= k` is `x = x op k`, and is refused where the
+// #1586 (ADR-prover-refusals-v1): `x op= k` is `x = x op k`, and is refused where the
 // operation written out is: a sum of constants past its type is NK1116, a
 // constant divisor of zero NK1118, on a name and on a slot. What the prover
 // shows: `a_compound_assignment_shown_to_overflow_is_refused`.
