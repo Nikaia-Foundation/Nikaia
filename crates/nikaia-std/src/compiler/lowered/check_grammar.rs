@@ -680,8 +680,8 @@ pub(crate) fn grammar_can_fail(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_can_fail(world, &inner.node) },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_can_fail(world, &pat.node) },
-        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = true; break; } } __nikaia_found }),
-        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in parts.iter() { if !__nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = false; break; } } __nikaia_found }),
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => true,
     }
 }

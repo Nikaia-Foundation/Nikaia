@@ -205,6 +205,9 @@ pub mod meta {
 /// `explicit_counter_loop` and `manual_range_contains`, as there too: a
 /// counter beside a `for` and `c >= 'a' && c <= 'z'` stay as written
 /// (`paths.nika`, #2300).
+/// `match_single_binding`, as in `compiler` below: a chain over a list is a
+/// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
+/// made lives as long as the loop (ADR-chain-loop-v1 D6, #2927).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,
@@ -216,7 +219,8 @@ pub mod meta {
     clippy::useless_conversion,
     clippy::needless_borrow,
     clippy::type_complexity,
-    clippy::borrow_deref_ref
+    clippy::borrow_deref_ref,
+    clippy::match_single_binding
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");

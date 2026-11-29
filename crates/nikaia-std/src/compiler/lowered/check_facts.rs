@@ -527,7 +527,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     let mut vouched: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut refused = refused; #[allow(unused_mut, clippy::redundant_locals)] let mut at_run_time = at_run_time; #[allow(unused_mut, clippy::redundant_locals)] let mut arrives = arrives; #[allow(unused_mut, clippy::redundant_locals)] let mut by_the_test = by_the_test; #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved; #[allow(unused_mut, clippy::redundant_locals)] let mut preconditions = preconditions; #[allow(unused_mut, clippy::redundant_locals)] let mut assumed = assumed;
     if !assumed.is_empty() { vouched = format!("; assumed {}", assumed.len() as i64); }
     if !derived.is_empty() { vouched = format!("{}; derived from the callers {}", vouched, derived.len() as i64); }
-    let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in rules.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&r| { r.starts_with("found\t") }) as i64; } __nikaia_count });
+    let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&r| { r.starts_with("found\t") }) as i64; } __nikaia_count } } });
     if (unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }) > 0 { vouched = format!("{}; type rules {} (written {}, found {}, not found {})", vouched, unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }, written.len() as i64, found, rules.len() as i64 - found); }
     let mut out: String = format!("asserts in {}: {} - not proved {} (refused {}, checked at run time {}, checked by a test {}); checked where the words arrive {}; proved {} (proved {}{}, preconditions proved at every call {}){}\n", path, unsafe { nikaia_std::proven::add::<i64>(unproved, arrives.len() as i64) } + done, unproved, refused.len() as i64, at_run_time.len() as i64, by_the_test.len() as i64, arrives.len() as i64, done, proved.len() as i64, looped, preconditions.len() as i64, vouched); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut assumed = assumed;
     let mut red: Vec<String> = vec![];
@@ -542,10 +542,11 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     out.push_str(&check_report_rows(&arrives.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned().collect::<Vec<_>>(), "\x1b[94m", colour));
     out.push_str(&check_report_rows(&assumed, "\x1b[33m", colour));
     out.push_str(&check_report_rows(&green, "\x1b[32m", colour));
-    for (k, label) in written.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match written.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, label) = __nikaia_item; 
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  {}  written  {}: checked at {} points\n", path, label, (*nikaia_std::index::get(&points, nikaia_std::index::at(k))).len() as i64)); };
         for (row, paint) in (*unsafe { nikaia_std::proven::read(&points, (k) as usize) }).iter() { out.push_str(&check_report_rows(&vec![nikaia_std::block::Text::from(row.to_string())], paint, colour)); }
-    }
+    } } } }
     for row in rules.iter() {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 4 { continue; }
