@@ -298,7 +298,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     if declared_here && named && runs && wants_throwing_fn && found_fn && !found_throws { state.facts.infallible_fn_values.insert(id_of(arg) as i64, arity); }
     if named && wants_fn && found_fn {
         state.facts.named_fn_values.insert(id_of(arg) as i64, viewed);
-        if any_generic { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
+        if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
     }
     if declared_here && named && runs && wants_pausing_fn && found_fn { state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity); }
     if declared_here && wants_fn && found_fn && runs && !check_core_args_a_run_parameter(&state, world, arg) && !named {

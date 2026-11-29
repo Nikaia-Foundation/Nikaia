@@ -859,7 +859,7 @@ impl EmitState {
         for at in 0..signature.params.len() as i64 {
             let lends = emit_arg_lends_own(contract, at, world.library, &self.described);
             let slot_lends = at < viewed.len() as i64 && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
-            let one: i64 = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else { 0 };
+            let one: i64 = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else if lends && emit_arg_lent_unsized(&unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { 3 } else { 0 };
             any = any || one != 0;
             lent.push(one);
         }
@@ -934,6 +934,13 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         out.push(&format!("({})", emit_arg_passing(&names, &lent)));
         Ok(true)
+    }
+}
+
+pub(crate) fn emit_arg_lent_unsized(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => name == "String" || name == "Vec" || name == ARRAY,
+        _ => false,
     }
 }
 
