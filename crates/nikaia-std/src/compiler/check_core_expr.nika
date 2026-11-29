@@ -611,7 +611,9 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         },
         Expr::Spawn { body, written_async, child, within, admission, .. } => {
             check_core_async_admission(state, world, host, admission, span)
-            if written_async && state.flow.loops > 0 {
+            // A free task, `async(detached)`, may stand in a loop's body: its
+            // group is the process, so no group's tasks are counted (D42).
+            if written_async && child && state.flow.loops > 0 {
                 state.an_async_inside_a_loop(span)
             }
             if !written_async && !child {

@@ -68,9 +68,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_spawn_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, span: &Span) {
-        let mut edit: Option<CheckEdit> = None;
-        let mut help: String = String::from("Write `async(detached) fn { … }`, the same task; `nikaia fix --only NK2123` makes the edit.");
-        if self.flow.loops > 0 { help = String::from("`async(detached)` is refused inside a loop's body (`NK2120`): to run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`."); } else { edit = word_replaced(world, whole, "spawn", "async(detached)"); }
+        let edit = word_replaced(world, whole, "spawn", "async(detached)");
+        let help: String = String::from("Write `async(detached) fn { … }`, the same task; `nikaia fix --only NK2123` makes the edit.");
         let mut warned = check_refusal("NK2123", span, String::from("`spawn` is replaced by `async(detached)`, which starts the same task."), vec![String::from("`spawn fn { … }` is the earlier spelling of `async(detached) fn { … }` (ADR-async-v6 D13); it is removed once every use is rewritten.")], Some(help));
         warned.severity = CheckSeverity::Warning;
         warned.edit = edit;

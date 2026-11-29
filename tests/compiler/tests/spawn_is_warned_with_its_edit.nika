@@ -1,6 +1,6 @@
 // #990: `spawn fn { … }` warns `NK2123`, with the edit to
-// `async(detached) fn { … }` (ADR-async-v6 D39); inside a loop's body the
-// warning has no edit, since `async` is refused there (`NK2120`).
+// `async(detached) fn { … }` (ADR-async-v6 D39), inside a loop's body too,
+// where a free task may stand (D42, #2828).
 use std::task
 
 fn work(n: i64) -> i64 sync {

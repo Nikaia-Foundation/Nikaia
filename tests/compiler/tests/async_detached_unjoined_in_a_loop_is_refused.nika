@@ -1,0 +1,8 @@
+// #2828: `async(detached)` may stand in a loop's body (ADR-async-v6 D42),
+// but a bound handle that leaves its scope unjoined is still `NK2109`.
+
+fn main() throws {
+    for i in [1, 2] {
+        let h = async(detached) fn { println(f"{i}") }
+    }
+}
