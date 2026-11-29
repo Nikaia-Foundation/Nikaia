@@ -50,13 +50,14 @@ difference is the finding. The numbers, the method and the confound are in
 
 Everything above measures `nikaia_std` from Rust.
 [ADR-292](../../docs/specification/adr/adr-292.md) D6 is a **lowering**: at
-`user_parallelism = no` the branches of an `overlap { … }` block (Part I 8.1.2)
-are emitted onto `nikaia_std::task::overlap2`. `lowered.nika` counts that, through
+`user_parallelism = no` the tasks of a tuple `(async a, async b)` (ADR-async-v7
+D6, D9) are emitted onto a `nikaia_std::task::group` (`overlap { … }` was
+emitted onto `nikaia_std::task::overlap2` before #990). `lowered.nika` counts that, through
 the whole pipeline and not a reduction of it:
 
 | what | how |
 |---|---|
-| `pair.nika` | two reads in an `overlap` block, in a loop, at `user-parallelism = "no"` |
+| `pair.nika` | two reads as two tasks of a tuple, in a loop, at `user-parallelism = "no"` |
 | `sequential.nika` | the same two reads one after the other |
 
 ```sh

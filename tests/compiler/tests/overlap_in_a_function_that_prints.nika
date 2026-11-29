@@ -23,10 +23,7 @@ fn load(which: String) -> String throws {
 fn main() throws {
     let pair = (async load("c"), async load("d"))
     println(f"{pair.0} {pair.1}")
-    let failed = overlap {
-        load("a")
-        load("e")
-    } catch {
+    let failed = async { (async load("a"), async load("e")) } catch {
         match error {
             LoadError::Missing(w) => println(f"{w} caught"),
             else => println("other"),
