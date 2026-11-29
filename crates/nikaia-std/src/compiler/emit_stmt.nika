@@ -1653,13 +1653,42 @@ impl EmitState {
             let stepped_bound = if pool != null { "__nikaia_line" } else { bound.clone() }
             let pad = "    ".repeat(depth)
             let inner = "    ".repeat(depth + 1)
+            // **The steps between the stream and the loop are the loop's**
+            // (ADR-chain-loop-v1 D6, #2899): `filter`, `take`, `skip` and
+            // `step_by` are conditions and counters before the body, over
+            // the pool's cursor, and no library walks them.
+            let mut steps: Vec[Expr] = []
+            let mut walked: Expr = iter.clone()
+            if pool != null {
+                let found = emit_chain_over_stream(world, iter, ["filter", "take", "skip", "step_by"], steps)
+                if found != null && steps.len() > 0 {
+                    walked = found ?? iter.clone()
+                } else {
+                    steps = []
+                }
+            }
             out.push("{\n")
             out.push(inner)
             out.push("let mut __nikaia_sequence = ")
-            self.emit_expr(world, walk, out, host, iter, depth + 1, flow, scope)
+            self.emit_expr(world, walk, out, host, walked, depth + 1, flow, scope)
             // A produced sequence is walked by value (ADR-105 D2).
             out.push(f"{opened};\n")
             out.push(inner)
+            if steps.len() > 0 {
+                let mut lets = EmitOut::empty()
+                let mut heads = EmitOut::empty()
+                let mut checks = EmitOut::empty()
+                self.emit_stream_steps(world, walk, lets, heads, checks, host, steps, "__nikaia_text", "__nikaia_view", true, depth + 1, flow, scope)
+                out.append(lets)
+                let step = if self.facts.fallible_loops.contains(at) { "__nikaia_parts?" } else { "__nikaia_parts" }
+                let opening = f"{heads.buf}let Some(__nikaia_line) = __nikaia_sequence.next_line(){emit_async_pause(walk)} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {checks.buf}let ({bound}, __keep_{at}, __place_{at}) = {step};"
+                out.push(f"{allowed}loop ")
+                self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))
+                out.push("\n")
+                out.push(pad)
+                out.push("}")
+                return
+            }
             // **Each step is a pause of the main line** (ADR-async-v7 D37):
             // under a gate, the waiting tasks start meanwhile.
             out.push(f"{allowed}while let Some({stepped_bound}) = __nikaia_sequence.{stepped}(){emit_async_pause(walk)} ")
