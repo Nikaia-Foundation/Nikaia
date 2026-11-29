@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1563] — 2026-11-29
+
+**async(detached) may stand in a loop's body; NK2123 gives its edit there (ADR-async-v6 D42) (#2828)**
+- async(detached) inside a loop's body: a free task's group is the process, so `NK2120` no longer refuses it (ADR-async-v6 D42), and `NK2123` writes `async(detached)` for a `spawn` in a loop too.
+
 ## [0.0.1562] — 2026-11-29
 
 **Builders' changes (#1213, #2799, #2830)**
