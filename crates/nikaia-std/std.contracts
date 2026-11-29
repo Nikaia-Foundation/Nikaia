@@ -2351,19 +2351,10 @@ sync = true
 touches = []
 signature = "(data: ref Vec[u8]) -> String"
 
-# Whether this machine offers SHA-256 in hardware (x86-64's SHA extensions),
-# a platform primitive (ADR-platform-layer-v1): the choice of path is the
-# caller's.
-[fn."hash::sha256_hardware"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "() -> bool"
-
 # SHA-256's compression of the 64 bytes at `off` into `state`, in hardware
-# (ADR-platform-layer-v1): one platform operation, called only where
-# `sha256_hardware()` said yes.
+# (ADR-platform-layer-v1): one platform operation, in a build whose CPU level
+# has `target::Instruction::Sha256` (ADR-371 D2, D6); the caller asks in a
+# `comptime`, so the path not taken is not in the binary.
 [fn."hash::sha256_block_hardware"]
 pub = true
 panics = true
@@ -2514,13 +2505,14 @@ signature = "() -> thread::Id"
 # that builds or runs.
 
 # An instruction a CPU level may have: `Crc32c` (x86-64 from `x86-64-v2`,
-# AArch64 with `crc`), `Bmi2` and `Avx2` (x86-64 from `x86-64-v3`).
+# AArch64 with `crc`), `Bmi2` and `Avx2` (x86-64 from `x86-64-v3`), `Sha256`
+# (x86-64's SHA extensions, AArch64's `sha2`; no named x86-64 level).
 [type."target::Instruction"]
 pub = true
 crosses = true
 compares = true
 copies = true
-variants = ["Crc32c", "Bmi2", "Avx2"]
+variants = ["Crc32c", "Bmi2", "Avx2", "Sha256"]
 
 # Whether the CPU level the program is built for has `i`.
 [fn."target::has"]

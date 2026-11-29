@@ -1,47 +1,37 @@
 //! **SHA-256's compression of one 64-byte block with x86-64's SHA
 //! extensions** (`sha256rnds2`, `sha256msg1`, `sha256msg2`), where the
-//! running machine has them.
+//! build's CPU level has them (`--cpu=native` on such a machine; no named
+//! x86-64 level has them; ADR-371 D2, D6).
 //!
 //! The caller is `nikaia-std`'s `hash::sha256_block_hardware`, a platform
-//! primitive (ADR-platform-layer-v1): whether to take this path is decided in
-//! Nikaia, after asking [`available`]. [`block`] asks once more and refuses to
-//! run without the extensions, so that it is a safe function: the `unsafe`
-//! here is the call of the `#[target_feature]` function after that check.
+//! primitive (ADR-platform-layer-v1), which calls [`block`] where `cfg` says
+//! the build has the extensions. Whether a digest takes this path is decided
+//! in Nikaia, by `target::has(target::Instruction::Sha256)` in a `comptime`:
+//! nothing decides at run time.
+//!
+//! The `unsafe` is the call of the `#[target_feature]` function, which
+//! `core::arch` asks for even where the build enables the features for every
+//! function, and the unaligned loads and stores of the state and the block.
+//! Every `unsafe` here, and the argument for it, is listed in `README.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
-
-/// Whether the running machine has the SHA extensions and the SSE levels
-/// their use needs. `std` caches the answer, so asking again costs a load.
-pub fn available() -> bool {
-    #[cfg(target_arch = "x86_64")]
-    {
-        std::is_x86_feature_detected!("sha")
-            && std::is_x86_feature_detected!("sse2")
-            && std::is_x86_feature_detected!("ssse3")
-            && std::is_x86_feature_detected!("sse4.1")
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        false
-    }
-}
+#![no_std]
 
 /// SHA-256's compression of `block` into `state` (FIPS 180-4 6.2.2).
-///
-/// # Panics
-///
-/// Where [`available`] is false: the caller is to ask first.
-#[inline]
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "sha",
+    target_feature = "ssse3",
+    target_feature = "sse4.1"
+))]
+#[inline(always)]
 pub fn block(state: &mut [u32; 8], block: &[u8; 64]) {
-    assert!(available(), "sha256_ni::block without the SHA extensions");
-    #[cfg(target_arch = "x86_64")]
-    // SAFETY: `available()` checked every feature `compress` enables.
-    unsafe {
-        compress(state, block)
-    }
+    // SAFETY: the `cfg` above says the build enables every feature
+    // `compress` lists, for every function.
+    unsafe { compress(state, block) }
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any(test, target_feature = "sha")))]
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -53,8 +43,12 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any(test, target_feature = "sha")))]
 #[target_feature(enable = "sha,sse2,ssse3,sse4.1")]
+// Never inlined: the SHA instructions have only a legacy SSE encoding, and
+// inside a caller that used 256-bit registers each of them would pay the
+// AVX-SSE transition; the call boundary is where `vzeroupper` goes.
+#[inline(never)]
 fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     use core::arch::x86_64::*;
     let mask = _mm_set_epi64x(
@@ -109,5 +103,79 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
         let sp = state.as_mut_ptr().cast::<__m128i>();
         _mm_storeu_si128(sp, dcba);
         _mm_storeu_si128(sp.add(1), hgef);
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests {
+    extern crate std;
+
+    /// The definition (FIPS 180-4 6.2.2), a round at a time.
+    fn slow(state: &mut [u32; 8], block: &[u8; 64]) {
+        let mut w = [0u32; 64];
+        for t in 0..16 {
+            w[t] = u32::from_be_bytes(block[4 * t..4 * t + 4].try_into().unwrap());
+        }
+        for t in 16..64 {
+            let s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3);
+            let s1 = w[t - 2].rotate_right(17) ^ w[t - 2].rotate_right(19) ^ (w[t - 2] >> 10);
+            w[t] = w[t - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[t - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+        for (k, wt) in super::K.iter().zip(w) {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(*k)
+                .wrapping_add(wt);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let t2 = s0.wrapping_add((a & b) ^ (a & c) ^ (b & c));
+            (h, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
+        }
+        for (s, v) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *s = s.wrapping_add(v);
+        }
+    }
+
+    /// The instructions against the definition, where the host has them
+    /// (older hosts skip it; the build's own path is the caller's).
+    #[test]
+    fn the_instructions_are_the_definition() {
+        if !(std::is_x86_feature_detected!("sha")
+            && std::is_x86_feature_detected!("ssse3")
+            && std::is_x86_feature_detected!("sse4.1"))
+        {
+            return;
+        }
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut fast = [
+            0x6a09e667u32,
+            0xbb67ae85,
+            0x3c6ef372,
+            0xa54ff53a,
+            0x510e527f,
+            0x9b05688c,
+            0x1f83d9ab,
+            0x5be0cd19,
+        ];
+        let mut want = fast;
+        for _ in 0..1000 {
+            let mut block = [0u8; 64];
+            for b in block.iter_mut() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                *b = seed as u8;
+            }
+            // SAFETY: the host has every feature `compress` lists, checked above.
+            unsafe { super::compress(&mut fast, &block) };
+            slow(&mut want, &block);
+            assert_eq!(fast, want);
+        }
     }
 }
