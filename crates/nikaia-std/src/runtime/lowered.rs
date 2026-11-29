@@ -35,6 +35,8 @@ use nikaia_std::env;
 #[allow(unused_imports)]
 use nikaia_std::fs;
 #[allow(unused_imports)]
+use nikaia_std::hash;
+#[allow(unused_imports)]
 use nikaia_std::html;
 #[allow(unused_imports)]
 use nikaia_std::mem;
@@ -44,6 +46,8 @@ use nikaia_std::process;
 use nikaia_std::rt;
 #[allow(unused_imports)]
 use nikaia_std::supervisor;
+#[allow(unused_imports)]
+use nikaia_std::target;
 #[allow(unused_imports)]
 use nikaia_std::text;
 #[allow(unused_imports)]
@@ -278,10 +282,6 @@ pub mod fixed {
     #[allow(unused_imports)]
     pub use super::{fnv, displace};
 }
-pub mod hash {
-    #[allow(unused_imports)]
-    pub use super::{fx_add, fx_finish, hash_bytes, hash_short, hash_long};
-}
 pub mod http1 {
     #[allow(unused_imports)]
     pub use super::{Field, Line, Written, Header, Read, Http1, read_head, written};
@@ -306,10 +306,6 @@ pub mod restart_policy {}
 pub mod run_config {
     #[allow(unused_imports)]
     pub use super::{Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, config_read};
-}
-pub mod target {
-    #[allow(unused_imports)]
-    pub use super::{Instruction, level_has};
 }
 pub mod text_float {
     #[allow(unused_imports)]
@@ -379,4 +375,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "18d3733aa6ca026349e1fabdfb5c7658e38464913690c593a76d611e5fbca824";
+pub const LOWERED_DIGEST: &str = "b9ac00094f81c540f1a9ac840daba4290f3c8b478471b839c1d035683992d164";

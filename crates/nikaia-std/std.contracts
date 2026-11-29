@@ -2340,8 +2340,17 @@ signature = "(crc: u32, word: u64) -> u32"
 
 # ## The SHA-256 digest (#922)
 #
-# **`hash::sha256_hex(data)` is the SHA-256 digest of `data` (FIPS 180-4) as 64
-# lowercase hex characters**, the text the toolchain's build cache keys on.
+# **`hash::sha256(data)` is the SHA-256 digest of `data` (FIPS 180-4), its 32
+# bytes, and `hash::sha256_hex(data)` the same digest as 64 lowercase hex
+# characters**, the text the toolchain's build cache keys on.
+
+# The SHA-256 digest of `data`, its 32 bytes (#2957).
+[fn."hash::sha256"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(data: ref Vec[u8]) -> Vec[u8]"
 
 # The SHA-256 digest of `data`, in lowercase hex.
 [fn."hash::sha256_hex"]

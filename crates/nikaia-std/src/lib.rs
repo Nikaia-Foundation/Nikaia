@@ -205,12 +205,17 @@ pub mod meta {
 /// `explicit_counter_loop` and `manual_range_contains`, as there too: a
 /// counter beside a `for` and `c >= 'a' && c <= 'z'` stay as written
 /// (`paths.nika`, #2300).
+/// `no_effect` and `clone_on_copy`: a function's precondition (an `assert` at
+/// its top) is lowered a checked wrapper that clones its operands and an
+/// unchecked body that starts with `();` (`hash.nika`'s `sha256_be32`, #2957).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,
     clippy::comparison_to_empty,
     clippy::explicit_counter_loop,
     clippy::manual_range_contains,
+    clippy::no_effect,
+    clippy::clone_on_copy,
     clippy::unnecessary_cast,
     clippy::too_many_arguments,
     clippy::useless_conversion,
