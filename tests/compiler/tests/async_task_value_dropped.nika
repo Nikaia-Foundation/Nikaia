@@ -1,9 +1,7 @@
 // A lambda where the function type hands back nothing drops its body's
 // value, as a named function without a result type does (#1321): a task of
-// `task::scope`, code a function of the program runs, and code kept in a
+// a group, code a function of the program runs, and code kept in a
 // field.
-use std::task
-
 struct Hook {
 	run: fn()
 }
@@ -18,9 +16,9 @@ fn three() -> i64 throws {
 }
 
 fn main() throws {
-	let r = task::scope fn(s) {
-		s.spawn fn { 1 }
-		s.spawn fn { three() }
+	let r = async {
+		async fn { 1 }
+		async fn { three() }
 		2
 	}
 	println(r)

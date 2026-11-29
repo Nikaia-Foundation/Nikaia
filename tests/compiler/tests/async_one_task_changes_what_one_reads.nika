@@ -1,8 +1,5 @@
 fn main() throws {
     let mut a: Vec[i64] = []
-    let p = overlap {
-        a.push(1)
-        a.len()
-    }
+    let p = (async a.push(1), async a.len())
     println(a.len().to_string())
 }
