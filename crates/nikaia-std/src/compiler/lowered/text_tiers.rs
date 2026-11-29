@@ -4764,12 +4764,16 @@ pub(crate) fn std_container_args(callee: &str, args: &[Expr], ask: &TierAsk<'_, 
             kept_unseen(arg, ask, walk);
             owned_literal_lets(arg, ask, walk);
         }
+        let owns_inside = ((at) as usize) < params.len() && std_owns_text_inside(&unsafe { nikaia_std::proven::read(&params, (at) as usize) }.1);
         if ((at) as usize) < params.len() { std_whole_list(arg, &unsafe { nikaia_std::proven::read(&params, (at) as usize) }.1, ask, walk); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let whole = source_of(extend_source(arg, ask), ask, walk);
         if whole.is_some() {
             let found = match whole { Some(__nikaia_value) => __nikaia_value, None => return };
-            if a_followed(ask.names, &found.ty) && holds_text(ask.names, &found.ty) { demote_inside(&found.owner, &found.ty, &mut vec![], ask, walk); }
+            if a_followed(ask.names, &found.ty) && holds_text(ask.names, &found.ty) {
+                demote_inside(&found.owner, &found.ty, &mut vec![], ask, walk);
+                if owns_inside { unlinked_inside(&found.owner, &found.ty, &mut vec![], ask, walk); }
+            }
         }
     }
 }

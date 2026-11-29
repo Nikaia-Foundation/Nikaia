@@ -57,8 +57,18 @@ compiler (~31 %) and of `nikaia-std` and the runtime, the crates (`winnow`,
 `clap`), the certificate checker, the OS.
 
 **Is there a formal semantics?** No. Parts I-III (about 6,700 lines) are
-precise prose: rules and refusals, not a grammar in a formal notation, typing
-judgements or an operational semantics. Part of a program's meaning is
+precise prose: rules and refusals, not typing judgements or an operational
+semantics. The syntax is the exception: it is written down as a grammar in a
+formal notation, the PEG of the `grammar!` block in
+`crates/nikaia/src/parser/mod.rs` (about 430 rules, in `winnow-grammar`'s
+notation), which the compiler parses with; it moves to
+`crates/nikaia-std/src/compiler/parser_grammar.nika` in the grammar syntax of
+[ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md) (the
+lexical rules so far, #557). It is not normative: the specification does not
+cite it as the definition of the syntax, six of its rules (`extern rule`:
+number literals, line breaks, docs) are Rust outside it, and its line-break
+handling is state the actions keep; the Nikaia grammar has no state (D3) and
+makes the line breaks built-ins (D1, D2). Part of a program's meaning is
 defined by its lowering to Rust, and Rust has no complete formal semantics
 either (MiniRust and RustBelt cover cores). So claim (a) has today no
 statement it could be proved against; that is the first missing piece, not
@@ -125,11 +135,11 @@ solvers) or major rework; E probably never.
 | 3 | Stage 2 fixpoint: the lowered compiler lowers itself byte-identically; reproducible build | A/B | ADR-294 D5; reachable once Stage 1 is |
 | 4 | Absence of run-time errors in the compiler's Nikaia code (claim b) | B | prover extensions (`if` values, lengths and counters #432 #383 #388, `push`/`len`), then each remaining check proved or turned into a guard; incremental, rides with the moves |
 | 5 | Absence of run-time errors in the certificate checker (the trusted kernel) | B | small and leaf-shaped; first candidate for item 4 |
-| 6 | Parser against a formal grammar: grammar written down, round-trip `parse(fmt(t)) == t` as a property test | B | grammar text plus fuzzing (14.3); a proof of the parser is D |
+| 6 | Parser against a formal grammar: the grammar declared the normative syntax, round-trip `parse(fmt(t)) == t` as a property test | B | the grammar is written down and is what the compiler parses with (section 1); missing: the specification citing it (once `parser_grammar.nika` holds the syntactic rules and no `extern rule` is left), the round-trip test, fuzzing (14.3); a proof of the parser is D |
 | 7 | Local functional contracts on components (struct rules, preconditions on the tree, spans nest) | B | ADR-369 rules and ADR-269 D5 exist; need postconditions |
 | 8 | Contracts over collections and recursion (the checker's tables are consistent, a walk visits every node); the ladder from a named property (B, ADR-381) to rules over every element is [`facts-about-data.md`](facts-about-data.md) | C | needs quantifiers, inductive predicates, `ensures`, lemmas, termination measures: a Dafny-level verifier in our own tool |
 | 9 | Reference semantics (optional, not needed for claim b): an executable reference interpreter declared the meaning, compiled output compared with it | B/C | today's `interpreter` evaluates nothing (Stage 0); a new one, rule by rule ([`formal-semantics.md`](formal-semantics.md), level 2) |
-| 10 | Mathematical semantics of Nikaia (formal grammar, typing, operational rules) | C/D | rewriting Parts I-II as a formal object; mechanised only in a proof assistant; levels and examples in [`formal-semantics.md`](formal-semantics.md) |
+| 10 | Mathematical semantics of Nikaia (formal grammar, typing, operational rules) | C/D | the grammar exists (item 6); typing and operational rules mean rewriting Parts I-II as a formal object; mechanised only in a proof assistant; levels and examples in [`formal-semantics.md`](formal-semantics.md) |
 | 11 | Soundness of the checker (well-typed programs do not go wrong; contracts imply rustc's borrow checker accepts) | D | needs item 10 and a proof assistant; rustc's borrow checker is a backstop for memory safety meanwhile |
 | 12 | Translation validation of the lowering per build (each function's Rust equals its Nikaia) | D | needs items 10 and 13 and an equivalence checker; per-rule validation (Alive2/ISLE style) for arithmetic and indexing alone is C |
 | 13 | A formal semantics of the Rust the lowering writes | D | MiniRust/RustBelt are partial; a model of our narrow safe subset in a proof assistant |

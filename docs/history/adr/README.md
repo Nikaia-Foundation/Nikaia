@@ -351,3 +351,5 @@ record's reader.
 | [299](adr-299.md) D16-D18 | [grammar-2](adr-grammar-2.md) D3, D9 | one mapping rule with `members[S]` (Part II 10.8); SQL keeps its strict settings |
 | [296](adr-296.md) D25 | [299](adr-299.md) D21 | the author may mark one entry `main`; the compiler still picks none |
 | [299](adr-299.md) D4, D8 | [338](../../specification/adr/adr-338.md) D2 | the database protocol is the official package `db` |
+| [341](adr-341.md) | `Eq` and `Ord` Are Traits of the Language, a Bound on Them Gives the Operators, and a Program Writes `impl Eq` and `impl Ord` for the Types It Declares | [ADR-traits-order-v1](../../specification/adr/adr-traits-order-v1.md) | D1→D1, D2→D2, D3→D3, D4→D4, D5→D5, D6→D6 |
+| [ordering-v1](adr-ordering-v1.md) | `Ordering` Has Rust's Methods: `then`, `then_with`, `reverse` and the Six Tests | [ADR-traits-order-v1](../../specification/adr/adr-traits-order-v1.md) | D1→D7, D2→D8, D3→D9 |

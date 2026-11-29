@@ -6719,6 +6719,7 @@ fn std_container_args(callee: ref String, args: ref Vec[Expr], ask: ref TierAsk,
             kept_unseen(arg, ask, walk)
             owned_literal_lets(arg, ask, walk)
         }
+        let owns_inside = at < params.len() && std_owns_text_inside(params[at].1)
         if at < params.len() {
             std_whole_list(arg, params[at].1, ask, walk)
         }
@@ -6728,6 +6729,15 @@ fn std_container_args(callee: ref String, args: ref Vec[Expr], ask: ref TierAsk,
             let found = whole ?? return
             if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
                 demote_inside(found.owner, found.ty, [], ask, walk)
+                // **A container handed whole to a `std` parameter that owns
+                // its text is never both kinds** (#2916): `process::run`'s
+                // `Vec[String]` is `List<Text>` below, so a view pushed into
+                // the list is refused (`NK1102`) and static text is built
+                // into text of its own, as for one lent whole (`lent_whole`),
+                // not taken as `EitherText`, which rustc refused (`NK1343`).
+                if owns_inside {
+                    unlinked_inside(found.owner, found.ty, [], ask, walk)
+                }
             }
         }
     }
