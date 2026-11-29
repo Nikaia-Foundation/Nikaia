@@ -1,0 +1,271 @@
+// crates/nikaia-std/src/compiler/project_git.nika
+//
+// **A Nikaia package by `git`, fetched by Nikaia** (ADR-registry-1 D10,
+// decided ahead of the rest of that record by the owner 2026-11-29, #2958).
+//
+// `base85n = { git = "https://…", rev = "<40 hex digits>", subdir = "nikaia" }`
+// is fetched here, that one commit and shallow, into the user cache, with
+// `git` as a process and no hook run; it is read from there as a package by
+// `path` (ADR-286 D15), so Cargo sees only a path. A commit already in the
+// cache is not fetched again, so a build without network works once it is
+// there.
+//
+// **What is checked is the content, not Git's SHA-1** (ADR-registry-1 D4):
+// the files Git tracks at that commit under `subdir`, as Git holds them, are
+// put into the byte stream of the `nkpkg` archive, version 1, and hashed
+// with SHA-256. The
+// hash is pinned in `nikaia.lock` with the URL and the commit on the first
+// fetch, and every later read compares: another hash for the same URL and
+// commit stops the build with both values. The compiler's `Manifest::read`
+// hands the manifest and the recorded pins over, and keeps the directories
+// and the pins this answers; it decides nothing (ADR-platform-layer-v1 D5).
+
+use std::collections
+use std::fs
+use std::hash
+use std::process
+
+/// **What `nikaia.lock` holds of one package by `git`** (#2958 rule 4):
+/// where it was fetched from, and the hash of what was there.
+pub struct ProjectGitPin {
+    /// The repository, as `git = "…"` says it.
+    pub url: String,
+    /// The commit, all 40 digits.
+    pub rev: String,
+    /// The package's directory in the repository; empty for its root.
+    pub subdir: String,
+    /// `sha256:nkpkg1:<64 hex digits>` (ADR-registry-1 D4).
+    pub hash: String,
+}
+
+/// What `project_git_resolve` answers for one manifest.
+pub struct ProjectGitResolved {
+    /// Each package by `git`, by its key: the directory it is read from.
+    pub dirs: collections::BTreeMap[String, fs::Path],
+    /// The pins the manifest's `nikaia.lock` holds after this read: one per
+    /// package by `git`, and no other.
+    pub pins: collections::BTreeMap[String, ProjectGitPin],
+    /// Whether the pins are written to the manifest's `nikaia.lock`: not for
+    /// a manifest inside the cache, a fetched package's own, whose files are
+    /// what its hash is taken over.
+    pub record: bool,
+}
+
+/// **Every package by `git` of `manifest`, fetched and checked** against the
+/// pins its `nikaia.lock` holds (`recorded`). `cache` is the user cache
+/// (`NIKAIA_CACHE_DIR`); the checkouts go under its `git/`.
+///
+/// A pin for the same URL, commit and `subdir` whose hash differs from what
+/// the cached directory gives stops the build with both hashes and the URL:
+/// the files are not the ones the lock was written from. A pin for another
+/// URL, commit or `subdir` is the manifest's newer word, and is replaced.
+pub fn project_git_resolve(manifest: ref ManifestFile, recorded: ref collections::BTreeMap[String, ProjectGitPin], cache: ref fs::Path) -> ProjectGitResolved throws {
+    let mut dirs: collections::BTreeMap[String, fs::Path] = collections::BTreeMap()
+    let mut pins: collections::BTreeMap[String, ProjectGitPin] = collections::BTreeMap()
+    for (name, declared) in manifest.dependencies {
+        let git = match declared.git {
+            null => continue,
+            git => git,
+        }
+        let checkout = project_git_checkout(cache, git.url, git.rev)
+        let hash = project_git_hash(checkout, git.rev, git.subdir)
+        match recorded.get(name) {
+            null => {},
+            pin => {
+                if pin.url == git.url && pin.rev == git.rev && pin.subdir == git.subdir && pin.hash != hash {
+                    throw Refused::Because(f"Dependency `{name}` from {git.url} at {git.rev} is not what `nikaia.lock` pinned: the lock says {pin.hash}, and the fetched files give {hash}. Either the repository's files or the cache's copy of them changed: remove {checkout.display()} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.")
+                }
+            },
+        }
+        let dir = if git.subdir.len() > 0 { checkout.join(git.subdir) } else { checkout }
+        dirs.insert(name.clone(), dir)
+        pins.insert(name.clone(), ProjectGitPin { url: git.url.clone(), rev: git.rev.clone(), subdir: git.subdir.clone(), hash: hash })
+    }
+    let record = match manifest.root {
+        null => false,
+        root => !root.starts_with(cache.join("git")),
+    }
+    return ProjectGitResolved { dirs: dirs, pins: pins, record: record }
+}
+
+/// **Where commit `rev` of `url` is checked out**, fetched there first where
+/// it is not: one directory per repository (its URL's digest) and commit,
+/// under the cache's `git/`.
+///
+/// `git init` without templates, so no hook is copied in, and every `git`
+/// run with `core.hooksPath` at nothing; `fetch --depth 1` of the one commit;
+/// the checkout made in a directory beside and renamed to its place at the
+/// end, so a checkout that is there is a whole one.
+fn project_git_checkout(cache: ref fs::Path, url: String, rev: String) -> fs::Path throws {
+    let key: Vec[u8] = url.bytes().collect()
+    let repo = cache.join("git").join(hash::sha256_hex(key))
+    let at = repo.join(rev)
+    if fs::exists(at, fs::Root::Anywhere) catch { false } {
+        return at
+    }
+    fs::create_dir(repo, fs::Root::Anywhere; recursive: true) catch { throw Refused::Because(f"making a place for {url} in the cache: {error}") }
+    let partial = repo.join(f"{rev}.partial")
+    fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
+    project_git_run(repo, url, ["init", "-q", "--template=", partial.display()])
+    project_git_run(partial, url, ["fetch", "-q", "--depth", "1", "--no-tags", url.clone(), rev.clone()])
+    project_git_run(partial, url, ["checkout", "-q", rev.clone()])
+    fs::rename(partial, at, fs::Root::Anywhere) catch {
+        // Another build put the same commit there first.
+        if fs::exists(at, fs::Root::Anywhere) catch { false } {
+            fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
+            return at
+        }
+        throw Refused::Because(f"keeping the checkout of {url} at {rev}: {error}")
+    }
+    return at
+}
+
+/// `git` with `args` in `dir`, run with no hook and never asking for a
+/// password; what it printed, or a refusal naming the repository.
+fn project_git_run(dir: ref fs::Path, url: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
+    all.extend(args)
+    let ran = process::run("git", all; dir: dir.display(), env: [("GIT_TERMINAL_PROMPT", "0")]) catch { throw Refused::Because(f"fetching {url}: `git` could not be run: {error}") }
+    if !ran.ok {
+        let said = ran.stderr.trim()
+        throw Refused::Because(f"fetching {url}: `git` stopped: {said}")
+    }
+    return ran.stdout
+}
+
+/// `n` as eight bytes, the most significant first.
+fn project_git_u64(mut out: Vec[u8], n: u64) {
+    for i in 0..<8 {
+        out.push(((n >> (56 - 8 * (i as u64))) & 255) as u8)
+    }
+}
+
+/// One field of an `nkpkg` entry: its length, then its bytes.
+fn project_git_field(mut out: Vec[u8], bytes: ref Vec[u8]) {
+    project_git_u64(out, bytes.len() as u64)
+    for b in bytes {
+        out.push(b)
+    }
+}
+
+/// **The content hash of the package at `subdir` of `checkout`**: the `nkpkg`
+/// archive, version 1 (ADR-registry-1 D4), as a byte stream in memory, and
+/// SHA-256 over it, written `sha256:nkpkg1:<hex>`.
+///
+/// The files are the ones Git tracks at `rev` under `subdir` (owner,
+/// 2026-11-29): exact, and with no ignore rules to read. Each path is
+/// relative to the package's directory; the entries are sorted by the
+/// paths' bytes, and the archive is their count, then per entry the path,
+/// the mode and the content, each after its length as eight bytes,
+/// big-endian. The mode is one byte, 1 where the file is executable and 0
+/// where it is not. A symbolic link, a submodule and two paths that differ
+/// only in case are refused, as the archive refuses them.
+///
+/// **The content is Git's, of that commit** (`git cat-file --batch`), not
+/// the checkout's files: a build writes its records into a package's
+/// directory (`nikaia.lock`, the ledgers), and a package that commits them
+/// would otherwise change its own hash by being built.
+fn project_git_hash(checkout: ref fs::Path, rev: String, subdir: String) -> String throws {
+    let mut args: Vec[String] = ["ls-tree", "-r", "-z", "--full-tree", rev.clone()]
+    if subdir.len() > 0 {
+        args.push("--")
+        args.push(subdir.clone())
+    }
+    let listed = project_git_run(checkout, checkout.display(), args)
+    let prefix = if subdir.len() > 0 { f"{subdir}/" } else { "" }
+    let mut entries: collections::BTreeMap[String, bool] = collections::BTreeMap()
+    let mut objects: collections::BTreeMap[String, String] = collections::BTreeMap()
+    let mut folded: collections::BTreeMap[String, String] = collections::BTreeMap()
+    for line in listed.split("\0") {
+        if line.len() == 0 {
+            continue
+        }
+        let parts: Vec[String] = line.splitn(2, "\t").map(fn(s) { s.clone() }).collect()
+        if parts.len() != 2 {
+            throw Refused::Because(f"reading the files of {checkout.display()}: `git ls-tree` printed `{line}`")
+        }
+        let words: Vec[String] = parts[0].split(" ").map(fn(s) { s.clone() }).collect()
+        if words.len() != 3 {
+            throw Refused::Because(f"reading the files of {checkout.display()}: `git ls-tree` printed `{line}`")
+        }
+        let mode = words[0]
+        let path = parts[1]
+        let relative = path.strip_prefix(prefix) ?? throw Refused::Because(f"`{path}` lies outside `{subdir}` in {checkout.display()}")
+        if mode == "120000" {
+            throw Refused::Because(f"`{relative}` in {checkout.display()} is a symbolic link, which a Nikaia package does not hold (ADR-registry-1 D4).")
+        }
+        if mode != "100644" && mode != "100755" {
+            throw Refused::Because(f"`{relative}` in {checkout.display()} is no file (mode {mode}), which a Nikaia package does not hold (ADR-registry-1 D4).")
+        }
+        let lower = relative.to_lowercase()
+        match folded.get(lower) {
+            other => throw Refused::Because(f"`{relative}` and `{other}` in {checkout.display()} differ only in case, which a case-insensitive file system makes one file (ADR-registry-1 D4)."),
+            null => {},
+        }
+        folded.insert(lower, relative.clone())
+        entries.insert(relative.clone(), mode == "100755")
+        objects.insert(relative.clone(), words[2].clone())
+    }
+    let all = project_git_objects(checkout, objects)
+    let mut stream: Vec[u8] = []
+    project_git_u64(stream, entries.len() as u64)
+    let mut at = 0
+    for (path, executable) in entries {
+        let name: Vec[u8] = path.bytes().collect()
+        project_git_field(stream, name)
+        let mode: Vec[u8] = if executable { [1] } else { [0] }
+        project_git_field(stream, mode)
+        // `<object> blob <size>`, a line feed, the content, a line feed.
+        let mut spaces = 0
+        let mut size = 0
+        while at < all.len() && all[at] != 10 {
+            let b = all[at]
+            if b == 32 {
+                spaces += 1
+            } else if spaces == 2 {
+                if b < 48 || b > 57 {
+                    throw Refused::Because(f"reading `{path}` in {checkout.display()}: `git cat-file` named no size")
+                }
+                size = size * 10 + ((b - 48) as i64)
+            }
+            at += 1
+        }
+        let end = at + 1 + size
+        if spaces != 2 {
+            throw Refused::Because(f"reading `{path}` in {checkout.display()}: `git cat-file` gave no object")
+        }
+        if end > all.len() {
+            throw Refused::Because(f"reading `{path}` in {checkout.display()}: `git cat-file` gave no whole object")
+        }
+        project_git_u64(stream, size as u64)
+        for b in all.iter().skip(at + 1).take(size) {
+            stream.push(b)
+        }
+        at = end + 1
+    }
+    return f"sha256:nkpkg1:{hash::sha256_hex(stream)}"
+}
+
+/// The objects `objects` names, in the order of their paths, as
+/// `git cat-file --batch` writes them: through a file, since a package's
+/// files need not be text.
+fn project_git_objects(checkout: ref fs::Path, objects: ref collections::BTreeMap[String, String]) -> Vec[u8] throws {
+    let mut asked: String = ""
+    for (_, object) in objects {
+        asked.push_str(object)
+        asked.push('\n')
+    }
+    let scratch = fs::scratch() catch { throw Refused::Because(f"reading the files of {checkout.display()}: {error}") }
+    let into = scratch.path().join("objects")
+    let ran = process::run("git", ["-c", "core.hooksPath=/dev/null", "cat-file", "--batch"]; dir: checkout.display(), stdin: process::Input::Text(asked), stdout: process::Stream::File(into.display())) catch { throw Refused::Because(f"reading the files of {checkout.display()}: `git` could not be run: {error}") }
+    if !ran.ok {
+        let said = ran.stderr.trim()
+        throw Refused::Because(f"reading the files of {checkout.display()}: `git` stopped: {said}")
+    }
+    let bytes = fs::read(into, fs::Root::Anywhere) catch { throw Refused::Because(f"reading the files of {checkout.display()}: {error}") }
+    let mut all: Vec[u8] = []
+    for b in bytes.iter() {
+        all.push(b)
+    }
+    return all
+}

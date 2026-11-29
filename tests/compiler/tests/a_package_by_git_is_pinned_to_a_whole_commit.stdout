@@ -1,0 +1,7 @@
+exit 1: in TMP/nikaia.toml: Dependency `lib` names a `tag`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write `lib = { git = "https://example.invalid/lib", rev = "<the commit, 40 hex digits>" }`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` names a `branch`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write `lib = { git = "https://example.invalid/lib", rev = "<the commit, 40 hex digits>" }`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write `lib = { git = "https://example.invalid/lib", rev = "<the commit, 40 hex digits>" }`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` has `rev = "537cde1"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write `lib = { git = "https://example.invalid/lib", rev = "<the commit, 40 hex digits>" }`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` has `subdir = "../outside"`, which leaves the repository: `subdir` names a directory inside it, without `..`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` has `subdir = "/abs"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = "nikaia"`.
+exit 1: in TMP/nikaia.toml: Dependency `lib` has a key `version`, which a Nikaia package by `git` doesn't take. Its keys are: git, rev, subdir.
