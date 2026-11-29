@@ -582,6 +582,10 @@ pub struct CheckFacts {
     pub fallible_methods: collections::BTreeSet[i64],
     pub future_lambdas: collections::BTreeSet[i64],
     pub run_lambdas: collections::BTreeSet[i64],
+    /// **The locals a lambda in `run_lambdas` captures** (#2669): inside a
+    /// kept lambda that pauses, where tasks run on threads, its closure owns
+    /// a clone of each (`emit_arg_future`).
+    pub run_lambda_captures: collections::BTreeMap[i64, Vec[String]],
     /// A lambda run in place by a parameter whose type says `throws` (#1360):
     /// its body hands back a `Result`, as a kept one's does.
     pub failing_lambdas: collections::BTreeSet[i64],
@@ -1154,6 +1158,7 @@ impl CheckFacts {
             fallible_methods: collections::BTreeSet(),
             future_lambdas: collections::BTreeSet(),
             run_lambdas: collections::BTreeSet(),
+            run_lambda_captures: collections::BTreeMap(),
             failing_lambdas: collections::BTreeSet(),
             failing_through_lambdas: collections::BTreeMap(),
             failing_through_calls: collections::BTreeMap(),

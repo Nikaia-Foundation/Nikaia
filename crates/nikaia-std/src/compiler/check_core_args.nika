@@ -206,6 +206,7 @@ fn check_core_args_lambda[H: CheckHost](mut state: CheckState, world: ref CheckW
                         state.facts.future_lambdas.insert(id)
                         if runs {
                             state.facts.run_lambdas.insert(id)
+                            state.a_run_lambdas_captures(world, id, params, body)
                         }
                     }
                     if runs && fails && declared_here {

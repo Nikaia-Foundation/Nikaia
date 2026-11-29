@@ -1124,7 +1124,21 @@ impl EmitState {
                 // before the caller's frame is. The boxed shape keeps its `move`:
                 // the future outlives the closure body it is made in.
                 let runs = self.facts.run_lambdas.contains(node_key(arg))
-                if runs {
+                // **Inside a kept lambda that pauses, where tasks run on
+                // threads, the closure owns a clone of what it captures**
+                // (#2669): one that borrows it makes rustc's `Send` of the kept
+                // lambda's future "not general enough", as a borrowed kept
+                // value does (#2017). One that changes a capture borrows it.
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(node_key(arg))
+                if owns {
+                    out.push("{ ")
+                    let captured: Vec[String] = self.facts.run_lambda_captures.get(node_key(arg))?.clone() ?? []
+                    for name in captured {
+                        let local = emit_local_name(self.facts.comptime_names, name)
+                        out.push(f"let {local} = {local}.clone(); ")
+                    }
+                    out.push(f"async move |{joined}| ")
+                } else if runs {
                     out.push(f"async |{joined}| ")
                 } else {
                     out.push(f"|{joined}| std::boxed::Box::pin(async move ")
@@ -1162,6 +1176,9 @@ impl EmitState {
                 }
                 if !runs {
                     out.push(")")
+                }
+                if owns {
+                    out.push(" }")
                 }
             },
             else => {},

@@ -156,7 +156,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, span);
                     if pauses && declared_here {
                         state.facts.future_lambdas.insert(id);
-                        if runs { state.facts.run_lambdas.insert(id); }
+                        if runs {
+                            state.facts.run_lambdas.insert(id);
+                            state.a_run_lambdas_captures(world, id, params, body);
+                        }
                     }
                     if runs && fails && declared_here { state.facts.failing_lambdas.insert(id); }
                     if !runs {

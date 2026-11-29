@@ -707,7 +707,19 @@ impl EmitState {
                 }
                 let joined = nikaia_std::block::Text::from(names.join(", "));
                 let runs = self.facts.run_lambdas.contains(&node_key(arg));
-                if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(&node_key(arg));
+                if owns {
+                    out.push("{ ");
+                    let captured: Vec<String> = nikaia_std::index::or(match self.facts.run_lambda_captures.get(&node_key(arg)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    for name in captured.iter() {
+                        let local = emit_local_name(&self.facts.comptime_names, name);
+                        out.push(&format!("let {} = {}.clone(); ", local, local));
+                    }
+                    out.push(&format!("async move |{}| ", joined));
+                } else if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
@@ -726,6 +738,7 @@ impl EmitState {
                     out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
                 } else { self.emit_core_block(world, walk, out, host, body, depth, EmitFlow::plain().at(inside.statement), &inner, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
                 if !runs { out.push(")"); }
+                if owns { out.push(" }"); }
             },
             _ => { },
         }
