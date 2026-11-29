@@ -101,7 +101,7 @@ of `events.off`, checks off:
   from 210.8 to 125.0 million, large from 4,395 to 4,351.
 * **Scalar runs checked as UTF-8 twice**: fixed (#2453). `block` and
   `fold` copy a run of the checked input at text positions (`between`,
-  ADR-374 D3/D4) instead of cutting its bytes back into text; scalars went
+  ADR-text-positions-v1 D3/D4) instead of cutting its bytes back into text; scalars went
   from 125.0 to 122.0 million, large from 4,351 to 4,343. The `from_utf8`
   left is the grammar's text captures over `Bytes`, checked by
   ADR-grammar-input-v1 D2.

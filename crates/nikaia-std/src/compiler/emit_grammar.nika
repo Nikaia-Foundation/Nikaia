@@ -49,7 +49,7 @@ fn emit_span_rule() -> String {
     return "__nikaia_span"
 }
 
-/// **A `text::Match` a rule hands back is a view of the input** (ADR-374
+/// **A `text::Match` a rule hands back is a view of the input** (ADR-text-positions-v1
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
 fn emit_grammar_input_lifetime(written: ref String) -> String {
     let mut out = String()
@@ -311,7 +311,7 @@ fn emit_parallel_fold(spec: ref FoldSpec) -> FoldSpec? {
 
 impl EmitState {
     /// **Whether this copy of a grammar hands out positions of its text**
-    /// (ADR-374 D7): the copy over text of a grammar not entered with a
+    /// (ADR-text-positions-v1 D7): the copy over text of a grammar not entered with a
     /// `Bytes` alone. Its `here` is a `text::Pos`, its `span(p)` a
     /// `text::Match`; elsewhere they are a `u32` and a `text::Span`.
     fn emit_grammar_positions(ref self, world: ref EmitWorld, def: ref GrammarDef, bytes: bool) -> bool {
@@ -639,7 +639,7 @@ impl EmitState {
             out.push("            -> { n as i64 }\n")
         }
         // **Over text a `text::Match` and a `text::Pos` of the input**
-        // (ADR-374 D7); over a `Bytes`, and in the text copy of a grammar
+        // (ADR-text-positions-v1 D7); over a `Bytes`, and in the text copy of a grammar
         // entered with a `Bytes` only, a `Span` and a `u32`.
         let positions = self.emit_grammar_positions(world, def, bytes)
         if spans && positions {

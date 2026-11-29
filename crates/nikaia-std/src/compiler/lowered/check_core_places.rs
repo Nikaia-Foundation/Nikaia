@@ -814,7 +814,7 @@ pub(crate) fn check_core_places_text_cut(state: &mut CheckState, world: &CheckWo
         },
         _ => { },
     }
-    let message = format!("`{}` is cut with brackets, `{}[{}]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-374 D3).", shown, shown, cut);
+    let message = format!("`{}` is cut with brackets, `{}[{}]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v1 D3).", shown, shown, cut);
     let mut readers = format!("`{}.graphemes` for what a reader sees", shown);
     match index {
         Expr::Range { start, end, inclusive, .. } => {
@@ -943,11 +943,11 @@ pub(crate) fn check_pos_move(state: &mut CheckState, world: &CheckWorld<'_, '_, 
     }
     if units != 1 {
         let said = if units == 0 { "names no unit" } else { "names more than one unit" };
-        state.findings.push(check_refusal("NK1285", span, format!("`{}.{}(…)` {}: a position moves in scalars, in graphemes or in bytes, exactly one of them.", shown, way, said), vec![String::from("A scalar, a grapheme and a byte are steps of different lengths, so a move says which it takes (ADR-374 D4).")], Some(format!("Write one of `{}.{}(scalars: n)`, `{}.{}(graphemes: n)` or `{}.{}(bytes: n)`.", shown, way, shown, way, shown, way))));
+        state.findings.push(check_refusal("NK1285", span, format!("`{}.{}(…)` {}: a position moves in scalars, in graphemes or in bytes, exactly one of them.", shown, way, said), vec![String::from("A scalar, a grapheme and a byte are steps of different lengths, so a move says which it takes (ADR-text-positions-v1 D4).")], Some(format!("Write one of `{}.{}(scalars: n)`, `{}.{}(graphemes: n)` or `{}.{}(bytes: n)`.", shown, way, shown, way, shown, way))));
         return;
     }
     let help: String = String::from("Take the position from the text the move walks: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; a scanner that keeps its place holds a `text::Cursor`.");
-    let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: a move is handed the text the position came from, which the compiler follows through names and branches (ADR-374 D4, D5).")];
+    let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: a move is handed the text the position came from, which the compiler follows through names and branches (ADR-text-positions-v1 D4, D5).")];
     let held: Option<CheckPosText> = check_pos_text_of(&state, world, receiver);
     if held.is_none() {
         state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but which text it belongs to is not known here: a position moves only in the text it was taken from.", shown, way), notes, Some(help)));
@@ -976,7 +976,7 @@ pub(crate) fn check_pos_in_text(state: &mut CheckState, world: &CheckWorld<'_, '
     let held: CheckPosText = match check_pos_text_of(&state, world, position) { Some(__nikaia_value) => __nikaia_value, None => return };
     let shown = written_expression(world.words, text);
     let at = written_expression(world.words, position);
-    let notes: Vec<String> = vec![String::from("A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-374 D5).")];
+    let notes: Vec<String> = vec![String::from("A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v1 D5).")];
     let help: String = format!("Take the position from `{}` itself: `{}.start()`, `{}.end()`, or a match of `{}.find(…)`.", shown, shown, shown, shown); #[allow(clippy::redundant_locals)] let notes = notes;
     if held.chosen {
         state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of a text chosen at run time.", shown, doing, at), notes, Some(help)));
@@ -1006,7 +1006,7 @@ pub(crate) fn check_pos_assigned(state: &mut CheckState, world: &CheckWorld<'_, 
     if given.is_some() && !chosen && given_key == held.key { return; }
     let of = written_expression(world.words, &held.text);
     let which = if given.is_none() { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match given { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
-    state.findings.push(check_refusal("NK1214", span, format!("`{}` holds positions of `{}`, and is given `{}`, a position {}.", local.name, of, written_expression(world.words, value), which), vec![String::from("A name keeps the text its positions belong to, which every move and cut of it is handed (ADR-374 D5).")], Some(format!("Give `{}` positions of `{}` only: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", local.name, of, of))));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` holds positions of `{}`, and is given `{}`, a position {}.", local.name, of, written_expression(world.words, value), which), vec![String::from("A name keeps the text its positions belong to, which every move and cut of it is handed (ADR-text-positions-v1 D5).")], Some(format!("Give `{}` positions of `{}` only: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", local.name, of, of))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,4 +1,4 @@
-// A position belongs to the text it was taken from (ADR-374 D5): a cut, a
+// A position belongs to the text it was taken from (ADR-text-positions-v1 D5): a cut, a
 // search or a `let mut` given a position of another text is NK1214 (#743).
 use std::text
 
