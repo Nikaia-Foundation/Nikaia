@@ -1,0 +1,17 @@
+// A chain over `io::lines()` held in a field, or in a tuple, is a state the
+// compiler writes for its shape: the lambda and the counter are its fields
+// (ADR-chain-loop-v1 D7, #2899).
+use std::io
+
+struct Holder[T] {
+    v: T,
+}
+
+fn main() throws {
+    let h = Holder { v: io::lines().filter(fn(l) { l.len() > 1 }) }
+    println(f"{h.v.count()}")
+    let t = (io::lines().take(1), 3)
+    println(f"{t.0.count()} {t.1}")
+    let m = Holder { v: io::lines().map(fn(l) { l.len() }) }
+    println(f"{m.v.collect().len()}")
+}
