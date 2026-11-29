@@ -343,7 +343,7 @@ fn a_lazy_walk_of_the_lines_hands_the_failure_to_the_walk() {
          \x20   println(f\"{long.len()}\")\n\
          }",
     );
-    assert!(walked.contains("io::lines().await.map("), "{walked}");
+    assert!(walked.contains("io::lines().await.in_pool("), "{walked}");
     assert_eq!(
         ran_with("lazy-lines", &walked, b"a\nbb\nccc\ndddd\n"),
         ("2".to_text(), true)
