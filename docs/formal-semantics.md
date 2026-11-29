@@ -17,6 +17,19 @@ the rest. A **formal semantics** writes the meaning a third time, as rules in a
 mathematical notation, so precise that a machine can check a proof about it.
 It is to the prose what a grammar is to "a statement is roughly a line".
 
+It has three parts: the **syntax** (which texts are programs), the **static
+semantics** (typing, ownership, what is refused) and the **dynamic semantics**
+(what a program does when it runs). The first exists already in a formal
+notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
+(about 430 rules), which the compiler parses with, moving to
+`crates/nikaia-std/src/compiler/parser_grammar.nika`
+([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
+lacks to be the formal syntax is in [`formal-verification.md`](formal-verification.md)
+section 1 and item 6: the specification does not cite it, six rules are Rust
+outside it, and a PEG's ordered choice means the order of its alternatives is
+part of what it says. This paper is about the other two parts; everything
+below, the gaps included, is about them.
+
 Take this program (probed on `target/fast/nikaia`, 0.0.1204):
 
 ```nika
@@ -122,6 +135,7 @@ over an enum is complete when every variant is named*, the static side of
 
 | Part of the language | Difficulty | Why |
 | :--- | :--- | :--- |
+| Syntax | **written** | the grammar above; declaring it normative and a round-trip test (`formal-verification.md` item 6) |
 | Integers, overflow, `wrapping_`/`checked_`, `if`, loops, `match`, structs, enums, calls | low | textbook; the rules above; floats need IEEE-754 as a library |
 | `T?`, `??`, `throws`/`try`, `panic`, `break`/`continue`/`return` | low-medium | one outcome kind each, passed outward |
 | Ownership, `ref`, views, the four doors (Ch. 6), the tether and the ledger | **high** | RustBelt and Stacked/Tree Borrows show the size: research-level; the typing side (what is refused) is larger than the running side |
@@ -150,7 +164,7 @@ language; that would be an exception to the rule, and it is the owner's.
 
 | Level | What | Serves | Cost |
 | :--- | :--- | :--- | :--- |
-| 0 | Prose as today | - | - |
+| 0 | Prose as today; the syntax already a grammar the compiler parses with | - | - |
 | 1 | Paper rules for a core, beside the prose (as the Wasm specification does), not machine-checked | gaps (1) | small; drifts unless kept with the prose |
 | 2 | **Executable semantics**: a reference interpreter in Nikaia, one function per rule, each citing its section; the compiled binary diffed against it on the suite and on generated programs | gaps (1), oracle (4), a second implementation (5) | medium; replaces today's Stage 0 interpreter, so it is a new build, not a check of an existing one |
 | 3 | Mechanised core in a proof assistant; type soundness of the core | (2), (3) for the core | large; another language |
