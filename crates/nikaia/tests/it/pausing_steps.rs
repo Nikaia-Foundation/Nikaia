@@ -167,9 +167,9 @@ fn every_other_loop_keeps_its_shape() {
 #[test]
 fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
     for (call, expected) in [
-        ("count()", "io::lines().await.count().await?"),
-        ("collect()", "io::lines().await.collect().await?"),
-        ("nth(2)", "io::lines().await.nth(2).await?"),
+        ("count()", "__nikaia_count += 1;"),
+        ("collect()", "__nikaia_out"),
+        ("nth(2)", "__nikaia_found = Some("),
     ] {
         let rust = rust(&format!(
             "use std::io\n\nfn walk() -> i64 throws {{\n\
@@ -178,6 +178,13 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
              }}"
         ));
         assert!(rust.contains(expected), "{call}\n{rust}");
+        // The walk is one loop the emitter writes over the pool's cursor
+        // (ADR-chain-loop-v1 D6), awaited and propagated: no step method.
+        assert!(
+            rust.contains("__nikaia_sequence.next_line().await"),
+            "{call}\n{rust}"
+        );
+        assert!(rust.contains("}).await?;"), "{call}\n{rust}");
     }
 }
 
@@ -343,7 +350,10 @@ fn a_lazy_walk_of_the_lines_hands_the_failure_to_the_walk() {
          \x20   println(f\"{long.len()}\")\n\
          }",
     );
-    assert!(walked.contains("io::lines().await.map("), "{walked}");
+    assert!(
+        walked.contains("__nikaia_sequence.next_line().await"),
+        "{walked}"
+    );
     assert_eq!(
         ran_with("lazy-lines", &walked, b"a\nbb\nccc\ndddd\n"),
         ("2".to_text(), true)
