@@ -67,6 +67,16 @@ pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
             let inner = match the_types_meet_with_holes(x, y) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Ty::Nullable(nikaia_std::block::Boxed::new(inner))
         },
+        (Ty::Seq { item, is_sync, pauses, fails, parallel, shape }, Ty::Seq { shape: other, .. }) => {
+            let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
+            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), parallel, shape: Shape { lends: false, ..shape.clone() } };
+            let other_plain = match b {
+                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), parallel, shape: Shape { lends: false, ..other.clone() } } },
+                _ => b.clone(),
+            };
+            if plain != other_plain { return None; }
+            if shape.lends && other.lends { a.clone() } else { plain }
+        },
         _ => {
             if a != b { return None; }
             a.clone()

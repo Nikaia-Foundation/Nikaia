@@ -120,7 +120,7 @@ fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty],
         }
     }
     ends = ends && (!contract.ends_by_length || sized)
-    return Ty::Seq { item: item, is_sync: is_sync, pauses: pauses, fails: failures_joined(fails, failing_set), parallel: on_every_core, shape: Shape { ends: written.ends && ends, sized: written.sized && sized, replays: written.replays, timed: written.timed || timed, one_at_a_time: written.one_at_a_time || one_at_a_time, failing_items: written.failing_items || failing_items } }
+    return Ty::Seq { item: item, is_sync: is_sync, pauses: pauses, fails: failures_joined(fails, failing_set), parallel: on_every_core, shape: Shape { ends: written.ends && ends, sized: written.sized && sized, replays: written.replays, timed: written.timed || timed, one_at_a_time: written.one_at_a_time || one_at_a_time, failing_items: written.failing_items || failing_items, lends: false } }
 }
 
 /// **What a step of a walk fails with** (#2742): empty for what is no
@@ -138,6 +138,21 @@ fn shape_failing_items(ty: ref Ty) -> bool {
         Ty::Seq { shape, .. } => shape.failing_items,
         else => false,
     }
+}
+
+/// Whether a walk is a kept chain over a stream's lines that lends them
+/// (ADR-chain-loop-v1 D7, #2899).
+fn shape_lends(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Seq { shape, .. } => shape.lends,
+        else => false,
+    }
+}
+
+/// Whether the step `key` hands a stream's lines on as they are: what a
+/// lending chain is made of (ADR-chain-loop-v1 D7).
+fn check_core_call_on_hands_on_lines(key: ref String) -> bool {
+    return key == "Seq::filter" || key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by"
 }
 
 fn shape_parallel(ty: ref Ty) -> bool {
@@ -193,7 +208,7 @@ fn a_paused_chain(key: ref String, on: ref Ty) -> bool {
 fn a_pausing_sequence(result: Ty, on: ref Ty) -> Ty {
     let on_fails = sequence_failures(on)
     return match result {
-        Ty::Seq { item, fails, parallel, shape, .. } => Ty::Seq { item: item.clone(), is_sync: false, pauses: true, fails: failures_joined(fails, on_fails), parallel: parallel, shape: Shape { ends: false, sized: false, replays: shape.replays, timed: shape.timed, one_at_a_time: shape.one_at_a_time, failing_items: shape.failing_items } },
+        Ty::Seq { item, fails, parallel, shape, .. } => Ty::Seq { item: item.clone(), is_sync: false, pauses: true, fails: failures_joined(fails, on_fails), parallel: parallel, shape: Shape { ends: false, sized: false, replays: shape.replays, timed: shape.timed, one_at_a_time: shape.one_at_a_time, failing_items: shape.failing_items, lends: shape.lends } },
         else => result,
     }
 }
