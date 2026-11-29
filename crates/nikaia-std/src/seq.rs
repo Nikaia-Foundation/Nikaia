@@ -440,7 +440,7 @@ impl<S: Step<Item = Result<T, E>>, T, E, J: Iterator> Step for OkZip<S, J> {
 /// item or the failure; a lambda handed to a walk sees the item, and the
 /// failure goes on to whatever walks the result - the eager walks here end at
 /// the first one and hand it back, which is where the program's `?` is.
-pub struct Failing<S>(pub(crate) S);
+pub struct Failing<S>(pub S);
 
 impl<S: Step<Item = Result<T, E>>, T, E> Failing<S> {
     /// The next item or failure, pausing while the step does - the shape a

@@ -7590,7 +7590,7 @@ fn a_stream_walk(iter: ref Expr, ask: ref TierAsk) -> bool {
 }
 
 /// Whether a method on a stream's lines walks them as views of its pool
-/// (ADR-stream-buffers-v1 D1): `nikaia_std::io::Views`.
+/// (ADR-stream-buffers-v1 D1): the loop or the state the emitter writes (ADR-chain-loop-v1 D6, D7).
 fn a_view_step(method: ref String) -> bool {
     return ["map", "filter", "take", "skip", "step_by", "count", "join", "fold", "any", "all", "cloned"].contains(method)
 }
