@@ -632,6 +632,15 @@ fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
     }
 }
 
+/// Whether a type is a hull (`Shared`, `SharedMut`, `Locked`) of a list,
+/// of lists, whose element nothing typed (#2689).
+fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, view } => !view && is_hull(name) && args.len() == 1 && check_core_stmt_unknown_list_levels(args[0]) > 0,
+        else => false,
+    }
+}
+
 /// How many lists stand around an element nothing typed: 1 for
 /// `Vec[?]`, 2 for `Vec[Vec[?]]`, and 0 where the type is no such list
 /// (#938).
@@ -1513,6 +1522,59 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
                 }
             },
             else => {},
+        }
+    }
+    // **So has a hull built from such a list, and what it hands out**
+    // (ADR-285 D1, #2689): `SharedMut([5, 6])` holds the list's number, as
+    // `let v = [5, 6]` does, and `n.get()` hands on the same number. No `let`
+    // stands where a list's type is written, so the literals carry it.
+    if ty == null && element_at == null {
+        if check_core_stmt_a_hull_of_an_unknown_list(bound) {
+            match value {
+                Expr::Call { args, .. } => {
+                    if args.len() == 1 {
+                        let held = state.open_list_of(world, args[0])
+                        if held != null {
+                            let found = held ?? (0, 0)
+                            element_at = found.0
+                            element_levels = found.1
+                        } else {
+                            match args[0] {
+                                Expr::ListLit { items, .. } => {
+                                    let mut all_numbers = items.len() > 0
+                                    for item in items {
+                                        if all_numbers && !state.number_shaped(world, item) {
+                                            all_numbers = false
+                                        }
+                                    }
+                                    if all_numbers {
+                                        state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(name, true, span))
+                                        state.flow.open_literal_lists.insert(span.start as i64)
+                                        for item in items {
+                                            state.open_number_given(world, span.start as i64, item, span)
+                                        }
+                                        element_at = span.start as i64
+                                    }
+                                },
+                                else => {},
+                            }
+                        }
+                    }
+                },
+                else => {},
+            }
+        } else {
+            match value {
+                Expr::MethodCall { .. } => {
+                    let held = state.open_list_of(world, value)
+                    if held != null {
+                        let found = held ?? (0, 0)
+                        element_at = found.0
+                        element_levels = found.1
+                    }
+                },
+                else => {},
+            }
         }
     }
     // **A tuple written in numbers has one open number for each part**

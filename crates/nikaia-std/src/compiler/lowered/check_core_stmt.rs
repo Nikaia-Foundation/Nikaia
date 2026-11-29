@@ -500,6 +500,15 @@ pub(crate) fn check_core_stmt_an_unknown_list(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_hull_of_an_unknown_list(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; !view && is_hull(name) && args.len() == 1 && check_core_stmt_unknown_list_levels(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) > 0 },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_unknown_list_levels(ty: &Ty) -> i64 {
     match ty {
         Ty::Named { name, args, .. } => {
@@ -1111,6 +1120,49 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                 }
             },
             _ => { },
+        }
+    }
+    if ty.is_none() && element_at.is_none() {
+        if check_core_stmt_a_hull_of_an_unknown_list(&bound) {
+            match value {
+                Expr::Call { args, .. } => {
+                    if args.len() == 1 {
+                        let held = state.open_list_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+                        if held.is_some() {
+                            let found = nikaia_std::index::or(held, || (0, 0));
+                            element_at = Some(found.0);
+                            element_levels = found.1;
+                        } else {
+                            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                                Expr::ListLit { items, .. } => {
+                                    let mut all_numbers = !items.is_empty();
+                                    for item in items.iter() { if all_numbers && !state.number_shaped(world, item) { all_numbers = false; } }
+                                    if all_numbers {
+                                        state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, true, span));
+                                        state.flow.open_literal_lists.insert(span.start as i64);
+                                        for item in items.iter() { state.open_number_given(world, span.start as i64, item, span); }
+                                        element_at = Some(span.start as i64);
+                                    }
+                                },
+                                _ => { },
+                            }
+                        }
+                    }
+                },
+                _ => { },
+            }
+        } else {
+            match value {
+                Expr::MethodCall { .. } => {
+                    let held = state.open_list_of(world, value);
+                    if held.is_some() {
+                        let found = nikaia_std::index::or(held, || (0, 0));
+                        element_at = Some(found.0);
+                        element_levels = found.1;
+                    }
+                },
+                _ => { },
+            }
         }
     }
     let mut part_opens: Vec<i64> = vec![];
