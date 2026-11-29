@@ -497,6 +497,16 @@ pub fn sysroot_drift(files: ref Vec[(String, String)], dir: ref fs::Path) -> Vec
     return drifted
 }
 
+/// **`nikaia.proofs`, where `dir` does not hold the book `lower-std` would
+/// write** (#2931, ADR-270 D22): a stale committed book is drift as a stale
+/// lowered file is.
+pub fn sysroot_proofs_drift(book: ref ProofsBook, dir: ref fs::Path) -> Vec[String] {
+    if proofs_book_as_recorded(book, dir) {
+        return []
+    }
+    return [PROOFS_FILE.clone()]
+}
+
 /// The generated files under `dir/lowered/` that `kept` does not name.
 pub fn sysroot_stale(dir: ref fs::Path, kept: ref Vec[String]) -> Vec[String] sync {
     let mut stale: Vec[String] = sysroot_generated(dir).iter().filter(fn(name) { !kept.contains(name) }).map(fn(name) { name.clone() }).collect()
