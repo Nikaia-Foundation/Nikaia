@@ -15,16 +15,20 @@ use std::cli
 use std::text
 use std::fs
 
+fn pair() -> i64 throws {
+	let (a, b) = (
+		async fs::read_to_string("eins.txt", fs::Root::Anywhere) catch { "" },
+		async fs::read_to_string("zwei.txt", fs::Root::Anywhere) catch { "" },
+	)
+	return a.len() + b.len()
+}
+
 fn main() throws {
 	let runden = cli::args().nth(1) ?? "200000"
 	let n = text::parse_i32(runden) ?? 200000
 	let mut gesamt = 0
 	for _runde in 0..<n {
-		let (a, b) = (
-			async fs::read_to_string("eins.txt", fs::Root::Anywhere) catch { "" },
-			async fs::read_to_string("zwei.txt", fs::Root::Anywhere) catch { "" },
-		)
-		gesamt = gesamt + a.len() + b.len()
+		gesamt = gesamt + pair()
 	}
 	println(f"{gesamt}")
 }
