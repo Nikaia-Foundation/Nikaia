@@ -1070,8 +1070,15 @@ impl ProverLeaving {
         let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if self.panic { alone.push(String::from("panic")); }
         alone.reserve(self.exit_names.iter().size_hint().0); for name in self.exit_names.iter() { alone.push(nikaia_std::block::Text::from(name.to_string())); }
+        let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for name in alone.iter() { wanted.insert(nikaia_std::block::Text::from(name.to_string())); }
+        let mut named = false;
+        for arg in args.iter() { if wanted.contains(words.resolve(arg.name)) { named = true; } }
+        if !named && !rebinds_any(body, &wanted, words) && !prover_binds_anywhere(body, &wanted, words) { return here; }
         for name in alone.iter() {
-            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, name, words);
+            let mut one: collections::BTreeSet<String> = collections::BTreeSet::new();
+            one.insert(nikaia_std::block::Text::from(name.to_string()));
+            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, &one, words);
             for arg in args.iter() { if words.resolve(arg.name) == name { hidden = true; } }
             if hidden {
                 if name == "panic" { here.panic = false; }
@@ -1124,7 +1131,7 @@ pub(crate) fn prover_leaving_spelled(func: &Expr, words: &winnow_grammar::Intern
     }
 }
 
-pub(crate) fn prover_binds_anywhere(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_binds_anywhere(block: &Block, names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         for expr in check_visit_stmt(&stmt.node) {
             match expr {
@@ -1132,13 +1139,13 @@ pub(crate) fn prover_binds_anywhere(block: &Block, name: &str, words: &winnow_gr
                     for arm in arms.iter() {
                         let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
                         prover_pattern_names(&arm.pattern, words, &mut bound);
-                        if bound.contains(name) { return true; }
+                        for name in bound.iter() { if names.contains(name) { return true; } }
                     }
                 },
                 _ => { },
             }
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { if prover_binds_anywhere(inner, name, words) { return true; } }
+        for inner in check_visit_stmt_blocks(&stmt.node) { if prover_binds_anywhere(inner, names, words) { return true; } }
     }
     false
 }

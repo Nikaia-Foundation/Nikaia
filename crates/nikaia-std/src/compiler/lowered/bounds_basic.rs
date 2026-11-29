@@ -267,6 +267,7 @@ pub(crate) enum Seek {
     LengthChanged(String),
     ElementsChanged(String),
     Rebound(String),
+    ReboundAny(collections::BTreeSet<String>),
     Mentioned(String),
     ValuesRead(String),
     Unvisited(collections::BTreeSet<i64>),
@@ -283,6 +284,8 @@ pub(crate) fn rebinds_in_statement(stmt: &Stmt, name: &str, words: &winnow_gramm
 pub(crate) fn values_read(body: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::ValuesRead(nikaia_std::block::Text::from(name.to_string())), words) }
 
 pub(crate) fn only_grows_or_measures(method: &str) -> bool { method == "push" || method == "len" || method == "is_empty" }
+
+pub(crate) fn rebinds_any(body: &Block, names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::ReboundAny(names.copy_owned()), words) }
 
 pub(crate) fn rebinds(body: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::Rebound(nikaia_std::block::Text::from(name.to_string())), words) }
 
@@ -359,6 +362,14 @@ pub(crate) fn is_variable(expr: &Expr, name: &str, words: &winnow_grammar::Inter
     }
 }
 
+pub(crate) fn any_symbol_in(symbols: &[winnow_grammar::Symbol], names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    for s in symbols.iter() {
+        let s = *s;
+        if names.contains(words.resolve(s)) { return true; }
+    }
+    false
+}
+
 pub(crate) fn any_symbol(symbols: &[winnow_grammar::Symbol], name: &str, words: &winnow_grammar::InternerContext) -> bool {
     for s in symbols.iter() {
         let s = *s;
@@ -386,6 +397,16 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
             Stmt::Comptime { name, .. } => { let name = *name; words.resolve(name) == wanted },
             Stmt::For { bindings, .. } => any_symbol(bindings, wanted, words),
             Stmt::Assign { target, .. } => is_variable(target, wanted, words),
+            _ => false,
+        },
+        Seek::ReboundAny(wanted) => match stmt {
+            Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
+            Stmt::Comptime { name, .. } => { let name = *name; wanted.contains(words.resolve(name)) },
+            Stmt::For { bindings, .. } => any_symbol_in(bindings, wanted, words),
+            Stmt::Assign { target, .. } => match target {
+                Expr::Variable(n, _) => { let n = *n; wanted.contains(words.resolve(n)) },
+                _ => false,
+            },
             _ => false,
         },
         Seek::Mentioned(name) => match stmt {
@@ -423,6 +444,10 @@ pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::
         },
         Seek::Rebound(name) => match expr {
             Expr::Closure { params, .. } => any_symbol(params, name, words),
+            _ => false,
+        },
+        Seek::ReboundAny(names) => match expr {
+            Expr::Closure { params, .. } => any_symbol_in(params, names, words),
             _ => false,
         },
         Seek::Mentioned(name) => is_variable(expr, name, words),

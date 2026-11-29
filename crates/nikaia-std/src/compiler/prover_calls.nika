@@ -1496,8 +1496,25 @@ impl ProverLeaving {
         for name in self.exit_names {
             alone.push(name.clone())
         }
+        // One walk for all the names first: mostly none is bound again, and
+        // then each would have taken two walks of its own.
+        let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
         for name in alone {
-            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, name, words)
+            wanted.insert(name.clone())
+        }
+        let mut named = false
+        for arg in args {
+            if wanted.contains(words.resolve(arg.name)) {
+                named = true
+            }
+        }
+        if !named && !rebinds_any(body, wanted, words) && !prover_binds_anywhere(body, wanted, words) {
+            return here
+        }
+        for name in alone {
+            let mut one: collections::BTreeSet[String] = collections::BTreeSet()
+            one.insert(name.clone())
+            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, one, words)
             for arg in args {
                 if words.resolve(arg.name) == name {
                     hidden = true
@@ -1570,7 +1587,7 @@ fn prover_leaving_spelled(func: ref Expr, words: ref winnow_grammar::InternerCon
 /// Each expression and block is read once: `check_visit_stmt` hands the
 /// expressions of a statement outside its blocks, `check_visit_stmt_blocks`
 /// those blocks.
-fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_binds_anywhere(block: ref Block, names: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts {
         for expr in check_visit_stmt(stmt.node) {
             match expr {
@@ -1578,8 +1595,10 @@ fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_g
                     for arm in arms {
                         let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
                         prover_pattern_names(arm.pattern, words, bound)
-                        if bound.contains(name) {
-                            return true
+                        for name in bound {
+                            if names.contains(name) {
+                                return true
+                            }
                         }
                     }
                 },
@@ -1587,7 +1606,7 @@ fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_g
             }
         }
         for inner in check_visit_stmt_blocks(stmt.node) {
-            if prover_binds_anywhere(inner, name, words) {
+            if prover_binds_anywhere(inner, names, words) {
                 return true
             }
         }
