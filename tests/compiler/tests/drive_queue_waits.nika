@@ -8,9 +8,10 @@
 // naming one under `Needs:` (#1827; a partial's `Found:` holds nothing up),
 // or ended blocked with a Found the driver filed as an open issue (`issue-N:
 // filed #M` in found.txt beside LIST, #1857). A renamed report
-// (`issue-N.md.run1.report.md`, handled) holds only through its `Needs:` and
-// the Founds the driver filed (#1881: #1616 was held by its parent #1611,
-// cited in a `Found:`), and `--report-aside` writes what held a report under
+// (`issue-N.md.run1.report.md`, handled) holds only through its `Needs:`, not
+// through the Founds the driver filed (#1881: #1616 was held by its parent
+// #1611, cited in a `Found:`; a373031b0: #2862 was dropped while its Founds'
+// issues were open), and `--report-aside` writes what held a report under
 // its `Needs:`. A closed dependency, a `Needs: supervisor decision`, a prose
 // `after #N`, the issue the body is `Part of`, and quoted text (a backtick
 // or double-quoted span with a `#`, a fenced block, a `<details>` block)
