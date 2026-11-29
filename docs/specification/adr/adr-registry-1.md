@@ -265,6 +265,20 @@ The `path` and `git` arms of `nikaia.toml` stay; `git` is fetched by Nikaia,
 not by Cargo. A Rust crate (`type = "rust"`) still comes through Cargo from
 crates.io: that is Rust's ecosystem, not Nikaia's.
 
+**Decided ahead of the rest of this record** (owner, 2026-11-29, #2958): the
+`git` arm. `git` names the repository, `rev` the whole commit (40 hexadecimal
+digits; `tag` and `branch` are refused, since either can be moved after the
+fact), and `subdir` the package's directory inside the repository (relative,
+no `..`; absent, the root). Nikaia fetches that one commit, shallow, with
+`git` as a process and no hook run, into the user cache, and reads the
+package from there as one by `path`; a commit already in the cache is not
+fetched again. `nikaia.lock` pins the URL, the commit and the content hash of
+D4, taken over the files Git tracks at that commit under `subdir`; a later
+build whose files give another hash for the same URL and commit stops with
+both hashes. Until this record decides D4's mode field and the hash's final
+spelling, the mode is one byte, 1 for an executable file and 0 otherwise, and
+the hash is written `sha256:nkpkg1:` with 64 lowercase hexadecimal digits.
+
 ### D11 — A mirror is a format, not a server.
 
 A mirror is a directory of fixed layout, `v1/sha256/<hash>.nkpkg`, optionally

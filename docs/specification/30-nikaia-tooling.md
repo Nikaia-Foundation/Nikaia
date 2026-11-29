@@ -177,15 +177,21 @@ serde   = ["yaml::serde"]
 http = { path = "../http" }
 # A Nikaia package by version resolves through Cargo: on crates.io it is the
 # crate `nikaia_http_server`, and the generated `Cargo.toml` writes the rename,
-# so the prefix never reaches a `.nika` file. `"1.2"` is Cargo's semver; a
-# `git` table with a `tag` is the same arm without an index. The key is an
-# identifier, because it is the `use` name. Cargo fetches the crate, and the
+# so the prefix never reaches a `.nika` file. `"1.2"` is Cargo's semver. The
+# key is an identifier, because it is the `use` name. Cargo fetches the crate, and the
 # compiler reads its `nikaia.toml`, `src/*.nika` and `nikaia.contracts` where
 # it landed; a crate under the prefix without them is refused by name. Its own
 # packages by version come in the same resolution. `nikaia build` writes the
 # package's own crate to `target/nikaia/publish/`, and `cargo publish
 # --manifest-path target/nikaia/publish/Cargo.toml` publishes it.
 http_server = "1.2"
+# A Nikaia package by `git`: Nikaia fetches the one commit `rev` names (all 40
+# hex digits; a `tag` or `branch` can move and is refused) into its cache and
+# reads the package in `subdir` (relative; absent, the repository's root) as
+# one by path, so Cargo sees only a path. `nikaia.lock` pins the URL, the
+# commit and the content hash of the package's files; a later build whose
+# files give another hash stops (ADR-registry-1 D4, D10).
+base85n = { git = "https://github.com/keywan-ghadami/base85n", rev = "537cde1b055f38066d4e47de21c76fa984f26fdf", subdir = "nikaia" }
 # A native Rust crate. The entry reaches Cargo with only `type` removed and a
 # relative `path` made absolute, and Cargo resolves, fetches and links it.
 regex = { type = "rust", version = "1.5" }
