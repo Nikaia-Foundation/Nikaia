@@ -5605,7 +5605,7 @@ fn late_pushed_cut(receiver: ref Expr, method: ref String, args: ref Vec[Expr], 
         return
     }
     // An index cut (`line[a..]`), a cut at a `text::Pos` (`line.after(m.end)`,
-    // ADR-374 D3) or a trim of a name (`given_cut_source`, #1589).
+    // ADR-text-positions-v1 D3) or a trim of a name (`given_cut_source`, #1589).
     let word = given_cut_source(args[0], ask.names) ?? return
     let serial = late_serial(word, late)
     if serial <= late.params_upto {

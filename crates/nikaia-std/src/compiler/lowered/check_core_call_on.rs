@@ -1041,7 +1041,15 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
     let joined_set: Option<collections::BTreeSet<String>> = check_core_call_on_joined_set(&state, on, key);
-    if joined_set.is_some() && state.flow.caught && !state.flow.task_held && !key.contains("(within") { state.facts.handed_joins.insert(node); }
+    if joined_set.is_some() && state.flow.caught && !state.flow.task_held {
+        state.facts.handed_joins.insert(node);
+        if key.contains("(within") {
+            state.facts.timed_handed_joins.insert(nikaia_std::index::or(match state.current.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()));
+        }
+    }
     let mut known_text = false;
     if key == "fs::Path::to_text" {
         known_text = state.flow.receiver_from_text;

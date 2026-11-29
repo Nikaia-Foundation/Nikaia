@@ -149,6 +149,12 @@ impl EmitState {
             all.insert(member.clone())
         }
         let mut more = false
+        // **A `join(within:)` under a `catch` is handed `task::TimedOut`**
+        // (D22, #2940) where the task's failure is held for it.
+        if self.facts.timed_handed_joins.contains(key) && !all.contains("task::TimedOut") && self.holds_a_detached_failure(key) {
+            all.insert("task::TimedOut")
+            more = true
+        }
         for (_, set) in tasks {
             for member in set {
                 if member == "task::Crashed" || all.contains(member) {
@@ -200,6 +206,17 @@ impl EmitState {
 
     /// Whether a task started in function `key` holds its failure for a
     /// `join` under a `catch` (ADR-async-v7 D22, #2808).
+    /// **Whether `channel`, where a task of function `key` fails, carries
+    /// `task::TimedOut`** (ADR-async-v7 D16, D22, #2940): a task bound by a
+    /// deadline holds that failure too.
+    fn task_holds_a_timeout(ref self, world: ref EmitWorld, key: ref String, channel: ref String) -> bool {
+        if channel == "std::boxed::Box<dyn std::error::Error>" {
+            return true
+        }
+        let contract = self.own_contracts.functions.get(key) ?? return false
+        return contract.fails_with.contains("task::TimedOut") || self.group_widened(world, key).contains("task::TimedOut")
+    }
+
     fn holds_a_detached_failure(ref self, key: ref String) -> bool {
         let tasks = self.facts.task_sets.get(key) ?? return false
         for (started, _) in tasks {
