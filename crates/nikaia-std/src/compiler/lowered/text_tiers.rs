@@ -2338,9 +2338,12 @@ pub(crate) fn tier_let(names: &[winnow_grammar::Symbol], value: &Expr, ty: Optio
         return;
     }
     if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
+        let unkept = bound.view && (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk));
         for name in names.iter() {
             let name = *name;
-            bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), plain_local(bound.clone()), walk);
+            let mut local = plain_local(bound.clone());
+            local.unkept = unkept;
+            bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), local, walk);
         }
         return;
     }

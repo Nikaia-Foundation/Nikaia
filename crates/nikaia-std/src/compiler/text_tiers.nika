@@ -3380,10 +3380,17 @@ fn tier_let(names: ref Vec[winnow_grammar::Symbol], value: ref Expr, ty: ref Typ
     }
     // **Each part of a tuple is bound to the tuple's kind** where that is one
     // kind (`let (name, rest) = line.split_at(at)` binds two views); parts of
-    // different kinds are text of their own, as an unbound name is.
+    // different kinds are text of their own, as an unbound name is. A part
+    // of a view of a temporary is unkept as one name is (#2182, #2679):
+    // `let (_, after) = line.split_once("=") ?? continue` in a walk of
+    // `read(path).lines()` views text the loop drops, so `trigger = after`
+    // into a `String` is refused with NK1105, not left to rustc.
     if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
+        let unkept = bound.view && (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
         for name in names {
-            bind_tier_local(ask.names.resolve(name).clone(), plain_local(bound.clone()), walk)
+            let mut local = plain_local(bound.clone())
+            local.unkept = unkept
+            bind_tier_local(ask.names.resolve(name).clone(), local, walk)
         }
         return
     }
