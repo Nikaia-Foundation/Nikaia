@@ -2280,6 +2280,28 @@ impl EmitState {
         return true
     }
 
+    /// **Whether the steps of a chain over a stream's lines hand on values
+    /// of their own** (`map`, a pausing `map`, `cloned`) and none of their
+    /// lambdas can fail, which the general walk carries: such a chain is
+    /// written as one loop by a `for` too (ADR-chain-loop-v1 D6).
+    fn emit_stream_steps_fuse(ref self, world: ref EmitWorld, steps: ref Vec[Expr]) -> bool {
+        let mut valued = false
+        for step in steps {
+            match step {
+                Expr::MethodCall { receiver: before, method, .. } => {
+                    if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0 {
+                        return false
+                    }
+                    if ["map", "then", "cloned"].contains(emit_text(world, method)) {
+                        valued = true
+                    }
+                },
+                else => {},
+            }
+        }
+        return valued
+    }
+
     /// **The steps of a chain over a stream's lines, written into the loop
     /// over them** (ADR-chain-loop-v1 D6): what goes before the loop
     /// (`lets`, a counter per step), what is asked before the next line is

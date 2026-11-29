@@ -1483,6 +1483,20 @@ impl EmitState {
         if flow.can_throw && !flow.caught && self.method_can_fail(on_node) { out.push("?"); }
         Ok(true)
     }
+    pub(crate) fn emit_stream_steps_fuse(&self, world: &EmitWorld<'_, '_, '_, '_>, steps: &[Expr]) -> bool {
+        let mut valued = false;
+        for step in steps.iter() {
+            match step {
+                Expr::MethodCall { receiver: before, method, .. } => {
+                    let before = nikaia_std::boxed::open(before); let method = *method;
+                    if nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(before)), || 0) != 0 { return false; }
+                    if nikaia_std::list::contains(&vec!["map", "then", "cloned"], &emit_text(world, method)) { valued = true; }
+                },
+                _ => { },
+            }
+        }
+        valued
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1889,8 +1903,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple144456| {
-        let (i, word) = __nikaia_tuple144456;
+    let copies: Vec<String> = parts.iter().enumerate().map(|(at, item)| (at as i64, item)).map(|__nikaia_tuple145395| {
+        let (i, word) = __nikaia_tuple145395;
         emit_tuple_part_copy(i, word)
     }).collect::<Vec<_>>();
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

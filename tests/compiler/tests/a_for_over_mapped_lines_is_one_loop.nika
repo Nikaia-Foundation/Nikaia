@@ -1,0 +1,21 @@
+// A `for` over `io::lines()` through `map`, a pausing `map`, `filter` and
+// `take` is one loop the compiler writes over the stream's pool, the value
+// computed in its body (ADR-chain-loop-v1 D6, #2899).
+use std::io
+use std::time
+
+fn slow(n: i64) -> i64 {
+    time::sleep(1.millis())
+    return n
+}
+
+fn main() throws {
+    let mut total = 0
+    for k in io::lines().take(3).map(fn(l) { l.len() }) {
+        total += k
+    }
+    println(f"{total}")
+    for k in io::lines().filter(fn(l) { l.len() > 1 }).map(fn(l) { slow(l.len()) * 2 }).take(2) {
+        println(f"{k}")
+    }
+}
