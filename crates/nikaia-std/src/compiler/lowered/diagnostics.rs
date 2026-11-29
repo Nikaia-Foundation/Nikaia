@@ -43,10 +43,10 @@ pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
 
 pub(crate) fn diagnostics_libraries_in(messages: &str) -> Vec<fs::Path> {
     cargo_json_lines(messages).iter().filter(|&value| { cargo_json_an_artifact(value) }).filter(|&value| {
-        cargo_json_items((cargo_json_member((cargo_json_member(Some(&value.clone()), "target")).as_ref(), "kind")).as_ref()).iter().any(|kind| {
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in cargo_json_items((cargo_json_member((cargo_json_member(Some(&value.clone()), "target")).as_ref(), "kind")).as_ref()).iter() { if __nikaia_apply(__nikaia_item, |kind| {
             let named = nikaia_std::index::or(cargo_json_text(Some(&kind.clone())), || "".into());
             named == "cdylib" || named == "staticlib"
-        })
+        }) { __nikaia_found = true; break; } } __nikaia_found })
     }).flat_map(|value| { cargo_json_filenames(value) }).collect::<Vec<_>>()
 }
 
@@ -126,5 +126,5 @@ pub(crate) fn diagnostics_line_starts(source: &str) -> Vec<i64> {
     starts
 }
 
-pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { starts.iter().copied().filter(|&s| { s <= at }).count() as i64 - 1 }
+pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in starts.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s <= at }) as i64; } __nikaia_count }) - 1 }
 

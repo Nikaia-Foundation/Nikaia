@@ -15,7 +15,7 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers
                         Item::Fn { name, args, receiver, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if args.iter().any(|a| { a.mutable }) { around.changing_methods.insert(nikaia_std::block::Text::from(words.resolve(written).to_string())); }
+                            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |a| { a.mutable }) { __nikaia_found = true; break; } } __nikaia_found }) { around.changing_methods.insert(nikaia_std::block::Text::from(words.resolve(written).to_string())); }
                             if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { around.changing_receivers.insert(nikaia_std::block::Text::from(words.resolve(written).to_string())); }
                         },
                         _ => { },

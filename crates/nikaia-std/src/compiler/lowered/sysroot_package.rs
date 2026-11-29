@@ -90,7 +90,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
         if start && depth == 0 {
             in_struct = sysroot_package_at(text, at, "struct ") || sysroot_package_at(text, at, "pub struct ");
             inherent = sysroot_package_at(text, at, "impl") && !sysroot_package_has_for(text, at);
-            if keywords.iter().any(|k| { sysroot_package_at(text, at, k) }) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in keywords.iter() { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, at, k) }) { __nikaia_found = true; break; } } __nikaia_found }) {
                 out.push_str(sysroot_package_slice(text, copied, at));
                 out.push_str("pub(crate) ");
                 copied = at;
@@ -106,7 +106,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
             }
         } else if start && depth == 1 && inherent {
             let method: i64 = at + 4;
-            if sysroot_package_at(text, at, "    ") && method_keywords.iter().any(|k| { sysroot_package_at(text, method, k) }) {
+            if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in method_keywords.iter() { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found }) {
                 out.push_str(sysroot_package_slice(text, copied, method));
                 out.push_str("pub(crate) ");
                 copied = method;
@@ -242,7 +242,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
             body.push_str("\n");
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
-        let file_grammar = nikaia_std::index::get(&views, (at) as usize).items.iter().any(|item| { matches!(item.node, Item::Grammar(_)) });
+        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in nikaia_std::index::get(&views, (at) as usize).items.iter() { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found });
         if file_grammar { has_grammar = true; }
         let block_names = match false {
             true => "",

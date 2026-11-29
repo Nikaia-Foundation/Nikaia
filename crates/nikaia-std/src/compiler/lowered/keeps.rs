@@ -1179,7 +1179,7 @@ pub(crate) fn by_value(arg: &FnArg) -> bool { !arg.ty.is_view && !arg.mutable }
 
 pub(crate) fn keeps_a_copied_scalar(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && KEEPS_SCALARS.iter().any(|one| { one == name }) },
+        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in KEEPS_SCALARS.iter() { if __nikaia_apply(__nikaia_item, |one| { one == name }) { __nikaia_found = true; break; } } __nikaia_found }) },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_a_copied_scalar(inner) },
         _ => false,
     }
@@ -1218,7 +1218,7 @@ pub(crate) fn keeps_copy_types(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) ->
                     let name = *name;
                     let own = view.text(name);
                     if copies.contains(&own) || dropped.contains(&own) { continue; }
-                    let all = fields.iter().all(|f| { keeps_copied_field(&written_ty(view.words, view.aliases, &f.ty), &copies) });
+                    let all = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in fields.iter() { if !__nikaia_apply(__nikaia_item, |f| { keeps_copied_field(&written_ty(view.words, view.aliases, &f.ty), &copies) }) { __nikaia_found = false; break; } } __nikaia_found });
                     if all {
                         copies.insert(own);
                         changed = true;
@@ -1690,7 +1690,7 @@ pub(crate) fn keeps_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
                     None => None,
                 }, body: Block { stmts: stmts.copy_owned() }, is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern, ret_from: ret_from.copy_owned() };
                 let found = match keeps_uses_of(view, &prefix, Some(&nikaia_std::block::Text::from(target.to_string())), ledger, library, &indexes, resolved, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if found.uses.kept.contains(parameter) || found.uses.passed.iter().any(|passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, own_kept, ledger, library) }) { return stmt.span.clone(); }
+                if found.uses.kept.contains(parameter) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in found.uses.passed.iter() { if __nikaia_apply(__nikaia_item, |passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, own_kept, ledger, library) }) { __nikaia_found = true; break; } } __nikaia_found }) { return stmt.span.clone(); }
             }
         },
         _ => { },
@@ -1707,7 +1707,7 @@ pub(crate) fn trait_parameter_at(contract: &FnContract, at: i64) -> Option<Strin
 
 pub(crate) fn asks_a_column(row: &KeepsImplRow<'_>, graph: &collections::BTreeMap<String, Uses>, library: &Ledger) -> bool {
     let takes_by_value = match &row.method.node {
-        Item::Fn { args, .. } => args.iter().any(|a| { by_value(a) }),
+        Item::Fn { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |a| { by_value(a) }) { __nikaia_found = true; break; } } __nikaia_found }),
         _ => false,
     };
     takes_by_value && (graph.contains_key(&row.at_trait) || library.functions.contains_key(&row.at_trait))
