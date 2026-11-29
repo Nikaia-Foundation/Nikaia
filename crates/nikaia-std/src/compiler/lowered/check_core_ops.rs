@@ -214,6 +214,16 @@ pub(crate) fn check_core_ops_lent_text_item(state: &CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_viewed_text_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
+    let part = match side {
+        Expr::Field { name, .. } => { let name = *name; world.words.resolve(name).chars().all(|c| { c.is_ascii_digit() }) },
+        _ => false,
+    };
+    part && ty.is_a_view() && is_text_type(&ty.unseen())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_unsettled_number(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
     if a_known_value(ty) { return false; }
     let literal: bool = match side {
@@ -263,7 +273,7 @@ pub(crate) fn check_core_ops_equal<H: CheckHost>(state: &mut CheckState, world: 
         check_core_ops_maybe_beside_a_number(state, world, lhs, left, rhs, right, span);
     }
     state.a_view_compared_with_a_value(world, lhs, left, rhs, right, at);
-    let lent_item = check_core_ops_lent_text_item(&state, world, lhs) || check_core_ops_lent_text_item(&state, world, rhs);
+    let lent_item = check_core_ops_lent_text_item(&state, world, lhs) || check_core_ops_lent_text_item(&state, world, rhs) || check_core_ops_viewed_text_part(world, lhs, left) || check_core_ops_viewed_text_part(world, rhs, right);
     if lent_item && is_text_type(&left.unseen()) && is_text_type(&right.unseen()) { let added = state.facts.ordered_texts.insert(at.start as i64); }
     if is_text_type(&left.unseen()) && is_text_type(&right.unseen()) { let noted = state.facts.text_equalities.insert(at.start as i64); }
     if names_a_path(left, right) { state.facts.path_comparisons.insert(at.start as i64); }
