@@ -36,8 +36,10 @@ pub fn declared_at(names: ref winnow_grammar::InternerContext, items: ref Vec[Sp
 /// (`NK1338`); a name no dependency declares, where a file alone has none at
 /// all (`NK1339`, `NK1341`); and a file beside this one, whose package already
 /// sees it (`NK1340`). `beside` says whether `<package>.nika` is a file next
-/// to this one.
-pub fn a_use_refused(names: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]], reachable: ref collections::BTreeSet[String], alone: bool, beside: fn(ref String) -> bool sync) -> Finding? {
+/// to this one. `declared` is what the project's manifest declares beyond
+/// `reachable`: a name there is already declared, so `NK1341` says this file
+/// does not reach it rather than to declare it again (#2686).
+pub fn a_use_refused(names: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]], reachable: ref collections::BTreeSet[String], declared: ref collections::BTreeSet[String], alone: bool, beside: fn(ref String) -> bool sync) -> Finding? {
     // What each `use` names, what this file calls it, and where it stands:
     // the first two differ exactly where an alias is written (ADR-286 D12). A
     // path first, and every one of them, because it is the only shape that is
@@ -81,6 +83,9 @@ pub fn a_use_refused(names: ref winnow_grammar::InternerContext, items: ref Vec[
         }
         if beside(package) {
             return refusal("NK1340", span.clone(), "the files of a package already see each other, so there's nothing to bring in.", [], "Remove the line and use the name directly.")
+        }
+        if declared.contains(package) {
+            return refusal("NK1341", span.clone(), f"`{package}` is declared in the project's `nikaia.toml`, but this file can't reach it.", ["A test program `tests/NAME.nika` reaches the package and the Nikaia packages it depends on; a Rust crate the package declares is reached from the package's own code (ADR-269 D22)."], f"Call `{package}` from a function of the package and call that function here.")
         }
         return refusal("NK1341", span.clone(), f"there's no dependency called `{package}`.", [], f"Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {package} = {{ path = \"../{package}\" }}")
     }
@@ -907,7 +912,8 @@ pub trait ModulesHost {
     fn declared(ref self, unit: i64) -> Vec[(String, Span)] sync
     /// The refusal of file `unit`'s first `use` that names what it may not
     /// reach (`a_use_refused`), or nothing; `at` is where the file was read.
-    fn use_refused(ref self, unit: i64, at: ref fs::Path, reachable: ref collections::BTreeSet[String], alone: bool) -> Finding? sync
+    /// `declared` is what the project's manifest declares beyond `reachable`.
+    fn use_refused(ref self, unit: i64, at: ref fs::Path, reachable: ref collections::BTreeSet[String], declared: ref collections::BTreeSet[String], alone: bool) -> Finding? sync
     /// The Rust crates the manifest at `path` declares, under the name a
     /// program writes them by; none where it does not read.
     fn foreign_crates(ref self, path: ref fs::Path) -> Vec[String] sync
@@ -1139,7 +1145,15 @@ fn modules_check_imports[H: ModulesHost](unit: i64, at: ref fs::Path, source: re
         ModulesStanding::Alone => true,
         ModulesStanding::InProject => false,
     }
-    let finding = host.use_refused(unit, at, reachable, alone) ?? return
+    // The project's Rust crates are what its manifest declares that a file
+    // may not reach: a test program, built without their contracts (#2686).
+    let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+    for name in modules_foreign_beside(at, host) {
+        if !reachable.contains(name) {
+            declared.insert(name)
+        }
+    }
+    let finding = host.use_refused(unit, at, reachable, declared, alone) ?? return
     throw ModulesRefusal::Found { path: at.display(), source: source.clone(), finding: finding }
 }
 
