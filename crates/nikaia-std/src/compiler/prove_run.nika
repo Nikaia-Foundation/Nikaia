@@ -141,11 +141,16 @@ pub fn prove_rounds(program: ref Program, words: ref winnow_grammar::InternerCon
     // **Once per call and its arguments** (D13): two calls of `f(2)` are one
     // run.
     let mut answered: collections::BTreeMap[(String, Vec[i64]), ProveClaimRun] = collections::BTreeMap()
+    // **What a body's tree gives the raw-sink judging** (`MutPlan`) does not
+    // change between walks: each walk starts from the plans the last one made.
+    let mut plans: Vec[MutPlan] = []
     let mut round = 0
     while true {
         let before = asked_so_far()
         let mut recorded = invariants_here()
-        let mut walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded), ask, model, escape, holes_of, unaliased, written_of, condition)
+        let mut walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded, plans), ask, model, escape, holes_of, unaliased, written_of, condition)
+        plans = walked.walk.state.mut_plans
+        walked.walk.state.mut_plans = []
         searched(walked.walk.state)
         for _ in 0..<2 {
             if walked.walk.state.loops_used == recorded {
@@ -153,7 +158,9 @@ pub fn prove_rounds(program: ref Program, words: ref winnow_grammar::InternerCon
             }
             ask_again_from(before)
             recorded = walked.walk.state.loops_used.clone()
-            walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded), ask, model, escape, holes_of, unaliased, written_of, condition)
+            walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded, plans), ask, model, escape, holes_of, unaliased, written_of, condition)
+            plans = walked.walk.state.mut_plans
+            walked.walk.state.mut_plans = []
             searched(walked.walk.state)
         }
         record(walked.walk.state.loops_used)
@@ -188,8 +195,9 @@ pub fn prove_rounds(program: ref Program, words: ref winnow_grammar::InternerCon
 
 /// The state a walk starts from: what the runs came to, and the invariants
 /// to check without a search.
-fn prove_state(pinned: ref collections::BTreeMap[String, i64], comptimes: ref ProveComptimes, not_run: ref collections::BTreeMap[String, String], stopped: ref collections::BTreeMap[String, String], recorded: ref collections::BTreeMap[i64, String]) -> ProverState {
+fn prove_state(pinned: ref collections::BTreeMap[String, i64], comptimes: ref ProveComptimes, not_run: ref collections::BTreeMap[String, String], stopped: ref collections::BTreeMap[String, String], recorded: ref collections::BTreeMap[i64, String], mut plans: Vec[MutPlan]) -> ProverState {
     let mut state = ProverState::fresh()
+    state.mut_plans = plans.drain().collect()
     state.pinned = pinned.clone()
     state.comptime_at = comptimes.at.clone()
     state.whole_lets = comptimes.whole_lets.clone()

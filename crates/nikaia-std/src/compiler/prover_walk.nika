@@ -53,6 +53,7 @@ pub struct ProverWalk {
 /// **Every body of the program, walked once**: each function and method,
 /// and each test and bench, which have no callers.
 fn prover_bodies(mut walk: ProverWalk, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) sync {
+    walk.state.mut_plan_at = 0
     for item in program.items {
         match item.node {
             Item::Fn { .. } => prover_function(walk, item, null, false, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
@@ -83,6 +84,9 @@ fn prover_bodies(mut walk: ProverWalk, program: ref Program, words: ref winnow_g
 /// the top holds where the action runs. An action has no callers, so a claim
 /// in it is proved there or refused.
 fn prover_action(mut walk: ProverWalk, def: ref GrammarDef, rule: ref GrammarRule, pattern: ref Pattern, action: ref Block, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) sync {
+    walk.state.mut_starts.clear()
+    walk.state.mut_proved.clear()
+    walk.state.mut_judge_at = -1
     let at = ProverWhere { function: null, params: collections::BTreeSet(), no_precondition: "a grammar action has no callers", top: true, free: false, posts: false, lambda: true, throws_out: true, public: false }
     let mut scope = ProverScope::unknown()
     for arg in rule.args {
@@ -207,6 +211,9 @@ fn prover_test(mut walk: ProverWalk, body: ref Block, program: ref Program, word
     walk.state.in_test = true
     let at = ProverWhere { function: null, params: collections::BTreeSet(), no_precondition: "a test has no callers", top: true, free: false, posts: false, lambda: false, throws_out: true, public: false }
     let mut scope = ProverScope::unknown()
+    walk.state.mut_starts.clear()
+    walk.state.mut_proved.clear()
+    walk.state.mut_judge_at = -1
     prover_block(walk, body, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
     walk.state.in_test = false
 }
@@ -345,6 +352,7 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
             walk.state.summing = []
             walk.state.unsummed = was_a_test || of_a_trait || key == null || !prover_summable(body)
             walk.state.option_lists.clear()
+            raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
             let leaves = prover_block(walk, body, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             walk.state.in_test = false
             let summed_key = key?.clone() ?? ""
@@ -823,7 +831,7 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
     let mut start_name: String = ""
     let mut has_start = false
     if !mutable && names.len() == 1 {
-        let first = raw_sink_first_part(value, written_of) ?? value.clone()
+        let first = raw_sink_first_part(value, written_of) ?? value
         if raw_sink_first_part(value, written_of) == null {
             has_start = true
         } else {
@@ -3430,7 +3438,7 @@ fn raw_sink_options(mut walk: ProverWalk, list: ref Expr, through: ref String, s
 /// first hole of an f-string or the left operand of `+`, through an empty
 /// literal; null where it starts with a literal piece, which the program
 /// wrote (`f"-I{dir}"`, `"--output=" + name`).
-fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) -> Expr? {
+fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) -> ref Expr? {
     match expr {
         Expr::LitInterpolated { parts, .. } => {
             for part in parts {
@@ -3449,7 +3457,7 @@ fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) 
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             if op != BinaryOp::Add {
-                return expr.clone()
+                return expr
             }
             if written_of(lhs) == "\"\"" {
                 return raw_sink_first_part(rhs, written_of)
@@ -3457,7 +3465,7 @@ fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) 
             return raw_sink_first_part(lhs, written_of)
         },
         Expr::LitStr { .. } => return null,
-        else => return expr.clone(),
+        else => return expr,
     }
 }
 
@@ -3470,7 +3478,476 @@ fn raw_sink_option_judged(mut walk: ProverWalk, item: ref Expr, scope: ref Prove
     if raw_sink_name(first, words) != null && raw_sink_guarded(walk, first, "process::is_operand", scope, words, ask) {
         return null
     }
-    return raw_sink_option_start(item, scope, words, written_of)
+    raw_sink_mut_judge(walk, words, written_of)
+    return raw_sink_option_start(walk, item, scope, words, written_of)
+}
+
+/// The methods that only read the text or list they are called on: any other
+/// may change it in place.
+fn mut_scan_reading(method: ref String) -> bool {
+    return method == "clone" || method == "len" || method == "is_empty" || method == "contains" || method == "starts_with" || method == "ends_with" || method == "trim" || method == "to_text" || method == "display" || method == "split" || method == "lines" || method == "chars" || method == "find" || method == "get" || method == "to_upper" || method == "to_lower" || method == "replace" || method == "parse" || method == "iter"
+}
+
+fn mut_scan_bind(mut scan: MutScan, name: ref String) {
+    let count = scan.lets[name] ?? 0
+    scan.lets.insert(name.clone(), count + 1)
+}
+
+/// A bare name as changed or handed on (`MutScan::bad`), copied only the
+/// first time.
+fn mut_scan_spoil(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+    match expr {
+        Expr::Variable(name, _) => {
+            let text = words.resolve(name)
+            if !scan.bad.contains(text) {
+                scan.bad.insert(text.clone())
+            }
+        },
+        else => {},
+    }
+}
+
+/// The names a pattern binds, each counted as bound (a bare name in a
+/// pattern binds; counting a path's segments too only refuses more).
+fn mut_scan_pattern(mut scan: MutScan, pattern: ref MatchPattern, words: ref winnow_grammar::InternerContext) {
+    match pattern {
+        MatchPattern::RestNamed(name) => mut_scan_bind(scan, words.resolve(name)),
+        MatchPattern::List(parts) => {
+            for part in parts {
+                mut_scan_pattern(scan, part, words)
+            }
+        },
+        MatchPattern::Path(segments) => {
+            for segment in segments {
+                mut_scan_bind(scan, words.resolve(segment))
+            }
+        },
+        MatchPattern::Tuple { parts, .. } => {
+            for part in parts {
+                mut_scan_pattern(scan, part, words)
+            }
+        },
+        MatchPattern::Named { fields, .. } => {
+            for field in fields {
+                mut_scan_bind(scan, words.resolve(field.name))
+                mut_scan_pattern(scan, field.pat, words)
+            }
+        },
+        MatchPattern::Or(parts) => {
+            for part in parts {
+                mut_scan_pattern(scan, part, words)
+            }
+        },
+        else => {},
+    }
+}
+
+/// The name an expression reads as a whole, if it is a bare name.
+fn mut_scan_variable(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+    return match expr {
+        Expr::Variable(name, _) => words.resolve(name).clone(),
+        else => null,
+    }
+}
+
+/// The name a target of an assignment changes a part of: `a.b = …`,
+/// `a[i] = …`.
+fn mut_scan_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+    return match expr {
+        Expr::Variable(name, _) => words.resolve(name).clone(),
+        Expr::Field { base, .. } => mut_scan_root(base, words),
+        Expr::Index { base, .. } => mut_scan_root(base, words),
+        else => null,
+    }
+}
+
+/// One expression, without the ones inside it (the caller walks those), but
+/// with the holes of a literal, which no walk of the tree reaches.
+fn mut_scan_node(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if !mut_scan_reading(words.resolve(method)) {
+                mut_scan_spoil(scan, receiver, words)
+            }
+            for arg in args {
+                mut_scan_spoil(scan, arg, words)
+            }
+        },
+        Expr::SafeMethod { receiver, method, args, .. } => {
+            if !mut_scan_reading(words.resolve(method)) {
+                mut_scan_spoil(scan, receiver, words)
+            }
+            for arg in args {
+                mut_scan_spoil(scan, arg, words)
+            }
+        },
+        Expr::Call { func, args, .. } => {
+            let callee = mut_scan_variable(func, words) ?? ""
+            for (i, arg) in args.iter().enumerate() {
+                let name = mut_scan_variable(arg, words) ?? continue
+                if callee.is_empty() {
+                    scan.bad.insert(name)
+                } else {
+                    scan.lent.push(MutLent { callee: callee.clone(), index: i, name: name })
+                }
+            }
+        },
+        Expr::Closure { params, .. } => {
+            for param in params {
+                mut_scan_bind(scan, words.resolve(param))
+            }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms {
+                mut_scan_pattern(scan, arm.pattern, words)
+            }
+        },
+        Expr::Select(arms, _) => {
+            for arm in arms {
+                if arm.binding != null {
+                    mut_scan_bind(scan, prover_symbol_text(arm.binding, words) ?? "")
+                }
+            }
+        },
+        Expr::TryCatch { .. } => mut_scan_bind(scan, "error"),
+        Expr::LitInterpolated { parts, .. } => {
+            for part in parts {
+                match part {
+                    FPart::Hole { expr, .. } => mut_scan_expr(scan, expr, words),
+                    else => {},
+                }
+            }
+        },
+        Expr::Spawn { .. } => { scan.gave_up = true },
+        Expr::Dsl { .. } => { scan.gave_up = true },
+        Expr::Asm { .. } => { scan.gave_up = true },
+        else => {},
+    }
+}
+
+/// An expression whole: every one inside it and every block it holds.
+fn mut_scan_expr(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+    for node in check_visit_preorder(expr) {
+        mut_scan_node(scan, node, words)
+    }
+    for block in check_visit_expr_blocks(expr) {
+        mut_scan_block(scan, block, words)
+    }
+}
+
+/// The value of each name of `wanted`, bound once without `mut` and never
+/// changed (`MutScan::let_values`), in a block and every block it holds, as
+/// `mut_scan_block` walks them; a name found leaves `wanted`, and the walk
+/// stops once none is left.
+fn mut_scan_lets(mut scan: MutScan, mut wanted: collections::BTreeSet[String], block: ref Block, words: ref winnow_grammar::InternerContext) {
+    for stmt in block.stmts {
+        if wanted.is_empty() {
+            return
+        }
+        match stmt.node {
+            Stmt::Let { names, mutable, value, .. } => {
+                if !mutable && names.len() == 1 {
+                    let n = words.resolve(names[0])
+                    if wanted.remove(n) {
+                        scan.let_values.insert(n.clone(), value.clone())
+                    }
+                }
+            },
+            else => {},
+        }
+        for node in check_visit_stmt(stmt.node) {
+            mut_scan_lets_node(scan, wanted, node, words)
+        }
+        for inner in check_visit_stmt_blocks(stmt.node) {
+            mut_scan_lets(scan, wanted, inner, words)
+        }
+    }
+}
+
+fn mut_scan_lets_node(mut scan: MutScan, mut wanted: collections::BTreeSet[String], expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+    if wanted.is_empty() {
+        return
+    }
+    match expr {
+        Expr::LitInterpolated { parts, .. } => {
+            for part in parts {
+                match part {
+                    FPart::Hole { expr, .. } => {
+                        for node in check_visit_preorder(expr) {
+                            mut_scan_lets_node(scan, wanted, node, words)
+                        }
+                        for inner in check_visit_expr_blocks(expr) {
+                            mut_scan_lets(scan, wanted, inner, words)
+                        }
+                    },
+                    else => {},
+                }
+            }
+        },
+        else => {},
+    }
+}
+
+/// The names bound once without `mut` that the values in `values` start
+/// with, which judging a `mut` name may read (`mut_plan_of`).
+fn mut_scan_wanted(scan: ref MutScan, values: ref Vec[Expr], taken: ref collections::BTreeSet[String], mut wanted: collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) {
+    for value in values {
+        let first = raw_sink_first_part(value, written_of) ?? continue
+        let read = raw_sink_name(first, words) ?? continue
+        if (scan.lets[read] ?? 0) == 1 && !scan.bad.contains(read) && !taken.contains(read) && !scan.muts.contains(read) && !scan.let_values.contains_key(read) {
+            wanted.insert(read)
+        }
+    }
+}
+
+/// Whether a block binds a `mut` name, in it or in a block it holds
+/// (`mut_plan_of`).
+fn mut_scan_has_mut(block: ref Block) -> bool {
+    for stmt in block.stmts {
+        match stmt.node {
+            Stmt::Let { mutable, .. } => {
+                if mutable {
+                    return true
+                }
+            },
+            else => {},
+        }
+        for inner in check_visit_stmt_blocks(stmt.node) {
+            if mut_scan_has_mut(inner) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+fn mut_scan_block(mut scan: MutScan, block: ref Block, words: ref winnow_grammar::InternerContext) {
+    for stmt in block.stmts {
+        match stmt.node {
+            Stmt::Let { names, mutable, value, .. } => {
+                for name in names {
+                    mut_scan_bind(scan, words.resolve(name))
+                }
+                if names.len() == 1 {
+                    let n = words.resolve(names[0]).clone()
+                    if mutable {
+                        scan.muts.insert(n.clone())
+                        let mut given: Vec[Expr] = []
+                        given.push(value.clone())
+                        scan.values.insert(n, given)
+                    }
+                } else {
+                    for name in names {
+                        scan.bad.insert(words.resolve(name).clone())
+                    }
+                }
+            },
+            Stmt::Comptime { name, .. } => mut_scan_bind(scan, words.resolve(name)),
+            Stmt::For { bindings, .. } => {
+                for name in bindings {
+                    mut_scan_bind(scan, words.resolve(name))
+                }
+            },
+            Stmt::Assign { target, op, value } => {
+                let whole = mut_scan_variable(target, words) ?? ""
+                if !whole.is_empty() && op == null && scan.muts.contains(whole) {
+                    let mut given: Vec[Expr] = scan.values.remove(whole) ?? []
+                    given.push(value.clone())
+                    scan.values.insert(whole, given)
+                } else if !whole.is_empty() && op == null {
+                    scan.bad.insert(whole)
+                } else {
+                    scan.bad.insert(mut_scan_root(target, words) ?? "")
+                }
+            },
+            else => {},
+        }
+        for node in check_visit_stmt(stmt.node) {
+            mut_scan_node(scan, node, words)
+        }
+        for inner in check_visit_stmt_blocks(stmt.node) {
+            mut_scan_block(scan, inner, words)
+        }
+    }
+}
+
+/// **The `mut` names of a function whose every value starts proved**
+/// (ADR-raw-sinks-1 D18 item 1, D14; `ProverState::mut_starts`): a `mut`
+/// name bound once, never changed in place nor lent to a `mut` parameter,
+/// whose values each start with text the program wrote, with a proving
+/// function's result, with a name bound once to such a value, or with the
+/// name itself. One value may carry the start of a parameter the function
+/// never changes: the name then starts as that parameter does, and the
+/// caller's argument answers for it.
+fn raw_sink_mut_starts(mut walk: ProverWalk, key: ref String, body: ref Block, args: ref Vec[FnArg], config: ref Vec[ConfigParam], program: ref Program, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) {
+    walk.state.mut_starts.clear()
+    walk.state.mut_proved.clear()
+    walk.state.mut_judge_at = -1
+    let at = walk.state.mut_plan_at
+    walk.state.mut_plan_at += 1
+    let size = body.stmts.len()
+    let found = at < walk.state.mut_plans.len() && walk.state.mut_plans[at].key == key && walk.state.mut_plans[at].size == size
+    if !found {
+        if !walk.state.mut_params_built {
+            walk.state.mut_params = prover_mut_params(program, words)
+            walk.state.mut_params_built = true
+        }
+        let plan = mut_plan_of(key, body, args, config, walk.state.mut_params, words, written_of)
+        if at < walk.state.mut_plans.len() {
+            walk.state.mut_plans[at] = plan
+        } else {
+            walk.state.mut_plans.push(plan)
+        }
+    }
+    if !walk.state.mut_plans[at].names.is_empty() {
+        walk.state.mut_judge_at = at
+    }
+}
+
+/// **The judging of `raw_sink_mut_starts`**, once per body, when the first
+/// argument of a raw sink asks for it (`ProverState::mut_judge_at`).
+fn raw_sink_mut_judge(mut walk: ProverWalk, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) {
+    let at = walk.state.mut_judge_at
+    if at < 0 {
+        return
+    }
+    walk.state.mut_judge_at = -1
+    let mut proved: Vec[String] = []
+    let mut starts: Vec[(String, Expr)] = []
+    let count = walk.state.mut_plans[at].names.len()
+    for i in 0..<count {
+        let name = walk.state.mut_plans[at].names[i].clone()
+        let mut visiting: collections::BTreeSet[String] = collections::BTreeSet()
+        let mut carried: Vec[Expr] = []
+        if mut_starts_judged(walk, walk.state.mut_plans[at].scan, name, walk.state.mut_plans[at].params, walk.state.mut_plans[at].taken, visiting, carried, words, written_of) {
+            if carried.is_empty() {
+                proved.push(name)
+            } else if carried.len() == 1 {
+                starts.push((name, carried[0].clone()))
+            }
+        }
+    }
+    for name in proved.drain() {
+        walk.state.mut_proved.insert(name)
+    }
+    for (name, start) in starts.drain() {
+        walk.state.mut_starts.insert(name, start)
+    }
+}
+
+/// **What `raw_sink_mut_starts` reads of a body's tree** (`MutPlan`): the
+/// `mut` names that may start proved, bound once, never changed in place,
+/// lent to a `mut` parameter nor named as a parameter, and what judging them
+/// needs.
+fn mut_plan_of(key: ref String, body: ref Block, args: ref Vec[FnArg], config: ref Vec[ConfigParam], mut_params: ref collections::BTreeMap[String, Vec[bool]], words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> MutPlan {
+    let mut scan = MutScan { lets: collections::BTreeMap(), bad: collections::BTreeSet(), muts: collections::BTreeSet(), values: collections::BTreeMap(), let_values: collections::BTreeMap(), lent: [], gave_up: false }
+    let mut plan = MutPlan { key: key.clone(), size: body.stmts.len(), names: [], scan: MutScan { lets: collections::BTreeMap(), bad: collections::BTreeSet(), muts: collections::BTreeSet(), values: collections::BTreeMap(), let_values: collections::BTreeMap(), lent: [], gave_up: false }, params: collections::BTreeSet(), taken: collections::BTreeSet() }
+    // Most bodies bind no `mut` name: they need no scan.
+    if !mut_scan_has_mut(body) {
+        return plan
+    }
+    mut_scan_block(scan, body, words)
+    if scan.gave_up || scan.muts.is_empty() {
+        return plan
+    }
+    let mut taken: collections::BTreeSet[String] = collections::BTreeSet()
+    for arg in args {
+        taken.insert(words.resolve(arg.name).clone())
+    }
+    for option in config {
+        taken.insert(words.resolve(option.name).clone())
+    }
+    // Only a name the judging reads can matter: a `mut` name, a name bound
+    // once, a parameter.
+    for lent in scan.lent {
+        if !scan.muts.contains(lent.name) && !scan.lets.contains_key(lent.name) && !taken.contains(lent.name) {
+            continue
+        }
+        if prover_mut_param_in(mut_params, lent.callee, lent.index) {
+            scan.bad.insert(lent.name.clone())
+        }
+    }
+    let mut names: Vec[String] = []
+    for name in scan.muts {
+        if (scan.lets[name] ?? 0) == 1 && !scan.bad.contains(name) && !taken.contains(name) {
+            names.push(name.clone())
+        }
+    }
+    if names.is_empty() {
+        return plan
+    }
+    // The values of the names bound once that judging may read, only now
+    // that a name may need them: those the `mut` names' values start with,
+    // then those these start with.
+    let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
+    for name in names {
+        let given = scan.values[name]?.clone() ?? []
+        mut_scan_wanted(scan, given, taken, wanted, words, written_of)
+    }
+    while !wanted.is_empty() {
+        let asked: Vec[String] = wanted.iter().cloned().collect()
+        mut_scan_lets(scan, wanted, body, words)
+        wanted.clear()
+        for name in asked {
+            let value = scan.let_values[name]?.clone() ?? continue
+            let mut bound: Vec[Expr] = []
+            bound.push(value)
+            mut_scan_wanted(scan, bound, taken, wanted, words, written_of)
+        }
+    }
+    let mut params: collections::BTreeSet[String] = collections::BTreeSet()
+    for arg in args {
+        let name = words.resolve(arg.name).clone()
+        if !arg.mutable && !scan.lets.contains_key(name) && !scan.values.contains_key(name) && !scan.bad.contains(name) {
+            params.insert(name)
+        }
+    }
+    plan.names = names
+    plan.scan = scan
+    plan.params = params
+    plan.taken = taken
+    return plan
+}
+
+/// Whether every value of the `mut` name `name` starts proved, or with a
+/// parameter's start, which goes into `carried`.
+fn mut_starts_judged(walk: ref ProverWalk, scan: ref MutScan, name: ref String, params: ref collections::BTreeSet[String], taken: ref collections::BTreeSet[String], mut visiting: collections::BTreeSet[String], mut carried: Vec[Expr], words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> bool {
+    visiting.insert(name.clone())
+    let given = scan.values[name]?.clone() ?? []
+    for value in given {
+        if !mut_start_judged(walk, scan, name, value, params, taken, visiting, carried, words, written_of) {
+            return false
+        }
+    }
+    return true
+}
+
+/// Whether one value starts proved (`mut_starts_judged`).
+fn mut_start_judged(walk: ref ProverWalk, scan: ref MutScan, own: ref String, value: ref Expr, params: ref collections::BTreeSet[String], taken: ref collections::BTreeSet[String], mut visiting: collections::BTreeSet[String], mut carried: Vec[Expr], words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> bool {
+    // An empty text starts with what is added to it, which is not seen here.
+    if written_of(value) == "\"\"" {
+        return false
+    }
+    let first = raw_sink_first_part(value, written_of) ?? return true
+    if raw_sink_operand_call(walk, first, words) {
+        return true
+    }
+    let read = raw_sink_name(first, words) ?? return false
+    if read == own || visiting.contains(read) {
+        return true
+    }
+    if (scan.lets[read] ?? 0) == 1 && !scan.bad.contains(read) && !taken.contains(read) {
+        if scan.muts.contains(read) {
+            return mut_starts_judged(walk, scan, read, params, taken, visiting, carried, words, written_of)
+        }
+        let bound = scan.let_values[read] ?? return false
+        return mut_start_judged(walk, scan, read, bound, params, taken, visiting, carried, words, written_of)
+    }
+    if params.contains(read) {
+        carried.push(first.clone())
+        return true
+    }
+    return false
 }
 
 /// **The part an argument of `process::run` starts with, through a root**
@@ -3480,13 +3957,22 @@ fn raw_sink_option_judged(mut walk: ProverWalk, item: ref Expr, scope: ref Prove
 /// with instead, since the joined parts follow it: none for `fs::scratch()`,
 /// the start of `dir` for `fs::Root::Dir(dir)`, and the start of the first
 /// joined part for `Anywhere`, which has no text of its own.
-fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> Expr? {
+fn raw_sink_option_start(walk: ref ProverWalk, item: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> Expr? {
     let first = raw_sink_first_part(item, written_of) ?? return null
     // A name bound to a text starts as its value does (#2722).
     let bound = raw_sink_name(first, words) ?? ""
     if scope.starts.contains_key(bound) {
         let value = scope.starts[bound]?.clone() ?? first.clone()
-        return raw_sink_option_start(value, scope, words, written_of)
+        return raw_sink_option_start(walk, value, scope, words, written_of)
+    }
+    // A `mut` name whose every value starts proved, or as one parameter
+    // does (`raw_sink_mut_starts`).
+    if walk.state.mut_proved.contains(bound) {
+        return null
+    }
+    if walk.state.mut_starts.contains_key(bound) {
+        let carried = walk.state.mut_starts[bound]?.clone() ?? first.clone()
+        return raw_sink_option_start(walk, carried, scope, words, written_of)
     }
     let mut path = first.clone()
     match first {
@@ -3501,7 +3987,7 @@ fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, words: ref winn
     match path {
         Expr::MethodCall { receiver, method, args, .. } => {
             if !args.is_empty() || words.resolve(method) != "path" {
-                return first
+                return first.clone()
             }
             let mut joins: Vec[Expr] = []
             let base = raw_sink_root(receiver, scope, words, written_of, joins)
@@ -3514,12 +4000,13 @@ fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, words: ref winn
                 if joins.is_empty() {
                     return null
                 }
-                return raw_sink_option_start(joins[0], scope, words, written_of)
+                return raw_sink_option_start(walk, joins[0], scope, words, written_of)
             }
-            let dir = raw_sink_dir(base, words) ?? return first
-            return raw_sink_first_part(dir, written_of)
+            let dir = raw_sink_dir(base, words) ?? return first.clone()
+            let part = raw_sink_first_part(dir, written_of) ?? return null
+            return part.clone()
         },
-        else => return first,
+        else => return first.clone(),
     }
 }
 

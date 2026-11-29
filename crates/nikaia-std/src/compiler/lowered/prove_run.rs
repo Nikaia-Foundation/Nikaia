@@ -68,17 +68,22 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
     let mut not_run: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut stopped: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut answered: collections::BTreeMap<(String, Vec<i64>), ProveClaimRun> = collections::BTreeMap::new();
+    let mut plans: Vec<MutPlan> = vec![];
     let mut round: i64 = 0;
     loop {
         let before = asked_so_far();
         let mut recorded = invariants_here();
-        let mut walked = prove_walked(program, words, own, library, claims, prove_state(&pinned, comptimes, &not_run, &stopped, &recorded), &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
+        let mut walked = prove_walked(program, words, own, library, claims, prove_state(&pinned, comptimes, &not_run, &stopped, &recorded, &mut plans), &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
+        plans = walked.walk.state.mut_plans;
+        walked.walk.state.mut_plans = vec![];
         searched(&walked.walk.state);
         for _ in 0..2 {
             if walked.walk.state.loops_used == recorded { break; }
             ask_again_from(&before);
             recorded = walked.walk.state.loops_used.copy_owned();
-            walked = prove_walked(program, words, own, library, claims, prove_state(&pinned, comptimes, &not_run, &stopped, &recorded), &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
+            walked = prove_walked(program, words, own, library, claims, prove_state(&pinned, comptimes, &not_run, &stopped, &recorded, &mut plans), &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
+            plans = walked.walk.state.mut_plans;
+            walked.walk.state.mut_plans = vec![];
             searched(&walked.walk.state);
         }
         record(&walked.walk.state.loops_used);
@@ -111,8 +116,9 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
     }
 }
 
-pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes: &ProveComptimes, not_run: &collections::BTreeMap<String, String>, stopped: &collections::BTreeMap<String, String>, recorded: &collections::BTreeMap<i64, String>) -> ProverState {
+pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes: &ProveComptimes, not_run: &collections::BTreeMap<String, String>, stopped: &collections::BTreeMap<String, String>, recorded: &collections::BTreeMap<i64, String>, plans: &mut Vec<MutPlan>) -> ProverState {
     let mut state = ProverState::fresh();
+    state.mut_plans = plans.drain(..).collect::<Vec<_>>();
     state.pinned = pinned.copy_owned();
     state.comptime_at = comptimes.at.copy_owned();
     state.whole_lets = comptimes.whole_lets.copy_owned();

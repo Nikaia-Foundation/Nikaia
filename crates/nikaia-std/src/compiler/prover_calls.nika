@@ -20,6 +20,43 @@ pub struct FreeFunction {
     pub whole_result: bool,
 }
 
+/// Which parameters of each free function of `program` are `mut`, by the
+/// function's name: the first function of a name, as a call by name reaches
+/// it (ADR-raw-sinks-1 D18, a name lent there may be changed). Built once per
+/// walk, so a body lending names does not search the items for each.
+pub fn prover_mut_params(program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, Vec[bool]] {
+    let mut params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+    for item in program.items {
+        match item.node {
+            Item::Fn { name, receiver, args, .. } => {
+                if receiver == null {
+                    let symbol = name ?? continue
+                    let named = words.resolve(symbol).clone()
+                    if !params.contains_key(named) {
+                        let mut flags: Vec[bool] = []
+                        for arg in args {
+                            flags.push(arg.mutable)
+                        }
+                        params.insert(named, flags)
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    return params
+}
+
+/// Whether the parameter at `index` of the free function `callee` may be
+/// changed: `mut`, or not known to be a parameter of a free function.
+pub fn prover_mut_param_in(params: ref collections::BTreeMap[String, Vec[bool]], callee: ref String, index: i64) -> bool {
+    let flags = params.get(callee) ?? return true
+    if index < flags.len() {
+        return flags[index]
+    }
+    return true
+}
+
 /// The free function of `program` named `wanted`: not a method, which a call
 /// by name never reaches.
 fn free_function(program: ref Program, words: ref winnow_grammar::InternerContext, wanted: ref String) -> FreeFunction? {
@@ -758,7 +795,7 @@ fn prover_outside_function(mut found: ProverOutside, item: ref Spanned[Item], ow
             }
             let here = leaving.within(args, body, words)
             for _ in 0..<2 {
-                let mut proof = OutsideProof::of(args, receiver != null, here.clone(), words)
+                let mut proof = OutsideProof::of(args, receiver != null, here.clone(), ret_type != null, words)
                 prover_outside_block(found, body, key, ret_type != null, tainted, sources, proof, words, library, state, holes_of)
             }
         },
@@ -776,7 +813,14 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
     for (at, stmt) in block.stmts.iter().enumerate() {
         match stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
+                // A name bound once to a value that starts proved hands the
+                // proof on to what it starts (D14, #2694), asked where the
+                // function hands back a value.
+                let starts_proved = proof.returns && names.len() == 1 && !mutable && proof.operand_proved(value, state.outside, words)
                 proof.bind(names, mutable, value, words, holes_of)
+                if starts_proved {
+                    proof.operands.insert(words.resolve(names[0]).clone())
+                }
                 let outside = from_outside(value, tainted, words, library, state, holes_of)
                 if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, state.outside.returning, words, holes_of) {
                     proof.clean.insert(words.resolve(names[0]).clone())
@@ -954,11 +998,14 @@ struct OutsideProof {
     operands: collections::BTreeSet[String],
     /// The calls that never come back in this function (#2485).
     leaving: ProverLeaving,
+    /// Whether the function hands back a value: only then is what starts
+    /// proved (`operands`) asked (`prover_outside_result`).
+    returns: bool,
 }
 
 impl OutsideProof {
-    fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, words: ref winnow_grammar::InternerContext) -> OutsideProof {
-        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), leaving: leaving }
+    fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, returns: bool, words: ref winnow_grammar::InternerContext) -> OutsideProof {
+        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), leaving: leaving, returns: returns }
         for (at, arg) in args.iter().enumerate() {
             if arg.mutable {
                 continue
