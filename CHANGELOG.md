@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1565] — 2026-11-29
+
+**async: hold a handle's failure until its join; the fallback runs there or on detach/drop (ADR-async-v6 D22, D40) (#2808)**
+- async: a failure a task's own catch does not take is held until its join; a catch around the join takes it, otherwise the fallback runs at the join, or in the task on detach or drop (ADR-async-v6 D22, D40)
+
 ## [0.0.1564] — 2026-11-29
 
 **Builders' changes (#2871, #2886, #2897, #2898)**
