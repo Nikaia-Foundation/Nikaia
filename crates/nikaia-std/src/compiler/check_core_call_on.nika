@@ -1347,8 +1347,13 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     let joined_set: collections::BTreeSet[String]? = check_core_call_on_joined_set(state, on, key)
     // **A `join` under a `catch` takes the failure a fallback's task holds**
     // (ADR-async-v7 D22, #2808).
-    if joined_set != null && state.flow.caught && !state.flow.task_held && !key.contains("(within") {
+    // **`join(within:)` too** (#2940): its function's group then carries
+    // `task::TimedOut` to it.
+    if joined_set != null && state.flow.caught && !state.flow.task_held {
         state.facts.handed_joins.insert(node)
+        if key.contains("(within") {
+            state.facts.timed_handed_joins.insert(state.current?.clone() ?? "")
+        }
     }
     // **`to_text` on a name made from text cannot fail** (ADR-319 D5).
     let mut known_text = false

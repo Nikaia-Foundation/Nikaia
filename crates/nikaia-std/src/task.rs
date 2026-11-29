@@ -648,6 +648,11 @@ impl<T> TaskHandle<T> {
     pub fn handing(self) -> Self {
         self
     }
+
+    /// A `join(within:)` under a `catch` (#2940): nothing held either.
+    pub fn hand(&self) -> &Self {
+        self
+    }
 }
 
 /// **Who takes a handle's failure** ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md)
@@ -661,6 +666,8 @@ pub struct Hold(std::sync::Arc<std::sync::Mutex<HoldState>>);
 #[derive(Default)]
 struct HoldState {
     handed: Option<bool>,
+    /// The task read the word: it stands.
+    taken: bool,
     waking: Option<std::task::Waker>,
 }
 
@@ -690,13 +697,26 @@ impl Hold {
         self.say(false)
     }
 
+    /// **A `join(within:)` that timed out and kept the task said nothing**
+    /// (#2940): the handle lives on, and its next end has the word, unless
+    /// the task read this one already.
+    pub(crate) fn unsay(&self) {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.taken {
+            state.handed = None;
+        }
+    }
+
     /// **The task's side**: waits for the handle's word, `true` where the
     /// failure is handed over.
     pub async fn hands_over(&self) -> bool {
         std::future::poll_fn(|cx| {
             let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
             match state.handed {
-                Some(handed) => std::task::Poll::Ready(handed),
+                Some(handed) => {
+                    state.taken = true;
+                    std::task::Poll::Ready(handed)
+                }
                 None => {
                     state.waking = Some(cx.waker().clone());
                     std::task::Poll::Pending
@@ -818,9 +838,24 @@ impl<T, E> FailingTask<T, E> {
         self
     }
 
+    /// **A `join(within:)` under a `catch`** (D22, #2940): it lends the
+    /// handle, so it hands by reference.
+    pub fn hand(&self) -> &Self {
+        if let Some(held) = &self.hold {
+            held.0.hand_over();
+        }
+        self
+    }
+
     fn falls_back(&self) {
         if let Some(held) = &self.hold {
             held.0.fall_back();
+        }
+    }
+
+    fn unsay(&self) {
+        if let Some(held) = &self.hold {
+            held.0.unsay();
         }
     }
 }
@@ -1100,6 +1135,8 @@ impl<T: 'static, E: 'static + From<Crashed> + From<TimedOut>> FailingTask<T, E> 
             None => {
                 if on_timeout == OnTimeout::Cancel {
                     self.watch.disarm();
+                } else {
+                    self.unsay();
                 }
                 Err(E::from(TimedOut))
             }
@@ -1315,6 +1352,8 @@ impl<T: Send + 'static> BoxedTask<T> {
         let outcome = self.handle.within(span, on_timeout).await;
         if outcome.is_some() || on_timeout == OnTimeout::Cancel {
             self.watch.disarm();
+        } else {
+            self.unsay();
         }
         match outcome {
             Some(Ok(Ok(value))) => Ok(value),
@@ -1360,9 +1399,24 @@ impl<T> BoxedTask<T> {
         self
     }
 
+    /// **A `join(within:)` under a `catch`** (D22, #2940): it lends the
+    /// handle, so it hands by reference.
+    pub fn hand(&self) -> &Self {
+        if let Some(held) = &self.hold {
+            held.0.hand_over();
+        }
+        self
+    }
+
     fn falls_back(&self) {
         if let Some(held) = &self.hold {
             held.0.fall_back();
+        }
+    }
+
+    fn unsay(&self) {
+        if let Some(held) = &self.hold {
+            held.0.unsay();
         }
     }
 }
@@ -2430,6 +2484,14 @@ impl<E: std::fmt::Display> std::fmt::Display for OrCrash<E> {
             OrCrash::Failed(error) => error.fmt(f),
             OrCrash::Crashed(crash) => crash.fmt(f),
         }
+    }
+}
+
+/// **A `join(within:)` under a `catch` is handed `TimedOut`** (#2940) in
+/// the starter's channel, where that carries it.
+impl<E: From<TimedOut>> From<TimedOut> for OrCrash<E> {
+    fn from(timed_out: TimedOut) -> Self {
+        OrCrash::Failed(E::from(timed_out))
     }
 }
 

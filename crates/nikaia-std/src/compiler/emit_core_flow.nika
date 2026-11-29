@@ -1227,8 +1227,15 @@ impl EmitState {
         walk.async_bound = ""
         let bound_here = deadline != "" && a_block
         if bound_here {
-            let boxed: String = "std::boxed::Box<dyn std::error::Error>"
-            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: false }
+            let mut boxed: String = "std::boxed::Box<dyn std::error::Error>"
+            // **A held task's block fails in the task's channel** (D22,
+            // #2940), where its failure is handed to the `join`.
+            if hold != "" {
+                boxed = scope.channel.clone()
+            }
+            // Its own `async` block: a failing call in it leaves that block
+            // with `?`, and is not one the `catch` around would break out to.
+            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: false, caught: false }
             let bound_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: boxed.clone() }
             out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
             self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, bound_scope)
@@ -1258,8 +1265,8 @@ impl EmitState {
         if bracketed && !bound_here {
             out.push(")")
         }
-        let gated = hold != "" && nested && a_block && !bound_here
-        if gated {
+        let gated = hold != "" && a_block && (nested || bound_here)
+        if gated && !bound_here {
             out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}")
         } else if nested && a_block && !bound_here {
             out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }")
@@ -1326,7 +1333,7 @@ impl EmitState {
             sum = ""
             boxed = true
         }
-        if caught && (nested || fallback) {
+        if caught && (nested || fallback || (bound_here && hold != "")) {
             sum = ""
             boxed = true
             named = false
@@ -1798,7 +1805,8 @@ impl EmitState {
             }
             // **A detached task's fallback waits for its handle's word**
             // (ADR-async-v7 D22, #2808), as a child task's does.
-            if !deferred && deadline == "" && self.task_holds_failure(world, scope.function, started, channel) {
+            // A deferred task's and one bound by a deadline too (#2940).
+            if self.task_holds_failure(world, scope.function, started, channel) && (deadline == "" || self.task_holds_a_timeout(world, scope.function, channel)) {
                 hold = f"__hold_{started}"
             }
             walk.async_hold = hold.clone()

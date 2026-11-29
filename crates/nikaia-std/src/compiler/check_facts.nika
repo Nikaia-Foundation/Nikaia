@@ -403,6 +403,10 @@ pub struct CheckFacts {
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
+    /// **The functions with a `join(within:)` under a `catch`** (D22,
+    /// #2940): a held failure there may be `task::TimedOut`, which their
+    /// group carries to it.
+    pub timed_handed_joins: collections::BTreeSet[String],
     /// **The `async e` bindings only other tasks name, two or more of them**
     /// (ADR-async-v7 D8, a diamond, #986), or a task and then the main line
     /// (*Both read*, #2595), or one task alone that may lend it on
@@ -1107,6 +1111,7 @@ impl CheckFacts {
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
             handed_joins: collections::BTreeSet(),
+            timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
             async_shared_copies: collections::BTreeSet(),
             async_lone: collections::BTreeSet(),

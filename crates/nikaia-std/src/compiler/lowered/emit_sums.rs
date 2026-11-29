@@ -69,6 +69,10 @@ impl EmitState {
         let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
         for member in contract.fails_with.iter() { all.insert(nikaia_std::block::Text::from(member.to_string())); }
         let mut more = false;
+        if self.facts.timed_handed_joins.contains(key) && !all.contains("task::TimedOut") && self.holds_a_detached_failure(key) {
+            all.insert(String::from("task::TimedOut"));
+            more = true;
+        }
         for (_, set) in tasks.iter() {
             for member in set.iter() {
                 if member == "task::Crashed" || all.contains(member) { continue; }
@@ -94,6 +98,11 @@ impl EmitState {
         let widened = self.group_widened(world, key);
         for member in set.iter() { if member != "task::Crashed" && !nikaia_std::list::contains(&contract.fails_with, &member) && !nikaia_std::list::contains(&widened, &member) { return false; } }
         true
+    }
+    pub(crate) fn task_holds_a_timeout(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, channel: &str) -> bool {
+        if channel == "std::boxed::Box<dyn std::error::Error>" { return true; }
+        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::list::contains(&contract.fails_with, &"task::TimedOut") || nikaia_std::list::contains(&self.group_widened(world, key), &"task::TimedOut")
     }
     pub(crate) fn holds_a_detached_failure(&self, key: &str) -> bool {
         let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
