@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1564] — 2026-11-29
+
+**Builders' changes (#2871, #2886, #2897, #2898)**
+- benches/lowering's corpus is now a copy of the yaml package (21 454 tokens) built as a project with a committed proofs book, so a check or lower reads its proofs; the former rs2nika snapshot, which no longer checked, is deleted and its figure retired.
+- Prover: a whole number handed to a method that cannot change it (no `mut` parameter in any method of that name) keeps what the prover knows of it (NK1300 before). Tests: the corpus's crossings and hello-http's atomic counters are checked as the toolchain answers them.
+- A walk past a loop whose invariant does not stand leaves no return facts, flags or leaving guesses behind (ADR-361 D10); proofs over std and packages/logic are unchanged
+- A name bound out of a `std` `get` with a jumping `??`, compared with a lent parameter, builds: neither side is read through `*` (ADR-081 D1)
+- Work gate (#2897): the bounds prover counts its statement walks and solver asks per file into NIKAIA_WORK_LOG; scripts/workgate.nika holds them against benches/work.baseline in CI (red on growth over 25 % and 1000, or a body over 4x the worst), and the driver prints the Work: line next to Perf:.
+- Driver: a green CI run whose job takes over twice its median of the last 10 green runs and 10 minutes more gets `SLOW` and `Slow:` warning lines in the driver log (#2898).
+
 ## [0.0.1563] — 2026-11-29
 
 **async(detached) may stand in a loop's body; NK2123 gives its edit there (ADR-async-v6 D42) (#2828)**
