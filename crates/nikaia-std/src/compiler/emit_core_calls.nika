@@ -2178,7 +2178,11 @@ impl EmitState {
             return false
         }
         let mut steps: Vec[Expr] = []
-        let root = emit_chain_over_stream(world, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"], steps) ?? return false
+        let found = emit_chain_over_stream(world, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"], steps)
+        if found == null {
+            return self.emit_kept_walk(world, walk, out, host, on, on_node, name, args, depth, flow, scope)
+        }
+        let root = found ?? return false
         // **A step whose lambda fails** hands on `Result`s of its own, which
         // the general walk carries.
         for step in steps {
@@ -2279,6 +2283,80 @@ impl EmitState {
         out.push(f"}} Ok::<_, nikaia_std::io::IoError>({result}) }})")
         out.push(emit_async_pause(walk))
         if flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
+            out.push("?")
+        }
+        return true
+    }
+
+    /// **A walk of a sequence that can fail, kept as a value, is a loop the
+    /// compiler writes** (ADR-chain-loop-v1 D6, D7): `count`, `join`,
+    /// `fold`, `any` and `all` over a name, a field or a step the loop of
+    /// `emit_stream_chain` does not see (a chain's state, the stream's own
+    /// call kept in a name) pull its items one by one, owned, and the first
+    /// failure ends the walk. `true` where it is written.
+    fn emit_kept_walk[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, on: ref Expr, on_node: i64, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        if !["count", "join", "fold", "any", "all"].contains(name) || !self.method_pauses(on_node) || !self.method_can_fail(on_node) {
+            return false
+        }
+        let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+        if !callee.starts_with("Seq::") {
+            return false
+        }
+        match on {
+            Expr::MethodCall { .. } => return false,
+            Expr::Call { .. } => return false,
+            else => {},
+        }
+        let method_callee: String? = self.facts.method_callees[on_node]?.clone()
+        // The lambda is handed its item after the item, so `rustc` knows its
+        // type before it reads the lambda's body.
+        out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
+        self.emit_expr(world, walk, out, host, on, depth, flow, scope)
+        out.push("; ")
+        let mut result = ""
+        if name == "count" {
+            out.push("let mut __nikaia_count = 0_i64; ")
+            result = "__nikaia_count"
+        } else if name == "join" {
+            out.push("let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &")
+            self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+            out.push("; ")
+            result = "__nikaia_out"
+        } else if name == "fold" {
+            out.push("let mut __nikaia_acc = ")
+            self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+            out.push("; ")
+            result = "__nikaia_acc"
+        } else if name == "any" {
+            result = "false"
+        } else {
+            result = "true"
+        }
+        out.push("while let Some(__nikaia_item) = __nikaia_sequence.next().await { let __nikaia_item = match __nikaia_item { Ok(__nikaia_item) => __nikaia_item, Err(__nikaia_error) => return Err(__nikaia_error) }; ")
+        if name == "count" {
+            out.push("let _ = __nikaia_item; __nikaia_count += 1; ")
+        } else if name == "join" {
+            out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } ")
+        } else if name == "fold" {
+            out.push("__nikaia_acc = __nikaia_apply2(__nikaia_acc, __nikaia_item, ")
+            self.emit_core_argument(world, walk, out, host, name, method_callee, args[1], 1, [], "new", [], [], depth, flow, scope)
+            out.push(")")
+            if emit_call_pausing_entry(self.facts, args).0 != 0 {
+                out.push(".await")
+            }
+            out.push("; ")
+        } else {
+            out.push(if name == "any" { "if __nikaia_apply(__nikaia_item, " } else { "if !__nikaia_apply(__nikaia_item, " })
+            self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+            out.push(")")
+            if emit_call_pausing_entry(self.facts, args).0 != 0 {
+                out.push(".await")
+            }
+            out.push(f" {{ return Ok({if name == "any" { "true" } else { "false" }}); }} ")
+        }
+        out.push(f"}} Ok({result}) }})")
+        out.push(emit_async_pause(walk))
+        if flow.can_throw && !flow.caught {
             out.push("?")
         }
         return true
