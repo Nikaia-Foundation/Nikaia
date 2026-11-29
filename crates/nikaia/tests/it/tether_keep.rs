@@ -248,9 +248,10 @@ fn each_representation_is_the_one_the_plan_chose() {
 
     let cache = lowered(CACHE, Build::default());
     // **Checked against the buffer the plan names** (ADR-tether-v1 D15,
-    // #2842): the buffer's place comes with it, and the line is held by it.
+    // #2842): the buffer's place comes with it, and the line is held by it -
+    // counted plainly, since nothing crosses with it (D28).
     assert!(
-        cache.contains("nikaia_std::tether::Held::in_place(std::sync::Arc::clone(&__keep_"),
+        cache.contains("nikaia_std::tether::Held::in_place(std::rc::Rc::clone(&__keep_"),
         "{cache}"
     );
     assert!(cache.contains(".put_viewed_at("), "{cache}");

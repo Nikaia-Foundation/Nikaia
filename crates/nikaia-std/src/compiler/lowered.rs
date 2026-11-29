@@ -3134,7 +3134,7 @@ pub mod bounds_walk {
 }
 pub mod buffers {
     #[allow(unused_imports)]
-    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, LatePut, BufferAsk, buffer_plans};
+    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, LatePut, BufferAsk, buffer_plans, counted_keeps};
 }
 pub mod build_eval {
     #[allow(unused_imports)]
@@ -3809,7 +3809,7 @@ pub mod rustc_words {
 }
 pub mod sharing {
     #[allow(unused_imports)]
-    pub use super::{Fallback, every_fallback, Decision, Sharing, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of};
+    pub use super::{Fallback, every_fallback, Decision, Sharing, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, KEEP, keeps_count_of};
 }
 pub mod signature {
     #[allow(unused_imports)]
@@ -3977,4 +3977,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "bfd052314dadbc5f5b36d34e69997f194356de6e12f80c77bf353e620ffd399d";
+pub const LOWERED_DIGEST: &str = "45820f66890e1a556f9bc0a127df9b9264b6a75e56f9fdb36dcb468471e00fe1";

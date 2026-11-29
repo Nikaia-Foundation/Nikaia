@@ -742,7 +742,8 @@ impl EmitState {
             let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             keeps.reserve(held_buffers.iter().size_hint().0); for b in held_buffers.iter() {
                 let b = nikaia_std::num::value(b);
-                keeps.push(format!("std::sync::Arc::clone(&__keep_{})", b));
+                let handle = self.keep_handle(&walk);
+                keeps.push(format!("{}::clone(&__keep_{})", handle, b));
             }
             let joined = nikaia_std::block::Text::from(keeps.join(", "));
             let place: Option<(i64, bool)> = match (match walk.hold_places.as_ref() {

@@ -1,0 +1,2 @@
+the keep of `text` counts atomically: `recent` holds a view of it: a child task borrows it, and at `user_parallelism = yes` a task runs on a thread of its own
+exit 0

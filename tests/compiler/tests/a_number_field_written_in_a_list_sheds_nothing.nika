@@ -1,0 +1,70 @@
+// A write of a field that holds no view into an element of a list of structs
+// of views is no removal (#2905): `recent[j].n = i` replaces no handle, so the
+// list goes on being held by a keep of the frame, as it is with no write at
+// all, instead of holding each struct by a handle on its own buffer.
+// `--tethers` says how `recent` and `text` are kept; the program prints what
+// it did.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = [
+		"struct Word { text: String, n: i64 }",
+		"",
+		"fn make(i: i64) -> String {",
+		"    let mut g = String()",
+		"    g.push_str(f\"w{i % 50} \")",
+		"    for _k in 0..<16 { g.push_str(\"abcdefghijklmnopqrstuvwxyz \") }",
+		"    return g",
+		"}",
+		"",
+		"fn main() throws {",
+		"    let mut recent: Vec[Word] = []",
+		"    let mut total = 0",
+		"    for i in 0..<400 {",
+		"        let text = make(i)",
+		"        for w in text.split(\" \") {",
+		"            if w.len() > 0 {",
+		"                if recent.len() < 8 {",
+		"                    recent.push(Word { text: w, n: 0 })",
+		"                } else {",
+		"                    total += recent[(i % 8)].n",
+		"                    recent[(i % 8)].n = i",
+		"                }",
+		"                break",
+		"            }",
+		"        }",
+		"    }",
+		"    println(f\"{recent.len()} {total} {recent[3].text} {recent[3].n}\")",
+		"}",
+	].join("\n")
+	fs::write("main.nika", tmp, f"{program}\n")
+	let lowered = process::run(
+		toolchain(),
+		["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text(),
+	)
+	let mut on = false
+	for line in lowered.stdout.lines() {
+		if line == "main (keeps):" {
+			on = true
+		} else if !line.starts_with(" ") {
+			on = false
+		}
+		if on {
+			println(line)
+		}
+	}
+	let ran = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {lowered.code} {ran.code}")
+}

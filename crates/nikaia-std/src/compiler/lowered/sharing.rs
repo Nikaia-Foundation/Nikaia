@@ -728,6 +728,7 @@ pub struct SharingWalk {
     pub own_keys: collections::BTreeMap<String, String>,
     pub moves: SharingMoves,
     pub variants: collections::BTreeSet<String>,
+    pub keep_holders: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -744,7 +745,7 @@ pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, mo
 pub fn sharing_moves_of(facts: &CheckFacts) -> SharingMoves { SharingMoves { known: true, moved: facts.moved_handles.copy_owned(), stored: facts.stored_handles.copy_owned(), stored_fields: facts.stored_handle_fields.copy_owned(), task_handles: facts.task_handles.copy_owned() } }
 
 pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
-    let mut walk = SharingWalk { slots: Slots::new(declared_here(asked.names, &program.items)), parallel: collections::BTreeSet::new(), function: String::from(""), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves, variants: variants_here(asked.names, &program.items) };
+    let mut walk = SharingWalk { slots: Slots::new(declared_here(asked.names, &program.items)), parallel: collections::BTreeSet::new(), function: String::from(""), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves, variants: variants_here(asked.names, &program.items), keep_holders: collections::BTreeSet::new() };
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { .. } => { sharing_function(&item.node, "", asked, &mut *holes_of, &mut *ty_of, &mut walk); },
@@ -762,6 +763,55 @@ pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut i
     let mut sharing = decided(&mut walk.slots);
     if !crossings_are_possible { every_count_plain(&mut sharing); }
     sharing
+}
+
+pub const KEEP: &str = "<keep>";
+
+pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<String>, items: &[Spanned<Item>], asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty) -> (Count, Option<String>) {
+    let key = match item {
+        Item::Fn { name, .. } => { let name = *name; key_of_function((name).as_ref(), owner, asked.names) },
+        _ => return (Count::Atomic, None),
+    };
+    let mut here: collections::BTreeSet<String> = collections::BTreeSet::new();
+    here.insert(nikaia_std::block::Text::from(key.to_string()));
+    let mut walk = SharingWalk { slots: Slots::new(here), parallel: collections::BTreeSet::new(), function: nikaia_std::block::Text::from(key.to_string()), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves: sharing_moves_unknown(), variants: variants_here(asked.names, items), keep_holders: holders };
+    walk.slots.note(&key, KEEP, Ty::Unknown, false, false);
+    sharing_function(item, owner, asked, &mut *holes_of, &mut *ty_of, &mut walk);
+    let public = match item {
+        Item::Fn { is_public, .. } => { let is_public = *is_public; is_public },
+        _ => false,
+    };
+    if public {
+        let contract = asked.own.functions.get(&key);
+        let signature = contract.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref());
+        if contract.is_some() && signature.is_some() {
+            let known = match contract { Some(__nikaia_value) => __nikaia_value, None => return (Count::Atomic, None) };
+            let written = match signature { Some(__nikaia_value) => __nikaia_value, None => return (Count::Atomic, None) };
+            let copying: Vec<&Ledger> = vec![asked.library];
+            let mut viewed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut at: i64 = 0;
+            for (name, ty) in written.params.iter() {
+                if name != "self" && (ty.is_a_view() || lends_in_own(known, at, &copying)) { viewed.push(format!("`{}`", name)); }
+                at = at + 1;
+            }
+            if nikaia_std::index::or(match written.result.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+                None => None,
+            }, || false) { viewed.push(String::from("the result")); }
+            if !viewed.is_empty() { walk.slots.force(&key, KEEP, format!("{} of the public `{}` is a view, and its callers are code this build does not read", nikaia_std::block::Text::from(viewed.join(", ")), key), Some(Fallback::PublicSignature)); }
+        }
+    }
+    let sharing = decided(&mut walk.slots);
+    for decision in sharing.decisions.iter() {
+        if decision.function == key && decision.value == KEEP {
+            if decision.count == Count::Plain { return (Count::Plain, None); }
+            return (Count::Atomic, match decision.why.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            });
+        }
+    }
+    (Count::Atomic, None)
 }
 
 pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
@@ -917,6 +967,7 @@ pub(crate) fn origin_unseen(function: &str, named: &str, value: &Expr, asked: &A
 }
 
 pub(crate) fn a_crossing_reaches(named: &str, why: &str, fallback: Option<Fallback>, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
+    if walk.keep_holders.contains(named) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: {}", named, why), fallback); }
     let ty = match match *nikaia_std::index::get(&walk.scope, named) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1018,6 +1069,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_option((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            for named in names_used_by(inner, asked) { if walk.keep_holders.contains(&named) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and at `user_parallelism = yes` a task runs on a thread of its own", named), None); } }
             sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
@@ -1031,6 +1083,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            for named in names_used_by(value, asked) { if walk.keep_holders.contains(&named) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it and is read with `??`, which `std` answers for an atomically counted view only", named), Some(Fallback::UnseenMethod)); } }
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_expression(fallback, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
