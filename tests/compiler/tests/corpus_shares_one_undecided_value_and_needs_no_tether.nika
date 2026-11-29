@@ -1,0 +1,88 @@
+// The corpus's sharing and tether claims, as the toolchain answers them
+// (#2862): every `.nika` under `examples/` and `benches/` is checked as
+// `nikaia check` reads it, with its project's settings, dependencies and
+// committed proofs book, so an answer already proved is read and every other
+// question is still solved. The files are checked at once, one `nikaia` each.
+//
+// * **One `Shared` nothing decides** (ADR-328): `db` in examples/fortunes, a
+//   handle given to a method nothing describes, comes out atomic because the
+//   analysis could not decide. Every other `Shared` of the corpus is decided:
+//   hello-http's counters cross through a kept lambda under
+//   `--user-parallelism yes` (corpus_crossings_and_counters_are_the_toolchains).
+// * **Nothing needs a tether** (ADR-tether-v1's worked check): no position of
+//   the `--tethers` report is `tethered`, and no file is refused NK2303.
+// * A file refused for another reason keeps its codes here, verbatim: when
+//   that refusal is fixed this file changes, and the claims above do not.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let listed = process::run("git", ["ls-files", "--", "examples/*.nika", "benches/*.nika"]; dir: repo.clone())
+    let mut files: Vec[String] = []
+    for line in listed.stdout.lines() {
+        files.push(line.clone())
+    }
+    let outs = files.par_iter(limit: 8).map fn(file) {
+        process::run(nikaia.clone(), ["check", "--sharing", "--tethers", "--user-parallelism", "yes", file.clone()]; dir: repo.clone())
+    }.collect()
+    let prefix = f"{repo}/"
+    let mut seen: Vec[String] = []
+    let mut undecided: Vec[String] = []
+    let mut tethered: Vec[String] = []
+    let mut refused: Vec[String] = []
+    let mut at = 0
+    for out in outs {
+        let file = files[at].clone()
+        at = at + 1
+        let mut section = file.clone()
+        // A section is read once: a package's files and a dependency come
+        // out of each check that reaches them.
+        let own = !seen.contains(section)
+        if own { seen.push(section.clone()) }
+        let mut fresh = own
+        let mut value = ""
+        let mut codes = ""
+        for line in f"{out.stdout}\n{out.stderr}".lines() {
+            if line.starts_with("--- ") {
+                section = (line.strip_prefix("--- ") ?? line).replace(prefix, "")
+                if section == file {
+                    fresh = own
+                } else {
+                    fresh = !seen.contains(section)
+                    if fresh { seen.push(section.clone()) }
+                }
+            } else if line.starts_with("error[") {
+                codes = f"{codes} {line.split(":").next() ?? ""}"
+            } else if fresh && line.starts_with("    ") && !line.starts_with("     ") {
+                value = line.trim()
+                if value.starts_with("tethered ") {
+                    tethered.push(f"{section}: {value}")
+                }
+            } else if fresh && line.trim().starts_with("could not decide:") {
+                undecided.push(f"{section}: {value}")
+            }
+        }
+        if out.code != 0 {
+            refused.push(f"{file}:{codes}")
+        }
+    }
+    println(f"at least 50 files checked: {files.len() >= 50}")
+    println("undecided `Shared` values:")
+    for line in undecided { println(f"  {line}") }
+    println(f"tethered positions: {tethered.len()}")
+    for line in tethered { println(f"  {line}") }
+    println("refused:")
+    for line in refused { println(f"  {line}") }
+}

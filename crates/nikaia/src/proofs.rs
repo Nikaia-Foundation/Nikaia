@@ -208,7 +208,9 @@ pub fn in_parallel<T: Send>(
         let (result, part) = carried.within(|| {
             with_units(units.clone(), || match &shared {
                 Some(shared) => {
-                    let (result, part) = with_book(Book(shared.clone()), || work(at));
+                    let (result, mut part) = with_book(Book(shared.clone()), || work(at));
+                    // Only what it found is held until every item is done.
+                    answers::proofs_book_found(&mut part.0, shared);
                     (result, Some(part))
                 }
                 None => (work(at), None),
@@ -266,6 +268,19 @@ pub fn book_open() -> bool {
 /// What the open book has been asked so far.
 pub fn asked_so_far() -> AskedSoFar {
     THREAD.with(|t| answers::proofs_asked_so_far(&t.borrow()))
+}
+
+/// What the open book was asked that it holds an answer for, as text
+/// (`proofs_recorded`, #2931): what `lower-std` keeps beside a file's
+/// lowering in its cache.
+pub fn recorded() -> String {
+    THREAD.with(|t| answers::proofs_recorded(&t.borrow()))
+}
+
+/// The questions `recorded` names marked asked in the open book, where it
+/// holds every answer (`proofs_keep_recorded`, #2931).
+pub fn keep_recorded(recorded: &str) -> bool {
+    THREAD.with(|t| answers::proofs_keep_recorded(&mut t.borrow_mut(), recorded))
 }
 
 /// Forget what was asked after `before`: a walk that is repeated keeps only

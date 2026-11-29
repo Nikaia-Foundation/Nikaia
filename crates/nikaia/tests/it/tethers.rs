@@ -234,56 +234,6 @@ fn a_grammar_entry_that_hands_back_a_number_holds_nothing() {
     );
 }
 
-/// **The whole corpus is the free case**, which is
-/// [ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md)'s worked check read
-/// off the analysis rather than asserted: *nothing is allocated per row and no
-/// refcount traffic occurs in the parallel section.*
-///
-/// A ceiling rather than an equality, so the number can only be beaten — and if
-/// it rises, a program in the tree has started needing the state that is not
-/// built.
-#[test]
-fn nothing_in_the_corpus_needs_a_tether() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let library = Ledger::parse(STD).expect("std ships a ledger");
-    let mut pending = vec![root.join("examples"), root.join("benches")];
-    let mut files = 0;
-    let mut tethering: Vec<String> = Vec::new();
-    while let Some(dir) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            if path.extension().is_none_or(|e| e != "nika") {
-                continue;
-            }
-            let source = std::fs::read_to_string(&path).expect("read the program");
-            let Ok(parsed) = parse_to_ast(&source) else {
-                continue;
-            };
-            files += 1;
-            let own = Ledger::infer_package(&[&parsed], &library);
-            for (key, contract) in &own.functions {
-                for held in &contract.views {
-                    if held.state == State::Tethered {
-                        tethering.push(format!("{}: {key} {}", path.display(), held.position));
-                    }
-                }
-            }
-        }
-    }
-    assert!(files >= 18, "only {files} programs were read");
-    assert!(
-        tethering.is_empty(),
-        "no program in the tree needs the state that is not built, and these do: {tethering:#?}"
-    );
-}
-
 // --- The word above a struct ---
 
 /// **`@borrowed` is gone** ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md)
