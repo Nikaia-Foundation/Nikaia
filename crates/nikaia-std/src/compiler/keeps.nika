@@ -2823,6 +2823,13 @@ fn keeps_uses_of(view: ref ParsedView, item: ref Item, target: String?, ledger: 
                     options.insert(view.text(a.name))
                 }
             }
+            // **A named option is one too** (Part I 5.1, #2607): `label ?? "-"`
+            // over a `label: String? = null` reads it, as over a parameter.
+            for c in config {
+                if c.ty.is_nullable && !c.ty.is_slice && c.ty.code == null {
+                    options.insert(view.text(c.name))
+                }
+            }
             // **What each parameter of function type lends** (ADR-views-v4 D2, D14).
             let mut code_lends: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
             for a in args {
