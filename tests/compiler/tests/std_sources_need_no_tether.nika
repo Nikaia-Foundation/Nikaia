@@ -1,0 +1,69 @@
+// `std`'s own Nikaia sources need no tether either (#2862, ADR-tether-v1's
+// worked check), as the toolchain answers it: `nikaia check --tethers` of the
+// `runtime` package of `crates/nikaia-std/src` and of each loose module there,
+// all at once. A package's report covers every file of it, so one check reads
+// them all. No position of a report is `tethered`, and nothing is refused
+// (NK2303 or any other code).
+//
+// The `compiler` package is left out: checked so it proves every claim afresh
+// (it has no `nikaia.proofs`), about 23 minutes on one core, past a test's
+// limit. `lower-std` refuses any error in it, NK2303 included.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let listed = process::run("git", ["ls-files", "--", "crates/nikaia-std/src/*.nika"]; dir: repo.clone())
+    // The runtime package by its first file, in the order `git` lists them,
+    // and each loose module.
+    let mut files: Vec[String] = []
+    let mut runtime = false
+    for line in listed.stdout.lines() {
+        if line.starts_with("crates/nikaia-std/src/compiler/") {
+            continue
+        }
+        if line.starts_with("crates/nikaia-std/src/runtime/") {
+            if runtime { continue }
+            runtime = true
+        }
+        files.push(line.clone())
+    }
+    let outs = files.par_iter(limit: 8).map fn(file) {
+        process::run(nikaia.clone(), ["check", "--tethers", file.clone()]; dir: repo.clone())
+    }.collect()
+    let mut tethered: Vec[String] = []
+    let mut refused: Vec[String] = []
+    let mut at = 0
+    for out in outs {
+        let file = files[at].clone()
+        at = at + 1
+        let mut codes = ""
+        for line in f"{out.stdout}\n{out.stderr}".lines() {
+            if line.starts_with("error[") {
+                codes = f"{codes} {line.split(":").next() ?? ""}"
+            } else if line.starts_with("    ") && line.trim().starts_with("tethered ") {
+                tethered.push(f"{file}: {line.trim()}")
+            }
+        }
+        if out.code != 0 {
+            refused.push(f"{file}:{codes}")
+        }
+    }
+    println(f"the runtime package checked: {runtime}")
+    println(f"at least 3 checks: {files.len() >= 3}")
+    println(f"tethered positions: {tethered.len()}")
+    for line in tethered { println(f"  {line}") }
+    println(f"refused: {refused.len()}")
+    for line in refused { println(f"  {line}") }
+}

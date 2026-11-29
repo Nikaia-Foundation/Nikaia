@@ -343,6 +343,11 @@ pub async fn sysroot_drift(files: &[(String, String)], dir: &std::path::Path) ->
     drifted
 }
 
+pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> Vec<String> {
+    if proofs_book_as_recorded(book, dir).await { return vec![]; }
+    vec![nikaia_std::block::Text::from(PROOFS_FILE.to_string())]
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_stale(dir: &std::path::Path, kept: &[String]) -> Vec<String> {

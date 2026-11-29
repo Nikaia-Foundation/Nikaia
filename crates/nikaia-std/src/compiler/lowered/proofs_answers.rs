@@ -446,11 +446,49 @@ pub fn proofs_ask_again_from(t: &mut ProofsThread, before: &ProofsSoFar) {
     book.used = before.used.copy_owned();
 }
 
+pub fn proofs_recorded(t: &ProofsThread) -> String {
+    let mut out: String = String::from("");
+    let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for key in book.asked.iter() { if book.entries.contains_key(nikaia_std::index::as_text(&key)) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("a {}\n", key)); }; } }
+    for place in book.used.iter() { if book.invariants.contains_key(nikaia_std::index::as_text(&place)) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("u {}\n", place)); }; } }
+    out
+}
+
+pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
+    let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
+    for line in recorded.lines() {
+        let key = line.strip_prefix("a ");
+        if key.is_some() {
+            let held = nikaia_std::index::or(key, || "");
+            if !book.entries.contains_key(held) { return false; }
+            asked.push(nikaia_std::block::Text::from(held.to_string()));
+            continue;
+        }
+        let place = match line.strip_prefix("u ") { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !book.invariants.contains_key(place) { return false; }
+        used.push(nikaia_std::block::Text::from(place.to_string()));
+    }
+    for key in asked.iter() { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
+    for place in used.iter() { book.used.insert(nikaia_std::block::Text::from(place.to_string())); }
+    true
+}
+
 pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
     ProofsBook { entries: book.entries.copy_owned(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: book.invariants.copy_owned(), used: collections::BTreeSet::new(), root: match book.root.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
     } }
+}
+
+pub fn proofs_book_found(part: &mut ProofsBook, from: &ProofsBook) {
+    let mut entries: collections::BTreeMap<String, ProofsEntry> = collections::BTreeMap::new();
+    for (key, entry) in part.entries.iter() { if !from.entries.contains_key(nikaia_std::index::as_text(&key)) { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    part.entries = entries;
+    let mut invariants: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for (place, parts) in part.invariants.iter() { if !from.invariants.contains_key(nikaia_std::index::as_text(&place)) { invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string())); } }
+    part.invariants = invariants;
 }
 
 pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {

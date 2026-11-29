@@ -1,0 +1,9 @@
+at least 50 files checked: true
+undecided `Shared` values:
+  examples/fortunes/src/main.nika: atomic  `db` (Shared[postgres::Connection])
+tethered positions: 0
+refused:
+  benches/brc/fast.nika: error[NK1300] error[NK1300]
+  examples/foreign-runtime/crossing/src/main.nika: error[NK2502]
+  examples/foreign-runtime/smuggled/src/main.nika: error[NK2502]
+  examples/fortunes/src/main.nika: error[NK1245] error[NK1245]
