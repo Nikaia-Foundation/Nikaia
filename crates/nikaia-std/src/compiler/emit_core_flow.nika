@@ -307,7 +307,23 @@ impl EmitState {
             }
             place += 1
         }
-        if pattern && names.len() == 1 {
+        // **A lambda a chain over a stream calls in its loop is typed**
+        // (ADR-chain-loop-v1 D6): nothing else says its line is a `&str`.
+        let given: Vec[String] = walk.closure_types.get(node_key(node))?.clone() ?? []
+        if given.len() > 0 && given.len() == names.len() {
+            let lead = if pattern && names.len() == 1 { "&" } else { "" }
+            let mut written: Vec[String] = []
+            let mut at = 0
+            for name in names {
+                if given[at] == "_" {
+                    written.push(f"{lead}{name}")
+                } else {
+                    written.push(f"{lead}{name}: {given[at]}")
+                }
+                at += 1
+            }
+            out.push(f"|{written.join(", ")}| ")
+        } else if pattern && names.len() == 1 {
             out.push(f"|&{names[0]}| ")
         } else if takes_out {
             let mut written: Vec[String] = []
