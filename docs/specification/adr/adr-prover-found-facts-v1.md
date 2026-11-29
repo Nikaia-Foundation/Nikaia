@@ -1,13 +1,15 @@
 # ADR-prover-found-facts-v1: The Compiler Finds What a Program's Data Holds and What Its Functions Need and Change, and Keeps It — Never Written, Never Published
 
 **Status:** Accepted
-**Date:** November 29, 2026 (the consolidation and D15, #1790; the decisions themselves October 3 to November 16, 2026)
+**Date:** November 29, 2026 (the consolidation and D15, #1790; D16, #1929; the decisions themselves October 3 to November 16, 2026)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Answers:** the owner's question whether the compiler should know **bounds
 on the values a list holds**, who finds them, and what they cost;
 [#1053](https://github.com/Nikaia-Foundation/Nikaia/issues/1053) (the facts
 the walk lacks); [#1790](https://github.com/Nikaia-Foundation/Nikaia/issues/1790)
-(whether a found bound's end may be a multiple of a length)
+(whether a found bound's end may be a multiple of a length);
+[#1929](https://github.com/Nikaia-Foundation/Nikaia/issues/1929) (whether a
+callee's growth of a list is a found fact)
 **Supersedes / Related:** takes the decisions on found facts from the
 numbered records now in the history, with new numbers;
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) (the walk that reads them),
@@ -383,7 +385,8 @@ element), by its own assignments and by the frames of what it calls, over the
 call graph to a fixed point; a call the walk cannot resolve writes
 everything. At a call, the walk forgets only the facts about the paths in the
 callee's frame. A frame changes no meaning and no check; it only keeps facts
-the walk now throws away.
+the walk now throws away. *Narrowed by D16:* a found relation of a length in
+the frame to its value before the call is a fact again after it.
 
 ### D13 — A derived fact is kept, not searched again.
 
@@ -434,6 +437,43 @@ Decided by the supervisor as obvious under the language principles
 widening applied to D2's end; only found, no written form, nobody pays who
 does not ask for `--bounds`.
 
+### D16 — A callee's found relation of a length it changes to that length before the call (supervisor, 2026-11-29, #1929).
+
+```nika
+struct Table { cells: Vec[i64] }
+impl Table {
+    fn grow(mut self) { self.cells.push(1) }
+    fn c(mut self) -> i64 {
+        let r = self.first_odd()
+        if r < 0 { return 0 }
+        self.grow()
+        return self.cells[r]                                    // proved
+    }
+}
+```
+
+D12 forgets, at a call, every fact about a path in the callee's frame, and a
+length the callee only grows is such a path: `r < self.cells.len()` is lost
+at `self.grow()`. The same derivation as D8's finds a relation of a length in
+the frame **after** the call to the same length **before** it, and to the
+integer arguments: a linear inequality (`self.cells.len() >= old`, `xs.len()
+== old + 1`), holding when it is proved at every return of the callee's body,
+with the length at entry as `old`. At the call the walk forgets the path as
+D12 says and then takes the relation as a fact, with `old` the length it knew
+before the call, so a fact `r < old` gives `r < self.cells.len()` again. A
+callee in a cycle takes it as D4 does: assumed, then proved at every return
+under the assumption. A body that may shrink the list on some path proves no
+such relation, and the fact stays forgotten, as now.
+
+Which relations are tried is the walk's, as in D8: those its queries after
+the call need. It is only found and never published (D14), and it holds for a
+`mut` parameter's length as for `mut self`'s (`grow(xs)` then `xs[r]`).
+
+Decided by the supervisor as obvious under the language principles
+(`docs/supervisor.md`, *Language decisions*): D8's derivation, with a length
+the callee changes in the place of its result, and D12's frame keeping facts
+the walk throws away; only found, no written form, no meaning changed.
+
 ## 4. Considered and rejected
 
 **Asking the author for an `assert` at the top of every private function.**
@@ -459,7 +499,7 @@ a package boundary.
 * Part III 14.2 says that the walk takes derived preconditions and frames,
   and how `--bounds` shows them.
 * Built by the issues filed under #1053 on November 7, 2026, and #1397,
-  #1414, #1431, #1470, #1516, #1531, #1557 and #1688; D15 by #1790.
+  #1414, #1431, #1470, #1516, #1531, #1557 and #1688; D15 by #1790; D16 by #1929.
 
 ## 6. What this does not decide
 
