@@ -642,6 +642,78 @@ impl<T> TaskHandle<T> {
     /// **Nobody waits for this task** ([ADR-346](../../../docs/specification/adr/adr-346.md)
     /// D2): it runs on, and the handle is given up.
     pub fn detach(self) {}
+
+    /// A `join` under a `catch` (ADR-async-v6 D22, #2808): a task that cannot
+    /// fail holds nothing.
+    pub fn handing(self) -> Self {
+        self
+    }
+}
+
+/// **Who takes a handle's failure** ([ADR-async-v6](../../../docs/specification/adr/adr-async-v6.md)
+/// D22, D40, #2808): a task with a fallback holds its failure here until its
+/// handle says. A `join` under a `catch` takes it ([`Hold::hand_over`]); a
+/// plain `join`, `detach()` or a drop of the handle has the fallback run in
+/// the task ([`Hold::fall_back`]). The first word counts.
+#[derive(Clone, Default)]
+pub struct Hold(std::sync::Arc<std::sync::Mutex<HoldState>>);
+
+#[derive(Default)]
+struct HoldState {
+    handed: Option<bool>,
+    waking: Option<std::task::Waker>,
+}
+
+impl Hold {
+    pub fn new() -> Hold {
+        Hold::default()
+    }
+
+    fn say(&self, handed: bool) {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if state.handed.is_none() {
+            state.handed = Some(handed);
+            if let Some(waker) = state.waking.take() {
+                waker.wake();
+            }
+        }
+    }
+
+    /// A `join` under a `catch`: the failure goes to it, the fallback does
+    /// not run.
+    pub fn hand_over(&self) {
+        self.say(true)
+    }
+
+    /// A plain `join`, `detach()` or a drop: the fallback runs in the task.
+    pub fn fall_back(&self) {
+        self.say(false)
+    }
+
+    /// **The task's side**: waits for the handle's word, `true` where the
+    /// failure is handed over.
+    pub async fn hands_over(&self) -> bool {
+        std::future::poll_fn(|cx| {
+            let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            match state.handed {
+                Some(handed) => std::task::Poll::Ready(handed),
+                None => {
+                    state.waking = Some(cx.waker().clone());
+                    std::task::Poll::Pending
+                }
+            }
+        })
+        .await
+    }
+}
+
+/// The handle's side of a [`Hold`]: dropped unsaid, the fallback runs.
+struct Held(Hold);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.fall_back();
+    }
 }
 
 /// **A task whose body can fail** ([ADR-346](../../../docs/specification/adr/adr-346.md)
@@ -650,6 +722,7 @@ impl<T> TaskHandle<T> {
 pub struct FailingTask<T, E> {
     handle: TaskHandle<Result<T, E>>,
     watch: Watch,
+    hold: Option<Held>,
 }
 
 impl<T: 'static, E: 'static> FailingTask<T, E> {
@@ -670,6 +743,7 @@ impl<T: 'static, E: 'static> FailingTask<T, E> {
                 outcome
             }),
             watch,
+            hold: None,
         }
     }
 }
@@ -691,6 +765,7 @@ impl<T: Send + 'static, E: Send + 'static> FailingTask<T, E> {
                 outcome
             }),
             watch,
+            hold: None,
         }
     }
 }
@@ -713,6 +788,7 @@ impl<T: Send + 'static, E: Send + 'static> FailingTask<T, E> {
                 outcome
             }),
             watch,
+            hold: None,
         }
     }
 }
@@ -727,12 +803,33 @@ impl<T, E> FailingTask<T, E> {
     /// **Nobody waits for this task** (ADR-346 D6): its error goes to the log
     /// at `main`'s end. Dropping the handle - a bare `spawn` (D2) - is the same.
     pub fn detach(self) {}
+
+    /// **The [`Hold`] of its fallback** (ADR-async-v6 D22, #2808).
+    pub fn holding(mut self, hold: Hold) -> Self {
+        self.hold = Some(Held(hold));
+        self
+    }
+
+    /// **A `join` under a `catch`** (D22): the failure goes to it.
+    pub fn handing(self) -> Self {
+        if let Some(held) = &self.hold {
+            held.0.hand_over();
+        }
+        self
+    }
+
+    fn falls_back(&self) {
+        if let Some(held) = &self.hold {
+            held.0.fall_back();
+        }
+    }
 }
 
 impl<T: 'static, E: 'static + From<Crashed>> FailingTask<T, E> {
     /// The task's value, or its body's error, or [`Crashed`] in that channel.
     pub async fn join(self) -> Result<T, E> {
         self.watch.disarm();
+        self.falls_back();
         match crate::rt::exec::Waiting::on(self.handle.slot).await {
             Ok(outcome) => outcome,
             Err(crashed) => Err(E::from(crashed)),
@@ -990,6 +1087,7 @@ impl<T: 'static, E: 'static + From<Crashed> + From<TimedOut>> FailingTask<T, E> 
         span: std::time::Duration,
         on_timeout: OnTimeout,
     ) -> Result<T, E> {
+        self.falls_back();
         match self.handle.within(span, on_timeout).await {
             Some(Ok(outcome)) => {
                 self.watch.disarm();
@@ -1154,6 +1252,7 @@ impl std::error::Error for Carried {}
 pub struct BoxedTask<T> {
     handle: TaskHandle<Result<T, Carried>>,
     watch: Watch,
+    hold: Option<Held>,
 }
 
 impl<T: Send + 'static> BoxedTask<T> {
@@ -1176,6 +1275,7 @@ impl<T: Send + 'static> BoxedTask<T> {
                 outcome
             }),
             watch,
+            hold: None,
         }
     }
 
@@ -1201,6 +1301,7 @@ impl<T: Send + 'static> BoxedTask<T> {
                 outcome
             }),
             watch,
+            hold: None,
         }
     }
 
@@ -1210,6 +1311,7 @@ impl<T: Send + 'static> BoxedTask<T> {
         span: std::time::Duration,
         on_timeout: OnTimeout,
     ) -> Result<T, Box<dyn std::error::Error>> {
+        self.falls_back();
         let outcome = self.handle.within(span, on_timeout).await;
         if outcome.is_some() || on_timeout == OnTimeout::Cancel {
             self.watch.disarm();
@@ -1225,6 +1327,7 @@ impl<T: Send + 'static> BoxedTask<T> {
     /// The task's value, or its body's error, or [`Crashed`] in the box.
     pub async fn join(self) -> Result<T, Box<dyn std::error::Error>> {
         self.watch.disarm();
+        self.falls_back();
         match crate::rt::exec::Waiting::on(self.handle.slot).await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(carried)) => Err(carried.into_box()),
@@ -1242,6 +1345,26 @@ impl<T> BoxedTask<T> {
 
     /// Nobody waits for this task.
     pub fn detach(self) {}
+
+    /// **The [`Hold`] of its fallback** (ADR-async-v6 D22, #2808).
+    pub fn holding(mut self, hold: Hold) -> Self {
+        self.hold = Some(Held(hold));
+        self
+    }
+
+    /// **A `join` under a `catch`** (D22): the failure goes to it.
+    pub fn handing(self) -> Self {
+        if let Some(held) = &self.hold {
+            held.0.hand_over();
+        }
+        self
+    }
+
+    fn falls_back(&self) {
+        if let Some(held) = &self.hold {
+            held.0.fall_back();
+        }
+    }
 }
 
 /// **What a detached task's error leaves for the log** (ADR-346 D6): its long

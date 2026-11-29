@@ -174,6 +174,42 @@ impl EmitState {
         return out
     }
 
+    /// **Whether the task started at `started` in function `key` can hold
+    /// its own failure for a `join` under a `catch`** (ADR-async-v6 D22,
+    /// #2808): the checker kept its set whole, and `channel`, where the task
+    /// fails, carries each member of it: the box, or the function's own set
+    /// and its group's widened one.
+    fn task_holds_failure(ref self, world: ref EmitWorld, key: ref String, started: i64, channel: ref String) -> bool {
+        if !self.facts.held_tasks.contains(started) {
+            return false
+        }
+        if channel == "std::boxed::Box<dyn std::error::Error>" {
+            return true
+        }
+        let tasks = self.facts.task_sets.get(key) ?? return false
+        let set = tasks.get(started) ?? return false
+        let contract = self.own_contracts.functions.get(key) ?? return false
+        let widened = self.group_widened(world, key)
+        for member in set {
+            if member != "task::Crashed" && !contract.fails_with.contains(member) && !widened.contains(member) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Whether a task started in function `key` holds its failure for a
+    /// `join` under a `catch` (ADR-async-v6 D22, #2808).
+    fn holds_a_detached_failure(ref self, key: ref String) -> bool {
+        let tasks = self.facts.task_sets.get(key) ?? return false
+        for (started, _) in tasks {
+            if self.facts.held_tasks.contains(started) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// **The sums a function's group carries to its joins** (ADR-async-v6
     /// D40), where they are two or more that no function's set is; in the
     /// files `lambda_sums` writes its own in.

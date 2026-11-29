@@ -1,0 +1,28 @@
+// A handle dropped unjoined runs its task's fallback in the task, once
+// (Part I 8.1.2, ADR-async-v6 D22 step 3, #2808).
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn start() {
+	let h = async(handle) fn { fails(2) } catch { println("fallback"); 7 }
+}
+
+fn main() throws {
+	start()
+	time::sleep(50.millis())
+	println("main ends")
+}

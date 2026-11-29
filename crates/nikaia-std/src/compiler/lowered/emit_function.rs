@@ -773,7 +773,25 @@ impl EmitState {
                         let group = self.emit_async_body_group(body);
                         let outer_pausing = walk.async_pausing;
                         walk.async_pausing = pausing != "";
-                        if group == 0 {
+                        let mut widened: Vec<String> = vec![];
+                        if group == 0 && throws_ && self.holds_a_detached_failure(&key) { widened = self.group_widened(world, &key); }
+                        if group == 0 && !widened.is_empty() && (widened.len() == 1 || self.sums.get(&widened).is_some()) {
+                            let held_channel = self.channel_of(world, &widened, true, "", "", false);
+                            let narrowing = self.group_narrowing(world, &key, &widened, &channel);
+                            let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
+                            let mut inner = EmitOut::empty();
+                            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
+                            if pausing != "" {
+                                out.push(&format!("{{ {}(async ||{} ", narrowing.0, held_ret));
+                                out.append(&inner);
+                                out.push(&format!(")().await{} }}", narrowing.1));
+                            } else {
+                                out.push(&format!("{{ {}(||{} ", narrowing.0, held_ret));
+                                out.append(&inner);
+                                out.push(&format!(")(){} }}", narrowing.1));
+                            }
+                            walk.async_pausing = outer_pausing;
+                        } else if group == 0 {
                             self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, host.counts_steps(), host.skip_free_at_exit())?;
                             walk.async_pausing = outer_pausing;
                         } else {

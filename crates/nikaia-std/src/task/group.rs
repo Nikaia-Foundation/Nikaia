@@ -445,6 +445,9 @@ pub struct ChildHandle<'g, T, E> {
     /// [`Abandoned`] read of it names (ADR-async-v6 D41). Empty where the
     /// lowering named none.
     name: &'static str,
+    /// **Who takes its failure** (ADR-async-v6 D22, #2808): where its task
+    /// has a fallback, the [`super::Hold`] it waits on.
+    hold: Option<super::Hold>,
 }
 
 /// What a [`ChildHandle`] does with the [`Rest`] cell of its task.
@@ -456,6 +459,9 @@ pub trait Polled {
     fn cancel_rest(&self);
     /// The cell of the rest, for a gate to poll (D15, D18).
     fn pollable(&self) -> std::rc::Weak<dyn super::Pollable + '_>;
+    /// **The [`super::Hold`] of its task's fallback** (D22, #2808), which
+    /// the block's end has fall back.
+    fn hold_with(&self, _hold: super::Hold) {}
 }
 
 /// **The rest of a bound pausing task of `async e`** (Part I 8.2,
@@ -466,6 +472,8 @@ pub trait Polled {
 /// an unread one); leaving the block early drops it, at its pause.
 pub struct Rest<'b> {
     held: std::rc::Rc<Rested<'b>>,
+    /// The [`super::Hold`] of its task's fallback (D22, #2808), if any.
+    hold: std::cell::RefCell<Option<super::Hold>>,
 }
 
 /// **Where the rest of a pausing task lives** after its first pause: shared
@@ -542,6 +550,7 @@ impl Rest<'_> {
     pub fn new() -> Self {
         Rest {
             held: Rested::empty(),
+            hold: std::cell::RefCell::new(None),
         }
     }
 
@@ -549,6 +558,10 @@ impl Rest<'_> {
     /// One still waiting for a place is started by its gate, which polls
     /// this wait ([`super::Waiting::during`]).
     pub async fn finish(&self) {
+        // A handle still live here has the fallback run (D22, #2808).
+        if let Some(hold) = self.hold.borrow().as_ref() {
+            hold.fall_back();
+        }
         std::future::poll_fn(|cx| {
             if self.held.queued.get() || !self.held.poll_in_place(cx) {
                 return std::task::Poll::Pending;
@@ -578,6 +591,10 @@ impl Polled for Rest<'_> {
         let cell: std::rc::Weak<Rested<'_>> = std::rc::Rc::downgrade(&self.held);
         cell
     }
+
+    fn hold_with(&self, hold: super::Hold) {
+        *self.hold.borrow_mut() = Some(hold);
+    }
 }
 
 impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
@@ -592,6 +609,7 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
             held: Rested::empty(),
             kept: None,
             name: "",
+            hold: None,
         }
     }
 
@@ -823,6 +841,32 @@ impl<T, E> ChildHandle<'_, T, E> {
     }
 }
 
+impl<T, E> ChildHandle<'_, T, E> {
+    /// **The [`super::Hold`] of its task's fallback** (ADR-async-v6 D22,
+    /// #2808): its rest's cell keeps it too, for the block's end.
+    pub fn holding(mut self, hold: super::Hold) -> Self {
+        if let Some(kept) = self.kept {
+            kept.hold_with(hold.clone());
+        }
+        self.hold = Some(hold);
+        self
+    }
+
+    /// **A `join` under a `catch`** (D22): the failure goes to it.
+    pub fn handing(self) -> Self {
+        if let Some(hold) = &self.hold {
+            hold.hand_over();
+        }
+        self
+    }
+
+    fn falls_back(&self) {
+        if let Some(hold) = &self.hold {
+            hold.fall_back();
+        }
+    }
+}
+
 impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
     /// **`h.join()`**: the task's value, once it has one; its failure, or
     /// [`Crashed`] in the group's channel. A suspension point for a pausing
@@ -830,6 +874,7 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
     /// cancelled throws [`Crashed`] here too, as the group does at its end.
     pub async fn join(self) -> Result<T, E> {
         self.claimed.set(true);
+        self.falls_back();
         assert!(
             self.deferred.is_none(),
             "a deferred task was joined before its start()"
@@ -874,6 +919,7 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
         E: Into<Box<dyn std::error::Error>>,
     {
         use std::future::Future;
+        self.falls_back();
         assert!(
             self.deferred.is_none(),
             "a deferred task was joined before its start()"
@@ -918,6 +964,7 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
     /// where it started, so its end is there now.
     pub fn join_now(self) -> Result<T, E> {
         self.claimed.set(true);
+        self.falls_back();
         let end = locked(&self.slot).ended.take();
         joined_end(
             end.expect("a task that pauses was joined where the main line cannot wait"),
@@ -954,6 +1001,12 @@ pub struct Read<'g, T, E> {
 }
 
 impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
+    /// A `join` under a `catch` (ADR-async-v6 D22, #2808): a read of a
+    /// pending binding holds nothing.
+    pub fn handing(&self) -> &Self {
+        self
+    }
+
     pub fn new(handle: ChildHandle<'g, T, E>) -> Self {
         let name = handle.name;
         Read {
@@ -1061,6 +1114,7 @@ fn joined_end<T, E: From<Crashed>>(end: Ended<T, E>, name: &str) -> Result<T, E>
 /// handed over when the task ends.
 impl<T, E> Drop for ChildHandle<'_, T, E> {
     fn drop(&mut self) {
+        self.falls_back();
         if self.claimed.get() || self.deferred.is_some() {
             return;
         }
@@ -1124,6 +1178,12 @@ impl<S, H> Deferred<S, H> {
             Some(handle) => handle,
             None => panic!("a deferred task was joined before its start()"),
         }
+    }
+
+    /// A `join` under a `catch` (ADR-async-v6 D22, #2808): a deferred task's
+    /// fallback runs in it, as a plain `join`'s does.
+    pub fn handing(self) -> Self {
+        self
     }
 }
 

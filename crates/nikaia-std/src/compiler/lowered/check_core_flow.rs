@@ -1647,7 +1647,16 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
                     Ty::Named { ref name, ref args, .. } => {
                         if a_handle_name(name) && !args.is_empty() {
                             if !state.block_leaves(world, handler) && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && value.text() != "()" && !value.fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.expect_type(world, &value.owned(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span, "catch", &mut |found, wanted| { format!("This fallback hands back `{}`, but the task's value is `{}`.", found, wanted) }); }
-                            check_core_expr_task_runs_with(state, id_of(guarded_expr) as i64, &fallback_set);
+                            let raw: collections::BTreeSet<String> = nikaia_std::index::or(match task_set.as_ref() {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            }, || collections::BTreeSet::new().into());
+                            let mut carried = fallback_set.copy_owned();
+                            if !raw.contains("?") {
+                                for member in raw.iter() { carried.insert(nikaia_std::block::Text::from(member.to_string())); }
+                                state.facts.held_tasks.insert(id_of(guarded_expr) as i64);
+                            }
+                            check_core_expr_task_runs_with(state, id_of(guarded_expr) as i64, &carried);
                             return handle_carrying(name, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &nikaia_std::index::or(task_set, || collections::BTreeSet::new().into()), &fallback_set);
                         }
                     },
