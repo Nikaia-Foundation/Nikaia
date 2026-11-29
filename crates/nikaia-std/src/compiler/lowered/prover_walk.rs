@@ -177,6 +177,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                 scope.carry(&arg_name, Some(&nikaia_std::block::Text::from(arg_name.to_string())));
                 if !arg.mutable { scope.fixed.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 let ty = words.resolve(arg.ty.name);
+                if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) { scope.worded.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
                     scope.ints.insert(nikaia_std::block::Text::from(arg_name.to_string()));
                     scope.loose.insert(nikaia_std::block::Text::from(arg_name.to_string()));
@@ -623,6 +624,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         }
         if !mutable { scope.fixed.insert(nikaia_std::block::Text::from(n.to_string())); }
     }
+    if names.len() == 1 && prover_let_few_words(&walk, ty, &span, program, words) { scope.worded.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
     if names.len() == 1 && prover_let_typed(&walk, ty, &span, words, 3) { scope.maps.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
     if names.len() == 1 && value_lin.is_none() && !tainted {
         let bits = prover_bit_range(walk, value, &scope, words);
@@ -2246,6 +2248,7 @@ pub(crate) fn raw_sink_carried_root(arg: &Expr, scope: &ProverScope, words: &win
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+    if raw_sink_worded(part, scope, program, words) { return; }
     if raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) {
         if walk.state.collecting || raw_sink_passes(walk, &sink.guard, part, scope, words, &mut *ask) { return; }
         raw_sink_finding(walk, sink, shown, part, span, scope, words, library, &mut *holes_of, &mut *written_of);
@@ -2465,6 +2468,60 @@ pub(crate) fn raw_sink_outside(part: &Expr, scope: &ProverScope, words: &winnow_
         Expr::Variable(name, _) => { let name = *name; !scope.ints.contains(words.resolve(name)) },
         _ => true,
     }
+}
+
+pub(crate) fn raw_sink_worded(part: &Expr, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    match part {
+        Expr::Variable(name, _) => { let name = *name; scope.worded.contains(words.resolve(name)) },
+        Expr::LitBool(_, _) => true,
+        Expr::Unary { op, .. } => matches!(op, UnaryOp::Not),
+        Expr::Binary { op, .. } => matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::And | BinaryOp::Or),
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); raw_sink_worded_call(func, program, words) },
+        _ => false,
+    }
+}
+
+pub(crate) fn raw_sink_worded_call(func: &Expr, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    let wanted = match func {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        _ => return false,
+    };
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { name, receiver, ret_type, .. } => {
+                let name = *name;
+                if receiver.is_none() && named_as((name).as_ref(), words, &wanted) {
+                    let t = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words);
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn raw_sink_few_words(ty: &str, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    if ty == "bool" { return true; }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                if words.resolve(name) == ty { return variants.iter().all(|variant| { matches!(variant.fields, VariantFields::Unit) }); }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn prover_let_few_words(walk: &ProverWalk, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    if ty.is_some() {
+        let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words);
+    }
+    let inferred = match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    raw_sink_few_words(&inferred, program, words)
 }
 
 pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {

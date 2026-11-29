@@ -892,7 +892,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Named { ref name, ref args, view } => {
                 let whole = args.is_empty() && !view && is_whole_number(name);
                 let fields = args.is_empty() && check_core_stmt_a_call(value);
-                if whole || has_a_length(name) || a_map_type(name) || fields { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
+                let worded = args.is_empty() && !view && (name == "bool" || state.enums.contains_key(name));
+                if whole || has_a_length(name) || a_map_type(name) || fields || worded { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
             },
             _ => { },
         }

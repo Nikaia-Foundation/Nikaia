@@ -13,6 +13,7 @@ pub struct ProverScope {
     pub carried: collections::BTreeSet<String>,
     pub carried_from: collections::BTreeMap<String, String>,
     pub joined: collections::BTreeSet<String>,
+    pub worded: collections::BTreeSet<String>,
     pub roots: collections::BTreeMap<String, Expr>,
     pub root_joins: collections::BTreeMap<String, Vec<Expr>>,
     pub starts: collections::BTreeMap<String, Expr>,
@@ -46,7 +47,7 @@ pub struct ProverBits {
 }
 
 impl ProverScope {
-    pub fn unknown() -> ProverScope { ProverScope { ints: collections::BTreeSet::new(), tainted: collections::BTreeSet::new(), sources: collections::BTreeMap::new(), carried: collections::BTreeSet::new(), carried_from: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), roots: collections::BTreeMap::new(), root_joins: collections::BTreeMap::new(), starts: collections::BTreeMap::new(), start_names: collections::BTreeMap::new(), locals: collections::BTreeSet::new(), facts: vec![], entry: collections::BTreeMap::new(), path: None, exact: false, loose: collections::BTreeSet::new(), calls_of: collections::BTreeMap::new(), summed: collections::BTreeMap::new(), leaned: collections::BTreeMap::new(), mutables: collections::BTreeSet::new(), fixed: collections::BTreeSet::new(), loops: vec![], around: vec![], history: vec![], bits: collections::BTreeMap::new(), maps: collections::BTreeSet::new(), guards: collections::BTreeMap::new(), held: collections::BTreeMap::new(), failed: collections::BTreeMap::new(), known_from: collections::BTreeMap::new() } }
+    pub fn unknown() -> ProverScope { ProverScope { ints: collections::BTreeSet::new(), tainted: collections::BTreeSet::new(), sources: collections::BTreeMap::new(), carried: collections::BTreeSet::new(), carried_from: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), worded: collections::BTreeSet::new(), roots: collections::BTreeMap::new(), root_joins: collections::BTreeMap::new(), starts: collections::BTreeMap::new(), start_names: collections::BTreeMap::new(), locals: collections::BTreeSet::new(), facts: vec![], entry: collections::BTreeMap::new(), path: None, exact: false, loose: collections::BTreeSet::new(), calls_of: collections::BTreeMap::new(), summed: collections::BTreeMap::new(), leaned: collections::BTreeMap::new(), mutables: collections::BTreeSet::new(), fixed: collections::BTreeSet::new(), loops: vec![], around: vec![], history: vec![], bits: collections::BTreeMap::new(), maps: collections::BTreeSet::new(), guards: collections::BTreeMap::new(), held: collections::BTreeMap::new(), failed: collections::BTreeMap::new(), known_from: collections::BTreeMap::new() } }
     pub(crate) fn at_the_entry() -> ProverScope {
         let mut scope = ProverScope::unknown();
         scope.path = Some(vec![]);
@@ -73,6 +74,7 @@ impl ProverScope {
         self.carried.remove(name);
         self.carried_from.remove(name);
         self.joined.remove(name);
+        self.worded.remove(name);
         self.roots.remove(name);
         self.root_joins.remove(name);
         self.starts.remove(name);
@@ -325,6 +327,7 @@ impl ProverScope {
         scope.carried = self.carried.copy_owned();
         scope.carried_from = self.carried_from.copy_owned();
         scope.joined = self.joined.copy_owned();
+        scope.worded = self.worded.copy_owned();
         scope.roots = self.roots.copy_owned();
         scope.root_joins = self.root_joins.copy_owned();
         scope.starts = self.starts.copy_owned();
