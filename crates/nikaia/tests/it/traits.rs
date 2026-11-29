@@ -579,7 +579,7 @@ fn main() throws {
 /// ([ADR-037](../../../docs/specification/adr/adr-037.md) D7) and a `Send`
 /// demand would refuse them; at `yes` a task runs on one worker of the pool to
 /// its end and asks no `Send` of its body either (#2830), which a body holding
-/// a group could not give (ADR-async-v6 D20). So neither setting writes it.
+/// a group could not give (ADR-async-v7 D20). So neither setting writes it.
 #[test]
 fn the_send_bound_follows_the_setting() {
     use nikaia::emit::{Build, UserParallelism, emit_program};

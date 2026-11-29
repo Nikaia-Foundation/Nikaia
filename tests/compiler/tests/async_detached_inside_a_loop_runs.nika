@@ -1,5 +1,5 @@
 // #2828: a free task, `async(detached)`, may stand inside a loop's body
-// (ADR-async-v6 D42): its group is the process, so no group's tasks are
+// (ADR-async-v7 D42): its group is the process, so no group's tasks are
 // counted (`NK2120` refuses the other forms only). Each task runs once.
 
 fn work(n: i64) -> i64 sync {

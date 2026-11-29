@@ -9,7 +9,7 @@ it (#625)
 [ADR-357](adr-357.md) (the set at a `catch` is closed; a `match` naming every type arriving needs no `else`; stands, and this record makes the set it sees exact);
 [ADR-351](adr-351.md) D3 (the arguments every caller hands one parameter meet in it; changed by D1, D2 here: only for a kept parameter), D4 (`from(p)` in a ledger, replaced by the caller), D8 (kept code's set belongs to its storage; stands);
 [ADR-094](adr-094.md) D2 (`keeps` names the parameters a body keeps; D2 here reads it);
-[ADR-lambdas-1](adr-lambdas-1.md) D3 (once-ness of a code parameter is read off the body and never written; the same shape)
+[ADR-lambdas-v2](adr-lambdas-v2.md) D3 (once-ness of a code parameter is read off the body and never written; the same shape)
 
 ## 1. Question
 
@@ -107,7 +107,7 @@ analysis, which ADR-351 D8 refuses.
 
 ### D3 — Nothing is written.
 
-As for `throws` (ADR-023) and once-ness (ADR-lambdas-1 D3), whether a
+As for `throws` (ADR-023) and once-ness (ADR-lambdas-v2 D3), whether a
 parameter is kept is read off the body, and the ledger already publishes
 `from(p)` (ADR-351 D4). There is no row variable and no `rethrows`.
 

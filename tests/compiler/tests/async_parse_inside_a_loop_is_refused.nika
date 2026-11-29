@@ -1,5 +1,5 @@
 // An `async` form that starts a task of a group, inside a loop's body, is
-// refused (ADR-async-v6 D30, `NK2120`), in a nested block of it too: the
+// refused (ADR-async-v7 D30, `NK2120`), in a nested block of it too: the
 // value form, `async { }`, `async(handle)` and `async(deferred)`. A lambda is
 // a function of its own, so one written in a loop may hold the form; a free
 // task, `async(detached)`, belongs to no group of the function and is not

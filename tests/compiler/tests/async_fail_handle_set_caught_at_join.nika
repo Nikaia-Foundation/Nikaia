@@ -1,4 +1,4 @@
-// A handle carries its task's error set to its join (ADR-async-v6 D40,
+// A handle carries its task's error set to its join (ADR-async-v7 D40,
 // #2799): the start site counts none of it, so `run` throws nothing, and
 // the `catch` at the join takes the task's failure.
 struct Bad {}

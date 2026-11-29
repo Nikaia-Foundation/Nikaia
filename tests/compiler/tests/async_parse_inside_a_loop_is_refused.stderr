@@ -36,6 +36,6 @@ warning[NK2123]: `spawn` is replaced by `async(detached)`, which starts the same
  36 | 		spawn fn { println("spawned") }.join()
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: `spawn fn { … }` is the earlier spelling of `async(detached) fn { … }` (ADR-async-v6 D13); it is removed once every use is rewritten.
+    = note: `spawn fn { … }` is the earlier spelling of `async(detached) fn { … }` (ADR-async-v7 D13); it is removed once every use is rewritten.
     = help: Write `async(detached) fn { … }`, the same task; `nikaia fix --only NK2123` makes the edit.
 
