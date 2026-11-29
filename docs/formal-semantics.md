@@ -7,15 +7,17 @@ what it would look like. Companion to [`formal-verification.md`](formal-verifica
 measurement waits on it. It is the precondition of claim (a), a compiler proved
 to preserve meaning, which is not aimed at.
 
-**How to read this paper.** It is a decision basis of 2026-10-24; its probes
-(version 0.0.1204) are a snapshot. The open questions are the owner's (the
-last section) and are not decided. Issues that touch a formal semantics, as of
-2026-11-29: none for the language as a whole; Write down the semantics of the
-reduced Nikaia subset that copy-and-patch stencils are proved against (#1593,
-`blocked`, `future`) for a subset; Decision: should the compiler prove that
-functions and loops terminate (#1577, `decision`); Generated programs and
-raw-sink test variants find wrong proofs the suite does not reach (#2730,
-`blocked`), which is use 4 below without a reference interpreter.
+**How to read this paper.** It is a decision basis of 2026-10-24, and the
+question it serves is still open (#796, question 3). Its probes (version
+0.0.1204) are a snapshot. Sections *The syntax is written*, *How a rule
+becomes provable*, *Checking the rules without people* and *A reference
+interpreter* were added on 2026-11-29 from the owner's discussion of the north
+star ([`formal-verification.md`](formal-verification.md) section 5); they are
+findings and ideas, not decisions. Issues that touch a formal semantics:
+none for the language as a whole; "Write down the semantics of the reduced
+Nikaia subset that copy-and-patch stencils are proved against" (#1593,
+`blocked`, `future`) for a subset; "Decision: should the compiler prove that
+functions and loops terminate" (#1577, `decision`).
 
 ## From zero
 
@@ -34,11 +36,8 @@ notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
 (about 430 rules), which the compiler parses with, moving to
 `crates/nikaia-std/src/compiler/parser_grammar.nika`
 ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
-lacks to be the formal syntax is in [`formal-verification.md`](formal-verification.md)
-section 1 and item 6: the specification does not cite it, six rules are Rust
-outside it, and a PEG's ordered choice means the order of its alternatives is
-part of what it says. This paper is about the other two parts; everything
-below, the gaps included, is about them.
+lacks to be the normative syntax is in *The syntax is written* below; the
+rest of this paper, the gaps included, is about the other two parts.
 
 Take this program (probed on `target/fast/nikaia`, 0.0.1204):
 
@@ -132,6 +131,105 @@ over an enum is complete when every variant is named*, the static side of
   moves the value changes what `s` is afterwards. `σ ∪ θ` above hides that; the
   real rule needs a store that knows owned, viewed and moved places.
 
+## The syntax is written
+
+Of the three parts of a semantics, the syntax exists already in a formal
+notation: the grammar the compiler parses with (see *From zero*). What it
+lacks to be the normative syntax: the specification does not cite it, six of
+its rules are Rust outside it, and its ordered choice makes the order of its
+alternatives part of what it says. A round trip `parse(fmt(t)) == t` would tie
+it to the formatter. Everything below is about the other two parts.
+
+## How a rule becomes provable
+
+Take the rule for `*` (Part I 2.2: *an arithmetic result that does not fit
+is an inconsistent program state, and the program stops*). Three pieces make
+it provable, each written as a definition; in Nikaia, as a pure function that
+never runs in the compiler and only stands for a meaning (a sketch):
+
+```nika
+enum Outcome { Value(i64), Stop }
+
+// Part I 2.2
+fn means_mul(a: i64, b: i64) -> Outcome sync {
+    let p = a as i128 * b as i128          // exact
+    if p < -9223372036854775808 || p > 9223372036854775807 {
+        return Outcome::Stop
+    }
+    return Outcome::Value(p as i64)
+}
+```
+
+1. **What Nikaia means**: `means_mul` above, one definition per construct,
+   each citing its section.
+2. **What the emitted code means**: a model of the few Rust operations the
+   lowering writes, `checked_mul` where nothing is proved, a plain `*` (which
+   wraps in a release build) where the check is dropped.
+3. **The lowering rule as a relation** between the two.
+
+The proof obligation is then one closed formula **per rule**, not per
+program: for all `a` and `b`, where the facts that allowed dropping the check
+hold, `means_mul(a, b) == Value(rust_mul(a, b))`. Our solver proves it and
+writes a certificate, the checker replays it, and z3 or cvc5 can prove the
+same formula through the SMT-LIB export (ADR-270 D6). What is missing for this
+rule is non-linear arithmetic ("Products and quotients of two unknowns",
+#386).
+
+**Where it gets hard.** Arithmetic and indexing are rules that stand alone. For
+`while`, `match`, calls or ownership the statement becomes "for **every**
+program, the emitted code does what the Nikaia program means". That needs the
+full semantics of both sides and **induction over the structure of programs**:
+what CompCert did in Coq. Whether our prover can grow that far, with induction
+over trees and quantifiers, each step with a certificate for the small
+checker, is the north star's research question.
+
+**A step between: validation per build.** Instead of "for every program",
+each build proves "this function and its Rust are equal". It needs no
+induction over all programs, costs solver time per build, and not every
+function will pass. It is how seL4 checks its binary.
+
+**What it asks of the specification**: a second, formal form beside the prose,
+in the three pieces above. Which form governs where they disagree has to be
+decided; the Wasm specification has both and its formal rules govern.
+`STYLE.md` would have to admit a notation; if the notation is Nikaia itself,
+the rule that our tools are written in Nikaia holds and the rules are
+executable, so the specification's examples can be run against them.
+
+## Checking the rules without people
+
+A proof shows that the compiler fits the rules; no proof can show that a rule
+says what was meant, because what was meant is written nowhere formal. What
+the language **should** mean is a choice, made by the owner as today; it is a
+decision, not a check. Everything after it can be done by machine. A rule
+written wrong leaves traces a machine finds:
+
+1. **Properties proved of the semantics**: every rule total (an outcome for
+   every input), the meaning unique (where concurrency does not allow several
+   on purpose), type safety (a program the checker accepts never gets stuck),
+   laws of the operations (`means_mul(a, b) == means_mul(b, a)`, a `Value`
+   always inside its type).
+2. **Two independent formulations proved equal**: the same meaning written
+   twice, differently (big-step and small-step), from separate sources and by
+   different models. A shared mistake is not ruled out, only unlikely.
+3. **Agreement with formal models that are not ours** where they overlap:
+   integers with the SMT-LIB theories z3 and cvc5 work in, the emitted Rust
+   with the model Kani and CBMC work in (or MiniRust), floats with IEEE-754 as
+   these tools formalise it.
+4. **One form governs**: the formal rules are the specification and the prose
+   explains them, so no step compares the two by hand; a disagreement is a
+   defect of the explanation.
+
+## A reference interpreter
+
+A second implementation from the same specification, by the same kind of
+author, can carry the same misreading; then a comparison finds nothing, and
+it proves nothing either. What it does find are defects only one side has
+(optimisations, dropped checks, the runtime, rustc), and an executable
+specification can be tried on examples. Rules written in Nikaia (above) give
+the second without building a second compiler; for the first, generated
+programs with an oracle ([`formal-verification.md`](formal-verification.md)
+7.5) need no interpreter. So the north star does not ask for one.
+
 ## What it would be used for
 
 1. **Finding gaps in the prose**, as above: the cheapest and surest gain.
@@ -140,17 +238,18 @@ over an enum is complete when every variant is named*, the static side of
 3. **The meaning the prover reasons about.** Today *proved* means proved about
    the compiler's own reading of a program (ADR-270's certificates are checked,
    the facts they start from are not). A formal semantics is what a soundness
-   proof of the prover, or of the checker (item 11), is stated over.
+   proof of the prover, or of the checker (item 11 in `formal-verification.md` section 8), is stated over.
 4. **A reference and test oracle**: an executable form runs a program, and the
    compiled binary must print the same (differential testing on the suite and
-   on generated programs). This catches lowering defects without any proof.
-5. **A second, independent implementation** for trusting trust (item 17).
+   on generated programs). This catches lowering defects without any proof,
+   but not a misreading both sides share (*A reference interpreter*).
+5. **A second, independent implementation** for trusting trust (item 17 in `formal-verification.md` section 8).
 
 ## Where the work is
 
 | Part of the language | Difficulty | Why |
 | :--- | :--- | :--- |
-| Syntax | **written** | the grammar above; declaring it normative and a round-trip test (`formal-verification.md` item 6) |
+| Syntax | **written** | the grammar; declaring it normative and a round-trip test (*The syntax is written*) |
 | Integers, overflow, `wrapping_`/`checked_`, `if`, loops, `match`, structs, enums, calls | low | textbook; the rules above; floats need IEEE-754 as a library |
 | `T?`, `??`, `throws`/`try`, `panic`, `break`/`continue`/`return` | low-medium | one outcome kind each, passed outward |
 | Ownership, `ref`, views, the four doors (Ch. 6), the tether and the ledger | **high** | RustBelt and Stacked/Tree Borrows show the size: research-level; the typing side (what is refused) is larger than the running side |
@@ -170,10 +269,12 @@ thousands of lines and person-years.
 has all three; CompCert Rocq; CakeML HOL4); the K framework gives executable
 semantics with less proof power. A **Nikaia-hosted model** (the rules written as
 a definitional interpreter in `tools/*.nika`) honours CLAUDE.md's rule that our
-own tools are written in Nikaia and serves uses 1 and 4, but it cannot prove:
-Nikaia's prover is linear arithmetic, not a logic for theorems about
-programs. A proof in Lean is not a helper tool but it is code in another
-language; that would be an exception to the rule, and it is the owner's.
+own tools are written in Nikaia and serves uses 1 and 4, but today it cannot
+prove: Nikaia's prover is linear arithmetic, not a logic for theorems about
+programs. Whether it can grow into one is the north star's research question.
+A proof in Lean is code in another language; that would be an exception to
+the rule, and it is the owner's. Under the north star an outside proof
+assistant would be one more independent check, not the foundation.
 
 ## Cheaper forms, in order of cost
 
@@ -181,9 +282,9 @@ language; that would be an exception to the rule, and it is the owner's.
 | :--- | :--- | :--- | :--- |
 | 0 | Prose as today; the syntax already a grammar the compiler parses with | - | - |
 | 1 | Paper rules for a core, beside the prose (as the Wasm specification does), not machine-checked | gaps (1) | small; drifts unless kept with the prose |
-| 2 | **Executable semantics**: a reference interpreter in Nikaia, one function per rule, each citing its section; the compiled binary diffed against it on the suite and on generated programs | gaps (1), oracle (4), a second implementation (5) | medium; replaces today's Stage 0 interpreter, so it is a new build, not a check of an existing one |
+| 2 | **Executable semantics**: the rules as Nikaia functions, one per rule, each citing its section, run on the specification's examples | gaps (1), a check of the rules themselves | medium; not a reference interpreter beside the compiler (*A reference interpreter*) |
 | 3 | Mechanised core in a proof assistant; type soundness of the core | (2), (3) for the core | large; another language |
-| 4 | CompCert-style preservation of the lowering | (2) in full | person-years (item 14) |
+| 4 | CompCert-style preservation of the lowering | (2) in full | person-years (item 14 in `formal-verification.md` section 8) |
 
 ## Risks
 
@@ -203,9 +304,9 @@ language; that would be an exception to the rule, and it is the owner's.
 
 Not levels 3-4 now. Level 1 for the core of Part I, written into the
 specification as rules, is cheap and would already have found operand order;
-level 2 is optional and no step towards claim (b), which needs no interpreter
-(`formal-verification.md` 7); it is worth it once self-hosting has moved `check` and `emit` (#125 C-7
-and E10/E11), as the oracle for a lowering that then no longer has a Rust twin
-to be compared with. Not decided here: whether Part I takes formal rules at all
+level 2 is optional and no step towards claim (b), which needs no semantics.
+(Written 2026-10-24. Under the north star of 2026-11-29 the semantics becomes
+what everything is proved against; that changes this recommendation if the
+owner takes that direction.) Not decided here: whether Part I takes formal rules at all
 (STYLE.md would need a notation), and whether a proof assistant may ever enter
 the repository.
