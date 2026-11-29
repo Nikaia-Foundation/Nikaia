@@ -115,6 +115,7 @@ impl CheckState {
                 for member in members.iter() {
                     for given in member.1.given.iter() { if given.0.beyond || !integer_fits(&given.0.value, "i32") { held = String::from("i64"); } }
                     for shifted in member.1.shifted.iter() { if shifted.beyond || !integer_fits(&shifted.value, "i32") { held = String::from("i64"); } }
+                    for put in member.1.written.iter() { for literal in put.1.iter() { if !integer_fits(&literal.1, "i32") { held = String::from("i64"); } } }
                 }
             }
             let mut why: Option<String> = None;
