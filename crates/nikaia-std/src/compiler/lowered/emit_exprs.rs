@@ -184,6 +184,7 @@ impl EmitState {
     pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Cast { .. } => true,
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emits_wide_maker(func) },
             Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.method_emits_as_cast(world, receiver, method, args) },
             _ => false,
         }

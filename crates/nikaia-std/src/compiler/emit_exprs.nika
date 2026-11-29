@@ -279,6 +279,7 @@ impl EmitState {
     fn emits_as_cast(ref self, world: ref EmitWorld, expr: ref Expr) -> bool {
         return match expr {
             Expr::Cast { .. } => true,
+            Expr::Call { func, .. } => self.emits_wide_maker(func),
             Expr::MethodCall { receiver, method, args, .. } => self.method_emits_as_cast(world, receiver, method, args),
             else => false,
         }
