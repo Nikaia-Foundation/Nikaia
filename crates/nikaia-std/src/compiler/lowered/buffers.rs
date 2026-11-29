@@ -1065,21 +1065,22 @@ pub(crate) fn ending_of(block: &Block) -> Option<Expr> {
 }
 
 pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> Option<String> {
-    if !method_keys(ask.library_methods, method).is_empty() { return None; }
     let mut found: Option<String> = None;
-    for key in method_keys(ask.own_methods, method) {
-        let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if takes_a_keep(contract) { return None; }
-        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !is_a_buffer(result) || a_ledger_type_with_a_view(result) { return None; }
-        let text = result.text();
-        let before = nikaia_std::index::or(match found.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
-        if found.is_some() && before != text { return None; }
-        found = Some(text);
+    for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
+        for key in method_keys(index, method) {
+            let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if takes_a_keep(contract) { return None; }
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !is_a_buffer(result) || a_ledger_type_with_a_view(result) { return None; }
+            let text = result.text();
+            let before = nikaia_std::index::or(match found.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if found.is_some() && before != text { return None; }
+            found = Some(text);
+        }
     }
     found
 }
