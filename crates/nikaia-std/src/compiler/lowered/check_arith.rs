@@ -421,7 +421,7 @@ impl CheckState {
         };
         if args.is_empty() { return false; }
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(nikaia_std::index::get(&args, 0)) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        calls.iter().copied().all(|at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in calls.iter().copied() { if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) }) { __nikaia_found = false; break; } } __nikaia_found })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

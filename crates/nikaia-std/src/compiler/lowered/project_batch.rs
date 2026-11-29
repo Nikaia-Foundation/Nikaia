@@ -34,7 +34,7 @@ pub(crate) fn project_batch_cited(said: &str, ranges: &str, file: &str) -> Vec<S
         if parts.len() != 3 { continue; }
         let first = match text::parse_i64(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let last = match text::parse_i64(unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if lines.iter().copied().any(|line| { line >= first && line <= last }) { cited.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in lines.iter().copied() { if __nikaia_apply(__nikaia_item, |line| { line >= first && line <= last }) { __nikaia_found = true; break; } } __nikaia_found }) { cited.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); }
     }
     cited
 }

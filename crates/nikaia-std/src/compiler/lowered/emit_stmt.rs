@@ -1441,7 +1441,7 @@ impl EmitState {
             },
             Expr::ListLit { items, .. } => {
                 if !lends && !items.is_empty() {
-                    let all_ints = items.iter().all(|item| { emit_stmt_an_int_literal(item) });
+                    let all_ints = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in items.iter() { if !__nikaia_apply(__nikaia_item, |item| { emit_stmt_an_int_literal(item) }) { __nikaia_found = false; break; } } __nikaia_found });
                     let each = if all_ints && indexed { flow.widened() } else { flow };
                     out.push("[");
                     let mut i = 0;

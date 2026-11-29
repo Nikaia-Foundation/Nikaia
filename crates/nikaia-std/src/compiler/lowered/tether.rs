@@ -151,11 +151,11 @@ pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg]
     let copying: Vec<&Ledger> = vec![library];
     let shift: i64 = if has_receiver { 1 } else { 0 };
     let params: Vec<String> = args.iter().map(|arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }).collect::<Vec<_>>();
-    let lent: Vec<String> = (nikaia_std::range::span(0, args.len() as i64)).filter(|&at| { a_plain_text_parameter(nikaia_std::index::get(&args, nikaia_std::index::at(at)), names) && !held.iter().any(|h| { h.position == *nikaia_std::index::get(&params, nikaia_std::index::at(at)) }) && lends_in_own(contract, at + shift, &copying) }).map(|at| { nikaia_std::block::Text::from((*nikaia_std::index::get(&params, nikaia_std::index::at(at))).to_string()) }).collect::<Vec<_>>();
+    let lent: Vec<String> = (nikaia_std::range::span(0, args.len() as i64)).filter(|&at| { a_plain_text_parameter(nikaia_std::index::get(&args, nikaia_std::index::at(at)), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in held.iter() { if __nikaia_apply(__nikaia_item, |h| { h.position == *nikaia_std::index::get(&params, nikaia_std::index::at(at)) }) { __nikaia_found = true; break; } } __nikaia_found }) && lends_in_own(contract, at + shift, &copying) }).map(|at| { nikaia_std::block::Text::from((*nikaia_std::index::get(&params, nikaia_std::index::at(at))).to_string()) }).collect::<Vec<_>>();
     if lent.is_empty() { return held; }
     let mut out: Vec<Held> = held.iter().filter(|&h| { h.position == "self" }).cloned().collect::<Vec<_>>();
     for name in params.iter() {
-        let found = held.iter().find(|&h| { h.position == *name });
+        let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in held.iter() { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found });
         if found.is_some() {
             out.push(match match found {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),

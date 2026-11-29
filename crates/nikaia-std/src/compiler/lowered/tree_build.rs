@@ -33,13 +33,13 @@ pub fn unpacked(body: &mut Block, unpacks: &[(winnow_grammar::Symbol, Vec<winnow
 
 pub fn flat_shape(pattern: (Vec<winnow_grammar::Symbol>, Vec<i64>)) -> (Vec<winnow_grammar::Symbol>, Vec<i64>) {
     let (names, shape) = pattern;
-    let tuples = shape.iter().copied().filter(|&w| { w > 0 }).count() as i64;
+    let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in shape.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count });
     if tuples <= 1 { return (names, vec![]); }
     (names, shape)
 }
 
 pub fn marked_names(whole: bool, marks: Vec<bool>) -> (bool, Vec<bool>) {
-    let marked = marks.iter().copied().filter(|&m| { m }).count() as i64;
+    let marked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in marks.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&m| { m }) as i64; } __nikaia_count });
     if whole || marked == 0 { return (whole, vec![]); }
     if marked == marks.len() as i64 { return (true, vec![]); }
     (true, marks)
