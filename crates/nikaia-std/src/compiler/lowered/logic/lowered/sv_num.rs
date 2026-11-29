@@ -474,7 +474,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let least: i64 = -9223372036854775807i64 - 1i64;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("gcd(-12, 18) = {}, gcd(i64 least, 0): {}\n", nikaia_std::index::or(sv_gcd(-12, 18), || -1), if sv_gcd(least, 0).is_none() { "refused" } else { "wrapped" })));
     let row: Vec<i64> = vec![6, -9, 12, 3];
-    let shown = sv_reduced(row).iter().copied().join(", ");
+    let shown = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sv_reduced(row).iter().copied() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } });
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("reduced [6, -9, 12, 3]: [{}]\n", shown)));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("column cost unit {}, 4 vs -6: {}\n", nikaia_std::index::or(sv_column_cost(1, -7), || -1), nikaia_std::index::or(sv_column_cost(4, -6), || -1))));
     let x: Vec<i64> = vec![4, 1, -6];

@@ -43,10 +43,10 @@ pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
 
 pub(crate) fn diagnostics_libraries_in(messages: &str) -> Vec<fs::Path> {
     cargo_json_lines(messages).iter().filter(|&value| { cargo_json_an_artifact(value) }).filter(|&value| {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in cargo_json_items((cargo_json_member((cargo_json_member(Some(&value.clone()), "target")).as_ref(), "kind")).as_ref()).iter() { if __nikaia_apply(__nikaia_item, |kind| {
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match cargo_json_items((cargo_json_member((cargo_json_member(Some(&value.clone()), "target")).as_ref(), "kind")).as_ref()).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |kind| {
             let named = nikaia_std::index::or(cargo_json_text(Some(&kind.clone())), || "".into());
             named == "cdylib" || named == "staticlib"
-        }) { __nikaia_found = true; break; } } __nikaia_found })
+        }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }).flat_map(|value| { cargo_json_filenames(value) }).collect::<Vec<_>>()
 }
 
@@ -69,7 +69,7 @@ pub struct DiagnosticsPlaced {
 }
 
 pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<DiagnosticsPlaced> {
-    let starts: Vec<Vec<i64>> = sources.iter().map(|s| { diagnostics_line_starts(s) }).collect::<Vec<_>>();
+    let starts: Vec<Vec<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sources.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { diagnostics_line_starts(s) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<DiagnosticsPlaced> = vec![];
     out.reserve(read.iter().size_hint().0); for one in read.iter() {
         if one.level != "error" && one.level != "warning" { continue; }
@@ -81,7 +81,7 @@ pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<Dia
             None => None,
             Some(written) => Some(in_this_language(written)),
         };
-        let notes: Vec<String> = one.children.iter().filter(|&c| { diagnostics_a_note(c) }).map(|c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }).collect::<Vec<_>>();
+        let notes: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match one.children.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&c| { diagnostics_a_note(c) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let mut placed = DiagnosticsPlaced { level: nikaia_std::block::Text::from(one.level.to_string()), message, located: false, line: 0, column: 0, span: Span::nowhere(), unit: 0, generated_line: one.generated_line, notes, internal, label, about_the_program: false };
         if one.located && one.unit >= 0 && one.unit < starts.len() as i64 {
             let at = one.span.start as i64;
@@ -126,5 +126,5 @@ pub(crate) fn diagnostics_line_starts(source: &str) -> Vec<i64> {
     starts
 }
 
-pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in starts.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s <= at }) as i64; } __nikaia_count }) - 1 }
+pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match starts.iter().copied() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s <= at }) as i64; } __nikaia_count } } }) - 1 }
 

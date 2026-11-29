@@ -170,7 +170,7 @@ pub fn prove_model(held: &logic::TermArena, facts: &[i64], goal: i64, asked: Pro
 }
 
 pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in to.iter() { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found }) { return true; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return true; }
     let mut arena = logic::TermArena::empty();
     let mut facts: Vec<i64> = vec![];
     facts.reserve(from.iter().size_hint().0); for c in from.iter() {

@@ -12,7 +12,7 @@ pub fn check_char_literal(written: &str) -> String {
 }
 
 pub fn check_accepted_dump_name(binary: String, source: &str, in_a_package: bool, findings: &[CheckFinding]) -> Option<String> {
-    if in_a_package || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in findings.iter() { if __nikaia_apply(__nikaia_item, |f| { f.severity == CheckSeverity::Error }) { __nikaia_found = true; break; } } __nikaia_found }) { return None; }
+    if in_a_package || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.severity == CheckSeverity::Error }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     let name = check_test_binary_name(binary);
     let seed: u64 = 14695981039346656037u64;
     let prime: u64 = 1099511628211u64;
