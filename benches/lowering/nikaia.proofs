@@ -1916,7 +1916,7 @@ a46ab6659ac3f0b9e32ba60787cbef1651eebe1c00000af11b3576a8c707db5d proved R(h14,h3
 a4e32d56de196f45cb2edaa74e86dc6bb2b98d932a0dd9509c29de74d1876f24 proved R(h3,h5,c1:1:0:1)
 a4e596ec2703cd893e995e89053e99d40c834b0497dd6fcafdc79165a6999777 refuted v0=1,v1=0,v2=0,v3=1,v4=0,v5=1,v6=0,v7=0,v8=0
 a50f56d3025943e9cfc8e5caa78cbd829b2e6743d22da6a006f7b56f0c2d8d99 refuted v0=1,v1=0,v10=0,v11=0,v2=0,v3=1,v4=0,v5=1,v6=1,v7=0,v8=0,v9=0
-a51079a7628d6bc65b194f7a9f30304f2821f758ec98bba72ed9e86a39ddf510 invariant src/main.nika:2879:2/bounds closed-forms=eq(i@89012,0);guess-and-check=ge(i,0)
+a51079a7628d6bc65b194f7a9f30304f2821f758ec98bba72ed9e86a39ddf510 invariant src/main.nika:2879:2/bounds closed-forms=eq(i@89026,0);guess-and-check=ge(i,0)
 a5312eda1cfdc7e0d34142f96c32a6a42e769c908c4bce825f76d853aad888c2 proved R(h2,h17,h21,c1:1:2:1,c3:1:0:1)
 a55da9224b44806917e61e748ee44f6fbb47b09d048fedb13b675ca56eb9ff14 refuted v0=1,v1=0,v2=0,v3=1,v4=0,v5=0,v6=0
 a562bebacf768c3c99a61a8b24ab0e3b675886887114c7989bf3f689309ea855 proved R(h5,h14,c1:1:0:1)

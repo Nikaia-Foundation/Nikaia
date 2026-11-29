@@ -151,7 +151,7 @@ fn check_program_program[H: CheckHost](mut state: CheckState, world: ref CheckWo
             else => {},
         }
     }
-    // **A grammar after the bodies that enter it** (ADR-374 D7): its `here`
+    // **A grammar after the bodies that enter it** (ADR-text-positions-v1 D7): its `here`
     // and `span(p)` take the kind of the input they hand it.
     for item in world.here.items {
         match item.node {
