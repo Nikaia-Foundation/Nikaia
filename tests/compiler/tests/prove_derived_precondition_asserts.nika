@@ -1,4 +1,4 @@
-/// `--asserts` lists a derived precondition too (ADR-391 D4): `pick`'s
+/// `--asserts` lists a derived precondition too (ADR-prover-found-facts-v1 D14): `pick`'s
 /// callers both hand it an `at` of at most `arms.len()`, so it is listed,
 /// marked `derived`, with the lines of its calls, as `--bounds` lists it.
 /// `pick_pub` has the same shape, but a `pub` function can be called from

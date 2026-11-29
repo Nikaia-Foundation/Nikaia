@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/bounds_report.rs
 //
 // `--bounds`: every index into a list and every `+`, `-` and `*` the
-// optimizations of ADR-306 may drop the check of, and what became of each
+// optimizations of ADR-prover-checks-v1 may drop the check of, and what became of each
 // (#389).
 //
 // An author could see what `remove-bounds-checks` and `remove-overflow-checks`
@@ -39,11 +39,11 @@ pub fn trace_at(asked: String) {
 }
 
 /// The report, for one file. What is proved does not depend on what the
-/// build drops (ADR-306 D14), only on `through_loops`
+/// build drops (ADR-prover-checks-v1 D9), only on `through_loops`
 /// (`prove-through-loops:on`, ADR-361 D10); the first line says whether this
 /// build writes it without its check. `unproved_warn`
 /// (`unproved-claims = "warn"`) says an index data from outside reaches and
-/// nothing proves is checked, not refused (ADR-396 D3, D5).
+/// nothing proves is checked, not refused (ADR-prover-refusals-v1 D8, D10).
 #[allow(clippy::too_many_arguments)]
 pub fn report(
     parsed: &Parsed,
@@ -186,7 +186,7 @@ pub fn report_checked(
     report + &traced
 }
 
-/// **The derived preconditions as the reports write them** (ADR-391 D4), for
+/// **The derived preconditions as the reports write them** (ADR-prover-found-facts-v1 D14), for
 /// `--asserts`: the walk `--bounds` runs, over a check the caller ran, gives
 /// them; `bounds_report_derived` writes each with the lines of its calls.
 /// Beside them, each type's rules the walk looked for, found or not, with
@@ -217,7 +217,7 @@ pub fn derived(
     )
 }
 
-/// **`unproved-checks = "error"`'s refusals** (ADR-306 D29, `NK1313`): each
+/// **`unproved-checks = "error"`'s refusals** (ADR-prover-refusals-v1 D5, `NK1313`): each
 /// index, overflow and division of the file the walk does not prove, over
 /// the facts of a check the caller ran. What the checker refuses does not
 /// depend on an optimization (ADR-361 D10), so the walk does not prove

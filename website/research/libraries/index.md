@@ -71,7 +71,7 @@ and on counters that only rise
 question is whether all of them can be proved, so that the whole library runs
 without a check on any index or operation, and how much of that the prover
 does on its own. A proved check is left out only where a build asks for it
-([ADR-306](/docs/specification/adr/adr-306.html)), so the figures above say
+([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)), so the figures above say
 what can be left out, not what a default build leaves out.
 
 ### How close does the yaml package come to the speed of saphyr-parser?
@@ -201,5 +201,5 @@ once the parser underneath is as fast as it can be.
 | A grammar is part of the language | [ADR-grammar-syntax-v1](/docs/specification/adr/adr-grammar-syntax-v1.html) |
 | A grammar's rules take values, with bounds and guards, and the values are lent rather than cloned | [ADR-grammar-syntax-v1](/docs/specification/adr/adr-grammar-syntax-v1.html), [ADR-grammar-actions-v1](/docs/specification/adr/adr-grammar-actions-v1.html) |
 | A package becomes a Rust library, and hand-written Rust can sit over it | [ADR-393](/docs/specification/adr/adr-393.html) |
-| A check is dropped only where a proof shows it cannot fail, and dropping is asked for | [ADR-306](/docs/specification/adr/adr-306.html) |
+| A check is dropped only where a proof shows it cannot fail, and dropping is asked for | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
 | Performance is counted in instructions against tuned Rust and not timed | [measuring](/docs/measuring.html) |

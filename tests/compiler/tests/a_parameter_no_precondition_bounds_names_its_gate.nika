@@ -1,4 +1,4 @@
-/// **A parameter no precondition bounds names the gate** (ADR-391 D1,
+/// **A parameter no precondition bounds names the gate** (ADR-prover-found-facts-v1 D11,
 /// #1863): of a `pub` function, of one named as a value and of one no
 /// body of the file calls, each `--bounds` reason says which.
 pub fn first(xs: Vec[i64], at: i64) -> i64 {

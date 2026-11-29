@@ -1623,7 +1623,7 @@ fn solver_sample(args: Vec[String]) throws {
 		let mut taken = 0
 		for i in 0..<n {
 			if small.len() == 0 { break }
-			// `small` is read from the disk (ADR-396 D2, #2371).
+			// `small` is read from the disk (ADR-prover-refusals-v1 D7, #2371).
 			let at = i * small.len() / n
 			if at < 0 || at >= small.len() { break }
 			let (group, path) = small[at].clone()
@@ -1946,8 +1946,8 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 		for j in 0..<groups.len() {
 			if g == "all" || groups[j] == g {
 				at.push(j)
-				// `disagree` is filled from the solvers' answers (ADR-396
-				// D2, #2371).
+				// `disagree` is filled from the solvers' answers (ADR-prover-refusals-v1
+				// D7, #2371).
 				if j < disagree.len() && disagree[j] { split += 1 }
 			}
 		}

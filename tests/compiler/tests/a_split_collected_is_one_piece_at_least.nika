@@ -1,4 +1,4 @@
-// #1546 (ADR-306 D4): `std`'s ledger says a text's `split` gives one piece at
+// #1546 (ADR-prover-walk-v1 D1): `std`'s ledger says a text's `split` gives one piece at
 // least, the empty text too, and the checker records a `String` receiver as
 // `str`'s, so the first piece of a split collected into a list is proved. A
 // type of the program's own with a `split` of the same name says nothing, and

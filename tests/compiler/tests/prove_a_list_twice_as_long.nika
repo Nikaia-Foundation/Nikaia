@@ -1,5 +1,5 @@
-/// **Lists grown together keep their lengths' relation** (ADR-306 D23,
-/// D25, #1470): a loop that pushes once to `a` and once (or twice) to `b`
+/// **Lists grown together keep their lengths' relation** (ADR-prover-found-facts-v1 D4,
+/// D6, #1470): a loop that pushes once to `a` and once (or twice) to `b`
 /// each turn leaves `b` as long as `a` (or twice as long), and two fields
 /// every method of the type grows so are kept that way. A method that
 /// pushes to only one of them leaves the reads checked.

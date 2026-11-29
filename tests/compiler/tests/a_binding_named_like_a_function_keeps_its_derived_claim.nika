@@ -1,4 +1,4 @@
-/// A precondition derived from the callers (ADR-391 D1) is not lost to a
+/// A precondition derived from the callers (ADR-prover-found-facts-v1 D11) is not lost to a
 /// binding named like the function (#1776): a `for`'s binding, a lambda's
 /// parameter and a function's parameter called `pick` read the binding, not
 /// the function used as a value, so every call of `pick` is still known and

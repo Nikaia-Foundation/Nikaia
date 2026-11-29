@@ -10,7 +10,7 @@ how a chain over a sequence is lowered: as a pipeline of library steps, or as a
 loop the compiler writes, and what a chain kept as a value becomes (#2899)
 **Supersedes / Related:**
 [ADR-293](adr-293.md) D20 (a sequence's pipeline is one loop, none of it allocating; its lowering through the language below's adapters is replaced by D6 here);
-[ADR-306](adr-306.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
+[ADR-prover-checks-v1](./adr-prover-checks-v1.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
 [ADR-327](adr-327.md) D5, D10 (what a task allocates counts against its budget);
 [ADR-375](adr-375.md) D4 (a consumer right after a `std` sequence is the one the ledger names);
 [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) D1, D2 (a stream's item views a pool buffer for one turn);

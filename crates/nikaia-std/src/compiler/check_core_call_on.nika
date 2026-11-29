@@ -1864,6 +1864,26 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
             else => shaped,
         }
     }
+    // **A chain over a stream's lines that hands them on as they are lends
+    // them** (ADR-chain-loop-v1 D7, #2899): kept, it is a state whose walk
+    // reads each line in the pool, which `emit_kept_walk` is told by the
+    // walk's node. Only a chain the emitter writes as a state: steps called
+    // one on another, from the stream's call, none with a failing lambda.
+    if !failed_through && check_core_call_on_hands_on_lines(key) {
+        let from_stream = match receiver {
+            Expr::MethodCall { .. } => shape_lends(on),
+            else => check_core_a_stream_call(world, receiver),
+        }
+        if from_stream {
+            shaped = match shaped {
+                Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq { item: item.clone(), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape with { lends: true } },
+                else => shaped,
+            }
+        }
+    }
+    if walks && !hands_back_a_sequence && shape_lends(on) {
+        state.facts.lent_walks.insert(node)
+    }
     let paused = check_crossings_a_lambda_that_pauses_at_an_entry(state, key, receiver, on, args, lambda_at, shaped, span)
     let receiver_seen = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
     return state.stamped_through(contract, found, receiver_seen, paused)

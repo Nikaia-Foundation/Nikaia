@@ -219,7 +219,7 @@ fn main() throws {
 }
 "#;
 
-/// D3, ADR-306 D5: a load under the guard its cut needs is proved and read
+/// D3, ADR-prover-checks-v1 D4: a load under the guard its cut needs is proved and read
 /// through `proven::array`; a `Lanes` is proved for the most it reads on any
 /// CPU level; one nothing guards keeps its check.
 #[test]

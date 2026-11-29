@@ -1,10 +1,10 @@
 //! **A bound on a list's values, and `--optimization=remove-overflow-checks`**
-//! ([ADR-306](../../../docs/specification/adr/adr-306.md)).
+//! ([ADR-prover-found-facts-v1](../../../../docs/specification/adr/adr-prover-found-facts-v1.md)).
 //!
 //! Every program here is lowered with both options off and both at
 //! `aggressive`, compiled with overflow checks on and without `-O`, and run:
 //! it prints the same, or stops at the same place with the language's message,
-//! at both (ADR-306 D2). The cases that stop are the ones a bound that says
+//! at both (ADR-prover-checks-v1 D2). The cases that stop are the ones a bound that says
 //! more than the program does would get wrong.
 
 use crate::common;
@@ -44,7 +44,7 @@ fn unchecked_indexes(rust: &str) -> usize {
 }
 
 /// Operations written without their overflow check (a proved operation
-/// inside another shares its one `unsafe` block, ADR-306 D26).
+/// inside another shares its one `unsafe` block, ADR-prover-checks-v1 D11).
 fn unchecked_arithmetic(rust: &str) -> usize {
     rust.matches("nikaia_std::proven::add::<").count()
         + rust.matches("nikaia_std::proven::sub::<").count()
@@ -107,7 +107,7 @@ fn stops(purpose: &str, source: &str, said: &str) {
 }
 
 /// D1, D5: an operation the walk proves inside its type is written
-/// `nikaia_std::proven::*::<T>`, naming the type (ADR-306 D19); nothing is
+/// `nikaia_std::proven::*::<T>`, naming the type (ADR-prover-checks-v1 D10); nothing is
 /// unchecked at `off`.
 #[test]
 fn an_operation_proved_inside_its_type_is_written_without_its_check() {
@@ -163,7 +163,7 @@ fn main() {
     prints("guarded", source, "42\n");
 }
 
-/// ADR-306 D18: a shift's count the walk proves inside `0..<64` - here from
+/// ADR-prover-walk-v1 D6: a shift's count the walk proves inside `0..<64` - here from
 /// `trailing_zeros`'s `0..=64` and the guard - is written as Rust's release
 /// without its check as the shift that may assume it, `proven::shl`, and
 /// so is the `28 - k` it is made of; at `off` both keep their checks.
@@ -189,7 +189,7 @@ fn main() {
     prints("proved-shift", source, "16777216 0 768\n");
 }
 
-/// ADR-306 D18: a count nothing bounds keeps its check at every level, and a
+/// ADR-prover-walk-v1 D6: a count nothing bounds keeps its check at every level, and a
 /// shift by 64 stops the program.
 #[test]
 fn a_shift_by_an_unbounded_count_keeps_its_check() {
@@ -437,14 +437,14 @@ fn the_overflow_option_is_read_and_a_wrong_level_is_refused() {
         optimizations("remove-bounds-checks:off,remove-overflow-checks:on").unwrap();
     assert_eq!(bounds, BoundsChecks::Kept);
     assert_eq!(overflow, OverflowChecks::Removed);
-    // ADR-306 D26: a name the words leave out is `on`.
+    // ADR-prover-checks-v1 D11: a name the words leave out is `on`.
     assert_eq!(optimizations("").unwrap().1, OverflowChecks::Removed);
     let basic = optimizations("remove-overflow-checks:basic").unwrap_err();
     assert!(basic.to_text().contains("`on` or `off`"), "{basic}");
 }
 
 /// **A compound assignment is proved as the operation it is** (#387,
-/// ADR-306 D5a): `other += 7` after `other = v`, with `v < 2000`, and then
+/// ADR-prover-checks-v1 D5): `other += 7` after `other = v`, with `v < 2000`, and then
 /// `other *= 2`; one that may overflow keeps its check.
 #[test]
 fn a_compound_assignment_proved_inside_its_type_is_written_without_its_check() {
@@ -492,8 +492,8 @@ fn main() {
 }
 
 /// **`xs[i] += d` at a proved position reads the slot once and writes it
-/// back** (#387, ADR-306 D5a); a list of text is changed through the
-/// proved place, without its check either (ADR-306 D5).
+/// back** (#387, ADR-prover-checks-v1 D5); a list of text is changed through the
+/// proved place, without its check either (ADR-prover-checks-v1 D4).
 #[test]
 fn a_compound_assignment_at_a_proved_position_is_read_and_written_unchecked() {
     let source = "\
@@ -531,7 +531,7 @@ fn main() {
     prints("proved-compound-index", source, "33 39 b!\n");
 }
 
-/// **A length whose elements take space is below 2^60** (#383, ADR-306 D12),
+/// **A length whose elements take space is below 2^60** (#383, ADR-prover-walk-v1 D11),
 /// and an `i64` goal is stated inside ±2^62 so the solver can decide it
 /// (#444): `x.len() + 1`, a sum and a difference of lengths are proved; a
 /// product of two is not, and neither is the length of a list of a zero-sized
@@ -619,7 +619,7 @@ fn main() {
 }
 
 /// #699: `i + k` and `i += 1` inside `while i < b.len()`: the condition holds
-/// in the body (ADR-306 D4), and a constant that is not negative moves `i`
+/// in the body (ADR-prover-walk-v1 D1), and a constant that is not negative moves `i`
 /// up only, so the bound below is not asked (D6).
 #[test]
 fn a_step_under_a_while_over_a_length_is_proved() {
@@ -682,7 +682,7 @@ fn main() {
 }
 
 /// `i += d` on an untyped `let mut i = 0` takes `d`'s type and is proved as
-/// `i + d` (ADR-285 D23, ADR-306 D9), also where `d` is a number this use
+/// `i + d` (ADR-285 D23, ADR-prover-walk-v1 D10), also where `d` is a number this use
 /// types; a `d` nothing bounds keeps its check.
 #[test]
 fn a_compound_step_on_an_untyped_name_is_proved() {

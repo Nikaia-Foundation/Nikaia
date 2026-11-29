@@ -1,4 +1,4 @@
-// #1888 (ADR-306 D23): a literal that gives the lists of a `Row` by clones
+// #1888 (ADR-prover-found-facts-v1 D4): a literal that gives the lists of a `Row` by clones
 // of two different `Row`s' fields builds them of unrelated lengths, so the
 // length rule fails and `row.ks[0]` under `row.cols.len() == 1` stays
 // checked.

@@ -634,7 +634,7 @@ own driver run:
   brought down. Data from outside that smuggles itself into a log, a query or
   a command (injection); memory safety, ownership and sharing (doors, tasks,
   `--sharing`); robustness when the program's own memory runs out; and the
-  rules that refuse an unsafe use of outside data (ADR-269 D6, ADR-396), as
+  rules that refuse an unsafe use of outside data (ADR-269 D6, ADR-prover-refusals-v1), as
   rules and diagnostics. It does not make the prover stronger: where a rule
   waits for a proof the prover cannot give, the lane files that for the solver
   lane and the rule's issue is `blocked` on it.

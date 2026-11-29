@@ -1,6 +1,6 @@
 // An `i64` `*` that data from outside reaches with nothing bounding it:
 // `--bounds` names the goal it was asked within, `±2^62`, not "no bound",
-// and nothing refuses it (ADR-396 D8 step 2, ADR-270 D11, #1810). A `u64`'s
+// and nothing refuses it (ADR-prover-refusals-v1 D13 step 2, ADR-270 D11, #1810). A `u64`'s
 // window is `0..2^62`.
 use std::io
 use std::text

@@ -64,14 +64,14 @@ pub struct Cli {
     pub user_parallelism: Option<String>,
 
     /// An optimization that changes nothing a program means, as `NAME:on` or
-    /// `NAME:off` (ADR-306 D14). `remove-bounds-checks:on` writes an index
+    /// `NAME:off` (ADR-prover-checks-v1 D9). `remove-bounds-checks:on` writes an index
     /// the compiler proved inside without its check, and
     /// `remove-overflow-checks:on` a `+`, `-` or `*` it proved stays inside its
     /// type; what is proved does not depend on them, and a check nothing
     /// proves stays either way; every build asks a check a loop leaves open
     /// through the loop's invariant (ADR-361 D14). `skip-free-at-exit:on`
     /// leaves what `main` holds at its end to the operating system. The two
-    /// `remove-*` are `on` unless the build says `off` (ADR-306 D26);
+    /// `remove-*` are `on` unless the build says `off` (ADR-prover-checks-v1 D11);
     /// `skip-free-at-exit` is `off`.
     ///
     /// May be given more than once; overrides `nikaia.toml`'s
@@ -108,7 +108,7 @@ pub struct Cli {
     pub unproved_claims: Option<String>,
 
     /// What an index, an overflow or a division the compiler does not prove
-    /// is ([ADR-306](../../../docs/specification/adr/adr-306.md) D29):
+    /// is ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5):
     /// `allow`, the default, builds it with its check; `error` refuses the
     /// program (`NK1313`).
     ///
@@ -216,7 +216,7 @@ pub struct Cli {
     /// Print every index into a list and every `+`, `-` and `*` the
     /// optimizations may drop the check of, and for each whether it was proved
     /// or why it is still checked (#389). At the build's
-    /// `--optimization` levels, `on` where it names none (ADR-306 D26).
+    /// `--optimization` levels, `on` where it names none (ADR-prover-checks-v1 D11).
     ///
     /// Like `--asserts`, it explains a decision rather than changing one.
     #[arg(long, global = true)]
@@ -687,7 +687,7 @@ fn lower_std(sysroot: Option<PathBuf>) -> Result<i32> {
 
 /// `nikaia lower-std --bounds` (#1053): the tools package's `--bounds`
 /// report, each file seeing the package, at the `--optimization` levels
-/// given (each `on` where none is, ADR-306 D26). With `--asserts`, each file's
+/// given (each `on` where none is, ADR-prover-checks-v1 D11). With `--asserts`, each file's
 /// `check --asserts` block too, after its `--bounds` one; `--asserts` alone
 /// prints those blocks alone. With `--findings`, each file's warnings
 /// (#1625), after the others.

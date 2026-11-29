@@ -1,4 +1,4 @@
-// An element of a `Vec[i64]` is a whole number of the prover (ADR-396 D2,
+// An element of a `Vec[i64]` is a whole number of the prover (ADR-prover-refusals-v1 D7,
 // #2393): a guard on it proves the index it is used as, though it comes
 // from outside the program.
 use std::cli

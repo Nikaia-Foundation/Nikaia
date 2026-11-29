@@ -7,7 +7,7 @@
 // `is_component` and `is_below` are `std::path`'s predicates: `lib.rs`
 // re-exports them as `nikaia_std::path::*`, and `std.contracts` writes their
 // entries by hand, as for `html::is_plain`. Each is a pure `bool` call, so a
-// guard on it is a fact the prover reads (ADR-381 D1, ADR-396 D2).
+// guard on it is a fact the prover reads (ADR-381 D1, ADR-prover-refusals-v1 D7).
 //
 // `root_join` and `root_path` are `fs::Root::join` and `fs::Root::path`: the
 // emitter writes such a method call as a call of the function here

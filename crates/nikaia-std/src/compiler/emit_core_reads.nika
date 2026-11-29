@@ -19,7 +19,7 @@ fn emit_read_a_length(world: ref EmitWorld, expr: ref Expr) -> bool {
 }
 
 /// Whether a `len()` is one of a type `std` counts in a `usize` (the checker's
-/// `std_lengths`, ADR-306 D4).
+/// `std_lengths`, ADR-prover-walk-v1 D1).
 fn emit_read_a_counted_length(facts: ref CheckFacts, expr: ref Expr) -> bool {
     return match expr {
         Expr::MethodCall { receiver, .. } => facts.std_lengths.contains(node_key(receiver)),
@@ -600,7 +600,7 @@ impl EmitState {
             out.push("*")
         }
         let nested = self.emit_read_nested(world, walk, scope.function, base)
-        // **An index proved inside is read without its check** (ADR-306 D5): the
+        // **An index proved inside is read without its check** (ADR-prover-checks-v1 D4): the
         // proof is the argument the `unsafe` stands on, and `proven::read` is the
         // one operation it licenses.
         if !slicing && self.proven_indices.contains(node_key(base)) && self.map_key(index, false) == null {
@@ -628,7 +628,7 @@ impl EmitState {
             }
             return
         }
-        // **A cut proved inside is cut without its check** (ADR-306 D5), as a
+        // **A cut proved inside is cut without its check** (ADR-prover-checks-v1 D4), as a
         // read is: `proven::cut` takes the ends the proof was about.
         if slicing && self.proven_indices.contains(node_key(base)) && self.map_key(index, false) == null && !nested && !self.reads_through_handle(world, walk, scope.function, base) {
             match index {

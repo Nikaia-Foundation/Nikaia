@@ -3,4 +3,4 @@ bounds in tests/prove_a_whole_number_a_for_binds_is_tested.nika: 4 indexes, 3 pr
     13  args[k]             proved
     22  args[k]             proved
     37  args[k]             proved
-    46  args[k]             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-306 D7, D21)
+    46  args[k]             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

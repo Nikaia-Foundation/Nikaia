@@ -1,5 +1,5 @@
 // A guard on what a function of the package read from outside proves the
-// index it reaches (ADR-396 D1, #1573): it builds and runs.
+// index it reaches (ADR-prover-refusals-v1 D6, #1573): it builds and runs.
 use std::io
 use std::text
 

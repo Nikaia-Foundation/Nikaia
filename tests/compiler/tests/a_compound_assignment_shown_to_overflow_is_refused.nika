@@ -1,4 +1,4 @@
-// #1586 (ADR-395, ADR-306 D15): `x op= k` is `x = x op k`, and an operation
+// #1586 (ADR-prover-refusals-v1 D1-D4): `x op= k` is `x = x op k`, and an operation
 // the prover shows to fail for what a call hands it is NK1207, as the one
 // written out is: an overflow and a division by zero on a name, a remainder
 // by zero on a slot. The constants: `a_compound_assignment_that_overflows_is_refused`.

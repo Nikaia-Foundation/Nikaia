@@ -146,7 +146,7 @@ the proofs.
   (1,726 checks in the compiler as it runs), the 300 test asserts (counted
   again among the reasons as `(no reason)`, #2776) and the 4 panics. By
   reason: 516 read a counter, a loop or a length without a fact (#432),
-  400 are a parameter no precondition bounds (ADR-391 D1), 314 a counter a
+  400 are a parameter no precondition bounds (ADR-prover-found-facts-v1 D11), 314 a counter a
   loop changes (ADR-361 D13), 100 the length of another list, 30 a product of
   two unknowns (#386), 9 an `if` or `match` value.
   The unproved sites keep their checks: a defect there stops the compiler, it
@@ -160,14 +160,14 @@ the proofs.
   it states a goal only below 2^62 (`solvable()` in `bounds_walk.nika`, #444),
   so a bound like `n <= 2^63 - 1` cannot prove `i + 1`; what proves it is the
   relative goal against an `i64` (`bounding_relatives`), and every length is
-  such an `i64` (ADR-385 D1). It keeps no type for a local, only for
+  such an `i64` (ADR-prover-walk-v1 D13). It keeps no type for a local, only for
   parameters. Its loop guesses are halves of the facts the loop starts with,
   never the prover's relational closed forms (`s == i`). (Its `if` join no
   longer forgets the names a branch changes: `xs[i]` after
   `if big { i = 9 } else { i = 3 }` on a list of 10 is proved, 2026-11-29.) A list's length is known where the
   checker records it (`std_lengths` / `sized_lengths`: a `.len()` receiver,
   a `for`'s collection), and below 2^60 only where its elements take space
-  (ADR-306 D12), which now includes a struct another tools file declares.
+  (ADR-prover-walk-v1 D11), which now includes a struct another tools file declares.
   `nikaia check --bounds FILE` checks a file alone (another file's struct is
   unsized there); only `lower-std --bounds` checks it with the package.
 

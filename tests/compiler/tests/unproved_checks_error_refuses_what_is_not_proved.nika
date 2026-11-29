@@ -1,4 +1,4 @@
-// #1497 (ADR-306 D29): a package that sets `[build] unproved-checks =
+// #1497 (ADR-prover-refusals-v1 D5): a package that sets `[build] unproved-checks =
 // "error"` is refused while an index, an overflow or a division remains that
 // the compiler does not prove (`NK1313`), each with the walk's reason and the
 // guard where the value arrives. With the guard it builds, and the same

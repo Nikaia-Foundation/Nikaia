@@ -1,4 +1,4 @@
-/// One caller hands `pick` an `at` past the list's end (ADR-391 D3): no
+/// One caller hands `pick` an `at` past the list's end (ADR-prover-found-facts-v1 D13): no
 /// claim holds at every call, so `arms[before]` keeps its check, and the
 /// reason names the callers rather than the loop's counter. The call past
 /// the end stands under a guard the walk cannot decide, which `is_empty`

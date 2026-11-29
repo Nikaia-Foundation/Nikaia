@@ -1,6 +1,6 @@
 // A `for` over structs: the lists in the element's fields have lengths, so a
 // range over `f.lines.len()` bounds its index even where the data comes from
-// outside the program (ADR-396 D4).
+// outside the program (ADR-prover-refusals-v1 D9).
 use std::process
 
 struct Page {

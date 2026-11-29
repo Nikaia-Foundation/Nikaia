@@ -1,5 +1,5 @@
 // An index whose value is a constant, not outside data, keeps NK1207 as before.
-// (ADR-396 D1, #1572)
+// (ADR-prover-refusals-v1 D6, #1572)
 use std::io
 use std::text
 

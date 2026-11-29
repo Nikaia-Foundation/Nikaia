@@ -1,5 +1,5 @@
 // #1757: a search that hands back a position below `xs.len()` or `-1` is
-// found `result < xs.len()` (ADR-306 D23, D31), its floor `-1` with it
+// found `result < xs.len()` (ADR-prover-found-facts-v1 D4, D8), its floor `-1` with it
 // (D32); a caller's `r >= 0` then makes `r` an index of `xs`. `find` is
 // guarded by an `if`, `Table::first_odd` by an early `return`. `find_or_len`
 // hands back `xs.len()` when nothing is found, so its read stays checked.

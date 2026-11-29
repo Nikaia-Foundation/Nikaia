@@ -63,13 +63,13 @@ fn lin_term_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, var: 
         // `xs.len()` of a list that does not change is a variable of its own.
         Expr::MethodCall { receiver, method, args, .. } => {
             if args.is_empty() && words.resolve(method) == "len" {
-                // **A literal's length is its bytes** (ADR-396 D4):
+                // **A literal's length is its bytes** (ADR-prover-refusals-v1 D9):
                 // `"\n".len()` is 1.
                 let counted = text_literal_length(receiver)
                 if counted != null {
                     return built(logic::SolverTerm::Int(counted ?? 0), out)
                 }
-                // A path of fields counts as a name does (ADR-306 D17).
+                // A path of fields counts as a name does (ADR-prover-walk-v1 D3).
                 let length = length_path(receiver, words, var)
                 if length != null {
                     return built(logic::SolverTerm::Var(length ?? String()), out)
@@ -92,7 +92,7 @@ fn lin_term_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, var: 
             calls.push(result)
             result
         },
-        // **A path of fields from a name** (ADR-306 D17, ADR-269 D9): `p.end`
+        // **A path of fields from a name** (ADR-prover-walk-v1 D3, ADR-269 D9): `p.end`
         // is a name of its own where the walk made it one.
         Expr::Field { .. } => {
             let path = path_of(expr, words) ?? return null
@@ -101,7 +101,7 @@ fn lin_term_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, var: 
             }
             built(logic::SolverTerm::Var(path), out)
         },
-        // **One element of a list** (ADR-306 D33): `xs[c]` of a list that is
+        // **One element of a list** (ADR-prover-walk-v1 D5): `xs[c]` of a list that is
         // a path, indexed by a name or a literal, is a name of its own where
         // the walk made it one, keyed as D20's element paths are.
         Expr::Index { .. } => {
@@ -216,9 +216,9 @@ fn text_literal_length(expr: ref Expr) -> i64? {
     return text.len() - escapes
 }
 
-/// **The name of a length the walk reads**: a path's (ADR-306 D17), or for
+/// **The name of a length the walk reads**: a path's (ADR-prover-walk-v1 D3), or for
 /// the `.bytes` of a text, the text's: `s.bytes.len() == s.len()`
-/// (supervisor decision, 2026-11-12, for ADR-396 D4).
+/// (supervisor decision, 2026-11-12, for ADR-prover-refusals-v1 D9).
 fn length_path(list: ref Expr, words: ref winnow_grammar::InternerContext, var: fn(ref String) -> bool sync) -> String? {
     let path = path_of(list, words) ?? return null
     let length = f"{path}.len()"
@@ -241,7 +241,7 @@ fn length_path(list: ref Expr, words: ref winnow_grammar::InternerContext, var: 
     }
 }
 
-/// **The name of one element** (ADR-306 D33, D20): `xs[c]` or `t.slots[0]`,
+/// **The name of one element** (ADR-prover-walk-v1 D5, D4): `xs[c]` or `t.slots[0]`,
 /// the list a path, the index a name or an integer literal that is not
 /// negative; nothing for any other index or list.
 fn element_name(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
@@ -287,7 +287,7 @@ fn call_result_name(call: ref Expr) -> String {
 /// call by name whose arguments are paths of fields, is `xs.prop@p()`, and
 /// `p(xs, n)` is `xs.prop@p(n)`; the method form `xs.m(n)` is
 /// `xs.prop@.m(n)`. Keyed under its first argument's path, it goes where
-/// the path goes (ADR-306 D17): bound again, the argument takes it along
+/// the path goes (ADR-prover-walk-v1 D3): bound again, the argument takes it along
 /// (`ProverScope::rebind`), and a call hands it on as it hands on
 /// `xs.len()` (`given_paths`); a change to any other argument drops it
 /// (`property_args`). Whether the callee is one (a `bool` that changes

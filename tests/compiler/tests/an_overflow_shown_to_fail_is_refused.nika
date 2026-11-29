@@ -1,4 +1,4 @@
-// #1476 (ADR-306 D15, ADR-269 D8): a `+`, `-` or `*` shown to go past its
+// #1476 (ADR-prover-refusals-v1 D1, ADR-269 D8): a `+`, `-` or `*` shown to go past its
 // type is refused with NK1207 and the values, as an index or a divisor is:
 // at a call whose argument breaks it in the callee (`add(2147483000)` over
 // `a + 1000`), under a branch that rules it out every time it is reached,

@@ -103,7 +103,7 @@ You build one small slice of an issue in the Nikaia repository and end.
   prints) is read first, a group that gate leaves on purpose is left out,
   and only a group no decision explains becomes its own line with one
   site's probe (#1892: #1867's Found sorted unbounded sites, every group
-  was ADR-391 D1 or `most_widened`, and a run closed it). Each
+  was ADR-prover-found-facts-v1 D11 or `most_widened`, and a run closed it). Each
   shape the line names (a `for` and a `while` form) was run today and fails,
   on a binary built from HEAD (your run's own build, not `$S/old/nikaia`,
   which may predate a fix: #1788 was filed from a probe a fix under #1754

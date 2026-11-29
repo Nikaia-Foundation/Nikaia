@@ -756,6 +756,20 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_match<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut chains: Vec<Expr> = vec![];
+        chains.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
+            let body: Option<Expr> = match &arm.body {
+                Expr::Block(block, _) => emit_if_only_value(block),
+                _ => Some(arm.body.clone()),
+            };
+            let chain = match body { Some(__nikaia_value) => __nikaia_value, None => break };
+            chains.push(chain);
+        }
+        if (chains.len() as i64) == arms.len() as i64 && self.emit_stream_variants(world, walk, out, &chains) {
+            self.emit_core_match(world, walk, out, host, value, arms, depth, flow, scope)?;
+            out.push(" }");
+            return Ok(());
+        }
         if self.facts.kind_matches.contains(&node_key(value)) {
             self.emit_kind_match(world, walk, out, host, value, arms, depth, flow, scope)?;
             return Ok(());

@@ -6,21 +6,21 @@
 compiler drop a bounds or overflow check, without anyone paying for it who does
 not run that check? (the owner, 2026-11-22; the work is the issues in section 5)
 **Supersedes / Related:**
-* [ADR-306](adr-306.md): a proved check is dropped (D26); a dropped check
-  lowers to a `proven` call behind a `debug_assert` (D19), which stops a wrong
+* [ADR-prover-checks-v1](./adr-prover-checks-v1.md): a proved check is dropped (D11); a dropped check
+  lowers to a `proven` call behind a `debug_assert` (D10), which stops a wrong
   proof "in every build that keeps debug assertions"; every level is held to
-  the same output (D11).
+  the same output (D8).
 * [ADR-002](adr-002.md) D5: a Nikaia build has `debug-assertions = false`,
   with no key to change it. Not changed here: section 4, D7.
 * [ADR-361](adr-361.md): a loop's invariants are found (D5), each one used is
   checked (D4) and kept in `nikaia.proofs` with its origin; a `for` counts its
   turns (D13).
-* [ADR-391](adr-391.md): the callers' facts become a function's facts (D1),
+* [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md): the callers' facts become a function's facts (D1),
   its frame is derived (D2), both are kept in `nikaia.proofs` (D3); derived is
   not promised (D4).
 * [ADR-270](adr-270.md): the prover; a proof read from `nikaia.proofs` is
   checked again when read (D19, D20).
-* [ADR-385](adr-385.md) and [ADR-306](adr-306.md) D12: a length is at most
+* [ADR-prover-walk-v1](adr-prover-walk-v1.md) D11, D13: a length is at most
   2^63-1, and below 2^60 where its elements take space; these are axioms.
 * [ADR-001](adr-001.md) D1: one toolchain builds; a checker on another
   toolchain (Miri today) checks and builds nothing that ships.
@@ -34,7 +34,7 @@ tool that shares no code with our prover, and if so, how is that tool handed
 what the prover knows, and who pays for it?
 
 Today a dropped check rests on one prover. A wrong proof is undefined behaviour
-in every build (ADR-306 D19), and the only second line ADR-306 names, a build
+in every build (ADR-prover-checks-v1 D10), and the only second line ADR-prover-checks-v1 names, a build
 that keeps debug assertions, is never run: ADR-002 D5 switches them off in
 every build, the suite's included. A wrong fact is found only where a test
 happens to take the path that breaks it. The question has to be decided here
@@ -62,7 +62,7 @@ needs only the facts we already have.
 
 Under every option the programmer writes the same program; the options differ
 in what the compiler emits and what the CI runs. The example is a loop whose
-index check the prover drops (ADR-306 D3):
+index check the prover drops (ADR-prover-checks-v1 D3):
 
 ```nika
 fn total(xs: ref Vec[i64]) -> i64 {
@@ -79,7 +79,7 @@ Today's Rust reads `proven::read(&xs, (k) as usize)` inside
 
 ### Option A — nothing
 
-The prover stays the only check; ADR-306 D11's tests find what they reach.
+The prover stays the only check; ADR-prover-checks-v1 D8's tests find what they reach.
 
 ### Option B — a build with debug assertions
 
@@ -126,8 +126,8 @@ As E, but the `while` is the only form, so the checked code is the shipped one.
 
 | | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **A** | nobody pays | yes | none | ADR-306 D19 names a build that does not exist | a wrong proof is undefined behaviour in a user's program, found by the user |
-| **B** | the CI pays one run | yes | none: builds keep ADR-002 D5 | makes ADR-306 D19's build real | finds only the paths the tests take |
+| **A** | nobody pays | yes | none | ADR-prover-checks-v1 D10 names a build that does not exist | a wrong proof is undefined behaviour in a user's program, found by the user |
+| **B** | the CI pays one run | yes | none: builds keep ADR-002 D5 | makes ADR-prover-checks-v1 D10's build real | finds only the paths the tests take |
 | **C** | the CI pays | yes | none | checks the code but not the proof | proves nothing past its bound; finds what B finds and little more |
 | **D** | only a run in this mode pays; normal output unchanged | yes: the facts exist, the emitter writes them | none: the contracts are written only in the mode | checks exactly the facts the drop rests on, on the shipped loop form | Kani's contracts are unstable: a release can break the mode, never a build |
 | **E** | only the mode pays | yes | none | Kani proves a different program from the one shipped | a defect of the `for` lowering goes unseen |
@@ -159,9 +159,9 @@ xs.iter()`); the mode rewrites no loop.
 
 ### D3 — function facts become contracts, frames become `modifies`
 
-A function's facts from its callers (ADR-391 D1) become
+A function's facts from its callers (ADR-prover-found-facts-v1 D11) become
 `#[kani::requires(…)]`; what the prover proved of its result becomes
-`#[kani::ensures(…)]`; its derived frame (ADR-391 D2) becomes
+`#[kani::ensures(…)]`; its derived frame (ADR-prover-found-facts-v1 D12) becomes
 `#[kani::modifies(…)]` on the function and `#[kani::loop_modifies(…)]` on each
 loop. A call is replaced by its contract only where Kani has proved that
 contract (`stub_verified`).
@@ -170,7 +170,7 @@ contract (`stub_verified`).
 
 Every fact the prover proved is written as something Kani must prove: an
 invariant, an `ensures`, the `requires` of a callee at its call. Only two
-things are assumed: the axioms of the language (ADR-385, ADR-306 D12) and a
+things are assumed: the axioms of the language (ADR-prover-walk-v1 D11, D13, D14) and a
 function's own `requires` inside its harness. No `kani::assume` stands for a
 fact the prover found.
 
@@ -197,7 +197,7 @@ A workflow runs on each commit `main` is moved to, and on demand, beside and
 never in front of the CI that moves it. It has two legs:
 
 1. **Debug assertions**: the suite, built and run with
-   `RUSTFLAGS="-C debug-assertions=on"`. This is the build ADR-306 D19 names.
+   `RUSTFLAGS="-C debug-assertions=on"`. This is the build ADR-prover-checks-v1 D10 names.
    ADR-002 D5 stands: no Nikaia setting turns debug assertions on, and no
    other run sets the flag.
 2. **Kani**: the tests' emitted crates in the Kani mode, checked with

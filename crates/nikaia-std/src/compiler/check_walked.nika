@@ -396,7 +396,7 @@ pub struct CheckWalkedProved {
     pub published: collections::BTreeMap[String, Published],
     pub std_claims: collections::BTreeMap[(i64, i64), String],
     /// Each index data from outside reaches, and what became of it
-    /// (ADR-396 D5).
+    /// (ADR-prover-refusals-v1 D10).
     pub outside: collections::BTreeMap[(i64, String), OutsideIndex],
     /// Each call that hands a path from outside to `fs::Root::Anywhere`
     /// unproved (ADR-raw-sinks-1 D7).
@@ -436,7 +436,7 @@ pub trait CheckWalkedPasses {
     fn type_findings(ref self) -> Vec[CheckFinding] sync
 }
 
-/// **What carries outside data** (ADR-396 D1, #1573). Never inlined, like
+/// **What carries outside data** (ADR-prover-refusals-v1 D6, #1573). Never inlined, like
 /// the two below: each is a row of `scripts/analysis_cost.nika`, which
 /// counts an analysis by the function it runs in (#2187).
 @inline(never)
@@ -446,7 +446,7 @@ fn check_walked_outside[P: CheckWalkedPasses](mut state: CheckState, passes: ref
 
 /// **Every `assert` outside a test is proved where it can be** (ADR-269 D4),
 /// after the walk, because the checker is what decided which calls are the
-/// prelude's; so is each index data from outside reaches (ADR-396 D5).
+/// prelude's; so is each index data from outside reaches (ADR-prover-refusals-v1 D10).
 @inline(never)
 fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
     let proved = passes.proved(state.facts)
@@ -506,7 +506,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](mut state: CheckSta
     state.facts.walks_fields = state.walks_fields.clone()
     // ADR-grammar-build-time-v1 D12: a question about a statement's holes rather than a type.
     state.findings.extend(passes.dsl_findings())
-    // **What carries outside data** (ADR-396 D1, #1573), in the ledger's pass
+    // **What carries outside data** (ADR-prover-refusals-v1 D6, #1573), in the ledger's pass
     // too: a function whose result comes from outside is a source its
     // ledger names, which a package that calls it reads.
     check_walked_outside(state, passes)

@@ -1,8 +1,8 @@
 // #2447: the lowering proves a file's checks with the package's other files
-// beside it (ADR-391 D1), and the file itself is not one of them. Handed the
+// beside it (ADR-prover-found-facts-v1 D11), and the file itself is not one of them. Handed the
 // whole package, the emitter read each field of the file as "declared in a
 // file beside", no rule's candidate, so `used <= limit` (ADR-369 D4) and the
-// marks below the trail's length (ADR-306 D21) were proved for the ledger and
+// marks below the trail's length (ADR-prover-found-facts-v1 D2) were proved for the ledger and
 // `--bounds` but not where the code is written: the addition and the index
 // kept their checks. Lowered, both are written without them.
 use std::env

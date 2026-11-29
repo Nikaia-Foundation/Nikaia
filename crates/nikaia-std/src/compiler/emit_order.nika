@@ -5,7 +5,7 @@
 use std::collections
 
 /// **Which checks there are, and which are proved**, whatever the build
-/// writes of them (ADR-306 D14): a statement whose every check is proved
+/// writes of them (ADR-prover-checks-v1 D9): a statement whose every check is proved
 /// cannot stop the program.
 pub struct EmitOrderProofs {
     /// The indexes into lists, by their base's node, and those proved.

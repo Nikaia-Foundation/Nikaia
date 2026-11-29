@@ -6,7 +6,7 @@
 //! The caller is the Nikaia compiler's generated code, at an index its
 //! `--optimization=remove-bounds-checks` pass proved: by a loop over the
 //! list's own length whose body cannot change that length, or by a
-//! certificate of the solver that its checker accepted (ADR-306). Everywhere
+//! certificate of the solver that its checker accepted (ADR-prover-checks-v1). Everywhere
 //! else the generated code indexes with the check.
 //!
 //! Every `unsafe` in this crate, and the argument for it, is listed in
@@ -93,7 +93,7 @@ pub unsafe fn write<T>(items: &mut [T], at: usize, value: T) {
 }
 
 /// **A whole number whose `+`, `-` and `*` a proof keeps inside its type**
-/// (ADR-306 D19): the operations [`add`], [`sub`] and
+/// (ADR-prover-checks-v1 D10): the operations [`add`], [`sub`] and
 /// [`mul`] take.
 pub trait Whole: Copy + core::fmt::Debug {
     #[doc(hidden)]

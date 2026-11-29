@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_basic.nika
 //
 // **The index checks a loop over a list's own length makes unneeded**
-// (ADR-306 D3, `--optimization=remove-bounds-checks:basic`), moved from the
+// (ADR-prover-checks-v1 D3, `--optimization=remove-bounds-checks:basic`), moved from the
 // compiler's `bounds` (ADR-294, #125). One shape and no solver: `xs[k]` where
 // `k` is the binding of an enclosing `for k in lo..<xs.len()`, `lo` is not
 // negative, and nothing in the loop's body can change `xs`'s length or bind
@@ -356,7 +356,7 @@ enum Seek {
     /// it again, handing it to a call, a lambda that names it, or a method
     /// `keeps_length` does not know.
     LengthChanged(String),
-    /// Something that may change an element of this list (ADR-306 D33): a
+    /// Something that may change an element of this list (ADR-prover-walk-v1 D5): a
     /// write through any index of it, what may change its length, or a
     /// method that reorders or overwrites its items.
     ElementsChanged(String),
@@ -368,7 +368,7 @@ enum Seek {
     /// receiver of a method that only grows or measures it, assigned, or
     /// a lambda's parameter. Asked only of a name the body binds once.
     ValuesRead(String),
-    /// A `return` whose value is not among these nodes (ADR-306 D23).
+    /// A `return` whose value is not among these nodes (ADR-prover-found-facts-v1 D4).
     Unvisited(collections::BTreeSet[i64]),
 }
 
@@ -377,13 +377,13 @@ fn length_stays(body: ref Block, list: ref String, words: ref winnow_grammar::In
     return !seek_block(body, Seek::LengthChanged(list.clone()), words)
 }
 
-/// **Whether `stmt` may change an element of `list`** (ADR-306 D33):
+/// **Whether `stmt` may change an element of `list`** (ADR-prover-walk-v1 D5):
 /// asked of the statement and everything inside it.
 fn elements_change(stmt: ref Stmt, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
     return seek_statement(stmt, Seek::ElementsChanged(list.clone()), words)
 }
 
-/// **Nothing in `body` can change an element of `list`** (ADR-306 D33).
+/// **Nothing in `body` can change an element of `list`** (ADR-prover-walk-v1 D5).
 fn elements_stay(body: ref Block, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
     return !seek_block(body, Seek::ElementsChanged(list.clone()), words)
 }
@@ -409,7 +409,7 @@ fn rebinds(body: ref Block, name: ref String, words: ref winnow_grammar::Interne
     return seek_block(body, Seek::Rebound(name.clone()), words)
 }
 
-/// **A path of fields from a name** (ADR-306 D17): `t`, `t.slots`,
+/// **A path of fields from a name** (ADR-prover-walk-v1 D3): `t`, `t.slots`,
 /// `self.at`, as the walk names it; nothing for any other expression.
 fn path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
     return match expr {
@@ -464,7 +464,7 @@ fn changes_through(receiver: ref Expr, method: ref String, list: ref String, wor
     return path_within(list, path)
 }
 
-/// **The path a write through `target` changes** (ADR-306 D33): `xs` of
+/// **The path a write through `target` changes** (ADR-prover-walk-v1 D5): `xs` of
 /// `xs[i]`, `t.slots` of `t.slots[0].sum`, the path itself of a path.
 fn written_place(target: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
     return match target {
@@ -582,7 +582,7 @@ fn expression_says(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::In
     }
 }
 
-/// Whether a `return` of `value` is not among the `seen` (ADR-306 D23).
+/// Whether a `return` of `value` is not among the `seen` (ADR-prover-found-facts-v1 D4).
 fn unseen_return(value: ref Expr?, seen: ref collections::BTreeSet[i64]) -> bool {
     let returned = value ?? return true
     return !seen.contains(node_key(returned))

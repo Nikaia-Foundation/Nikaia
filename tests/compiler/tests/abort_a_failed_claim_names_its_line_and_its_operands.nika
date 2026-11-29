@@ -1,5 +1,5 @@
-// A false `assert` checked at run time (`unproved-claims = "warn"`, ADR-396
-// D3) stops the program with the claim as it was written and each operand's
+// A false `assert` checked at run time (`unproved-claims = "warn"`, ADR-prover-refusals-v1
+// D8) stops the program with the claim as it was written and each operand's
 // value by its name (ADR-269 D2), a message after `assertion failed:` where
 // it has one, a text operand quoted as `Debug` writes it, and the Nikaia
 // file and line of the claim found in the program's line table (ADR-300 D9,

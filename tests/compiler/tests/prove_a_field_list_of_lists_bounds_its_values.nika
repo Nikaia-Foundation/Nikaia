@@ -1,5 +1,5 @@
 /// **A field's list of lists bounds the values of every inner list**
-/// (ADR-306 D28, #1470): where every push into an inner list of `col` is
+/// (ADR-prover-found-facts-v1 D7, #1470): where every push into an inner list of `col` is
 /// proved below `atoms.len()`, a value read out of one indexes `atoms`
 /// unchecked. An unchecked push leaves the read checked, and so does a
 /// read the inner lists say nothing of.

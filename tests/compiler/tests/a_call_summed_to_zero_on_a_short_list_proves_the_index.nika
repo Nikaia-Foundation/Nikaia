@@ -2,7 +2,7 @@
 /// `kind` returns 0 when `t.len() != 1`, so past `k == 0` and past
 /// `kind(t) == 0` the list has one element, and `t[0]` is proved in both.
 /// The callers are `pub` so no precondition derived from their callers
-/// proves it instead (ADR-391 D4).
+/// proves it instead (ADR-prover-found-facts-v1 D14).
 fn kind(t: ref Vec[i64]) -> i64 sync {
 	if t.len() != 1 {
 		return 0

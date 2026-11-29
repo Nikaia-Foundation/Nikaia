@@ -57,6 +57,26 @@ pub trait Step {
     fn step(&mut self) -> impl Future<Output = Option<Self::Item>>;
 }
 
+/// **One turn of a kept chain that lends its lines** (ADR-chain-loop-v1 D7,
+/// #2899): the state the compiler writes for a chain over a stream's lines
+/// hands each line out as a view of the stream's pool, which the walk reads
+/// before the next turn. `None` where the chain is over, `Some(None)` where
+/// a step left the line out.
+pub trait Lend {
+    /// What a step fails with.
+    type Error;
+    /// The next turn, the line a view for that turn alone.
+    #[allow(clippy::type_complexity)]
+    fn lend(&mut self) -> impl Future<Output = Option<Option<Result<&str, Self::Error>>>>;
+}
+
+impl<S: Lend> Lend for Failing<S> {
+    type Error = S::Error;
+    async fn lend(&mut self) -> Option<Option<Result<&str, S::Error>>> {
+        self.0.lend().await
+    }
+}
+
 /// A plain sequence, stepped as one that may pause.
 pub struct Ready<I>(I);
 
