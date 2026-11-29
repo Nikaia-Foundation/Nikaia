@@ -1434,7 +1434,12 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     let else_facts = prover_branch_facts(walk, cond, &scope, words, false, fails);
     let mut then_scope = scope.clone();
     then_scope.facts.extend(then_facts.iter().cloned());
-    if holds.is_some() { then_scope.guards.insert(nikaia_std::index::or(holds, || 0), (span.start as i64, written_of(cond))); }
+    if holds.is_some() {
+        for fact in then_facts.iter() {
+            let fact = nikaia_std::num::value(fact);
+            then_scope.guards.insert(fact, (span.start as i64, written_of(cond)));
+        }
+    }
     then_scope.exact = then_scope.exact && holds.is_some();
     let cond_leaves = leaves_expr(cond, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, true);
     then_scope.on_the_path(&mut walk.arena, holds);
@@ -1444,17 +1449,23 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     if !(then_leaves && else_leaves) { prover_join(walk, scope, &then_scope, then_leaves, then_branch, &else_scope, else_leaves, else_branch, &span, words); }
     if then_leaves && else_leaves { return true; }
     if then_leaves {
-        scope.facts.extend(else_facts);
+        scope.facts.extend(else_facts.iter().cloned());
         if fails.is_some() {
-            scope.guards.insert(nikaia_std::index::or(fails, || 0), (span.start as i64, written_of(cond)));
+            for fact in else_facts.iter() {
+                let fact = nikaia_std::num::value(fact);
+                scope.guards.insert(fact, (span.start as i64, written_of(cond)));
+            }
             prover_properties_from(cond, &format!("the guard `if {}`", written_of(cond)), scope, &walk.state, program, words);
         }
         scope.on_the_path(&mut walk.arena, fails);
         scope.exact = scope.exact && fails.is_some() && !prover_else_leaves(else_branch, at, program, words, own, library, &mut &mut *holes_of, &mut &mut *unaliased);
     } else if else_leaves {
-        scope.facts.extend(then_facts);
+        scope.facts.extend(then_facts.iter().cloned());
         if holds.is_some() {
-            scope.guards.insert(nikaia_std::index::or(holds, || 0), (span.start as i64, written_of(cond)));
+            for fact in then_facts.iter() {
+                let fact = nikaia_std::num::value(fact);
+                scope.guards.insert(fact, (span.start as i64, written_of(cond)));
+            }
             prover_properties_from(cond, &format!("the guard `if {}`", written_of(cond)), scope, &walk.state, program, words);
         }
         scope.on_the_path(&mut walk.arena, holds);
@@ -1465,8 +1476,44 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
 }
 
 pub(crate) fn prover_branch_facts(walk: &mut ProverWalk, cond: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, holds: bool, whole: Option<i64>) -> Vec<i64> {
-    if whole.is_some() { return vec![nikaia_std::index::or(whole, || 0)]; }
+    if whole.is_some() {
+        let mut parts: Vec<i64> = vec![];
+        prover_fact_parts(&mut walk.arena, nikaia_std::index::or(whole, || 0), &mut parts);
+        return parts;
+    }
     prover_condition_parts(walk, cond, holds, scope, words)
+}
+
+pub(crate) fn prover_fact_parts(arena: &mut logic::TermArena, id: i64, parts: &mut Vec<i64>) {
+    match arena.at(id) {
+        logic::SolverTerm::And(ref inner) => {
+            for part in inner.iter() {
+                let part = nikaia_std::num::value(part);
+                prover_fact_parts(arena, part, parts);
+            }
+        },
+        logic::SolverTerm::Not(a) => {
+            match arena.at(a) {
+                logic::SolverTerm::Or(ref inner) => {
+                    for part in inner.iter() {
+                        let part = nikaia_std::num::value(part);
+                        let negated = prover_negated(arena, part);
+                        prover_fact_parts(arena, negated, parts);
+                    }
+                },
+                logic::SolverTerm::Not(b) => { prover_fact_parts(arena, b, parts); },
+                _ => { parts.push(id); },
+            }
+        },
+        _ => { parts.push(id); },
+    }
+}
+
+pub(crate) fn prover_negated(arena: &mut logic::TermArena, id: i64) -> i64 {
+    match arena.at(id) {
+        logic::SolverTerm::Not(a) => return a,
+        _ => return arena.not(id),
+    }
 }
 
 pub(crate) fn prover_condition_parts(walk: &mut ProverWalk, cond: &Expr, holds: bool, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Vec<i64> {
@@ -3975,7 +4022,8 @@ pub(crate) fn prover_loop_elements(walk: &mut ProverWalk, body: &Block, counters
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for n in scope.ints.iter() {
         for base in property_args(n) {
-            if !elements_stay(body, &base, words) || rebinds(body, &path_root(&base), words) {
+            let root = path_root(&base);
+            if !scope.fixed.contains(&root) && !elements_stay(body, &base, words) || rebinds(body, &root, words) {
                 gone.push(nikaia_std::block::Text::from(n.to_string()));
                 break;
             }

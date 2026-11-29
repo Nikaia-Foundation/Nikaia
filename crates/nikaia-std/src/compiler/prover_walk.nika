@@ -1964,7 +1964,9 @@ fn prover_if(mut walk: ProverWalk, cond: ref Expr, then_branch: ref Block, else_
     let mut then_scope = scope.clone()
     then_scope.facts.extend(then_facts.clone())
     if holds != null {
-        then_scope.guards.insert(holds ?? 0, (span.start as i64, written_of(cond)))
+        for fact in then_facts {
+            then_scope.guards.insert(fact, (span.start as i64, written_of(cond)))
+        }
     }
     // A branch on a condition the prover cannot read is reached by some
     // states and not others, and no fact says which.
@@ -1983,17 +1985,21 @@ fn prover_if(mut walk: ProverWalk, cond: ref Expr, then_branch: ref Block, else_
         return true
     }
     if then_leaves {
-        scope.facts.extend(else_facts)
+        scope.facts.extend(else_facts.clone())
         if fails != null {
-            scope.guards.insert(fails ?? 0, (span.start as i64, written_of(cond)))
+            for fact in else_facts {
+                scope.guards.insert(fact, (span.start as i64, written_of(cond)))
+            }
             prover_properties_from(cond, f"the guard `if {written_of(cond)}`", scope, walk.state, program, words)
         }
         scope.on_the_path(walk.arena, fails)
         scope.exact = scope.exact && fails != null && !prover_else_leaves(else_branch, at, program, words, own, library, holes_of, unaliased)
     } else if else_leaves {
-        scope.facts.extend(then_facts)
+        scope.facts.extend(then_facts.clone())
         if holds != null {
-            scope.guards.insert(holds ?? 0, (span.start as i64, written_of(cond)))
+            for fact in then_facts {
+                scope.guards.insert(fact, (span.start as i64, written_of(cond)))
+            }
             prover_properties_from(cond, f"the guard `if {written_of(cond)}`", scope, walk.state, program, words)
         }
         scope.on_the_path(walk.arena, holds)
@@ -2012,9 +2018,46 @@ fn prover_if(mut walk: ProverWalk, cond: ref Expr, then_branch: ref Block, else_
 /// its parts (`claim_parts`, #1576).
 fn prover_branch_facts(mut walk: ProverWalk, cond: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, holds: bool, whole: i64?) -> Vec[i64] {
     if whole != null {
-        return [whole ?? 0]
+        let mut parts: Vec[i64] = []
+        prover_fact_parts(walk.arena, whole ?? 0, parts)
+        return parts
     }
     return prover_condition_parts(walk, cond, holds, scope, words)
+}
+
+/// **A fact as the parts that hold one by one** (ADR-381 D2): `!(a || b)`
+/// and `a && b` are `a`'s fact and `b`'s, so that a name bound again drops
+/// only the parts that read it (`rebind`), not the whole guard - `if !ok(x)
+/// || !ok(y) { exit }` keeps `ok(x)` where `y` changes.
+fn prover_fact_parts(mut arena: logic::TermArena, id: i64, mut parts: Vec[i64]) {
+    match arena.at(id) {
+        logic::SolverTerm::And(inner) => {
+            for part in inner {
+                prover_fact_parts(arena, part, parts)
+            }
+        },
+        logic::SolverTerm::Not(a) => {
+            match arena.at(a) {
+                logic::SolverTerm::Or(inner) => {
+                    for part in inner {
+                        let negated = prover_negated(arena, part)
+                        prover_fact_parts(arena, negated, parts)
+                    }
+                },
+                logic::SolverTerm::Not(b) => prover_fact_parts(arena, b, parts),
+                else => parts.push(id),
+            }
+        },
+        else => parts.push(id),
+    }
+}
+
+/// `!term`, without a double negation: `!!a` is `a`.
+fn prover_negated(mut arena: logic::TermArena, id: i64) -> i64 {
+    match arena.at(id) {
+        logic::SolverTerm::Not(a) => return a,
+        else => return arena.not(id),
+    }
 }
 
 /// **What the prover reads of a condition's parts** (`claim_parts`, #1576),
@@ -5533,10 +5576,13 @@ fn prover_follow_elements(mut walk: ProverWalk, stmt: ref Stmt, mut scope: Prove
 fn prover_loop_elements(mut walk: ProverWalk, body: ref Block, counters: ref Vec[winnow_grammar::Symbol], mut scope: ProverScope, words: ref winnow_grammar::InternerContext) {
     let mut gone: Vec[String] = []
     // A named property a loop's body may change goes before it (ADR-381
-    // D1), whichever of its arguments the body may change.
+    // D1), whichever of its arguments the body may change. A path from a
+    // name bound without `mut` changes only where the body binds it again
+    // (ADR-381 D2, ADR-306 D17, #2450): no call it is handed can change it.
     for n in scope.ints {
         for base in property_args(n) {
-            if !elements_stay(body, base, words) || rebinds(body, path_root(base), words) {
+            let root = path_root(base)
+            if (!scope.fixed.contains(root) && !elements_stay(body, base, words)) || rebinds(body, root, words) {
                 gone.push(n.clone())
                 break
             }
