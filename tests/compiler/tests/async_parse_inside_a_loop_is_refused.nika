@@ -1,23 +1,38 @@
-// An `async` form inside a loop's body is refused (ADR-async-v6 D30,
-// `NK2120`), in a nested block of it too. A lambda is a function of its own,
-// so one written in a loop may hold the form; and `spawn` is not asked.
+// An `async` form that starts a task of a group, inside a loop's body, is
+// refused (ADR-async-v6 D30, `NK2120`), in a nested block of it too: the
+// value form, `async { }`, `async(handle)` and `async(deferred)`. A lambda is
+// a function of its own, so one written in a loop may hold the form; a free
+// task, `async(detached)`, belongs to no group of the function and is not
+// asked (D42), nor is `spawn`, whose edit writes it.
+
+fn work(n: i64) -> i64 sync {
+	return n * 2
+}
 
 fn main() throws {
 	for i in [1, 2] {
-		let h = async(detached) fn { println("in a for") }
-		h.join()
+		let x = async work(i)
+		println("beside")
+		println(x)
 	}
 	let mut n = 0
 	while n < 2 {
 		n += 1
 		if n > 0 {
-			async(detached) fn { println("in a while") }.join()
+			async(handle) fn { println("in a while") }
 		}
 	}
 	for i in [1, 2] {
-		[i].iter().for_each fn(x) {
-			async(detached) fn { println("in a lambda") }.detach()
+		async {
+			async work(i)
+			async work(i + 1)
 		}
+		let mut d = async(deferred) fn { work(i) }
+		d.start()
+		[i].iter().for_each fn(x) {
+			async(handle) fn { println("in a lambda") }
+		}
+		async(detached) fn { println("detached") }.join()
 		spawn fn { println("spawned") }.join()
 	}
 	async(detached) fn { println("outside") }.join()

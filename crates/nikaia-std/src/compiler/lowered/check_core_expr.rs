@@ -523,7 +523,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Spawn { body, written_async, child, within, admission, .. } => {
             let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let child = *child; let written_async = *written_async;
             check_core_async_admission(state, world, host, (admission).as_ref(), span);
-            if written_async && state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
+            if written_async && child && state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
             if !written_async && !child { state.a_spawn_replaced(world, expr, span); }
             if child {
                 state.flow.async_started += 1;
