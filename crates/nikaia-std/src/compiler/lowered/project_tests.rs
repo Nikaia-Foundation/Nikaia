@@ -668,7 +668,7 @@ pub async fn project_tests_remember(file: &std::path::Path, ran: &[(String, i64)
         let ms = nikaia_std::num::value(ms);
         times.insert(nikaia_std::block::Text::from(name.to_string()), ms);
     }
-    let text: String = nikaia_std::block::Text::from(times.iter().map(|pair| { format!("{}\t{}\n", pair.0, pair.1) }).collect::<Vec<_>>().join(""));
+    let text: String = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match times.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { format!("{}\t{}\n", pair.0, pair.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(""));
     match nikaia_std::fs::path::parent(&(file)) {
         None => { },
         Some(ref parent) => { match fs::create_dir(parent, &fs::Root::Anywhere, true) {

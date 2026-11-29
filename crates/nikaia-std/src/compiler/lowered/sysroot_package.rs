@@ -26,7 +26,7 @@ pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: 
 }
 
 pub fn sysroot_package_render(table: &collections::BTreeMap<String, String>) -> String {
-    let lines: Vec<String> = table.iter().map(|entry| { format!("{}={}\n", entry.0, entry.1) }).collect::<Vec<_>>();
+    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("{}={}\n", entry.0, entry.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(lines.join(""))
 }
 

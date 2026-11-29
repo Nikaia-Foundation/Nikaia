@@ -7211,7 +7211,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
     #[allow(unused_mut)] let mut literals: Vec<&Expr> = vec![];
     if fields.is_empty() { return (vec![], vec![]); }
     let prefix = format!("{}.", result);
-    if result != "" && fields.keys().any(|key| { key.starts_with(&*prefix) }) {
+    if result != "" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.starts_with(&*prefix) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         for way in hb_ways_out(body) {
             for arm in hb_text_arms(way) {
                 match arm {

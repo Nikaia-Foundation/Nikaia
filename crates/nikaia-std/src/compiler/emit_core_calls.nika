@@ -208,16 +208,17 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
 
 /// **The steps of a chain over a list's elements and its `iter` call**
 /// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
-/// and the `iter` of a list or an array; `null` where a step is not `map`,
+/// and the `iter` of a list or an array, or a map's `iter`, `keys` or
+/// `values` (`emit_chain_producer`); `null` where a step is not `map`,
 /// `filter`, `take`, `skip`, `step_by`, `enumerate` or a `zip` with another
 /// list's `iter`, or the chain starts elsewhere.
 fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, mut steps: Vec[Expr]) -> Expr? {
     return match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let named = emit_text(world, method)
-            if named == "iter" {
+            if ["iter", "keys", "values"].contains(named) {
                 let callee = facts.method_callees[node_key(receiver)] ?? ""
-                return if args.len() == 0 && (callee == "Vec::iter" || callee == "Array::iter") { expr.clone() } else { null }
+                return if args.len() == 0 && emit_chain_producer(callee) { expr.clone() } else { null }
             }
             if !["map", "filter", "take", "skip", "step_by", "enumerate", "zip"].contains(named) {
                 return null
@@ -242,6 +243,34 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
             root
         },
         else => null,
+    }
+}
+
+/// **Whether a `std` call hands out the cursor a chain's loop pulls from**
+/// (ADR-chain-loop-v1 D6 rule 3, #2927): a list's or an array's `iter`,
+/// and a map's `iter`, `keys` and `values`, whose cursor the language below
+/// steps with `next` as a list's.
+fn emit_chain_producer(callee: ref String) -> bool {
+    return [
+        "Vec::iter",
+        "Array::iter",
+        "collections::HashMap::iter",
+        "collections::HashMap::keys",
+        "collections::HashMap::values",
+        "collections::BTreeMap::iter",
+        "collections::BTreeMap::keys",
+        "collections::BTreeMap::values",
+    ].contains(callee)
+}
+
+/// Whether the cursor a chain starts from is a list's or an array's `iter`.
+fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => {
+            let callee = facts.method_callees[node_key(receiver)] ?? ""
+            callee == "Vec::iter" || callee == "Array::iter"
+        },
+        else => false,
     }
 }
 
@@ -2513,6 +2542,17 @@ impl EmitState {
             return false
         }
         if !self.emit_list_steps_plain(world, steps) {
+            return false
+        }
+        // **A `filter` over a map's cursor stays the language below's
+        // adapter, but where it is collected or joined** (D6 rule 4): the
+        // adapter's `fold` and `count` walk the map's own way, and the loop
+        // took more: `h.keys().filter(f).sum()` 6 %,
+        // `h.values().filter(f).fold(..)` 12 %, `h.values().filter(f).count()`
+        // 11.5 %, a `BTreeMap`'s `values().filter(f).sum()` 5 % and its
+        // `count()` a quarter more mispredicted branches; a `collect` (19 %
+        // fewer) and a `for` (6 %, 7 % fewer) are loops.
+        if name != "collect" && name != "join" && !emit_chain_over_a_list(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
             return false
         }
         // What a `find`, a `fold` or a `collect` hands back may borrow from

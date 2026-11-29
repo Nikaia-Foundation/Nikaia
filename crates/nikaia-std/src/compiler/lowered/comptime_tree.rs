@@ -697,7 +697,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let named = host.value_fn_names(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
     if named.iter().any(|name| { left_out.contains(nikaia_std::index::as_text(&name)) || absent.contains(nikaia_std::index::as_text(&name)) && known(name).is_none() }) {
         let ahead = comptime_worked_out_ahead(host, bound, &absent, &mut &mut *known, &mut &mut *typed);
-        if ahead.keys().all(|name| { known(name).is_some() }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ahead.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { known(name).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
         #[allow(unused_mut)] let mut known = |name: &str| {
             nikaia_std::index::or_maybe(known(name), || match ahead.get(name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -409,7 +409,7 @@ pub struct LedgerDerives {
 }
 
 pub(crate) fn ledger_derives(ledger: &mut Ledger, derives: &LedgerDerives) {
-    let names: Vec<String> = ledger.types.keys().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+    let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.types.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for name in names.iter() {
         let contract = match ledger.types.get_mut(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if derives.compares.contains(name) { contract.compares = true; }
@@ -476,10 +476,10 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_result_sources(ledger, units.len() as i64, host);
     host.infer_keeps(ledger);
     for _round in 0..8 {
-        let before: Vec<Vec<String>> = ledger.functions.values().map(|c| { c.keeps.copy_owned() }).collect::<Vec<_>>();
+        let before: Vec<Vec<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { c.keeps.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         ledger_result_sources(ledger, units.len() as i64, host);
         host.infer_keeps(ledger);
-        let after: Vec<Vec<String>> = ledger.functions.values().map(|c| { c.keeps.copy_owned() }).collect::<Vec<_>>();
+        let after: Vec<Vec<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { c.keeps.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if after == before { break; }
     }
     for unit in 0..units.len() as i64 { host.infer_sharing(ledger, unit); }

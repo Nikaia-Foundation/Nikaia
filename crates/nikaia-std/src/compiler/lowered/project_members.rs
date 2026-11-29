@@ -303,7 +303,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
             queue.push((manifest, project_members_canonical(&dependency.root)));
         }
         seen.insert(nikaia_std::fs::path::clone(&(root)), out.len() as i64);
-        let found_as: Option<String> = match fetched.iter().find(|&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }).map(|__nikaia_it| __nikaia_it.0) {
+        let found_as: Option<String> = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fetched.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.0) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         };
@@ -525,7 +525,7 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
     for name in declared.iter() {
         let mut ledger = match project_members_description_at(root, name, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
         described.insert(nikaia_std::block::Text::from(name.to_string()));
-        let functions: Vec<String> = ledger.functions.keys().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+        let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         for function in functions.iter() {
             let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.described = true;
@@ -630,7 +630,7 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
     own.entries = nikaia_std::block::Text::from(written.to_string());
     let mut ledger = match host.read_beside(&entries) { Some(__nikaia_value) => __nikaia_value, None => return own };
-    let functions: Vec<String> = ledger.functions.keys().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+    let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for function in functions.iter() {
         let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.described = true;
