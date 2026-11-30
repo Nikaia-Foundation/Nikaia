@@ -8,6 +8,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "anonymous_constructors.nika" = "d16687668d90e194dba2753efc81129fcd42ed87e3419bf5ef5cd7b3ee84ec0c"
+"async_groups.nika" = "7b0151a3ed6d90d18af03b47507f4f64fc8e1e401094acbd33ad1ec4b9e80ada"
 "bits.nika" = "9fe954a60b2700a10591cb3d6998c1e5c12641d7d39818a0dd6aa342de9892f9"
 "borrowed_subject.nika" = "69f3f5817f127269c4534ebd4cf56fe1a33d05b90a099f7aa784462f21704e37"
 "byte_literals.nika" = "c6004771e803b6fff00b2e1ab74d3d8cddf212b525dbd3c3bb356a780e6b7831"
@@ -35,7 +36,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "handed_over.nika" = "9ce3a6e1fe09879f6a53b5c8f5fd784cc431d819497084db21f366e1a7da6780"
 "indexing.nika" = "72c6598cda00180f7340c04f64e4d585aa2bc26d40ae3961315fb23947da8ea1"
 "integer_widening.nika" = "25059a6be77ca4b2ca6177423c15196f7b018adca955906204389881e07d4b0a"
-"joining.nika" = "4d8866c1dcccd729cbcb41b807e7e0a5f76b7da697562618e17c2bc5c5e77d10"
+"joining.nika" = "1407e3bae09158375d42b6f7a4dfdeb7d038f8bc85822d33bc96e33ef05df302"
 "jump_guards.nika" = "39d65ffeb072b43d4566694cbf85eb71446d41188a8df71adbda7473b400762f"
 "jumps.nika" = "f24b5d74a5168b5e1ec0c4e8a2f7795adc957279827782278dc18ff6254b0897"
 "kept_copies.nika" = "299e19728cbcdab91f00ead53639d462339da5f96d8fc136f059d09b8918361f"
@@ -72,7 +73,6 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "supervision.nika" = "dd8531bf2d36d1c5a9cc676378890ec18a954f9187746db8e92c8343c9377362"
 "sync_of_a_lambda.nika" = "cdde550c96675acb7f613ff35781bc60948ded0813dc33351e15f7efa653ed08"
 "task_panics.nika" = "9950a5630efc5edbbccfec0a0d233bb4e4e9fd7dc8560f9efe497c414a7addc9"
-"task_scope.nika" = "133a2a04a1298e409efd532bd2bbf5ffa9e94c8286c80d27cd32461dbfb34a00"
 "tasks.nika" = "9be22dde3ee7d3222c1e2eb8f1a7d6bfa6a314457419e2e879045746de6250ce"
 "tether_keep.nika" = "aad338ef271edbc2a60a3c5ae289ed41c4a83172b4e7804b6b7a75b645338420"
 "text_literals.nika" = "ea74ee6cb2070c5b4f569d11b281bd09fd2da6768def59e41a8c5fe7fcd73c2d"

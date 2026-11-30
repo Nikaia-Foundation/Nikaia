@@ -1,0 +1,83 @@
+// An `async` group (Part I 8.1.2, Part II 12.7): its tasks borrow what the
+// function holds, and the group waits for every one of them. A task that
+// crashed makes the group throw `task::Crashed` where it ends, and cancels the
+// siblings still running (ADR-async-v7 D3, D21). The same at both settings: at
+// `yes` the tasks that never pause run on the pool. These replace the tests of
+// `task::scope` (#990).
+
+use std::channel
+use std::time
+
+test "a group's tasks borrow and the group waits for them" {
+    let data = [1, 2, 3]
+    let (len, first) = async { (async data.len(), async data[0]) }
+    assert(len + first == 4)
+    assert(data.len() == 3)
+}
+
+fn async_groups_boom() -> String {
+    panic("boom")
+}
+
+test "a task that crashed is thrown where the group ends" {
+    let said = async {
+        async async_groups_boom()
+        "finished"
+    } catch { f"{error.message}" }
+    assert(said == "boom")
+}
+
+fn async_groups_paused_len(config: String) -> i64 {
+    time::sleep(2.millis())
+    return config.len()
+}
+
+// A task that pauses is polled by the group itself (ADR-async-v7 D20): it
+// borrows what the function holds, at both settings, and the group waits for
+// it.
+test "a task that pauses borrows, and the group waits for it" {
+    let config = "abc"
+    let (paused, plain) = async { (async async_groups_paused_len(config), async 1) }
+    assert(paused + plain == 4)
+    assert(config.len() == 3)
+}
+
+// The tasks are polled together, not one after the other: each of these
+// waits for what the other sends.
+test "two tasks that wait on each other complete" {
+    let (to_second, from_first) = channel::bounded(1)
+    let (to_first, from_second) = channel::bounded(1)
+    let total = async {
+        let first = async(handle) fn {
+            to_second.send(1)
+            from_second.recv() ?? 0
+        }
+        let second = async(handle) fn {
+            let asked = from_first.recv() ?? 0
+            to_first.send(asked + 10)
+        }
+        first.join()
+    }
+    assert(total == 11)
+}
+
+fn async_groups_late_boom() -> String {
+    time::sleep(1.millis())
+    panic("after a pause")
+}
+
+fn async_groups_asleep() -> String {
+    time::sleep(60000.millis())
+    return "woke"
+}
+
+// A crash cancels the tasks still running rather than waiting for them: the
+// one asleep for a minute does not hold the group up.
+test "a crash after a pause cancels the other tasks" {
+    let said = async {
+        async async_groups_late_boom()
+        async async_groups_asleep()
+        "finished"
+    } catch { f"{error.message}" }
+    assert(said == "after a pause")
+}
