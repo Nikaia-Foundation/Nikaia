@@ -961,6 +961,7 @@ pub(crate) fn emit_async_holding(hold: &str, start: &str) -> String { format!("{
 pub(crate) fn emit_call_tasks_channel(flow: &EmitFlow, scope: &EmitScope) -> String {
     if flow.handled_here { return String::from("std::boxed::Box<dyn std::error::Error>"); }
     if flow.can_throw { return nikaia_std::block::Text::from(scope.channel.to_string()); }
+    if flow.breaks_to >= 0 { return String::from("std::boxed::Box<dyn std::error::Error>"); }
     String::from("nikaia_std::task::Crashed")
 }
 
@@ -1358,15 +1359,19 @@ impl EmitState {
         let mut body = EmitOut::empty();
         let mark = emit_async_body_mark();
         let mut ran = false;
+        let mut leaves = false;
         match task {
             Expr::Closure { params, body: block, .. } => {
                 if params.is_empty() {
                     self.emit_core_block(world, walk, &mut body, host, block, depth, failing, &inner, &EmitTail::Value)?;
                     ran = true;
+                    leaves = emit_a_body_that_leaves(world, block);
                 }
             },
             _ => { },
         }
+        let ok_mark = if leaves { format!("let __nikaia_value = {}; #[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok", mark) } else { format!("Ok({})", mark) };
+        let value_ok = if leaves { "#[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { "Ok(__nikaia_value)" };
         if !ran {
             if bound_inside {
                 walk.async_bound = nikaia_std::block::Text::from(deadline.to_string());
@@ -1395,11 +1400,11 @@ impl EmitState {
         if raised && !fallback {
             let inner = body;
             body = EmitOut::empty();
-            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ Ok({}) }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ Ok({}) }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, mark, site), &mark, &inner); }
+            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ {} }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ {} }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); }
         } else if !fallback {
             let inner = body;
             body = EmitOut::empty();
-            if inner.buf.contains(".await") { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ let __nikaia_value = {}; Ok(__nikaia_value) }})().await, {})?", self.rust_result(), own, mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ let __nikaia_value = {}; Ok(__nikaia_value) }})(), {})?", self.rust_result(), own, mark, site), &mark, &inner); }
+            if inner.buf.contains(".await") { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ let __nikaia_value = {}; {} }})().await, {})?", self.rust_result(), own, mark, value_ok, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ let __nikaia_value = {}; {} }})(), {})?", self.rust_result(), own, mark, value_ok, site), &mark, &inner); }
         }
         let name = emit_async_group_name(group);
         let line = emit_async_line(&gates);
@@ -1723,15 +1728,99 @@ impl EmitState {
         }
         if waits < 0 && fallback { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate the fallback of `async e` yet where nothing names its binding or only another task does (#986): name it in a statement of this group."), at: Some(span.start as i64) }, &"emit_async_binding")); }
         if waits < 0 {
-            walk.async_joining.clear();
+            for each in tasks.iter() { walk.async_joining.remove(&each.1); }
             if named != "" { walk.async_handles.insert(named, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&inside, (0) as usize) }).to_string())); }
             return Ok(true);
         }
         let mut kept = EmitOut::empty();
         self.emit_stmt_written(world, walk, &mut kept, host, node, span, depth, &tail, here, scope)?;
-        walk.async_joining.clear();
+        for each in tasks.iter() { walk.async_joining.remove(&each.1); }
         if named != "" && self.facts.async_shared.contains(&unsafe { nikaia_std::proven::read(&tasks, (0) as usize) }.1) { walk.async_handles.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&inside, (0) as usize) }).to_string())); }
         walk.async_pending.push((nikaia_std::block::Text::from(kept.buf.to_string()), named, waits));
+        Ok(true)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_async_operands<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        let at = node_key(node);
+        let mut parts: Vec<&Expr> = vec![];
+        match node {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                parts.push(func);
+                parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
+            },
+            Expr::MethodCall { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                parts.push(receiver);
+                parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
+            },
+            Expr::SafeMethod { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                parts.push(receiver);
+                parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
+            },
+            Expr::Binary { lhs, rhs, .. } => {
+                let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                parts.push(lhs);
+                parts.push(rhs);
+            },
+            Expr::Tuple(items, _) => { parts.reserve(items.iter().size_hint().0); for item in items.iter() { parts.push(item); } },
+            _ => { return Ok(false); },
+        }
+        let mut count = 0;
+        for part in parts.iter() {
+            let part = *part;
+            match part {
+                Expr::Async(_, id, _, _) => {
+                    let id = *id;
+                    let wait = match self.facts.async_waits.get(&(id.get() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+                    match wait.at {
+                        CheckAsyncWaitAt::Before(op) => { if op != at || walk.async_joining.contains_key(&(id.get() as i64)) { return Ok(false); } },
+                        _ => { return Ok(false); },
+                    }
+                    count += 1;
+                },
+                Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); match expr {
+                    Expr::Async(_, _, _, _) => { return Ok(false); },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
+        if count < 2 { return Ok(false); }
+        let channel = self.emit_async_tasks_channel(&emit_call_tasks_channel(&flow, scope));
+        let site = emit_async_site(scope);
+        let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        out.push("{ ");
+        for part in parts.iter() {
+            let part = *part;
+            match part {
+                Expr::Async(task, id, within, admission) => {
+                    let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
+                    let handle = format!("__task_{}", id.get());
+                    walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
+                    walk.async_admission = self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?;
+                    let mut started = EmitOut::empty();
+                    self.emit_async_task(world, walk, &mut started, host, task, id.get() as i64, "handle", depth, &flow, scope)?;
+                    let mut joined = emit_async_joined(&handle, &channel, false, &site);
+                    if started.buf.ends_with(".await") { joined = emit_async_joined_paused(&handle, &channel, false, &emit_async_line(&walk.async_gates), &site); }
+                    out.push(&format!("let {} = ", handle));
+                    out.append(&started);
+                    out.push("; ");
+                    walk.async_joining.insert(id.get() as i64, joined);
+                    ids.push(id.get() as i64);
+                },
+                _ => { },
+            }
+        }
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        for id in ids.iter() {
+            let id = nikaia_std::num::value(id);
+            walk.async_joining.remove(&id);
+        }
+        out.push(" }");
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

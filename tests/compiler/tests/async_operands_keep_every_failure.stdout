@@ -1,0 +1,40 @@
+a is missing
+  raised at load
+  started at tuple_tail
+  arrived at tuple_tail
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load
+    started at tuple_tail
+    arrived at tuple_tail
+a is missing
+  raised at load
+  started at arguments
+  arrived at arguments
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load
+    started at arguments
+    arrived at arguments
+a is missing
+  raised at load
+  started at operands
+  arrived at operands
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load
+    started at operands
+    arrived at operands
+a is missing
+  raised at load
+  started at returned
+  arrived at returned
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load
+    started at returned
+    arrived at returned

@@ -155,6 +155,7 @@ impl EmitState {
         for each in visited_in_expr(guarded) {
             match each {
                 Expr::Throw(_, _) => { if !elsewhere.contains(&node_key(each)) { return true; } },
+                Expr::AsyncGroup(_, _, _, _, _) => { if !elsewhere.contains(&node_key(each)) { return true; } },
                 _ => { },
             }
         }

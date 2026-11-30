@@ -1380,6 +1380,26 @@ impl EmitState {
             boxed = true
             named = false
         }
+        // **A box that can hold only one error is opened as it** (Part I 7.1,
+        // #2952): the checker gave `error` that type, so the handler reads its
+        // fields (`error.message` of a group's `task::Crashed`), which the box
+        // has none of.
+        let mut opened_as: String = ""
+        if caught && nested && !fallback && !fell_here && hold == "" {
+            let single = self.facts.caught_errors.get(at) ?? ""
+            if single != "" && !self.borrows_named(world, single) {
+                let kind = self.name_of_error(world, single)
+                if kind == 1 {
+                    opened_as = single.clone()
+                } else if kind == 2 {
+                    opened_as = library_error_path(single, self.is_std)
+                }
+            }
+        }
+        if opened_as != "" {
+            sum = null
+            boxed = false
+        }
         // **A call of this program's that fails in the box hands the box on**
         // (#1242): an arm names a type it holds, as over a `join`'s.
         if caught && sum == null && !named {
@@ -1400,6 +1420,8 @@ impl EmitState {
         let mut opening: String? = null
         if named {
             opening = "let (error, __nikaia_site) = error.split();"
+        } else if opened_as != "" {
+            opening = f"let error = nikaia_std::error::opened::<{opened_as}>(error.into());"
         } else if boxed && (fallback || fell_here) {
             // **A task over its block is handed as `task::OverBudget`**
             // (ADR-327 D13), and not as the crash that carried it.

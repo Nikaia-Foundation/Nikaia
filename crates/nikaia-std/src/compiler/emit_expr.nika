@@ -57,6 +57,11 @@ impl EmitState {
             out.push((walk.held.get(at) ?? "").clone())
             return
         }
+        // **The tasks among its parts start before it** (ADR-async-v7 D6,
+        // #2967).
+        if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope) {
+            return
+        }
         // **A `T?` a test proved not `null` is read as the `T`** (ADR-382):
         // the test runs before the read on every path, so the unwrap never
         // fails.

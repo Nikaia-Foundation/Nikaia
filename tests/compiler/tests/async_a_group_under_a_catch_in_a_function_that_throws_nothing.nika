@@ -1,0 +1,49 @@
+// #2951: a group under a `catch` in a function that throws nothing (ADR-async-v7
+// D21): its tasks failed in `task::Crashed`, which holds none of their
+// errors, and rustc refused the `?` (NK1343). They fail in the box the
+// `catch` opens, and the `catch` takes the first failure.
+enum LoadError {
+    Missing(String),
+    Broken(String),
+}
+
+impl Error for LoadError {
+    fn message(self) -> String {
+        match self {
+            LoadError::Missing(w) => { return f"{w} is missing" }
+            LoadError::Broken(w) => { return f"{w} is broken" }
+        }
+    }
+}
+
+fn load(keep which: String) -> String throws {
+    if which == "a" {
+        throw LoadError::Missing(which)
+    }
+    if which == "b" {
+        throw LoadError::Broken(which)
+    }
+    return which
+}
+
+fn on_block() -> String {
+    let pair = async { (async load("a"), async load("b")) } catch {
+        return f"caught: {error}"
+    }
+    return f"{pair.0} {pair.1}"
+}
+
+fn on_match() -> String {
+    let pair = async { (async load("a"), async load("b")) } catch {
+        match error {
+            LoadError::Missing(w) => { return f"missing {w}" }
+            LoadError::Broken(w) => { return f"broken {w}" }
+        }
+    }
+    return f"{pair.0} {pair.1}"
+}
+
+fn main() throws {
+    println(on_block())
+    println(on_match())
+}

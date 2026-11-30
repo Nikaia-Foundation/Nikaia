@@ -362,6 +362,14 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A call in `crates/nikaia/src/main.rs` or `sysroot.rs` to a function a `.nika` change adds does not compile until `lower-std` has written it: write the `.nika`, run `lower-std` with the old binary, then add the Rust call and build. (issue-2082)
 * A dependency of std (logic, json) is lowered into `lowered/<name>/` with its own index, so a list gathered across std (its tests, say) must also fold in each dependency's list under its name. (issue-2082)
 * **A lowering fix and the first std code that needs it are built in that order**, never in one cycle: the old binary's `lower-std` writes the new form (a std test block that pauses, say) as Rust rustc refuses (E0728 in `run_config.rs`), so `nikaia-std` does not build and no new binary comes. Write the fix in the compiler first, cycle (old binary's `lower-std`, build), and only then write the `.nika` that uses the form and run the new binary's `lower-std`; a draft that already holds both sets that code aside for the first cycle and puts it back after. One cycle saved. (issue-2316, #2365)
+* **A value-form `async` part is started and joined in place** by
+  `emit_async_task(..., "join")`; tasks that must run side by side are started
+  as `let __task_N` and joined through `walk.async_joining`
+  (`emit_async_operands`). `emit_async_binding` must not clear all of
+  `walk.async_joining`: that wipes an enclosing expression's joins (cff73e5a2).
+* **A task still pending at its pause is dropped, not joined, when `?` leaves
+  a group early** (against ADR-async-v7 D21; #2981): suspected in the
+  `Rest`/`ChildHandle` drop in `task/group.rs` (2026-11-30).
 
 ### Grammar
 
