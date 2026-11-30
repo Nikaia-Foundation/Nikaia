@@ -59,7 +59,7 @@ fn check_core_stmt_a_map_read(value: ref Expr) -> bool sync {
 }
 
 /// **A choice whose arms are all a map's read** (or `null`, or a jump) is
-/// the view a lone read is (ADR-293 D15, #2170): `match lit { true => m[k],
+/// the view a lone read is (ADR-collections-v4 D26, #2170): `match lit { true => m[k],
 /// else => m[k] }` binds an option of a view. An arm of its own beside a
 /// read copied the read out (`reads_beside_an_owned_arm`). The count of reads,
 /// or `-1` where an arm is anything else.
@@ -327,7 +327,7 @@ fn check_core_stmt_mut_view(mut state: CheckState, world: ref CheckWorld, value:
                     }
                 },
                 // The same entry read by a `std` list's or map's `get` (#952,
-                // ADR-293 D1): `get_mut`, whose receiver Rust lends itself.
+                // ADR-collections-v4 D12): `get_mut`, whose receiver Rust lends itself.
                 Expr::MethodCall { receiver, .. } => {
                     if state.flow.std_gets.contains(id_of(read) as i64) {
                         let path = dotted_path(world, receiver) ?? return
@@ -759,7 +759,7 @@ fn check_core_stmt_a_number_read_through_a_lent_binding(mut state: CheckState, w
     state.a_copy_the_source_did_not_write(name, wanted, span)
 }
 
-/// **A value that may be wrapped into a nullable slot** (ADR-293 D3).
+/// **A value that may be wrapped into a nullable slot** (ADR-collections-v4 D14).
 fn check_core_stmt_wraps_into_nullable[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, found: ref Ty, want: ref Ty, value: ref Expr, span: ref Span) sync {
     state.a_map_read_kept(world, found, want, value, span)
     let how = check_widened_slot(state, world, host, found, want, value, span)
@@ -980,7 +980,7 @@ fn check_core_stmt_element_read(state: ref CheckState, world: ref CheckWorld, va
                 }
                 Expr::Index { base, index, .. } => {
                     let held = dotted_path(world, base) ?? return null
-                    // A map's, which `??` past a jump records (ADR-293 D28).
+                    // A map's, which `??` past a jump records (ADR-collections-v4 D38).
                     if state.facts.map_read_views.contains(id_of(value) as i64) { f"{held}[{check_core_stmt_key_shown(world, index)}]" } else { null }
                 }
                 else => null,
@@ -1163,7 +1163,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         }
     }
     // **A map's read past a jump, bound to a declared type that owns its
-    // value** (ADR-293 D15): refused or copied out as an assignment's is.
+    // value** (ADR-collections-v4 D26): refused or copied out as an assignment's is.
     if ty != null && names.len() == 1 && shape.len() == 0 {
         let t: ref Type = ty ?? return check_core_stmt_unit()
         let declared = written_ty(world.words, world.here.aliases, t)
@@ -1206,8 +1206,8 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         let single: String = f"{world.words.resolve(names[0])}"
         check_crossings_a_value_with_a_cleanup_bound(state, world, single, found, span)
     }
-    // **`let t = s` is a rename, and a rename moves** (ADR-094 D4, ADR-293
-    // D29), except `let _ = s`.
+    // **`let t = s` is a rename, and a rename moves** (ADR-094 D4, ADR-collections-v4
+    // D39), except `let _ = s`.
     let mut bound_names: Vec[String] = []
     for n in names {
         bound_names.push(f"{world.words.resolve(n)}")
@@ -1772,7 +1772,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     }
     // **A map's read of a type of the package that copies, past a jump, is
     // copied out** (ADR-279 D8), as the typed `let x: T = m[k] ?? return`
-    // copies it (ADR-293 D15): a word is a value, not a view of the map.
+    // copies it (ADR-collections-v4 D26): a word is a value, not a view of the map.
     // **An element unwrapped past a jump is a view of it** (#1107, ADR-282
     // D7), as `m[k]` bound without the jump is: handed back where a view is
     // declared, it is the same element.
@@ -2183,7 +2183,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     // **Code assigned meets what the place holds** (ADR-351 D3).
     let code_keys: Vec[String] = if op == null { check_core_places_code_keys(state, world, target) } else { [] }
     // `NK2101`: an assignment **revives** a name a task took with it, and a
-    // part of one (ADR-293 D32).
+    // part of one (ADR-collections-v4 D42).
     let path = state.place_path(world, target)
     if path != null {
         let written: String = (path ?? "").clone()
@@ -2208,10 +2208,10 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
             state.a_shared_name_changed_in_parallel(root, span)
         }
     }
-    // **A write through the brackets is unchanged** (ADR-293 D2, D19).
+    // **A write through the brackets is unchanged** (ADR-collections-v4 D13, D30).
     let outer = state.reading_only
     state.reading_only = check_core_stmt_a_name(target)
-    // **A key written is handed to the map** (ADR-293 D27).
+    // **A key written is handed to the map** (ADR-collections-v4 D37).
     state.flow.writing_index = op == null && check_core_stmt_an_index(target)
     // **The place written is not read as the `T` a proof made it**, and a
     // proved path on the way to it is written through (ADR-382).
@@ -2276,7 +2276,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         state.a_map_read_assigned(world, into, value, span)
         check_fields_map_first_written(state, world, target, value, found, span)
     }
-    // **An assignment keeps what it is given** (ADR-282 D3, ADR-293 D28).
+    // **An assignment keeps what it is given** (ADR-282 D3, ADR-collections-v4 D38).
     if op == null {
         check_core_a_kept_lambda(state, world, host, into, value, span)
     }
@@ -2319,7 +2319,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     }
     // **A `let mut` is followed through what straight-line code assigns it**.
     state.assigned_followed(world, target, op, value)
-    // **What is assigned is given to the place** (ADR-293 D29).
+    // **What is assigned is given to the place** (ADR-collections-v4 D39).
     if op == null {
         // **Into a name that holds a view, a read through a `ref` parameter
         // is lent** (ADR-282 D13, #839).
@@ -2340,7 +2340,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     // **A write to shared mutable state goes through a door** (ADR-281).
     let written = check_walked_written(value, world.words)
     state.a_write_that_skips_the_door(world, target, into, written, span)
-    // **A compound assignment on a map slot is written out** (ADR-293 D2).
+    // **A compound assignment on a map slot is written out** (ADR-collections-v4 D13).
     if op != null {
         check_core_a_compound_write_to_a_map_slot(state, world, host, target, span)
     }
@@ -2726,7 +2726,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         }
         state.stored_code.insert(to, entry)
     }
-    // **A name that holds a sequence is handed over, not lent** (ADR-293 D19).
+    // **A name that holds a sequence is handed over, not lent** (ADR-collections-v4 D30).
     let a_seq = match over {
         Ty::Seq { .. } => true,
         else => the_command_line(over),

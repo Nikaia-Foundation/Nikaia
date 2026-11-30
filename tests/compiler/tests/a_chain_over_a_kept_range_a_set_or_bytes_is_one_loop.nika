@@ -1,5 +1,5 @@
 // A chain over a range kept in a name, a set's iter or a text's bytes is
-// one loop the compiler writes (ADR-chain-loop-v1 D6, #2927), and prints
+// one loop the compiler writes (ADR-chain-loop-v2 D6, #2927), and prints
 // what the adapters printed; a find over a kept range compiles (it borrowed
 // the kept range mutably, which a name bound by let is not).
 

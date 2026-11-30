@@ -1,7 +1,7 @@
 // A chain over a map's iter(), keys() or values(), of a HashMap or a
 // BTreeMap, ended by a consumer or walked by a for, is one loop the compiler
 // writes, and hands out what the language below's adapters did
-// (ADR-chain-loop-v1 D6).
+// (ADR-chain-loop-v2 D6).
 
 use std::collections
 

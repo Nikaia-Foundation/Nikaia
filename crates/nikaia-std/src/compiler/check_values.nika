@@ -226,7 +226,7 @@ impl CheckState {
     /// needed there because `.clone()` of a reference copies the reference.
     /// This language has no reference to copy: a copy of text is text of its
     /// own, whatever the text was, and the compiler writes whichever call the
-    /// language below needs (ADR-293 D24). So there is one word, and the other
+    /// language below needs (ADR-collections-v4 D34). So there is one word, and the other
     /// is refused naming it, as `..=` and `Type::new` were.
     ///
     /// **`.to_string()` is not this**, and stays: it is *the text form of a
@@ -314,7 +314,7 @@ impl CheckState {
     }
 
     /// **`NK2106`: a part of something lent, handed to what keeps it**
-    /// ([ADR-293](../../docs/specification/adr/adr-293.md) D32).
+    /// ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D42).
     ///
     /// `xs.push(p.name)` with `p` a view takes the field out of a value this
     /// body does not own: the language below said *cannot move out of

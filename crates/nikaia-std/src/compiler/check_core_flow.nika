@@ -1455,7 +1455,7 @@ fn check_core_flow_arm[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
     state.pending_coalesces_of_an_arm_are_taken(world, pending_before)
     // **A name that is a view binds by reference by itself** (D30), and so
-    // does a map's read, a view of what the map keeps (ADR-293 D15), and a
+    // does a map's read, a view of what the map keeps (ADR-collections-v4 D26), and a
     // list's `get` of a tuple.
     let name = check_core_flow_variable(world, value)
     let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)

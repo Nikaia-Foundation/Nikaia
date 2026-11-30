@@ -106,7 +106,7 @@ impl EmitState {
     }
 
     /// A range as the language below writes one, `a..b`, for the two places
-    /// that walk or slice it where it stands (ADR-293 D18).
+    /// that walk or slice it where it stands (ADR-collections-v4 D29).
     pub fn emit_core_bare_range[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match node {
             Expr::Range { start, end, inclusive, .. } => {
@@ -123,7 +123,7 @@ impl EmitState {
     }
 
     /// What stands inside brackets: a range there is a slice, and stays the
-    /// language below's own (ADR-293 D18).
+    /// language below's own (ADR-collections-v4 D29).
     pub fn emit_core_index_expr[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         self.emit_core_bare_range(world, walk, out, host, node, depth, flow, scope)
     }

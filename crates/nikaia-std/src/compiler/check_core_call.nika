@@ -186,7 +186,7 @@ fn check_core_call_lent(mut state: CheckState, world: ref CheckWorld, args: ref 
 }
 
 /// **A parameter a function type keeps is given to it** (Part I 5.4 C,
-/// ADR-293 D29, #1990), as a named function's kept parameter is: a name
+/// ADR-collections-v4 D39, #1990), as a named function's kept parameter is: a name
 /// handed there is gone after the call (`NK2105` at a later use), and a view
 /// is no value of its own (`NK1102`, ADR-views-v4 D5). A text literal is text
 /// of its own there (`kept_arguments_are_its_own`).
@@ -874,7 +874,7 @@ fn check_core_call_option_texts(mut state: CheckState, world: ref CheckWorld, co
     return out
 }
 
-/// **What an option keeps, it is given** (ADR-293 D29, #1595), as a
+/// **What an option keeps, it is given** (ADR-collections-v4 D39, #1595), as a
 /// parameter's is in `check_arguments`: an option the callee does not lend
 /// (`lowered_options`, ADR-282 D2) is passed by value below, so a name handed
 /// to it moves, and a later use is `NK2105`.

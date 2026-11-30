@@ -308,7 +308,7 @@ impl EmitState {
             place += 1
         }
         // **A lambda a chain over a stream calls in its loop is typed**
-        // (ADR-chain-loop-v1 D6): nothing else says its line is a `&str`.
+        // (ADR-chain-loop-v2 D6): nothing else says its line is a `&str`.
         let given: Vec[String] = walk.closure_types.get(node_key(node))?.clone() ?? []
         if given.len() > 0 && given.len() == names.len() {
             let lead = if pattern && names.len() == 1 { "&" } else { "" }
@@ -979,7 +979,7 @@ impl EmitState {
         // for, not as the type the option holds - `text ?? "none"` on a `String?`
         // is the case it exists for. **Except for a number**, and that exception is
         // Part I 2.4 rather than a special case: a number literal takes the type
-        // its use asks for. **`index::or` and not `unwrap_or_else`** (ADR-293 D4):
+        // its use asks for. **`index::or` and not `unwrap_or_else`** (ADR-collections-v4 D15):
         // the left of a `??` may be a view into a container. **And except for text
         // where the left side is a view of text** (ADR-tether-v1), **a variant of an enum
         // this file declares**, **a constructor of a type this file declares**, and

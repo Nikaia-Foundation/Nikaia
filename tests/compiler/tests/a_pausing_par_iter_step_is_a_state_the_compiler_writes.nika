@@ -1,5 +1,5 @@
 // **A `par_iter` step whose lambda pauses is a state the compiler writes**
-// (ADR-async-v7 D24-D26, ADR-chain-loop-v1 D7, #2927): a `map`, `filter` or
+// (ADR-async-v7 D24-D26, ADR-chain-loop-v2 D7, #2927): a `map`, `filter` or
 // `for_each` runs one task per element under `limit:`, the results in input
 // order, and every walk after it is a loop over the state's `next`, the
 // steps after it a state over that. The later elements sleep less, so they

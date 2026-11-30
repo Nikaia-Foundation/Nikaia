@@ -258,7 +258,7 @@ pub struct CheckFlow {
     /// how many branches (#1140). A `match`, and an `if` with an `else`; an
     /// `if` without one is not here, its other way is to go past it.
     pub choice_arms: collections::BTreeMap[i64, i64],
-    /// Which read an expression is, by the expression's id (ADR-293 D1).
+    /// Which read an expression is, by the expression's id (ADR-collections-v4 D12).
     pub read_index: collections::BTreeMap[(i64, i64), i64],
     /// `??`s that may lend their left side (ADR-279 D5).
     pub pending_coalesces: Vec[CheckPendingCoalesce],
@@ -272,15 +272,15 @@ pub struct CheckFlow {
     /// **Bindings a `let` declared as an owned `T?`** (#1291): what they hold
     /// was copied out at the `let`, so a read of them is not copied again.
     pub declared_options: collections::BTreeSet[i64],
-    /// Set by an assignment whose target is an index (ADR-293 D27).
+    /// Set by an assignment whose target is an index (ADR-collections-v4 D37).
     pub writing_index: bool,
-    /// Set where an `Index` read a map (ADR-293 D28).
+    /// Set where an `Index` read a map (ADR-collections-v4 D38).
     pub read_a_map: bool,
     /// Set while an immutable `let` checks its value (#819), typed or not
     /// (#827), and while a call argument does: a list element past a jump is
     /// bound as a view of it.
     pub lending_let: bool,
-    /// Every read of a map, by the expression's id (ADR-293 D15).
+    /// Every read of a map, by the expression's id (ADR-collections-v4 D26).
     pub map_read_sites: collections::BTreeSet[i64],
     /// The bindings a `let` made of a map read (#297), by binding.
     pub map_views: collections::BTreeSet[i64],
@@ -302,7 +302,7 @@ pub struct CheckFlow {
     pub std_gets: collections::BTreeSet[i64],
     /// A map's read whose element is itself a view, by the read's id: Rust's
     /// read is a view of that view (`Option<&&str>`), so where a `T?` of the
-    /// view is kept the read is copied out (ADR-293 D15, #996).
+    /// view is kept the read is copied out (ADR-collections-v4 D26, #996).
     pub view_reads: collections::BTreeSet[i64],
     /// An `Entry`'s `or_insert` or `or_insert_with`, by the call's id: the
     /// value in the map, which a `let mut` binds as the `&mut` itself (#974).
@@ -337,7 +337,7 @@ pub struct CheckFlow {
     /// The bindings a `let mut` made a view of a `String` slot, by their id
     /// (#1388): what is assigned through them is owned text.
     pub text_slot_bindings: collections::BTreeSet[i64],
-    /// The ledger key the last method call resolved to (ADR-293 D24).
+    /// The ledger key the last method call resolved to (ADR-collections-v4 D34).
     pub last_resolved: String?,
     /// The name of the receiver of the method call being walked, where it is a
     /// plain name (ADR-105 D2).

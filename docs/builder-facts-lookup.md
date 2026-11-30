@@ -727,10 +727,10 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
   String` only in: a field; a type argument; an option after `;`; a function's
   or rule's result; a parameter the result points into; a parameter used as a
   key of a map keyed by `ref String`. A parameter only read is `String`;
-* [design: ADR-293 D19] `opt ?? ""` moves the option: `(opt ?? "").clone()`
+* [design: ADR-collections-v4 D30] `opt ?? ""` moves the option: `(opt ?? "").clone()`
   for a second use; a method on a `String?` is `opt?.len() ?? 0`; a `T?` local
   needs `?.clone()` (NK1125);
-* [design: ADR-293 D19] a `?.` chain does not carry on: `x[k]?.set.contains(v)`
+* [design: ADR-collections-v4 D30] a `?.` chain does not carry on: `x[k]?.set.contains(v)`
   is NK1125 on the `T?` field; write `?.` at each step,
   `x[k]?.set?.contains(v) ?? false` (issue-2953);
 * [design: Part I 2.5] f-string braces are `{{` `}}`;

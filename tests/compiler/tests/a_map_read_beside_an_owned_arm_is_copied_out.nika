@@ -1,6 +1,6 @@
 // A `match` or an `if` whose arms join a number with a map's read is an
 // `i64?` of its own: one owned arm decides it, and the read arm is copied
-// out, as a read kept where a `T?` is wanted is (ADR-293 D15, ADR-387 D1,
+// out, as a read kept where a `T?` is wanted is (ADR-collections-v4 D26, ADR-387 D1,
 // #2170).
 
 use std::collections

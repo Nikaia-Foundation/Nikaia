@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** November 29, 2026 (D6, D7, owner, #2899); the other decisions October 12, 2026 (#595)
-**History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md); read it only for how the decision was reached
+**History:** the record this one replaces is archived in [`docs/history/adr`](README.md); read it only for how the decision was reached
 **Answers:** whether `xs.map(f).map(g)` builds a list between its two steps;
 what the compiler may change in a chain so that the chain a program writes runs
 as the loop a person tunes by hand, with every check the language promises; and
@@ -10,12 +10,12 @@ how a chain over a sequence is lowered: as a pipeline of library steps, or as a
 loop the compiler writes, and what a chain kept as a value becomes (#2899)
 **Supersedes / Related:**
 [ADR-293](adr-293.md) D20 (a sequence's pipeline is one loop, none of it allocating; its lowering through the language below's adapters is replaced by D6 here);
-[ADR-prover-checks-v1](./adr-prover-checks-v1.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
-[ADR-327](adr-327.md) D5, D10 (what a task allocates counts against its budget);
-[ADR-375](adr-375.md) D4 (a consumer right after a `std` sequence is the one the ledger names);
-[ADR-stream-buffers-v1](adr-stream-buffers-v1.md) D1, D2 (a stream's item views a pool buffer for one turn);
-[ADR-361](adr-361.md), [ADR-proof-kani-v1](adr-proof-kani-v1.md) D2 (a loop's invariant, proved and checked on the emitted loop);
-[ADR-platform-layer-v1](adr-platform-layer-v1.md) (Rust only as a platform call with no decision in it);
+[ADR-prover-checks-v1](../../specification/adr/adr-prover-checks-v1.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
+[ADR-327](../../specification/adr/adr-327.md) D5, D10 (what a task allocates counts against its budget);
+[ADR-375](../../specification/adr/adr-375.md) D4 (a consumer right after a `std` sequence is the one the ledger names);
+[ADR-stream-buffers-v1](../../specification/adr/adr-stream-buffers-v1.md) D1, D2 (a stream's item views a pool buffer for one turn);
+[ADR-361](../../specification/adr/adr-361.md), [ADR-proof-kani-v1](../../specification/adr/adr-proof-kani-v1.md) D2 (a loop's invariant, proved and checked on the emitted loop);
+[ADR-platform-layer-v1](../../specification/adr/adr-platform-layer-v1.md) (Rust only as a platform call with no decision in it);
 Part I 4.5, 5.3 (a list's `map` is a list), Part III 13.5 (`touches`), Part III A.2 (an overflow stops the task and names its line), Part III's `Seq[T]` (not in a program's type grammar, walked once, `NK2702`)
 
 ## 1. Question
@@ -239,6 +239,6 @@ whether it was lowered as a loop (D6) or as a state (D7).
   chain is not a `Seq` chain and D6 does not change its lowering.
 * Vector types or a `vectorize` for code that is not a chain.
 * Fusing across tasks: a `spawn` is concurrency the program wrote and stays so;
-  what a value costs when it moves between tasks is [ADR-327](adr-327.md) D9.
+  what a value costs when it moves between tasks is [ADR-327](../../specification/adr/adr-327.md) D9.
 * Whether a sequence handed to a generic function of the program's own is
   refused (ADR-105 D4; #2922 builds the refusal).

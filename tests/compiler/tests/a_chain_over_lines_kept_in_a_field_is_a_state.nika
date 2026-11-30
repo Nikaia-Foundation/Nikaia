@@ -1,6 +1,6 @@
 // A chain over `io::lines()` held in a field, or in a tuple, is a state the
 // compiler writes for its shape: the lambda and the counter are its fields
-// (ADR-chain-loop-v1 D7, #2899).
+// (ADR-chain-loop-v2 D7, #2899).
 use std::io
 
 struct Holder[T] {

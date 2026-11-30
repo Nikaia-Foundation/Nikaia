@@ -206,7 +206,7 @@ pub mod meta {
 /// (`paths.nika`, #2300).
 /// `match_single_binding`, as in `compiler` below: a chain over a list is a
 /// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
-/// made lives as long as the loop (ADR-chain-loop-v1 D6, #2927).
+/// made lives as long as the loop (ADR-chain-loop-v2 D6, #2927).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,

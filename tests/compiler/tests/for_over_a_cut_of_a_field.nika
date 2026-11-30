@@ -1,4 +1,4 @@
-// A `for` over a cut of a list field (`block.items[from..]`, ADR-293 D23)
+// A `for` over a cut of a list field (`block.items[from..]`, ADR-collections-v4 D33)
 // binds each element as a view of it, as a `for` over the field does: a
 // `match` on a part of the element binds by reference. The binding was
 // untyped, and the lowered `match` moved out of the borrowed element

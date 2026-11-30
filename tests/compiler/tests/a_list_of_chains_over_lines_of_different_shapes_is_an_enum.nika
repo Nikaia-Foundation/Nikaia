@@ -1,5 +1,5 @@
 // The elements of one list that are chains over `io::lines()` of different
-// shapes are an enum of their states (ADR-chain-loop-v1 D7, #2899): the
+// shapes are an enum of their states (ADR-chain-loop-v2 D7, #2899): the
 // list holds one type, and each walk dispatches on the element's chain. The
 // first walk reads the input into its chain's pool, so the later ones find
 // it read.

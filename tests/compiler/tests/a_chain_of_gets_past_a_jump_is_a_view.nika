@@ -1,6 +1,6 @@
 // A `let` bound by a chain of `get`s the last of which jumps,
 // `a.get(k) ?? b.get(k) ?? return 0`, is a reference to the element as one
-// `get` past a jump is (ADR-293 D30): reading an optional field of it with
+// `get` past a jump is (ADR-collections-v4 D40): reading an optional field of it with
 // `??` reads it in place. It was a Rust move out of the reference (NK1343)
 // before (#2351).
 

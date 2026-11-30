@@ -154,18 +154,18 @@ impl CheckGuarded {
 /// **Something taken**: a sequence walked (`NK2702`) or data handed to what
 /// keeps it (`NK2105`).
 pub struct CheckTaken {
-    /// A name, or a part of one: `p.name` (ADR-293 D32).
+    /// A name, or a part of one: `p.name` (ADR-collections-v4 D42).
     pub path: String,
     pub ty: Ty,
     /// The bytes the statement that took it starts and ends at.
     pub from: i64,
     pub at: i64,
-    /// **Where in that statement**: the order the walk read it in (ADR-293 D31).
+    /// **Where in that statement**: the order the walk read it in (ADR-collections-v4 D41).
     pub seq: i64,
     /// The branch it was taken in.
     pub choices: Vec[(i64, i64)],
     /// Where a branch that left the function ends, for a taking inside it
-    /// (ADR-293 D30).
+    /// (ADR-collections-v4 D40).
     pub until: i64?,
     /// What took it, in words (`NK2105`).
     pub to: String,
@@ -339,7 +339,7 @@ fn choices_apart(a: ref Vec[(i64, i64)], b: ref Vec[(i64, i64)]) -> bool {
 }
 
 /// A body that may run more than once, around a sequence being taken
-/// (ADR-293 D19).
+/// (ADR-collections-v4 D30).
 pub struct CheckRepeats {
     /// Where the body's own names begin in the scope: a name bound in a frame
     /// before this is from outside it.
@@ -939,7 +939,7 @@ pub struct CheckState {
     /// asks about where the **call** is written rather than about when it runs.
     pub inside_unsafe: bool,
     /// **The loops and lambdas around the expression being walked**, innermost
-    /// last ([ADR-293](../../docs/specification/adr/adr-293.md) D19): where each
+    /// last ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D30): where each
     /// begins in `scope`, and what would let a sequence taken inside it be
     /// taken again.
     ///
@@ -1006,7 +1006,7 @@ pub struct CheckState {
     /// before it through `TaskHandle::join`.
     pub inside_a_sync_function: String?,
     /// **What a task or a function kept for later took with it** (`NK2101`,
-    /// ADR-293): the name, its type, the byte the statement **ends** on, and who
+    /// ADR-collections-v4): the name, its type, the byte the statement **ends** on, and who
     /// took it in words. The statement's end and not its start, because the
     /// reads inside the body are the move itself.
     pub moved_into_a_task: Vec[(String, Ty, i64, String)],
@@ -1018,7 +1018,7 @@ pub struct CheckState {
     /// `handed` and for its reason.
     pub walked: Vec[CheckTaken],
     /// **Which branch of which `if` or `match` the walk is in**, outermost first
-    /// (ADR-293 D19): two places are on one path unless they sit in different
+    /// (ADR-collections-v4 D30): two places are on one path unless they sit in different
     /// arms of one choice.
     pub branch: Vec[(i64, i64)],
     /// Every read of a name or a part of one, in the order the walk met them.
@@ -1029,7 +1029,7 @@ pub struct CheckState {
     /// The `let`s that bound a text's own bytes, `s.bytes`, by the binding:
     /// the name is the view, and is copied where it is kept (ADR-320 D11).
     pub text_bytes_lets: collections::BTreeSet[i64],
-    /// **Data handed to something that keeps it** (ADR-293 D29): `NK2105` is a
+    /// **Data handed to something that keeps it** (ADR-collections-v4 D39): `NK2105` is a
     /// later read on the same path.
     pub handed: Vec[CheckTaken],
     /// Every place a local name was read, by the byte its statement starts at.
@@ -1048,7 +1048,7 @@ pub struct CheckState {
     pub ways_out: Vec[CheckWayOut],
     /// **The `NK2605`s held until their blocks end** (#934).
     pub cleanups_pending: Vec[CheckPendingCleanup],
-    /// A read that does not take what it reads (ADR-293 D19): an assignment's
+    /// A read that does not take what it reads (ADR-collections-v4 D30): an assignment's
     /// target, and the operand of a `&`.
     pub reading_only: bool,
     /// How many reads the walk has met so far: each read's place in the order.

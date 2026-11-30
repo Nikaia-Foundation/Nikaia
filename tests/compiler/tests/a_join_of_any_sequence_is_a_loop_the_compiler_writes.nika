@@ -1,5 +1,5 @@
 // The join of a sequence no chain's loop is written for is a loop the
-// compiler writes too (ADR-chain-loop-v1 D6, #2927): a range or a text's
+// compiler writes too (ADR-chain-loop-v2 D6, #2927): a range or a text's
 // view with no step, a step handed a function value, a rev, a chain kept in
 // a name, a join inside a lambda, a separator made in place. No library
 // join is left under it.

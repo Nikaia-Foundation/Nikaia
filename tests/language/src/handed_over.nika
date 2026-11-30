@@ -1,5 +1,5 @@
 // Owned keys, literals where text is kept, and data used after it was handed
-// over (ADR-293): what the programs that are not refused compute. The refusals,
+// over (ADR-collections-v4): what the programs that are not refused compute. The refusals,
 // and what the lowering writes, are `crates/nikaia/tests/handed_over.rs`.
 
 use std::collections
@@ -107,7 +107,7 @@ test "what is not refused runs" {
     assert(served == 2)
 }
 
-// --- ADR-293: within one statement, parts of a value ---
+// --- ADR-collections-v4: within one statement, parts of a value ---
 
 // **`name = f(name)` gives back what it took**, in the same statement.
 test "a statement that takes and gives back is a program" {
@@ -122,7 +122,7 @@ struct HandedOverP {
 }
 
 // **A part of an owned value is handed over, and the rest stays**: `p.x` is
-// still there after `p.name` went (ADR-293 D32).
+// still there after `p.name` went (ADR-collections-v4 D42).
 test "a part handed over leaves the rest" {
     let mut xs: Vec[String] = []
     let p = HandedOverP { name: "a", x: 1 }
@@ -155,7 +155,7 @@ test "a parameter whose part is handed over is kept" {
     assert(n == 6)
 }
 
-// --- ADR-293: the rest of ADR-293 ---
+// --- ADR-collections-v4: the rest of ADR-collections-v4 ---
 
 // **`insert` is the write under the language below's name**, handing back
 // what it replaced; a literal key is built into the map's own text.

@@ -1141,7 +1141,7 @@ impl EmitState {
     /// travels in a sum, taken apart by member (ADR-280 D17).
     fn emit_core_match[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, arms: ref Vec[MatchArm], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **Chains over a stream joined by a `match` are an enum of their
-        // states** (ADR-chain-loop-v1 D7, #2899): each arm writes its
+        // states** (ADR-chain-loop-v2 D7, #2899): each arm writes its
         // state into its variant.
         let mut chains: Vec[Expr] = []
         for arm in arms {

@@ -770,7 +770,7 @@ pub(crate) fn check_core_method_or_default(state: &mut CheckState, world: &Check
         return;
     }
     let shown = value.text();
-    state.findings.push(check_refusal("NK1102", span, format!("`or_default` puts in the value `{}()` makes, but `{}` cannot be made with no arguments.", shown, shown), vec![String::from("`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-384 D1).")], Some(nikaia_std::block::Text::from(format!("Say what goes in: `or_insert_with(fn {{ {}(...) }})`, or `or_insert(value)`.", shown).to_string()))));
+    state.findings.push(check_refusal("NK1102", span, format!("`or_default` puts in the value `{}()` makes, but `{}` cannot be made with no arguments.", shown, shown), vec![String::from("`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-collections-v4 D10).")], Some(nikaia_std::block::Text::from(format!("Say what goes in: `or_insert_with(fn {{ {}(...) }})`, or `or_insert(value)`.", shown).to_string()))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

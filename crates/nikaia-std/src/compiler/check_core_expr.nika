@@ -307,7 +307,7 @@ fn check_core_expr_inside(ty: ref Ty) -> Ty {
     }
 }
 
-/// **`get` on a map of `T?` is one `T?`, as the brackets are** (ADR-293 D12):
+/// **`get` on a map of `T?` is one `T?`, as the brackets are** (ADR-collections-v4 D23):
 /// the signature hands back `V?`, and a `V` that is a `T?` would make it a
 /// `T?` of a `T?`.
 fn check_core_expr_flat_get(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, ty: Ty) -> Ty sync {
@@ -908,7 +908,7 @@ fn check_core_expr_unary[H: CheckHost](mut state: CheckState, world: ref CheckWo
         state.flow.reached = null
         state.flow.reaching = reached
     }
-    // `&s` looks at a sequence without taking it (ADR-293 D19). Only a name
+    // `&s` looks at a sequence without taking it (ADR-collections-v4 D30). Only a name
     // directly under the `&`: `&f(s)` still hands `s` over.
     let looks = match op {
         UnaryOp::Ref => match inner {

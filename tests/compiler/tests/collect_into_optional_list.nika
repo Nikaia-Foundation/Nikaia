@@ -1,5 +1,5 @@
 // `collect` of `T?` items into a declared `C[T]?` is `null` at the first
-// `null` item (ADR-293 D25, #1161).
+// `null` item (ADR-collections-v4 D35, #1161).
 use std::text
 
 struct Parsed {

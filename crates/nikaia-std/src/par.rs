@@ -354,7 +354,7 @@ impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<
 /// futures is the language below's, and this is the one call that does it.
 /// What the results are for (a `map`'s values, a `filter`'s choice, the
 /// steps and the walk after them) is the state the compiler writes around
-/// it (ADR-chain-loop-v1 D7, `emit_call_fan_entry`).
+/// it (ADR-chain-loop-v2 D7, `emit_call_fan_entry`).
 pub async fn fanned<T, U>(
     items: impl Iterator<Item = T>,
     limit: Option<usize>,
@@ -749,7 +749,7 @@ impl<I: ParallelIterator> Par<I> {
     }
 
     /// Everything the walk produces, in the list's order, as what the place it
-    /// goes declares - a list where nothing does (ADR-293 D25).
+    /// goes declares - a list where nothing does (ADR-collections-v4 D35).
     pub fn collect<C: FromParallelIterator<I::Item> + Send>(self) -> C {
         let Par(walk, run) = self;
         run.end(move || walk.collect())

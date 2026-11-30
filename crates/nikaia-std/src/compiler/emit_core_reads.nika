@@ -559,7 +559,7 @@ impl EmitState {
         }
     }
 
-    /// **A read through the brackets** (ADR-293 D4): `*get(&base, at(i))`, or
+    /// **A read through the brackets** (ADR-collections-v4 D15): `*get(&base, at(i))`, or
     /// without the `*` where `deref` is off - which is how a read that is itself
     /// the base of a read is written (0.0.238).
     ///
@@ -679,7 +679,7 @@ impl EmitState {
         // conversion, widened (an `i64` is the one width this language indexes
         // with).
         let counts_down = slicing && a_negation_inside(index)
-        // **A key the map keeps nothing of is lent** (ADR-293 D27), and a key is
+        // **A key the map keeps nothing of is lent** (ADR-collections-v4 D37), and a key is
         // not a position, so `at` does not see it.
         let key = self.map_key(index, false)
         // **`xs[a..<xs.len()]` is the language below's `a..`** (#527): the form

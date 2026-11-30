@@ -1,5 +1,5 @@
 // A lambda that hands back a map's read of a number hands back the number,
-// as a kept read does (ADR-293 D15; found moving `project_members`, P4a).
+// as a kept read does (ADR-collections-v4 D26; found moving `project_members`, P4a).
 
 use std::collections
 

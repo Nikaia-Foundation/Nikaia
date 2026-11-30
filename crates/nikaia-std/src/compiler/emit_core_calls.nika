@@ -178,7 +178,7 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
 /// pausing key could not be asked for again on every comparison; an
 /// entry's value is made only where the key is not there, and changed only
 /// where it is (`map::Slot`, the one `Entry[V]` over both maps'
-/// entries, ADR-collections-v3 D1).
+/// entries, ADR-collections-v4 D1).
 fn emit_call_eager_entry(entry: ref String) -> String {
     if entry == "map_list" {
         return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
@@ -196,7 +196,7 @@ fn emit_call_eager_entry(entry: ref String) -> String {
 }
 
 /// **A `par_iter` step whose lambda pauses is a state the compiler writes**
-/// (ADR-async-v7 D24-D26, ADR-chain-loop-v1 D7, #2927): the items the
+/// (ADR-async-v7 D24-D26, ADR-chain-loop-v2 D7, #2927): the items the
 /// call's block declares for `entry` (`fan_map`, `fan_filter`,
 /// `fan_for_each`), or `""` where `entry` is none of them. The walk and its
 /// `limit:` are kept until the first item is asked for; then every
@@ -247,7 +247,7 @@ fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: ref String)
 }
 
 /// **The steps of a chain over a stream's lines and its call**
-/// (ADR-chain-loop-v1 D6): the steps innermost first into `steps`, and the
+/// (ADR-chain-loop-v2 D6): the steps innermost first into `steps`, and the
 /// call of a function whose ledger entry says `iterates = "stream"`; `null`
 /// where a step is not one of `allowed` or the chain starts elsewhere.
 fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec[String], mut steps: Vec[Expr]) -> Expr? {
@@ -266,7 +266,7 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
 }
 
 /// **The steps of a chain over a kept chain or stream and what it starts
-/// from** (ADR-chain-loop-v1 D7, #2927): `expr`'s steps innermost first
+/// from** (ADR-chain-loop-v2 D7, #2927): `expr`'s steps innermost first
 /// into `steps` while each is one of `allowed` over a sequence that pauses
 /// and fails (`kept_stream_steps`), and the value they start from, a name,
 /// a field or a call that hands such a sequence back. Where `plain`, the
@@ -287,7 +287,7 @@ fn emit_chain_over_kept(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
 }
 
 /// **The steps of a chain whose step pauses over a sequence that does not**
-/// (ADR-233 D1, ADR-chain-loop-v1 D6, #2927): `expr`'s steps innermost
+/// (ADR-233 D1, ADR-chain-loop-v2 D6, #2927): `expr`'s steps innermost
 /// first into `steps` from the first one whose lambda pauses on, while each
 /// is one of `allowed`, and the plain sequence that step is called on; the
 /// steps below it are the language below's adapters, part of that
@@ -312,7 +312,7 @@ fn emit_chain_over_plain(world: ref EmitWorld, facts: ref CheckFacts, expr: ref 
 }
 
 /// **The steps of a chain over a list's elements and its `iter` call**
-/// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
+/// (ADR-chain-loop-v2 D6, #2927): the steps innermost first into `steps`,
 /// and the `iter` of a list or an array, a map's `iter`, `keys` or
 /// `values`, a set's `iter` or a text's `bytes` (`emit_chain_producer`),
 /// a range written where the chain starts or one kept in a name; `null`
@@ -370,7 +370,7 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
 }
 
 /// **Whether a `std` call hands out the cursor a chain's loop pulls from**
-/// (ADR-chain-loop-v1 D6 rule 3, #2927): a list's or an array's `iter`,
+/// (ADR-chain-loop-v2 D6 rule 3, #2927): a list's or an array's `iter`,
 /// a map's `iter`, `keys` and `values`, a set's `iter` and a text's
 /// `bytes`, whose cursor the language below steps with `next` as a list's.
 fn emit_chain_producer(callee: ref String) -> bool {
@@ -436,7 +436,7 @@ fn emit_chain_a_range(expr: ref Expr) -> bool {
 /// **Whether a list is a place** (a name, a path, a field of one): what a
 /// `find`, a `fold` or a `collect` over it hands back may borrow from it
 /// past the loop the compiler writes, which a list a call made for the loop
-/// does not outlive (ADR-chain-loop-v1 D6, #2927).
+/// does not outlive (ADR-chain-loop-v2 D6, #2927).
 fn emit_list_place(expr: ref Expr) -> bool {
     return match expr {
         Expr::Variable(..) => true,
@@ -487,7 +487,7 @@ fn emit_list_step_arg(step: ref Expr) -> Expr? {
     }
 }
 
-/// **The steps a list's cursor takes itself** (ADR-chain-loop-v1 D6 rule 1,
+/// **The steps a list's cursor takes itself** (ADR-chain-loop-v2 D6 rule 1,
 /// #2927): the count of a `skip` right after the list (its `nth`), the step
 /// of a `step_by` right after that (its stride), and how many steps that is.
 fn emit_list_cursor_steps(world: ref EmitWorld, steps: ref Vec[Expr]) -> (Expr?, Expr?, i64) {
@@ -506,7 +506,7 @@ fn emit_list_cursor_steps(world: ref EmitWorld, steps: ref Vec[Expr]) -> (Expr?,
 }
 
 /// **How many elements a chain over a list is known to hand out at
-/// least**, from what its cursor has left (ADR-chain-loop-v1 D6, #2927):
+/// least**, from what its cursor has left (ADR-chain-loop-v2 D6, #2927):
 /// what `collect` makes room for. A `filter` knows nothing.
 fn emit_list_room(world: ref EmitWorld, steps: ref Vec[Expr], first: i64, last: i64, stride: bool) -> String {
     let mut room = "__nikaia_cursor.size_hint().0"
@@ -535,7 +535,7 @@ fn emit_list_room(world: ref EmitWorld, steps: ref Vec[Expr], first: i64, last: 
     return room
 }
 
-/// **The head of the loop over a list's cursor** (ADR-chain-loop-v1 D6,
+/// **The head of the loop over a list's cursor** (ADR-chain-loop-v2 D6,
 /// #2927): what goes before it, the loop up to its body, and what its body
 /// opens with. A stride takes the next element at the top of the body, so
 /// a `continue` of a later step takes it too; the first turn asks a flag
@@ -548,7 +548,7 @@ fn emit_list_loop_head(stride: bool) -> (String, String, String) {
     return ("", "for __nikaia_item in __nikaia_cursor ", "")
 }
 
-/// **The enum of `count` kept chains' states** (ADR-chain-loop-v1 D7,
+/// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
 /// #2899, #2927): one variant per chain, and the enum's own `next`, which
 /// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
 /// turn where every state lends. Each state answers the two traits declared
@@ -574,7 +574,7 @@ fn emit_stream_enum(count: i64) -> String {
     return f"{traits}enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> __NikaiaOneOf<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> __NikaiaOneOf<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
 }
 
-/// **A kept chain's own consumers** (ADR-chain-loop-v1 D7, #2927): `collect`,
+/// **A kept chain's own consumers** (ADR-chain-loop-v2 D7, #2927): `collect`,
 /// `count`, `nth` and `join` of a state whose `next` hands out `item` or
 /// fails with `error`, each a loop over that `next`; the first failure ends
 /// the walk and is handed back. The rest of the walks (`fold`, `any`, `all`)
@@ -591,7 +591,7 @@ fn emit_stream_consumers(item: ref String, error: ref String) -> String {
 }
 
 /// **The consumers of a kept chain whose step pauses over a plain
-/// sequence** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): `collect`, `count`,
+/// sequence** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): `collect`, `count`,
 /// `nth` and `join` of a state whose `next` hands out `item` and never
 /// fails, each a loop over that `next`.
 fn emit_paused_consumers(item: ref String) -> String {
@@ -622,7 +622,7 @@ fn emit_chain_streams(world: ref EmitWorld, func: ref Expr) -> bool {
 }
 
 /// **A lambda of a chain over a stream is typed** where its item is the line
-/// (ADR-chain-loop-v1 D6): `kind` is how it is handed the line, `line` as a
+/// (ADR-chain-loop-v2 D6): `kind` is how it is handed the line, `line` as a
 /// `&str`, `filter` as a `&&str`, `fold` after the accumulator; `""` leaves
 /// it to its use.
 fn emit_chain_typed(mut walk: EmitWalk, arg: ref Expr, kind: ref String) {
@@ -1619,7 +1619,7 @@ impl EmitState {
     /// The method call, its arguments bound or not.
     fn emit_core_method_call_body[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, method: winnow_grammar::Symbol, args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let name = emit_text(world, method)
-        // **A chain over a stream's lines is one loop** (ADR-chain-loop-v1
+        // **A chain over a stream's lines is one loop** (ADR-chain-loop-v2
         // D6, #2899), written here and not by a library's steps.
         // **And a chain over a list's elements** (D6, #2927).
         if self.emit_list_chain(world, walk, out, host, receiver, on_node, name, args, depth, flow, scope) {
@@ -2009,7 +2009,7 @@ impl EmitState {
                 return
             }
         }
-        // **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v3
+        // **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
         // D4): the elements are the copy, and no list is built in between.
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.collection_clones.contains(node_key(args[0])) {
             let target = receiver ?? return
@@ -2024,7 +2024,7 @@ impl EmitState {
                 else => {}
             }
         }
-        // **`m.extend(other.clone())` of a map** (ADR-collections-v3 D6, D4):
+        // **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
         // each pair is the copy, and no map is built in between.
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.map_clones.contains(node_key(args[0])) {
             let target = receiver ?? return
@@ -2049,7 +2049,7 @@ impl EmitState {
             out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
             return
         }
-        // **A copy of a tuple with view parts is owned** (ADR-293 D24,
+        // **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34,
         // #1184): each part copied by its own word, as the checker said.
         if name == "clone" && args.len() == 0 && receiver != null {
             let on = receiver ?? return
@@ -2082,7 +2082,7 @@ impl EmitState {
             // and `s.bytes` are: `.clone()` of a `&[u8]` is the reference.
             written = "copy_of"
         } else if name == "clone" && args.len() == 0 && copies {
-            // **A copy is `to_owned` below** (ADR-293 D24): `.clone()` of a `&str`
+            // **A copy is `to_owned` below** (ADR-collections-v4 D34): `.clone()` of a `&str`
             // or a `&[T]` is the reference, and a read-only `String` parameter
             // *is* a `&str` (ADR-282 D5).
             written = "to_owned"
@@ -2348,7 +2348,7 @@ impl EmitState {
         // a function of the block the call stands in, awaiting the lambda
         // where the synchronous entry would have called it.
         // **So is a `par_iter` step's whose lambda pauses** (ADR-async-v7
-        // D25, ADR-chain-loop-v1 D7): a state the block declares over the
+        // D25, ADR-chain-loop-v2 D7): a state the block declares over the
         // tasks `par::fanned` runs. The block hands its function out and
         // the call stands after it, so a list the walk borrows lives to the
         // end of the statement, as a call's argument does.
@@ -2368,7 +2368,7 @@ impl EmitState {
             out.push(", ")
         } else if kind == 1 || kind == 2 {
             // **No step library is left to hand a pausing lambda to**
-            // (ADR-chain-loop-v1 D6, D7, #2927): a chain whose step pauses
+            // (ADR-chain-loop-v2 D6, D7, #2927): a chain whose step pauses
             // is the loop or the state `emit_stream_chain` and
             // `emit_kept_walk` write, and no program reaches here.
             throw EmitRefused { message: f"This lambda pauses, and the compiler has no loop for `{name}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", at: flow.statement }
@@ -2395,7 +2395,7 @@ impl EmitState {
             through_prefix = through_open
             through_suffix = through_close
             // **A list's `map` whose result goes straight into the next step
-            // runs element by element with it** (ADR-chain-loop-v1 D1): a `len()` of it
+            // runs element by element with it** (ADR-chain-loop-v2 D1): a `len()` of it
             // counts the walk, and a `map` of it is one more step of the walk,
             // which starts with `into_iter()` at the first `map`.
             let stepping = name == "map" && walk.stepping_receiver == on_node
@@ -2457,7 +2457,7 @@ impl EmitState {
         // Nikaia's `collect` builds a List; Rust's needs to be told what to build,
         // and with no types here that is `Vec<_>`. **Except over a sequence whose
         // step pauses** (ADR-172 D5), **and except where the place it goes
-        // declares what it builds** (ADR-293 D25).
+        // declares what it builds** (ADR-collections-v4 D35).
         let mut declared = false
         if receiver != null {
             let on = receiver ?? return
@@ -2645,10 +2645,10 @@ impl EmitState {
         }
     }
 
-    // --- A chain over a stream's lines (ADR-chain-loop-v1 D6, #2899) ---
+    // --- A chain over a stream's lines (ADR-chain-loop-v2 D6, #2899) ---
 
     /// **A chain over a stream's lines is one loop the compiler writes**
-    /// (ADR-chain-loop-v1 D6): `io::lines().filter(f).map(g).collect()` is
+    /// (ADR-chain-loop-v2 D6): `io::lines().filter(f).map(g).collect()` is
     /// the loop over the pool's cursor a person would write, `filter` a
     /// condition, `map` a value computed in the body, `take`, `skip` and
     /// `step_by` counters (`take` ending the loop before the next line is
@@ -2802,7 +2802,7 @@ impl EmitState {
         return true
     }
     /// **A chain over a list's elements is one loop the compiler writes**
-    /// (ADR-chain-loop-v1 D6, #2927): `xs.iter().filter(f).map(g).sum()` is
+    /// (ADR-chain-loop-v2 D6, #2927): `xs.iter().filter(f).map(g).sum()` is
     /// the loop over the list's cursor a person would write, `filter` a
     /// condition, `map` a value computed in the body, `take`, `skip` and
     /// `step_by` counters (`take` asked before any step runs, so no lambda
@@ -3009,7 +3009,7 @@ impl EmitState {
         return true
     }
 
-    /// **A `for` over a chain of a list's elements is one loop** (ADR-chain-loop-v1
+    /// **A `for` over a chain of a list's elements is one loop** (ADR-chain-loop-v2
     /// D6, #2927): the steps run at the head of the loop's body, over the
     /// list's cursor, and the loop's names are bound to what they hand out;
     /// `opening` is what the body opens with after that. `true` where it
@@ -3055,7 +3055,7 @@ impl EmitState {
     }
 
     /// **Whether a step of a chain over a list runs as plain code in the
-    /// loop** (ADR-chain-loop-v1 D6, #2927): the call on the receiver whose
+    /// loop** (ADR-chain-loop-v2 D6, #2927): the call on the receiver whose
     /// node is `on` neither pauses nor fails, and its lambda, where it takes
     /// one, is written in place.
     fn emit_list_step_plain(ref self, on: i64, name: ref String, args: ref Vec[Expr]) -> bool {
@@ -3079,7 +3079,7 @@ impl EmitState {
     }
 
     /// **The list's cursor and what goes before the loop over it**
-    /// (ADR-chain-loop-v1 D6, #2927): `match ROOT { __nikaia_cursor => {`,
+    /// (ADR-chain-loop-v2 D6, #2927): `match ROOT { __nikaia_cursor => {`,
     /// so a list a call made lives as long as the loop, then a counter or a
     /// second cursor per step (`emit_list_steps`, up to the one before
     /// `last`), a `skip` right after the list as the cursor's `nth`, a
@@ -3123,10 +3123,10 @@ impl EmitState {
         return stride != null
     }
 
-    /// **The cursor a chain's loop pulls from** (ADR-chain-loop-v1 D6 rule
+    /// **The cursor a chain's loop pulls from** (ADR-chain-loop-v2 D6 rule
     /// 3, #2927): a list's or a map's call as it is, and a range as the
-    /// language below's own `a..b` or `a..=b`, walked once there (ADR-293
-    /// D18), whose length the language below knows: a `collect` over it
+    /// language below's own `a..b` or `a..=b`, walked once there (ADR-collections-v4
+    /// D29), whose length the language below knows: a `collect` over it
     /// makes room once and fills it without a check per element, which
     /// `nikaia_std::range::span`, a value kept and walked again, does not.
     /// Two literal ends are an `i64` range, as a kept one is (#2082).
@@ -3151,7 +3151,7 @@ impl EmitState {
     }
 
     /// **The steps of a chain over a list, written into the loop over its
-    /// elements** (ADR-chain-loop-v1 D6, #2927), from the step at `first` to
+    /// elements** (ADR-chain-loop-v2 D6, #2927), from the step at `first` to
     /// the one before `last`:
     /// what goes before the loop (`lets`, a counter per `take`, `skip`,
     /// `step_by` and `enumerate`, a cursor per `zip`), what is asked before
@@ -3205,7 +3205,7 @@ impl EmitState {
     }
 
     /// **A walk of a sequence that can fail, kept as a value, is a loop the
-    /// compiler writes** (ADR-chain-loop-v1 D6, D7): `count`, `join`,
+    /// compiler writes** (ADR-chain-loop-v2 D6, D7): `count`, `join`,
     /// `fold`, `any` and `all` over a name, a field or a step the loop of
     /// `emit_stream_chain` does not see (a chain's state, the stream's own
     /// call kept in a name) pull its items one by one, owned, or lent where
@@ -3271,7 +3271,7 @@ impl EmitState {
     }
 
     /// **The turn of a kept walk over a chain that lends its lines**
-    /// (ADR-chain-loop-v1 D7, #2899): each line is a view of the stream's
+    /// (ADR-chain-loop-v2 D7, #2899): each line is a view of the stream's
     /// pool for the turn, as in the loop of `emit_stream_chain`, and the
     /// lambda is handed it as a `&str`. A turn a step left out is none.
     fn emit_lent_walk[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, name: ref String, method_callee: ref String?, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
@@ -3330,7 +3330,7 @@ impl EmitState {
     /// **Whether the steps of a chain over a stream's lines hand on values
     /// of their own** (`map`, a pausing `map`, `cloned`) and none of their
     /// lambdas can fail, which the general walk carries: such a chain is
-    /// written as one loop by a `for` too (ADR-chain-loop-v1 D6).
+    /// written as one loop by a `for` too (ADR-chain-loop-v2 D6).
     fn emit_stream_steps_fuse(ref self, world: ref EmitWorld, steps: ref Vec[Expr]) -> bool {
         let mut valued = false
         for step in steps {
@@ -3366,7 +3366,7 @@ impl EmitState {
     }
 
     /// **The `join` of a sequence no chain's loop is written for is a loop
-    /// too** (ADR-chain-loop-v1 D6, rule 3: the sequence is the cursor the
+    /// too** (ADR-chain-loop-v2 D6, rule 3: the sequence is the cursor the
     /// loop pulls from, #2927): a range or a text's view with no step, a step
     /// handed a function value, a `rev`, a chain kept in a name. The sequence
     /// is walked once, each item written after the separator, as the chain's
@@ -3396,7 +3396,7 @@ impl EmitState {
     }
 
     /// **A chain over a stream's lines walked where the loop of D6 is not
-    /// written is a state** (ADR-chain-loop-v1 D7): the step `name` over
+    /// written is a state** (ADR-chain-loop-v2 D7): the step `name` over
     /// `receiver` ends a chain over a stream whose walk is elsewhere. `true`
     /// where it is written.
     fn emit_stream_kept[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
@@ -3405,7 +3405,7 @@ impl EmitState {
         let found = self.emit_stream_kept_steps(world, on, name, args, steps)
         if found == null {
             // **A chain whose step pauses over a plain sequence, kept, is a
-            // state too** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): over
+            // state too** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): over
             // the sequence's cursor, or over a kept one's `next`.
             steps = []
             let root = self.emit_paused_kept_steps(world, on, name, args, steps) ?? return false
@@ -3464,7 +3464,7 @@ impl EmitState {
     }
 
     /// **Chains over a stream joined by a `match` or by the elements of one
-    /// list are an enum of their states** (ADR-chain-loop-v1 D7, #2899):
+    /// list are an enum of their states** (ADR-chain-loop-v2 D7, #2899):
     /// where each of `values` is a chain over a stream and there are two at
     /// least, each is told its variant and the enum's declaration is written
     /// into `out`, with `true`; the caller writes the `match` or the list
@@ -3530,7 +3530,7 @@ impl EmitState {
     }
 
     /// **Two chains over a stream joined by `if` are an enum of their
-    /// states** (ADR-chain-loop-v1 D7): `then_value` and `else_value` are
+    /// states** (ADR-chain-loop-v2 D7): `then_value` and `else_value` are
     /// each a chain; its walk dispatches on the branch taken. `true` where
     /// it is written.
     fn emit_stream_states[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, condition: ref Expr, then_value: ref Expr, else_value: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
@@ -3557,7 +3557,7 @@ impl EmitState {
     }
 
     /// **A chain over a stream's lines kept as a value is a state the
-    /// compiler writes** (ADR-chain-loop-v1 D7, #2899): a chain not walked
+    /// compiler writes** (ADR-chain-loop-v2 D7, #2899): a chain not walked
     /// where it is made (pushed into a list, held in a field or a tuple,
     /// named and walked later, or walked by a step the loop does not write)
     /// is a value of a type written here for its shape, the pool's cursor,
@@ -3789,7 +3789,7 @@ impl EmitState {
     }
 
     /// **The steps of a chain over a stream's lines, written into the loop
-    /// over them** (ADR-chain-loop-v1 D6): what goes before the loop
+    /// over them** (ADR-chain-loop-v2 D6): what goes before the loop
     /// (`lets`, a counter per step), what is asked before the next line is
     /// read (`heads`, a `take` that is done) and what each line goes through
     /// (`body`), the item named `item`, a `Result` whose success the steps
@@ -4346,7 +4346,7 @@ impl EmitState {
                 return
             }
         }
-        // **`cloned()` over elements owned below is nothing** (ADR-384 D2),
+        // **`cloned()` over elements owned below is nothing** (ADR-collections-v4 D11),
         // and **`or_default()` of a struct of defaults builds it** (D1): the
         // language below has no `Default` for the struct.
         if name == "cloned" && args.len() == 0 && self.facts.owned_clones.contains(node_key(node)) {
@@ -4400,7 +4400,7 @@ fn emit_pure_place(expr: ref Expr) -> bool {
 }
 
 /// The copy of a tuple bound as `__nikaia_tuple`, part by part with the words
-/// the checker chose (`tuple_copies`, ADR-293 D24, #1184): `(t.0.to_string(),
+/// the checker chose (`tuple_copies`, ADR-collections-v4 D34, #1184): `(t.0.to_string(),
 /// t.1.clone())`. Rust's `String` a `to_string` answers is made a block's
 /// text (#490).
 fn emit_tuple_part_copy(i: i64, word: ref String) -> String {

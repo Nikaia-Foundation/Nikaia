@@ -1,6 +1,6 @@
 // A chain over a list ended by collect or join, with step_by, enumerate or
 // zip among its steps, and a for over such a chain, is one loop the
-// compiler writes (ADR-chain-loop-v1 D6, #2927): step_by a counter (or the
+// compiler writes (ADR-chain-loop-v2 D6, #2927): step_by a counter (or the
 // cursor's stride right after the list), enumerate a counter, zip after a
 // filter a second cursor, collect with room for what the chain is known to
 // hand out, and a list a call made lives as long as the loop.

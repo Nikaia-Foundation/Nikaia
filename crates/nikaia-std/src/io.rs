@@ -436,7 +436,7 @@ async fn refill() -> Result<(), IoError> {
 /// the inherent `async fn next` below is the shape a `for` over a pausing
 /// sequence lowers to: its item is the line or the failure. A chain over the
 /// lines, a `zip` included, is the loop or the state the compiler writes
-/// (ADR-chain-loop-v1 D6, D7, #2927), no step here.
+/// (ADR-chain-loop-v2 D6, D7, #2927), no step here.
 pub struct Lines {
     /// The buffer is the process's ([`HELD`]), shared with [`read_line`] and
     /// [`read_exact`]; a `Lines` is only the handle a `for` walks.
@@ -673,7 +673,7 @@ impl Lines {
     /// its own, so each is a loop around [`Lines::next`] and nothing more.
     /// A chain over the lines, and its `count`, `join`, `fold`, `any` and
     /// `all`, is the loop or the state the compiler writes over
-    /// [`Lines::next_line`] (ADR-chain-loop-v1 D6, D7), no step here.
+    /// [`Lines::next_line`] (ADR-chain-loop-v2 D6, D7), no step here.
     ///
     /// **The first failure ends the walk.** A `collect` that swallowed one
     /// would turn a truncated stream into a shorter list, which is the bug
