@@ -1853,7 +1853,11 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         state.flow.untyped_lambdas.insert(local.id)
     }
     local.constant = constant
-    local.lent = read_through_a_jump
+    // **An option a `let` binds from names bound lent is lent too** (Part I
+    // 6.6, #2759): the arm's `&Option<T>` below, which a `ref T?` parameter
+    // takes through `.as_ref()`, as it takes the arm's own name.
+    let lent_option = !mutable && names.len() == 1 && shape.len() == 0 && check_reference_nullable(local.ty) && state.leaves_hand_on_lent_names(world, value, -1)
+    local.lent = read_through_a_jump || lent_option
     local.empty_list = pending
     if ty == null && names.len() == 1 && shape.len() == 0 {
         let texts = check_core_stmt_listed_texts(value)

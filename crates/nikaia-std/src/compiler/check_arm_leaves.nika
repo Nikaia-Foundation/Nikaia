@@ -42,6 +42,37 @@ impl CheckState {
         return out
     }
 
+    /// **Whether every value a `let` binds from is a name bound lent** (Part
+    /// I 6.6, #2759): an arm's binding of a part of a view, handed on by the
+    /// arms of a `match` or an `if` (or by the value itself), is the same
+    /// reference below, so the name the `let` binds is lent as the arm's
+    /// was. `part` is the tuple part a `let` that takes a tuple apart asks
+    /// of each tuple literal the arms hand back; `-1` asks the leaf itself.
+    fn leaves_hand_on_lent_names(ref self, world: ref CheckWorld, value: ref Expr, part: i64) -> bool sync {
+        let leaves = self.value_leaves(world, value)
+        if leaves.len() == 0 {
+            return false
+        }
+        for leaf in leaves {
+            let mut named = check_peeled(leaf)
+            if part >= 0 {
+                named = match named {
+                    Expr::Tuple(parts, _) => if part < parts.len() { check_peeled(parts[part]) } else { return false },
+                    else => return false,
+                }
+            }
+            match named {
+                Expr::Variable(..) => {
+                    if !self.flow.lent_name_reads.contains(node_key(named)) {
+                        return false
+                    }
+                },
+                else => return false,
+            }
+        }
+        return true
+    }
+
     /// **The choices `value_leaves` walked through**, by their nodes.
     fn choice_nodes(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[i64] sync {
         let mut out: Vec[i64] = []

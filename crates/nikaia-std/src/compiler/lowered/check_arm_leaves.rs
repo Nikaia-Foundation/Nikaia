@@ -32,6 +32,27 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn leaves_hand_on_lent_names(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, part: i64) -> bool {
+        let leaves = self.value_leaves(world, value);
+        if leaves.is_empty() { return false; }
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            let mut named = check_peeled(leaf);
+            if part >= 0 {
+                named = match named {
+                    Expr::Tuple(parts, _) => if part < parts.len() as i64 { check_peeled(unsafe { nikaia_std::proven::read(&parts, (part) as usize) }) } else { return false; },
+                    _ => return false,
+                };
+            }
+            match named {
+                Expr::Variable(..) => { if !self.flow.lent_name_reads.contains(&node_key(named)) { return false; } },
+                _ => { return false; },
+            }
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn choice_nodes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Vec<i64> {
         let mut out: Vec<i64> = vec![];
         match value {
