@@ -2,14 +2,13 @@
 
 Owner's question 3 of [#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796),
 2026-10-24: before deciding, what a formal semantics is, where the work sits and
-what it would look like. Companion to [`formal-verification.md`](formal-verification.md)
-(item 10 of its table). Nothing concrete needs it now: no program, user or
+what it would look like. Companion to [`formal-verification.md`](formal-verification.md).
+Nothing concrete needs it now: no program, user or
 measurement waits on it. It is the precondition of claim (a), a compiler proved
 to preserve meaning, which is not aimed at.
 
 **How to read this paper.** It is a decision basis of 2026-10-24, and the
-question it serves is still open (#796, question 3). Its probes (version
-0.0.1204) are a snapshot. Sections *The syntax is written*, *How a rule
+question it serves is still open (#796, question 3). Sections *The syntax is written*, *How a rule
 becomes provable*, *Checking the rules without people* and *A reference
 interpreter* were added on 2026-11-29 from the owner's discussion of the north
 star ([`formal-verification.md`](formal-verification.md) section 5); they are
@@ -31,49 +30,8 @@ It is to the prose what a grammar is to "a statement is roughly a line".
 
 It has three parts: the **syntax** (which texts are programs), the **static
 semantics** (typing, ownership, what is refused) and the **dynamic semantics**
-(what a program does when it runs). The first exists already in a formal
-notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
-(about 430 rules), which the compiler parses with, moving to
-`crates/nikaia-std/src/compiler/parser_grammar.nika`
-([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
-lacks to be the normative syntax is in *The syntax is written* below; the
-rest of this paper, the gaps included, is about the other two parts.
-
-Take this program (probed on `target/fast/nikaia`, 0.0.1204):
-
-```nika
-enum Shape {
-    Square(i64),
-    Rect { w: i64, h: i64 },
-}
-
-fn area(s: Shape) -> i64 sync {
-    return match s {
-        Shape::Square(a) => a * a,
-        Shape::Rect { w, h } => w * h,
-    }
-}
-
-fn sum_to(n: i64) -> i64 sync {
-    let mut s = 0
-    let mut i = 1
-    while i <= n {
-        s += i
-        i += 1
-    }
-    return s
-}
-```
-
-`area(Shape::Rect { w: 3, h: 4 })` prints `12`, `sum_to(10)` prints `55`, and
-`area(Shape::Square(4000000000))` stops the program: the text is Rust's
-*attempt to multiply with overflow*, from the lowered `ex.rs`. `nikaia check
---bounds` keeps all four arithmetic checks (*a product of two unknowns*, #386;
-*no fact bounds what it reads*, #432). `nikaia interpret` prints `{} {}`: the
-interpreter (`tools/interpreter.nika`, 129 lines) walks `main` and evaluates
-nothing (Stage 0; still so on 2026-11-29, now
-`crates/nikaia-std/src/compiler/interpreter.nika`). So no part of the toolchain today computes a program's
-meaning except the compiled binary.
+(what a program does when it runs). The first exists already (*The syntax is
+written*); the rest of this paper, the gaps included, is about the other two.
 
 ## The same three constructs, three ways
 
@@ -115,11 +73,8 @@ over an enum is complete when every variant is named*, the static side of
 * **Operand order is not stated.** 8.1.1 fixes *statement* order; nothing says
   whether `f() * g()` runs `f` or `g` first. MUL above silently chose left to
   right. With a `print` in each function the two choices are two different
-  programs; today Rust's left-to-right decides. (Checked again 2026-11-29:
-  Part I still states no operand order; ADR-293 D31 names "arguments,
-  operands and struct fields left to right" only as the order its walk of
-  reads follows, the order "the language below evaluates", and Part I 8.1.2
-  fixes left to right only for the start of `async` tasks.)
+  programs; today Rust's left-to-right decides. Part I still states no
+  operand order (2026-11-29).
 * **Which `stop`?** 2.2 says *the program stops*; A.2 of Part III gives the
   exit status; the text a user sees is Rust's panic message. A formal rule must
   say whether the message is part of the meaning.
@@ -134,7 +89,10 @@ over an enum is complete when every variant is named*, the static side of
 ## The syntax is written
 
 Of the three parts of a semantics, the syntax exists already in a formal
-notation: the grammar the compiler parses with (see *From zero*). What it
+notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
+(about 430 rules), which the compiler parses with, moving to
+`crates/nikaia-std/src/compiler/parser_grammar.nika`
+([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
 lacks to be the normative syntax: the specification does not cite it, six of
 its rules are Rust outside it, and its ordered choice makes the order of its
 alternatives part of what it says. A round trip `parse(fmt(t)) == t` would tie
@@ -238,12 +196,7 @@ programs with an oracle ([`formal-verification.md`](formal-verification.md)
 3. **The meaning the prover reasons about.** Today *proved* means proved about
    the compiler's own reading of a program (ADR-270's certificates are checked,
    the facts they start from are not). A formal semantics is what a soundness
-   proof of the prover, or of the checker (item 11 in `formal-verification.md` section 8), is stated over.
-4. **A reference and test oracle**: an executable form runs a program, and the
-   compiled binary must print the same (differential testing on the suite and
-   on generated programs). This catches lowering defects without any proof,
-   but not a misreading both sides share (*A reference interpreter*).
-5. **A second, independent implementation** for trusting trust (item 17 in `formal-verification.md` section 8).
+   proof of the prover, or of the checker, is stated over.
 
 ## Where the work is
 
@@ -265,16 +218,15 @@ thousands of lines in a proof assistant; the whole of Part I with ownership
 and concurrency is comparable to the Wasm or CompCert C semantics, tens of
 thousands of lines and person-years.
 
-**Tools.** Proofs need a proof assistant: Lean 4, Rocq (Coq) or Isabelle (Wasm
-has all three; CompCert Rocq; CakeML HOL4); the K framework gives executable
-semantics with less proof power. A **Nikaia-hosted model** (the rules written as
-a definitional interpreter in `tools/*.nika`) honours CLAUDE.md's rule that our
-own tools are written in Nikaia and serves uses 1 and 4, but today it cannot
-prove: Nikaia's prover is linear arithmetic, not a logic for theorems about
-programs. Whether it can grow into one is the north star's research question.
-A proof in Lean is code in another language; that would be an exception to
-the rule, and it is the owner's. Under the north star an outside proof
-assistant would be one more independent check, not the foundation.
+**Tools.** A machine-checked proof today needs a proof assistant: Lean 4, Rocq
+(Coq) or Isabelle (Wasm has all three; CompCert Rocq; CakeML HOL4); the K
+framework gives executable semantics with less proof power. Rules written in
+Nikaia keep the rule that our tools are Nikaia and can be run, but today they
+cannot be proved: the prover is linear arithmetic, not a logic for theorems
+about programs. Whether it can grow into one is the north star's research
+question; under it an outside proof assistant would be one more independent
+check, not the foundation, and whether one may enter the repository at all is
+the owner's.
 
 ## Cheaper forms, in order of cost
 
@@ -284,29 +236,26 @@ assistant would be one more independent check, not the foundation.
 | 1 | Paper rules for a core, beside the prose (as the Wasm specification does), not machine-checked | gaps (1) | small; drifts unless kept with the prose |
 | 2 | **Executable semantics**: the rules as Nikaia functions, one per rule, each citing its section, run on the specification's examples | gaps (1), a check of the rules themselves | medium; not a reference interpreter beside the compiler (*A reference interpreter*) |
 | 3 | Mechanised core in a proof assistant; type soundness of the core | (2), (3) for the core | large; another language |
-| 4 | CompCert-style preservation of the lowering | (2) in full | person-years (item 14 in `formal-verification.md` section 8) |
+| 4 | CompCert-style preservation of the lowering | (2) in full | person-years |
 
 ## Risks
 
-* **Freezing too early.** The language moves every day (0.0.1204); each change
+* **Freezing too early.** The language moves every day; each change
   to Part I would change rules too. Level 1 or 2 bounds that to the core.
 * **Drift.** A third description that disagrees with the prose and the
-  compiler is worse than two; it needs a check that ties it (level 2's diff).
+  compiler is worse than two; it needs a check that ties it (level 2 runs the
+  specification's examples against the rules; *Checking the rules without
+  people*).
 * **The wrong target.** The meaning is partly Rust's today (the panic text,
   operand order); formalising Nikaia without settling those formalises the
   lowering's accidents.
 * **Cost against self-hosting**: every builder on semantics is one not on #125.
-* **Against the recommendation**: without level 3, *proved* (claim b) stays
+* **Without level 3**, *proved* (claim b) stays
   relative to the compiler's reading; a prover bug that agrees with itself is
   not caught.
 
-## Recommendation (the owner decides)
+## Open
 
-Not levels 3-4 now. Level 1 for the core of Part I, written into the
-specification as rules, is cheap and would already have found operand order;
-level 2 is optional and no step towards claim (b), which needs no semantics.
-(Written 2026-10-24. Under the north star of 2026-11-29 the semantics becomes
-what everything is proved against; that changes this recommendation if the
-owner takes that direction.) Not decided here: whether Part I takes formal rules at all
-(STYLE.md would need a notation), and whether a proof assistant may ever enter
-the repository.
+The owner's (#796, question 3): whether Part I gets formal rules and how far
+(the levels above), in which notation (`STYLE.md` would have to admit one), and
+whether a proof assistant may enter the repository.
