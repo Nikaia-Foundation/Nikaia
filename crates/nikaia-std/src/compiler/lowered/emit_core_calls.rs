@@ -149,12 +149,12 @@ pub(crate) fn emit_chain_over_list(world: &EmitWorld<'_, '_, '_, '_>, facts: &Ch
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let named = emit_text(world, method);
-            if nikaia_std::list::contains(&vec!["iter", "keys", "values"], &named) {
+            if nikaia_std::list::contains(&vec!["iter", "keys", "values", "bytes"], &named) {
                 let callee = nikaia_std::index::or(*nikaia_std::index::get(&facts.method_callees, &(node_key(receiver))), || "");
                 return if args.is_empty() && emit_chain_producer(callee) { Some(expr.clone()) } else { None };
             }
             if !nikaia_std::list::contains(&vec!["map", "filter", "take", "skip", "step_by", "enumerate", "zip"], &named) { return None; }
-            if named == "step_by" && emit_chain_a_range(receiver) { return None; }
+            if named == "step_by" && (emit_chain_a_range(receiver) || emit_chain_a_kept_range(facts, receiver)) { return None; }
             if named == "zip" {
                 let mut none: Vec<Expr> = vec![];
                 if args.len() != 1 || emit_chain_over_list(world, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut none).is_none() || !none.is_empty() { return None; }
@@ -165,11 +165,12 @@ pub(crate) fn emit_chain_over_list(world: &EmitWorld<'_, '_, '_, '_>, facts: &Ch
             Some(root)
         },
         Expr::Range { inclusive, .. } => { let inclusive = *inclusive; if inclusive { None } else { Some(expr.clone()) } },
+        Expr::Variable(..) => if facts.kept_ranges.contains(&node_key(expr)) { Some(expr.clone()) } else { None },
         _ => None,
     }
 }
 
-pub(crate) fn emit_chain_producer(callee: &str) -> bool { nikaia_std::list::contains(&vec!["Vec::iter", "Array::iter", "collections::HashMap::iter", "collections::HashMap::keys", "collections::HashMap::values", "collections::BTreeMap::iter", "collections::BTreeMap::keys", "collections::BTreeMap::values"], &callee) }
+pub(crate) fn emit_chain_producer(callee: &str) -> bool { nikaia_std::list::contains(&vec!["Vec::iter", "Array::iter", "collections::HashMap::iter", "collections::HashMap::keys", "collections::HashMap::values", "collections::BTreeMap::iter", "collections::BTreeMap::keys", "collections::BTreeMap::values", "collections::HashSet::iter", "collections::BTreeSet::iter", "String::bytes", "str::bytes"], &callee) }
 
 pub(crate) fn emit_chain_over_a_list(facts: &CheckFacts, root: &Expr) -> bool {
     match root {
@@ -178,6 +179,31 @@ pub(crate) fn emit_chain_over_a_list(facts: &CheckFacts, root: &Expr) -> bool {
             let callee = nikaia_std::index::or(*nikaia_std::index::get(&facts.method_callees, &(node_key(receiver))), || "");
             callee == "Vec::iter" || callee == "Array::iter"
         },
+        _ => false,
+    }
+}
+
+pub(crate) fn emit_chain_over_bytes(facts: &CheckFacts, root: &Expr) -> bool {
+    match root {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            let callee = nikaia_std::index::or(*nikaia_std::index::get(&facts.method_callees, &(node_key(receiver))), || "");
+            callee == "String::bytes" || callee == "str::bytes"
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn emit_chain_over_a_hash_set(facts: &CheckFacts, root: &Expr) -> bool {
+    match root {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(*nikaia_std::index::get(&facts.method_callees, &(node_key(receiver))), || "") == "collections::HashSet::iter" },
+        _ => false,
+    }
+}
+
+pub(crate) fn emit_chain_a_kept_range(facts: &CheckFacts, expr: &Expr) -> bool {
+    match expr {
+        Expr::Variable(..) => facts.kept_ranges.contains(&node_key(expr)),
         _ => false,
     }
 }
@@ -197,6 +223,7 @@ pub(crate) fn emit_list_iter_place(root: &Expr) -> bool {
     match root {
         Expr::MethodCall { receiver: list, .. } => { let list = nikaia_std::boxed::open(list); emit_list_place(list) },
         Expr::Range { .. } => true,
+        Expr::Variable(..) => true,
         _ => false,
     }
 }
@@ -1642,8 +1669,11 @@ impl EmitState {
         let root = match emit_chain_over_list(world, &self.facts, on, &mut steps) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         if name == "count" && steps.is_empty() { return Ok(false); }
         if steps.is_empty() && emit_chain_a_range(&root) { return Ok(false); }
+        if steps.is_empty() && emit_chain_over_bytes(&self.facts, &root) { return Ok(false); }
         if !self.emit_list_steps_plain(world, &steps) { return Ok(false); }
-        if name != "collect" && name != "join" && !emit_chain_over_a_list(&self.facts, &root) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match steps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |step| { emit_list_step_name(world, step) == "filter" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Ok(false); }
+        let counted_range = name == "count" && emit_chain_a_kept_range(&self.facts, &root);
+        if name != "collect" && name != "join" && !counted_range && !emit_chain_over_a_list(&self.facts, &root) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match steps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |step| { emit_list_step_name(world, step) == "filter" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Ok(false); }
+        if name != "collect" && name != "join" && emit_chain_over_a_hash_set(&self.facts, &root) { return Ok(false); }
         if (name == "find" || name == "fold" || name == "collect") && !emit_list_places(world, &root, &steps) { return Ok(false); }
         let first = emit_list_cursor_steps(world, &steps).2;
         let mut last = steps.len() as i64;
@@ -1759,6 +1789,7 @@ impl EmitState {
         let mut steps: Vec<Expr> = vec![];
         let root = match emit_chain_over_list(world, &self.facts, iter, &mut steps) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         if steps.is_empty() || !self.emit_list_steps_plain(world, &steps) { return Ok(false); }
+        if emit_chain_a_kept_range(&self.facts, &root) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match steps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |step| { emit_list_step_name(world, step) == "filter" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Ok(false); }
         let mut heads = EmitOut::empty();
         let mut checks = EmitOut::empty();
         out.push("{ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ");
@@ -2277,7 +2308,7 @@ impl EmitState {
         let mut by_arg: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
         for (arg, buffers) in holds.iter() {
             let arg = nikaia_std::num::value(arg);
-            let mut keeps: Vec<i64> = buffers.iter().copied().collect::<Vec<_>>();
+            let mut keeps: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match buffers.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             while (keeps.len() as i64) < width {
                 let last = *nikaia_std::index::get(&keeps, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1) }));
                 keeps.push(last);
@@ -2580,8 +2611,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple200574| {
-        let (i, word) = __nikaia_tuple200574;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple203679| {
+        let (i, word) = __nikaia_tuple203679;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

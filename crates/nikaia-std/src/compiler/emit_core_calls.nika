@@ -209,15 +209,16 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
 /// **The steps of a chain over a list's elements and its `iter` call**
 /// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
 /// and the `iter` of a list or an array, a map's `iter`, `keys` or
-/// `values` (`emit_chain_producer`), or a range written where the chain
-/// starts; `null` where a step is not `map`,
+/// `values`, a set's `iter` or a text's `bytes` (`emit_chain_producer`),
+/// a range written where the chain starts or one kept in a name; `null`
+/// where a step is not `map`,
 /// `filter`, `take`, `skip`, `step_by`, `enumerate` or a `zip` with another
 /// list's `iter`, or the chain starts elsewhere.
 fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, mut steps: Vec[Expr]) -> Expr? {
     return match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let named = emit_text(world, method)
-            if ["iter", "keys", "values"].contains(named) {
+            if ["iter", "keys", "values", "bytes"].contains(named) {
                 let callee = facts.method_callees[node_key(receiver)] ?? ""
                 return if args.len() == 0 && emit_chain_producer(callee) { expr.clone() } else { null }
             }
@@ -227,7 +228,7 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
             // **A `step_by` right after a range is the language below's own**
             // (D6 rules 1 and 4): its stride over a range is one addition,
             // which the cursor's `nth` was not (7.1 M against 5.1 M).
-            if named == "step_by" && emit_chain_a_range(receiver) {
+            if named == "step_by" && (emit_chain_a_range(receiver) || emit_chain_a_kept_range(facts, receiver)) {
                 return null
             }
             if named == "zip" {
@@ -255,14 +256,18 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
         // below steps `a..=b` by `next` at twice the instructions of its
         // own `fold` (`(r..n).map(f).sum()` 30.4 M against 16.4 M).
         Expr::Range { inclusive, .. } => if inclusive { null } else { expr.clone() },
+        // **A range kept in a name is its own cursor too** (D6 rule 3): the
+        // kept `nikaia_std::range::span` (or `through`), copied where the
+        // chain starts and stepped by its `next`.
+        Expr::Variable(..) => if facts.kept_ranges.contains(node_key(expr)) { expr.clone() } else { null },
         else => null,
     }
 }
 
 /// **Whether a `std` call hands out the cursor a chain's loop pulls from**
 /// (ADR-chain-loop-v1 D6 rule 3, #2927): a list's or an array's `iter`,
-/// and a map's `iter`, `keys` and `values`, whose cursor the language below
-/// steps with `next` as a list's.
+/// a map's `iter`, `keys` and `values`, a set's `iter` and a text's
+/// `bytes`, whose cursor the language below steps with `next` as a list's.
 fn emit_chain_producer(callee: ref String) -> bool {
     return [
         "Vec::iter",
@@ -273,6 +278,10 @@ fn emit_chain_producer(callee: ref String) -> bool {
         "collections::BTreeMap::iter",
         "collections::BTreeMap::keys",
         "collections::BTreeMap::values",
+        "collections::HashSet::iter",
+        "collections::BTreeSet::iter",
+        "String::bytes",
+        "str::bytes",
     ].contains(callee)
 }
 
@@ -283,6 +292,33 @@ fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
             let callee = facts.method_callees[node_key(receiver)] ?? ""
             callee == "Vec::iter" || callee == "Array::iter"
         },
+        else => false,
+    }
+}
+
+/// Whether the cursor a chain starts from is a text's `bytes`.
+fn emit_chain_over_bytes(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => {
+            let callee = facts.method_callees[node_key(receiver)] ?? ""
+            callee == "String::bytes" || callee == "str::bytes"
+        },
+        else => false,
+    }
+}
+
+/// Whether the cursor a chain starts from is a `HashSet`'s `iter`.
+fn emit_chain_over_a_hash_set(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => (facts.method_callees[node_key(receiver)] ?? "") == "collections::HashSet::iter",
+        else => false,
+    }
+}
+
+/// Whether a chain starts from a range kept in a name.
+fn emit_chain_a_kept_range(facts: ref CheckFacts, expr: ref Expr) -> bool {
+    return match expr {
+        Expr::Variable(..) => facts.kept_ranges.contains(node_key(expr)),
         else => false,
     }
 }
@@ -314,6 +350,7 @@ fn emit_list_iter_place(root: ref Expr) -> bool {
     return match root {
         Expr::MethodCall { receiver: list, .. } => emit_list_place(list),
         Expr::Range { .. } => true,
+        Expr::Variable(..) => true,
         else => false,
     }
 }
@@ -2585,7 +2622,15 @@ impl EmitState {
         }
         // **A range with no step is the adapter's** (D6 rule 4):
         // `(r..<n).sum()` took 13 % more as a loop (14.1 M against 12.5 M).
+        // A kept range's took the same either way (10.46 M), and its `find`
+        // borrows the kept range mutably, which a name `let` binds is not.
         if steps.len() == 0 && emit_chain_a_range(root) {
+            return false
+        }
+        // **A text's bytes with no step are the adapters'**: their
+        // `collect` is the language below's copy of the bytes at once, which
+        // a push per byte is not.
+        if steps.len() == 0 && emit_chain_over_bytes(self.facts, root) {
             return false
         }
         if !self.emit_list_steps_plain(world, steps) {
@@ -2602,7 +2647,18 @@ impl EmitState {
         // 11.5 %, a `BTreeMap`'s `values().filter(f).sum()` 5 % and its
         // `count()` a quarter more mispredicted branches; a `collect` (19 %
         // fewer) and a `for` (6 %, 7 % fewer) are loops.
-        if name != "collect" && name != "join" && !emit_chain_over_a_list(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
+        // A text's `bytes` keeps it too (`filter(f).count()` 1.2 % more as
+        // a loop); a kept range only for a `count`, which adds the condition
+        // (6 % fewer), where its `filter(f).sum()` took a quarter more.
+        let counted_range = name == "count" && emit_chain_a_kept_range(self.facts, root)
+        if name != "collect" && name != "join" && !counted_range && !emit_chain_over_a_list(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
+            return false
+        }
+        // **A `HashSet`'s cursor stays the adapters' but where it is
+        // collected or joined** (D6 rule 4): its own `fold` walks the table
+        // faster than `next`, `hs.iter().map(f).sum()` took 0.9 % more as a
+        // loop; a `collect` of a `filter` 2.7 % fewer.
+        if name != "collect" && name != "join" && emit_chain_over_a_hash_set(self.facts, root) {
             return false
         }
         // What a `find`, a `fold` or a `collect` hands back may borrow from
@@ -2737,6 +2793,11 @@ impl EmitState {
         let mut steps: Vec[Expr] = []
         let root = emit_chain_over_list(world, self.facts, iter, steps) ?? return false
         if steps.len() == 0 || !self.emit_list_steps_plain(world, steps) {
+            return false
+        }
+        // **A `for` over a `filter` of a kept range is the adapters'** (D6
+        // rule 4): it took 3.8 % more as a loop (21.9 M against 21.1 M).
+        if emit_chain_a_kept_range(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
             return false
         }
         let mut heads = EmitOut::empty()
