@@ -875,7 +875,7 @@ impl EmitState {
             boxed = false;
             named = true;
         }
-        if caught && sum.is_none() && !named {
+        if caught && sum.is_none() && !named && opened_as == "" {
             let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
             if self.own_contracts.functions.contains_key(&callee) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));

@@ -5032,6 +5032,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if changes_its_text(method) { changed_in_place(receiver, format!("{}.{}(..)", tier_written(receiver, ask), method), ask, walk); }
     let mut given: Vec<Kinds> = vec![];
     given.reserve(args.iter().size_hint().0); for arg in args.iter() { given.push(tier_expr(arg, ask, walk)); }
+    elements_by_name(receiver, args, ask, walk);
     let of = tier_struct_of(receiver, ask, walk);
     let mut keys: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.declared.methods, method) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -5100,6 +5101,36 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if hands_back_an_element(method) { return received; }
     if std_method_views(method, (of).as_deref(), ask) { return view_kinds(); }
     owned_kinds()
+}
+
+pub(crate) fn elements_by_name(receiver: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let found = match list_walked_by(receiver, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !a_container(ask.names, &found.ty) || a_map(ask.names, &found.ty) || found.ty.generics.len() != 1 { return; }
+    for arg in args.iter() {
+        if !a_variable(arg) { continue; }
+        let key = match tier_callee(arg, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if tier_local(&key, &walk).is_some() { continue; }
+        let function = match match *nikaia_std::index::get(&walk.declared.fns, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if function.params.len() != 1 { continue; }
+        let param = (*unsafe { nikaia_std::proven::read(&function.params, (0) as usize) }).clone();
+        if plain_string(ask.names, &param) || !holds_text(ask.names, &param) { continue; }
+        demote_inside(&found.owner, &found.ty, &mut vec![], ask, walk);
+    }
+}
+
+pub(crate) fn list_walked_by(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    match receiver {
+        Expr::MethodCall { receiver: inner, method, .. } => {
+            let inner = nikaia_std::boxed::open(inner); let method = *method;
+            let name = ask.names.resolve(method);
+            if name == "iter" || name == "into_iter" || name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" { return list_walked_by(inner, ask, walk); }
+            return None;
+        },
+        _ => return place_of(receiver, ask, walk),
+    }
 }
 
 pub(crate) fn read_off_a_call(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
