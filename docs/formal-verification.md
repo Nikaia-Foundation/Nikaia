@@ -6,10 +6,8 @@ page collects and points; it does not decide. A decision lives in an ADR, an
 owner's answer on an issue, or an issue's *Done when*; what the prover reads
 today is shown in the guide, whose examples CI runs against the compiler.
 
-Written 2026-11-29, from the decision basis of 2026-10-24 on
-"A formally verified compiler? Decision basis for using Nikaia's proofs on the
-compiler itself" ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796))
-and the owner's discussion of 2026-11-29. Its companion on the meaning of the
+Written 2026-11-29 ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796)).
+Its companion on the meaning of the
 language is [`formal-semantics.md`](formal-semantics.md).
 
 ## 1. What a program can prove today
@@ -27,9 +25,12 @@ a claim is an `assert`. Shown with runnable examples in
   clause, on purpose.
 * **Loop invariants** are found by the compiler
   ([ADR-361](specification/adr/adr-361.md) D5); an `assert` inside the loop
-  may be one (D3), and writing one is never required. A separate syntax for
-  invariants and ghost code is not planned ("Invariants over every slot of a
-  table", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)).
+  may be one (D3), and writing one is never required. Unlike Dafny or SPARK, a
+  program never has to write quantified invariants or ghost variables: the
+  compiler is to find those too, a fact about every slot of a table among them
+  ("Invariants over every slot of a table: array smashing as a strategy of
+  ADR-361 D5", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770),
+  being prepared).
 * **Named properties** ([ADR-381](specification/adr/adr-381.md), built in
   #797): a pure (`sync`) `bool` function of one argument in a claim, such as
   `assert(is_sorted(xs))`, is proved by name, carried to the callers and known
