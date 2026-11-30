@@ -97,6 +97,7 @@ compiler uses, the certificate checker, the operating system.
 | 100 % of the checks proved; at the end `unproved-checks = "error"` by default | owner, 2026-10-31 and 2026-11-09, on #1053 | in work, #2555 |
 | No `assert` is written into the compiler to raise the figure: what can be derived is derived; a written contract states an interface rule | owner, 2026-11-08, on #1053 | holds |
 | "Formally verified" is not written in `README.md`, on the website or in `guide/` until the lowering is proved to preserve meaning | owner, 2026-10-24, on #796 | holds |
+| A formal semantics starts as a proof of concept: `*`, `while` and `match` as rules in Nikaia, the prose normative; whether it goes further is decided from its findings | owner, 2026-11-30, on #796 | ready, #3006 |
 | A contract is an `assert` | ADR-269 | built |
 | Nobody has to write an invariant; an `assert` may be one | ADR-361 D3 | built |
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
@@ -109,7 +110,7 @@ Open:
 
 | Question | Where |
 | :--- | :--- |
-| A formal semantics of Nikaia | #796, question 3; basis [`formal-semantics.md`](formal-semantics.md) |
+| How far a formal semantics goes, after the proof of concept | #3006, basis [`formal-semantics.md`](formal-semantics.md) |
 | Whether a proof assistant may enter the repository | `formal-semantics.md`, never asked |
 | A rule over every element; `std`'s sorted contracts | "Facts about data, steps 2-3" (#798) |
 | What a function hands back as a fact for its callers | #2552 |

@@ -1,0 +1,45 @@
+// **`hash::sha256(data)` is the SHA-256 digest of `data`, its 32 bytes**
+// (FIPS 180-4, #2957): the examples of FIPS 180-4 and every length from 0 to
+// 200 bytes, which crosses the padding's one- and two-block cases, printed in
+// hex; the `.stdout` was computed outside Nikaia (Python's `hashlib`).
+// `hash::sha256_hex` writes the same digest.
+use std::hash
+
+fn hex(d: Vec[u8]) -> String {
+    let digits = "0123456789abcdef".bytes
+    let mut s = String()
+    for b in d {
+        s.push(digits[(b >> 4) as i64] as scalar)
+        s.push(digits[(b & 15) as i64] as scalar)
+    }
+    return s
+}
+
+fn of(text: String) -> Vec[u8] {
+    let mut v: Vec[u8] = []
+    for b in text.bytes {
+        v.push(b)
+    }
+    return v
+}
+
+fn main() throws {
+    println(hex(hash::sha256(of(""))))
+    println(hex(hash::sha256(of("abc"))))
+    println(hex(hash::sha256(of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))))
+    println(hex(hash::sha256(of("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"))))
+    let mut million: Vec[u8] = []
+    for _i in 0..<1000000 {
+        million.push(97)
+    }
+    println(hex(hash::sha256(million)))
+    let abc = of("abc")
+    println(f"hex agrees: {hash::sha256_hex(abc) == hex(hash::sha256(abc))}")
+    for len in 0..<201 {
+        let mut v: Vec[u8] = []
+        for i in 0..<len {
+            v.push((i * 7 % 256) as u8)
+        }
+        println(f"{len} {hex(hash::sha256(v))}")
+    }
+}

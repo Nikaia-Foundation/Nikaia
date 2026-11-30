@@ -204,6 +204,9 @@ pub mod meta {
 /// `explicit_counter_loop` and `manual_range_contains`, as there too: a
 /// counter beside a `for` and `c >= 'a' && c <= 'z'` stay as written
 /// (`paths.nika`, #2300).
+/// `no_effect` and `clone_on_copy`: a function's precondition (an `assert` at
+/// its top) is lowered a checked wrapper that clones its operands and an
+/// unchecked body that starts with `();` (`hash.nika`'s `sha256_be32`, #2957).
 /// `match_single_binding`, as in `compiler` below: a chain over a list is a
 /// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
 /// made lives as long as the loop (ADR-chain-loop-v2 D6, #2927).
@@ -213,6 +216,8 @@ pub mod meta {
     clippy::comparison_to_empty,
     clippy::explicit_counter_loop,
     clippy::manual_range_contains,
+    clippy::no_effect,
+    clippy::clone_on_copy,
     clippy::unnecessary_cast,
     clippy::too_many_arguments,
     clippy::useless_conversion,

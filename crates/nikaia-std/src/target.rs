@@ -34,6 +34,14 @@ fn compiled_with(i: Instruction) -> bool {
         }
         Instruction::Bmi2 => cfg!(all(target_arch = "x86_64", target_feature = "bmi2")),
         Instruction::Avx2 => cfg!(all(target_arch = "x86_64", target_feature = "avx2")),
+        Instruction::Sha256 => {
+            cfg!(all(
+                target_arch = "x86_64",
+                target_feature = "sha",
+                target_feature = "ssse3",
+                target_feature = "sse4.1"
+            )) || cfg!(all(target_arch = "aarch64", target_feature = "sha2"))
+        }
     }
 }
 
@@ -54,10 +62,16 @@ fn on_this_machine(i: Instruction) -> bool {
         Instruction::Crc32c => std::arch::is_x86_feature_detected!("sse4.2"),
         Instruction::Bmi2 => std::arch::is_x86_feature_detected!("bmi2"),
         Instruction::Avx2 => std::arch::is_x86_feature_detected!("avx2"),
+        Instruction::Sha256 => {
+            std::arch::is_x86_feature_detected!("sha")
+                && std::arch::is_x86_feature_detected!("ssse3")
+                && std::arch::is_x86_feature_detected!("sse4.1")
+        }
     };
     #[cfg(target_arch = "aarch64")]
     return match i {
         Instruction::Crc32c => std::arch::is_aarch64_feature_detected!("crc"),
+        Instruction::Sha256 => std::arch::is_aarch64_feature_detected!("sha2"),
         Instruction::Bmi2 | Instruction::Avx2 => false,
     };
     let _ = i;

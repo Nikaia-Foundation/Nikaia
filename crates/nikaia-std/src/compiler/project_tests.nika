@@ -303,7 +303,7 @@ pub fn project_tests_program_manifest(root: ref fs::Path, file: ref ManifestFile
 /// (`project_tests_program_manifest`, ADR-269 D22): the package `root`, by
 /// the name its manifest `file` gives, and each Nikaia package `file`
 /// declares, one by path at its canonical directory, since the program is
-/// built elsewhere, one by version as written.
+/// built elsewhere, one by version or by `git` as written.
 fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> String {
     let mut table = String()
     match file.name {
@@ -323,6 +323,9 @@ fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> Str
                 table.push_str(f"{key} = {{ path = {at:?} }}\n")
             },
             DependencyShape::Nikaia => table.push_str(f"{key} = {declared.text}\n"),
+            // By `git` as written: the commit pinned, fetched from the same
+            // cache as the package's own build (#2958).
+            DependencyShape::Git => table.push_str(f"{key} = {declared.text}\n"),
             DependencyShape::Rust => {},
         }
     }

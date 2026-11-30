@@ -114,12 +114,73 @@ impl Manifest {
             .with_context(|| format!("in {}", path.display()))
             .map_err(|e| refused!("{e:#}"))?;
         manifest.file.root = path.parent().map(Path::to_path_buf);
+        manifest
+            .fetch_git(path)
+            .with_context(|| format!("in {}", path.display()))
+            .map_err(|e| refused!("{e:#}"))?;
         // The ledger `[package] described` names is there (#1976).
         decide::manifest_described_at(&manifest.file)
             .map_err(refusal)
             .with_context(|| format!("in {}", path.display()))
             .map_err(|e| refused!("{e:#}"))?;
         Ok(manifest)
+    }
+
+    /// **The packages by `git`, fetched** (ADR-registry-1 D10, #2958):
+    /// `project_git_resolve` fetches and checks them against the pins of
+    /// the manifest's `nikaia.lock`, and each is from then on a
+    /// `Dependency::Path` to where it was fetched. The pins it answers are
+    /// written back where it says so. `Manifest::parse` alone, with no file
+    /// and so no lock, leaves them as it read them.
+    fn fetch_git(&mut self, path: &Path) -> Result<()> {
+        if self.file.dependencies.values().all(|d| d.git.is_none()) {
+            return Ok(());
+        }
+        use nikaia_std::compiler::project_git;
+        use orchestrator::cache::{GitPin, Layout, Lockfile};
+        let lock_path = Layout::resolve(path).lock;
+        let mut lock = Lockfile::load(&lock_path, env!("NIKAIA_RUSTC_VERSION"))?;
+        let recorded: BTreeMap<String, project_git::ProjectGitPin> = lock
+            .git
+            .iter()
+            .map(|(name, pin)| {
+                let pin = project_git::ProjectGitPin {
+                    url: pin.url.to_text(),
+                    rev: pin.rev.to_text(),
+                    subdir: pin.subdir.to_text(),
+                    hash: pin.hash.to_text(),
+                };
+                (name.to_text(), pin)
+            })
+            .collect();
+        let resolved = nikaia_std::rt::exec::block_on(project_git::project_git_resolve(
+            &self.file,
+            &recorded,
+            &Layout::user_cache_dir(),
+        ))
+        .map_err(refusal)?;
+        for (name, dir) in resolved.dirs.iter() {
+            self.dependencies
+                .insert(name.clone(), Dependency::Path(dir.clone()));
+        }
+        let pins: BTreeMap<std::string::String, GitPin> = resolved
+            .pins
+            .iter()
+            .map(|(name, pin)| {
+                let pin = GitPin {
+                    url: pin.url.as_str().to_string(),
+                    rev: pin.rev.as_str().to_string(),
+                    subdir: pin.subdir.as_str().to_string(),
+                    hash: pin.hash.as_str().to_string(),
+                };
+                (name.as_str().to_string(), pin)
+            })
+            .collect();
+        if resolved.record && lock.git != pins {
+            lock.git = pins;
+            lock.save(&lock_path)?;
+        }
+        Ok(())
     }
 
     /// Whether this manifest says anything about how to build

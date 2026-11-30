@@ -8,7 +8,7 @@ measurement waits on it. It is the precondition of claim (a), a compiler proved
 to preserve meaning, which is not aimed at.
 
 **How to read this paper.** It is a decision basis of 2026-10-24, and the
-question it serves is still open (#796, question 3). Sections *The syntax is written*, *How a rule
+question it served is decided (*Decided*, at the end). Sections *The syntax is written*, *How a rule
 becomes provable*, *Checking the rules without people* and *A reference
 interpreter* were added on 2026-11-29 from the owner's discussion of the north
 star ([`formal-verification.md`](formal-verification.md) section 5); they are
@@ -254,8 +254,13 @@ the owner's.
   relative to the compiler's reading; a prover bug that agrees with itself is
   not caught.
 
-## Open
+## Decided
 
-The owner's (#796, question 3): whether Part I gets formal rules and how far
-(the levels above), in which notation (`STYLE.md` would have to admit one), and
-whether a proof assistant may enter the repository.
+The owner (#796, question 3, 2026-11-30): a **proof of concept** of level 2,
+for three constructs only, `*` with its stop on overflow, `while` and `match`
+(*The same three constructs, three ways*): the rules as pure Nikaia functions,
+each citing its Part I section, run against that section's examples ("A formal
+semantics in Nikaia, as a proof of concept", #3006). The prose stays normative;
+a rule that disagrees with it is a finding. Whether the work goes further, the
+other levels, a notation for `STYLE.md` and whether a proof assistant may enter
+the repository are decided after its findings.
