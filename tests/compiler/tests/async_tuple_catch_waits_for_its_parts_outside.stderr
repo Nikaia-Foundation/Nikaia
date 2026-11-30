@@ -6,5 +6,5 @@ error[NK1134]: Nothing here can fail, so the `catch` has nothing to handle.
     |
     = note: Each `async` here starts a task; its failure arrives where the task is waited for, before the tuple, call or operation it is part of, so no `catch` of this statement meets it (ADR-async-v7 D6, D22).
     = note: Nothing else here is declared with `throws`.
-    = help: Write the fallback after each task, `(async joining_load("a") catch { … }, async joining_load("b") catch { … })`, and remove this `catch`.
+    = help: Write the fallback after each task, `(async joining_load("a") catch { … }, async joining_load("b") catch { … })`, and remove this `catch`; or, for one fallback for them all, put them in a group, whose failures leave it at its end, `async { (async joining_load("a"), async joining_load("b")) } catch { … }` (ADR-async-v7 D21).
 1 type error

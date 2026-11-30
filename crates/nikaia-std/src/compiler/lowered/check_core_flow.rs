@@ -258,7 +258,7 @@ pub(crate) fn check_core_flow_overlap<H: CheckHost>(state: &mut CheckState, worl
     state.branches_meet_on_nothing(world, block, &changed_by);
     let mut meet = false;
     for names in changed_by.iter() { if !names.is_empty() { meet = true; } }
-    state.an_overlap_replaced(world, whole, block, &parts, in_a_loop || meet || caught, span);
+    state.an_overlap_replaced(world, whole, block, &parts, in_a_loop || meet, caught, span);
     Ty::Tuple(parts)
 }
 
@@ -1481,6 +1481,25 @@ pub(crate) fn check_core_flow_fallbacks_per_task(state: &CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_grouped(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> String {
+    let inner = match guarded {
+        Expr::Tuple(items, _) => {
+            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            for item in items.iter() {
+                match item {
+                    Expr::Async(task, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push(format!("async {}", written_expression(world.words, task))); },
+                    _ => { shown.push(written_expression(world.words, item)); },
+                }
+            }
+            format!("({})", nikaia_std::block::Text::from(shown.join(", ")))
+        },
+        _ => written_expression(world.words, guarded),
+    };
+    format!("async {{ {} }} catch {{ … }}", inner)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_a_task(expr: &Expr) -> bool { matches!(expr, Expr::Async(_, _, _, _)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1604,7 +1623,8 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         }
     }
     let per_task = check_core_flow_fallbacks_per_task(&state, world, guarded_expr, &past);
-    state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), span);
+    let grouped = check_core_flow_grouped(world, guarded_expr);
+    state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span);
     let id = state.a_new_binding();
     state.scope.push(vec![CheckLocal::free(String::from("error"), caught, id)]);
     let mut open = false;

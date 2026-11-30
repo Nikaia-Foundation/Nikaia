@@ -41,7 +41,7 @@ fn main() throws {
 			+ tls
 			+ "/missing.pem\", \""
 			+ tls
-			+ "/localhost.key.pem\"))\n\tlet at = free()\n\tlet copy = at.clone()\n\tlet client = spawn fn { clients(copy, \""
+			+ "/localhost.key.pem\"))\n\tlet at = free()\n\tlet copy = at.clone()\n\tlet client = async(detached) fn { clients(copy, \""
 			+ tls
 			+ "/localhost.cert.pem\") }\n\tlet tls = net::Tls::files(\""
 			+ tls

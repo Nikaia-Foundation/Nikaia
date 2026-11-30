@@ -77,11 +77,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_overlap_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, block: &Block, parts: &[Ty], keep: bool, span: &Span) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn an_overlap_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, block: &Block, parts: &[Ty], keep: bool, caught: bool, span: &Span) {
         let mut edit: Option<CheckEdit> = None;
         let mut nothing = true;
         for part in parts.iter() { if part.text() != "()" { nothing = false; } }
-        if !keep { edit = overlap_rewritten(world, whole, block, nothing); }
+        if !keep { edit = overlap_rewritten(world, whole, block, nothing, caught); }
         let mut help: String = String::from("Write `let (x, y) = (async a(), async b())` for the values, or `async { async a()  async b() }` for branches that give nothing.");
         if edit.is_some() { help = format!("{} `nikaia fix --only NK2124` makes the edit.", help); } else { help = format!("{} A branch of several steps is `async fn {{ … }}`; inside a loop's body, `xs.par_iter()`.", help); }
         let mut warned = check_refusal("NK2124", span, String::from("`overlap` is replaced by `async`, which starts each branch as a task."), vec![String::from("Each branch of an `overlap` is a task beside the others; `async e` starts one, waited for where its value is first needed, and `async { … }` waits for the tasks it starts at its end (ADR-async-v7 D6, D9). The block is removed once every use is rewritten.")], Some(help));
@@ -222,7 +223,7 @@ pub(crate) fn word_replaced(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn overlap_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, block: &Block, nothing: bool) -> Option<CheckEdit> {
+pub(crate) fn overlap_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, block: &Block, nothing: bool, grouped: bool) -> Option<CheckEdit> {
     if block.stmts.len() < 2 { return None; }
     let at = match world.here.spans.get(&id_of(whole)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for stmt in block.stmts.iter() {
@@ -258,6 +259,10 @@ pub(crate) fn overlap_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
         if index > 0 { also.push(CheckEditPart { span: Span { start: before.end, end: read.start }, text: String::from(", async ") }); }
         before = read.clone();
         index += 1;
+    }
+    if grouped {
+        also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: String::from(") }") });
+        return Some(CheckEdit { span: Span { start: at.start, end: first.start }, text: String::from("async { (async "), also });
     }
     also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: String::from(")") });
     Some(CheckEdit { span: Span { start: at.start, end: first.start }, text: String::from("(async "), also })

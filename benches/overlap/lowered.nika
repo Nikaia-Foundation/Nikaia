@@ -1,11 +1,11 @@
-// ADR-292 D6's number, end to end: what an `overlap { … }` block costs, not
+// ADR-292 D6's number, end to end: what a pair of tasks, `(async a, async b)`, costs, not
 // what the `std` function costs.
 //
 // `runtime.sh` measures `nikaia_std` from Rust. This counts a `.nika` program
 // through the whole pipeline - the checker, the emitter, `cargo`, the runtime -
-// at `user-parallelism = "no"`: `pair.nika`, two reads in an `overlap` block,
+// at `user-parallelism = "no"`: `pair.nika`, two reads as two tasks of a tuple,
 // against `sequential.nika`, the same two reads one after the other. Two
-// binaries, and the only difference between them is the block.
+// binaries, and the only difference between them is the pair of tasks.
 //
 // Both of ADR-303 D3's mechanisms are counted, because D10's decision is about
 // the second one: on the completion path (`io-method = "auto"`) a pair is
@@ -71,13 +71,13 @@ fn build(nikaia: String, repo: String, out: String, name: String, size: i64) thr
 	must(f"cd {project} && {nikaia} build > /dev/null", f"the build of {name}")
 
 	let gen = f"{project}/target/nikaia/gen/{name}/{name}.rs"
-	let has = if sh(f"grep -q 'task::overlap2' {gen}").code == 0 { "yes" } else { "no" }
+	let has = if sh(f"grep -q 'task::group' {gen}").code == 0 { "yes" } else { "no" }
 	let want = if name == "pair" { "yes" } else { "no" }
 	if has != want {
-		println(f"{name}: task::overlap2 in the emitted Rust: {has}, which is wrong")
+		println(f"{name}: task::group in the emitted Rust: {has}, which is wrong")
 		process::exit(1)
 	}
-	println(f"{name}: task::overlap2 in the emitted Rust: {has}")
+	println(f"{name}: task::group in the emitted Rust: {has}")
 
 	let mut content = String()
 	for _i in 0..<size {
