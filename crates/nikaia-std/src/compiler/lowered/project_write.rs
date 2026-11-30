@@ -40,17 +40,24 @@ pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, loc
         let failed = match proofs_book_write(book, root, &mut *whole) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(format!("writing {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_FILE))))), failed)), &"project_write_proofs"));
     }
-    if book.searched > 0 || !proofs_book_as_recorded(book, root).await {
-        let mut places: String = book.searched_at.iter().take(nikaia_std::count::of(PROJECT_WRITE_SHOWN)).map(|place| { format!("\n  asked at {}", proofs_shown(place, root)) }).collect();
-        if (book.searched_at.len() as i64) > PROJECT_WRITE_SHOWN { { use ::core::fmt::Write as _; let _ = places.write_fmt(format_args!("\n  and at {} other places", unsafe { nikaia_std::proven::sub::<i64>(book.searched_at.len() as i64, PROJECT_WRITE_SHOWN) })); }; }
-        let why = match book.searched {
-            0 => String::from("it holds entries no question asked"),
-            1 => String::from("1 question was searched"),
-            n => format!("{} questions were searched", n),
-        };
-        return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(project_check_locked_proofs(&nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_FILE))))), &why, &places, PROOFS_FILE)), &"project_write_proofs"));
-    }
+    if book.searched > 0 || !proofs_book_as_recorded(book, root).await { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book)), &"project_write_proofs")); }
     Ok(())
+}
+
+pub fn project_write_locked_missing(root: &std::path::Path, book: &ProofsBook) -> Option<String> {
+    if !book.locked || book.searched == 0 { return None; }
+    Some(project_write_locked_refusal(root, book))
+}
+
+pub(crate) fn project_write_locked_refusal(root: &std::path::Path, book: &ProofsBook) -> String {
+    let mut places: String = book.searched_at.iter().take(nikaia_std::count::of(PROJECT_WRITE_SHOWN)).map(|place| { format!("\n  asked at {}", proofs_shown(place, root)) }).collect();
+    if (book.searched_at.len() as i64) > PROJECT_WRITE_SHOWN { { use ::core::fmt::Write as _; let _ = places.write_fmt(format_args!("\n  and at {} other places", unsafe { nikaia_std::proven::sub::<i64>(book.searched_at.len() as i64, PROJECT_WRITE_SHOWN) })); }; }
+    let why = match book.searched {
+        0 => String::from("it holds entries no question asked"),
+        1 => String::from("1 question has no entry that checks"),
+        n => format!("{} questions have no entry that checks", n),
+    };
+    project_check_locked_proofs(&nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_FILE))))), &why, &places, PROOFS_FILE)
 }
 
 pub(crate) const PROJECT_WRITE_SHOWN: i64 = 5;

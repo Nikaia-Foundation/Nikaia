@@ -88,11 +88,14 @@ pub struct ProofsBook {
     pub used: collections::BTreeSet[String],
     /// The project the file belongs to, which a place is relative to.
     pub root: fs::Path?,
+    /// **Whether the build is `--locked`** (D19 as amended on #2977): no
+    /// question is searched, and `searched` counts those without an entry.
+    pub locked: bool,
 }
 
 /// A book with nothing in it, and no project.
 pub fn proofs_book_empty() -> ProofsBook {
-    return ProofsBook { entries: collections::BTreeMap(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: collections::BTreeMap(), used: collections::BTreeSet(), root: null }
+    return ProofsBook { entries: collections::BTreeMap(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: collections::BTreeMap(), used: collections::BTreeSet(), root: null, locked: false }
 }
 
 /// What a book had asked, to go back to when a walk is repeated.
@@ -153,11 +156,15 @@ pub struct ProofsThread {
     /// The function being checked and the byte its declaration starts at.
     pub function: String?,
     pub function_at: i64,
+    /// **The keys a bounds walk may read** (D19 as amended on #2977), where
+    /// it is set (`proofs_walk_view`): the walk that checks what another
+    /// walk kept sees only that, as a later build reading the file would.
+    pub view: collections::BTreeSet[String]?,
 }
 
 /// A thread before anything is opened.
 pub fn proofs_thread() -> ProofsThread {
-    return ProofsThread { book: null, known: collections::BTreeMap(), answered: collections::BTreeMap(), at: proofs_nowhere(), function: null, function_at: 0 }
+    return ProofsThread { book: null, known: collections::BTreeMap(), answered: collections::BTreeMap(), at: proofs_nowhere(), function: null, function_at: 0, view: null }
 }
 
 /// Where the question being asked now stands.
@@ -205,7 +212,7 @@ pub fn proofs_shown(place: (String?, i64?, String?), root: ref fs::Path) -> Stri
 
 /// The question as its terms are written, every node in full: two questions
 /// written alike have one normal form, whatever their term ids.
-fn proofs_written(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> String {
+pub fn proofs_written(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> String {
     // Room for the usual question, so the text seldom grows (#2382).
     let mut out = String(capacity: 128 * (facts.len() + 1))
     for fact in facts {
@@ -282,19 +289,119 @@ fn proofs_write_all(tag: ref String, arena: ref logic::TermArena, parts: ref Vec
 /// What a question written so came to, if the open book still holds the
 /// entry it came from; the key is marked asked, as a lookup would. Read in
 /// place: only the answer is copied out (#2696).
-fn proofs_known(mut t: ProofsThread, written: ref String) -> ProofsAsked? {
+fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> ProofsAsked? {
     let held = t.known.get(written) ?? return null
+    let viewed = t.view?.contains(held.key) ?? true
+    if !viewed {
+        return null
+    }
     let mut book = t.book ?? return null
     let entry = book.entries.get(held.key) ?? return null
     if entry != held.entry {
         return null
     }
-    book.asked.insert(held.key.clone())
+    if mark {
+        book.asked.insert(held.key.clone())
+    }
     return held.asked.clone()
 }
 
-/// **Whether the facts imply the goal**, and if not, why not.
+/// **Whether the facts imply the goal**, and if not, why not. Under
+/// `--locked` a question the book holds no entry for is not searched: it is
+/// counted in `searched`, which fails the build (D19 as amended on #2977,
+/// D22).
 pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> ProofsAsked {
+    return proofs_ask_as(t, arena, facts, goal, false, true)
+}
+
+/// **A bounds walk's question** (D19 as amended on #2977): as
+/// [`proofs_ask`], but it marks nothing asked, since what the accepted proof
+/// rests on is the walk's to say ([`proofs_keep_written`]); it reads only
+/// the keys the view holds, where one is set ([`proofs_walk_view`]); and a
+/// question the book does not answer is searched only where `how` is
+/// `bounds_proven`'s `BP_SEARCH` (1) and the build is not `--locked`, else
+/// it is not proved.
+pub fn proofs_ask_walk(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, how: i64) -> ProofsAsked {
+    return proofs_ask_as(t, arena, facts, goal, true, how == 1)
+}
+
+/// **What `bounds_proven`'s `keep` does with a walk's questions**
+/// (`bp_walk_adopted`, D19 as amended on #2977), by `how`: 0 keeps them
+/// where each has an entry ([`proofs_keep_written`]), 1 keeps them
+/// whatever, 2 lets the walks after read only their entries
+/// ([`proofs_walk_view`]), 3 the whole book again; 4 only says whether
+/// the build is `--locked`.
+pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> bool {
+    if how == 4 {
+        return t.book?.locked ?? false
+    }
+    if how >= 2 {
+        proofs_walk_view(t, texts, how == 2)
+        return true
+    }
+    return proofs_keep_written(t, texts, how == 1)
+}
+
+/// **The questions a bounds walk's proof rests on, kept** (D19 as amended
+/// on #2977): each as [`proofs_written`] writes it, answered on this thread
+/// from an entry the book still holds. Where one has none, nothing is
+/// marked and the answer is false, unless `force`; under `--locked` each
+/// such question is counted in `searched` instead, which fails the build.
+pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String], force: bool) -> bool {
+    let place = proofs_here(t)
+    let mut keys: Vec[String] = []
+    let mut missing = 0
+    {
+        let book = t.book ?? return true
+        for text in texts {
+            let held = t.known.get(text) ?? {
+                missing += 1
+                continue
+            }
+            let entry = book.entries.get(held.key) ?? {
+                missing += 1
+                continue
+            }
+            if entry != held.entry {
+                missing += 1
+                continue
+            }
+            keys.push(held.key.clone())
+        }
+    }
+    let mut book = t.book ?? return true
+    if missing > 0 && !force && !book.locked {
+        return false
+    }
+    for key in keys {
+        book.asked.insert(key.clone())
+    }
+    if missing > 0 && book.locked {
+        book.searched += missing
+        book.searched_at.insert(place)
+    }
+    return true
+}
+
+/// **What a bounds walk may read from now on** (D19 as amended on #2977):
+/// with `on`, only the entries of `texts`, each as [`proofs_written`] writes
+/// it and answered on this thread before; without, the whole book.
+pub fn proofs_walk_view(mut t: ProofsThread, texts: ref Vec[String], on: bool) {
+    if !on {
+        t.view = null
+        return
+    }
+    let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
+    for text in texts {
+        let held = t.known.get(text) ?? continue
+        keys.insert(held.key.clone())
+    }
+    t.view = keys
+}
+
+/// [`proofs_ask`] and [`proofs_ask_walk`]: `walk` marks nothing and reads
+/// through the view, `search` may search what the book does not answer.
+fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, walk: bool, search: bool) -> ProofsAsked {
     if t.book == null {
         // Nothing is recorded or looked up in a book (#727), but what this
         // thread found is answered again by its normal form (#1590).
@@ -310,17 +417,24 @@ pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref V
         return found.asked
     }
     let written = proofs_written(arena, facts, goal)
-    let known = proofs_known(t, written)
+    let known = proofs_known(t, written, !walk)
     if known != null {
         return known
     }
     let normal = logic::lg_normal_of(arena, facts, goal)
     let key = proofs_key(normal.text())
+    let viewed = !walk || (t.view?.contains(key) ?? true)
     let mut recorded: ProofsEntry? = null
+    let mut locked = false
     {
         let mut book = t.book ?? return ProofsAsked::Unknown
-        book.asked.insert(key.clone())
-        recorded = book.entries.get(key)?.clone()
+        if !walk {
+            book.asked.insert(key.clone())
+        }
+        locked = book.locked
+        if viewed {
+            recorded = book.entries.get(key)?.clone()
+        }
     }
     if recorded != null {
         // The book's entry is checked (D20), whatever this thread found of
@@ -334,6 +448,17 @@ pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref V
             proofs_remember(t, key, asked, recorded)
             return asked
         }
+    }
+    if locked || !search {
+        // Not searched: under `--locked` a question asked for itself is
+        // one the file lacks (D22); a walk's is only not proved.
+        if locked && !walk {
+            let place = proofs_here(t)
+            let mut book = t.book ?? return ProofsAsked::Unknown
+            book.searched += 1
+            book.searched_at.insert(place)
+        }
+        return ProofsAsked::Unknown
     }
     let found = proofs_search(normal)
     proofs_dump(normal, found.asked)
@@ -729,7 +854,7 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 /// answer and invariant to read, nothing asked or searched yet, so that
 /// [`proofs_book_merge`] adds only what the worker did.
 pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
-    return ProofsBook { entries: book.entries.clone(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: book.invariants.clone(), used: collections::BTreeSet(), root: book.root?.clone() }
+    return ProofsBook { entries: book.entries.clone(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: book.invariants.clone(), used: collections::BTreeSet(), root: book.root?.clone(), locked: book.locked }
 }
 
 /// **A worker's book cut to what it found beyond `from`**, the book it was

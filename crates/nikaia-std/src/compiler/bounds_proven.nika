@@ -21,8 +21,9 @@
 //
 // What only the compiler can do comes in as code: `read` reads a ledger's
 // condition back over names, `ask` asks the solver (`ask_in` within a named
-// function, for `nikaia.proofs`), `record` keeps the invariants a walk used
-// (ADR-361 D4, D10), `counted` hands each body's counters that are never
+// function, for `nikaia.proofs`, with the book alone or searching), `keep`
+// keeps in `nikaia.proofs` the questions a walk's proof rests on (ADR-270
+// D19 as amended on #2977, `bp_walk_adopted`), `counted` hands each body's counters that are never
 // negative to the emitter, and `folded` proves a fold's counters (ADR-367
 // D3).
 //
@@ -79,8 +80,8 @@ pub fn bounds_proven(
 	file: ref String,
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	ask_in: fn(ref String, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	record: fn(ref collections::BTreeMap[i64, String]) sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 	folded: fn() -> collections::BTreeSet[i64] sync,
 ) -> BoundsAllProven {
@@ -133,15 +134,15 @@ pub fn bounds_proven(
 		text_scalars: facts.text_scalars.clone(),
 		returns: collections::BTreeMap(),
 		owner: "",
+		questions: [],
 	}
 	// **What each function's result summary says** (ADR-359 D14, #1904),
 	// the prover's, assumed of a call as a ledger's `ensures` is.
 	bp_summed(context, facts.summaries)
-	// **The list fields' bounds, found program-wide** (ADR-prover-found-facts-v1 D2):
-	// `tools/bounds_walk.nika`.
-	bounds_fields(context, program, words, ask)
-	// **What each function returns, found** (ADR-prover-found-facts-v1 D4).
-	bounds_returns(context, program, words, ask)
+	// **The list fields' bounds and what each function returns, found
+	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
+	// kept in the book as a body's walk is.
+	bp_pre_walks(context, program, words, ask_in, keep)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
 	let mut owners: Vec[String] = []
@@ -181,10 +182,7 @@ pub fn bounds_proven(
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
-				let walked = bounds_aggressive(args, body, bp_names(counters, words), context, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) })
-				// **The invariants that carried a check through a loop** go
-				// into `nikaia.proofs` (ADR-361 D4, D10).
-				record(walked.loops)
+				let walked = bp_walk_adopted(args, body, bp_names(counters, words), context, program, words, function, at, ask_in, keep)
 				let owned = if owners[k].is_empty() { function.clone() } else { f"{owners[k]}.{function}" }
 				bp_work_add(work, owned, walked)
 				// **The rules that hold, found once** (#1581): what a body
@@ -241,8 +239,7 @@ pub fn bounds_proven(
 						inner.classes = found.classes
 						inner.text_lengths = found.text_lengths
 						inner.text_classes = found.text_classes
-						let walked = bounds_aggressive(none, action, bp_names(nonnegative_locals(action), words), inner, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) })
-						record(walked.loops)
+						let walked = bp_walk_adopted(none, action, bp_names(nonnegative_locals(action), words), inner, program, words, function, at, ask_in, keep)
 						bp_work_add(work, function, walked)
 						bp_add(out, walked)
 					}
@@ -257,6 +254,174 @@ pub fn bounds_proven(
 	}
 	bp_work_log(file, work)
 	return out
+}
+
+/// How `ask_in` asks (ADR-270 D19 as amended on #2977): with what the
+/// book holds alone, nothing searched, or searching what it does not.
+comptime BP_BOOK_ALONE: i64 = 0
+comptime BP_SEARCH: i64 = 1
+/// What `keep` does with the questions: keeps them where each has an entry
+/// (false where one has none), keeps them whatever, lets the walks after
+/// read only their entries, or the whole book again.
+comptime BP_KEEP: i64 = 0
+comptime BP_KEEP_ALL: i64 = 1
+comptime BP_VIEW: i64 = 2
+comptime BP_VIEW_OFF: i64 = 3
+/// Asks only whether the build is `--locked`.
+comptime BP_LOCKED: i64 = 4
+
+/// **The walks over fields and returns, as `nikaia.proofs` keeps them**
+/// (ADR-270 D19 as amended on #2977 and on the gap of #2971): as
+/// [`bp_walk_adopted`] walks a body, first with the book alone, nothing
+/// searched; where a question their kept facts and checks rest on has no
+/// entry, from the same start again, searching, and every question those
+/// walks kept is kept. A question of a guess a walk dropped is never kept.
+/// Under `--locked` the first is the only one, and `keep` counts a question
+/// without an entry as one the file lacks (D22).
+fn bp_pre_walks(
+	mut context: BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+) {
+	let whole = ""
+	// What the walks below change besides what they find afresh.
+	let around = context.around.clone()
+	let returns = context.returns.clone()
+	context.questions = []
+	bounds_fields(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) })
+	bounds_returns(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) })
+	if keep(whole, 0, context.questions, BP_KEEP) {
+		context.questions = []
+		return
+	}
+	context.around = around
+	context.returns = returns
+	context.questions = []
+	bounds_fields(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) })
+	bounds_returns(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) })
+	keep(whole, 0, context.questions, BP_KEEP_ALL)
+	context.questions = []
+}
+
+/// **A body walked as `nikaia.proofs` keeps it** (ADR-270 D19 as amended
+/// on #2977, ADR-361 D4): first with the book alone, nothing searched, so a
+/// loop's guesses the book holds the questions of are the ones that pass.
+/// The book's answers are hints only: what that walk's proof rests on is
+/// taken where a walk reading only those entries, as the next build's first
+/// walk would, comes to the same proof and the same questions; so one build
+/// from any book, an old one or none, writes the book the next build reads
+/// back unchanged. Else the body is walked searching, then reading only
+/// what that walk kept (every question it proved, where that is not enough
+/// to repeat it) until it keeps the same; where the walks do not agree,
+/// every question the searching walk proved is kept, which repeats it
+/// exactly. No dropped guess's question is kept otherwise. Under `--locked`
+/// the first walk is the only one, and `keep` counts a question without an
+/// entry as one the file lacks (D22).
+fn bp_walk_adopted(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	nonnegative: collections::BTreeSet[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	function: ref String,
+	at: i64,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+) -> BoundsProven {
+	let first = bounds_aggressive(args, body, nonnegative.clone(), context, program, words, fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) })
+	if keep(function, at, [], BP_LOCKED) {
+		keep(function, at, first.questions, BP_KEEP)
+		return first
+	}
+	let mut walks = first.walks
+	let mut asks = first.asks
+	// The book's answers are hints only: what the first walk keeps is
+	// taken where a walk reading only that comes to the same.
+	let checked = bp_walk_alone(args, body, nonnegative, context, program, words, function, at, ask_in, keep, first, first.questions)
+	walks += checked.walks
+	asks += checked.asks
+	if checked.kept {
+		let mut taken = first
+		taken.walks = walks
+		taken.asks = asks
+		return taken
+	}
+	let mut searched = bounds_aggressive(args, body, nonnegative.clone(), context, program, words, fn(arena, known, goal) { ask_in(function, at, BP_SEARCH, arena, known, goal) })
+	walks += searched.walks
+	asks += searched.asks
+	let mut seen = searched.questions.clone()
+	for _round in 0..<3 {
+		let tried = bp_walk_alone(args, body, nonnegative, context, program, words, function, at, ask_in, keep, searched, seen)
+		walks += tried.walks
+		asks += tried.asks
+		if tried.kept {
+			let mut again = tried.walked
+			again.walks = walks
+			again.asks = asks
+			return again
+		}
+		// Where the questions it kept do not repeat the search, every
+		// question the search proved does, and what that walk keeps of
+		// them is tried next.
+		seen = if bp_same_proof(tried.walked, searched) { tried.walked.questions.clone() } else { searched.questions_all.clone() }
+	}
+	keep(function, at, searched.questions_all, BP_KEEP_ALL)
+	searched.walks = walks
+	searched.asks = asks
+	return searched
+}
+
+/// **A walk that reads only `seen`**, as a later build reading the book
+/// that keeps it would, nothing searched (ADR-270 D19 as amended on #2977):
+/// `kept` where it proves what `walked` proved and keeps exactly `seen`,
+/// whose entries are then kept.
+struct BpAlone {
+	walked: BoundsProven,
+	kept: bool,
+	walks: i64,
+	asks: i64,
+}
+
+fn bp_walk_alone(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	nonnegative: ref collections::BTreeSet[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	function: ref String,
+	at: i64,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	walked: ref BoundsProven,
+	seen: ref Vec[String],
+) -> BpAlone {
+	keep(function, at, seen, BP_VIEW)
+	let again = bounds_aggressive(args, body, nonnegative.clone(), context, program, words, fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) })
+	keep(function, at, seen, BP_VIEW_OFF)
+	let kept = bp_same_proof(again, walked) && bp_same_questions(again.questions, seen) && keep(function, at, again.questions, BP_KEEP)
+	return BpAlone { walks: again.walks, asks: again.asks, kept: kept, walked: again }
+}
+
+/// Whether two walks of one body proved the same.
+fn bp_same_proof(a: ref BoundsProven, b: ref BoundsProven) -> bool {
+	return a.indices == b.indices && a.arithmetic == b.arithmetic && a.nonnegative == b.nonnegative && a.negations == b.negations && a.calls == b.calls
+}
+
+/// Whether two lists of questions hold the same ones.
+fn bp_same_questions(a: ref Vec[String], b: ref Vec[String]) -> bool {
+	let mut left: collections::BTreeSet[String] = collections::BTreeSet()
+	for text in a {
+		left.insert(text.clone())
+	}
+	let mut right: collections::BTreeSet[String] = collections::BTreeSet()
+	for text in b {
+		right.insert(text.clone())
+	}
+	return left == right
 }
 
 /// The variable that names the file the walks' work is appended to (#2897).

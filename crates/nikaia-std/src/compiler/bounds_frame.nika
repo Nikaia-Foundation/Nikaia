@@ -173,6 +173,7 @@ fn frame_context(
 		text_scalars: collections::BTreeSet(),
 		returns: collections::BTreeMap(),
 		owner: "",
+		questions: [],
 	}
 }
 
