@@ -2198,6 +2198,12 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
                             // the group carries both, where it can name
                             // each of the task's own.
                             let raw: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
+                            // **A crash or a full block reaches the fallback**
+                            // (D19, D22, D35, #2809), so its block runs in
+                            // `task::fell`.
+                            if raw.contains("task::Crashed") || raw.contains("task::OverBudget") {
+                                state.facts.crashing_fallbacks.insert(id_of(guarded_expr) as i64)
+                            }
                             let mut carried = fallback_set.clone()
                             if !raw.contains("?") {
                                 for member in raw {
