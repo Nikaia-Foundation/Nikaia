@@ -805,6 +805,24 @@ fn check_core_call_on_failed_through(mut state: CheckState, args: ref Vec[Expr],
         if seen.unanswered || thrown.len() == 0 {
             thrown = ["?"]
         }
+        // **A step that fails over a walk whose elements already fail**
+        // (#2743, ADR-loop-failure-v1 D1): its `Result` carries both sets, the walk's
+        // failure handed on through it.
+        let below = sequence_failures(on)
+        if shape_failing_items(on) && below.len() > 0 {
+            if below.contains("?") || thrown.contains("?") {
+                thrown = ["?"]
+            } else {
+                let mut joined: collections::BTreeSet[String] = collections::BTreeSet()
+                for error in below {
+                    joined.insert(error.clone())
+                }
+                for error in thrown {
+                    joined.insert(error.clone())
+                }
+                thrown = joined.iter().cloned().collect()
+            }
+        }
         state.facts.failing_lambdas.insert(id_of(arg) as i64)
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown)
     }
