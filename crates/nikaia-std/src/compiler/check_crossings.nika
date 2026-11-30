@@ -661,7 +661,7 @@ fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) 
     return null
 }
 
-/// The counterpart in `nikaia_std::seq` that runs a `par_iter` step's
+/// The state the compiler writes that runs a `par_iter` step's
 /// pausing lambda as one task per element (ADR-async-v7 D25), where `key` is
 /// one of the three steps whose lambda may pause (D24).
 fn check_crossings_fanned(key: ref String) -> String? sync {

@@ -478,7 +478,7 @@ impl EmitState {
     }
 
     /// **A receiver written as a function's first argument** (#2103):
-    /// `nikaia_std::seq::then(a..b, ..)` needs no parentheses around a range
+    /// the function an entry's block declares (`__nikaia_map_list(..)`) needs no parentheses around a range
     /// or an operator, which rustc warns about, so it is written bare.
     fn emit_core_receiver_as_argument[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         if receiver == null {
