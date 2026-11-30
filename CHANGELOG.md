@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1570] — 2026-11-30
+
+**Name a lock touch by the parameter that holds it, mapped on through calls (#2953)**
+- Two tasks that call one function on two different locks are no longer refused with NK2104; the lock touch names the parameter that holds it and is mapped on through calls to the argument's binding.
+
 ## [0.0.1569] — 2026-11-30
 
 **Builders' changes (#2951, #2952, #2967)**

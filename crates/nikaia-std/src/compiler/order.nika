@@ -369,8 +369,12 @@ fn a_call_reaches(call: ref OneCall, caught: bool, walking: ref Walking, mut rea
     for touch in contract.touches {
         // A resource the callee's body named with a literal is that one,
         // whatever this call passes (#1354).
-        let named = touch.named?.clone() ?? argument_named(touch.parameter, parameters, call.arguments)
-        reaches.push(Reached { kind: touch.kind.clone(), unknown: touch.parameter != null && named == null, named: named, write: touch.write })
+        // A lock the callee reaches through a parameter is the lock this
+        // call hands it, named by its binding as a door on it is (ADR-288
+        // D23, #2953); another, or one this call cannot name, is a lock.
+        let lock = touch.kind == "lock"
+        let named = touch.named?.clone() ?? argument_named(touch.parameter, parameters, if lock { call.bindings } else { call.literals })
+        reaches.push(Reached { kind: touch.kind.clone(), unknown: !lock && touch.parameter != null && named == null, named: named, write: touch.write })
     }
     named_by.push(key)
     return null
@@ -407,17 +411,18 @@ fn call_parameters(signature: ref Signature) -> Vec[String] {
     return out
 }
 
-// The literal text of the argument a touch's parameter names, where it is a
-// literal: `fs::read(pfad, root)` names a file this compiler cannot identify,
-// and D4 says what happens then.
-fn argument_named(parameter: ref String?, parameters: ref Vec[String], arguments: ref Vec[Expr]) -> String? {
+// What the call hands the parameter a touch names, by the call's argument:
+// the literal text of a file's (`fs::read(pfad, root)` names a file this
+// compiler cannot identify, and D4 says what happens then), the binding of a
+// lock's.
+fn argument_named(parameter: ref String?, parameters: ref Vec[String], handed: ref Vec[String?]) -> String? {
     let wanted = parameter ?? return null
     for at in 0..<parameters.len() {
         if parameters[at] == wanted {
-            if at >= arguments.len() {
+            if at >= handed.len() {
                 return null
             }
-            return literal_text(arguments[at])
+            return handed[at]?.clone()
         }
     }
     return null
@@ -466,10 +471,13 @@ fn takes_a_subject(signature: ref Signature?) -> bool {
     return written.takes_a_receiver()
 }
 
-/// One call a statement performs: its ledger key and its arguments.
+/// One call a statement performs: its ledger key, its arguments, the text of
+/// each that is a literal and the binding each that is a bare name holds.
 pub struct OneCall {
     pub key: String,
     pub arguments: Vec[Expr],
+    pub literals: Vec[String?],
+    pub bindings: Vec[String?],
 }
 
 // What walking a statement's value found (ADR-292): the calls it
@@ -531,7 +539,16 @@ fn reduce(node: ref Expr, names: ref winnow_grammar::InternerContext, mut reduce
             for arg in args {
                 reduce(arg, names, reduced)
             }
-            reduced.calls.push(OneCall { key: key, arguments: args.clone() })
+            let mut literals: Vec[String?] = []
+            let mut bindings: Vec[String?] = []
+            for arg in args {
+                literals.push(literal_text(arg))
+                bindings.push(match arg {
+                    Expr::Variable(name, _) => names.resolve(name).clone(),
+                    else => null,
+                })
+            }
+            reduced.calls.push(OneCall { key: key, arguments: args.clone(), literals: literals, bindings: bindings })
         }
         Expr::Unary { expr, .. } => reduce(expr, names, reduced),
         Expr::Cast { expr, .. } => reduce(expr, names, reduced),

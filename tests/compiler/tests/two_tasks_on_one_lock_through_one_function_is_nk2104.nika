@@ -1,0 +1,19 @@
+// #2953: two tasks that hand one function the same lock still meet on it:
+// the function writes `lock(ran)`, and both calls name the binding `first`
+// (ADR-288 D23), so the second task waits for nothing and NK2104 refuses it.
+struct Bad { why: String }
+impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+
+fn work(n: i64, ran: SharedMut[bool]) -> i64 throws {
+    ran.set(true)
+    if n > 5 {
+        throw Bad { why: "too big" }
+    }
+    return n
+}
+
+fn main() throws {
+    let first: SharedMut[bool] = SharedMut(false)
+    let r = async { async work(9, first); async work(2, first); 1 } catch { 0 }
+    println(f"{r} {first.get()}")
+}

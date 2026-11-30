@@ -10,7 +10,7 @@ pub(crate) struct Walked {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Seen {
     Path { name: String, span: Span },
-    Call { name: String, wrote: Option<Wrote>, span: Span, literals: Vec<Option<String>>, trusted: bool },
+    Call { name: String, wrote: Option<Wrote>, span: Span, literals: Vec<Option<String>>, bindings: Vec<Option<String>>, trusted: bool },
     Name(String),
     Spawn { span: Span },
     Opaque { span: Span },
@@ -324,13 +324,18 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
     let mut wrote: Option<Wrote> = None;
     if at >= 0 && at < args.len() as i64 { wrote = written_root(names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }); }
     let mut literals: Vec<Option<String>> = vec![];
-    literals.reserve(args.iter().size_hint().0); for arg in args.iter() {
+    let mut bindings: Vec<Option<String>> = vec![];
+    for arg in args.iter() {
         literals.push(match arg {
             Expr::LitStr { text, .. } => Some(nikaia_std::block::Text::from(text.to_string())),
             _ => None,
         });
+        bindings.push(match arg {
+            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+            _ => None,
+        });
     }
-    found.seen.push(Seen::Call { name, wrote, span: span.clone(), literals, trusted: says_trusted(names, config) });
+    found.seen.push(Seen::Call { name, wrote, span: span.clone(), literals, bindings, trusted: says_trusted(names, config) });
 }
 
 pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {

@@ -101,6 +101,13 @@ impl CheckState {
         if pauses {
             let added = self.facts.pausing_loops.insert(span.start as i64);
             self.a_call_that_may_pause("a step of this `for`", true, false, span);
+            if self.handed_over.is_none() && self.current.is_some() {
+                let current: String = nikaia_std::index::or(match self.current.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                check_core_args_code_said(&mut *self, &current, true, false);
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
