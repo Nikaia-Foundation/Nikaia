@@ -803,6 +803,39 @@ impl CheckState {
         }
         return false
     }
+
+    /// **A tuple a walk or a `let` over a place lends, kept by a receiver of
+    /// tuples of their own** (ADR-282 D2, ADR-094 D4, #2754): `for pair in
+    /// pairs { into.push(pair) }` over a `ref Vec[(u32, String)]`. A tuple
+    /// has no view of its own in this compiler, so the binding's type stays
+    /// `(u32, String)` and fits; its parts are read as the views they are
+    /// below, and one that does not copy is refused as a view of a struct is
+    /// (`NK1102`). A tuple of parts that all copy is no matter here.
+    fn a_lent_tuple_kept(ref mut self, world: ref CheckWorld, key: ref String, name: ref String, given: ref Expr, found: ref Ty, want: ref Ty, span: ref Span) -> bool sync {
+        let parts: Vec[Ty] = match found {
+            Ty::Tuple(parts) => parts.clone(),
+            else => return false,
+        }
+        let wanted: Vec[Ty] = match want {
+            Ty::Tuple(parts) => parts.clone(),
+            else => return false,
+        }
+        let bound = match given {
+            Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+            else => return false,
+        }
+        if parts.len() != wanted.len() || !(self.lent_here(bound) || self.a_tuple_a_walk_lends(bound)) {
+            return false
+        }
+        for (k, part) in parts.iter().enumerate() {
+            let seen = part.as_a_view()
+            if views_into_text(seen, wanted[k]) || self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
+                self.findings.push(check_refusal("NK1102", span, spoken_in(f"`{key}` expects `{name}` to be `{want.text()}` here, but `{bound}` is a view of one.", want, null), [f"This is a view: it points into a `{want.shown()}` that something else owns, and part {k} does not copy.", f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own."], "Write `.clone()` to copy it here."))
+                return true
+            }
+        }
+        return false
+    }
 }
 
 fn a_type_variable(ty: ref Ty) -> bool sync {
@@ -842,6 +875,9 @@ impl CheckState {
             let found_here = check_arm_leaves_a_text_view(found[i])
             if generic && kept && self.a_view_of_what_does_not_copy(world, found_here, want) {
                 self.a_view_kept_whole(key, name, found_here, want, span)
+                continue
+            }
+            if generic && kept && i < given.len() && self.a_lent_tuple_kept(world, key, name, given[i], found_here, want, span) {
                 continue
             }
             if generic && kept && i < given.len() && self.a_view_kept_in_a_tuple_part(world, key, name, given[i], found_here, want, span) {

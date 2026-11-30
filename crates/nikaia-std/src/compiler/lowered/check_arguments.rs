@@ -397,6 +397,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
         }
+        if kept && !want.is_a_view() && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if state.a_lent_tuple_kept(world, key, &name, value, &found_here, &want, &check_span_at(world, value, span)) { continue; }
+        }
         if kept && bound_view {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.facts.lent_args.insert(id_of(value) as i64);
