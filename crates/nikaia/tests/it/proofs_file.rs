@@ -57,12 +57,29 @@ fn a_build_records_the_provers_answers_and_a_second_one_keeps_them() {
     assert!(entries.iter().any(|l| l.contains(" proved ")), "{written}");
     for line in &entries {
         let words: Vec<&str> = line.split(' ').collect();
+        if words[0] == "trace" {
+            // ADR-270 D19: a walk's trace is `trace <digest>`.
+            assert_eq!(words.len(), 2, "{line}");
+            assert_eq!(words[1].len(), 40, "a SHA-256 in Base85N: {line}");
+            continue;
+        }
         assert_eq!(words.len(), 3, "{line}");
         assert_eq!(words[0].len(), 40, "a SHA-256 in Base85N: {line}");
     }
-    let mut sorted = entries.clone();
+    // A trace line is `trace <digest>`: its key is the digest.
+    let keys: Vec<&str> = entries
+        .iter()
+        .map(|l| {
+            l.strip_prefix("trace ")
+                .unwrap_or(l)
+                .split(' ')
+                .next()
+                .unwrap_or("")
+        })
+        .collect();
+    let mut sorted = keys.clone();
     sorted.sort();
-    assert_eq!(entries, sorted, "sorted by key");
+    assert_eq!(keys, sorted, "sorted by key");
 
     let second = build();
     assert!(
