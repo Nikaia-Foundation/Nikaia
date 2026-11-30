@@ -1,11 +1,11 @@
-error[NK1245]: The compiler can't tell what type `args[1]` is.
+error[NK1245]: `cli::Args` has no index, so `args[1]` can't be read.
    --> tests/a_raw_sink_warning_leaves_an_untold_type_refused.nika:11:9
     |
  11 |         println(fs::exists("n.txt", fs::Root::Dir(args[1])))
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
-    = help: Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one.
+    = note: `cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.
+    = help: Read an argument with `args.nth(i) ?? default`.
 warning[NK1308]: `args[1]` reaches the root `fs::Root::Dir(args[1])` of `fs::exists`, a directory a stranger may have chosen, and it comes from outside the program.
    --> tests/a_raw_sink_warning_leaves_an_untold_type_refused.nika:11:9
     |
