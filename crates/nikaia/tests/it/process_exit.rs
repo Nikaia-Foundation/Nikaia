@@ -542,9 +542,7 @@ fn a_scope_hands_its_tasks_errors_on() {
     }
 }
 
-const SCOPE_JOINS: &str = r#"use std::task
-
-enum Bad { Oops(i64) }
+const SCOPE_JOINS: &str = r#"enum Bad { Oops(i64) }
 impl Error for Bad {
     fn message(ref self) -> String { return "bad" }
 }
@@ -565,18 +563,16 @@ fn other() throws {
 }
 
 fn main() throws {
-    task::scope fn(s) {
-        s.spawn fn { work(7) }
-        s.spawn fn { other() }
-        s.spawn fn { work(9) }
+    async {
+        async work(7)
+        async other()
+        async work(9)
         5
     }
 }
 "#;
 
-const SCOPE_FATAL_SITE: &str = r#"use std::task
-
-enum Bad { Oops(i64) }
+const SCOPE_FATAL_SITE: &str = r#"enum Bad { Oops(i64) }
 impl Fatal for Bad {}
 impl Error for Bad {
     fn message(ref self) -> String { return "bad" }
@@ -591,8 +587,8 @@ fn work(n: i64) -> i64 throws {
 
 fn inner() -> i64 throws {
     let base = 6
-    let y = task::scope fn(s) {
-        s.spawn fn { work(base + 1) }
+    let y = async {
+        async work(base + 1)
         5
     } catch { 0 }
     return y
@@ -604,11 +600,11 @@ fn main() throws {
 }
 "#;
 
-/// ADR-346 D7: in a sum channel a later failure of the first one's type joins
-/// it; a fatal one passing a scope's `catch` into a typed channel keeps the
-/// site it was raised at. Both stay on `task::scope` until the group form
-/// keeps a later member's failure and the fatal site (issue #990's run 3
-/// filed both as defects).
+/// ADR-async-v7 D21 (it was `task::scope`'s, ADR-346 D7): in a sum channel
+/// a group keeps every later failure after the first, another member's type
+/// included, in the order `task::scope` printed them (a later failure of the
+/// first one's type, then the other type); a fatal one passing a group's
+/// `catch` into a typed channel keeps the site it was raised at.
 #[test]
 fn a_scope_joins_in_a_sum_and_keeps_a_fatal_site() {
     for how in [Build::default(), Build::parallel()] {
@@ -616,9 +612,11 @@ fn a_scope_joins_in_a_sum_and_keeps_a_fatal_site() {
         assert_eq!(code, Some(1), "{err}");
         assert_eq!(out, "");
         assert!(err.contains("and then:"), "{err}");
+        let later = err.find("and then:\n  bad\n").expect(&err);
+        let other = err.find("and then:\n  worse\n").expect(&err);
         assert!(
-            err.contains("worse"),
-            "a later failure of another member is kept: {err}"
+            later < other,
+            "a later failure of another member is kept, after the first one's type: {err}"
         );
         let (out, err, code) = ran("scope-fatal-site", SCOPE_FATAL_SITE, how);
         assert_eq!(code, Some(1), "{err}");
