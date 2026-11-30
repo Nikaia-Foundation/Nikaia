@@ -1231,7 +1231,13 @@ pub(crate) fn crossed(
         // **A sum crosses as its member** (#1372): a child that throws its
         // fatal error and prints fails in a sum, and the joiner's `catch`
         // names the member.
-        error = crate::error::member_into(error).ok()?;
+        error = match crate::error::member_into(error)
+            .ok()?
+            .downcast::<crate::error::Raised>()
+        {
+            Ok(raised) => raised.into_inner(),
+            Err(error) => error,
+        };
     }
 }
 

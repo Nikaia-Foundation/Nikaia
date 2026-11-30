@@ -1253,6 +1253,11 @@ pub fn reopened<E: Error + 'static>(error: Box<dyn Error>) -> Thrown<E> {
                 }),
             }
         }
-        Err(error) => Thrown::from(opened::<E>(error)),
+        // A sum's member comes out in its envelope (#2998): a group's error
+        // is the sum of what its members throw.
+        Err(error) => match member_into(error) {
+            Ok(member) => reopened::<E>(member),
+            Err(error) => Thrown::from(opened::<E>(error)),
+        },
     }
 }

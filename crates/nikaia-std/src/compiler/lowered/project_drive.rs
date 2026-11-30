@@ -91,8 +91,8 @@ impl nikaia_std::error::Members for __NikaiaThrows_ProjectDriveRefusal__io_IoErr
     }
     fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
         match *self {
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
         }
     }
 }
