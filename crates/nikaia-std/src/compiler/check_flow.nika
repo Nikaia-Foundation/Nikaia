@@ -401,6 +401,11 @@ pub struct CheckFlow {
     /// (#1485): no `let` stands where the type is written, so every literal
     /// in it carries the type.
     pub open_literal_lists: collections::BTreeSet[i64],
+    /// **A hull of an open number, and what it handed out** (#2690): the
+    /// bindings of `let n = SharedMut(5)` and of `let g = n.get()`. Neither
+    /// is a number, so neither is in `open_numbers`; a read of one put where
+    /// no number fits is refused as the number itself would be.
+    pub open_hulls: collections::BTreeSet[i64],
     /// **A receiver written in literals only** (#2068): `(3 + 4).abs()`, by
     /// the receiver, and the entry of `open_numbers` it is. It is walked in
     /// place, so it is in `open_literal_lists` too.
@@ -691,6 +696,7 @@ impl CheckFlow {
             open_parts: collections::BTreeMap(),
             open_map_parts: collections::BTreeMap(),
             open_literal_lists: collections::BTreeSet(),
+            open_hulls: collections::BTreeSet(),
             open_receivers: collections::BTreeMap(),
             open_sums: collections::BTreeMap(),
             open_wides: collections::BTreeMap(),
