@@ -6,10 +6,8 @@ page collects and points; it does not decide. A decision lives in an ADR, an
 owner's answer on an issue, or an issue's *Done when*; what the prover reads
 today is shown in the guide, whose examples CI runs against the compiler.
 
-Written 2026-11-29, from the decision basis of 2026-10-24 on
-"A formally verified compiler? Decision basis for using Nikaia's proofs on the
-compiler itself" ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796))
-and the owner's discussion of 2026-11-29. Its companion on the meaning of the
+Written 2026-11-29 ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796)).
+Its companion on the meaning of the
 language is [`formal-semantics.md`](formal-semantics.md).
 
 ## 1. What a program can prove today
@@ -27,9 +25,12 @@ a claim is an `assert`. Shown with runnable examples in
   clause, on purpose.
 * **Loop invariants** are found by the compiler
   ([ADR-361](specification/adr/adr-361.md) D5); an `assert` inside the loop
-  may be one (D3), and writing one is never required. A separate syntax for
-  invariants and ghost code is not planned ("Invariants over every slot of a
-  table", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)).
+  may be one (D3), and writing one is never required. Unlike Dafny or SPARK, a
+  program never has to write quantified invariants or ghost variables: the
+  compiler is to find those too, a fact about every slot of a table among them
+  ("Invariants over every slot of a table: array smashing as a strategy of
+  ADR-361 D5", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770),
+  being prepared).
 * **Named properties** ([ADR-381](specification/adr/adr-381.md), built in
   #797): a pure (`sync`) `bool` function of one argument in a claim, such as
   `assert(is_sorted(xs))`, is proved by name, carried to the callers and known
@@ -37,13 +38,14 @@ a claim is an `assert`. Shown with runnable examples in
 * **Index and overflow checks** are proved where they can be and dropped
   ([ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md) D11); the rest stay checks.
 * **Recursion, partly**: a postcondition holds at the function's own
-  recursive call, induction for partial correctness. Termination is not
-  proved.
+  recursive call, induction for partial correctness. That every loop and call
+  ends is not proved yet; the compiler is to find a decreasing measure itself,
+  as it finds invariants, and report each loop and recursion first (decided,
+  section 4; [#1577](https://github.com/Nikaia-Foundation/Nikaia/issues/1577)).
 
-Not reached (probed 2026-11-29): an `if` used as a value, a claim about the
-product of two unknowns (its overflow check is proved for bounded operands),
-non-linear invariants, a rule over every element of a list, strings, floats,
-termination, lemmas. Each has an issue in section 4.
+What it does not reach yet is shown, with examples CI runs, in
+[`guide/prover.md`](../guide/prover.md) (*Where it stops today*); each gap has
+an issue in section 4.
 
 ## 2. Why a proof is trusted
 
@@ -56,15 +58,8 @@ termination, lemmas. Each has an issue in section 4.
 * **The proof book**: each answer is in the committed `nikaia.proofs`, keyed by
   the hash of its question in normal form, and is checked again when read
   (ADR-270 D19). A found invariant is kept there with its origin.
-* **Checked by tools that are not ours**: the suite's proofs are exported as
-  Alethe proofs and verified by Carcara; the solver's answers are compared
-  with z3's (#1989); Kani checks the proved facts on the emitted Rust
-  ([ADR-proof-kani-v1](specification/adr/adr-proof-kani-v1.md), section 4).
-* **Generated programs** that run under debug assertions are to find wrong
-  proofs the suite does not reach ("Generated programs and raw-sink test
-  variants find wrong proofs the suite does not reach",
-  [#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730),
-  `blocked`).
+* **Checked by tools that are not ours**: which tool checks which layer, and
+  how far that stands, is the table in section 6.
 
 ## 3. How far the compiler proves itself
 
@@ -73,26 +68,22 @@ errors, every index, overflow and division proved or guarded, and then
 `unproved-checks = "error"` the default ("Claim (b) reached",
 [#2555](https://github.com/Nikaia-Foundation/Nikaia/issues/2555)).
 
-The figure, one row per measurement:
+The figure, one row per measurement with `nikaia lower-std --bounds
+--asserts`, which checks each file of the compiler's Nikaia code with the
+package beside it, summed by `scripts/proved.nika` (about five minutes on one
+machine):
 
-| Date | Commit | Method | Files | Indexes proved | Steps proved |
-| :--- | :--- | :--- | ---: | ---: | ---: |
-| 2026-10-24 | - | `check --bounds`, each file alone | 214 | 802 / 1,473 (54 %) | 491 / 1,101 (45 %) |
-| 2026-10-31 | d206915 | `check --bounds`, each file alone | 246 | 965 / 1,821 (53 %) | 560 / 1,381 (41 %) |
-| 2026-11-07 | dffa3bc | `lower-std --bounds` (from #1053) | - | 2,026 / 3,757 (54 %) | 1,232 / 2,302 (54 %) |
-| - | 9bdbd5a | `lower-std --bounds --asserts` | 247 | 1,544 / 2,677 (57.7 %) | 923 / 1,633 (56.5 %) |
-| 2026-11-29 | cd0f9070 | `lower-std --bounds --asserts` | 275 | 3,316 / 4,189 (79.2 %) | 1,604 / 2,457 (65.3 %) |
+| Date | Commit | Files | Indexes proved | Steps proved |
+| :--- | :--- | ---: | ---: | ---: |
+| 2026-11-07 | dffa3bc | - | 2,026 / 3,757 (54 %) | 1,232 / 2,302 (54 %) |
+| 2026-11-29 | cd0f9070 | 275 | 3,316 / 4,189 (79.2 %) | 1,604 / 2,457 (65.3 %) |
 
-`check` on a file alone drops the code it cannot type, so the first two rows
-count fewer sites. The later rows check each file with the package beside it
-and are summed by `scripts/proved.nika` (about five minutes on one machine).
-On cd0f9070: no file refused; 1,726 checks left in the compiler as it runs; of
-304 `assert`s, 300 are tests and the 4 contracts are proved; 4 `panic(` calls.
-By reason: 516 a counter, loop or length without a fact (#432), 400 a
-parameter no precondition bounds (ADR-prover-found-facts-v1 D11), 314 a counter a loop changes
-(ADR-361 D13), 100 another list's length, 30 a product of two unknowns
-(#386), 9 an `if` or `match` value. How often the checks speak on the whole
-compiler, and how often wrongly: [`analysis-at-scale.md`](analysis-at-scale.md).
+`proved.nika` also prints the unproved sites by reason; their history is in
+the comments of #1053. How often the checks speak on the whole compiler, and
+how often wrongly: [`analysis-at-scale.md`](analysis-at-scale.md). What may be
+said today, measured: "the compiler's Nikaia code proves 79 % of its indexes
+and 65 % of its arithmetic and checks the rest; no unproved `assert` builds;
+every dropped check rests on a checked certificate".
 
 **What is trusted today**: rustc and LLVM, the lowering of Nikaia to Rust, the
 Rust part of the compiler, `nikaia-std` and the runtime, the crates the
@@ -111,6 +102,7 @@ compiler uses, the certificate checker, the operating system.
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
 | A proof is used only with a checked certificate | ADR-270 D5 | built |
 | Kani checks the proved facts on the emitted Rust, in a run on `main` beside the CI, never in front of it | ADR-proof-kani-v1 D1-D8 | decided; issues #2721, #2724, #2725, #2727 |
+| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-361's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577; [ADR-termination-v1](specification/adr/adr-termination-v1.md) | decided, not built |
 | **The Kani switch holds for every lowering**: `test`, `build`, `check` and `lower-std`, so the compiler itself is checked; the run stays on `main` | owner, 2026-11-29 | decided; ADR-proof-kani-v1 D1 and D7 still say `nikaia test` and the tests' crates, and change after the owner has reviewed the ADRs |
 
 Open:
@@ -119,7 +111,6 @@ Open:
 | :--- | :--- |
 | A formal semantics of Nikaia | #796, question 3; basis [`formal-semantics.md`](formal-semantics.md) |
 | Whether a proof assistant may enter the repository | `formal-semantics.md`, never asked |
-| Termination | "Decision: should the compiler prove that functions and loops terminate" (#1577) |
 | A rule over every element; `std`'s sorted contracts | "Facts about data, steps 2-3" (#798) |
 | What a function hands back as a fact for its callers | #2552 |
 | Products and quotients of two unknowns | #386 |
@@ -146,16 +137,17 @@ built with AI that is the point of it.
 | Needed | Today | Issues |
 | :--- | :--- | :--- |
 | Something to prove against: a formal semantics of Nikaia, written in Nikaia | the syntax is a grammar; the rest is prose | none for the language; #1593 for a subset |
-| A logic that can state compiler properties: quantifiers over lists, trees and maps, induction, non-linear arithmetic, termination | linear arithmetic, named properties, partial induction | #798, #1577, #386 |
+| A logic that can state compiler properties: quantifiers over lists, trees and maps, induction, non-linear arithmetic, termination | linear arithmetic, named properties, partial induction; termination decided (report first) | #798, #1577, #386 |
 | Specifications in the compiler's code, which the owner's rule of 2026-11-08 has to tell apart from an `assert` that only raises the figure | 4 contracts in 275 files | none |
 | A small kernel: every new form of reasoning gets a certificate format and a checker rule, and the checker stays small | the certificate checker | #1104 (free of run-time errors) |
 | An independent check for every layer | see below | |
 
 | Layer | Checked by | Stands |
 | :--- | :--- | :--- |
-| Solver | z3, cvc5 | partly (#1989) |
-| Certificates | Carcara | for the suite |
-| Proved facts on the emitted Rust | Kani | decided |
+| Solver | z3, cvc5 | partly: the solver's answers compared with z3's (#1989) |
+| Certificates | Carcara | the suite's proofs, exported as Alethe |
+| Proved facts on the emitted Rust | Kani | decided ([ADR-proof-kani-v1](specification/adr/adr-proof-kani-v1.md)) |
+| Proofs on programs the suite does not reach | generated programs under debug assertions | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
 | The kernel itself | a second, independent checker, or one proof of it in an outside system | open |
 | The lowering Nikaia to Rust | a proof per rule (section 7.3) | open |
 | The parser | round-trip against the grammar | open |
@@ -261,13 +253,9 @@ difference" is easier to follow than a proof; it is not one.
 
 ### 7.6 Why not a reference interpreter
 
-A second implementation written from the same specification, by the same
-kind of author, can carry the same misreading, and then a comparison finds
-nothing; it proves nothing either. The north star needs the semantics as rules
-to prove against. Rules written in Nikaia are executable anyway, so the
-specification's examples can be run against them; that is the useful part of
-an interpreter without building a second compiler
-([`formal-semantics.md`](formal-semantics.md)).
+It can share a misreading with the compiler and proves nothing; the reasons,
+and what takes its place, are in [`formal-semantics.md`](formal-semantics.md)
+(*A reference interpreter*).
 
 ## 8. Background: the claims and the field
 
@@ -285,31 +273,5 @@ proved checker, a validated parser, a rule checked per build).
 | Alive2, Cranelift's ISLE checks | each optimisation or lowering rule with an SMT solver | the solver, the IR semantics | small per rule |
 | SPARK, Dafny, F*, Verus | programs free of run-time errors or correct against contracts | the verifier and its compiler | per program |
 
-The requirements as classed on 2026-10-24 (A reachable now, B some
-extensions, C large rebuilds, D only with outside tools or major rework, E
-probably never), with the issues of 2026-11-29:
-
-| # | Requirement | Class | Issues |
-| :--- | :--- | :--- | :--- |
-| 1 | The count of proved and checked sites, per commit | A | #1053, #1105, #2776 |
-| 2 | Differential testing, Rust stage against Nikaia stage | A | Stage 1 (#125) |
-| 3 | Stage 2 fixpoint, a reproducible build | A/B | Stage 2 (#126) |
-| 4 | Claim (b) | B | #2555 and what it needs |
-| 5 | The certificate checker free of run-time errors | B | #1104 |
-| 6 | The grammar the normative syntax; round-trip `parse(fmt(t)) == t` | B | none |
-| 7 | Functional contracts on components | B | none |
-| 8 | Contracts over collections and recursion | C | #798, #770, #1577 |
-| 9 | A reference interpreter (section 7.6 argues against it) | B/C | none |
-| 10 | A formal semantics of Nikaia | C/D | #1593 for a subset |
-| 11 | Soundness of the checker | D | none |
-| 12 | Translation validation of the lowering | D | #2549 for the stencils |
-| 13 | A formal semantics of the Rust the lowering writes | D | none |
-| 14 | Semantic preservation of the lowering (claim a) | D; E inside today's linear prover, which the north star puts in question | none |
-| 15 | The Rust part of `nikaia-std` and the runtime | D | #2554 |
-| 16 | rustc and LLVM out of the trusted base | E for the Rust backend; the copy-and-patch backend (7.4) changes it | #1593, #2549 |
-| 17 | Trusting trust beyond the fixpoint | D/E | none |
-
-What may be said today, measured: "the compiler's Nikaia code proves 79 % of
-its indexes and 65 % of its arithmetic (cd0f9070) and checks the rest; no
-unproved `assert` builds; every dropped check rests on a checked
-certificate". Not to be said: "formally verified compiler" (section 4).
+The requirements as classed on 2026-10-24, with their categories, are in this
+file's history; what of them is still open is in sections 4 and 6.
