@@ -210,8 +210,8 @@ pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &Proje
 pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
     let mut out: Vec<ProjectMembersDependency> = vec![];
     let located = project_members_located(manifest, root, fetched, host).await?;
-    let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default();
-    let mut here: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default();
+    let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
+    let mut here: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
     for (name, path) in located.iter() { here.insert(project_members_canonical(&nikaia_std::fs::path::join(&(root), &path)), nikaia_std::block::Text::from(name.to_string())); }
     for (name, path) in located.iter() {
         let root = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));

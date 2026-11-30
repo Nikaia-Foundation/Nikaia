@@ -3865,7 +3865,7 @@ fn check_core_a_plain_binding(state: ref CheckState, name: ref String) -> bool s
 }
 
 /// **Whether `name` is bound to a value that holds a list of text**: a
-/// `Vec[String]`, or a struct of this program with such a field, whose text
+/// `Vec[String]` or `Vec[(u32, String)]`, or a struct of this program with such a field, whose text
 /// the lowering may make views (ADR-282) that the list holds until it is
 /// dropped.
 fn check_core_holds_a_list_of_text(state: ref CheckState, name: ref String) -> bool sync {
@@ -3882,7 +3882,7 @@ fn check_core_ty_holds_a_list_of_text(state: ref CheckState, ty: ref Ty, depth: 
             if view {
                 return false
             }
-            if name == "Vec" && args.len() == 1 && check_core_ty_last_name(args[0]) == "String" {
+            if name == "Vec" && args.len() == 1 && check_core_ty_text_or_parts(args[0]) {
                 return true
             }
             for field in state.structs.get(name)?.clone() ?? [] {
@@ -3894,6 +3894,23 @@ fn check_core_ty_holds_a_list_of_text(state: ref CheckState, ty: ref Ty, depth: 
         },
         Ty::Nullable(inner) => return check_core_ty_holds_a_list_of_text(state, inner, depth),
         else => return false,
+    }
+}
+
+/// **Whether a list's element is text, or a tuple with a text part** (#2756):
+/// `(u32, String)` filled from a parameter the lowering lends is `(u32,
+/// &str)`, a view the list holds as `Vec[String]`'s element would be.
+fn check_core_ty_text_or_parts(ty: ref Ty) -> bool sync {
+    match ty {
+        Ty::Tuple(parts) => {
+            for part in parts {
+                if check_core_ty_text_or_parts(part) {
+                    return true
+                }
+            }
+            return false
+        },
+        else => return check_core_ty_last_name(ty) == "String",
     }
 }
 

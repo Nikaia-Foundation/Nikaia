@@ -406,9 +406,9 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
         changes.push(arg.mutable);
         keeps.push(arg.keep);
     }
-    let mut options: Vec<(String, Type)> = vec![];
+    #[allow(unused_mut)] let mut options: Vec<(String, Type)> = vec![];
     options.reserve(config.iter().size_hint().0); for option in config.iter() { options.push((nikaia_std::block::Text::from(names.resolve(option.name).to_string()), option.ty.clone())); }
-    let mut text_options: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut text_options: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
     for option in config.iter() { if plain_string(names, &option.ty) { text_options.insert(nikaia_std::block::Text::from(names.resolve(option.name).to_string())); } }
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),

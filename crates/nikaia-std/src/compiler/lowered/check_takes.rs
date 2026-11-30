@@ -619,7 +619,7 @@ impl CheckState {
     pub(crate) fn a_task_took_what_is_used_again(&mut self) {
         let moved = self.moved_into_a_task.copy_owned();
         let read = self.read_at.copy_owned();
-        let written = self.written_at.copy_owned();
+        let written = self.written_at.copy_owned(); #[allow(clippy::redundant_locals)] let read = read;
         self.moved_into_a_task = vec![];
         self.read_at = vec![];
         self.written_at = vec![];

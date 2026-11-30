@@ -2809,7 +2809,7 @@ pub(crate) fn check_core_ty_holds_a_list_of_text(state: &CheckState, ty: &Ty, de
         Ty::Named { name, args, view } => {
             let view = *view;
             if view { return false; }
-            if name == "Vec" && args.len() == 1 && check_core_ty_last_name(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) == "String" { return true; }
+            if name == "Vec" && args.len() == 1 && check_core_ty_text_or_parts(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { return true; }
             for field in nikaia_std::index::or(match state.structs.get(name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -2818,6 +2818,18 @@ pub(crate) fn check_core_ty_holds_a_list_of_text(state: &CheckState, ty: &Ty, de
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return check_core_ty_holds_a_list_of_text(state, inner, depth) },
         _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ty_text_or_parts(ty: &Ty) -> bool {
+    match ty {
+        Ty::Tuple(parts) => {
+            for part in parts.iter() { if check_core_ty_text_or_parts(part) { return true; } }
+            return false;
+        },
+        _ => return check_core_ty_last_name(ty) == "String",
     }
 }
 
@@ -3564,8 +3576,8 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
         }
     }
     if candidates.is_empty() { return; }
-    let mut calls: Vec<(String, String)> = vec![];
-    let mut sites: Vec<(i64, String, String)> = vec![];
+    #[allow(unused_mut)] let mut calls: Vec<(String, String)> = vec![];
+    let mut sites: Vec<(i64, String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, body, config, .. } => {
@@ -3604,8 +3616,8 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
             _ => { },
         }
     }
-    let mut local: collections::BTreeSet<String> = if has_grammar { collections::BTreeSet::new() } else { candidates.copy_owned() };
-    let mut why: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut local: collections::BTreeSet<String> = if has_grammar { collections::BTreeSet::new() } else { candidates.copy_owned() }; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
+    let mut why: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     if has_grammar { for named in candidates.iter() { why.insert(nikaia_std::block::Text::from(named.to_string()), String::from("a grammar in this file reads code the walk does not follow")); } }
     for named in check_core_returned_beside(world, &candidates) { if local.remove(&named) { why.insert(nikaia_std::block::Text::from(named.to_string()), String::from("another file of the package names it, where the walk does not follow")); } }
     let mut changed = true;

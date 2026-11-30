@@ -316,7 +316,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
     }
     let own = world.own.functions.contains_key(key);
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     if own {
         let mut next: i64 = 0;
         while ((next) as usize) < expanded.len() {
@@ -330,7 +330,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if literal || is_a_view_of_a_string(&argument.found) || argument.found == text_view { viewed_vars.insert(var); }
         }
     }
-    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     for argument in expanded.iter() {
         let literal = match argument.given {
             None => true,

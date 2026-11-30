@@ -91,7 +91,7 @@ impl CheckState {
                     } else { indexed = true; }
                 }
             }
-            let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            #[allow(unused_mut)] let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             for ask in beside.iter() {
                 let mut seen = false;
                 for one in types.iter() { if one.0 == ask.0 { seen = true; } }
@@ -108,7 +108,7 @@ impl CheckState {
                 } else { self.findings.push(a_number_asked_for_two_types(&head.name, head.element, &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1)); }
                 continue;
             }
-            let mut decided: Option<String> = None;
+            let mut decided: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
             if !types.is_empty() { decided = Some(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0.to_string())); } else if indexed { decided = Some(String::from("i64")); }
             let mut held: String = String::from("i32");
             if decided.is_some() { held = nikaia_std::block::Text::from(nikaia_std::index::or(decided.as_deref(), || "").to_string()); } else {
