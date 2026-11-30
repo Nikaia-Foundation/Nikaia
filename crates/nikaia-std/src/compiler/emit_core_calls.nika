@@ -4166,12 +4166,6 @@ impl EmitState {
             out.push("__nikaia_site.full_of(&error)")
             return
         }
-        // **`error.full()` in a handler over a box opened as its one type**
-        // (#2988): the long form the opening took from the box.
-        if scope.caught_full && name == "full" && args.len() == 0 && emit_call_named(world, receiver, "error") {
-            out.push("__nikaia_full.clone()")
-            return
-        }
         // **`error.message()` in a handler the box reached** (#2219): the
         // box has no `message`, and an error's message is what it displays
         // (an `impl Error` writes its `Display` from `message`), so it is

@@ -1,0 +1,51 @@
+// `throw error` in a `catch` over a group whose tasks fail with one error
+// type passes on the envelope it arrived in (ADR-023 D6, ADR-280 D11,
+// ADR-292 D8, #3001): the site it was raised at, its crossings and the
+// failure that joined it, as the plain call's handler does. So does a
+// function whose channel is a sum, because it prints.
+
+enum LoadError { Missing(String) }
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return match self {
+			LoadError::Missing(n) => f"missing {n}",
+		}
+	}
+}
+
+fn load(name: String) -> i64 throws {
+	if name.len() > 0 {
+		throw LoadError::Missing(name)
+	}
+	return 1
+}
+
+fn both() throws {
+	async {
+		async load("a")
+		async load("b")
+	} catch {
+		throw error
+	}
+}
+
+fn both_printing() throws {
+	println("loading")
+	async {
+		async load("c")
+		async load("d")
+	} catch {
+		throw error
+	}
+}
+
+fn single_printing() throws {
+	println("loading")
+	load("e") catch { throw error }
+}
+
+fn main() throws {
+	both() catch { println(error.full()) }
+	both_printing() catch { println(error.full()) }
+	single_printing() catch { println(error.full()) }
+}

@@ -772,6 +772,22 @@ impl<E, W: fmt::Display> LaterNot for Later<'_, E, W> {
     }
 }
 
+/// **A joined failure of another type than the one it is reopened as**
+/// (#3001), kept as its long form, as [`Raised::long`] writes it. The box
+/// itself, since [`Full`] is the box's.
+#[allow(clippy::borrowed_box)]
+fn written_of(later: &Box<dyn Error>) -> Written {
+    let long = |escape: bool| match later.downcast_ref::<Raised>() {
+        Some(raised) => raised.long(false, escape),
+        None if escape => crate::text::escape_control(&String::from(later.full())),
+        None => String::from(later.full()),
+    };
+    Written {
+        plain: long(false),
+        escaped: long(true),
+    }
+}
+
 /// A later failure of a type that cannot cross threads, kept as its long
 /// form as it was where it joined.
 struct Written {
@@ -1236,20 +1252,29 @@ pub fn reopened<E: Error + 'static>(error: Box<dyn Error>) -> Thrown<E> {
     match error.downcast::<Raised>() {
         Ok(raised) => {
             let Raised { inner, mut tail } = *raised;
+            // **And what joined it comes along** (ADR-292 D8, #3001): a
+            // handler that passes the error on with `throw error` passes
+            // what came with it. A joined failure of this type is reopened
+            // as one; any other is kept as its long form.
             let origin = tail.origin();
-            let trace = tail.word.boxed_mut().and_then(|cold| cold.trace.take());
-            let crossings = tail
-                .word
-                .boxed_mut()
-                .map_or_else(Vec::new, |cold| std::mem::take(&mut cold.crossings));
+            let cold = tail.cold_mut();
+            let mut secondary: Vec<Thrown<E>> = Vec::new();
+            let mut others: Vec<Box<dyn JoinedLater>> = Vec::new();
+            for later in std::mem::take(&mut cold.secondary) {
+                match holds::<E>(&*later) {
+                    true => secondary.push(reopened::<E>(later)),
+                    false => others.push(Box::new(written_of(&later))),
+                }
+            }
+            others.append(&mut cold.others);
             Thrown {
                 inner: opened::<E>(inner),
                 tail: Tail::cold(Cold {
                     origin,
-                    trace,
-                    secondary: Vec::new(),
-                    others: Vec::new(),
-                    crossings,
+                    trace: cold.trace.take(),
+                    secondary,
+                    others,
+                    crossings: std::mem::take(&mut cold.crossings),
                 }),
             }
         }
