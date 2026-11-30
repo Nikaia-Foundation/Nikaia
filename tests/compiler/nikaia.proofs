@@ -4,6 +4,7 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+*0!l+bj$dwm}XxQ6rSYt*f^[QR#jqj=IhKvfJkw` refuted d-4611686018427387904
 0#-t-mfQSv]=BFKMVBDklIj^Wj$_2Xt`!@lpWo3K unknown fourier-motzkin-1+sv-1
 0gvCj*%KT3=YXXCI?=8~gA{-$BHqdVXd13~fT_5b refuted b1.1
 2uNlP{UJpH}51aCRvT^pzoC$MAI]!t+3?5q^=p^@ refuted b1.1
@@ -16,15 +17,19 @@
 9YTjMNi=vv{Ktv?+uuM(azF[{Byp]Gg]hQX]-6nZ proved R(h2,h3,c0:1:1:1)
 ?9C?f1%]gw/:FLQDiPfrmy)uH2{-AJ4a2xB9-opN unknown fourier-motzkin-1+sv-1
 @Q#!1huu}M5qTC?7am[VCn}/1q!kDK)G7V0Cvq`u refuted d0,-1
+EGU_2NdupFnBr~Qbu}%W-C1Fcwp]G]7rV?jc3)f^ refuted b2.3
 H5Ai14bAM(wo8krV$8[n^!g`Rf44[suH@1V{^7en refuted b1.0
+IQn?:]j3qdjn7UBZM`zs5Q%n([:YDp6^aiE9x:_. refuted d-1
 J2Bv/BEA@%3f8%noYa!r3F~8eGRwJqn!{r7VGR3] proved R(h1)
 JgjeFdKW+8T/]%yRY2A]EZ:g.n}cJ_}k)Fn!-:ru proved R(h0,h3,c1:1:0:1)
 MNX^}wTxv8y4_e[F$X+5*qW0Fs]wfI}9%U+7^FH: unknown fourier-motzkin-1+sv-1
+Mr9~nilD(K.vYR2YT9q%FOgOPsQ.$UXd?WLHa~-K refuted d1,4611686018427387904
 Q_e_7czL#T=WYqmb$M}_Oged3ZPOjL[QMV-W~Lj$ refuted b4.2
 Y(Q)4G3yS6^[maX9.Q_}_1UW$2YT?Wg*E$agcl?0 proved R(h7)
 YfJ[j1K9OW57:R0Y0~Y(CqQ/czji+!7Uxj?{$%Jt proved R(h0,h4,c1:1:0:1)
 ]5RejzVg?]y5!(NXs5L3*)G=nf$pPIA7fA{jM+w{ refuted d-1
 g?jg@Im/jNls%T!rcFV:Lw4h=(9[S^Bn[]@(gOlE refuted b6.63
+gE4%g=P7#(Y#T27(_q6JGG!Bq-z_tD@vI=pglT*v refuted d0,-4611686018427387905
 j9SJ2mvI:K[0[H?T0m{Nk+g(tZ9c]jB.Z#xYPdib refuted d-1,0,0,-1
 jD)^ua.SNH^bh/tA9=aQyGvR2zWc+=(@T$rKQpur proved R(h1,h2,c0:1:1:1)
 kScgUweY+ktk8ZO~:-MPW(NGjp*CVjGe4Wl?sBsr proved R(h1,h3,c1:1:0:1)
@@ -34,5 +39,6 @@ nl[k=j+:%=0M+0}YDHhfF*Fd%eO2F}HlH-+/~md] refuted b2.2
 u^_Tn8]OaKR/3BGmuHxfcvCn+wGkf.-6gx#}QAse proved R(h0,h4,c1:1:0:1)
 vV#h+Q8.qLgEh`m79tg6!]Pn~dbrE`0jW~{u5_8* refuted d0,2
 yNjDgc^[Z0Q%J1S!`6^Ep$hm4.rn95P(8eDWPRNc refuted b1.1
+yPX$H*FYSJG$3SaBrQgiW}}B.Hcl5yK+zfp7K:2B refuted d4611686018427387904,4611686018427387905,4611686018427387905,0,4611686018427387905,4611686018427387905
 y`s}txgBNSr/Rib9fF(9OCElTR#S+Uv@wO{QF_Cq refuted b1.0
 {Zg)05/S*-O(p9G.RJjTsWsp=d?tqJXjSA/u5`O! proved R(h0,h2,c1:1:0:1)

@@ -550,6 +550,10 @@ struct BoundsWalk {
 	/// Every question proved and every check's own, none taken out: what a
 	/// walk that repeats this one exactly reads.
 	kept_all: Vec[BoundsKept],
+	/// Whether the walk is inside an operation's own check (`bounding_fits`,
+	/// `bounding_divides`): every question it asks there is the check's own,
+	/// kept whatever it comes to.
+	own_check: bool,
 }
 
 /// **A question the walk keeps** (`BoundsWalk.kept`): its facts and goal,
@@ -1024,6 +1028,7 @@ fn bounding_new(
 		asks: 0,
 		kept: [],
 		kept_all: [],
+		own_check: false,
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -1920,7 +1925,7 @@ fn bounding_proves_as(
 	check: bool,
 ) -> bool {
 	let key = bounding_known(walk, facts, goal)
-	return bounding_asked(walk, key, goal, ask, check)
+	return bounding_asked(walk, key, goal, ask, check || walk.own_check)
 }
 
 /// **`facts` ⊢ `goal`, asked of `ask` once a body** (`answers`, #2885),
@@ -2774,6 +2779,28 @@ fn bounding_fits(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
+	// **Every question asked here is the operation's own check's** (ADR-270
+	// D19 as amended on #2977): kept whatever it comes to, so a walk the book
+	// proves nothing of is not taken for one that asked nothing.
+	let before = walk.own_check
+	walk.own_check = true
+	let fits = bounding_fits_asked(walk, op, lhs, rhs, ty, facts, context, program, words, ask)
+	walk.own_check = before
+	return fits
+}
+
+fn bounding_fits_asked(
+	mut walk: BoundsWalk,
+	op: ref BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	ty: ref String,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
 	let bounds = Range::of_type(ty) ?? return false
 	let widest_lo = bounds.lo ?? return false
 	let widest_hi = bounds.hi ?? return false
@@ -3067,7 +3094,7 @@ fn bounding_divides(
 		}
 		goal = walk.arena.and([goal, apart])
 	}
-	return bounding_proves(walk, facts, goal, ask)
+	return bounding_proves_as(walk, facts, goal, ask, true)
 }
 
 /// A whole-number literal.
