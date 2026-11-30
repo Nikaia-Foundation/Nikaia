@@ -1,0 +1,41 @@
+// #2770: a grammar fold whose accumulator is text hands back a `String` of
+// its own (Part II 10.7: the fold's result is the accumulator, and the rule
+// returns `String`), as `Iter::fold`'s does, whatever view its `init` is - a
+// literal, a binding of the input, a maker's literal. Before the fix the
+// accumulator stayed a view: `{ r }` was NK1343 (rustc: mismatched types,
+// `&str` into `Text`), and a step `a + b` was NK1102 ("expects `step` to
+// hand back `ref String`").
+grammar Literal {
+    rule WS = "" -> { }
+    rule W -> String = s:until("x") -> { s }
+    entry rule top -> String = _h:W r:fold(N, "q", fn(a, _b) { a }) -> { r }
+    rule N -> String = "x" -> { "x" }
+}
+
+grammar Binding {
+    rule WS = "" -> { }
+    rule W -> String = s:until("x") -> { s }
+    entry rule top -> String = h:W r:fold(N, h, fn(a, _b) { a }) -> { r }
+    rule N -> String = "x" -> { "x" }
+}
+
+grammar Joined {
+    rule WS = "" -> { }
+    rule W -> String = s:until("x") -> { s }
+    entry rule top -> String = _h:W r:fold(N, "q", fn(a, b) { a + b }) -> { r }
+    rule N -> String = "x" -> { "x" }
+}
+
+grammar Maker {
+    rule WS = "" -> { }
+    rule N -> String = "x" -> { "y" }
+    rule all -> String = fold(N, fn { "m" }, fn(a, b) { a + b })
+    entry rule top -> String = r:all -> { r }
+}
+
+fn main() throws {
+    println(Literal::top("aaxx") catch { return })
+    println(Binding::top("aaxx") catch { return })
+    println(Joined::top("aaxx") catch { return })
+    println(Maker::top("xxx") catch { return })
+}

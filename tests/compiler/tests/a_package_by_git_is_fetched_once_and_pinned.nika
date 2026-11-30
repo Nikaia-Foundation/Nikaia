@@ -1,0 +1,98 @@
+// A Nikaia package by `git` (ADR-registry-1 D10, decided ahead 2026-11-29,
+// #2958): Nikaia fetches the commit `rev` names from a local bare repository
+// into its cache and reads the package in `subdir` as one by path. The build
+// runs; `nikaia.lock` pins the URL, the commit and the content hash
+// (ADR-registry-1 D4) of the files Git holds for that commit; a second
+// build, with the repository gone, fetches nothing and runs; and a lock
+// whose hash differs from the fetched files stops the build with both
+// values.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn git(dir: String, args: Vec[String]) -> String throws {
+	let out = process::run("git", args; dir: dir, env: [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t"), ("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z"), ("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")])
+	if !out.ok {
+		eprintln(f"git: {out.stderr}")
+		process::exit(2)
+	}
+	return out.stdout.trim()
+}
+
+fn ran(nikaia: String, app: String, tmp: String, rev: String) -> String throws {
+	let out = process::run(nikaia, ["run"]; dir: app, env: [("RUST_BACKTRACE", "0")])
+	if out.ok {
+		return f"{out.stdout.trim()} (exit {out.code})"
+	}
+	let said = out.stderr.trim().replace(tmp, "TMP").replace(rev, "REV")
+	// The checkout's place in the user cache differs between machines.
+	let parts: Vec[String] = said.split("remove ").map(fn(s) { s.clone() }).collect()
+	if parts.len() == 3 {
+		let pieces: Vec[String] = parts[1].splitn(2, " to fetch").map(fn(s) { s.clone() }).collect()
+		// The repository's place in the cache is this test's alone (its URL is the scratch
+		// directory's): it leaves the cache with the test.
+		let repository = pieces[0].replace("/REV", "")
+		process::run("rm", ["-rf", repository])
+		return f"exit {out.code}\n{parts[0]}remove CHECKOUT to fetch{pieces[1]}remove {parts[2]}"
+	}
+	return f"exit {out.code}\n{said}"
+}
+
+// The `[git.lib]` table of the lock, with the paths and the commit replaced.
+fn pinned(app: ref fs::Root, tmp: String, rev: String) -> String throws {
+	let lock = fs::read_to_string("nikaia.lock", app)
+	let mut out: String = ""
+	let mut inside = false
+	for line in lock.split("\n") {
+		if line.starts_with("[") {
+			inside = line == "[git.lib]"
+		}
+		if inside && line.len() > 0 {
+			out.push_str(line.replace(tmp, "TMP").replace(rev, "REV"))
+			out.push_str("\n")
+		}
+	}
+	return out.trim()
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	process::run("mkdir", ["-p", f"{tmp}/work/nikaia/src", f"{tmp}/app/src"])
+	fs::write("work/README", scratch, "Not part of the package.\n")
+	fs::write("work/nikaia/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("work/nikaia/src/main.nika", scratch, "pub fn two() -> i64 sync {\n\treturn 2\n}\n")
+	// A package that commits its own `nikaia.lock`, which a build of it
+	// rewrites in the cache's checkout: the hash is of the commit's files.
+	fs::write("work/nikaia/nikaia.lock", scratch, "version = 1\ntoolchain = \"x\"\n")
+	let work = f"{tmp}/work"
+	git(work, ["init", "-q"])
+	git(work, ["add", "-A"])
+	git(work, ["commit", "-q", "-m", "one"])
+	let rev = git(work, ["rev-parse", "HEAD"])
+	git(tmp, ["init", "-q", "--bare", "lib.git"])
+	git(work, ["push", "-q", f"{tmp}/lib.git", "HEAD:refs/heads/main"])
+
+	fs::write("app/nikaia.toml", scratch, f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ git = \"{tmp}/lib.git\", rev = \"{rev}\", subdir = \"nikaia\" }}\n")
+	fs::write("app/src/main.nika", scratch, "use lib\n\nfn main() throws {\n\tprintln(lib::two() * 21)\n}\n")
+	let app = f"{tmp}/app"
+	println(f"first: {ran(nikaia, app, tmp, rev)}")
+	println(pinned(scratch.join("app"), tmp, rev))
+
+	process::run("rm", ["-rf", f"{tmp}/lib.git"])
+	println(f"repository gone: {ran(nikaia, app, tmp, rev)}")
+
+	let zeros = "0".repeat(64)
+	process::run("sed", ["-i", f"s/^hash = \"sha256:nkpkg1:[0-9a-f]*\"/hash = \"sha256:nkpkg1:{zeros}\"/", "nikaia.lock"]; dir: app)
+	println(f"hash changed: {ran(nikaia, app, tmp, rev)}")
+}

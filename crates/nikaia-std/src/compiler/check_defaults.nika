@@ -298,6 +298,19 @@ fn check_defaults_fold[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     if a_name && !makes && wholly_known(built) {
         state.facts.fold_value_inits.insert(id_of(spec.init) as i64)
     }
+    // **A text accumulator is text of its own** (#2770, Part II 10.7): the
+    // rule hands the fold's result back as its `String`, and a step's `a + b`
+    // builds new text, so a view the `init` hands over - a literal, a
+    // binding of the input - starts an owned `String`, as `Iter::fold`'s
+    // accumulator does.
+    let a_text_view = match acc {
+        Ty::Named { name, args, view } => view && args.len() == 0 && (name == TEXT_VIEW || name == TEXT),
+        else => false,
+    }
+    if a_text_view {
+        acc = unviewed_type(acc)
+        state.facts.fold_text_inits.insert(id_of(spec.init) as i64)
+    }
     let mut owner = "fold"
     if spec.merge != null {
         owner = "par_fold"

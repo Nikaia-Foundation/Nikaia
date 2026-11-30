@@ -31,9 +31,12 @@ impl EmitState {
             Expr::Closure { .. } => true,
             _ => false,
         };
-        if held { out.push("|| ("); } else if !maker { out.push("|| "); }
+        let text = self.facts.fold_text_inits.contains(&(id_of(&spec.init) as i64));
+        if text { out.push("|| nikaia_std::block::Text::from("); }
+        if held && !text { out.push("|| ("); } else if text && maker && !held { out.push("("); } else if !maker && !text { out.push("|| "); }
         self.emit_expr(world, walk, out, host, &spec.init, 0, EmitFlow::plain(), &EmitScope::plain())?;
-        if held { out.push(").clone()"); }
+        if held && !text { out.push(").clone()"); } else if text && maker && !held { out.push(")()"); }
+        if text { out.push(")"); }
         out.push(", ");
         self.emit_fold_step(world, walk, out, host, &spec.step)?;
         match &spec.merge {

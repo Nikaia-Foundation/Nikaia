@@ -14,6 +14,8 @@
 // iteration order and worst case can change under it.
 
 use std::collections
+use std::target
+use std::hash
 
 /// The constant `rustc`'s hash multiplies by: the 64-bit odd number closest
 /// to `2^64 / φ`, so that the multiply spreads a change in any bit across the
@@ -242,4 +244,342 @@ test "it spreads the keys of an aggregation" {
         }
     }
     assert(worst < 413 / 10)
+}
+
+// --- SHA-256 (#2957) ---
+
+/// **The SHA-256 digest of `data`** (FIPS 180-4), its 32 bytes: the padding,
+/// then the compression of each 64-byte block, in hardware where the build's
+/// CPU level has the SHA extensions (`hash::sha256_block_hardware`, a platform
+/// primitive, ADR-platform-layer-v1) and in the 64 rounds below elsewhere.
+pub fn sha256(data: ref Vec[u8]) -> Vec[u8] {
+    // Which rounds every block takes, asked once: the SHA instructions where
+    // the CPU level this program is built for has them (ADR-371 D2, D6). `std`
+    // is lowered once for every level, so the question is asked of the build
+    // (`cfg`), not in a `comptime`, and the compiler of the program folds it.
+    let hardware = target::has(target::Instruction::Sha256)
+    let mut h: Vec[u32] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+    let n = data.len()
+    let full = n / 64
+    for b in 0..<full {
+        sha256_compress(h, data, b * 64, hardware)
+    }
+    // The padding: a 1 bit, zeros, the length in bits as a big-endian u64.
+    let mut tail: Vec[u8] = []
+    for i in full * 64..<n {
+        tail.push(data[i])
+    }
+    tail.push(0x80)
+    while tail.len() % 64 != 56 {
+        tail.push(0)
+    }
+    let bits = (n as u64).wrapping_mul(8)
+    for i in 0..<8 {
+        tail.push(((bits >> (56 - 8 * (i as u64))) & 255) as u8)
+    }
+    let mut off = 0
+    while off + 64 <= tail.len() {
+        sha256_compress(h, tail, off, hardware)
+        off += 64
+    }
+    let mut out: Vec[u8] = []
+    for x in h {
+        out.push(((x >> 24) & 255) as u8)
+        out.push(((x >> 16) & 255) as u8)
+        out.push(((x >> 8) & 255) as u8)
+        out.push((x & 255) as u8)
+    }
+    return out
+}
+
+// The big-endian word at `p`.
+fn sha256_be32(data: ref Vec[u8], p: i64) -> u32 {
+    assert(p >= 0 && p + 4 <= data.len())
+    return ((data[p] as u32) << 24) | ((data[p + 1] as u32) << 16) | ((data[p + 2] as u32) << 8) | (data[p + 3] as u32)
+}
+
+// SHA-256's compression function over the 64 bytes at `off` (FIPS 180-4 6.2.2),
+// written out round by round: the schedule's sixteen words live in sixteen
+// names, each word computed in the round that first reads it, and the eight
+// working words change roles from round to round instead of being copied.
+fn sha256_compress(mut h: Vec[u32], data: ref Vec[u8], off: i64, hardware: bool) {
+    if h.len() != 8 || off < 0 || off + 64 > data.len() {
+        return
+    }
+    if hardware {
+        hash::sha256_block_hardware(h, data, off)
+        return
+    }
+    let mut m0 = sha256_be32(data, off + 0)
+    let mut m1 = sha256_be32(data, off + 4)
+    let mut m2 = sha256_be32(data, off + 8)
+    let mut m3 = sha256_be32(data, off + 12)
+    let mut m4 = sha256_be32(data, off + 16)
+    let mut m5 = sha256_be32(data, off + 20)
+    let mut m6 = sha256_be32(data, off + 24)
+    let mut m7 = sha256_be32(data, off + 28)
+    let mut m8 = sha256_be32(data, off + 32)
+    let mut m9 = sha256_be32(data, off + 36)
+    let mut m10 = sha256_be32(data, off + 40)
+    let mut m11 = sha256_be32(data, off + 44)
+    let mut m12 = sha256_be32(data, off + 48)
+    let mut m13 = sha256_be32(data, off + 52)
+    let mut m14 = sha256_be32(data, off + 56)
+    let mut m15 = sha256_be32(data, off + 60)
+    let mut a = h[0]
+    let mut b = h[1]
+    let mut c = h[2]
+    let mut d = h[3]
+    let mut e = h[4]
+    let mut f = h[5]
+    let mut g = h[6]
+    let mut hh = h[7]
+    let t0 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x428a2f98).wrapping_add(m0)
+    d = d.wrapping_add(t0)
+    hh = t0.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    let t1 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x71374491).wrapping_add(m1)
+    c = c.wrapping_add(t1)
+    g = t1.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    let t2 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xb5c0fbcf).wrapping_add(m2)
+    b = b.wrapping_add(t2)
+    f = t2.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    let t3 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xe9b5dba5).wrapping_add(m3)
+    a = a.wrapping_add(t3)
+    e = t3.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    let t4 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x3956c25b).wrapping_add(m4)
+    hh = hh.wrapping_add(t4)
+    d = t4.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    let t5 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x59f111f1).wrapping_add(m5)
+    g = g.wrapping_add(t5)
+    c = t5.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    let t6 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x923f82a4).wrapping_add(m6)
+    f = f.wrapping_add(t6)
+    b = t6.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    let t7 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xab1c5ed5).wrapping_add(m7)
+    e = e.wrapping_add(t7)
+    a = t7.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    let t8 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xd807aa98).wrapping_add(m8)
+    d = d.wrapping_add(t8)
+    hh = t8.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    let t9 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x12835b01).wrapping_add(m9)
+    c = c.wrapping_add(t9)
+    g = t9.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    let t10 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x243185be).wrapping_add(m10)
+    b = b.wrapping_add(t10)
+    f = t10.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    let t11 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x550c7dc3).wrapping_add(m11)
+    a = a.wrapping_add(t11)
+    e = t11.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    let t12 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x72be5d74).wrapping_add(m12)
+    hh = hh.wrapping_add(t12)
+    d = t12.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    let t13 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x80deb1fe).wrapping_add(m13)
+    g = g.wrapping_add(t13)
+    c = t13.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    let t14 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x9bdc06a7).wrapping_add(m14)
+    f = f.wrapping_add(t14)
+    b = t14.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    let t15 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xc19bf174).wrapping_add(m15)
+    e = e.wrapping_add(t15)
+    a = t15.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t16 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xe49b69c1).wrapping_add(m0)
+    d = d.wrapping_add(t16)
+    hh = t16.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t17 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xefbe4786).wrapping_add(m1)
+    c = c.wrapping_add(t17)
+    g = t17.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t18 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x0fc19dc6).wrapping_add(m2)
+    b = b.wrapping_add(t18)
+    f = t18.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t19 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x240ca1cc).wrapping_add(m3)
+    a = a.wrapping_add(t19)
+    e = t19.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t20 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x2de92c6f).wrapping_add(m4)
+    hh = hh.wrapping_add(t20)
+    d = t20.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t21 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x4a7484aa).wrapping_add(m5)
+    g = g.wrapping_add(t21)
+    c = t21.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t22 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x5cb0a9dc).wrapping_add(m6)
+    f = f.wrapping_add(t22)
+    b = t22.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t23 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x76f988da).wrapping_add(m7)
+    e = e.wrapping_add(t23)
+    a = t23.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t24 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x983e5152).wrapping_add(m8)
+    d = d.wrapping_add(t24)
+    hh = t24.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t25 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xa831c66d).wrapping_add(m9)
+    c = c.wrapping_add(t25)
+    g = t25.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t26 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xb00327c8).wrapping_add(m10)
+    b = b.wrapping_add(t26)
+    f = t26.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t27 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xbf597fc7).wrapping_add(m11)
+    a = a.wrapping_add(t27)
+    e = t27.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t28 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0xc6e00bf3).wrapping_add(m12)
+    hh = hh.wrapping_add(t28)
+    d = t28.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t29 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xd5a79147).wrapping_add(m13)
+    g = g.wrapping_add(t29)
+    c = t29.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t30 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x06ca6351).wrapping_add(m14)
+    f = f.wrapping_add(t30)
+    b = t30.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t31 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x14292967).wrapping_add(m15)
+    e = e.wrapping_add(t31)
+    a = t31.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t32 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x27b70a85).wrapping_add(m0)
+    d = d.wrapping_add(t32)
+    hh = t32.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t33 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x2e1b2138).wrapping_add(m1)
+    c = c.wrapping_add(t33)
+    g = t33.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t34 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x4d2c6dfc).wrapping_add(m2)
+    b = b.wrapping_add(t34)
+    f = t34.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t35 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x53380d13).wrapping_add(m3)
+    a = a.wrapping_add(t35)
+    e = t35.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t36 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x650a7354).wrapping_add(m4)
+    hh = hh.wrapping_add(t36)
+    d = t36.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t37 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x766a0abb).wrapping_add(m5)
+    g = g.wrapping_add(t37)
+    c = t37.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t38 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x81c2c92e).wrapping_add(m6)
+    f = f.wrapping_add(t38)
+    b = t38.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t39 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x92722c85).wrapping_add(m7)
+    e = e.wrapping_add(t39)
+    a = t39.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t40 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xa2bfe8a1).wrapping_add(m8)
+    d = d.wrapping_add(t40)
+    hh = t40.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t41 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xa81a664b).wrapping_add(m9)
+    c = c.wrapping_add(t41)
+    g = t41.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t42 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xc24b8b70).wrapping_add(m10)
+    b = b.wrapping_add(t42)
+    f = t42.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t43 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xc76c51a3).wrapping_add(m11)
+    a = a.wrapping_add(t43)
+    e = t43.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t44 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0xd192e819).wrapping_add(m12)
+    hh = hh.wrapping_add(t44)
+    d = t44.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t45 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xd6990624).wrapping_add(m13)
+    g = g.wrapping_add(t45)
+    c = t45.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t46 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0xf40e3585).wrapping_add(m14)
+    f = f.wrapping_add(t46)
+    b = t46.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t47 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x106aa070).wrapping_add(m15)
+    e = e.wrapping_add(t47)
+    a = t47.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t48 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x19a4c116).wrapping_add(m0)
+    d = d.wrapping_add(t48)
+    hh = t48.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t49 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x1e376c08).wrapping_add(m1)
+    c = c.wrapping_add(t49)
+    g = t49.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t50 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x2748774c).wrapping_add(m2)
+    b = b.wrapping_add(t50)
+    f = t50.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t51 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x34b0bcb5).wrapping_add(m3)
+    a = a.wrapping_add(t51)
+    e = t51.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t52 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x391c0cb3).wrapping_add(m4)
+    hh = hh.wrapping_add(t52)
+    d = t52.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t53 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x4ed8aa4a).wrapping_add(m5)
+    g = g.wrapping_add(t53)
+    c = t53.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t54 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x5b9cca4f).wrapping_add(m6)
+    f = f.wrapping_add(t54)
+    b = t54.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t55 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x682e6ff3).wrapping_add(m7)
+    e = e.wrapping_add(t55)
+    a = t55.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t56 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x748f82ee).wrapping_add(m8)
+    d = d.wrapping_add(t56)
+    hh = t56.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t57 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x78a5636f).wrapping_add(m9)
+    c = c.wrapping_add(t57)
+    g = t57.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t58 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x84c87814).wrapping_add(m10)
+    b = b.wrapping_add(t58)
+    f = t58.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t59 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x8cc70208).wrapping_add(m11)
+    a = a.wrapping_add(t59)
+    e = t59.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t60 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x90befffa).wrapping_add(m12)
+    hh = hh.wrapping_add(t60)
+    d = t60.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t61 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xa4506ceb).wrapping_add(m13)
+    g = g.wrapping_add(t61)
+    c = t61.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t62 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0xbef9a3f7).wrapping_add(m14)
+    f = f.wrapping_add(t62)
+    b = t62.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t63 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xc67178f2).wrapping_add(m15)
+    e = e.wrapping_add(t63)
+    a = t63.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    h[0] = h[0].wrapping_add(a)
+    h[1] = h[1].wrapping_add(b)
+    h[2] = h[2].wrapping_add(c)
+    h[3] = h[3].wrapping_add(d)
+    h[4] = h[4].wrapping_add(e)
+    h[5] = h[5].wrapping_add(f)
+    h[6] = h[6].wrapping_add(g)
+    h[7] = h[7].wrapping_add(hh)
 }

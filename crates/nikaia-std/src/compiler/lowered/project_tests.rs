@@ -320,6 +320,7 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
                 { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", key, at)); };
             },
             DependencyShape::Nikaia => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+            DependencyShape::Git => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
             DependencyShape::Rust => { },
         }
     }

@@ -1,0 +1,41 @@
+// A Nikaia package by `git` is pinned to a whole commit (ADR-registry-1 D10,
+// decided ahead 2026-11-29, #2958): a `tag` or a `branch` can be moved after
+// the fact and is refused, as are a missing `rev`, a short one and a
+// `subdir` that leaves the repository; each message shows the `rev` form.
+// Nothing is fetched: the refusal comes from reading `nikaia.toml`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	process::run("mkdir", ["-p", f"{tmp}/src"])
+	fs::write("src/main.nika", scratch, "fn main() throws { println(\"hi\") }\n")
+	let url = "https://example.invalid/lib"
+	let rev = "537cde1b055f38066d4e47de21c76fa984f26fdf"
+	let entries = [
+		f"{{ git = \"{url}\", tag = \"v1.0\" }}",
+		f"{{ git = \"{url}\", branch = \"main\" }}",
+		f"{{ git = \"{url}\" }}",
+		f"{{ git = \"{url}\", rev = \"537cde1\" }}",
+		f"{{ git = \"{url}\", rev = \"{rev}\", subdir = \"../outside\" }}",
+		f"{{ git = \"{url}\", rev = \"{rev}\", subdir = \"/abs\" }}",
+		f"{{ git = \"{url}\", rev = \"{rev}\", version = \"1.2\" }}",
+	]
+	for entry in entries {
+		fs::write("nikaia.toml", scratch, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {entry}\n")
+		let out = process::run(nikaia, ["build"]; dir: tmp, env: [("RUST_BACKTRACE", "0")])
+		println(f"exit {out.code}: {out.stderr.trim().replace(tmp, "TMP")}")
+	}
+}
