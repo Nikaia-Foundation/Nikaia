@@ -932,3 +932,60 @@ where
             .collect()
     }
 }
+
+/// **A map's entry, of either kind of map** — what a pausing `or_insert_with`
+/// and `and_modify` need of one (the loop the compiler writes for each,
+/// ADR-233 D2): the value where the key is there, and a place to
+/// put one where it is not.
+pub trait Slot<'a>: Sized {
+    /// What the map holds.
+    type Value: 'a;
+    /// The value where the key is there, or the entry back where it is not.
+    fn there(self) -> Result<&'a mut Self::Value, Self>;
+    /// The value where the key is there, to change in place.
+    fn there_mut(&mut self) -> Option<&mut Self::Value>;
+    /// Put a value where the key is not there.
+    fn put(self, value: Self::Value) -> &'a mut Self::Value;
+}
+
+impl<'a, K, V, S> Slot<'a> for Entry<'a, K, V, S>
+where
+    K: std::hash::Hash,
+    S: std::hash::BuildHasher,
+{
+    type Value = V;
+    fn there(self) -> Result<&'a mut V, Self> {
+        match self {
+            Self::Occupied(occupied) => Ok(occupied.into_mut()),
+            vacant => Err(vacant),
+        }
+    }
+    fn there_mut(&mut self) -> Option<&mut V> {
+        match self {
+            Self::Occupied(occupied) => Some(occupied.get_mut()),
+            Self::Vacant(_) => None,
+        }
+    }
+    fn put(self, value: V) -> &'a mut V {
+        self.or_insert(value)
+    }
+}
+
+impl<'a, K: Ord, V> Slot<'a> for std::collections::btree_map::Entry<'a, K, V> {
+    type Value = V;
+    fn there(self) -> Result<&'a mut V, Self> {
+        match self {
+            Self::Occupied(occupied) => Ok(occupied.into_mut()),
+            vacant => Err(vacant),
+        }
+    }
+    fn there_mut(&mut self) -> Option<&mut V> {
+        match self {
+            Self::Occupied(occupied) => Some(occupied.get_mut()),
+            Self::Vacant(_) => None,
+        }
+    }
+    fn put(self, value: V) -> &'a mut V {
+        self.or_insert(value)
+    }
+}
