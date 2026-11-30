@@ -255,6 +255,12 @@ pub(crate) fn proofs_trace_of(t: &ProofsThread, texts: &[String]) -> Option<Stri
         trail.push_str(match t.trail.get(text) { Some(__nikaia_value) => __nikaia_value, None => continue });
         trail.push_str("\n");
     }
+    if trail.is_empty() {
+        for (_, key) in t.trail.iter() {
+            trail.push_str(key);
+            trail.push_str("\n");
+        }
+    }
     if trail.is_empty() { return None; }
     Some(nikaia_std::block::Text::from(hash::sha256_base85n(&trail.bytes().collect::<Vec<_>>())))
 }

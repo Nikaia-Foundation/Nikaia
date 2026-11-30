@@ -2480,6 +2480,14 @@ pub(crate) fn bounding_required(walk: &mut BoundsWalk, expr: &Expr, receiver: &E
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_derived_call(walk: &mut BoundsWalk, expr: &Expr, name: &str, on: Option<&str>, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let before = walk.own_check;
+    walk.own_check = true;
+    bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, &mut *ask);
+    walk.own_check = before;
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_derived_asked(walk: &mut BoundsWalk, expr: &Expr, name: &str, on: Option<&str>, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if walk.collecting { return; }
     let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut proved: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -2495,13 +2503,13 @@ pub(crate) fn bounding_derived_call(walk: &mut BoundsWalk, expr: &Expr, name: &s
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { right_reads.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict { walk.arena.lt(left, right) } else { walk.arena.le(left, right) };
             let goal = bounding_each_guarded(walk, side);
-            if given.is_empty() { if bounding_proves(walk, facts, goal, &mut *ask) { proved.insert(k); } } else {
+            if given.is_empty() { if bounding_proves_as(walk, facts, goal, &mut *ask, true) { proved.insert(k); } } else {
                 let mut known = facts.clone();
                 for fact in given.iter() {
                     let fact = nikaia_std::num::value(fact);
                     bounding_push(&walk, &mut known, fact);
                 }
-                if bounding_proves(walk, &known, goal, &mut *ask) { proved.insert(k); }
+                if bounding_proves_as(walk, &known, goal, &mut *ask, true) { proved.insert(k); }
             }
         }
     }

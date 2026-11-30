@@ -4290,6 +4290,28 @@ fn bounding_derived_call(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	// **Every question asked here is an obligation's own** (ADR-270 D19 as
+	// amended on #2977): kept whatever it comes to, so a walk whose only
+	// questions are these, none proved by the book, is not taken for one
+	// that asked nothing and adopted without the search.
+	let before = walk.own_check
+	walk.own_check = true
+	bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, ask)
+	walk.own_check = before
+}
+
+fn bounding_derived_asked(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	name: ref String,
+	on: String?,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	if walk.collecting {
 		return
 	}
@@ -4354,8 +4376,12 @@ fn bounding_derived_call(
 			}
 			// Of every value of a list: as the callee knows it (#1483).
 			let goal = bounding_each_guarded(walk, side)
+			// A claim's question is kept whatever it answers, as a check's
+			// own is (ADR-270 D19 as amended on #2977): a walk with the book
+			// alone that finds no entry for it then searches, rather than
+			// dropping the derived precondition the claim proves.
 			if given.is_empty() {
-				if bounding_proves(walk, facts, goal, ask) {
+				if bounding_proves_as(walk, facts, goal, ask, true) {
 					proved.insert(k)
 				}
 			} else {
@@ -4363,7 +4389,7 @@ fn bounding_derived_call(
 				for fact in given {
 					bounding_push(walk, known, fact)
 				}
-				if bounding_proves(walk, known, goal, ask) {
+				if bounding_proves_as(walk, known, goal, ask, true) {
 					proved.insert(k)
 				}
 			}

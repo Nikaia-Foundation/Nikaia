@@ -410,6 +410,16 @@ fn proofs_trace_of(t: ref ProofsThread, texts: ref Vec[String]) -> String? {
 		trail.push_str("\n")
 	}
 	if trail.is_empty() {
+		// A walk that keeps nothing may still have asked what the book
+		// does not answer: its trace is then every question it asked, so
+		// a book that answers none is searched, not taken for a walk
+		// that asked nothing.
+		for (_, key) in t.trail {
+			trail.push_str(key)
+			trail.push_str("\n")
+		}
+	}
+	if trail.is_empty() {
 		return null
 	}
 	return hash::sha256_base85n(trail.bytes().collect())
