@@ -650,6 +650,13 @@ fn check_core_call_unresolved[H: CheckHost](mut state: CheckState, world: ref Ch
         let here: String = state.current?.clone() ?? ""
         settled = world.own.code_throws.contains_key(f"{here}::{name}")
     }
+    // **The prelude's `panic` throws nothing** (ADR-async-v7 D35, #2952): it
+    // ends the program, or crashes the task it runs in, which the task's own
+    // walk counts as `task::Crashed`; its set is settled and empty, so a
+    // group around it still names what its `catch` takes.
+    if check_core_call_the_prelude_claim(state, world, func, "panic") {
+        settled = true
+    }
     if state.flow.guarded != null && !settled {
         let held: CheckGuarded? = state.flow.guarded?.clone()
         let mut guarded = held ?? CheckGuarded::nothing()

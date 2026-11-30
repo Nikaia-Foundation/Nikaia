@@ -405,6 +405,11 @@ pub struct CheckFacts {
     /// or run over its budget, so its fallback's guarded block runs in
     /// `task::fell`, which hands either to the fallback.
     pub crashing_fallbacks: collections::BTreeSet[i64],
+    /// **The one error a `catch` takes** (Part I 7.1, #2952), by its guarded
+    /// node, where the guarded half throws exactly one named type: `error`
+    /// is that type in the handler, so a handler over the box opens it as
+    /// that type and reads its fields.
+    pub caught_errors: collections::BTreeMap[i64, String],
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
@@ -1125,6 +1130,7 @@ impl CheckFacts {
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
             crashing_fallbacks: collections::BTreeSet(),
+            caught_errors: collections::BTreeMap(),
             handed_joins: collections::BTreeSet(),
             timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),

@@ -1609,6 +1609,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let guarded: CheckGuarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
     state.a_fatal_error_passes(world, &guarded, handler, span);
     let caught = check_core_flow_caught_type(&guarded);
+    if !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { state.facts.caught_errors.insert(id_of(guarded_expr) as i64, nikaia_std::block::Text::from(name.to_string())); } } }
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(guarded_expr, world.words, &mut named);
     let mut task: Option<String> = None;

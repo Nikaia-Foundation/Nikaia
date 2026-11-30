@@ -2189,15 +2189,24 @@ impl EmitState {
         let mut body = EmitOut::empty()
         let mark = emit_async_body_mark()
         let mut ran = false
+        // **A body that leaves at its end** (a `panic`, #2952): the `Ok(..)`
+        // after it is unreachable, which rustc would warn the user of; it is
+        // still written, so the task's value type is inferred as before, as
+        // a statement the warning is allowed on (no `return`: a group's body
+        // holding one is refused).
+        let mut leaves = false
         match task {
             Expr::Closure { params, body: block, .. } => {
                 if params.len() == 0 {
                     self.emit_core_block(world, walk, body, host, block, depth, failing, inner, EmitTail::Value)
                     ran = true
+                    leaves = emit_a_body_that_leaves(world, block)
                 }
             },
             else => {},
         }
+        let ok_mark = if leaves { f"let __nikaia_value = {mark}; #[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { f"Ok({mark})" }
+        let value_ok = if leaves { "#[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { "Ok(__nikaia_value)" }
         if !ran {
             if bound_inside {
                 walk.async_bound = deadline.clone()
@@ -2247,17 +2256,17 @@ impl EmitState {
             let inner = body
             body = EmitOut::empty()
             if walk.async_pausing {
-                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ Ok({mark}) }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             } else {
-                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ Ok({mark}) }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             }
         } else if !fallback {
             let inner = body
             body = EmitOut::empty()
             if inner.buf.contains(".await") {
-                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; Ok(__nikaia_value) }})().await, {site})?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})().await, {site})?", mark, inner)
             } else {
-                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; Ok(__nikaia_value) }})(), {site})?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})(), {site})?", mark, inner)
             }
         }
         let name = emit_async_group_name(group)

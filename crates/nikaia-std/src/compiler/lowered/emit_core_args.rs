@@ -1359,15 +1359,19 @@ impl EmitState {
         let mut body = EmitOut::empty();
         let mark = emit_async_body_mark();
         let mut ran = false;
+        let mut leaves = false;
         match task {
             Expr::Closure { params, body: block, .. } => {
                 if params.is_empty() {
                     self.emit_core_block(world, walk, &mut body, host, block, depth, failing, &inner, &EmitTail::Value)?;
                     ran = true;
+                    leaves = emit_a_body_that_leaves(world, block);
                 }
             },
             _ => { },
         }
+        let ok_mark = if leaves { format!("let __nikaia_value = {}; #[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok", mark) } else { format!("Ok({})", mark) };
+        let value_ok = if leaves { "#[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { "Ok(__nikaia_value)" };
         if !ran {
             if bound_inside {
                 walk.async_bound = nikaia_std::block::Text::from(deadline.to_string());
@@ -1396,11 +1400,11 @@ impl EmitState {
         if raised && !fallback {
             let inner = body;
             body = EmitOut::empty();
-            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ Ok({}) }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ Ok({}) }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, mark, site), &mark, &inner); }
+            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ {} }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ {} }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); }
         } else if !fallback {
             let inner = body;
             body = EmitOut::empty();
-            if inner.buf.contains(".await") { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ let __nikaia_value = {}; Ok(__nikaia_value) }})().await, {})?", self.rust_result(), own, mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ let __nikaia_value = {}; Ok(__nikaia_value) }})(), {})?", self.rust_result(), own, mark, site), &mark, &inner); }
+            if inner.buf.contains(".await") { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ let __nikaia_value = {}; {} }})().await, {})?", self.rust_result(), own, mark, value_ok, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ let __nikaia_value = {}; {} }})(), {})?", self.rust_result(), own, mark, value_ok, site), &mark, &inner); }
         }
         let name = emit_async_group_name(group);
         let line = emit_async_line(&gates);
