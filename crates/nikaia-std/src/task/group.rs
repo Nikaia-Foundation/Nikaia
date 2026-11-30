@@ -145,6 +145,12 @@ pub trait Receiver<E> {
     /// any failure (ADR-async-v7 D22, D35); only one nobody reads is the
     /// group's at its end ([`Receiver::unread_crash`]).
     fn crashed(&self, at: usize);
+    /// **Whether a task of the group crashed** (ADR-async-v7 D3, ADR-328
+    /// D8): a crash cancels the siblings still running, each at its next
+    /// pause, not only those not yet started.
+    fn has_crashed(&self) -> bool {
+        false
+    }
     /// A crash nobody read, kept until the group's end (D21).
     fn unread_crash(&self, at: usize, crash: Crashed);
     /// A failure nobody read, kept until the group's end (D21).
@@ -313,7 +319,8 @@ async fn paused_task<'g, T: 'g, E: 'g, F>(
     let mut running = InBlock::new();
     running.made(body);
     let outcome = std::future::poll_fn(|cx| {
-        if locked(&slot).cancel {
+        // A sibling's crash cancels it at this pause (ADR-async-v7 D3).
+        if locked(&slot).cancel || group.has_crashed() {
             return std::task::Poll::Ready(None);
         }
         running.poll(cx).map(Some)
@@ -345,7 +352,8 @@ async fn held_task<'g, T: 'g, E: 'g, F>(
     let mut body = Some(body);
     let mut running = InBlock::new();
     let outcome = std::future::poll_fn(|cx| {
-        if locked(&slot).cancel {
+        // A sibling's crash cancels it at this pause (ADR-async-v7 D3).
+        if locked(&slot).cancel || group.has_crashed() {
             return std::task::Poll::Ready(Ok(None));
         }
         let mut polled = std::task::Poll::Pending;
