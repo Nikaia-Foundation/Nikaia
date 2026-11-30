@@ -3251,8 +3251,8 @@ impl EmitState {
         let found = self.emit_stream_kept_steps(world, on, name, args, steps)
         if found == null {
             // **A chain whose step pauses over a plain sequence, kept, is a
-            // state too** (ADR-233 D1, D7, #2927): over the sequence's cursor,
-            // or over a kept one's `next`.
+            // state too** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): over
+            // the sequence's cursor, or over a kept one's `next`.
             steps = []
             let root = self.emit_paused_kept_steps(world, walk, on, name, args, steps) ?? return false
             let first = emit_call_pausing_entry(self.facts, steps[0].2)
