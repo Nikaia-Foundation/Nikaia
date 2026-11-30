@@ -1,0 +1,10 @@
+2 2 1 true
+twice: three
+mixed: three
+kept: three
+each: three
+0 0 0 false
+mixed: worse 8
+kept: worse 8
+each: worse 8
+2 0 0 false

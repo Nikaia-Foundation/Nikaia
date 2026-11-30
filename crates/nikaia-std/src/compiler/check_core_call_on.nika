@@ -805,6 +805,24 @@ fn check_core_call_on_failed_through(mut state: CheckState, args: ref Vec[Expr],
         if seen.unanswered || thrown.len() == 0 {
             thrown = ["?"]
         }
+        // **A step that fails over a walk whose elements already fail**
+        // (#2743, ADR-loop-failure-v1 D1): its `Result` carries both sets, the walk's
+        // failure handed on through it.
+        let below = sequence_failures(on)
+        if shape_failing_items(on) && below.len() > 0 {
+            if below.contains("?") || thrown.contains("?") {
+                thrown = ["?"]
+            } else {
+                let mut joined: collections::BTreeSet[String] = collections::BTreeSet()
+                for error in below {
+                    joined.insert(error.clone())
+                }
+                for error in thrown {
+                    joined.insert(error.clone())
+                }
+                thrown = joined.iter().cloned().collect()
+            }
+        }
         state.facts.failing_lambdas.insert(id_of(arg) as i64)
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown)
     }
@@ -1485,8 +1503,18 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
         Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() > 0,
         else => false,
     }
-    if fails_and_pauses && ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key) {
+    // **And one on a sequence that pauses and does not fail** (ADR-233 D1,
+    // #2927): a chain whose step pauses over a plain sequence, kept.
+    let only_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() == 0,
+        else => false,
+    }
+    let a_step = ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key)
+    if fails_and_pauses && a_step {
         state.facts.kept_stream_steps.insert(node)
+    }
+    if only_pauses && a_step {
+        state.facts.kept_paused_steps.insert(node)
     }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract)
     // **A walk of failing elements is worked on inside each `Result`**

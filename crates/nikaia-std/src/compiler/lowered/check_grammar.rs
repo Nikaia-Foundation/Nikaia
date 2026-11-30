@@ -102,6 +102,14 @@ pub(crate) fn grammar_ungrouped(pattern: &Pattern) -> &Pattern {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn grammar_built_ins() -> Vec<String> { vec![String::from("until"), String::from("text"), String::from("bytes"), String::from("span"), String::from("here"), String::from("count"), String::from("same_line"), String::from("dec"), String::from("intern"), String::from("ident"), String::from("raw_ident"), String::from("string"), String::from("char"), String::from("any"), String::from("digit"), String::from("alpha1"), String::from("hex_digit"), String::from("multispace0"), String::from("multispace1"), String::from("line_ending"), String::from("empty"), String::from("eof"), String::from("frame_end"), String::from("fail"), String::from("refuse"), String::from("members"), String::from("recover"), String::from("list"), String::from("fold"), String::from("par_fold"), String::from("not"), String::from("peek"), String::from("paren"), String::from("byte"), String::from("WS"), String::from("i32"), String::from("i64"), String::from("u8"), String::from("u32"), String::from("u64"), String::from("f32"), String::from("f64")] }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_grammar_built_in(called: &str) -> bool { nikaia_std::list::contains(&grammar_built_ins(), &called) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn an_offered_number_name(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" }
 
 pub(crate) fn grammar_stream_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, rule: &GrammarRule, results: &collections::BTreeMap<String, Ty>, rules: &collections::BTreeSet<String>, emitted: bool) -> Option<CheckFinding> {
@@ -446,10 +454,22 @@ impl CheckState {
                 for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                 return out;
             },
-            Pattern::Ref { name, args, .. } => {
+            Pattern::Ref { name, generics, args } => {
                 let name = *name;
                 for arg in args.iter() { self.grammar_values(world, host, gram, arg, rules, scope.copy_owned()); }
                 let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                if args.is_empty() && generics.is_empty() && !rules.contains(&called) && !a_grammar_built_in(&called) {
+                    let grammar_name = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
+                    let mut known: Vec<String> = vec![];
+                    known.reserve(gram.rules.iter().size_hint().0); for rule in gram.rules.iter() { known.push(nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string())); }
+                    for built_in in grammar_built_ins() { known.push(built_in); }
+                    let near = nearest_name(&called, &known);
+                    let help: String = if near.is_some() {
+                        let one = nikaia_std::index::or(near, || "".into());
+                        format!("Did you mean `{}`?", one)
+                    } else { String::from("Declare the rule, or use a built-in of Part II 10.8.") };
+                    self.findings.push(check_refusal("NK1171", &pattern.span, format!("Grammar `{}` has no rule called `{}`.", grammar_name, called), vec![String::from("A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.")], Some(help)));
+                }
                 if args.is_empty() && rules.contains(&called) { for rule in gram.rules.iter() { if rule.name == name && !rule.args.is_empty() { self.findings.push(check_refusal("NK1101", &pattern.span, format!("`{}` takes {} before the `;`, but none is given.", called, counted(rule.args.len() as i64, "value")), vec![String::from("A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).")], Some(format!("Write `{}(…)` with a value for each.", called)))); } } }
                 return scope;
             },
