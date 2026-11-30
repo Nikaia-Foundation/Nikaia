@@ -43,7 +43,7 @@ fn both_ends_pause_and_the_receiver_hands_back_a_nullable() {
          \n\
          fn main() {\n\
          \x20   let (tx, rx) = channel::bounded(4)\n\
-         \x20   spawn fn { tx.send(1) }\n\
+         \x20   async(detached) fn { tx.send(1) }\n\
          \x20   let n = rx.recv() ?? 0\n\
          \x20   println(f\"{n}\")\n\
          }\n",
@@ -65,7 +65,7 @@ fn the_capacity_is_not_lent() {
          \n\
          fn main() {\n\
          \x20   let (tx, rx) = channel::bounded(100)\n\
-         \x20   spawn fn { tx.send(1) }\n\
+         \x20   async(detached) fn { tx.send(1) }\n\
          \x20   let n = rx.recv() ?? 0\n\
          \x20   println(f\"{n}\")\n\
          }\n",

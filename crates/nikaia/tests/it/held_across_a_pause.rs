@@ -82,7 +82,7 @@ fn a_value_used_after_a_pause_is_held() {
         held(
             "use std::fs\n\nfn work() -> i64 { return 1 }\n\
              fn main() {\n\
-             \x20   spawn fn {\n\
+             \x20   async(detached) fn {\n\
              \x20       let n = work()\n\
              \x20       let text = fs::read_to_string(\"log\", fs::Root::Anywhere) catch { return }\n\
              \x20       println(f\"{n} {text.len()}\")\n\
@@ -102,7 +102,7 @@ fn a_value_finished_with_before_the_pause_is_not_held() {
         held(
             "use std::fs\n\nfn work() -> i64 { return 1 }\n\
              fn main() {\n\
-             \x20   spawn fn {\n\
+             \x20   async(detached) fn {\n\
              \x20       let n = work()\n\
              \x20       println(f\"{n}\")\n\
              \x20       let text = fs::read_to_string(\"log\", fs::Root::Anywhere) catch { return }\n\
@@ -123,7 +123,7 @@ fn a_task_that_never_pauses_holds_nothing() {
         held(
             "fn work(n: i64) -> i64 sync { return n + 1 }\n\
          fn main() {\n\
-         \x20   spawn fn {\n\
+         \x20   async(detached) fn {\n\
          \x20       let a = work(1)\n\
          \x20       let b = work(a)\n\
          \x20       println(f\"{a} {b}\")\n\
@@ -144,7 +144,7 @@ fn a_captured_name_is_the_other_halfs_question() {
         held(
             "use std::fs\n\nfn main() {\n\
          \x20   let message = \"hello\"\n\
-         \x20   spawn fn {\n\
+         \x20   async(detached) fn {\n\
          \x20       let text = fs::read_to_string(\"log\", fs::Root::Anywhere) catch { return }\n\
          \x20       println(f\"{message} {text.len()}\")\n\
          \x20   }\n\
@@ -164,7 +164,7 @@ fn a_call_nothing_describes_counts_as_a_pause() {
         held(
             "fn work() -> i64 { return 1 }\n\
              fn main() {\n\
-             \x20   spawn fn {\n\
+             \x20   async(detached) fn {\n\
              \x20       let n = work()\n\
              \x20       whatever::thing()\n\
              \x20       println(f\"{n}\")\n\

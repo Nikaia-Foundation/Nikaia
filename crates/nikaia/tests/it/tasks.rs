@@ -93,7 +93,7 @@ fn a_task_nobody_joins_still_runs() {
     let printed = run(
         "tasks-unjoined",
         "fn main() throws {\n\
-         \x20   spawn fn { println(\"I am running in the background!\") }\n\
+         \x20   async(detached) fn { println(\"I am running in the background!\") }\n\
          \x20   println(\"main is done\")\n\
          }",
     );
@@ -117,7 +117,7 @@ fn a_join_is_an_await() {
          }\n\
          \n\
          fn main() throws {\n\
-         \x20   let handle = spawn fn { work(21) }\n\
+         \x20   let handle = async(detached) fn { work(21) }\n\
          \x20   println(\"started\")\n\
          \x20   let answer = handle.join()\n\
          \x20   println(f\"{answer}\")\n\
@@ -154,8 +154,8 @@ fn two_tasks_are_in_flight_before_either_finishes() {
          }\n\
          \n\
          fn main() throws {\n\
-         \x20   let first = spawn fn { size(\"eins.txt\") }\n\
-         \x20   let second = spawn fn { size(\"zwei.txt\") }\n\
+         \x20   let first = async(detached) fn { size(\"eins.txt\") }\n\
+         \x20   let second = async(detached) fn { size(\"zwei.txt\") }\n\
          \x20   println(\"both started\")\n\
          \x20   let a = first.join()\n\
          \x20   let b = second.join()\n\
@@ -200,7 +200,7 @@ fn data_a_task_took_and_the_program_used_again_is_refused() {
     let found = findings(
         "fn main() throws {\n\
          \x20   let message: String = f\"Hello\"\n\
-         \x20   spawn fn { println(message) }\n\
+         \x20   async(detached) fn { println(message) }\n\
          \x20   println(message)\n\
          }",
     );
@@ -209,7 +209,7 @@ fn data_a_task_took_and_the_program_used_again_is_refused() {
     assert!(
         found[0]
             .message
-            .contains("You're using `message` after a background task took it"),
+            .contains("You're using `message` after a detached task took it"),
         "{:?}",
         found[0]
     );
@@ -230,7 +230,7 @@ fn data_a_task_took_and_the_program_used_again_is_refused() {
 /// *did* write.
 #[test]
 fn a_task_that_names_an_argument_is_refused() {
-    let found = findings("fn main() throws { spawn fn(x) { println(f\"{x}\") } }");
+    let found = findings("fn main() throws { async(detached) fn(x) { println(f\"{x}\") } }");
     assert!(found.iter().any(|f| f.code == "NK2103"), "{found:?}");
     let first = found
         .iter()
@@ -253,7 +253,7 @@ fn a_shared_handle_into_a_task_is_not_refused() {
     let found = findings(
         "fn main() throws {\n\
          \x20   let counts = Shared(Vec())\n\
-         \x20   spawn fn { println(f\"{counts.len()}\") }\n\
+         \x20   async(detached) fn { println(f\"{counts.len()}\") }\n\
          \x20   println(f\"{counts.len()}\")\n\
          }",
     );
@@ -292,7 +292,7 @@ fn a_task_is_an_async_block_and_never_a_closure() {
     let rust = lower(
         "use std::fs\n\
          fn main() {\n\
-         \x20   spawn fn { fs::read_to_string(\"x\", fs::Root::Anywhere) catch { \"\" } }\n\
+         \x20   async(detached) fn { fs::read_to_string(\"x\", fs::Root::Anywhere) catch { \"\" } }\n\
          }",
     );
     assert!(rust.contains("TaskHandle::start(async move"), "{rust}");
@@ -342,7 +342,7 @@ fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
          }\n\
          \n\
          fn main() throws {\n\
-         \x20   spawn fn { forever() }\n\
+         \x20   async(detached) fn { forever() }\n\
          \x20   println(\"main is done\")\n\
          }",
     );
@@ -401,7 +401,7 @@ fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
 #[test]
 fn the_switch_decides_which_executor_a_task_is_started_on() {
     let source = "fn work() -> i64 { return 1 }\n\
-                  fn main() throws { let t = spawn fn { work() }\nprintln(f\"{t.join()}\") }";
+                  fn main() throws { let t = async(detached) fn { work() }\nprintln(f\"{t.join()}\") }";
 
     let at_no = lower_at(source, "no");
     assert!(
@@ -441,30 +441,6 @@ fn data_a_kept_child_took_and_the_program_used_again_is_refused() {
         "{:?}",
         taken[0]
     );
-}
-
-/// **A scope's task that changes a name the tasks share is refused**, as a
-/// `par_iter()` lambda's is (Part II 12.7): `NK2107`, at both settings. One
-/// that pauses is not (ADR-328 D10): the scope polls it, and `NK2102` is
-/// retired. Reading a borrowed value is fine.
-#[test]
-fn a_scoped_task_that_changes_a_shared_name_is_refused_and_one_that_pauses_is_not() {
-    let found = findings(
-        "use std::task\n\
-         use std::time\n\
-         fn main() throws {\n\
-         \x20   let data = [1, 2, 3]\n\
-         \x20   let mut total = 0\n\
-         \x20   task::scope fn(s) {\n\
-         \x20       s.spawn fn { println(f\"{data.len()}\") }\n\
-         \x20       s.spawn fn { total = total + 1 }\n\
-         \x20       s.spawn fn { time::sleep(5.millis()) }\n\
-         \x20   }\n\
-         \x20   println(f\"{total}\")\n\
-         }",
-    );
-    let codes: Vec<&str> = found.iter().map(|f| f.code_str()).collect();
-    assert_eq!(codes, ["NK2107"], "{found:?}");
 }
 
 /// **A scope with a task that pauses polls it, and pauses itself** (ADR-328

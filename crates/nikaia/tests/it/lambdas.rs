@@ -329,10 +329,10 @@ fn an_effect_annotation_on_a_lambda_is_refused_where_the_annotation_is() {
     );
 }
 
-/// **`spawn fn { … }` is refused here now**, and the history of this one row is
+/// **`async(detached) fn { … }` is refused here now**, and the history of this one row is
 /// the argument for the reserved-word list in miniature.
 ///
-/// Part I 8.2 writes `spawn fn { … }`; the parser's rule is `spawn "(" expr
+/// Part I 8.2 writes `async(detached) fn { … }`; the parser's rule is `spawn "(" expr
 /// ")"`, so the keyword form never reached it. It was first read as the
 /// *variable* `spawn` followed by a closure (`cannot find value 'spawn'`), and
 /// then, once a trailing lambda could reach a path, as a *call* to a function
@@ -346,14 +346,14 @@ fn an_effect_annotation_on_a_lambda_is_refused_where_the_annotation_is() {
 /// **And the refusal has moved twice since.** It was the parser's, at the `fn`,
 /// saying the rule wanted a parenthesis - because `spawn` took `( expr )`, which
 /// Part I 8.2 called a bug in the parser rather than a second form. `spawn` now
-/// takes the trailing lambda of 5.3, so `spawn fn(x) { … }` *parses*, and what
+/// takes the trailing lambda of 5.3, so `async(detached) fn(x) { … }` *parses*, and what
 /// refuses it is `NK2103` (`tasks.rs`): a task is handed nothing, so a named
 /// argument has nothing to be bound from. A better place and a better sentence,
 /// about the same mistake.
 #[test]
 fn spawn_with_a_named_lambda_is_refused_rather_than_read_as_something_else() {
-    let source = "fn main() { spawn fn(x) { x } }";
-    parse_to_ast(source).expect("`spawn fn(x) { … }` parses now");
+    let source = "fn main() { async(detached) fn(x) { x } }";
+    parse_to_ast(source).expect("`async(detached) fn(x) { … }` parses now");
     // What refuses it is `NK2103`, in `tasks.rs`: the refusal is the checker's
     // now and belongs with the rest of what a task means.
 

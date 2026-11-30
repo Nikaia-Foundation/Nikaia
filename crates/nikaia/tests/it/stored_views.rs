@@ -220,7 +220,7 @@ fn a_naked_view_given_to_a_task_is_refused() {
         struct Summary { label: ref String }
         impl Summary {
             fn post(ref self, name: ref String) {
-                spawn fn { println(name) }
+                async(detached) fn { println(name) }
             }
         }
         "#);
@@ -624,7 +624,7 @@ fn a_view_in_a_local_struct_called_on_keeps_nothing() {
     for leaves in [
         "struct Outer { h: H }\n\nfn run(held: ref Held, at: i64) -> Outer {\n    let b = H { w: held.ws[at], n: 1 }\n    return Outer { h: b }\n}\n",
         "fn keep(x: H, mut into: Vec[H]) {\n    into.push(x)\n}\n\nfn run(held: ref Held, at: i64, mut into: Vec[H]) {\n    let b = H { w: held.ws[at], n: 1 }\n    keep(b, into)\n}\n",
-        "fn run(held: ref Held, at: i64) {\n    let b = H { w: held.ws[at], n: 1 }\n    spawn fn { b.get() }\n}\n",
+        "fn run(held: ref Held, at: i64) {\n    let b = H { w: held.ws[at], n: 1 }\n    async(detached) fn { b.get() }\n}\n",
     ] {
         let source = format!("{head}{leaves}");
         let all = findings(&source);
