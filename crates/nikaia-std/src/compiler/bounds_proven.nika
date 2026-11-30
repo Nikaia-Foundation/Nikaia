@@ -61,6 +61,69 @@ pub struct BoundsAllProven {
 	pub rules: Vec[String],
 }
 
+/// **A body walked with the invariants `nikaia.proofs` keeps** (ADR-270
+/// D19, D21, ADR-361 D4): first searching nothing, each loop adopting its
+/// kept invariant. Only where a loop wanted one that was not kept, and a
+/// question of that walk was not in the book either, are the loops
+/// searched; what that search found is then walked once more, searching
+/// nothing, and only that last walk's questions stay asked: a guess the
+/// search rejected is never written (D19). Outside a build (`searched`
+/// null) the loops are searched at once. Only these walks read `kept`: the
+/// fields', returns' and rules' walks search as before.
+fn bp_walked(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: collections::BTreeSet[String],
+	mut context: BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	so_far: fn() -> ProofsSoFar sync,
+	again_from: fn(ref ProofsSoFar) sync,
+	searched: fn() -> i64? sync,
+	kept: ref collections::BTreeMap[i64, String],
+) -> BoundsProven {
+	let walked = bp_walked_kept(args, body, names, context, program, words, ask, so_far, again_from, searched, kept)
+	context.loops_recorded = collections::BTreeMap()
+	context.loops_search = true
+	return walked
+}
+
+fn bp_walked_kept(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: collections::BTreeSet[String],
+	mut context: BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	so_far: fn() -> ProofsSoFar sync,
+	again_from: fn(ref ProofsSoFar) sync,
+	searched: fn() -> i64? sync,
+	kept: ref collections::BTreeMap[i64, String],
+) -> BoundsProven {
+	let before_count = searched() ?? return bounds_aggressive(args, body, names.clone(), context, program, words, ask)
+	let before = so_far()
+	context.loops_recorded = kept.clone()
+	context.loops_search = false
+	let first = bounds_aggressive(args, body, names.clone(), context, program, words, ask)
+	if !first.skipped || (searched() ?? 0) == before_count {
+		return first
+	}
+	let after_first = so_far()
+	again_from(before)
+	context.loops_search = true
+	let found = bounds_aggressive(args, body, names.clone(), context, program, words, ask)
+	if found.loops == first.loops {
+		again_from(after_first)
+		return first
+	}
+	again_from(before)
+	context.loops_search = false
+	context.loops_recorded = found.loops.clone()
+	return bounds_aggressive(args, body, names, context, program, words, ask)
+}
+
 /// **Every index and every operation the walks prove**, whatever a build
 /// does with them (ADR-prover-checks-v1 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-314 D3);
@@ -81,6 +144,10 @@ pub fn bounds_proven(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	record: fn(ref collections::BTreeMap[i64, String]) sync,
+	kept: fn() -> collections::BTreeMap[i64, String] sync,
+	so_far: fn() -> ProofsSoFar sync,
+	again_from: fn(ref ProofsSoFar) sync,
+	searched: fn() -> i64? sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 	folded: fn() -> collections::BTreeSet[i64] sync,
 ) -> BoundsAllProven {
@@ -125,6 +192,8 @@ pub fn bounds_proven(
 		whole_parts: facts.whole_parts.clone(),
 		array_lengths: facts.array_lengths.clone(),
 		through_loops: through_loops,
+		loops_recorded: collections::BTreeMap(),
+		loops_search: true,
 		trace: trace.clone(),
 		decided: bp_decided(program, words, facts.comptime_values),
 		computed: bp_computed(program, words, facts.comptime_values),
@@ -166,6 +235,9 @@ pub fn bounds_proven(
 		starts.push(body.span.start as i64)
 	}
 	let order = derived_order(context.around, starts)
+	// **The invariants `nikaia.proofs` keeps for this file's loops**
+	// (ADR-270 D19, ADR-361 D10), adopted by the bodies' walks.
+	let kept_loops = kept()
 	let mut work = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
 	for k in order {
 		let item = bodies[k]
@@ -181,7 +253,7 @@ pub fn bounds_proven(
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
-				let walked = bounds_aggressive(args, body, bp_names(counters, words), context, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) })
+				let walked = bp_walked(args, body, bp_names(counters, words), context, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) }, so_far, again_from, searched, kept_loops)
 				// **The invariants that carried a check through a loop** go
 				// into `nikaia.proofs` (ADR-361 D4, D10).
 				record(walked.loops)
@@ -241,7 +313,7 @@ pub fn bounds_proven(
 						inner.classes = found.classes
 						inner.text_lengths = found.text_lengths
 						inner.text_classes = found.text_classes
-						let walked = bounds_aggressive(none, action, bp_names(nonnegative_locals(action), words), inner, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) })
+						let walked = bp_walked(none, action, bp_names(nonnegative_locals(action), words), inner, program, words, fn(arena, known, goal) { ask_in(function, at, arena, known, goal) }, so_far, again_from, searched, kept_loops)
 						record(walked.loops)
 						bp_work_add(work, function, walked)
 						bp_add(out, walked)

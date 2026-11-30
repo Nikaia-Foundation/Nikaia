@@ -1,0 +1,51 @@
+// #2971, ADR-270 D19 as amended (92eb99606), D21, D22, ADR-361 D4, D10:
+// `nikaia.proofs` keeps only results. A binary search's bounds walk guesses
+// several invariants and the search rejects some of them: the book keeps
+// the invariant it found and the questions the walk that adopts it asks,
+// and nothing of the rejected guesses. A second build adopts the kept
+// invariant, checks it and asks no question the book does not hold;
+// `--locked` passes. Without the invariant the walk proves less than the
+// committed files say, and `--locked` refuses.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	let mut dumped = env.clone()
+	dumped.push(("NIKAIA_DUMP_QUERIES", tmp.join("q1").path().to_text()))
+	let mut dumped_again = env.clone()
+	dumped_again.push(("NIKAIA_DUMP_QUERIES", tmp.join("q2").path().to_text()))
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/q1", f"{tmp.path().to_text()}/q2"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"search\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn find(xs: ref Vec[i64], t: i64) -> i64 sync {\n\tlet mut lo: i64 = 0\n\tlet mut hi = xs.len()\n\twhile lo < hi {\n\t\tlet mid = lo + (hi - lo) / 2\n\t\tif xs[mid] < t {\n\t\t\tlo = mid + 1\n\t\t} else {\n\t\t\thi = mid\n\t\t}\n\t}\n\treturn lo\n}\n\nfn main() throws {\n\tlet xs: Vec[i64] = [1, 3, 4, 7, 9]\n\tprintln(f\"{find(xs, 5)}\")\n}\n")
+	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: dumped)
+	println(f"built: {first.code}")
+	println(f"invariant: {sh(p, "grep ' invariant ' nikaia.proofs | cut -d' ' -f3-")}")
+	let kept = sh(p, "grep -cvE '^# | invariant ' nikaia.proofs")
+	let more = sh(tmp, f"[ $(ls q1 | wc -l) -gt {kept} ] && echo yes")
+	println(f"the first build asked more than the book keeps: {more}")
+	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: dumped_again)
+	println(f"second build: {second.code}, asked only what the book keeps: {sh(tmp, "ls q2 | wc -l") == kept}")
+	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env.clone())
+	println(f"--locked: {locked.code}")
+	process::run("sed", ["-i", "/ invariant /d", "nikaia.proofs"]; dir: p.path().to_text())
+	let without = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
+	println(f"--locked without the invariant: {without.code}, refused: {without.stderr.contains("--locked: ")}")
+}

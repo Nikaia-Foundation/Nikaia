@@ -621,14 +621,19 @@ fn proofs_search(normal: ref logic::LgNormal) -> ProofsSearch {
 
 /// **The invariants the book holds for the file being checked** (ADR-361
 /// D4), by the byte its loop starts at: the prover checks each with the
-/// three queries before it uses it. Nothing outside a build.
-pub fn proofs_invariants_here(t: ref ProofsThread) -> collections::BTreeMap[i64, String] {
+/// three queries before it uses it. Nothing outside a build. `kind` is
+/// `""` for the prover's, `"/bounds"` for the bounds walk's (ADR-361 D10),
+/// as `proofs_record_at` keeps them.
+pub fn proofs_invariants_here(t: ref ProofsThread, kind: ref String) -> collections::BTreeMap[i64, String] {
     let mut out: collections::BTreeMap[i64, String] = collections::BTreeMap()
     let path = t.at.file ?? return out
     let book = t.book ?? return out
     let file = f"{proofs_file_of(book, path)}:"
     for (place, parts) in book.invariants.iter() {
-        let rest = place.strip_prefix(file) ?? continue
+        let mut rest = place.strip_prefix(file) ?? continue
+        if !kind.is_empty() {
+            rest = rest.strip_suffix(kind) ?? continue
+        }
         let at = proofs_byte_of(rest, t.at.source) ?? continue
         out.insert(at, parts.clone())
     }
@@ -655,6 +660,16 @@ pub fn proofs_record_at(mut t: ProofsThread, used: ref collections::BTreeMap[i64
         book.invariants.insert(place.clone(), parts.clone())
         book.used.insert(place)
     }
+}
+
+/// **How many questions the open book searched** rather than read
+/// (ADR-270 D21); nothing outside a build, nor where no file is being
+/// proved: a walk there neither reads nor keeps an invariant (ADR-361 D4),
+/// so it searches as without a book (a report after the build, #2971).
+pub fn proofs_searched_count(t: ref ProofsThread) -> i64? {
+    t.at.file ?? return null
+    let book = t.book ?? return null
+    return book.searched
 }
 
 /// What the open book has been asked so far.

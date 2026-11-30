@@ -483,13 +483,14 @@ pub(crate) fn proofs_search(normal: &logic::LgNormal) -> ProofsSearch {
     }
 }
 
-pub fn proofs_invariants_here(t: &ProofsThread) -> collections::BTreeMap<i64, String> {
+pub fn proofs_invariants_here(t: &ProofsThread, kind: &str) -> collections::BTreeMap<i64, String> {
     let mut out: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
     let path = match t.at.file.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
     let file = format!("{}:", proofs_file_of(book, path));
     for (place, parts) in book.invariants.iter() {
-        let rest = match place.strip_prefix(&*file) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut rest = match place.strip_prefix(&*file) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !kind.is_empty() { rest = match rest.strip_suffix(AsRef::<str>::as_ref(kind)) { Some(__nikaia_value) => __nikaia_value, None => continue }; }
         let at = match proofs_byte_of(rest, &t.at.source) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.insert(at, nikaia_std::block::Text::from(parts.to_string()));
     }
@@ -514,6 +515,12 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
         book.used.insert(place);
     }
+}
+
+pub fn proofs_searched_count(t: &ProofsThread) -> Option<i64> {
+    match t.at.file.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(book.searched)
 }
 
 pub fn proofs_asked_so_far(t: &ProofsThread) -> ProofsSoFar {

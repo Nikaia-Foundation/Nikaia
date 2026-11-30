@@ -165,6 +165,8 @@ fn frame_context(
 		whole_parts: collections::BTreeMap(),
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
+		loops_recorded: collections::BTreeMap(),
+		loops_search: true,
 		trace: [],
 		decided: collections::BTreeMap(),
 		computed: collections::BTreeMap(),

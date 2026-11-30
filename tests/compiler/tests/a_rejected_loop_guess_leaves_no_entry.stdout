@@ -1,0 +1,6 @@
+built: 0
+invariant: src/main.nika:4:2/bounds closed-forms=eq(lo@93,0);closed-forms=eq(hi@93,xs.len%28%29);guess-and-check=ge(lo,0);guess-and-check=le(hi,xs.len%28%29);guess-and-check=ge(hi,0)
+the first build asked more than the book keeps: yes
+second build: 0, asked only what the book keeps: true
+--locked: 0
+--locked without the invariant: 1, refused: true
