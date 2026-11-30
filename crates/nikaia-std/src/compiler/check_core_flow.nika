@@ -316,7 +316,7 @@ fn check_core_flow_overlap[H: CheckHost](mut state: CheckState, world: ref Check
             meet = true
         }
     }
-    state.an_overlap_replaced(world, whole, block, parts, in_a_loop || meet || caught, span)
+    state.an_overlap_replaced(world, whole, block, parts, in_a_loop || meet, caught, span)
     return Ty::Tuple(parts)
 }
 
@@ -1977,6 +1977,27 @@ fn check_core_flow_fallbacks_per_task(state: ref CheckState, world: ref CheckWor
     return quoted.join(", ")
 }
 
+/// **`NK1134`'s other rewrite** (D21, #990): the guarded expression in a
+/// group, `async { (async a(), async b()) } catch { … }`; a tuple is written
+/// part by part and a task as `async` and its call, which
+/// `written_expression` would each shorten to `…`.
+fn check_core_flow_grouped(world: ref CheckWorld, guarded: ref Expr) -> String sync {
+    let inner = match guarded {
+        Expr::Tuple(items, _) => {
+            let mut shown: Vec[String] = []
+            for item in items {
+                match item {
+                    Expr::Async(task, _, _, _) => shown.push(f"async {written_expression(world.words, task)}"),
+                    else => shown.push(written_expression(world.words, item)),
+                }
+            }
+            f"({shown.join(", ")})"
+        },
+        else => written_expression(world.words, guarded),
+    }
+    return f"async {{ {inner} }} catch {{ … }}"
+}
+
 fn check_core_flow_a_task(expr: ref Expr) -> bool sync {
     return match expr {
         Expr::Async(_, _, _, _) => true,
@@ -2110,7 +2131,8 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         }
     }
     let per_task = check_core_flow_fallbacks_per_task(state, world, guarded_expr, past)
-    state.nothing_here_can_fail(guarded, task, per_task, span)
+    let grouped = check_core_flow_grouped(world, guarded_expr)
+    state.nothing_here_can_fail(guarded, task, per_task, grouped, span)
     let id = state.a_new_binding()
     state.scope.push([CheckLocal::free("error", caught, id)])
     // **A set that cannot be named is open** (ADR-351 D4): a `match` over it

@@ -1,8 +1,6 @@
 // ADR-async-v7 D21 (#987): a task's failure nobody reads waits for the group's
 // end: the group's own function runs on after it, and the failure is thrown
 // where the group ends, to the `catch` around it.
-use std::task
-
 enum Bad { Oops(i64) }
 impl Error for Bad {
 	fn message(ref self) -> String {
@@ -20,8 +18,8 @@ fn work(n: i64) -> i64 throws {
 }
 
 fn main() throws {
-	let r = task::scope fn(s) {
-		s.spawn fn { work(7) }
+	let r = async {
+		async work(7)
 		println("the group's function runs on")
 		1
 	} catch {

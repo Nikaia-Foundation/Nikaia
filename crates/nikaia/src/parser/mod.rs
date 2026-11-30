@@ -4071,9 +4071,11 @@ grammar! {
         // (D16) is the deadline each of the three forms carries. `deferred`
         // (D12) sets `deferred` beside either: alone it is a child handle,
         // with `detached`, in either order, a free one. A misplaced
-        // `deferred` and a `catch` after `async { }` are refused here, by name - the
-        // way `immutable_item` refuses (ADR-389 D4): a reader gets the
-        // sentence, not a parse error at the word.
+        // `deferred` is refused here, by name - the way `immutable_item`
+        // refuses (ADR-389 D4): a reader gets the sentence, not a parse error
+        // at the word. A `catch` after `async { … }` is an ordinary `catch` on
+        // the group, a block expression (D9, D22 step 4): the group is no
+        // task, so it is never the value form's fallback (#990).
         //
         // The parse error that is reported is the one that reached furthest,
         // so each `fail` stands where the form shows, and no earlier than where
@@ -4101,7 +4103,7 @@ grammar! {
                 let [within, admission] = async_task_options(h, t);
                 Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async: true, child: true, deferred: false, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id: NodeId::parsed() }
             }
-          | KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block not(KW_CATCH) -> {
+          | KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block -> {
                 let mut options: [Option<Expr>; 3] = [None, None, None];
                 for (which, value) in std::iter::once(head).chain(tail) {
                     options[which] = Some(value);
@@ -4129,7 +4131,7 @@ grammar! {
                 "An `async` option is `handle`, `deferred`, `detached`, `limit:`, `within:` or \
                  `admission:`."
             ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
-          | KW_ASYNC peek("{") b:block not(KW_CATCH) -> {
+          | KW_ASYNC peek("{") b:block -> {
                 Expr::AsyncGroup(b, NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
             }
           | KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr -> {
@@ -4138,10 +4140,6 @@ grammar! {
           | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
             }
-          | KW_ASYNC peek("{") block peek(KW_CATCH) fail(
-                "A `catch` after an `async` form isn't built yet (#986). Put the `catch` inside \
-                 the group."
-            ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
 
         // `async` before a function's declaration is `NK2115` (D5,
         // `async_before_fn`), not a lambda.

@@ -25,7 +25,7 @@ fn main() throws {
 	fs::write(
 		"child.nika",
 		tmp,
-		"use std::net\nuse std::task\nuse std::time\n\nfn main() throws {\n\tlet listener = net::listen(\"127.0.0.1:0\")\n\tlet at = listener.address()\n\tlet mut rounds = 0\n\tlet mut bytes = 0\n\twhile rounds < 20 {\n\t\tlet mut client = net::connect(at)\n\t\tlet mut conn = listener.accept()\n\t\tlet writer = spawn fn {\n\t\t\ttime::sleep(5.millis())\n\t\t\tconn.write(\"x\")\n\t\t}\n\t\tlet got = client.read()\n\t\twriter.join()\n\t\tbytes = bytes + got.len()\n\t\trounds = rounds + 1\n\t}\n\tlet cores = task::cores()\n\tprintln(f\"rounds {rounds}, bytes {bytes}, cores {cores}\")\n}\n",
+		"use std::net\nuse std::task\nuse std::time\n\nfn main() throws {\n\tlet listener = net::listen(\"127.0.0.1:0\")\n\tlet at = listener.address()\n\tlet mut rounds = 0\n\tlet mut bytes = 0\n\twhile rounds < 20 {\n\t\tlet mut client = net::connect(at)\n\t\tlet mut conn = listener.accept()\n\t\tlet writer = async(detached) fn {\n\t\t\ttime::sleep(5.millis())\n\t\t\tconn.write(\"x\")\n\t\t}\n\t\tlet got = client.read()\n\t\twriter.join()\n\t\tbytes = bytes + got.len()\n\t\trounds = rounds + 1\n\t}\n\tlet cores = task::cores()\n\tprintln(f\"rounds {rounds}, bytes {bytes}, cores {cores}\")\n}\n",
 	)
 	for method in ["auto", "blocking"] {
 		fs::write(
