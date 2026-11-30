@@ -1,0 +1,21 @@
+// A named function whose `String` or `Vec` parameter is lent, handed bare to
+// `sort_by_key` or `max_by_key` on a list of them: the method hands each item
+// over as a reference, the function takes the unsized view, so the call
+// coerces it in a closure, as `fn(s) { s.len() }` does (#2772, fixed under
+// #2674).
+fn klen(x: String) -> int sync { return x.len() }
+fn total(a: Vec[i64]) -> int { return a.len() }
+fn make(s: String) -> String { let mut g = String(); g.push_str(s); return g }
+fn upto(n: i64) -> Vec[i64] { let mut v: Vec[i64] = []; for i in 0..<n { v.push(i) }; return v }
+
+fn main() throws {
+    let mut t: Vec[String] = []
+    t.push(make("abc"))
+    t.push(make("b"))
+    t.sort_by_key(klen)
+    println(f"{t[0]}")
+    println(t.iter().max_by_key(klen) ?? "none")
+    let mut lists = [upto(3), upto(1), upto(2)]
+    lists.sort_by_key(total)
+    println(lists[0].len())
+}
