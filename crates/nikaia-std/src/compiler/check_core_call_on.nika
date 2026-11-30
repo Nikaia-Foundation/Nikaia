@@ -1496,6 +1496,16 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     }
     let pauses = (!contract.sync_claim.is_sync() && !sync_close) || walks_a_pausing_step
     state.method_pauses(node, pauses)
+    // **A step on a sequence that pauses and fails** (ADR-chain-loop-v1 D7,
+    // #2927): a chain over a stream, or the stream, kept as a value; the
+    // emitter writes the step as a state over it.
+    let fails_and_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() > 0,
+        else => false,
+    }
+    if fails_and_pauses && ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key) {
+        state.facts.kept_stream_steps.insert(node)
+    }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract)
     // **A walk of failing elements is worked on inside each `Result`**
     // (#2736): the lowering is told which calls stand on one.
