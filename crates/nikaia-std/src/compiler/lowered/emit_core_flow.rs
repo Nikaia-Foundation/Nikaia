@@ -115,7 +115,7 @@ pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_>, value:
     };
     if !a_split { return 0; }
     match fallback {
-        Expr::Tuple(parts, _) => if parts.iter().all(|part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { 1 } else { 2 },
+        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { 1 } else { 2 },
         _ => 0,
     }
 }
@@ -341,11 +341,13 @@ impl EmitState {
         }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let leaves = emit_a_body_that_leaves(world, body);
+        if pauses { walk.in_a_pausing_kept_lambda += 1; }
         if fails {
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
         } else { self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
+        if pauses { walk.in_a_pausing_kept_lambda -= 1; }
         if pauses {
             if result != "_" { out.push("); __nikaia_future }"); } else { out.push(&format!(") as {}<'_, _>", emit_boxed_future_in(host.overlaps_user_code()))); }
             if block { out.push(" }"); }
@@ -797,24 +799,32 @@ impl EmitState {
         let deadline = nikaia_std::block::Text::from(walk.async_bound.to_string());
         walk.async_bound = String::from("");
         let bound_here = deadline != "" && a_block;
-        if bound_here {
-            let boxed: &'static str = "std::boxed::Box<dyn std::error::Error>";
-            let bound_flow = EmitFlow { breaks_to: -1, can_throw: true, in_lambda: false, ..guarded };
+        let fell = nikaia_std::block::Text::from(walk.async_fell.to_string());
+        walk.async_fell = String::from("");
+        let fell_here = fell != "" && a_block;
+        let held_fell = fell_here && hold != "" && scope.channel != "std::boxed::Box<dyn std::error::Error>";
+        let wrapped = bound_here || fell_here;
+        if wrapped {
+            let mut boxed: String = String::from("std::boxed::Box<dyn std::error::Error>");
+            if hold != "" { boxed = nikaia_std::block::Text::from(scope.channel.to_string()); }
+            let bound_flow = EmitFlow { breaks_to: -1, can_throw: true, in_lambda: guarded.in_lambda && fell_here && fell == "sync", caught: false, ..guarded };
             let bound_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), channel: nikaia_std::block::Text::from(boxed.to_string()), ..EmitScope::plain() };
-            out.push(&format!("{}.bound(async {{ let __nikaia_value = ", deadline));
+            let result = self.rust_result();
+            let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))";
+            if held_fell && bound_here { out.push(&format!("{}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {}<_, {}> {{ let __nikaia_value = ", deadline, result, boxed)); } else if held_fell && fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused(async || Ok((async || -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else if held_fell { out.push(&format!("nikaia_std::task::fell(|| Ok((|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else if bound_here && fell_here { out.push(&format!("{}.bound(nikaia_std::task::fell_paused(async || -> {}<_, {}> {{ let __nikaia_value = ", deadline, result, boxed)); } else if bound_here { out.push(&format!("{}.bound(async {{ let __nikaia_value = ", deadline)); } else if fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused(async || -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else { out.push(&format!("nikaia_std::task::fell(|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); }
             self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, &bound_scope)?;
-            out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await", boxed));
+            if held_fell && bound_here { out.push(&format!("; Ok(__nikaia_value) }})().await)).await{} }}).await", crashed)); } else if held_fell && fell == "paused" { out.push(&format!("; Ok(__nikaia_value) }})().await)).await{}", crashed)); } else if held_fell { out.push(&format!("; Ok(__nikaia_value) }})())){}", crashed)); } else if bound_here && fell_here { out.push("; Ok(__nikaia_value) })).await"); } else if bound_here { out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await", boxed)); } else if fell == "paused" { out.push("; Ok(__nikaia_value) }).await"); } else { out.push("; Ok(__nikaia_value) })"); }
         } else if nested {
             guarded = EmitFlow { breaks_to: at, ..guarded };
             if a_block { out.push(&format!("'__nikaia_caught_{}: {{ let __nikaia_value = ", at)); } else if dropped { out.push(&format!("'__nikaia_caught_{}: {{ ", at)); } else { out.push(&format!("'__nikaia_caught_{}: {{ Ok::<_, std::boxed::Box<dyn std::error::Error>>(", at)); }
         } else { guarded = EmitFlow { breaks_to: -1, ..guarded }; }
         walk.boxed_scope = false;
         let bracketed = emit_flow_struct_headed(guarded_expr);
-        if bracketed && !bound_here { out.push("("); }
-        if !bound_here { self.emit_expr(world, walk, out, host, guarded_expr, depth, guarded, scope)?; }
-        if bracketed && !bound_here { out.push(")"); }
-        let gated = hold != "" && nested && a_block && !bound_here;
-        if gated { out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}", scope.channel)); } else if nested && a_block && !bound_here { out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }"); } else if nested && dropped && !bound_here { out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(()) }"); } else if nested && !bound_here { out.push(") }"); }
+        if bracketed && !wrapped { out.push("("); }
+        if !wrapped { self.emit_expr(world, walk, out, host, guarded_expr, depth, guarded, scope)?; }
+        if bracketed && !wrapped { out.push(")"); }
+        let gated = hold != "" && a_block && (nested || wrapped);
+        if gated && !wrapped { out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}", scope.channel)); } else if nested && a_block && !wrapped { out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }"); } else if nested && dropped && !wrapped { out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(()) }"); } else if nested && !wrapped { out.push(") }"); }
         let a_scope = a_scope_call && walk.boxed_scope;
         walk.boxed_scope = false;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1))); #[allow(clippy::redundant_locals)] let passing = passing;
@@ -847,7 +857,7 @@ impl EmitState {
             sum = Some(String::from(""));
             boxed = true;
         }
-        if caught && (nested || fallback) {
+        if caught && (nested || fallback || bound_here && hold != "" || fell_here) {
             sum = Some(String::from(""));
             boxed = true;
             named = false;
@@ -864,9 +874,10 @@ impl EmitState {
         if boxed { boxed_names.push(String::from("error")); }
         let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && fallback { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
-            let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, bound);
+            let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
+            let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
             let then: String = nikaia_std::index::or(opening, || "".into());
             opening = Some(format!("{} {}", asked, then));
         }
@@ -1066,6 +1077,15 @@ impl EmitState {
         }
         Ok(())
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_fallback_catches_a_crash(&self, task: &Expr, started: i64) -> bool {
+        if !self.facts.crashing_fallbacks.contains(&started) { return false; }
+        match task {
+            Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); matches!(guarded, Expr::Block(_, _)) },
+            _ => false,
+        }
+    }
     pub(crate) fn task_fails_alone(&self, function: &str, started: i64) -> bool {
         let tasks = match self.facts.task_sets.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let set = match tasks.get(&started) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -1074,7 +1094,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_task_handles(&self, task: i64) -> Vec<String> { self.facts.task_handles.iter().filter(|handle| { handle.0 == task }).map(|handle| { nikaia_std::block::Text::from(handle.1.to_string()) }).collect::<Vec<_>>() }
+    pub(crate) fn emit_task_handles(&self, task: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.task_handles.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |handle| { handle.0 == task }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::Text::from(handle.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1103,6 +1123,13 @@ impl EmitState {
                 _ => { },
             }
         }
+        let mut fell_inside = false;
+        if body.stmts.len() == 1 {
+            match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
+                Stmt::Expr(only) => { fell_inside = self.emit_fallback_catches_a_crash(only, started); },
+                _ => { },
+            }
+        }
         let opened = !handles.is_empty() || deadline != "" || admission != "";
         if opened {
             out.push("{ ");
@@ -1122,10 +1149,12 @@ impl EmitState {
             let inside = EmitFlow { statement: flow.statement, can_throw: true, ..EmitFlow::plain() };
             let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
             if fallback_inside { walk.async_bound = String::from("__nikaia_deadline"); }
-            if !deferred && deadline == "" && self.task_holds_failure(world, &scope.function, started, &channel) { hold = format!("__hold_{}", started); }
+            if self.task_holds_failure(world, &scope.function, started, &channel) && (deadline == "" || self.task_holds_a_timeout(world, &scope.function, &channel)) { hold = format!("__hold_{}", started); }
             walk.async_hold = nikaia_std::block::Text::from(hold.to_string());
+            if fell_inside { walk.async_fell = String::from("paused"); }
             self.emit_core_block(world, walk, &mut inner, host, body, depth, inside, &inside_scope, &EmitTail::Value)?;
             walk.async_bound = String::from("");
+            walk.async_fell = String::from("");
             walk.async_hold = String::from("");
             failing = inner.buf.contains('?') || inner.buf.contains("return") || bound_outside;
             if !::core::convert::identity(match (AsRef::<str>::as_ref(&(inner.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
@@ -1159,8 +1188,10 @@ impl EmitState {
             if fallback_inside { walk.async_bound = String::from("__nikaia_deadline"); }
             let mut opening: Option<String> = None;
             if first != "" { opening = Some(String::from("nikaia_std::task::admission_first(__nikaia_admission).await;")); }
+            if fell_inside { walk.async_fell = String::from("paused"); }
             self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, inside, &inside_scope, &EmitTail::Return, opening)?;
             walk.async_bound = String::from("");
+            walk.async_fell = String::from("");
             out.push(")");
         }
         if deferred { out.push(")"); }

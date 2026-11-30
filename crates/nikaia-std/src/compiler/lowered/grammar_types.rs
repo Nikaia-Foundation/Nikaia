@@ -533,7 +533,10 @@ pub(crate) fn grammar_types_generic(items: &[Spanned<Item>]) -> GrammarTypesGene
     for item in items.iter() {
         match &item.node {
             Item::Grammar(def) => {
-                for rule in def.rules.iter().filter(|&r| { !r.generics.is_empty() }) { found.rules.insert((def.name, rule.name)); }
+                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { for __nikaia_item in __nikaia_cursor {
+                    if !__nikaia_apply(&__nikaia_item, |&r| { !r.generics.is_empty() }) { continue; } let rule = __nikaia_item; 
+                    found.rules.insert((def.name, rule.name));
+                } } } }
                 found.chooses = grammar_types_wanted(def) || found.chooses;
             },
             _ => { },
@@ -613,7 +616,7 @@ pub(crate) fn grammar_types_written(expr: &Expr, words: &winnow_grammar::Interne
     match expr {
         Expr::Variable(name, _) => { let name = *name; return Some(grammar_types_named(name, vec![])) },
         Expr::Path(segments, _) => {
-            let spelled: Vec<String> = segments.iter().map(|s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }).collect::<Vec<_>>();
+            let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             return Some(grammar_types_named(intern(&nikaia_std::block::Text::from(spelled.join("::"))), vec![]));
         },
         Expr::Index { base, index, .. } => {

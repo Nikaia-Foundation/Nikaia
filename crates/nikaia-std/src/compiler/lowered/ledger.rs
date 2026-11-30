@@ -515,7 +515,6 @@ pub(crate) fn provenance_of(value: &str, n: i64) -> Result<Provenance, nikaia_st
 }
 
 pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refused>> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let whole = written.trim();
     let c: Vec<scalar> = nikaia_std::list::scalars(whole.chars());
     let space = find_last(&c, ' ');
@@ -532,9 +531,9 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let mut parameter: Option<String> = None;
     if open >= 0 {
         if !resource.ends_with(')') { return Err(nikaia_std::error::throwing(Refused::Because(format!("a resource is `kind(parameter)`, and `{}` has no `)`", resource)), &"touch_of")); }
-        let named = __keep_frame.put(slice(&r, 0, open));
+        let named = slice(&r, 0, open);
         kind = nikaia_std::block::Text::from(named.trim().to_string());
-        let inside = __keep_frame.put(slice(&r, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(r.len() as i64, 1) }));
+        let inside = slice(&r, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(r.len() as i64, 1) });
         parameter = Some(nikaia_std::block::Text::from(inside.trim().to_string()));
     }
     if kind.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch needs a resource kind, found `{}`", whole)), &"touch_of")); }
@@ -615,12 +614,11 @@ pub fn variant_of(written: &str) -> VariantContract {
 }
 
 pub(crate) fn field_of(written: &str) -> FieldContract {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut field: String = nikaia_std::block::Text::from(written.trim().to_string());
     let mut public = false;
     if field.starts_with("pub ") {
         public = true;
-        let rest = __keep_frame.put(from_char(&field, 4));
+        let rest = from_char(&field, 4);
         field = nikaia_std::block::Text::from(rest.trim().to_string());
     }
     let c: Vec<scalar> = nikaia_std::list::scalars(field.chars());

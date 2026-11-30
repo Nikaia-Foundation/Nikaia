@@ -772,7 +772,7 @@ pub(crate) fn check_core_method_cloned(state: &mut CheckState, expr: &Expr, on: 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_cloned_item(item: &Ty) -> Ty {
     match item {
-        Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(|part| { unviewed_type(part) }).collect::<Vec<_>>()),
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { unviewed_type(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         _ => unviewed_type(item),
     }
 }

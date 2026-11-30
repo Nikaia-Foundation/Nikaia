@@ -1,0 +1,6 @@
+// Two tasks that both print meet on stdout and are refused (NK2104), though
+// each print can fail (ADR-392): a task's failure arrives where it is waited
+// for (ADR-async-v7 D22), so it does not hide what the task touches.
+fn main() throws {
+    (async println("x"), async println("y"))
+}

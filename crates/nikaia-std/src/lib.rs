@@ -172,7 +172,7 @@ pub mod text {
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
     pub use crate::grammar::Span;
-    /// One match of a search, a view of the searched text (ADR-374, without
+    /// One match of a search, a view of the searched text (ADR-text-positions-v1, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
 }
@@ -208,6 +208,9 @@ pub mod meta {
 /// `no_effect` and `clone_on_copy`: a function's precondition (an `assert` at
 /// its top) is lowered a checked wrapper that clones its operands and an
 /// unchecked body that starts with `();` (`hash.nika`'s `sha256_be32`, #2957).
+/// `match_single_binding`, as in `compiler` below: a chain over a list is a
+/// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
+/// made lives as long as the loop (ADR-chain-loop-v1 D6, #2927).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,
@@ -221,7 +224,8 @@ pub mod meta {
     clippy::useless_conversion,
     clippy::needless_borrow,
     clippy::type_complexity,
-    clippy::borrow_deref_ref
+    clippy::borrow_deref_ref,
+    clippy::match_single_binding
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");
@@ -632,7 +636,7 @@ pub mod prelude {
     pub use crate::text::TextNormalized as _;
     // A text between quotes as Rust's `{:?}` writes it, `s.quoted()` (#804).
     pub use crate::text::TextQuoted as _;
-    // A text's own positions and the cuts at them, `s.before(p)` (ADR-374).
+    // A text's own positions and the cuts at them, `s.before(p)` (ADR-text-positions-v1).
     pub use crate::text::TextPositions as _;
     // **How a value goes into text both kinds flow into**
     // ([ADR-282](../../../docs/specification/adr/adr-282.md) D5): the tier

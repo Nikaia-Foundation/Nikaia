@@ -1,4 +1,4 @@
-//! **A position the text hands out cuts it by name** (ADR-374 D1-D3, Part I
+//! **A position the text hands out cuts it by name** (ADR-text-positions-v1 D1-D3, Part I
 //! 2.6, #453 step 6): a match's `start` and `end` cut the text with `before`,
 //! `after` and `between`; a text takes no `[…]`, so a cut in brackets, a
 //! number the program made up included, is `NK1214` (#2521).
@@ -104,7 +104,7 @@ fn a_counter_and_a_wrong_step_are_refused() {
 }
 
 /// A match is no number: it does not cut a text in brackets, its own or
-/// another (ADR-374 D3).
+/// another (ADR-text-positions-v1 D3).
 #[test]
 fn a_position_of_another_text_is_refused() {
     let err = refused(

@@ -376,7 +376,7 @@ impl EmitState {
     pub fn branch_can_fail(ref self, world: ref EmitWorld, statement: i64, value: ref Expr) -> bool {
         match value {
             Expr::Call { func, args, config, .. } => {
-                return call_can_fail(world.words, self.own_contracts, world.library, self.described, func)
+                return call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func)
                     || self.emit_any_can_fail(world, statement, args)
                     || self.emit_config_can_fail(world, statement, config)
             },

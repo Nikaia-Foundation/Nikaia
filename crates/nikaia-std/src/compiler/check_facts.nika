@@ -62,7 +62,7 @@ pub enum FactPausing {
     Method(String),
 }
 
-/// **Which text a position belongs to** (ADR-374 D5): the text as
+/// **Which text a position belongs to** (ADR-text-positions-v1 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
 pub struct CheckPosText {
@@ -400,14 +400,33 @@ pub struct CheckFacts {
     /// group carries too (`task_sets` holds both), so a `join` under a
     /// `catch` takes the failure and the fallback does not run.
     pub held_tasks: collections::BTreeSet[i64],
+    /// **The handles whose fallback takes a crash or a full block**
+    /// (ADR-async-v7 D19, D22, D35), by the `async` node: the task can panic
+    /// or run over its budget, so its fallback's guarded block runs in
+    /// `task::fell`, which hands either to the fallback.
+    pub crashing_fallbacks: collections::BTreeSet[i64],
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
+    /// **The functions with a `join(within:)` under a `catch`** (D22,
+    /// #2940): a held failure there may be `task::TimedOut`, which their
+    /// group carries to it.
+    pub timed_handed_joins: collections::BTreeSet[String],
     /// **The `async e` bindings only other tasks name, two or more of them**
-    /// (ADR-async-v7 D8, a diamond, #986), by the `async` node: they read the
-    /// one value, so the lowering keeps it for all (`task::Read`). One that
-    /// moves it leaves the other's mention refused (`NK2105`).
+    /// (ADR-async-v7 D8, a diamond, #986), or a task and then the main line
+    /// (*Both read*, #2595), or one task alone that may lend it on
+    /// (#2596), by the `async` node: they read the one value, so
+    /// the lowering keeps it for all (`task::Read`). One that moves it leaves
+    /// the other's mention refused (`NK2105`).
     pub async_shared: collections::BTreeSet[i64],
+    /// **Such a binding whose value copies plainly** (a number, `bool`,
+    /// `char`), by the `async` node: the main line's wait copies it out of
+    /// the kept value; any other it views there (#2595).
+    pub async_shared_copies: collections::BTreeSet[i64],
+    /// **The `async e` bindings one task alone names**, by the `async` node:
+    /// kept as `async_shared` where the value does not copy plainly, since
+    /// that task may lend it on past its read (ADR-async-v7 D8, #2596).
+    pub async_lone: collections::BTreeSet[i64],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -503,6 +522,10 @@ pub struct CheckFacts {
     /// where nothing annotates it, so the call names it (`.sum::<i64>()`).
     pub summed: collections::BTreeMap[i64, String],
     pub copied_walks: collections::BTreeSet[i64],
+    /// **A name read whose value is a range**, by the read (a `Seq` that
+    /// replays, ADR-293 D16): a chain over it is one loop over the kept
+    /// range itself (ADR-chain-loop-v1 D6 rule 3, #2927).
+    pub kept_ranges: collections::BTreeSet[i64],
     /// **A `cloned()` over elements already owned below**, by the call
     /// (ADR-384 D2): nothing else holds them, so the lowering writes nothing.
     pub owned_clones: collections::BTreeSet[i64],
@@ -536,9 +559,9 @@ pub struct CheckFacts {
     /// `let` names no type, so its closure is cast to the `dyn Fn` below.
     pub let_kept_lambdas: collections::BTreeSet[i64],
     /// **Which text a position or a match a `let` holds belongs to**
-    /// (ADR-374 D5), by the binding.
+    /// (ADR-text-positions-v1 D5), by the binding.
     pub pos_texts: collections::BTreeMap[i64, CheckPosText],
-    /// **A position moved in a named unit** (ADR-374 D4), by the call: the
+    /// **A position moved in a named unit** (ADR-text-positions-v1 D4), by the call: the
     /// text it belongs to, which the move is handed below the language.
     pub pos_moves: collections::BTreeMap[i64, Expr],
     /// **The key of `entry` on a map keyed by owned text, given a literal or
@@ -580,6 +603,10 @@ pub struct CheckFacts {
     pub fallible_methods: collections::BTreeSet[i64],
     pub future_lambdas: collections::BTreeSet[i64],
     pub run_lambdas: collections::BTreeSet[i64],
+    /// **The locals a lambda in `run_lambdas` captures** (#2669): inside a
+    /// kept lambda that pauses, where tasks run on threads, its closure owns
+    /// a clone of each (`emit_arg_future`).
+    pub run_lambda_captures: collections::BTreeMap[i64, Vec[String]],
     /// A lambda run in place by a parameter whose type says `throws` (#1360):
     /// its body hands back a `Result`, as a kept one's does.
     pub failing_lambdas: collections::BTreeSet[i64],
@@ -716,12 +743,17 @@ pub struct CheckFacts {
     /// **An argument of a grammar's entry that is a `Bytes`** (ADR-grammar-input-v1 D1), by
     /// the argument: the call enters the grammar's copy over bytes.
     pub bytes_entries: collections::BTreeSet[i64],
+    /// **An argument of a grammar's entry that is a `String` or a view of
+    /// one** (#2716), by the argument: a `@stream` entry's walk hands it to
+    /// the engine as text (`parse_<rule>_str_each`), which is not checked as
+    /// UTF-8 again.
+    pub text_entries: collections::BTreeSet[i64],
     /// **A grammar of this file entered with a `Bytes`**, by its name: it is
     /// lowered a second time, with `input bytes;`.
     pub bytes_grammars: collections::BTreeSet[String],
     /// **A grammar of this file entered with text**, by its name: its `here`
     /// is a `text::Pos` and its `span(p)` a `text::Match` of the input
-    /// (ADR-374 D7).
+    /// (ADR-text-positions-v1 D7).
     pub text_grammars: collections::BTreeSet[String],
     pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
     pub lent_args: collections::BTreeSet[i64],
@@ -1092,8 +1124,12 @@ impl CheckFacts {
             async_waits: collections::BTreeMap(),
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
+            crashing_fallbacks: collections::BTreeSet(),
             handed_joins: collections::BTreeSet(),
+            timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
+            async_shared_copies: collections::BTreeSet(),
+            async_lone: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),
@@ -1124,6 +1160,7 @@ impl CheckFacts {
             text_slot_collects: collections::BTreeSet(),
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
+            kept_ranges: collections::BTreeSet(),
             owned_clones: collections::BTreeSet(),
             defaulted_entries: collections::BTreeMap(),
             filter_patterns: collections::BTreeSet(),
@@ -1152,6 +1189,7 @@ impl CheckFacts {
             fallible_methods: collections::BTreeSet(),
             future_lambdas: collections::BTreeSet(),
             run_lambdas: collections::BTreeSet(),
+            run_lambda_captures: collections::BTreeMap(),
             failing_lambdas: collections::BTreeSet(),
             failing_through_lambdas: collections::BTreeMap(),
             failing_through_calls: collections::BTreeMap(),
@@ -1200,6 +1238,7 @@ impl CheckFacts {
             set_alternatives: collections::BTreeMap(),
             task_handles: collections::BTreeSet(),
             bytes_entries: collections::BTreeSet(),
+            text_entries: collections::BTreeSet(),
             bytes_grammars: collections::BTreeSet(),
             text_grammars: collections::BTreeSet(),
             method_options: collections::BTreeMap(),

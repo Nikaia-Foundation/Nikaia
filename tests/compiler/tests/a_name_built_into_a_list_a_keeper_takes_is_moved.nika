@@ -1,0 +1,21 @@
+// A `let`-bound list literal lends the names built into it only while it
+// stays in the function (ADR-views-v4 D5, #2631). Handed whole to a `std`
+// parameter that keeps its text (`process::run`'s `args: Vec[String]`), the
+// list keeps them: `t` is moved into it, and reading it again is NK2105, as
+// for the list written at the call, not a list of views refused at the
+// `let` (NK1103) or lowered as `EitherText` and refused by rustc (NK1343).
+use std::process
+
+fn who() -> String {
+    let mut s = String()
+    s.push_str("hi")
+    return s
+}
+
+fn main() throws {
+    let t = who()
+    let args: Vec[String] = ["-c", t]
+    let r = process::run("echo", args)
+    print(r.stdout)
+    println(t)
+}

@@ -511,7 +511,7 @@ impl CheckState {
             return;
         }
         let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
-        if self.findings.iter().any(|f| { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) { return; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
         self.findings.push(check_refusal("", &place, nikaia_std::block::Text::from(message.to_string()), vec![], None));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -273,6 +273,8 @@ impl EmitState {
             let declared = walk.preluded.clone()
             // So is the deadline a fallback's guarded block takes (D16).
             let bound = walk.async_bound.clone()
+            // And how it catches its task's crash (#2809).
+            let fell = walk.async_fell.clone()
             let mut rendered = EmitOut::empty()
             let st = rendered.mark()
             let keeps = walk.async_keeps
@@ -294,6 +296,7 @@ impl EmitState {
             walk.async_hoisted.truncate(hoisted)
             walk.preluded = declared
             walk.async_bound = bound
+            walk.async_fell = fell
         }
 
         let pad = "    ".repeat(depth)
@@ -1726,6 +1729,14 @@ impl EmitState {
             out.push(pad)
             out.push("}")
             return
+        }
+        // **A `for` over a chain of a list's elements is one loop**
+        // (ADR-chain-loop-v1 D6, #2927): the steps open the body.
+        if !viewed && !self.facts.fallible_loops.contains(at) && !self.facts.timed_loops.contains(at) && !self.facts.lent_stream_loops.contains(at) {
+            let copied = self.emit_stmt_loop_copies(world, bindings, at)
+            if self.emit_list_for(world, walk, out, host, iter, bound, allowed, copied, body, depth, flow, scope) {
+                return
+            }
         }
         // **A list the body pushes onto once a turn is asked for its room
         // first** (#2385): a `for` over a place it lends walks a known number

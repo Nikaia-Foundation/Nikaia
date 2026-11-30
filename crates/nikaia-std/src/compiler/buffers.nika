@@ -1036,11 +1036,25 @@ fn walked_statement(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, holes_of
         Stmt::Assign { target, op, value } => {
             spawns_in(value, ask, holes_of, walk)
             nested_blocks(value, at, ask, holes_of, unaliased, walk)
-            let origins = origins_of(value, ask, holes_of, unaliased, walk)
+            let mut origins = origins_of(value, ask, holes_of, unaliased, walk)
             let root = root_of(ask.names, target) ?? return
             let whole = op == null && match target {
                 Expr::Variable(_, _) => true,
                 else => false,
+            }
+            // **A copy assigned to a name of text is text of its own**: the
+            // name holds a `String` (NK1105 asks for the `.clone()` of a view
+            // put into it), so `n = head[0].clone()` points into nothing,
+            // whatever the list `head` holds views of.
+            if whole && (text_local(root, ask, walk) || a_buffer_local(root, walk)) {
+                match value {
+                    Expr::MethodCall { method, .. } => {
+                        if ask.names.resolve(method) == "clone" {
+                            origins = collections::BTreeSet()
+                        }
+                    }
+                    else => {}
+                }
             }
             if !whole {
                 note_change(root, at, walk)
@@ -1515,32 +1529,32 @@ fn ending_of(block: ref Block) -> Expr? {
     }
 }
 
-// **Text a method of this package hands back as its own** (#933), as a
-// function's (`a_call_buffer`): every method by that name hands back the same
-// owned text or bytes and takes no keep, and `std` has none by that name.
-// `let hex = host.hex(seed)` is then this frame's buffer, and a view of it
-// that leaves lives in the caller's keep.
+// **Text a method hands back as its own** (#933), as a function's
+// (`a_call_buffer`): every method by that name, this package's and `std`'s,
+// hands back the same owned text or bytes and takes no keep. `let hex =
+// host.hex(seed)` is then this frame's buffer, and so is `let t =
+// s.replace(")", "")` (#2688): a view of it that leaves lives in the caller's
+// keep.
 fn text_by_every_method(ask: ref BufferAsk, method: ref String) -> String? {
-    if method_keys(ask.library_methods, method).len() > 0 {
-        return null
-    }
     let mut found: String? = null
-    for key in method_keys(ask.own_methods, method) {
-        let contract = ask.own.functions[key] ?? return null
-        if takes_a_keep(contract) {
-            return null
+    for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
+        for key in method_keys(index, method) {
+            let contract = ledger.functions[key] ?? return null
+            if takes_a_keep(contract) {
+                return null
+            }
+            let signature = contract.signature ?? return null
+            let result = signature.result ?? return null
+            if !is_a_buffer(result) || a_ledger_type_with_a_view(result) {
+                return null
+            }
+            let text = result.text()
+            let before = found?.clone() ?? ""
+            if found != null && before != text {
+                return null
+            }
+            found = text
         }
-        let signature = contract.signature ?? return null
-        let result = signature.result ?? return null
-        if !is_a_buffer(result) || a_ledger_type_with_a_view(result) {
-            return null
-        }
-        let text = result.text()
-        let before = found?.clone() ?? ""
-        if found != null && before != text {
-            return null
-        }
-        found = text
     }
     return found
 }
@@ -1718,7 +1732,7 @@ fn lists_text(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> boo
     return (element == "String" || element == "str") && ty.generics[0].generics.len() == 0
 }
 
-// A method that cuts a text at its ends or at a `text::Pos` (ADR-374 D3), or
+// A method that cuts a text at its ends or at a `text::Pos` (ADR-text-positions-v1 D3), or
 // copies it (#915): what it hands back is a view of the text it is called on,
 // and a copy of it is no view.
 fn buffers_a_trim(method: ref String) -> bool {

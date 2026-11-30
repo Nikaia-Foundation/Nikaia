@@ -1,0 +1,40 @@
+// A `String?` option the body only reads with `??` is lent (ADR-282 D5,
+// #1729, #2607): the name handed to it stays the caller's.
+
+fn made() -> String {
+    return f"own{1}"
+}
+
+fn in_a_hole(x: i64; label: String? = null) -> String {
+    return f"{label ?? "-"}{x}"
+}
+
+fn in_a_let(x: i64; label: String? = null) -> i64 {
+    let s = label ?? "-"
+    return s.len() + x
+}
+
+fn through_a_method(x: i64; label: String? = null) -> i64 {
+    let n = label?.len() ?? 0
+    return n + x
+}
+
+struct Labeller {
+    base: i64,
+}
+
+impl Labeller {
+    fn show(ref self; label: String? = null) -> String {
+        return f"{label ?? "-"}{self.base}"
+    }
+}
+
+fn main() throws {
+    let o = made()
+    println(in_a_hole(1; label: o))
+    println(in_a_let(2; label: o))
+    println(through_a_method(3; label: o))
+    println(Labeller { base: 4 }.show(label: o))
+    println(in_a_hole(5))
+    println(o)
+}

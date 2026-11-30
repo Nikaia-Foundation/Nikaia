@@ -1,0 +1,43 @@
+// A tuple literal whose named parts are views of values that copy is copied
+// out where a tuple of the values is wanted (ADR-387 D1, #2738): `self` of a
+// `u64` method is lent, and `(self, false)` hands back a `(u64, bool)`.
+trait Whole {
+    fn parts(self) -> (u64, bool) sync
+}
+
+impl Whole for u64 {
+    fn parts(self) -> (u64, bool) sync {
+        return (self, false)
+    }
+}
+
+struct Point {
+    x: i64,
+}
+
+impl Point {
+    fn twice(self) -> (i64, i64) sync {
+        let x = self.x
+        return (x, x + 1)
+    }
+}
+
+trait Halves {
+    fn halves(self) -> (i64, bool, i64) sync
+}
+
+impl Halves for i64 {
+    fn halves(self) -> (i64, bool, i64) sync {
+        let copy = self
+        return (copy, true, self)
+    }
+}
+
+fn main() throws {
+    let a: u64 = 5
+    println(a.parts().0)
+    println(Point { x: 3 }.twice().1)
+    let b: i64 = 7
+    let (one, flag, two) = b.halves()
+    println(f"{one} {flag} {two}")
+}

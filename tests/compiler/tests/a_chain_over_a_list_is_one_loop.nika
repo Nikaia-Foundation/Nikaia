@@ -1,0 +1,39 @@
+// A chain over a list ended by count, sum, fold, any, all or find is one
+// loop the compiler writes (ADR-chain-loop-v1 D6, #2927): filter, map, take
+// and skip in its body, a skip right after the list the cursor's own nth,
+// and a count after a last filter adds the condition.
+struct P { name: String, n: i64 }
+fn twice(x: i64) -> i64 { return x * 2 }
+fn main() throws {
+    let xs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    let ws = ["a", "bb", "ccc", "dddd"]
+    let ps = [P { name: "x", n: 1 }, P { name: "yy", n: 5 }]
+    let fs = [1.5, 2.5]
+    let lim = 3
+    println(f"{xs.iter().filter(fn(x) { x > lim }).count()}")
+    println(f"{xs.iter().filter(fn(x) { x % 2 == 0 }).map(fn(x) { x * x }).sum()}")
+    println(f"{xs.iter().sum()}")
+    println(f"{xs.iter().skip(3).sum()}")
+    println(f"{xs.iter().skip(30).sum()}")
+    println(f"{xs.iter().skip(0).count()}")
+    println(f"{xs.iter().take(0).count()}")
+    println(f"{xs.iter().map(fn(x) { x + 1 }).take(3).sum()}")
+    println(f"{xs.iter().filter(fn(x) { x > 2 }).skip(2).take(3).fold(0, fn(a, x) { a * 10 + x })}")
+    println(f"{xs.iter().any(fn(x) { x > 9 })} {xs.iter().all(fn(x) { x > 0 })} {xs.iter().map(fn(x) { x - 5 }).all(fn(x) { x > 0 })}")
+    println(f"{xs.iter().map(fn(x) { x * 3 }).find(fn(x) { x > 10 }) ?? -1} {xs.iter().find(fn(x) { x > 100 }) ?? -1}")
+    println(f"{ws.iter().filter(fn(w) { w.len() > 1 }).count()} {ws.iter().map(fn(w) { w.len() }).sum()}")
+    println(f"{ws.iter().find(fn(w) { w.starts_with("c") }) ?? "none"}")
+    println(f"{ps.iter().map(fn(p) { p.n }).sum()} {ps.iter().filter(fn(p) { p.name.len() > 1 }).count()}")
+    println(f"{ps.iter().fold("", fn(a, p) { f"{a}{p.name}" })}")
+    println(f"{fs.iter().sum()} {fs.iter().map(fn(f) { f * 2.0 }).sum()}")
+    println(f"{xs.iter().map(twice).sum()}")
+    println(f"{xs.iter().filter(fn(x) { ws.iter().filter(fn(w) { w.len() == x }).count() > 0 }).count()}")
+    let ys = [5, 8]
+    println(f"{ys.iter().map(fn(y) { xs.iter().filter(fn(x) { x < y }).count() }).sum()}")
+    let s: i64 = xs.iter().map(fn(x) { x }).sum()
+    println(f"{s}")
+    let n2 = 2
+    println(f"{xs.iter().filter(fn(x) { x > 3 }).skip(2).count()} {xs.iter().filter(fn(x) { x > 3 }).skip(100).count()} {xs.iter().filter(fn(x) { x > 3 }).skip(n2).skip(1).count()}")
+    println(f"{xs.iter().map(fn(x) { x * 2 }).filter(fn(x) { x > 7 }).count()} {xs.iter().skip(2).filter(fn(x) { x > 7 }).count()} {xs.iter().filter(fn(x) { x > 1 }).take(3).count()}")
+    println(f"{xs.iter().take(4).filter(fn(x) { x > 1 }).count()} {xs.iter().skip(4).count()}")
+}

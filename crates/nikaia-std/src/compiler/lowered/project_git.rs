@@ -159,7 +159,10 @@ pub(crate) async fn project_git_hash(checkout: &std::path::Path, rev: &str, subd
         if spaces != 2 { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading `{}` in {}: `git cat-file` gave no object", path, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
         if end > all.len() as i64 { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading `{}` in {}: `git cat-file` gave no whole object", path, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
         project_git_u64(&mut stream, u64::try_from(size).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")));
-        for b in all.iter().copied().skip(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).take(nikaia_std::count::of(size)) { stream.push(b); }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter().copied() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(size); for __nikaia_item in __nikaia_cursor {
+            if __nikaia_count_2 == 0 { break; } __nikaia_count_2 -= 1; let b = __nikaia_item; 
+            stream.push(b);
+        } } } }
         at = unsafe { nikaia_std::proven::add::<i64>(end, 1) };
     }
     Ok(format!("sha256:nkpkg1:{}", hash::sha256_hex(&stream)))

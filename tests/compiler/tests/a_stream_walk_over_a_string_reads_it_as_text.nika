@@ -1,0 +1,43 @@
+// **A walk of a text `@stream` entry over a `String` reads it as text**
+// (ADR-grammar-typed-read-v2 D7, #2716): the lowering calls the engine's
+// `parse_<rule>_str_each`, which does not check the input as UTF-8 again,
+// both for a `for` over the entry and for the walk on a thread; a `Bytes`
+// stays on `parse_<rule>_slice_each`, which checks it as it reads. Another
+// package's walk takes the input as text or bytes, as its caller has it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    fs::write("p.nika", tmp, "struct Item {\n\tword: String,\n}\n\ngrammar Words {\n\t@stream entry rule items -> Item = item*\n\trule item -> Item = w:until(\";\") \";\" -> { Item { word: w.clone() } }\n}\n\nfn make(s: String) -> String {\n\tlet mut g = String()\n\tg.push_str(s)\n\treturn g\n}\n\nfn walked(text: String) -> i64 throws {\n\tlet mut seen = 0\n\tfor it in Words::items(text) {\n\t\tprintln(f\"walked {it.word}\")\n\t\tseen += 1\n\t}\n\treturn seen\n}\n\nfn main() throws {\n\tlet text = make(\"a;b;\")\n\tfor it in Words::items(text) {\n\t\tprintln(it.word)\n\t}\n\tlet all = Words::items(make(\"c;d;\"))\n\tfor it in all {\n\t\tprintln(it.word)\n\t}\n\tfor it in Words::items(Bytes(\"e;f;\".bytes().collect())) {\n\t\tprintln(it.word)\n\t}\n\tprintln(f\"to the end: {walked(\"x;y;\") catch { -1 }}\")\n\tprintln(f\"broken: {walked(\"x;y\") catch { -1 }}\")\n}\n")
+    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
+    let rust = fs::read_to_string("p.rs", tmp)
+    println(f"walked as text: {rust.split("parse_items_str_each(").count() - 1}")
+    println(f"walked as bytes: {rust.split("parse_items_slice_each(").count() - 1}")
+    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    println(ran.stdout.trim())
+    println(f"exit {ran.code}")
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/app/src"])
+    fs::write("words/nikaia.toml", tmp, "[package]\nname = \"words\"\nversion = \"0.1.0\"\n")
+    fs::write("words/src/main.nika", tmp, "pub struct Item {\n\tpub word: String,\n}\n\npub grammar Words {\n\t@stream entry rule items -> Item = item*\n\trule item -> Item = w:until(\";\") \";\" -> { Item { word: w.clone() } }\n}\n")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nwords = { path = \"../words\" }\n")
+    fs::write("app/src/main.nika", tmp, "use words\n\nfn make(s: String) -> String {\n\tlet mut g = String()\n\tg.push_str(s)\n\treturn g\n}\n\nfn main() throws {\n\tfor it in words::Words::items(make(\"a;b;\")) {\n\t\tprintln(it.word)\n\t}\n\tfor it in words::Words::items(Bytes(\"c;d;\".bytes().collect())) {\n\t\tprintln(it.word)\n\t}\n\tlet text = words::Words::items(make(\"e;f;\"))\n\tfor it in text {\n\t\tprintln(it.word)\n\t}\n\tlet bytes = words::Words::items(Bytes(\"g;h\".bytes().collect()))\n\tfor it in bytes {\n\t\tprintln(it.word)\n\t}\n}\n")
+    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let mut shown: Vec[String] = []
+    for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+        let text = line.trim()
+        if !text.starts_with("Compiling") && !text.starts_with("Finished") && !text.starts_with("Running") {
+            shown.push(line.clone())
+        }
+    }
+    println(shown.join("\n"))
+    println(f"exit {out.code}")
+}

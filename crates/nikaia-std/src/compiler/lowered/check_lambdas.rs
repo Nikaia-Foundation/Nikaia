@@ -110,6 +110,18 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_run_lambdas_captures(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, id: i64, params: &[winnow_grammar::Symbol], body: &Block) {
+        let named = lambda_names(world, body);
+        let own = lambda_own(world, params);
+        let mut captured: Vec<String> = vec![];
+        captured.reserve(named.iter().size_hint().0); for name in named.iter() {
+            if own.contains(name) || self.run_code.contains(name) || self.binding(name).is_none() { continue; }
+            captured.push(nikaia_std::block::Text::from(name.to_string()));
+        }
+        if !captured.is_empty() { self.facts.run_lambda_captures.insert(id, captured); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_kept_lambda_takes_these(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, pauses: bool, who: &str, span: &Span) {
         match value {
             Expr::Closure { params, body, .. } => { self.takes_of_a_lambda(world, value, params, body, pauses, who, span); },

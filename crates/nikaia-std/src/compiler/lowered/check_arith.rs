@@ -204,6 +204,13 @@ pub(crate) fn arith_the_variable_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 pub(crate) fn arith_structural(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. } | Expr::If { .. } | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Match { .. } | Expr::Select(_, _) | Expr::Return(_, _) | Expr::Throw(_, _) | Expr::TryCatch { .. } | Expr::Range { .. } | Expr::Continue(_) | Expr::Break(_)) }
 
+pub(crate) fn arith_a_bare_task(expr: &Expr) -> bool {
+    match expr {
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); !matches!(inner, Expr::Closure { .. }) },
+        _ => false,
+    }
+}
+
 pub(crate) fn arith_a_name(expr: &Expr) -> bool { matches!(expr, Expr::Variable(_, _)) }
 
 pub(crate) fn arith_shown(written: &str) -> String {
@@ -262,7 +269,7 @@ impl CheckState {
         if !left_collection && !is_a_collection_type(right) {
             if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
                 let kind = if is_a_text_position(left) { text_position_kind(left) } else { text_position_kind(right) };
-                let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-374 D1, D2).");
+                let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v1 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");
                 self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a `{}`.", symbol, kind), vec![note], Some(help)));
             } else if text_or_bool_in_arithmetic(&op, left, right) {
@@ -351,7 +358,7 @@ impl CheckState {
     pub(crate) fn a_value_of_no_known_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) {
         let open = arith_a_number_literal(expr) || self.number_shaped(world, expr) || self.a_call_of_open_members(world, expr) || self.a_name_of_an_open_comptime(world, expr) || self.a_member_of_an_open_argument(world, expr) || self.a_coalesce_of_numbers(world, expr) || arith_a_named_call(world, expr, "asset");
         let said = arith_a_name(expr);
-        let structural = arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
+        let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
         let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(&world.here, world, expr) || self.refused_where_it_is_lowered(world, expr);
         let of_an_unknown = self.a_member_of_an_unknown(world, expr);
         if said || per_call || of_an_unknown {
@@ -421,7 +428,7 @@ impl CheckState {
         };
         if args.is_empty() { return false; }
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(nikaia_std::index::get(&args, 0)) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        calls.iter().copied().all(|at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match calls.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

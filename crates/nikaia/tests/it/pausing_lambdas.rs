@@ -144,7 +144,9 @@ fn a_lambda_that_does_not_pause_keeps_the_plain_closure() {
         Build::default(),
     );
     assert!(!rust.contains("nikaia_std::seq::"), "{rust}");
-    assert!(rust.contains(".map(|x|"), "{rust}");
+    // The chain is one loop (ADR-chain-loop-v1 D6); its lambda stays the
+    // plain closure.
+    assert!(rust.contains("|x| { x * 2 }"), "{rust}");
 }
 
 /// **D3: a pause inside a door is `NK2202`**, which Part II 12.2 has always

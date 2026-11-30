@@ -89,14 +89,14 @@ pub(crate) fn comptime_bundle_artifacts(messages: &str, named: &[String], librar
                 }
             }
         }
-        if named.iter().any(|each| { AsRef::<str>::as_ref(&(each)) == AsRef::<str>::as_ref(&(name)) }) {
-            let rlib = match files.iter().find(|&file| { cargo_json_extension(file) == "rlib" }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            let rlib = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&file| { cargo_json_extension(file) == "rlib" }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
             rlibs.push((name, nikaia_std::fs::path::clone(&(rlib))));
         } else if name == library {
-            dylib = match files.iter().find(|&file| {
+            dylib = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&file| {
                 let extension = cargo_json_extension(file);
                 extension == "so" || extension == "dylib" || extension == "dll"
-            }) {
+            }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
                 Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
                 None => None,
             };
@@ -105,7 +105,7 @@ pub(crate) fn comptime_bundle_artifacts(messages: &str, named: &[String], librar
     ComptimeBundleArtifacts { dylib, rlibs, dirs }
 }
 
-pub(crate) fn comptime_bundle_named() -> Vec<String> { COMPTIME_BUNDLE_NAMED.iter().map(|name| { nikaia_std::block::Text::from(name.to_string()) }).collect::<Vec<_>>() }
+pub(crate) fn comptime_bundle_named() -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match COMPTIME_BUNDLE_NAMED.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ComptimeBundleToolchain {
@@ -348,7 +348,7 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
-    let deps: Vec<fs::Path> = lines.iter().skip(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(3, named) })).map(|line| { comptime_bundle_path(nikaia_std::either_text::either(nikaia_std::block::Text::from(line.to_string()))) }).collect::<Vec<_>>();
+    let deps: Vec<fs::Path> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(3, named) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |line| { comptime_bundle_path(nikaia_std::either_text::either(nikaia_std::block::Text::from(line.to_string()))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if deps.is_empty() { return None; }
     let stamp = match comptime_bundle_stamp_of(&dylib, &rlibs, &libdir) {
         Ok(value) => value,
@@ -522,7 +522,10 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
         None => { },
         Some(parent) => { libraries.push(parent); },
     }
-    for dir in bundle.deps.iter().take(1) { libraries.push(nikaia_std::fs::path::clone(&(dir))); }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bundle.deps.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = 1; for __nikaia_item in __nikaia_cursor {
+        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let dir = __nikaia_item; 
+        libraries.push(nikaia_std::fs::path::clone(&(dir)));
+    } } } }
     libraries.push(comptime_bundle_path(nikaia_std::either_text::either(host.target_libdir())));
     let ran = match host.run_child(&binary, &named, &libraries, name) {
         Ok(value) => value,

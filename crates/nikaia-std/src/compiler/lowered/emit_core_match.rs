@@ -483,13 +483,13 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_copied_bindings(&self, at: i64) -> Vec<String> { self.facts.copied_bindings.iter().filter(|copied| { copied.0 == at }).map(|copied| { nikaia_std::block::Text::from(copied.1.to_string()) }).collect::<Vec<_>>() }
+    pub(crate) fn emit_copied_bindings(&self, at: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.copied_bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |copied| { copied.0 == at }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::Text::from(copied.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_guard_copies(&self, at: i64) -> Vec<String> {
         match self.facts.guards_inside_boxes.get(&at) {
             None => vec![],
-            Some(names) => names.iter().map(|name| { nikaia_std::block::Text::from(name.to_string()) }).collect::<Vec<_>>(),
+            Some(names) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -262,7 +262,9 @@
 // beside the next batch and logged to DIR/proved.log (#1823, drive_proved_start:
 // `PROVED ...` lines, a WAKE where it fell); `--proved DIR SHA` measures one
 // commit, `--proved-lines DIR VERSION SHA SUMMARY` logs a `scripts/proved.nika`
-// output and prints its lines, `--proved-report DIR` prints DIR/proved.out
+// output and prints its lines, `--proved-summed DIR VERSION SHA SCRIPT` does
+// so for what `sh SCRIPT` (a stand-in for proved.nika) writes on stdout and
+// stderr (drive_proved_summed), `--proved-report DIR` prints DIR/proved.out
 // (for tests).
 // `--issue NAME...` prints each brief's issue number (drive_issue) or `none`;
 // `--post-body BRIEF` prints the comment that posts BRIEF, its text on standard input, `--run-body DIR
@@ -1233,15 +1235,23 @@ fn drive_proved(dir: String, sha: String) throws {
 		return
 	}
 	let summed = process::run("sh", ["-c", f"cd '{tree}' && {cache} '{exe}' run scripts/proved.nika -- bounds-report.txt"])
-	// stderr apart: the compiler's warnings on proved.nika are not the figures.
-	if !summed.ok || !summed.stdout.starts_with("proved: ") {
-		drive_append(out, f"PROVED {short} not measured: scripts/proved.nika failed: {drive_tail(summed.stderr, 1)}")
-		drive_proved_clean(base)
-		return
-	}
 	let version = drive_proved_version(drive_read(f"{tree}/CHANGELOG.md"))
-	for l in drive_proved_lines(dir, version, sha, summed.stdout) { drive_append(out, l) }
+	for l in drive_proved_summed(dir, version, sha, summed) { drive_append(out, l) }
 	drive_proved_clean(base)
+}
+
+// The lines a run of scripts/proved.nika gives: its figures read from stdout
+// alone (drive_proved_lines), since the compiler's warnings on proved.nika
+// stand on stderr before them (#2604); a run that failed, or whose stdout
+// holds no summary, gives one `not measured` line with stderr's last line
+// (stdout's when stderr is empty).
+fn drive_proved_summed(dir: String, version: String, sha: String, summed: process::Output) -> Vec[String] throws {
+	if summed.ok && summed.stdout.starts_with("proved: ") {
+		return drive_proved_lines(dir, version, sha, summed.stdout)
+	}
+	let mut why = drive_tail(summed.stderr, 1)
+	if why.trim().len() == 0 { why = drive_tail(summed.stdout, 1) }
+	return [f"PROVED {drive_short(sha)} not measured: scripts/proved.nika failed: {why}"]
 }
 
 // Removes a measurement's worktree and directory, its target too.
@@ -6335,6 +6345,11 @@ fn main() throws {
 	}
 	if args.len() == 6 && args[1] == "--proved-lines" {
 		for l in drive_proved_lines(args[2], args[3], args[4], drive_read(args[5])) { println(l) }
+		return
+	}
+	if args.len() == 6 && args[1] == "--proved-summed" {
+		let summed = process::run("sh", [f"./{args[5]}"])
+		for l in drive_proved_summed(args[2], args[3], args[4], summed) { println(l) }
 		return
 	}
 	if args.len() == 3 && args[1] == "--proved-report" {

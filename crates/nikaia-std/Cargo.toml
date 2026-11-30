@@ -31,7 +31,7 @@ trace = ["winnow-grammar/trace"]
 # without it, so it neither compiles the 3.5 MB of `compiler/lowered/` nor is
 # rebuilt when a `tools/*.nika` changes. What `std` itself runs is in
 # `src/runtime` and always compiled.
-compiler = []
+compiler = ["dep:base85n"]
 # **Sockets, TLS and the asynchronous file ring** (#2152): `net`, its TLS
 # and the readiness poller, and the io_uring path of `fs`. On by default, so a
 # program's `std` is whole; the build-time bundle (ADR-321 D3) is built
@@ -55,6 +55,10 @@ hashbrown = { version = "0.17", default-features = false, features = ["allocator
 # **`Bytes::find` is `memchr`** (ADR-320 D6, #701): a word-wide search for one
 # byte, never a loop over them. Already in every build through `winnow`.
 memchr = "2"
+# **The key of a `nikaia.proofs` entry in Base85N** (ADR-270 D19 as amended on
+# #2941): the owner's encoding, a platform primitive until its Nikaia port is
+# ready (ADR-platform-layer-v1), and the compiler's alone.
+base85n = { version = "=0.5.1", optional = true }
 # **A pattern that arrives at run time runs on Rust's automata crates**
 # (ADR-regex-1 D8, `src/regex.rs`): `regex::Regex[regex::Dynamic]` wraps the
 # `meta::Regex` of this crate, which brings `regex-syntax` (the dialect, the

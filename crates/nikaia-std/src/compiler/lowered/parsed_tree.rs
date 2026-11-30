@@ -12,6 +12,11 @@ pub fn aliases_of(items: &[Spanned<Item>], words: &winnow_grammar::InternerConte
                     let name = nikaia_std::index::or(alias, || package);
                     out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(package).to_string()));
                 }
+                if path.len() == 2 && alias.is_some() && words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
+                    let module = *unsafe { nikaia_std::proven::read(&path, (1) as usize) };
+                    let name = nikaia_std::index::or(alias, || module);
+                    out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(module).to_string()));
+                }
             },
             _ => { },
         }
@@ -80,11 +85,11 @@ pub fn parsed_span_of(spans: &collections::BTreeMap<u32, Span>, id: u32) -> Opti
 
 pub fn parsed_kept_function_text(func: &Expr, words: &winnow_grammar::InternerContext) -> String {
     match func {
-        Expr::Path(segments, _) => nikaia_std::block::Text::from(segments.iter().map(|s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }).collect::<Vec<_>>().join("::")),
+        Expr::Path(segments, _) => nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join("::")),
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => panic("a kept function is a name or a path"),
     }
 }
 
-pub fn parsed_kept_items(items: &[Spanned<Item>], keep: &mut impl FnMut(&Item) -> bool) -> Vec<Spanned<Item>> { items.iter().filter(|&item| { keep(&item.node) }).map(|item| { item.clone() }).collect::<Vec<_>>() }
+pub fn parsed_kept_items(items: &[Spanned<Item>], keep: &mut impl FnMut(&Item) -> bool) -> Vec<Spanned<Item>> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { keep(&item.node) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 

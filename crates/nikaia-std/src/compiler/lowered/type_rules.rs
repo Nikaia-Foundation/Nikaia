@@ -456,7 +456,7 @@ pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Sp
         match &item.node {
             Item::Fn { name, receiver, args, .. } => {
                 let name = *name;
-                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return args.iter().map(|arg| { !arg.mutable }).collect::<Vec<_>>(); }
+                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             _ => { },
         }
@@ -565,7 +565,7 @@ pub(crate) fn tr_reads(words: &winnow_grammar::InternerContext, claim: &Expr, na
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_reads(words, base, names) },
-        Expr::Call { args, .. } => args.iter().any(|arg| { tr_reads(words, arg, names) }),
+        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_reads(words, arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             if tr_reads(words, receiver, names) { return true; }
@@ -770,8 +770,8 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     }, || TrMethods { all: collections::BTreeSet::new(), changing: collections::BTreeSet::new() });
     let no_rules = TrRuled { fields: collections::BTreeSet::new(), rules: vec![], binding: intern("self") };
     let rules: &TrRuled = nikaia_std::index::or(ruled.get(&type_name), || &no_rules);
-    let taken: Vec<bool> = rules.rules.iter().map(|rule| { !changed.contains(&type_name) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }).collect::<Vec<_>>();
-    let others: Vec<bool> = taken.iter().copied().map(|t| { !t }).collect::<Vec<_>>();
+    let taken: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |rule| { !changed.contains(&type_name) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let others: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match taken.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { !t }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = tr_part(rules, &taken);
     let checked = tr_part(rules, &others);
     if kept_as_fact { tr_given_after_calls(words, &mut *intern, &mut *renew, rules, &type_name, &methods.changing, body); }
@@ -1057,8 +1057,8 @@ pub(crate) fn tr_drop_in(block: &mut Block, words: &winnow_grammar::InternerCont
 pub(crate) fn tr_drops(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {
     match stmt {
         Stmt::Expr(Expr::Call { config, .. }) => {
-            if !config.iter().any(|arg| { tr_given_of(arg, words, changed) }) { return false; }
-            if config.iter().any(|arg| { words.resolve(arg.name) == "message" }) {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_given_of(arg, words, changed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == "message" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 config.retain(|arg| { !tr_given_of(arg, words, changed) });
                 return false;
             }
@@ -1237,7 +1237,7 @@ pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext,
 pub(crate) fn tr_leaves(e: &Expr, words: &winnow_grammar::InternerContext, in_lambdas: &collections::BTreeSet<u32>) -> bool {
     match e {
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); tr_is_self(receiver, words) },
-        Expr::Call { args, .. } => args.iter().any(|a| { tr_is_self(a, words) }),
+        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tr_is_self(a, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Return(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         Expr::Throw(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         _ => false,

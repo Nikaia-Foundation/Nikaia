@@ -427,7 +427,7 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         }
         let here = arena.var(name);
         let before = arena.var(&loop_before_name(name, start));
-        if deltas.iter().copied().all(|d| { d >= 0 }) { found.push((arena.ge(here, before), String::from("closed forms"))); } else if deltas.iter().copied().all(|d| { d <= 0 }) { found.push((arena.le(here, before), String::from("closed forms"))); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d >= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push((arena.ge(here, before), String::from("closed forms"))); } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d <= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push((arena.le(here, before), String::from("closed forms"))); }
     }
     for (name, k) in steady.iter() {
         let k = nikaia_std::num::value(k);
@@ -530,10 +530,10 @@ pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) ->
     for (name, deltas) in record.steps.iter() {
         if deltas.is_empty() { continue; }
         let mut vars: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-        if deltas.iter().copied().all(|d| { d >= 0 }) {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d >= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             vars.insert(nikaia_std::block::Text::from(name.to_string()), -1);
             vars.insert(loop_before_name(name, start), 1);
-        } else if deltas.iter().copied().all(|d| { d <= 0 }) {
+        } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d <= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             vars.insert(nikaia_std::block::Text::from(name.to_string()), 1);
             vars.insert(loop_before_name(name, start), -1);
         } else { continue; }

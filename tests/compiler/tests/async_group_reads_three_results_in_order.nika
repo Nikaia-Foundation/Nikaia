@@ -1,0 +1,26 @@
+// ADR-async-v7 D1, D3, D9 (#987): a group waits for every task it started, so
+// each task's result is there, in start order, once the group has ended.
+enum Bad { Oops(i64) }
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn work(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Bad::Oops(n)
+	}
+	return n * 10
+}
+
+fn main() throws {
+	let (ended, a, b, c) = async {
+		let a = async work(1)
+		let b = async work(2)
+		let c = async work(3)
+		("every task ended", a, b, c)
+	}
+	println(ended)
+	println(f"{a} {b} {c}")
+}

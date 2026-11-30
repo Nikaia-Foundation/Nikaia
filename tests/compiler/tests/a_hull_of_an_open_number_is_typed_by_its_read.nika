@@ -1,0 +1,12 @@
+// A hull of an open number is typed by the reads that ask for an integer
+// (ADR-285 D23, #2690): the refusal of a read no number fits leaves these.
+
+fn main() throws {
+    let n = SharedMut(5)
+    let small: u8 = n.get()
+    println(f"{small}")
+    let x = 9
+    let l = Locked(x)
+    let wide: i64 = l.get()
+    println(f"{wide}")
+}

@@ -48,8 +48,8 @@ pub(crate) fn call_fails_state(ledger: &Ledger, name: &str) -> i64 {
     2
 }
 
-pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
-    let name = match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
+    let name = unaliased_in(aliases, &match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return false });
     let constructor = format!("{}::new", name);
     let mut state = call_fails_state(own, &name);
     if state == 0 { state = call_fails_state(own, &constructor); }

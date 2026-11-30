@@ -345,6 +345,16 @@ fn check_core_ops_lent_text_item(state: ref CheckState, world: ref CheckWorld, s
     return state.flow.lent_text_params.contains(local.id)
 }
 
+/// Whether `side` is a part of a tuple, `pair.0`, whose type `ty` is a view
+/// of text: a map's `iter()` hands its pairs so (#2944).
+fn check_core_ops_viewed_text_part(world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
+    let part = match side {
+        Expr::Field { name, .. } => world.words.resolve(name).scalars.all(fn(c) { c.is_ascii_digit() }),
+        else => false,
+    }
+    return part && ty.is_a_view() && is_text_type(ty.unseen())
+}
+
 /// A number whose type is not settled yet: a literal, a negated one, or a
 /// name its uses decide (ADR-285 D23).
 fn check_core_ops_unsettled_number(state: ref CheckState, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
@@ -410,7 +420,10 @@ fn check_core_ops_equal[H: CheckHost](mut state: CheckState, world: ref CheckWor
     // **A lambda's item compared with text** (#688): the item is a view of
     // the walk's, `&String` or `&&str` below, so both sides are read as `str`,
     // as text ordered against text is (#733).
+    // So is a part of a pair that views text (#2944): `kv.0 == "bb"` over a
+    // map's `iter()` pairs, a `&String` below.
     let lent_item = check_core_ops_lent_text_item(state, world, lhs) || check_core_ops_lent_text_item(state, world, rhs)
+        || check_core_ops_viewed_text_part(world, lhs, left) || check_core_ops_viewed_text_part(world, rhs, right)
     if lent_item && is_text_type(left.unseen()) && is_text_type(right.unseen()) {
         let added = state.facts.ordered_texts.insert(at.start as i64)
     }

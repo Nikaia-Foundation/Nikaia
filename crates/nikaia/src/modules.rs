@@ -184,6 +184,7 @@ impl ModulesHost for Parsing {
         unit: i64,
         at: &Path,
         reachable: &BTreeSet<String>,
+        declared: &BTreeSet<String>,
         alone: bool,
     ) -> Option<nikaia_std::compiler::findings::Finding> {
         let parsed = self.kept(unit);
@@ -192,6 +193,7 @@ impl ModulesHost for Parsing {
             &parsed.interner,
             &parsed.program.items,
             reachable,
+            declared,
             alone,
             &mut |package: &str| {
                 at.parent()

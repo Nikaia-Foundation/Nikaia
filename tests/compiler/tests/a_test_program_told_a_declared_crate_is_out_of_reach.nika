@@ -1,0 +1,37 @@
+// #2686: a test program `tests/NAME.nika` reaches its package's Nikaia
+// dependencies (ADR-269 D22), but not a Rust crate the package declares, which
+// it is built without. NK1341 for such a `use` told the user to add to
+// `[dependencies]` the very crate the manifest already declares; it now says
+// the name is declared and out of this file's reach, and how to reach it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/r/src", f"{tmp.path().to_text()}/r/tests"])
+	let r = tmp.join("r")
+	fs::write(
+		"nikaia.toml",
+		r,
+		"[package]\nname = \"r\"\nversion = \"0.1.0\"\n\n[dependencies]\nregex = { type = \"rust\", version = \"1\" }\n",
+	)
+	fs::write("src/lib.nika", r, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	fs::write("tests/t.nika", r, "use regex\n\nfn main() {\n\tprintln(\"never\")\n}\n")
+	let checked = process::run(nikaia, ["check", "tests/t.nika"]; dir: r.path().to_text(), env: [("CARGO_TERM_COLOR", "never"), ("NO_COLOR", "1")])
+	println(f"check: {checked.code}")
+	// Line by line: a line break inside the text printed is escaped.
+	for line in f"{checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		println(line)
+	}
+}

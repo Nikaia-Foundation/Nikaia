@@ -156,7 +156,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, span);
                     if pauses && declared_here {
                         state.facts.future_lambdas.insert(id);
-                        if runs { state.facts.run_lambdas.insert(id); }
+                        if runs {
+                            state.facts.run_lambdas.insert(id);
+                            state.a_run_lambdas_captures(world, id, params, body);
+                        }
                     }
                     if runs && fails && declared_here { state.facts.failing_lambdas.insert(id); }
                     if !runs {
@@ -270,6 +273,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_unknown() && !check_core_args_changes(callee, at) { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
     state.flow.lending_let = !wants_fn;
+    if lends && check_core_expr_makes_a_value(check_peeled(arg)) {
+        state.discarded.insert(id_of(arg) as i64);
+        state.discarded.insert(id_of(check_peeled(arg)) as i64);
+    }
     let found = check_core_expr(state, world, host, arg, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group"); }
     state.flow.lending_let = false;
@@ -291,7 +298,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     if declared_here && named && runs && wants_throwing_fn && found_fn && !found_throws { state.facts.infallible_fn_values.insert(id_of(arg) as i64, arity); }
     if named && wants_fn && found_fn {
         state.facts.named_fn_values.insert(id_of(arg) as i64, viewed);
-        if any_generic { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
+        if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
     }
     if declared_here && named && runs && wants_pausing_fn && found_fn { state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity); }
     if declared_here && wants_fn && found_fn && runs && !check_core_args_a_run_parameter(&state, world, arg) && !named {
@@ -589,10 +596,11 @@ pub(crate) fn door_view_handed_back(state: &mut CheckState, world: &CheckWorld<'
             let symbol = *symbol;
             let name = world.words.resolve(symbol);
             if name != world.words.resolve(param) { return; }
-            if content.is_unknown() || door_copies_out(content) {
+            if content.is_unknown() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64);
                 return;
             }
+            if door_copies_out(content) { return; }
             let given_away = match content {
                 Ty::Named { view, .. } => { let view = *view; !view },
                 Ty::Tuple(_) => true,

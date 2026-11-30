@@ -632,6 +632,15 @@ fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
     }
 }
 
+/// Whether a type is a hull (`Shared`, `SharedMut`, `Locked`) of a list,
+/// of lists, whose element nothing typed (#2689).
+fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, view } => !view && is_hull(name) && args.len() == 1 && check_core_stmt_unknown_list_levels(args[0]) > 0,
+        else => false,
+    }
+}
+
 /// How many lists stand around an element nothing typed: 1 for
 /// `Vec[?]`, 2 for `Vec[Vec[?]]`, and 0 where the type is no such list
 /// (#938).
@@ -1142,7 +1151,11 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
                 // names of the prover, as a parameter's are.
                 let whole = args.is_empty() && !view && is_whole_number(name)
                 let fields = args.is_empty() && check_core_stmt_a_call(value)
-                if whole || has_a_length(name) || a_map_type(name) || fields {
+                // **A `bool` or an `enum` shows as a few words** (#2633): a
+                // raw sink's part of one is proved (ADR-raw-sinks-1 D2), as a
+                // float's, which shows as a number (#2634).
+                let worded = args.is_empty() && !view && (name == "bool" || name == "f64" || name == "f32" || state.enums.contains_key(name))
+                if whole || has_a_length(name) || a_map_type(name) || fields || worded {
                     state.facts.whole_lets.insert(span.start as i64, name.clone())
                 }
             },
@@ -1242,7 +1255,10 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     let bytes_view = !mutable && names.len() == 1 && shape.len() == 0 && state.a_text_bytes_view(world, value)
     let mut moved_out = false
     let mut handing_refused = false
-    if seen_through || element_view == 1 {
+    // **A `let` over a part of a tuple a lending walk hands is a view of
+    // it** (#2597), as the lowering binds it: nothing is handed over.
+    let over_a_walked_tuple = !mutable && ty == null && names.len() == 1 && shape.len() == 0 && state.a_part_of_a_tuple_a_walk_lends(world, value)
+    if seen_through || element_view == 1 || over_a_walked_tuple {
         check_core_stmt_lent_let(state, world, names, span)
     } else if over_part == 1 && state.takes_away(world, found) {
         // **Only read, it is a view of the part** (ADR-views-v4 D23): lent
@@ -1508,6 +1524,59 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             else => {},
         }
     }
+    // **So has a hull built from such a list, and what it hands out**
+    // (ADR-285 D1, #2689): `SharedMut([5, 6])` holds the list's number, as
+    // `let v = [5, 6]` does, and `n.get()` hands on the same number. No `let`
+    // stands where a list's type is written, so the literals carry it.
+    if ty == null && element_at == null {
+        if check_core_stmt_a_hull_of_an_unknown_list(bound) {
+            match value {
+                Expr::Call { args, .. } => {
+                    if args.len() == 1 {
+                        let held = state.open_list_of(world, args[0])
+                        if held != null {
+                            let found = held ?? (0, 0)
+                            element_at = found.0
+                            element_levels = found.1
+                        } else {
+                            match args[0] {
+                                Expr::ListLit { items, .. } => {
+                                    let mut all_numbers = items.len() > 0
+                                    for item in items {
+                                        if all_numbers && !state.number_shaped(world, item) {
+                                            all_numbers = false
+                                        }
+                                    }
+                                    if all_numbers {
+                                        state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(name, true, span))
+                                        state.flow.open_literal_lists.insert(span.start as i64)
+                                        for item in items {
+                                            state.open_number_given(world, span.start as i64, item, span)
+                                        }
+                                        element_at = span.start as i64
+                                    }
+                                },
+                                else => {},
+                            }
+                        }
+                    }
+                },
+                else => {},
+            }
+        } else {
+            match value {
+                Expr::MethodCall { .. } => {
+                    let held = state.open_list_of(world, value)
+                    if held != null {
+                        let found = held ?? (0, 0)
+                        element_at = found.0
+                        element_levels = found.1
+                    }
+                },
+                else => {},
+            }
+        }
+    }
     // **A tuple written in numbers has one open number for each part**
     // (ADR-286 D41, #837): a part is typed by its uses, as a lone literal is.
     let mut part_opens: Vec[i64] = []
@@ -1610,7 +1679,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.facts.text_bytes_typed_lets.insert(span.start as i64)
         }
     }
-    // **A position, or a match, keeps the text it belongs to** (ADR-374 D5).
+    // **A position, or a match, keeps the text it belongs to** (ADR-text-positions-v1 D5).
     if names.len() == 1 && shape.len() == 0 {
         let held: CheckPosText? = check_pos_text_of(state, world, value)
         if held != null {
@@ -1636,6 +1705,10 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     }
     if part_opens.len() > 0 {
         state.flow.open_parts.insert(id, part_opens)
+    }
+    // **A hull of an open number, and what it hands out** (#2690).
+    if ty == null && state.an_open_hull_bound(world, bound, value) {
+        let marked = state.flow.open_hulls.insert(id)
     }
     if element_at != null {
         state.flow.open_elements.insert(id, element_at ?? 0)
@@ -1773,6 +1846,11 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     }
     if !mutable && ty == null && names.len() == 1 && shape.len() == 0 && state.an_element_of_a_made_list(world, value) {
         state.flow.made_elements.insert(local.id)
+    }
+    // **A lambda no use typed is code all the same** (Part III C.1, #2682):
+    // a method called on the name is refused, not left to the language below.
+    if ty == null && names.len() == 1 && shape.len() == 0 && local.ty.is_unknown() && check_core_stmt_a_lambda(value) {
+        state.flow.untyped_lambdas.insert(local.id)
     }
     local.constant = constant
     local.lent = read_through_a_jump
@@ -2471,6 +2549,40 @@ fn check_core_stmt_unwritable_element(state: ref CheckState, world: ref CheckWor
     return ""
 }
 
+/// **Which names of a `for`'s head a lending walk hands** (#2597): one name
+/// over the walk itself, `enumerate()`'s second over its receiver, and each
+/// of `zip(..)`'s over its own side. A walk lends where `lent_walks` holds it
+/// (`iter()` and what passes its item on unchanged).
+fn check_core_stmt_lent_walk_parts(state: ref CheckState, world: ref CheckWorld, iter: ref Expr, names: i64, shape: ref Vec[i64]) -> Vec[bool] sync {
+    if shape.len() > 0 {
+        return []
+    }
+    if names == 1 {
+        return [check_core_stmt_a_lending_walk(state, iter)]
+    }
+    if names != 2 {
+        return []
+    }
+    return match iter {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let called = f"{world.words.resolve(method)}"
+            if called == "enumerate" && args.len() == 0 {
+                [false, check_core_stmt_a_lending_walk(state, receiver)]
+            } else if called == "zip" && args.len() == 1 {
+                [check_core_stmt_a_lending_walk(state, receiver), check_core_stmt_a_lending_walk(state, args[0])]
+            } else {
+                []
+            }
+        },
+        else => [],
+    }
+}
+
+/// Whether an expression is a walk that lends its items (`lent_walks`).
+fn check_core_stmt_a_lending_walk(state: ref CheckState, walk: ref Expr) -> bool sync {
+    return !is_a_place(walk) && state.flow.lent_walks.contains(id_of(walk) as i64)
+}
+
 /// Whether a chain of calls starts with `iter()`: what it hands are views.
 fn check_core_stmt_from_iter(world: ref CheckWorld, iter: ref Expr) -> bool sync {
     return match iter {
@@ -2693,6 +2805,10 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // **A stream's items are views of its pool** (ADR-stream-buffers-v1 D10),
     // through `filter`, `take`, `skip` and `step_by` too.
     let streams = check_core_a_stream_walk(world, iter)
+    // **A tuple a lending walk hands is lent too** (#2597): `v.iter()` over
+    // a `Vec[(String, Bytes?)]` hands `&(String, Option<Bytes>)` below, as a
+    // walk over the place does, though a tuple's type has no view to say so.
+    let lent_parts = check_core_stmt_lent_walk_parts(state, world, iter, bindings.len() as i64, shape)
     let mut frame: Vec[CheckLocal] = []
     let mut at = 0
     for b in bindings {
@@ -2736,8 +2852,10 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             Ty::Named { .. } => true,
             else => false,
         }
+        // So is one a view handed back by a call or a `??` lends (#2687):
+        // `for name in t ?? []` over a `ref Vec[String]` binds `ref String`.
         let mut bound = element.clone()
-        if lent && !mut_view && !copied && !declared_copy && named {
+        if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named {
             bound = view_of_type(element)
         }
         let id = state.a_new_binding()
@@ -2753,12 +2871,16 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.flow.lent_text_params.insert(id)
         }
         state.declared_binding(id, span, name)
+        let lent_by_the_walk = !lent && !mutable && name != "_" && lent_parts.len() > at - 1 && lent_parts[at - 1] && check_core_stmt_a_tuple(element)
         let mut local = CheckLocal::free(name, bound, id)
         local.written_mut = name_mut
         if mut_view {
             local.view_of = dotted_path(world, iter) ?? ""
         }
         local.lent = lent && !mut_view && !copied && !a_view
+        if lent_by_the_walk {
+            state.flow.walk_lent_tuples.insert(id)
+        }
         // **A `for` binding changes only with `mut`** (Part I 3.3, #734,
         // ADR-views-v4 D24): its head is a `let`'s pattern, so a change to one
         // without it is `NK1139`.
@@ -3124,6 +3246,14 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](world: ref CheckWorld, host: ref 
         i += 1
     }
     return null
+}
+
+/// Whether `value` is a lambda, in brackets or not.
+fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
+    return match check_peeled(value) {
+        Expr::Closure { .. } => true,
+        else => false,
+    }
 }
 
 /// Whether `value` is a lambda that names parameters.
@@ -4509,10 +4639,15 @@ fn check_async_binding(mut state: CheckState, world: ref CheckWorld, block: ref 
         }
         index += 1
     }
+    // **The one value every reader reads** (D8): kept where two tasks read
+    // it, or a task and the main line after it (*Both read*, #2595); a lone
+    // task's is decided by its type (`async_lone`, #2596).
+    if readers > 1 || (readers > 0 && named < count) {
+        state.facts.async_shared.insert(id_of(task) as i64)
+    } else if readers == 1 {
+        state.facts.async_lone.insert(id_of(task) as i64)
+    }
     if named == count {
-        if readers > 1 {
-            state.facts.async_shared.insert(id_of(task) as i64)
-        }
         state.facts.async_waits.insert(id_of(task) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group: group })
         if last && others == 0 {
             state.a_task_with_nothing_beside_it(span, "nothing names its binding, and it is the last statement of its group, which waits for it at once")

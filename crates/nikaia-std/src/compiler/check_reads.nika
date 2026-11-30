@@ -331,8 +331,17 @@ impl CheckState {
         // whether it arrived as one or as a view of one is not this checker's
         // to know - so it is read as the number either is. A literal has no
         // type of its own here, so it is asked by its form.
-        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right)
-        let number_right = right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left)
+        // **A view of a number beside a number whose type its use decides**
+        // (#2944): `kv.1 > 1` and `kv.1 > r * 50` over a map's `iter()`
+        // pairs, a `&i64` below beside an integer written out or an open
+        // one, read the number out of the view as well. A lent name not
+        // typed here may be a view itself, which compares with the view.
+        let open_right = check_number_by_form(rhs) || (right.is_unknown() && !self.a_lent_name(world, rhs))
+        let open_left = check_number_by_form(lhs) || (left.is_unknown() && !self.a_lent_name(world, lhs))
+        let number_left = (left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right))
+            || (copies_as_a_view(left) && open_right)
+        let number_right = !number_left && ((right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left))
+            || (copies_as_a_view(right) && open_left))
         let here = at.start as i64
         if number_left {
             let added = self.facts.compared_numbers.insert((here, "lhs"))

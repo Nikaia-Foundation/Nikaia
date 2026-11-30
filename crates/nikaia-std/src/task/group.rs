@@ -860,9 +860,24 @@ impl<T, E> ChildHandle<'_, T, E> {
         self
     }
 
+    /// **A `join(within:)` under a `catch`** (D22, #2940): it lends the
+    /// handle, so it hands by reference.
+    pub fn hand(&self) -> &Self {
+        if let Some(hold) = &self.hold {
+            hold.hand_over();
+        }
+        self
+    }
+
     fn falls_back(&self) {
         if let Some(hold) = &self.hold {
             hold.fall_back();
+        }
+    }
+
+    fn unsay(&self) {
+        if let Some(hold) = &self.hold {
+            hold.unsay();
         }
     }
 }
@@ -918,6 +933,35 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
     where
         E: Into<Box<dyn std::error::Error>>,
     {
+        match self.ended_within(span, on_timeout).await {
+            Some(end) => end.map_err(Into::into),
+            None => Err(Box::new(TimedOut)),
+        }
+    }
+
+    /// **`join(within:)` in the group's channel** (#2940), where that
+    /// carries [`TimedOut`]: a join no `catch` takes hands its failure on
+    /// there, as `join` does.
+    pub async fn join_within_typed(
+        &self,
+        span: std::time::Duration,
+        on_timeout: OnTimeout,
+    ) -> Result<T, E>
+    where
+        E: From<TimedOut>,
+    {
+        match self.ended_within(span, on_timeout).await {
+            Some(end) => end,
+            None => Err(E::from(TimedOut)),
+        }
+    }
+
+    /// The task's end, or `None` once `span` ran out.
+    async fn ended_within(
+        &self,
+        span: std::time::Duration,
+        on_timeout: OnTimeout,
+    ) -> Option<Result<T, E>> {
         use std::future::Future;
         self.falls_back();
         assert!(
@@ -947,15 +991,17 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
         match end {
             Some(end) => {
                 self.claimed.set(true);
-                joined_end(end, self.name).map_err(Into::into)
+                Some(joined_end(end, self.name))
             }
             None => {
                 // The task runs on: the handle keeps what is left of it.
                 locked(&self.slot).joiner = None;
                 if on_timeout == OnTimeout::Cancel {
                     self.cancel_here();
+                } else {
+                    self.unsay();
                 }
-                Err(Box::new(TimedOut))
+                None
             }
         }
     }
@@ -1004,6 +1050,11 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
     /// A `join` under a `catch` (ADR-async-v7 D22, #2808): a read of a
     /// pending binding holds nothing.
     pub fn handing(&self) -> &Self {
+        self
+    }
+
+    /// A `join(within:)` under a `catch` (#2940): nothing held either.
+    pub fn hand(&self) -> &Self {
         self
     }
 
@@ -1179,15 +1230,24 @@ impl<S, H> Deferred<S, H> {
             None => panic!("a deferred task was joined before its start()"),
         }
     }
-
-    /// A `join` under a `catch` (ADR-async-v7 D22, #2808): a deferred task's
-    /// fallback runs in it, as a plain `join`'s does.
-    pub fn handing(self) -> Self {
-        self
-    }
 }
 
 impl<S, T> Deferred<S, super::TaskHandle<T>> {
+    /// **A `join` under a `catch`** (ADR-async-v7 D22, #2940): the started
+    /// task's failure goes to it.
+    pub fn handing(mut self) -> Self {
+        self.handle = self.handle.map(|handle| handle.handing());
+        self
+    }
+
+    /// **A `join(within:)` under a `catch`** (D22, #2940).
+    pub fn hand(&self) -> &Self {
+        if let Some(handle) = &self.handle {
+            handle.hand();
+        }
+        self
+    }
+
     /// Stop the task as [`super::TaskHandle::cancel`]; one not started never
     /// runs.
     pub fn cancel(self) {
@@ -1217,6 +1277,21 @@ impl<S, T: Send + 'static> Deferred<S, super::TaskHandle<T>> {
 }
 
 impl<S, T, E> Deferred<S, super::FailingTask<T, E>> {
+    /// **A `join` under a `catch`** (ADR-async-v7 D22, #2940): the started
+    /// task's failure goes to it.
+    pub fn handing(mut self) -> Self {
+        self.handle = self.handle.map(|handle| handle.handing());
+        self
+    }
+
+    /// **A `join(within:)` under a `catch`** (D22, #2940).
+    pub fn hand(&self) -> &Self {
+        if let Some(handle) = &self.handle {
+            handle.hand();
+        }
+        self
+    }
+
     /// As [`super::FailingTask::cancel`].
     pub fn cancel(self) {
         if let Some(handle) = self.handle {
@@ -1253,6 +1328,21 @@ impl<S, T: 'static, E: 'static + From<Crashed> + From<super::TimedOut>>
 }
 
 impl<S, T> Deferred<S, super::BoxedTask<T>> {
+    /// **A `join` under a `catch`** (ADR-async-v7 D22, #2940): the started
+    /// task's failure goes to it.
+    pub fn handing(mut self) -> Self {
+        self.handle = self.handle.map(|handle| handle.handing());
+        self
+    }
+
+    /// **A `join(within:)` under a `catch`** (D22, #2940).
+    pub fn hand(&self) -> &Self {
+        if let Some(handle) = &self.handle {
+            handle.hand();
+        }
+        self
+    }
+
     /// As [`super::BoxedTask::cancel`].
     pub fn cancel(self) {
         if let Some(handle) = self.handle {

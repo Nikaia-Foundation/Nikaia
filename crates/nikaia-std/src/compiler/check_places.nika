@@ -123,9 +123,11 @@ impl CheckState {
     /// each of two or more branches is one expression and no branch changes
     /// a name the others see, the edit writes `(async a(), async b())` (D6),
     /// or, where every branch gives nothing, `async { async a()  async b() }`
-    /// (D9); none inside a loop's body, where `async` is refused (`NK2120`),
-    /// nor under a `catch`, which the tuple's failures pass by (#990).
-    fn an_overlap_replaced(ref mut self, world: ref CheckWorld, whole: ref Expr, block: ref Block, parts: ref Vec[Ty], keep: bool, span: ref Span) sync {
+    /// (D9); none inside a loop's body, where `async` is refused (`NK2120`).
+    /// Under a `catch` (`caught`), which a tuple's failures pass by (D22),
+    /// the tuple stands in a group, `async { (async a(), async b()) }`, whose
+    /// failures leave it at its end, where the `catch` takes them (D21, #990).
+    fn an_overlap_replaced(ref mut self, world: ref CheckWorld, whole: ref Expr, block: ref Block, parts: ref Vec[Ty], keep: bool, caught: bool, span: ref Span) sync {
         let mut edit: CheckEdit? = null
         let mut nothing = true
         for part in parts {
@@ -134,7 +136,7 @@ impl CheckState {
             }
         }
         if !keep {
-            edit = overlap_rewritten(world, whole, block, nothing)
+            edit = overlap_rewritten(world, whole, block, nothing, caught)
         }
         let mut help: String = "Write `let (x, y) = (async a(), async b())` for the values, or `async { async a()  async b() }` for branches that give nothing."
         if edit != null {
@@ -340,8 +342,9 @@ fn word_replaced(world: ref CheckWorld, whole: ref Expr, word: ref String, text:
 // written `(async a(), async b())`, or, where every branch gives nothing
 // (`nothing`), `async` for the word and `async ` before each branch. Only
 // where there are two branches or more, each one expression that is not a
-// block of its own, and every span is known.
-fn overlap_rewritten(world: ref CheckWorld, whole: ref Expr, block: ref Block, nothing: bool) -> CheckEdit? sync {
+// block of its own, and every span is known. Under a `catch` (`grouped`) the
+// tuple is written inside a group, `async { (async a(), async b()) }`.
+fn overlap_rewritten(world: ref CheckWorld, whole: ref Expr, block: ref Block, nothing: bool, grouped: bool) -> CheckEdit? sync {
     if block.stmts.len() < 2 {
         return null
     }
@@ -385,6 +388,10 @@ fn overlap_rewritten(world: ref CheckWorld, whole: ref Expr, block: ref Block, n
         }
         before = read.clone()
         index += 1
+    }
+    if grouped {
+        also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: ") }" })
+        return CheckEdit { span: Span { start: at.start, end: first.start }, text: "async { (async ", also: also }
     }
     also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: ")" })
     return CheckEdit { span: Span { start: at.start, end: first.start }, text: "(async ", also: also }

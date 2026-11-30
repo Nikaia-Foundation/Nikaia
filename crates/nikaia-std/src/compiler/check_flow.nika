@@ -180,7 +180,8 @@ pub struct CheckFlow {
     pub loops: i64,
     /// **The `overlap` about to be checked is what a `catch` guards** (#990):
     /// `(async a(), async b())` hands a branch's failure on where its value is
-    /// read, after the `catch`, so `NK2124` offers no edit there.
+    /// read, after the `catch`, so `NK2124`'s edit puts the tuple in a group,
+    /// whose end the `catch` encloses.
     pub caught_overlap: bool,
     /// **How many right sides of `&&` / `||` stand around the expression**
     /// (#1567): one runs only where its left side lets it, so a divisor the
@@ -400,6 +401,11 @@ pub struct CheckFlow {
     /// (#1485): no `let` stands where the type is written, so every literal
     /// in it carries the type.
     pub open_literal_lists: collections::BTreeSet[i64],
+    /// **A hull of an open number, and what it handed out** (#2690): the
+    /// bindings of `let n = SharedMut(5)` and of `let g = n.get()`. Neither
+    /// is a number, so neither is in `open_numbers`; a read of one put where
+    /// no number fits is refused as the number itself would be.
+    pub open_hulls: collections::BTreeSet[i64],
     /// **A receiver written in literals only** (#2068): `(3 + 4).abs()`, by
     /// the receiver, and the entry of `open_numbers` it is. It is walked in
     /// place, so it is in `open_literal_lists` too.
@@ -431,6 +437,10 @@ pub struct CheckFlow {
     /// **A walk whose items are lent** (#626), by the call that makes it: a
     /// walk of views of a list's elements, and one that hands those on.
     pub lent_walks: collections::BTreeSet[i64],
+    /// **The `for` names a lending walk hands a tuple to** (#2597), by
+    /// binding: a part of one handed to a keeper or to `??` is taken out of
+    /// a value the body does not own (`NK2106`).
+    pub walk_lent_tuples: collections::BTreeSet[i64],
     /// The parameters of a lambda the call being walked hands a lent item
     /// to, by name, for `lambda_parameter` to bind as lent.
     pub lent_params: collections::BTreeSet[String],
@@ -460,6 +470,9 @@ pub struct CheckFlow {
     /// The reads of such an element, `xs[0]` or `e`, by their nodes, found
     /// while the scope stands: a function's last value is asked after it.
     pub made_element_reads: collections::BTreeSet[i64],
+    /// The bindings a `let` without a type bound to a lambda no use typed
+    /// yet, by their ids (#2682): code, though their type is not known.
+    pub untyped_lambdas: collections::BTreeSet[i64],
     /// A generic call that hands back the number it was given (#497), by the
     /// call's first argument.
     pub open_calls: collections::BTreeMap[i64, Vec[i64]],
@@ -683,6 +696,7 @@ impl CheckFlow {
             open_parts: collections::BTreeMap(),
             open_map_parts: collections::BTreeMap(),
             open_literal_lists: collections::BTreeSet(),
+            open_hulls: collections::BTreeSet(),
             open_receivers: collections::BTreeMap(),
             open_sums: collections::BTreeMap(),
             open_wides: collections::BTreeMap(),
@@ -693,6 +707,7 @@ impl CheckFlow {
             walk_view: false,
             walk_item: null,
             lent_walks: collections::BTreeSet(),
+            walk_lent_tuples: collections::BTreeSet(),
             lent_params: collections::BTreeSet(),
             lent_text_params: collections::BTreeSet(),
             stream_lines: collections::BTreeSet(),
@@ -703,6 +718,7 @@ impl CheckFlow {
             lent_tail_leaves: collections::BTreeSet(),
             made_elements: collections::BTreeSet(),
             made_element_reads: collections::BTreeSet(),
+            untyped_lambdas: collections::BTreeSet(),
             open_calls: collections::BTreeMap(),
             unknown_bound: collections::BTreeSet(),
             unknown_lambda_params: collections::BTreeSet(),

@@ -453,7 +453,7 @@ impl SvSimplex {
                 l = match (l / g).checked_mul(x.den) { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
         }
-        let mut sum = ((0) as i128);
+        let mut sum = (0) as i128;
         i = 0;
         while ((i) as usize) < unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.len() {
             let v = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols, (i) as usize) as i64;
@@ -461,7 +461,7 @@ impl SvSimplex {
             i += 1;
             let x = if real { nikaia_std::index::get(&self.values, nikaia_std::index::at(v)).c } else { nikaia_std::index::get(&self.values, nikaia_std::index::at(v)).k };
             if v != b && x.num != 0 {
-                let term = match { let __wide: i128 = ((k) as i128 * (x.num) as i128); __wide.checked_mul((l / x.den) as i128) } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let term = match { let __wide: i128 = (k) as i128 * (x.num) as i128; __wide.checked_mul((l / x.den) as i128) } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 sum = match { let __wide: i128 = sum; __wide.checked_add(term) } { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
         }

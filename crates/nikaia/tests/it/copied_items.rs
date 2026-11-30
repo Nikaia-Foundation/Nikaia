@@ -155,7 +155,8 @@ fn main() throws {
 fn the_items_of_a_list_of_number_literals_copy() {
     runs("open-items", OPEN_ITEMS, "4 1 true 3 2 2 2 2 2 3");
     let rust = lowered(OPEN_ITEMS, Build::default());
-    assert!(rust.contains(".filter(|&v| "), "{rust}");
+    // The chain is one loop over the copied items (ADR-chain-loop-v1 D6).
+    assert!(rust.contains("xs.iter().copied()"), "{rust}");
     assert!(rust.contains("Vec<u8>"), "{rust}");
 }
 

@@ -754,9 +754,18 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
         Stmt::Assign { target, op, value } => {
             spawns_in(value, ask, &mut &mut *holes_of, walk);
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-            let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             let whole = op.is_none() && matches!(target, Expr::Variable(_, _));
+            if whole && (text_local(&root, ask, &walk) || a_buffer_local(&root, &walk)) {
+                match value {
+                    Expr::MethodCall { method, .. } => {
+                        let method = *method;
+                        if ask.names.resolve(method) == "clone" { origins = collections::BTreeSet::new(); }
+                    },
+                    _ => { },
+                }
+            }
             if !whole { note_change(&root, at, walk); }
             walk.stream_how = String::from("element");
             if op.is_some() { walk.stream_how = String::from("copy"); } else if whole { walk.stream_how = String::from("name"); } else {
@@ -1065,21 +1074,22 @@ pub(crate) fn ending_of(block: &Block) -> Option<Expr> {
 }
 
 pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> Option<String> {
-    if !method_keys(ask.library_methods, method).is_empty() { return None; }
     let mut found: Option<String> = None;
-    for key in method_keys(ask.own_methods, method) {
-        let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if takes_a_keep(contract) { return None; }
-        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !is_a_buffer(result) || a_ledger_type_with_a_view(result) { return None; }
-        let text = result.text();
-        let before = nikaia_std::index::or(match found.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
-        if found.is_some() && before != text { return None; }
-        found = Some(text);
+    for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
+        for key in method_keys(index, method) {
+            let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if takes_a_keep(contract) { return None; }
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !is_a_buffer(result) || a_ledger_type_with_a_view(result) { return None; }
+            let text = result.text();
+            let before = nikaia_std::index::or(match found.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if found.is_some() && before != text { return None; }
+            found = Some(text);
+        }
     }
     found
 }
@@ -2204,7 +2214,7 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
 
 pub(crate) fn a_result_of_views(result: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match result {
-        Ty::Tuple(parts) => parts.iter().any(|part| { a_result_of_views(part, ask) }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_result_of_views(part, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => result.is_a_view() || a_struct_of_views(result, ask),
     }
 }
@@ -2740,7 +2750,7 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
 pub(crate) fn untethered_made_list(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     if written.is_view || written.is_nullable || written.is_tuple || !is_a_container_name(ask.names.resolve(written.name)) { return false; }
-    if written.generics.iter().any(|g| { g.is_view }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match written.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |g| { g.is_view }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     !matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. })
 }
 

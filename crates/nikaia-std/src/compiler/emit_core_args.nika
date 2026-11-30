@@ -1028,9 +1028,10 @@ impl EmitState {
         }
         // **A read of a value tasks share, standing alone as the argument**
         // (ADR-async-v7 D8, #986): `*` is enough there, its brackets would be
-        // `unused_parens`.
+        // `unused_parens`. A read lent to the parameter is not alone: it is
+        // `&(*…)`, a view of the one kept value (#2596).
         let shared = emit_arg_a_shared_read(world, walk, arg)
-        if shared != "" && out.buf.len() == arg_start && in_place == 0 && !future {
+        if shared != "" && out.buf.len() == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(node) {
             out.push(emit_pending_read_caught(shared, inside.breaks_to))
         } else if future {
             self.emit_arg_future(world, walk, out, host, arg, i, depth, inside, scope)
@@ -1123,7 +1124,21 @@ impl EmitState {
                 // before the caller's frame is. The boxed shape keeps its `move`:
                 // the future outlives the closure body it is made in.
                 let runs = self.facts.run_lambdas.contains(node_key(arg))
-                if runs {
+                // **Inside a kept lambda that pauses, where tasks run on
+                // threads, the closure owns a clone of what it captures**
+                // (#2669): one that borrows it makes rustc's `Send` of the kept
+                // lambda's future "not general enough", as a borrowed kept
+                // value does (#2017). One that changes a capture borrows it.
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(node_key(arg))
+                if owns {
+                    out.push("{ ")
+                    let captured: Vec[String] = self.facts.run_lambda_captures.get(node_key(arg))?.clone() ?? []
+                    for name in captured {
+                        let local = emit_local_name(self.facts.comptime_names, name)
+                        out.push(f"let {local} = {local}.clone(); ")
+                    }
+                    out.push(f"async move |{joined}| ")
+                } else if runs {
                     out.push(f"async |{joined}| ")
                 } else {
                     out.push(f"|{joined}| std::boxed::Box::pin(async move ")
@@ -1161,6 +1176,9 @@ impl EmitState {
                 }
                 if !runs {
                     out.push(")")
+                }
+                if owns {
+                    out.push(" }")
                 }
             },
             else => {},
@@ -1314,8 +1332,12 @@ impl EmitState {
     /// how each of its parameters is handed on: `1` where it is lent (lowered
     /// behind a `&`) and the parameter of function type it is handed to takes
     /// it by value (#757), `2` where that parameter lends a copy the function
-    /// takes by value (#1504), else `0`; empty where all are `0`, or the
-    /// argument is no such name, or a kept function value already calls it.
+    /// takes by value (#1504), `3` where both lend a `String`, `Vec` or
+    /// `Array` the function lowers to its unsized view (`&str`, `&[T]`) and
+    /// the slot hands over a reference to the value itself (`&Text`, #2674),
+    /// so a closure lets the call coerce it, else `0`; empty where all are
+    /// `0`, or the argument is no such name, or a kept function value already
+    /// calls it.
     fn emit_arg_lent_params(ref self, world: ref EmitWorld, arg: ref Expr) -> Vec[i64] {
         let key = match arg {
             Expr::Variable(name, _) => emit_text(world, name),
@@ -1338,7 +1360,7 @@ impl EmitState {
             // **A copy the slot lends, to a function that takes it by value**
             // (#1504): `fn(T)` with `T` a number lends it, `inc(v: i64)` takes
             // the number, so the closure copies it out.
-            let one = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else { 0 }
+            let one = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else if lends && emit_arg_lent_unsized(signature.params[at].1) { 3 } else { 0 }
             any = any || one != 0
             lent.push(one)
         }
@@ -1446,6 +1468,15 @@ impl EmitState {
 /// The arguments a closure around a named function hands it: each name, behind
 /// a `&` where the function lends that parameter (#757), copied out of the
 /// view where the parameter of function type lends a copy it takes (#1504).
+/// Whether a parameter of this type, lent, lowers to an unsized view of it
+/// (`&str` for `String`, `&[T]` for `Vec[T]` and `Array[T]`, #2674).
+fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, .. } => name == "String" || name == "Vec" || name == ARRAY,
+        else => false,
+    }
+}
+
 fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
     let mut passed: Vec[String] = []
     let mut at = 0
@@ -2136,7 +2167,7 @@ impl EmitState {
         match task {
             Expr::TryCatch { expr: guarded, .. } => match guarded {
                 Expr::Block(_, _) => {
-                    if kind == "handle" && walk.async_pausing && !bound_inside && !fallback && !deferred && self.task_holds_failure(world, scope.function, id, own) {
+                    if kind == "handle" && walk.async_pausing && !fallback && self.task_holds_failure(world, scope.function, id, own) && (!bound_inside || self.task_holds_a_timeout(world, scope.function, own)) {
                         hold = f"__hold_{id}"
                     }
                 },
@@ -2166,8 +2197,14 @@ impl EmitState {
                 walk.async_bound = deadline.clone()
                 deadline = ""
             }
+            // **A child task's fallback takes its crash and a full block**
+            // (D19, D22, D35, #2809): its guarded block runs in `task::fell`.
+            if self.emit_fallback_catches_a_crash(task, id) {
+                walk.async_fell = if walk.async_pausing || bound_inside { "paused" } else { "sync" }
+            }
             self.emit_expr(world, walk, body, host, task, depth, failing, inner)
             walk.async_bound = ""
+            walk.async_fell = ""
         }
         walk.async_gates = gates.clone()
         walk.async_hold = ""
@@ -2252,7 +2289,11 @@ impl EmitState {
             if line != "" {
                 walk.async_gated.insert(cell)
             }
-            let made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            let mut made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            // **Its fallback waits for its handle's word too** (D22, #2940).
+            if hold != "" {
+                made_text = emit_async_holding(hold, made_text)
+            }
             if line != "" {
                 out.push_around(f"{line}.keep({made_text})", mark, body)
             } else {
@@ -2468,6 +2509,15 @@ impl EmitState {
         }
         let outer = emit_call_tasks_channel(flow, scope)
         let channel = self.emit_async_tasks_channel(outer)
+        // **A failure leaves the group at its end** (D21, D22 step 4, #990):
+        // under a `catch` it breaks out to the `catch`'s labelled block, as a
+        // failing call there does, not past it with `?`.
+        let mut lead: String = ""
+        let mut leave: String = "?"
+        if flow.breaks_to >= 0 {
+            lead = "match "
+            leave = f" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{flow.breaks_to} Err(error.into()) }}"
+        }
         // Where the function's channel cannot carry a crash, the group's body
         // fails in it, and the group itself only by a crash raised again.
         let plain = channel != outer
@@ -2522,7 +2572,9 @@ impl EmitState {
             if outer != "" {
                 waiting = f"nikaia_std::task::Waiting::nested(&{outer}, &{name}_gate)"
             }
-            body.push_around(f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; {mark} }}", mark, inner)
+            // The block is bound, not the tail (#990): a block holding only its
+            // value is otherwise rustc's `unused_braces`, shown to the user.
+            body.push_around(f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; #[allow(unused_braces)] let __grouped = {mark}; __grouped }}", mark, inner)
         }
         if body.buf.contains("return ") || (body.buf.contains(".await") && !walk.async_pausing) {
             throw EmitRefused { message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause (#988).", at: emit_async_at(flow.statement) }
@@ -2531,25 +2583,25 @@ impl EmitState {
         // a future over the group, which its tasks borrow.
         if walk.async_pausing {
             if plain {
-                out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, (async || -> {self.rust_result()}<_, {outer}> {{ let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)})? }}", mark, body)
+                out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, (async || -> {self.rust_result()}<_, {outer}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}", mark, body)
                 return
             }
             if channel == "nikaia_std::task::Crashed" {
                 out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, async {mark}).await }}", mark, body)
                 return
             }
-            out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, (async || -> {self.rust_result()}<_, {channel}> {{ let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)})? }}", mark, body)
+            out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, (async || -> {self.rust_result()}<_, {channel}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}", mark, body)
             return
         }
         if opened != "" {
             out.push(f"{{ {opened}")
         }
         if plain {
-            out.push_around(f"nikaia_std::error::arrived(nikaia_std::task::group_raised(|{name}| -> {self.rust_result()}<_, {outer}> {{ let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)})?", mark, body)
+            out.push_around(f"{lead}nikaia_std::error::arrived(nikaia_std::task::group_raised(|{name}| -> {self.rust_result()}<_, {outer}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)}){leave}", mark, body)
         } else if channel == "nikaia_std::task::Crashed" {
             out.push_around(f"nikaia_std::task::group_plain(|{name}| {mark})", mark, body)
         } else {
-            out.push_around(f"nikaia_std::error::arrived(nikaia_std::task::group::<_, {channel}>(|{name}| -> {self.rust_result()}<_, {channel}> {{ let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)})?", mark, body)
+            out.push_around(f"{lead}nikaia_std::error::arrived(nikaia_std::task::group::<_, {channel}>(|{name}| -> {self.rust_result()}<_, {channel}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)}){leave}", mark, body)
         }
         if opened != "" {
             out.push(" }")
@@ -2686,6 +2738,12 @@ impl EmitState {
             }
             if shared {
                 alone = f"(*{alone})"
+                // **Both read** (D8, #2595): the main line's wait reads the
+                // one kept value too, copying out a value that copies
+                // plainly and viewing any other where it is kept.
+                if self.facts.async_shared_copies.contains(each.1) {
+                    joined = f"*{joined}"
+                }
             }
             inside.push(alone)
             out.append(started)
@@ -2716,6 +2774,12 @@ impl EmitState {
         let mut kept = EmitOut::empty()
         self.emit_stmt_written(world, walk, kept, host, node, span, depth, tail, here, scope)
         walk.async_joining.clear()
+        // **Both read** (D8, #2595): a task that starts before the main line's
+        // wait reads the kept value, as a diamond's tasks do, until that wait
+        // binds the name (`emit_async_joins`).
+        if named != "" && self.facts.async_shared.contains(tasks[0].1) {
+            walk.async_handles.insert(named.clone(), inside[0].clone())
+        }
         walk.async_pending.push((kept.buf.clone(), named, waits))
         return true
     }
@@ -2727,6 +2791,8 @@ impl EmitState {
         for each in walk.async_pending {
             if each.2 == start {
                 out.push(f"{each.0}\n{pad}")
+                // From here on the name is the main line's own binding.
+                walk.async_handles.remove(each.1)
             } else {
                 rest.push(each.clone())
             }
@@ -3291,11 +3357,13 @@ impl EmitState {
     /// (ADR-313 D3), and a type another *package* publishes (ADR-100 D1).
     fn emit_call_by_path[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, segments: ref Vec[winnow_grammar::Symbol], args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         if segments.len() == 2 {
-            let module = emit_text(world, segments[0])
+            let written = emit_text(world, segments[0])
             let name = emit_text(world, segments[1])
             // **The key carries the module**, because that is where the ledger
             // keeps a type that lives in one: `collections::HashMap` and its
-            // `::new` beside it.
+            // `::new` beside it. **Unaliased** (ADR-286 D12, #2612): `c::BTreeMap()`
+            // after `use std::collections as c` is `collections::BTreeMap()`.
+            let module: String = (world.aliases[written] ?? written).clone()
             let key = f"{module}::{name}::new"
             if world.library.functions.contains_key(key) {
                 let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name.clone(), "new"])}"

@@ -1,0 +1,9 @@
+check: 1
+error[NK1341]: `regex` is declared in the project's `nikaia.toml`, but this file can't reach it.
+  --> tests/t.nika:1:1
+   |
+ 1 | use regex
+   | ^^^^^^^^^
+   |
+   = note: A test program `tests/NAME.nika` reaches the package and the Nikaia packages it depends on; a Rust crate the package declares is reached from the package's own code (ADR-269 D22).
+   = help: Call `regex` from a function of the package and call that function here.

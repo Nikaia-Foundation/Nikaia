@@ -112,7 +112,7 @@ impl EmitState {
         if contract.is_some() { return emit_keeps_code(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
-        candidates.iter().all(|candidate| { emit_keeps_code(candidate, i) })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     pub(crate) fn runs_code_at(&self, callee: &str, i: i64) -> bool {
         let contract = self.own_contracts.functions.get(callee);
@@ -184,6 +184,7 @@ impl EmitState {
     pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Cast { .. } => true,
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emits_wide_maker(func) },
             Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.method_emits_as_cast(world, receiver, method, args) },
             _ => false,
         }
