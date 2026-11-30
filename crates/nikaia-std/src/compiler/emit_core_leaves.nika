@@ -902,7 +902,12 @@ impl EmitState {
         out.push("if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
         out.push(" ")
-        self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, tail)
+        // **An `if` without `else` has no value**: where it is the tail of
+        // a block whose value is taken (a bare block as a statement), its
+        // branch's last statement is a statement too, else Rust reads a
+        // `bool` call there as the branch's value (#2991).
+        let then_tail = if else_block == null { EmitTail::Statement } else { tail.clone() }
+        self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, then_tail)
         if else_block == null {
             return
         }

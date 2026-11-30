@@ -669,7 +669,8 @@ impl EmitState {
         out.push("if ");
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" ");
-        self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &tail)?;
+        let then_tail = if else_block.is_none() { EmitTail::Statement } else { tail.clone() };
+        self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &then_tail)?;
         if else_block.is_none() { return Ok(()); }
         let block = match else_block { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         out.push(" else ");
