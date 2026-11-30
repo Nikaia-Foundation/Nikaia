@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use orchestrator::cache::Layout;
-use winnow_grammar::{InternerContext, Symbol};
 
 use crate::parser::parse_to_ast;
 use crate::project::EXTENSION;
@@ -38,8 +37,8 @@ pub fn format(source: &str) -> Result<String> {
     if comments_of(source, &parsed.comments) != comments_of(&formatted, &again.comments) {
         bail!("formatting would move or lose a comment");
     }
-    let before = placeless(&format!("{:#?}", parsed.program), &parsed.interner);
-    if before != placeless(&format!("{:#?}", again.program), &again.interner) {
+    let before = placeless(&format!("{:#?}", parsed.program));
+    if before != placeless(&format!("{:#?}", again.program)) {
         bail!("formatting would change what the file means");
     }
     Ok(formatted)
@@ -59,11 +58,9 @@ fn comments_of<'a>(source: &'a str, spans: &[crate::ast::Span]) -> Vec<&'a str> 
 
 /// A tree's printed form, one field a line (`{:#?}`), with every place in
 /// the text taken out: a span's two ends, a node's offset, and a node's id,
-/// which counts the parser's attempts rather than anything written. A name
-/// is written as its text, not its number: the number counts the order the
-/// parser first met each name, attempts it gave up included, so two
-/// `async f()` on one line and on two lines number `println` apart.
-fn placeless(tree: &str, names: &InternerContext) -> String {
+/// which counts the parser's attempts rather than anything written, and a
+/// name's number, renumbered by first appearance ([`renumbered_symbols`]).
+fn placeless(tree: &str) -> String {
     let mut idless = String::with_capacity(tree.len());
     let mut rest = tree;
     while let Some(at) = rest.find("NodeId(") {
@@ -71,27 +68,6 @@ fn placeless(tree: &str, names: &InternerContext) -> String {
         rest = rest[at + "NodeId(".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
     }
     idless.push_str(rest);
-    let mut named = String::with_capacity(idless.len());
-    let mut rest = idless.as_str();
-    while let Some(at) = rest.find("Symbol(") {
-        named.push_str(&rest[..at + "Symbol(".len()]);
-        rest = &rest[at + "Symbol(".len()..];
-        let inner = rest.trim_start();
-        let digits = inner.len() - inner.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-        let close = inner[digits..].trim_start_matches(',').trim_start();
-        match (inner[..digits].parse::<u32>(), close.strip_prefix(')')) {
-            (Ok(raw), Some(after)) if raw > 0 => {
-                named.push_str(&format!(
-                    "{:?})",
-                    names.resolve(Symbol::from_index(raw - 1))
-                ));
-                rest = after;
-            }
-            _ => {}
-        }
-    }
-    named.push_str(rest);
-    let idless = named;
     let idless = renumbered_symbols(&idless);
     idless
         .lines()
