@@ -95,14 +95,6 @@ pub struct BoundsContext {
 	/// **`prove-through-loops:on`** (ADR-361 D10): a check a loop leaves
 	/// open is asked once more through the loop's invariant.
 	pub through_loops: bool,
-	/// **The invariants `nikaia.proofs` holds for the loops of the file**
-	/// (ADR-270 D19, ADR-361 D4, D10), by the byte each loop starts at: a
-	/// loop with one adopts it, checked, before anything is searched.
-	pub loops_recorded: collections::BTreeMap[i64, String],
-	/// **Whether a loop without an invariant that checks is searched**
-	/// (ADR-270 D21): off, the walk skips it and says so
-	/// (`BoundsProven::skipped`).
-	pub loops_search: bool,
 	/// **The bytes `--bounds-trace` asks about** (#1495): `[from, to]` of a
 	/// line, empty when it asks nothing. A goal of a statement starting
 	/// there is written into `BoundsProven::trace`.
@@ -248,9 +240,6 @@ pub struct BoundsProven {
 	/// the questions it asked the solver (`BoundsWalk.walks`, `asks`).
 	pub walks: i64,
 	pub asks: i64,
-	/// **Whether a loop that wanted an invariant was not searched**, the
-	/// context's `loops_search` off (ADR-270 D21).
-	pub skipped: bool,
 }
 
 /// What holds at one point of a body.
@@ -543,9 +532,6 @@ struct BoundsWalk {
 	/// them on in `BoundsProven`.
 	walks: i64,
 	asks: i64,
-	/// A loop that wanted an invariant and was not searched (ADR-270 D21);
-	/// never put back.
-	loops_skipped: bool,
 }
 
 /// **A loop's candidate invariant, while its body is walked** (ADR-361 D4):
@@ -608,7 +594,6 @@ fn no_proofs() -> BoundsProven {
 		checked: collections::BTreeMap(),
 		walks: 0,
 		asks: 0,
-		skipped: false,
 	}
 }
 
@@ -768,7 +753,6 @@ fn bounds_rounds_settled(
 	walk.proven.checked = found_checked.clone()
 	walk.proven.walks = walk.walks
 	walk.proven.asks = walk.asks
-	walk.proven.skipped = walk.loops_skipped
 	return walk.proven.clone()
 }
 
@@ -994,7 +978,6 @@ fn bounding_new(
 		answers: collections::HashMap(),
 		walks: 0,
 		asks: 0,
-		loops_skipped: false,
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -6155,84 +6138,14 @@ fn bounding_loop_invariant(
 		Stmt::While { body, .. } => turn_jumps(body, words),
 		else => return null,
 	}
-	// **The invariant `nikaia.proofs` holds, adopted first** (ADR-270 D19,
-	// ADR-361 D4): checked by the same queries as one found; only a loop
-	// without one that checks is searched (D21), and not at all where the
-	// context's `loops_search` is off.
-	let recorded = context.loops_recorded.get(start)
-	let kept = if recorded != null { bounding_loop_kept(walk, recorded ?? "") } else { null }
-	if kept != null {
-		let adopted = bounding_loop_tried(walk, stmt, start, ways, entry, written, poisoned, changed, wanted, open, context, program, words, ask, kept)
-		if adopted != null {
-			let invariant = adopted ?? return null
-			if invariant.settled {
-				return invariant
-			}
-		}
-	}
-	if !context.loops_search {
-		walk.loops_skipped = true
-		return null
-	}
-	return bounding_loop_tried(walk, stmt, start, ways, entry, written, poisoned, changed, wanted, open, context, program, words, ask, null)
-}
-
-/// **The parts of a kept invariant read back** into the walk's arena, with
-/// the strategy that found each (`loop_parts_text`); nothing where the text
-/// does not read. A closed form is left out: the walk restates it itself.
-fn bounding_loop_kept(mut walk: BoundsWalk, recorded: ref String) -> Vec[(i64, String)]? {
-	let mut out: Vec[(i64, String)] = []
-	for part in recorded.split(";") {
-		let at = part.find("=") ?? return null
-		let origin = part.before(at.start).replace("-", " ")
-		let read = loop_term_of(walk.arena, part.after(at.end).clone()) ?? return null
-		if read.rest.len() != 0 || origin.len() == 0 {
-			return null
-		}
-		if origin != "closed forms" {
-			out.push((read.term, origin))
-		}
-	}
-	return out
-}
-
-/// [`bounding_loop_invariant`] from one portfolio: the parts `kept` in
-/// `nikaia.proofs`, or - where it is null - the prover's candidates and the
-/// walk's own guesses.
-fn bounding_loop_tried(
-	mut walk: BoundsWalk,
-	stmt: ref Stmt,
-	start: i64,
-	ways: i64,
-	entry: ref BoundsFacts,
-	written: ref collections::BTreeMap[String, Range],
-	poisoned: ref collections::BTreeSet[String],
-	changed: ref BoundsChanged,
-	wanted: ref collections::BTreeSet[String],
-	open: i64?,
-	context: ref BoundsContext,
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	kept: Vec[(i64, String)]?,
-) -> BoundsInvariant? {
-	let mut reached = entry.clone()
-	let search = kept == null
-	let mut own_guesses: Vec[i64] = []
-	if search {
-		own_guesses = bounding_loop_guesses(walk, stmt, reached, changed, context, program, words)
-	}
-	let proposals = bounding_loop_proposals(walk, stmt, start, reached, changed, words, ask, search)
-	let mut offered: Vec[(i64, String)] = []
-	if !search {
-		offered = kept ?? return null
-	} else {
-		// **The prover's candidates first, then the walk's own guesses**
-		// (D5, D10): one portfolio for an `assert` and a check.
-		offered = proposals.candidates.clone()
-		for guess in own_guesses {
-			offered.push((guess, "guess and check"))
-		}
+	let mut reached = entry
+	// **The prover's candidates first, then the walk's own guesses**
+	// (D5, D10): one portfolio for an `assert` and a check.
+	let own_guesses = bounding_loop_guesses(walk, stmt, reached, changed, context, program, words)
+	let proposals = bounding_loop_proposals(walk, stmt, start, reached, changed, words, ask)
+	let mut offered = proposals.candidates.clone()
+	for guess in own_guesses {
+		offered.push((guess, "guess and check"))
 	}
 	for ghost in proposals.ghosts {
 		reached.facts.push(ghost)
@@ -6336,25 +6249,7 @@ fn bounding_loop_found(mut walk: BoundsWalk, start: i64, invariant: ref BoundsIn
 	for guess in invariant.guesses {
 		parts.push((guess, (invariant.origins[guess] ?? "guess and check").clone()))
 	}
-	let found = loop_parts_text(walk.arena, LoopFound { parts: parts })
-	// **A check inside the loop and one past it each found a part**: both
-	// are kept, so a build that adopts the invariant (ADR-270 D19) has the
-	// parts for either; each site checks the ones it reads.
-	let had = walk.proven.loops.get(start)?.clone() ?? ""
-	if had.is_empty() {
-		walk.proven.loops.insert(start, found)
-		return
-	}
-	let mut parts_kept: Vec[String] = []
-	for part in had.split(";") {
-		parts_kept.push(part.clone())
-	}
-	for part in found.split(";") {
-		if !parts_kept.contains(part) {
-			parts_kept.push(part.clone())
-		}
-	}
-	walk.proven.loops.insert(start, parts_kept.join(";"))
+	walk.proven.loops.insert(start, loop_parts_text(walk.arena, LoopFound { parts: parts }))
 }
 
 /// What a guess a `break` need not keep says of the names the loop changes
@@ -6973,7 +6868,6 @@ fn bounding_loop_proposals(
 	changed: ref BoundsChanged,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	search: bool,
 ) -> BoundsProposals {
 	return match stmt {
 		Stmt::While { cond, body } => bounding_while_proposals(
@@ -6985,7 +6879,6 @@ fn bounding_loop_proposals(
 			changed,
 			words,
 			ask,
-			search,
 		),
 		else => BoundsProposals { ghosts: [], fixed: [], candidates: [] },
 	}
@@ -6995,9 +6888,7 @@ fn bounding_loop_proposals(
 /// problem stated over the walk's terms (`loop_record`), and its strategies'
 /// candidates (`loop_candidates`). Only proposals: the walk checks each where
 /// the loop is reached and for one turn before it uses it (D4), so a way out
-/// the problem does not see costs a candidate, never a wrong proof. Without
-/// `search`, only the ghosts and the closed forms: an invariant kept in
-/// `nikaia.proofs` is read with them (ADR-270 D19).
+/// the problem does not see costs a candidate, never a wrong proof.
 fn bounding_while_proposals(
 	mut walk: BoundsWalk,
 	start: i64,
@@ -7007,7 +6898,6 @@ fn bounding_while_proposals(
 	changed: ref BoundsChanged,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	search: bool,
 ) -> BoundsProposals {
 	let mut out = BoundsProposals { ghosts: [], fixed: [], candidates: [] }
 	let mut state: Vec[String] = []
@@ -7091,9 +6981,6 @@ fn bounding_while_proposals(
 		if moved && k < record.problem.fixed.len() {
 			out.fixed.push(record.problem.fixed[k])
 		}
-	}
-	if !search {
-		return out
 	}
 	let mut asked: Vec[i64] = []
 	for (candidate, origin) in loop_candidates(walk.arena, record, ask, asked) {

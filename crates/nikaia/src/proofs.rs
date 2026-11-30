@@ -244,19 +244,7 @@ pub fn ask(arena: &TermArena, facts: &[i64], goal: i64) -> Asked {
 
 /// The invariants the book holds for the file being checked (ADR-361 D4).
 pub fn invariants_here() -> BTreeMap<i64, String> {
-    THREAD.with(|t| answers::proofs_invariants_here(&t.borrow(), ""))
-}
-
-/// The invariants the book holds for the bounds walk of the file being
-/// lowered (ADR-361 D10, ADR-270 D19), adopted before anything is searched.
-pub fn bound_invariants_here() -> BTreeMap<i64, String> {
-    THREAD.with(|t| answers::proofs_invariants_here(&t.borrow(), "/bounds"))
-}
-
-/// How many questions the open book searched rather than read (ADR-270
-/// D21); `None` outside a build.
-pub fn searched_count() -> Option<i64> {
-    THREAD.with(|t| answers::proofs_searched_count(&t.borrow()))
+    THREAD.with(|t| answers::proofs_invariants_here(&t.borrow()))
 }
 
 /// Keep the invariants a walk of the file being checked used (ADR-361 D4).

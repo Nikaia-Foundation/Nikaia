@@ -331,10 +331,6 @@ pub fn proven_asked(
             })
         },
         &mut |used| crate::proofs::record_bound_invariants(used),
-        &mut crate::proofs::bound_invariants_here,
-        &mut crate::proofs::asked_so_far,
-        &mut |before| crate::proofs::ask_again_from(before),
-        &mut crate::proofs::searched_count,
         &mut |body, symbols| {
             counters.borrow_mut().insert(
                 std::ptr::from_ref(body) as usize,
