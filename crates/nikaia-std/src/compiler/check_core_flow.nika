@@ -1514,7 +1514,15 @@ fn check_core_flow_caught(state: ref CheckState, world: ref CheckWorld, on: ref 
 /// **`match`** (Part I 3.4): the subject, read as what it is below; each arm
 /// in a scope of its own; and the arms' types, met.
 fn check_core_flow_match[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, expr: ref Expr, value: ref Expr, arms: ref Vec[MatchArm], span: ref Span) -> Ty sync {
+    // **Only a map read in the subject makes it a map's read** (#2938): a
+    // map read in a statement before it (`names.push(m[i]?.clone())`) left
+    // `read_a_map` set, a list's `ts[i]` after it was taken for a map's,
+    // its arms bound by reference, and the parts of a boxed field came out
+    // of the element read by value (rustc's E0308).
+    let outer_read = state.flow.read_a_map
+    state.flow.read_a_map = false
     let on = check_core_expr(state, world, host, value, span)
+    state.flow.read_a_map = outer_read || state.flow.read_a_map
     // **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
     // lends it, the lowering matches what it points to.
     let subject = check_core_flow_variable(world, value)

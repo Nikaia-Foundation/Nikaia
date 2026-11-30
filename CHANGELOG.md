@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1567] — 2026-11-30
+
+**agent.nika gives the state of every issue an inlined issue names (#2964)**
+- Builder prompts list the state of every issue the inlined issues name, so a closed decision issue no longer reads as open (#2964).
+
 ## [0.0.1566] — 2026-11-29
 
 **Builders' changes (#2940)**
