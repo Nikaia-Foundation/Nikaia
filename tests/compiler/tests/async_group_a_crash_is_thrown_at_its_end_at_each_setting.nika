@@ -1,11 +1,12 @@
-// `task::scope` at both settings (ADR-326, ADR-328 D8, D10), run as children
-// with `nikaia run --user-parallelism no` and `yes`. A crash is thrown where
-// the scope ends, and at `no` the task after it does not run (at `yes` it may
-// run first, so its count is not shown). A crash after a pause drops the
-// tasks still waiting, so each one's cleanup runs once; the task that does
-// not pause ran at `no`, and at `yes` it is not started after the crash is
-// seen (D10). A scope inside a task that crosses threads runs both kinds of
-// task. These replace the Rust tests of `task.rs` (#2206).
+// A crash in an `async` group at both settings (Part I 8.1.2, ADR-async-v7
+// D3, D21), run as children with `nikaia run --user-parallelism no` and
+// `yes`. A crash is thrown where the group ends, and at `no` the task after it
+// does not start (at `yes` it may run first, so its count is not shown). A
+// crash after a pause cancels the siblings still running, each at its pause,
+// so each one's cleanup runs once; the task that does not pause ran before
+// it. A group inside a free task runs a task that pauses beside one that does
+// not. These replace the `task::scope` children of this test (#990), which
+// replaced the Rust tests of `task.rs` (#2206).
 use std::env
 use std::fs
 use std::process
@@ -18,18 +19,19 @@ fn toolchain() -> String throws {
 
 fn crash() -> String {
     return [
-        "use std::task",
+        "fn boom() -> i64 { panic(\"boom\") }",
         "",
         "fn main() throws {",
-        "    let ran = SharedMut(0)",
-        "    let said = task::scope fn(s) {",
-        "        s.spawn fn { ran.update fn(mut v) { v += 1 } }",
-        "        s.spawn fn { panic(\"boom\") }",
-        "        s.spawn fn { ran.update fn(mut v) { v += 10 } }",
+        "    let one = SharedMut(0)",
+        "    let ten = SharedMut(0)",
+        "    let said = async {",
+        "        async one.update fn(mut v) { v += 1 }",
+        "        async boom()",
+        "        async ten.update fn(mut v) { v += 10 }",
         "        \"finished\"",
         "    } catch { f\"thrown: {error.message}\" }",
         "    println(said)",
-        "    println(f\"ran: {ran.get()}\")",
+        "    println(f\"ran: {one.get() + ten.get()}\")",
         "}",
         "",
     ].join("\n")
@@ -37,7 +39,6 @@ fn crash() -> String {
 
 fn cleanup() -> String {
     return [
-        "use std::task",
         "use std::time",
         "",
         "struct Cleaned {",
@@ -50,26 +51,25 @@ fn cleanup() -> String {
         "    }",
         "}",
         "",
+        "fn held(name: String) {",
+        "    let _held = Cleaned { name: name }",
+        "    while true {",
+        "        time::sleep(1.millis())",
+        "    }",
+        "}",
+        "",
+        "fn late() {",
+        "    time::sleep(1.millis())",
+        "    panic(\"after a pause\")",
+        "}",
+        "",
         "fn main() throws {",
         "    let finished = SharedMut(0)",
-        "    let said = task::scope fn(s) {",
-        "        s.spawn fn {",
-        "            let _held = Cleaned { name: \"first\" }",
-        "            while true {",
-        "                time::sleep(1.millis())",
-        "            }",
-        "        }",
-        "        s.spawn fn {",
-        "            let _held = Cleaned { name: \"second\" }",
-        "            while true {",
-        "                time::sleep(1.millis())",
-        "            }",
-        "        }",
-        "        s.spawn fn {",
-        "            time::sleep(1.millis())",
-        "            panic(\"after a pause\")",
-        "        }",
-        "        s.spawn fn { finished.set(1) }",
+        "    let said = async {",
+        "        async held(\"first\")",
+        "        async held(\"second\")",
+        "        async late()",
+        "        async finished.set(1)",
         "        \"finished\"",
         "    } catch { f\"thrown: {error.message}\" }",
         "    println(said)",
@@ -81,21 +81,18 @@ fn cleanup() -> String {
 
 fn crossing() -> String {
     return [
-        "use std::task",
         "use std::time",
+        "",
+        "fn paused(config: String) -> i64 {",
+        "    time::sleep(1.millis())",
+        "    return config.len()",
+        "}",
         "",
         "fn main() throws {",
         "    let config = \"abcd\"",
-        "    let running = spawn fn {",
-        "        let total = SharedMut(0)",
-        "        task::scope fn(s) {",
-        "            s.spawn fn { total.update fn(mut v) { v += 1 } }",
-        "            s.spawn fn {",
-        "                time::sleep(1.millis())",
-        "                total.update fn(mut v) { v += config.len() }",
-        "            }",
-        "        } catch { }",
-        "        total.get()",
+        "    let running = async(detached) fn {",
+        "        let (one, more) = async { (async 1, async paused(config)) }",
+        "        one + more",
         "    }",
         "    println(f\"total: {running.join()}\")",
         "}",

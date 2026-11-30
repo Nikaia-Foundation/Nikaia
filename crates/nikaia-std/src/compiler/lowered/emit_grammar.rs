@@ -834,7 +834,7 @@ impl EmitState {
                 for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) }, i)); }
                 out.push("} ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
                 for i in 0..fields.len() as i64 {
                     let field = emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name);
                     let mut default: Option<String> = None;

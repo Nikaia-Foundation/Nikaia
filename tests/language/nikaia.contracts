@@ -530,6 +530,27 @@ panics = false
 touches = []
 signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
 
+[fn."async_groups_asleep"]
+panics = false
+signature = "() -> ref String"
+
+[fn."async_groups_boom"]
+sync = "inferred"
+locks = "?"
+panics = true
+signature = "() -> String"
+
+[fn."async_groups_late_boom"]
+locks = "?"
+panics = true
+signature = "() -> String"
+
+[fn."async_groups_paused_len"]
+panics = false
+views = ["config: borrowed"]
+inferred = ["result == config.len()"]
+signature = "(config: String) -> i64"
+
 [fn."bits_fnv"]
 sync = "inferred"
 panics = false
@@ -3231,7 +3252,7 @@ equates = true
 hashes = true
 
 [type."ListOperatorsAccount"]
-fields = ["balance: i32", "owner: String"]
+fields = ["balance: i32", "owner: ref String"]
 compares = true
 equates = true
 hashes = true

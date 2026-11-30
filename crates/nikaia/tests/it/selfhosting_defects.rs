@@ -273,7 +273,7 @@ fn two_tasks_in_a_statement_take_each_its_own_handles() {
 fn main() throws {
     let db = Shared(1)
     let other = Shared(2)
-    let _ts = [spawn fn { println(f"{db}") }, spawn fn { println(f"{other}") }]
+    let _ts = [async(detached) fn { println(f"{db}") }, async(detached) fn { println(f"{other}") }]
     println(f"{db} {other}")
 }
 "#,

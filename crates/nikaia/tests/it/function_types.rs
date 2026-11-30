@@ -249,7 +249,7 @@ fn a_lambda_that_pauses_fits_a_parameter_that_allows_pausing() {
 fn a_kept_parameter_keeps_the_boxed_closure() {
     let rust = lowered(
         "fn holds(f: fn() -> String) throws {\n\
-         \x20   spawn fn { println(f()) }\n\
+         \x20   async(detached) fn { println(f()) }\n\
          }\n\
          fn main() { }\n",
     );

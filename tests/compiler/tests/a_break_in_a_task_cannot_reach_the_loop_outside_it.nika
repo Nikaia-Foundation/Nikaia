@@ -1,0 +1,13 @@
+// A task runs as a function of its own: a `break` in it cannot reach the loop
+// it was started in (ADR-async-v7 D10, D42; moved from the `overlap` branch
+// test in it/jumps.rs, #990).
+use std::fs
+
+fn main() throws {
+	for i in 0..<2 {
+		async(detached) fn {
+			let text = fs::read_to_string("a", fs::Root::Anywhere) catch { break }
+			println(text) catch { }
+		}
+	}
+}

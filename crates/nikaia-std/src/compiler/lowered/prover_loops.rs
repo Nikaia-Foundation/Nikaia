@@ -410,9 +410,9 @@ pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &S
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord, proved: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, asked: &mut Vec<i64>) -> Vec<(i64, String)> {
-    let mut found: Vec<(i64, String)> = vec![];
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let start = record.start;
-    let mut steady: Vec<(String, i64)> = vec![];
+    let mut steady: Vec<(String, i64)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     for (name, deltas) in record.steps.iter() {
         if deltas.is_empty() { continue; }
         let k = *unsafe { nikaia_std::proven::read(&deltas, (0) as usize) };
@@ -523,10 +523,10 @@ pub(crate) fn loop_flagged_origin() -> String { String::from("flag facts") }
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
-    let mut found: Vec<(i64, String)> = vec![];
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let start = record.start;
-    let state = record.problem.state.copy_owned();
-    let mut directions: collections::BTreeMap<String, Form> = collections::BTreeMap::new();
+    let state = record.problem.state.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut directions: collections::BTreeMap<String, Form> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     for (name, deltas) in record.steps.iter() {
         if deltas.is_empty() { continue; }
         let mut vars: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -692,9 +692,9 @@ pub(crate) fn loop_form_term(arena: &mut logic::TermArena, f: &Form) -> Option<i
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
-    let mut found: Vec<(i64, String)> = vec![];
-    let origin: &'static str = "octagons";
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
+    let origin: &'static str = "octagons"; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     names.reserve(record.steps.iter().size_hint().0); for (name, _) in record.steps.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
     for a in 0..names.len() as i64 {
         for b in unsafe { nikaia_std::proven::add::<i64>(a, 1) }..names.len() as i64 {
@@ -747,10 +747,10 @@ pub(crate) fn loop_unrolled_origin() -> String { String::from("turn-indexed inte
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_unrolled(arena: &mut logic::TermArena, record: &LoopRecord, steady: &[(String, i64)], proved: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, asked: &mut Vec<i64>) -> Vec<(i64, String)> {
-    let mut found: Vec<(i64, String)> = vec![];
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let c = match record.problem.condition { Some(__nikaia_value) => __nikaia_value, None => return found };
     let start = record.start;
-    let mut counter: String = String::from("");
+    let mut counter: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     let mut first: i64 = 0;
     let mut step: i64 = 0;
     let mut turns: i64 = -1;

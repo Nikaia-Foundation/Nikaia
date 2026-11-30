@@ -315,6 +315,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 Ty::Seq { parallel, shape, .. } => { if !parallel && shape.replays { state.facts.kept_ranges.insert(node_key(expr)); } },
                 _ => { },
             }
+            if nikaia_std::index::or(state.binding(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false) { state.flow.lent_name_reads.insert(node_key(expr)); }
             let bound = state.binding(&nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
             if bound.is_some() && state.flow.made_elements.contains(&match bound { Some(__nikaia_value) => __nikaia_value, None => return read }.id) { state.flow.made_element_reads.insert(node_key(expr)); }
             read

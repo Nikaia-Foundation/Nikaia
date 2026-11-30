@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1571] — 2026-11-30
+
+**Builders' changes**
+- Fixed: a task of an `async` group that crashes now cancels its siblings waiting at a pause, which hung before (ADR-async-v7 D3).
+- Changed: the language and compiler tests of task scopes and `overlap` catches now use `async` groups and task tuples.
+- Changed: the test of a block's joined failures runs as a Nikaia test of an `async` group.
+
 ## [0.0.1570] — 2026-11-30
 
 **Name a lock touch by the parameter that holds it, mapped on through calls (#2953)**

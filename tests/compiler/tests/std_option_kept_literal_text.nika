@@ -1,0 +1,14 @@
+// A name declared `let t: String = "…"` and put into a `std` variant written
+// out in a call's option is text of its own (#2763): NK1106 at the
+// unannotated name offers this declaration, which must then be accepted.
+// The user-type twin is option_kept_literal_text; the fix landed under #2655.
+use std::process
+
+fn main() throws {
+	let text: String = "a"
+	let out = process::run("cat", []; stdin: process::Input::Text(text))
+	println(out.stdout)
+	let path: String = "/dev/null"
+	let gone = process::run("echo", ["b"]; stdout: process::Stream::File(path))
+	println(f"code {gone.code}")
+}

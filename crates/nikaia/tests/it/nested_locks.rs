@@ -154,7 +154,7 @@ fn a_task_started_inside_a_door_is_not_the_doors_reach() {
         "fn main() {\n\
          \x20   let a = SharedMut(0)\n\
          \x20   let b = SharedMut(1)\n\
-         \x20   a.access fn(x) { let h = spawn fn { b.get() } }\n\
+         \x20   a.access fn(x) { let h = async(detached) fn { b.get() } }\n\
          }\n"
     ));
 }

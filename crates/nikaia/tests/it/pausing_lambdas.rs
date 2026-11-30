@@ -90,7 +90,7 @@ fn map_and_filter_with_a_pausing_lambda_lower_to_a_pausing_sequence() {
 }
 
 /// **D2: the eager entries await the lambda where they would have called it**,
-/// through their counterparts in `seq`.
+/// in a loop the compiler writes in the call's block (#2927).
 #[test]
 fn the_eager_entries_lower_to_their_pausing_counterparts() {
     let source = program(
@@ -122,15 +122,12 @@ fn the_eager_entries_lower_to_their_pausing_counterparts() {
         ),
         Build::default(),
     );
-    assert!(rust.contains("nikaia_std::seq::sort_by_key(xs,"), "{rust}");
+    assert!(rust.contains("__nikaia_sort_by_key(xs,"), "{rust}");
     let rust = lowered(&source, Build::default());
-    assert!(rust.contains("nikaia_std::seq::map_list("), "{rust}");
-    assert!(
-        rust.contains("nikaia_std::seq::sort_by_key(&mut ys"),
-        "{rust}"
-    );
-    assert!(rust.contains("nikaia_std::seq::or_insert_with("), "{rust}");
-    assert!(rust.contains("nikaia_std::seq::and_modify("), "{rust}");
+    assert!(rust.contains("__nikaia_map_list("), "{rust}");
+    assert!(rust.contains("__nikaia_sort_by_key(&mut ys"), "{rust}");
+    assert!(rust.contains("__nikaia_or_insert_with("), "{rust}");
+    assert!(rust.contains("__nikaia_and_modify("), "{rust}");
 }
 
 /// **A lambda that does not pause is lowered as it always was**: the
