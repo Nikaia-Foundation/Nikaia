@@ -553,14 +553,14 @@ impl EmitState {
             handed.push_str(f"__wg_option{j}, ")
             j += 1
         }
-        let mut context = "winnow_grammar::ParseContext::<()>::default()"
+        let mut context = emit_grammar_context("")
         match table {
             null => {},
             words => {
                 out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
                 self.emit_expr(world, walk, out, host, words, depth, flow, scope)
                 out.push("); ")
-                context = "winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_words)"
+                context = emit_grammar_context("__wg_words")
             },
         }
         let mark = "__NIKAIA_EACH_BODY__"
@@ -636,9 +636,9 @@ impl EmitState {
             let options = emit_fold_options(name, rule_name)
             let claimed = parallelism != "Parallelism::Off"
             match table {
-                null => out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how)){question}"),
+                null => out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &{emit_grammar_context("")}, how)){question}"),
                 words => {
-                    out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::<()>::with_state_and_interner((), winnow_grammar::InternerContext::clone(&")
+                    out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), winnow_grammar::InternerContext::clone(&")
                     self.emit_expr(world, walk, out, host, words, depth, flow, scope)
                     out.push(f")), how)){question}")
                 },
@@ -715,14 +715,14 @@ impl EmitState {
                 handed.push_str(f"__wg_option{j}, ")
                 j += 1
             }
-            let mut context = "winnow_grammar::ParseContext::<()>::default()"
+            let mut context = emit_grammar_context("")
             match table {
                 null => {},
                 words => {
                     out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
                     self.emit_expr(world, walk, out, host, words, depth, flow, scope)
                     out.push("); ")
-                    context = "winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_words)"
+                    context = emit_grammar_context("__wg_words")
                 },
             }
             out.push(emit_stream_batched_start())

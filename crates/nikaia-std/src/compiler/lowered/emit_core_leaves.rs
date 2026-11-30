@@ -385,14 +385,14 @@ impl EmitState {
             { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
             j += 1;
         }
-        let mut context = "winnow_grammar::ParseContext::<()>::default()";
+        let mut context = emit_grammar_context("");
         match table {
             None => { },
             Some(words) => {
                 out.push("let __wg_words = winnow_grammar::InternerContext::clone(&");
                 self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
                 out.push("); ");
-                context = "winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_words)";
+                context = emit_grammar_context("__wg_words");
             },
         }
         let mark = "__NIKAIA_EACH_BODY__";
@@ -445,9 +445,9 @@ impl EmitState {
             let options = emit_fold_options(&name, &rule_name);
             let claimed = parallelism != "Parallelism::Off";
             match table {
-                None => { out.push(&format!(", {}(), {}, |source, how| {}::parse_{}_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how)){}", options, claimed, lowered, rule_name, question)); },
+                None => { out.push(&format!(", {}(), {}, |source, how| {}::parse_{}_pieces(source, &{}, how)){}", options, claimed, lowered, rule_name, emit_grammar_context(""), question)); },
                 Some(ref words) => {
-                    out.push(&format!(", {}(), {}, |source, how| {}::parse_{}_pieces(source, &winnow_grammar::ParseContext::<()>::with_state_and_interner((), winnow_grammar::InternerContext::clone(&", options, claimed, lowered, rule_name));
+                    out.push(&format!(", {}(), {}, |source, how| {}::parse_{}_pieces(source, &winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), winnow_grammar::InternerContext::clone(&", options, claimed, lowered, rule_name));
                     self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
                     out.push(&format!(")), how)){}", question));
                 },
@@ -507,14 +507,14 @@ impl EmitState {
                 { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
                 j += 1;
             }
-            let mut context = "winnow_grammar::ParseContext::<()>::default()";
+            let mut context = emit_grammar_context("");
             match table {
                 None => { },
                 Some(ref words) => {
                     out.push("let __wg_words = winnow_grammar::InternerContext::clone(&");
                     self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
                     out.push("); ");
-                    context = "winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_words)";
+                    context = emit_grammar_context("__wg_words");
                 },
             }
             out.push(&emit_stream_batched_start());

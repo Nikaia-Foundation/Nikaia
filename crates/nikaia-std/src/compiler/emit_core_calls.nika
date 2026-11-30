@@ -1212,7 +1212,7 @@ impl EmitState {
                     // two names are not imported here.
                     let options = emit_fold_options(book, rule)
                     let claimed = host.parallelism() != "Parallelism::Off"
-                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how)){question}")
+                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
                     return true
                 }
                 // **The caller's table, where it hands one** (ADR-grammar-input-v1 D10,
