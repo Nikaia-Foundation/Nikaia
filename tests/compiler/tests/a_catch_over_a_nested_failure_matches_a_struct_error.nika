@@ -1,0 +1,54 @@
+// A struct error declared in the program, matched by a pattern in the handler
+// of a `catch` whose failure is nested in the guarded call (Part I 7.1,
+// ADR-357 D1, #2774): the handler opens the error to its one type, so the
+// `match` reads the struct and not a box, and the failing argument stays
+// inside the `catch`, whether the outer call lends its text or not. With
+// the one type that can arrive named, the `match` needs no `else`.
+pub struct Bad { pub part: String }
+impl Error for Bad { fn message(self) -> String { return f"bad {self.part}" } }
+
+fn text(fail: bool) -> String throws {
+    if fail {
+        throw Bad { part: "text" }
+    }
+    let mut s = String()
+    s.push_str("fine")
+    return s
+}
+
+fn number(fail: bool) -> i64 throws {
+    if fail {
+        throw Bad { part: "number" }
+    }
+    return 7
+}
+
+fn same(s: String) -> String { return s }
+
+fn twice(n: i64) -> i64 { return n * 2 }
+
+fn main() throws {
+    for fail in [true, false] {
+        let t = same(text(fail)) catch {
+            match error {
+                Bad { part } => println(part),
+            }
+            continue
+        }
+        println(t)
+    }
+    for fail in [true, false] {
+        let n = twice(number(fail)) catch {
+            match error {
+                Bad { part } => println(part),
+            }
+            continue
+        }
+        println(f"{n}")
+    }
+    let u = same(text(true)) catch {
+        println("caught")
+        return
+    }
+    println(u)
+}

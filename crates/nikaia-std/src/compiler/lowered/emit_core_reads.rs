@@ -227,8 +227,13 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_viewed_arguments<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut caught = false;
         let call = match value {
-            Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expr },
+            Expr::TryCatch { expr, .. } => {
+                let expr = nikaia_std::boxed::open(expr);
+                caught = true;
+                expr
+            },
             _ => value,
         };
         let args = match call {
@@ -257,6 +262,7 @@ impl EmitState {
                 _ => false,
             };
             if !made { continue; }
+            if caught && (self.emit_call_fails(world, arg) || self.emit_catch_nests_a_failure(world, arg)) { continue; }
             let key = node_key(arg);
             walk.held.remove(&key);
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);

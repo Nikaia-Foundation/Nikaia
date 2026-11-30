@@ -1401,8 +1401,10 @@ impl EmitState {
             boxed = false
         }
         // **A call of this program's that fails in the box hands the box on**
-        // (#1242): an arm names a type it holds, as over a `join`'s.
-        if caught && sum == null && !named {
+        // (#1242): an arm names a type it holds, as over a `join`'s. A
+        // handler that already opened the box to its one error (`opened_as`)
+        // holds that type bare, and is no box (#2774).
+        if caught && sum == null && !named && opened_as == "" {
             let callee: String = call_callee_name(world.words, world.aliases, guarded_expr) ?? ""
             if self.own_contracts.functions.contains_key(callee) && self.error_channel(world, callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
                 sum = ""
