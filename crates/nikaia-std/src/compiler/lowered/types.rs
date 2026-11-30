@@ -68,10 +68,31 @@ pub(crate) fn with_its_last_segment(key: &str, known: &mut collections::BTreeSet
 pub(crate) fn known_names(own: &Ledger, library: &Ledger, declared: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut known: collections::BTreeSet<String> = collections::BTreeSet::new();
     known.extend(BUILT_IN.iter().map(|item| nikaia_std::block::Text::from(item.to_string())));
-    for (key, _) in library.types.iter() { known.insert(nikaia_std::block::Text::from(key.to_string())); }
+    for (key, _) in library.types.iter() {
+        known.insert(nikaia_std::block::Text::from(key.to_string()));
+        library_module(key, &mut known);
+    }
+    for (key, _) in library.functions.iter() {
+        let before = before_last_segment(key);
+        if before.contains("::") { known.insert(nikaia_std::block::Text::from(before.to_string())); }
+        library_module(key, &mut known);
+    }
     for (key, _) in own.types.iter() { with_its_last_segment(key, &mut known); }
     known.extend(declared.iter().cloned());
     known
+}
+
+pub(crate) fn before_last_segment(key: &str) -> String {
+    let c: Vec<scalar> = nikaia_std::list::scalars(key.chars());
+    let mut last: i64 = -1;
+    for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }
+    if last < 0 { return String::from(""); }
+    slice(&c, 0, last)
+}
+
+pub(crate) fn library_module(key: &str, known: &mut collections::BTreeSet<String>) {
+    let module = before_last_segment(key);
+    if !module.is_empty() { known.insert(format!("{}::", module)); }
 }
 
 pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
@@ -457,7 +478,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
         return;
     }
-    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(&name) && !name.contains("::") { out.push(nothing_declares(&name, known, span)); }
+    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(&name) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
     if (*ty.code).is_some() {
         let unknown = result_from_of_code(names, ty, span);
         if unknown.is_some() { out.push(match unknown { Some(__nikaia_value) => __nikaia_value, None => return }); }
@@ -470,6 +491,23 @@ pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>
     let module = std_module_of(name, known);
     if !module.is_empty() { return refusal("NK1135", span.clone(), format!("`{}` needs its module in front of it.", name), vec![format!("Its full name is `{}::{}`: a type from a module is written with the module's name.", module, name)], format!("Write `use std::{}` at the top of the file, and `{}::{}` here.", module, module, name)); }
     refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![String::from("A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.")], format!("Check the spelling, or declare `{}` with `struct` or `enum`.", name))
+}
+
+pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    let module = before_last_segment(name);
+    if module == "meta" || !known.contains(&format!("{}::", module)) { return; }
+    #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
+    for key in known.iter() {
+        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.len() as i64) > prefix.len() as i64 {
+            let rest = nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+            let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
+            if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push(format!("`{}`", rest)); }
+        }
+    }
+    let name_only = nikaia_std::index::or(name.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+    let note = if offered.is_empty() { format!("`std::{}` declares no type.", module) } else { format!("The types of `std::{}` are {}.", module, nikaia_std::block::Text::from(offered.join(", "))) };
+    out.push(refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![format!("`std::{}` does not declare `{}`.", module, name_only), note], String::from("Check the spelling, or use one of the module's types.")));
 }
 
 pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
