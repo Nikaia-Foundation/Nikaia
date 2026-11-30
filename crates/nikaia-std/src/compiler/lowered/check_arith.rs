@@ -434,10 +434,28 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_of_an_unknown(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.is_an_unknown_name(world, base) },
+            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; self.is_an_unknown_name(world, base) || self.an_unknown_part_of(world, base, world.words.resolve(name)) },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.is_an_unknown_name(world, receiver) },
             _ => false,
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_unknown_part_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, field: &str) -> bool {
+        let local = match base {
+            Expr::Variable(n, _) => { let n = *n; match self.binding(world.words.resolve(n)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+            _ => return false,
+        };
+        let parts = match local.ty {
+            Ty::Tuple(tys) => tys,
+            _ => return false,
+        };
+        let mut i = 0;
+        for part in parts.iter() {
+            if format!("{}", i) == field { return part.is_unknown(); }
+            i += 1;
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
