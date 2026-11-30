@@ -1,0 +1,42 @@
+// #2634, ADR-raw-sinks-1 D2: a part of the text of `db::raw` that is a
+// float proves the part, as a whole number does: its text is a number. A
+// `let` of one (inferred from `text::parse_f64`, or written), a call that
+// hands one back and a `pub` function's float parameter. The text itself
+// still draws `NK1308`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+    return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn said(nikaia: String, repo: String, label: String, manifest: String, body: String) throws {
+    let root = fs::scratch()
+    let tmp = f"{root.path().display()}"
+    fs::create_dir("src", root)
+    fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\ndb = {{ path = \"{repo}/packages/db\" }}\n{manifest}")
+    fs::write("src/main.nika", root, f"use db\nuse std::io\nuse std::text\n\nfn ratio(s: String) -> f64 {{\n    return text::parse_f64(s) ?? 1.5\n}}\n\npub fn shown(at: f64) {{\n    let s = db::raw(f\"SELECT {{at}}\")\n}}\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n")
+    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    println(f"-- {label}")
+    println(f"exit {out.code}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.contains("NK13") || line.contains(" --> ") || line.contains("= help") || line.contains("lets this build through") {
+            println(line.replace(tmp, "TMP").replace(repo, "REPO").trim())
+        }
+    }
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let repo = root()
+    said(nikaia, repo, "a float let parsed from the line", "", "    let f = text::parse_f64(name) ?? 0.0\n    let s = db::raw(f\"select {f}\")\n")
+    said(nikaia, repo, "a let written f64", "", "    let g: f64 = text::parse_f64(name) ?? 0.0\n    let s = db::raw(f\"select {g}\")\n")
+    said(nikaia, repo, "a float a function hands back", "", "    let r = ratio(name)\n    let s = db::raw(f\"select {r} {ratio(name)}\")\n    shown(r)\n")
+    said(nikaia, repo, "the text itself", "", "    let s = db::raw(f\"select {name}\")\n")
+}

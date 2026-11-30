@@ -206,6 +206,7 @@ fn check_core_args_lambda[H: CheckHost](mut state: CheckState, world: ref CheckW
                         state.facts.future_lambdas.insert(id)
                         if runs {
                             state.facts.run_lambdas.insert(id)
+                            state.a_run_lambdas_captures(world, id, params, body)
                         }
                     }
                     if runs && fails && declared_here {
@@ -379,6 +380,13 @@ fn check_core_args_other[H: CheckHost](mut state: CheckState, world: ref CheckWo
     // **A list element past a jump, handed as an argument, is a view of it**
     // (#827, ADR-282 D7), as a `let` binds it (#819).
     state.flow.lending_let = !wants_fn
+    // **A value made in an argument the callee lends dies in this function**,
+    // where the call's statement ends (ADR-297 D3, #2589): its cleanup is
+    // settled here, as an unused value's is (#2588).
+    if lends && check_core_expr_makes_a_value(check_peeled(arg)) {
+        state.discarded.insert(id_of(arg) as i64)
+        state.discarded.insert(id_of(check_peeled(arg)) as i64)
+    }
     let found = check_core_expr(state, world, host, arg, span)
     if a_child_handle(found) {
         state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group")
@@ -412,7 +420,9 @@ fn check_core_args_other[H: CheckHost](mut state: CheckState, world: ref CheckWo
     // **A declared function handed over as a value** (#757).
     if named && wants_fn && found_fn {
         state.facts.named_fn_values.insert(id_of(arg) as i64, viewed)
-        if any_generic {
+        // Only a slot this program wrote: a `std` slot's variable is bound
+        // by the receiver (`Seq::map` over `Text` items, #2674).
+        if any_generic && declared_here {
             state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic)
         }
     }
@@ -847,8 +857,14 @@ fn door_view_handed_back(mut state: CheckState, world: ref CheckWorld, value: re
             if name != world.words.resolve(param) {
                 return
             }
-            if content.is_unknown() || door_copies_out(content) {
+            if content.is_unknown() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64)
+                return
+            }
+            // **A value that copies is handed to the block as itself**
+            // (#2615): the parameter is no view, and handing it back is
+            // handing back the value.
+            if door_copies_out(content) {
                 return
             }
             let given_away = match content {

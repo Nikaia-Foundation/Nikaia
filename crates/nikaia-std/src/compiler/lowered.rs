@@ -3508,7 +3508,7 @@ pub mod emit_out {
 pub mod emit_pattern {}
 pub mod emit_program {
     #[allow(unused_imports)]
-    pub use super::{EMIT_PROGRAM_COUNTING_HEAP, EMIT_PROGRAM_RECURSION_LIMIT};
+    pub use super::{EMIT_PROGRAM_COUNTING_HEAP, EMIT_PROGRAM_RECURSION_LIMIT, EMIT_PROGRAM_GLOB_SHADOWING};
 }
 pub mod emit_reach {
     #[allow(unused_imports)]
@@ -3977,4 +3977,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8e251351fc4f7f531f88b8681308700bb1984df5d2f0daa5cbee71a66c41e3f5";
+pub const LOWERED_DIGEST: &str = "82868278970e5f8cd80ce453086f2e5a8465a6e194c36bf8c147678a8c83c075";

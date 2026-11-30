@@ -224,7 +224,7 @@ fn bits_from(a: &[u64], from: i64) -> i64 {
 impl BigInt {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn of(v: i64) -> BigInt { BigInt::from_wide(((v) as i128)) }
+    pub fn of(v: i64) -> BigInt { BigInt::from_wide((v) as i128) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn from_wide(w: i128) -> BigInt {

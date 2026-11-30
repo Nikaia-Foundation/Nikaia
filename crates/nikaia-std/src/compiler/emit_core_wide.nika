@@ -24,6 +24,15 @@ fn emit_wide_native(element: ref String) -> (String, String, i64) sync {
 }
 
 impl EmitState {
+    /// **Whether a call is a maker of `Wide[T]`**, which comes out as a
+    /// cast (`(a) as i128`) or ends in one (`from_halves`), so it is
+    /// parenthesised only where a cast must be (`emits_as_cast`), and not
+    /// where rustc calls the parentheses unnecessary (#2668).
+    fn emits_wide_maker(ref self, func: ref Expr) -> bool {
+        let recorded: String = self.facts.wide_calls[node_key(func)]?.clone() ?? return false
+        return recorded.starts_with("of ") || recorded.starts_with("product ") || recorded.starts_with("from_halves ")
+    }
+
     /// **A call of `std`'s `Wide[T]`, written in the native type**: the
     /// method call (`receiver` given) or the maker (`Wide::of`, `product`,
     /// `from_halves`) whose node is `at`. False where the checker recorded
@@ -39,25 +48,25 @@ impl EmitState {
         let on: Expr? = receiver?.clone()
         if on == null {
             if entry == "of" && args.len() == 1 {
-                out.push("((")
+                out.push("(")
                 self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
-                out.push(f") as {wide})")
+                out.push(f") as {wide}")
                 return true
             }
             if entry == "product" && args.len() == 2 {
-                out.push("((")
+                out.push("(")
                 self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
                 out.push(f") as {wide} * (")
                 self.emit_core_nested(world, walk, out, host, args[1], 0, depth, flow, scope)
-                out.push(f") as {wide})")
+                out.push(f") as {wide}")
                 return true
             }
             if entry == "from_halves" && args.len() == 2 {
-                out.push("((((")
+                out.push("(((")
                 self.emit_core_nested(world, walk, out, host, args[1], 0, depth, flow, scope)
-                out.push(f") as {wide}) << {bits}) | ((")
+                out.push(f") as {wide}) << {bits}) | (")
                 self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
-                out.push(f") as {low} as {wide}))")
+                out.push(f") as {low} as {wide}")
                 return true
             }
             return false

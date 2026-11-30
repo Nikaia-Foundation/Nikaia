@@ -47,7 +47,10 @@ pub fn callee_of(names: ref winnow_grammar::InternerContext, expr: ref Expr, own
 /// What a call by `name` goes to, as written: `f`, or `a::b::c`. `null`
 /// where the name is a variant of a type, which builds a value and calls
 /// nothing.
-fn callee_named(names: ref winnow_grammar::InternerContext, name: String, own: ref Ledger, library: ref Ledger, items: ref Vec[Spanned[Item]]) -> Callee? {
+fn callee_named(names: ref winnow_grammar::InternerContext, written: String, own: ref Ledger, library: ref Ledger, items: ref Vec[Spanned[Item]]) -> Callee? {
+    // **An alias is resolved away** (ADR-286 D12, #2612): `p::exit` after
+    // `use std::process as p` is the call `process::exit` is.
+    let name = if written.contains("::") { unaliased_in(aliases_of(items, names), written) } else { written }
     // This package first: a program's own functions are what it mostly
     // calls, and a local name shadows nothing in a library.
     if own.functions.contains_key(name) {

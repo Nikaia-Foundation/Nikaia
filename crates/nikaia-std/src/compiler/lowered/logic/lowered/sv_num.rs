@@ -174,7 +174,7 @@ pub(crate) fn sv_rat_add_wide(a: &SvRat, b: &SvRat, g: i64, da: i64, db: i64) ->
     Some(SvRat { num, den })
 }
 
-pub(crate) fn sv_wide_mul_add(a: i64, x: i64, b: i64, y: i64) -> Option<i128> { { let __wide: i128 = ((a) as i128 * (x) as i128); __wide.checked_add(((b) as i128 * (y) as i128)) } }
+pub(crate) fn sv_wide_mul_add(a: i64, x: i64, b: i64, y: i64) -> Option<i128> { { let __wide: i128 = (a) as i128 * (x) as i128; __wide.checked_add((b) as i128 * (y) as i128) } }
 
 pub(crate) fn sv_wide_rest(t: i128, g: i64) -> Option<i64> {
     if g <= 0 { return None; }
@@ -487,8 +487,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let big = ((4611686018427387904i64) as i128 * (4) as i128);
-    let parts = nikaia_std::block::List::from_array_in([format!("6/-4 = {}", sv_num_test_show((sv_wide_ratio(((6) as i128), -4)).as_ref())), format!("2^64/16 = {}", sv_num_test_show((sv_wide_ratio(big, 16)).as_ref())), format!("3·2^63/-12 = {}", sv_num_test_show((sv_wide_ratio(((4611686018427387904i64) as i128 * (6) as i128), -12)).as_ref())), format!("2^64/3: {}", sv_num_test_show((sv_wide_ratio(big, 3)).as_ref())), format!("2^64/0: {}", sv_num_test_show((sv_wide_ratio(big, 0)).as_ref())), format!("2^64/i64::MIN: {}", sv_num_test_show((sv_wide_ratio(big, -9223372036854775807i64 - 1i64)).as_ref()))], nikaia_std::block::Place::Block);
+    let big = (4611686018427387904i64) as i128 * (4) as i128;
+    let parts = nikaia_std::block::List::from_array_in([format!("6/-4 = {}", sv_num_test_show((sv_wide_ratio((6) as i128, -4)).as_ref())), format!("2^64/16 = {}", sv_num_test_show((sv_wide_ratio(big, 16)).as_ref())), format!("3·2^63/-12 = {}", sv_num_test_show((sv_wide_ratio((4611686018427387904i64) as i128 * (6) as i128, -12)).as_ref())), format!("2^64/3: {}", sv_num_test_show((sv_wide_ratio(big, 3)).as_ref())), format!("2^64/0: {}", sv_num_test_show((sv_wide_ratio(big, 0)).as_ref())), format!("2^64/i64::MIN: {}", sv_num_test_show((sv_wide_ratio(big, -9223372036854775807i64 - 1i64)).as_ref()))], nikaia_std::block::Place::Block);
     if !(parts.join(", ") == "6/-4 = -3/2, 2^64/16 = 1152921504606846976, 3·2^63/-12 = -2305843009213693952, 2^64/3: refused, 2^64/0: refused, 2^64/i64::MIN: refused") { nikaia_std::abort::assertion_failed("assert(parts.join(\", \") == \"6/-4 = -3/2, 2^64/16 = 1152921504606846976, 3·2^63/-12 = -2305843009213693952, 2^64/3: refused, 2^64/0: refused, 2^64/i64::MIN: refused\")", None, &[("parts.join(\", \")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(parts.join(", "))))).shown()), ]) };
     Ok(())
 }

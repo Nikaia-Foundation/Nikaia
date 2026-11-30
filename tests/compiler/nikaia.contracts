@@ -65,7 +65,6 @@ signature = "(ref mut self, k: i64) -> String"
 [fn."OptionBeside::counted"]
 pub = true
 sync = "inferred"
-keeps = ["m"]
 panics = false
 touches = []
 signature = "(ref self; m: collections::HashMap[String, i64]? = None) -> i64"

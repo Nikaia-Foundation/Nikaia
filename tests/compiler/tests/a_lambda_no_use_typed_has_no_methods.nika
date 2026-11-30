@@ -1,0 +1,9 @@
+// #2682: a method call on a lambda whose parameters no use typed, bound by
+// `let` or written in place, is refused by the checker (NK1171), not by rustc
+// (Part III C.1).
+fn main() throws {
+    let h = fn(a) { a + 1 }
+    let y = h.nope()
+    let n = h.len()
+    let z = (fn(b) { b * 2 }).nope()
+}

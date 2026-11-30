@@ -12,6 +12,11 @@ pub fn aliases_of(items: &[Spanned<Item>], words: &winnow_grammar::InternerConte
                     let name = nikaia_std::index::or(alias, || package);
                     out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(package).to_string()));
                 }
+                if path.len() == 2 && alias.is_some() && words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
+                    let module = *unsafe { nikaia_std::proven::read(&path, (1) as usize) };
+                    let name = nikaia_std::index::or(alias, || module);
+                    out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(module).to_string()));
+                }
             },
             _ => { },
         }

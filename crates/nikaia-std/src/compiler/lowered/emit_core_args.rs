@@ -666,7 +666,7 @@ impl EmitState {
             out.push(&format!("|mut __nk_acc, __nk_x| {{ nikaia_std::par::in_place(&mut __nk_acc, {}, ", second));
         }
         let shared = emit_arg_a_shared_read(world, &walk, arg);
-        if shared != "" && (out.buf.len() as i64) == arg_start && in_place == 0 && !future { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
+        if shared != "" && (out.buf.len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
         if in_place > 0 { out.push("); __nk_acc }"); }
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }
         if pointer == 6 { out.push(".lent()"); }
@@ -707,7 +707,19 @@ impl EmitState {
                 }
                 let joined = nikaia_std::block::Text::from(names.join(", "));
                 let runs = self.facts.run_lambdas.contains(&node_key(arg));
-                if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(&node_key(arg));
+                if owns {
+                    out.push("{ ");
+                    let captured: Vec<String> = nikaia_std::index::or(match self.facts.run_lambda_captures.get(&node_key(arg)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    for name in captured.iter() {
+                        let local = emit_local_name(&self.facts.comptime_names, name);
+                        out.push(&format!("let {} = {}.clone(); ", local, local));
+                    }
+                    out.push(&format!("async move |{}| ", joined));
+                } else if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
@@ -726,6 +738,7 @@ impl EmitState {
                     out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
                 } else { self.emit_core_block(world, walk, out, host, body, depth, EmitFlow::plain().at(inside.statement), &inner, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
                 if !runs { out.push(")"); }
+                if owns { out.push(" }"); }
             },
             _ => { },
         }
@@ -846,7 +859,7 @@ impl EmitState {
         for at in 0..signature.params.len() as i64 {
             let lends = emit_arg_lends_own(contract, at, world.library, &self.described);
             let slot_lends = at < viewed.len() as i64 && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
-            let one: i64 = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else { 0 };
+            let one: i64 = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else if lends && emit_arg_lent_unsized(&unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { 3 } else { 0 };
             any = any || one != 0;
             lent.push(one);
         }
@@ -921,6 +934,13 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         out.push(&format!("({})", emit_arg_passing(&names, &lent)));
         Ok(true)
+    }
+}
+
+pub(crate) fn emit_arg_lent_unsized(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => name == "String" || name == "Vec" || name == ARRAY,
+        _ => false,
     }
 }
 
@@ -1689,7 +1709,10 @@ impl EmitState {
                 joined = emit_async_joined_paused(&handle, &channel, falls_back, &emit_async_line(&walk.async_gates), &emit_async_site(scope));
                 alone = emit_async_joined_paused(&handle, &channel, falls_back, "", &emit_async_site(scope));
             }
-            if shared { alone = format!("(*{})", alone); }
+            if shared {
+                alone = format!("(*{})", alone);
+                if self.facts.async_shared_copies.contains(&each.1) { joined = format!("*{}", joined); }
+            }
             inside.push(alone);
             out.append(&started);
             if named != "" && (shared || self.facts.async_abandoned.contains_key(&each.1)) { out.push(&format!(".named(\"{}\")", named)); }
@@ -1707,6 +1730,7 @@ impl EmitState {
         let mut kept = EmitOut::empty();
         self.emit_stmt_written(world, walk, &mut kept, host, node, span, depth, &tail, here, scope)?;
         walk.async_joining.clear();
+        if named != "" && self.facts.async_shared.contains(&unsafe { nikaia_std::proven::read(&tasks, (0) as usize) }.1) { walk.async_handles.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&inside, (0) as usize) }).to_string())); }
         walk.async_pending.push((nikaia_std::block::Text::from(kept.buf.to_string()), named, waits));
         Ok(true)
     }
@@ -1714,7 +1738,12 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_async_joins(&self, walk: &mut EmitWalk, out: &mut EmitOut, start: i64, pad: &str) {
         let mut rest: Vec<(String, String, i64)> = vec![];
-        for each in walk.async_pending.iter() { if each.2 == start { out.push(&format!("{}\n{}", each.0, pad)); } else { rest.push(each.clone()); } }
+        for each in walk.async_pending.iter() {
+            if each.2 == start {
+                out.push(&format!("{}\n{}", each.0, pad));
+                walk.async_handles.remove(&each.1);
+            } else { rest.push(each.clone()); }
+        }
         walk.async_pending = rest;
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2141,8 +2170,9 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_by_path<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, segments: &[winnow_grammar::Symbol], args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if segments.len() == 2 {
-            let module = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+            let written = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
             let name = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
+            let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
             let key = format!("{}::{}::new", module, name);
             if world.library.functions.contains_key(&key) {
                 let made = format!("{}::{}", module, self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(name.to_string()), String::from("new")]));

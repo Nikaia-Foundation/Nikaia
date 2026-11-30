@@ -68,7 +68,10 @@ impl EmitNeeds {
     }
     pub fn preamble(&self, root: bool) -> String {
         let mut out: String = String::from("");
-        if root { out.push_str(EMIT_PROGRAM_RECURSION_LIMIT); }
+        if root {
+            out.push_str(EMIT_PROGRAM_RECURSION_LIMIT);
+            out.push_str(EMIT_PROGRAM_GLOB_SHADOWING);
+        }
         if self.uses_grammar { out.push_str("use winnow_grammar::grammar;\n"); }
         if self.driver {
             out.push_str("use winnow_grammar::rt::Parallelism;\n");

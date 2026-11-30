@@ -1829,6 +1829,7 @@ pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item:
             }
             let mut options: collections::BTreeSet<String> = collections::BTreeSet::new();
             for a in args.iter() { if a.ty.is_nullable && !a.ty.is_slice && (*a.ty.code).is_none() { options.insert(view.text(a.name)); } }
+            for c in config.iter() { if c.ty.is_nullable && !c.ty.is_slice && (*c.ty.code).is_none() { options.insert(view.text(c.name)); } }
             let mut code_lends: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
             for a in args.iter() {
                 if (*a.ty.code).is_none() { continue; }

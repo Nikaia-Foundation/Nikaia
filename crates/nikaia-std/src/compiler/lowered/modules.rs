@@ -10,7 +10,7 @@ pub fn declared_at(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     out
 }
 
-pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, beside: &mut impl FnMut(&str) -> bool) -> Option<Finding> {
+pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, declared: &collections::BTreeSet<String>, alone: bool, beside: &mut impl FnMut(&str) -> bool) -> Option<Finding> {
     let mut named: Vec<(String, String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for item in items.iter() {
         let segments = use_segments(names, &item.node);
@@ -34,6 +34,7 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         if reachable.contains(package) { continue; }
         if alone { return Some(refusal("NK1339", span.clone(), format!("a single file outside a project has no dependencies, so there's no `{}` to use.", package), vec![String::from("Dependencies are declared in a project's `nikaia.toml`.")], format!("Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package))); }
         if beside(package) { return Some(refusal("NK1340", span.clone(), String::from("the files of a package already see each other, so there's nothing to bring in."), vec![], String::from("Remove the line and use the name directly."))); }
+        if declared.contains(package) { return Some(refusal("NK1341", span.clone(), format!("`{}` is declared in the project's `nikaia.toml`, but this file can't reach it.", package), vec![String::from("A test program `tests/NAME.nika` reaches the package and the Nikaia packages it depends on; a Rust crate the package declares is reached from the package's own code (ADR-269 D22).")], format!("Call `{}` from a function of the package and call that function here.", package))); }
         return Some(refusal("NK1341", span.clone(), format!("there's no dependency called `{}`.", package), vec![], format!("Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package)));
     }
     None
@@ -555,7 +556,7 @@ pub(crate) fn modules_note(names: &winnow_grammar::InternerContext, e: &Expr, ou
 pub trait ModulesHost {
     fn parse_unit(&self, path: &std::path::Path, source: &str, package: Option<&str>) -> Option<i64>;
     fn declared(&self, unit: i64) -> Vec<(String, Span)>;
-    fn use_refused(&self, unit: i64, at: &std::path::Path, reachable: &collections::BTreeSet<String>, alone: bool) -> Option<Finding>;
+    fn use_refused(&self, unit: i64, at: &std::path::Path, reachable: &collections::BTreeSet<String>, declared: &collections::BTreeSet<String>, alone: bool) -> Option<Finding>;
     fn foreign_crates(&self, path: &std::path::Path) -> Vec<String>;
 }
 
@@ -721,7 +722,9 @@ pub(crate) fn modules_check_imports<H: ModulesHost>(unit: i64, at: &std::path::P
         ModulesStanding::Alone => true,
         ModulesStanding::InProject => false,
     };
-    let finding = match host.use_refused(unit, at, reachable, alone) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in modules_foreign_beside(at, host) { if !reachable.contains(&name) { declared.insert(name); } }
+    let finding = match host.use_refused(unit, at, reachable, &declared, alone) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::fs::path::display(&(at)), source: nikaia_std::block::Text::from(source.to_string()), finding }, &"modules_check_imports"));
 }
 

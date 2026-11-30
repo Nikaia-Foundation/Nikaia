@@ -46,7 +46,6 @@ pub fn joined(at: &str, name: &str) -> String {
 }
 
 pub fn exported(at: &str, text: &str) -> Vec<Export> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let whole = text.trim();
     let c: Vec<scalar> = nikaia_std::list::scalars(whole.chars());
     let mut out: Vec<Export> = vec![];
@@ -65,8 +64,8 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let mut alias: Option<String> = None;
     let space = find_text(&c, 0, " as ");
     if space >= 0 {
-        let before = __keep_frame.put(slice(&c, 0, space));
-        let after_it = __keep_frame.put(slice(&c, space + 4, c.len() as i64));
+        let before = slice(&c, 0, space);
+        let after_it = slice(&c, space + 4, c.len() as i64);
         path = nikaia_std::block::Text::from(before.trim().to_string());
         alias = Some(nikaia_std::block::Text::from(after_it.trim().to_string()));
     }
@@ -76,7 +75,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let mut name = nikaia_std::block::Text::from(path.to_string());
     if cut >= 0 {
         prefix = slice(&p, 0, cut);
-        let rest = __keep_frame.put(slice(&p, cut + 2, p.len() as i64));
+        let rest = slice(&p, cut + 2, p.len() as i64);
         name = nikaia_std::block::Text::from(rest.trim().to_string());
     }
     let offered = nikaia_std::index::or(alias, || nikaia_std::block::Text::from(name.to_string()).into());
