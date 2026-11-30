@@ -51,14 +51,14 @@ fn a_build_records_the_provers_answers_and_a_second_one_keeps_them() {
         String::from_utf8_lossy(&first.stderr)
     );
     let written = std::fs::read_to_string(dir.join("nikaia.proofs")).expect("the file is written");
-    let entries: Vec<&str> = written.lines().filter(|l| !l.starts_with('#')).collect();
+    let entries: Vec<&str> = written.lines().filter(|l| !l.starts_with("# ")).collect();
     // The index `xs[i]` in a loop over `xs.len()` is proved, and the
     // `assert`'s question at `half(4)` is one of the others.
     assert!(entries.iter().any(|l| l.contains(" proved ")), "{written}");
     for line in &entries {
         let words: Vec<&str> = line.split(' ').collect();
         assert_eq!(words.len(), 3, "{line}");
-        assert_eq!(words[0].len(), 64, "a SHA-256: {line}");
+        assert_eq!(words[0].len(), 40, "a SHA-256 in Base85N: {line}");
     }
     let mut sorted = entries.clone();
     sorted.sort();
