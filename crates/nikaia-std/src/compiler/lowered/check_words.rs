@@ -9,6 +9,8 @@ pub(crate) fn reserved_elsewhere(name: &str) -> Option<String> {
     None
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn nearest_name(name: &str, among: &[String]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_distance: i64 = -1;

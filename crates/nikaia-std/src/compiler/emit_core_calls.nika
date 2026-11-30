@@ -2260,6 +2260,9 @@ impl EmitState {
         let (kind, entry) = emit_call_pausing_entry(self.facts, args)
         let mut through_prefix: String = ""
         let mut through_suffix: String = ""
+        // **An end of a walk of failing elements** (#2743): the walk up to
+        // the first failure, in a block that hands back the value or it.
+        let shunt = kind == 0 && self.emit_call_failing_shunt(on_node, name)
         // **On the block types, Rust's `String` answer is made a block's
         // text** (#490): around the plain call, which is all these are.
         // Not where the call is only compared (`compared_receiver`).
@@ -2306,7 +2309,16 @@ impl EmitState {
                     walk.fused.insert(node_key(on))
                 }
             }
+            if shunt {
+                out.push("::core::convert::identity({ let mut __nikaia_failed = None; let __nikaia_value = ")
+            }
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+            if shunt {
+                if name == "next" || name == "nth" {
+                    out.push(".by_ref()")
+                }
+                out.push(".map_while(|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => Some(__nikaia_kept), Err(__nikaia_error) => { __nikaia_failed = Some(__nikaia_error); None } })")
+            }
             if (stepping && !on_fused) || (self.facts.failing_through_calls.get(on_node) ?? 0) == 4 {
                 out.push(".into_iter()")
             }
@@ -2464,6 +2476,19 @@ impl EmitState {
             if self.facts.counted.contains(node_key(on)) {
                 out.push(".map(|(at, item)| (at as i64, item))")
             }
+        }
+        // **A walk of failing elements counted or zipped** (#2743): the
+        // position or the partner goes inside each element's `Result`.
+        let failing_walk = kind == 0 && self.facts.failing_item_receivers.contains_key(on_node) && (self.facts.failing_through_calls.get(on_node) ?? 0) == 0
+        if failing_walk && name == "enumerate" {
+            out.push(".map(|(__nikaia_at, __nikaia_item)| __nikaia_item.map(|__nikaia_kept| (__nikaia_at, __nikaia_kept)))")
+        } else if failing_walk && name == "zip" {
+            out.push(".map(|(__nikaia_item, __nikaia_partner)| __nikaia_item.map(|__nikaia_kept| (__nikaia_kept, __nikaia_partner)))")
+        }
+        if shunt {
+            let cast = if length { " as i64" } else { "" }
+            let result = self.rust_result()
+            out.push(f"; match __nikaia_failed {{ Some(__nikaia_error) => {result}::Err(__nikaia_error), None => {result}::Ok(__nikaia_value{cast}) }} }})")
         }
         // **Before the `.await`**, because it is the future that is boxed and not
         // what awaiting it comes to.
@@ -3726,11 +3751,28 @@ impl EmitState {
     /// `for_each` as `try_for_each`, which stops at the first failure. Over
     /// such a walk, a `map` or a `filter` that cannot fail works inside each
     /// `Result`; `take`, `skip` and `step_by` count elements, failed or not,
-    /// and `collect` (the caller) gathers into a `Result`. Every other walk of
-    /// it is refused with a line, as a walk of a pausing one is.
+    /// and `collect` (the caller) gathers into a `Result`; `rev`, `enumerate`,
+    /// `zip`, `take_while` and `skip_while` keep each failure where it stands,
+    /// the ends that hand back one value stop at the first one
+    /// (`emit_call_failing_shunt`), and a step that fails too hands it on
+    /// (#2743). Every other walk of it is refused with a line, as a walk of a
+    /// pausing one is.
     fn emit_call_failing_through(ref self, on_node: i64, name: ref String, flow: EmitFlow) -> (String, String, String) sync throws {
         let through = self.facts.failing_through_calls.get(on_node) ?? 0
         if self.facts.failing_item_receivers.contains_key(on_node) {
+            // **A step that fails over it** (#2743, ADR-loop-failure-v1 D1): the
+            // lambda's `Result` names both sets (the checker joined them),
+            // and a failure from below is handed on into it.
+            let over = !self.facts.kept_failure_ends.contains(on_node) && !self.method_pauses(on_node)
+            if over && through == 1 {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")
+            }
+            if over && through == 2 {
+                return ("filter_map", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => match (", ")(&__nikaia_kept) { Ok(true) => Some(Ok(__nikaia_kept)), Ok(false) => None, Err(__nikaia_error) => Some(Err(__nikaia_error)) }, Err(__nikaia_error) => Some(Err(::core::convert::From::from(__nikaia_error))) }")
+            }
+            if over && through == 3 {
+                return ("try_for_each", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")
+            }
             if through != 0 {
                 throw EmitRefused { message: f"`{name}` is given a lambda that can fail, over a sequence whose elements can already fail; only one step of a chain can fail so far. Collect the sequence first, with `… .collect() catch {{ … }}`, and walk the list.", at: flow.statement }
             }
@@ -3740,7 +3782,16 @@ impl EmitState {
             if name == "filter" {
                 return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")
             }
-            if name == "take" || name == "skip" || name == "step_by" || name == "collect" {
+            if name == "take_while" {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")
+            }
+            if name == "skip_while" {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => false }")
+            }
+            if name == "take" || name == "skip" || name == "step_by" || name == "collect" || name == "rev" || name == "enumerate" || name == "zip" {
+                return ("", "", "")
+            }
+            if self.emit_call_failing_shunt(on_node, name) {
                 return ("", "", "")
             }
             throw EmitRefused { message: f"`{name}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.", at: flow.statement }
@@ -3752,6 +3803,22 @@ impl EmitState {
             return ("try_for_each", "", "")
         }
         return ("", "", "")
+    }
+
+    /// **A walk that ends a walk of failing elements ends at the first
+    /// failure** (ADR-loop-failure-v1 D1, #2743): `count`, `sum`, `fold`, `any` and the
+    /// other ends that hand back one value walk the elements up to the first
+    /// failure (`map_while`, which keeps it aside) and hand back the value or
+    /// that failure. Not a walk whose failures are kept (a `par_iter` one) nor
+    /// one that pauses: those have their own forms.
+    fn emit_call_failing_shunt(ref self, on_node: i64, name: ref String) -> bool {
+        if !self.facts.failing_item_receivers.contains_key(on_node) || (self.facts.failing_through_calls.get(on_node) ?? 0) != 0 {
+            return false
+        }
+        if self.facts.kept_failure_ends.contains(on_node) || self.method_pauses(on_node) {
+            return false
+        }
+        return ["count", "sum", "fold", "any", "all", "find", "find_map", "position", "last", "max", "min", "min_by_key", "max_by_key", "nth", "next", "join", "for_each"].contains(name)
     }
 
     /// `text.scalars.collect()`, asked for at its size (ADR-320 D3). `true`
@@ -4164,6 +4231,10 @@ impl EmitState {
         // **Views of values that copy are the values** (ADR-231 D1).
         if self.facts.copied_walks.contains(node_key(node)) {
             out.push(".copied()")
+        }
+        // **Tuples a walk lends, collected, are copied out** (#2601).
+        if self.facts.tuple_collects.contains(node_key(node)) {
+            out.push(".cloned()")
         }
     }
 

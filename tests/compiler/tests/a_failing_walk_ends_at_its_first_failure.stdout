@@ -1,0 +1,5 @@
+count 3 sum 14 fold 14 any true all true find 0 max 8 position 2 passed 3 bound 3
+count: three
+count -1 sum -1 fold -1 any true all false find 0 max 0 position -1 passed -1 bound -1
+enumerate 3 zip 3 rev 3 take_while 2 skip_while 2
+enumerate 0 zip 0 rev 0 take_while 0 skip_while 0

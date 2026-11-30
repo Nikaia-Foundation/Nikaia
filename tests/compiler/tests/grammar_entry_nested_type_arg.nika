@@ -1,0 +1,32 @@
+// A grammar entry call names its type arguments in `[...]` like any generic
+// call, nested ones included (Part I; #2600): `M::read[collections::HashMap[
+// String, String]](...)` reads a whole document into a map, as
+// `f[Vec[i64]]()` parses on a plain generic function. The `]]` closing the
+// nested argument and the entry's own list is two closing brackets, not a
+// stray one.
+use std::collections
+grammar M {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	rule KCh -> i64 = x:any if(x != '=' && x != '\n') -> { 1 }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Value[T] -> T = match T::kind {
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		Map(K, V) => es:list(Entry[V], "\n") -> {
+			let mut m: T = collections::HashMap()
+			for (k, v) in es {
+				m.insert(k.clone(), v.clone())
+			}
+			m
+		}
+	}
+	rule Entry[V] -> (String, V) = k:text(KCh+) "=" v:Value[V] -> { (k, v) }
+}
+fn main() throws {
+	let m = M::read[collections::HashMap[String, String]](Bytes("a=\"1\"\nb=\"2\"".bytes().collect())) catch {
+		println(f"error: {error}")
+		return
+	}
+	println(f"{m.len()}")
+	println(f"{m.get("b") ?? ""}")
+}
