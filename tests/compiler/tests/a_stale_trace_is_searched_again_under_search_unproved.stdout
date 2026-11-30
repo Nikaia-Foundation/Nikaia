@@ -1,4 +1,4 @@
-built: 0, proved: 4, traces: 2
+built: 0, proved: 6, traces: 3
 a build with the trace leaves a proved entry out: yes
 --search-unproved: 0, the first book again: yes
 --locked: 0
