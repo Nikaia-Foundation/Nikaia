@@ -1233,7 +1233,7 @@ impl EmitState {
             }
             if pool.is_none() && unwrap.is_none() {
                 let mut paused: Vec<Expr> = vec![];
-                let found = emit_chain_over_plain(world, &self.facts, iter, &vec![String::from("map"), String::from("then"), String::from("filter"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("cloned"), String::from("zip")], &mut paused);
+                let found = emit_chain_over_plain(world, &self.facts, iter, &vec![String::from("map"), String::from("then"), String::from("filter"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned"), String::from("zip")], &mut paused);
                 if found.is_some() && self.emit_stream_steps_unfailing(&paused) {
                     let root = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     let mut lets = EmitOut::empty();

@@ -4,8 +4,8 @@
 //! `std` takes a lambda in a handful of places, and the language below takes a
 //! **synchronous** closure in every one of them: `Iterator::map`, `sort_by_key`,
 //! `Entry::or_insert_with`. A lambda whose body pauses has no shape there, so
-//! each gets its counterpart here, over the language below's own async closures
-//! (`AsyncFnMut`):
+//! a lazy step gets its counterpart here, over the language below's own async
+//! closures (`AsyncFnMut`):
 //!
 //! * [`then`] and [`then_filter`] make a **sequence whose step pauses**,
 //!   [`Paused`], out of a plain one. It is walked the way `io::lines()` is
@@ -13,13 +13,11 @@
 //!   it gives its thread up at each step, and `collect`, `count`, `nth` and
 //!   `join` are loops around its step. A `map`, `filter`, `take`, `skip`,
 //!   `step_by` or `zip` on it makes another.
-//! * [`map_list`], [`sort_by_key`], [`or_insert_with`] and [`and_modify`] are
-//!   the eager ones: each runs the lambda, awaiting it, where the synchronous
-//!   entry would have called it.
 //!
-//! Nothing here allocates that the synchronous entry would not, except
-//! [`sort_by_key`], which works each key out once rather than on every
-//! comparison - a pausing key could not be asked for again and again.
+//! The eager entries (a list's `map`, `sort_by_key`, `or_insert_with`,
+//! `and_modify`) have no counterpart here: the compiler writes their loop
+//! where they are called (ADR-233 D2, #2927), over `map::Slot` for an
+//! entry.
 
 /// **`Seq::join` over a sequence that does not pause**: every item written one
 /// after another with this text between them.
@@ -503,114 +501,4 @@ pub fn fan_filter<W: crate::par::Fanned, F: AsyncFn(&W::Item) -> bool>(
 pub async fn fan_for_each<W: crate::par::Fanned, F: AsyncFn(W::Item)>(walk: W, f: F) {
     let limit = walk.task_limit();
     fanned(walk.into_iter(), limit, &f).await;
-}
-
-/// **A list's own `map` with a lambda that pauses** (ADR-233 D2): the list,
-/// each item awaited in turn.
-pub async fn map_list<T, U>(
-    items: crate::block::List<T>,
-    mut f: impl AsyncFnMut(T) -> U,
-) -> crate::block::List<U> {
-    let mut out = crate::block::List::with_capacity(items.len());
-    for item in items {
-        out.push(f(item).await);
-    }
-    out
-}
-
-/// **`sort_by_key` with a key that pauses** (ADR-233 D2): each key is worked
-/// out once, in order, and the list is sorted by them - stably, as the
-/// synchronous entry sorts.
-pub async fn sort_by_key<T, K: Ord>(
-    items: &mut crate::block::List<T>,
-    mut key: impl AsyncFnMut(&T) -> K,
-) {
-    let mut keyed = Vec::with_capacity(items.len());
-    for item in items.drain(..) {
-        let k = key(&item).await;
-        keyed.push((k, item));
-    }
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    items.extend(keyed.into_iter().map(|(_, item)| item));
-}
-
-/// **A map's entry, of either kind of map** — what [`or_insert_with`] and
-/// [`and_modify`] need of one: the value where the key is there, and a place to
-/// put one where it is not.
-pub trait Slot<'a>: Sized {
-    /// What the map holds.
-    type Value: 'a;
-    /// The value where the key is there, or the entry back where it is not.
-    fn there(self) -> Result<&'a mut Self::Value, Self>;
-    /// The value where the key is there, to change in place.
-    fn there_mut(&mut self) -> Option<&mut Self::Value>;
-    /// Put a value where the key is not there.
-    fn put(self, value: Self::Value) -> &'a mut Self::Value;
-}
-
-impl<'a, K, V, S> Slot<'a> for crate::hash::Entry<'a, K, V, S>
-where
-    K: std::hash::Hash,
-    S: std::hash::BuildHasher,
-{
-    type Value = V;
-    fn there(self) -> Result<&'a mut V, Self> {
-        match self {
-            Self::Occupied(occupied) => Ok(occupied.into_mut()),
-            vacant => Err(vacant),
-        }
-    }
-    fn there_mut(&mut self) -> Option<&mut V> {
-        match self {
-            Self::Occupied(occupied) => Some(occupied.get_mut()),
-            Self::Vacant(_) => None,
-        }
-    }
-    fn put(self, value: V) -> &'a mut V {
-        self.or_insert(value)
-    }
-}
-
-impl<'a, K: Ord, V> Slot<'a> for std::collections::btree_map::Entry<'a, K, V> {
-    type Value = V;
-    fn there(self) -> Result<&'a mut V, Self> {
-        match self {
-            Self::Occupied(occupied) => Ok(occupied.into_mut()),
-            vacant => Err(vacant),
-        }
-    }
-    fn there_mut(&mut self) -> Option<&mut V> {
-        match self {
-            Self::Occupied(occupied) => Some(occupied.get_mut()),
-            Self::Vacant(_) => None,
-        }
-    }
-    fn put(self, value: V) -> &'a mut V {
-        self.or_insert(value)
-    }
-}
-
-/// **`or_insert_with` with a lambda that pauses** (ADR-233 D2): the value is
-/// made only where the key is not there, as the synchronous entry makes it.
-pub async fn or_insert_with<'a, E: Slot<'a>>(
-    entry: E,
-    make: impl AsyncFnOnce() -> E::Value,
-) -> &'a mut E::Value {
-    match entry.there() {
-        Ok(value) => value,
-        Err(vacant) => vacant.put(make().await),
-    }
-}
-
-/// **`and_modify` with a lambda that pauses** (ADR-233 D2): the value is
-/// changed only where the key is there, and the entry goes on to the next call
-/// of the chain.
-pub async fn and_modify<'a, E: Slot<'a>>(
-    mut entry: E,
-    change: impl AsyncFnOnce(&mut E::Value),
-) -> E {
-    if let Some(value) = entry.there_mut() {
-        change(value).await;
-    }
-    entry
 }

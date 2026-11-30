@@ -1706,7 +1706,7 @@ impl EmitState {
             // they hand out.
             if pool == null && unwrap == null {
                 let mut paused: Vec[Expr] = []
-                let found = emit_chain_over_plain(world, self.facts, iter, ["map", "then", "filter", "then_filter", "take", "skip", "cloned", "zip"], paused)
+                let found = emit_chain_over_plain(world, self.facts, iter, ["map", "then", "filter", "then_filter", "take", "skip", "step_by", "cloned", "zip"], paused)
                 if found != null && self.emit_stream_steps_unfailing(paused) {
                     let root = found ?? return
                     let mut lets = EmitOut::empty()
