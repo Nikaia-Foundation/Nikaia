@@ -1,0 +1,37 @@
+// A fatal error that passes a group's plain `catch` into a typed channel
+// keeps the site it was raised at (ADR-280 D28, #2998): the group's error is
+// a sum of the members, and the member taken out of it keeps its envelope.
+enum Bad { Oops(i64) }
+impl Fatal for Bad {}
+impl Error for Bad {
+    fn message(ref self) -> String { return "bad" }
+}
+
+fn work(n: i64) -> i64 throws {
+    if n > 1 {
+        throw Bad::Oops(n)
+    }
+    return n
+}
+
+fn inner() -> i64 throws {
+    let base = 6
+    let y = async {
+        async work(base + 1)
+        5
+    } catch { 0 }
+    return y
+}
+
+fn main() throws {
+    let y = inner() catch {
+        match error {
+            Bad::Oops(n) => {
+                println(error.full())
+                n
+            }
+            else => throw error,
+        }
+    }
+    println(f"{y}")
+}

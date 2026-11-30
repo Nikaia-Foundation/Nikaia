@@ -1,0 +1,25 @@
+missing a
+  raised at load
+  started at both
+  arrived at both
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  missing b
+    raised at load
+    started at both
+    arrived at both
+loading
+missing c
+  raised at load
+  started at both_printing
+  arrived at both_printing
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  missing d
+    raised at load
+    started at both_printing
+    arrived at both_printing
+loading
+missing e
+  raised at load
+  (no trace; set NIKAIA_TRACE=1 to capture one)

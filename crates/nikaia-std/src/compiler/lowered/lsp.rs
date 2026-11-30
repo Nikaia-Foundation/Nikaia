@@ -91,8 +91,8 @@ impl nikaia_std::error::Members for __NikaiaThrows_LspRefusal__io_IoError {
     }
     fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
         match *self {
-            __NikaiaThrows_LspRefusal__io_IoError::LspRefusal(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
-            __NikaiaThrows_LspRefusal__io_IoError::io_IoError(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
+            __NikaiaThrows_LspRefusal__io_IoError::LspRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_LspRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
         }
     }
 }

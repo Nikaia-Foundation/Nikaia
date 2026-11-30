@@ -1396,9 +1396,14 @@ impl EmitState {
                 }
             }
         }
+        // **And it is handed as a named channel's envelope** (ADR-280 D10,
+        // ADR-292 D8, #3001): opened with its site and the failures that
+        // joined it, so `error.full()` prints them and `throw error` passes
+        // them on.
         if opened_as != "" {
             sum = null
             boxed = false
+            named = true
         }
         // **A call of this program's that fails in the box hands the box on**
         // (#1242): an arm names a type it holds, as over a `join`'s. A
@@ -1416,21 +1421,14 @@ impl EmitState {
         if boxed {
             boxed_names.push("error")
         }
-        // **The long form is taken from the box before it is opened as its
-        // one type** (ADR-292 D8, ADR-async-v7 D21, #2988): opening drops the
-        // envelope with its site and the failures that joined it, which
-        // `error.full()` prints.
-        let caught_full = opened_as != "" && host.block_mentions(handler, "full")
-        let inside_scope = scope.clone() with { caught_sum: sum, caught_boxed: boxed_names, caught_full: caught_full }
+        let inside_scope = scope.clone() with { caught_sum: sum, caught_boxed: boxed_names }
         // **The envelope is opened as the handler's first statement** (ADR-292
         // D20), and not as a block wrapped around it.
         let mut opening: String? = null
-        if named {
+        if opened_as != "" {
+            opening = f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{opened_as}>(error.into()).split();"
+        } else if named {
             opening = "let (error, __nikaia_site) = error.split();"
-        } else if caught_full {
-            opening = f"let error: std::boxed::Box<dyn std::error::Error> = error.into(); let __nikaia_full = nikaia_std::error::Full::full(&error); #[allow(unused_variables)] let error = nikaia_std::error::opened::<{opened_as}>(error);"
-        } else if opened_as != "" {
-            opening = f"let error = nikaia_std::error::opened::<{opened_as}>(error.into());"
         } else if boxed && (fallback || fell_here) {
             // **A task over its block is handed as `task::OverBudget`**
             // (ADR-327 D13), and not as the crash that carried it.
@@ -1699,6 +1697,12 @@ impl EmitState {
             let mut held: String = "error"
             if flow.caught_named {
                 held = "__nikaia_site.refill(error)"
+                // **Into the function's own channel where it is a sum or the
+                // box** (ADR-280 D16, D28, #3001): a function that prints
+                // fails with `io::IoError` beside what it caught.
+                if scope.caught_sum == null && !scope.channel.starts_with("nikaia_std::error::Thrown<") {
+                    held = f"{held}.into()"
+                }
             }
             if scope.caught_sum != null && scope.caught_member != null {
                 let sum = (scope.caught_sum ?? "").clone()

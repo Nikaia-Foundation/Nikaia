@@ -315,7 +315,7 @@ impl EmitState {
                         taken = format!("{}            {}::{}(e) => std::boxed::Box::new(e) as std::boxed::Box<dyn std::error::Error>,\n", taken, name, variant);
                     } else {
                         read = format!("{}            {}::{}(e) => e.held() as &(dyn std::error::Error + 'static),\n", read, name, variant);
-                        taken = format!("{}            {}::{}(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,\n", taken, name, variant);
+                        taken = format!("{}            {}::{}(e) => std::boxed::Box::<dyn std::error::Error>::from(e),\n", taken, name, variant);
                     }
                 }
                 out.push(&format!("impl nikaia_std::error::Members for {} {{\n    fn member(&self) -> &(dyn std::error::Error + 'static) {{\n        match self {{\n{}        }}\n    }}\n    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {{\n        match *self {{\n{}        }}\n    }}\n}}\n\n", name, read, taken));
