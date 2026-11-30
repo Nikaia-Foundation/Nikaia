@@ -261,7 +261,7 @@ impl EmitState {
             { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
         }
         if !viewing {
-            out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}(__wg_source: ::std::vec::Vec<u8>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", emit_stream_walk_name(name, &rule_name), params, self.rust_result(), item));
+            out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}(__wg_source: ::std::result::Result<::std::string::String, ::std::vec::Vec<u8>>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", emit_stream_walk_name(name, &rule_name), params, self.rust_result(), item));
             for j in 0..rule.config.len() as i64 {
                 out.push(&format!("let __wg_option{} = match __wg_given{} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ", j, j));
                 self.emit_expr(world, walk, out, host, &unsafe { nikaia_std::proven::read(&rule.config, (j) as usize) }.default, 0, EmitFlow::plain(), &EmitScope::plain())?;
@@ -270,11 +270,11 @@ impl EmitState {
             out.push(&emit_stream_batched_start());
             out.push("let mut __wg_context = match __wg_words { ::std::option::Option::Some(__wg_table) => winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_table), ::std::option::Option::None => winnow_grammar::ParseContext::<()>::default() }; ");
             let each = emit_stream_each(&item, self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)), true);
-            out.push(&format!("let __wg_parsed = {}::parse_{}_slice_each(&__wg_source[..], &mut __wg_context, {}{}); ", name, rule_name, handed, each));
-            out.push(&emit_stream_batched_end("__wg_error.render(&__wg_source[..])"));
+            out.push(&format!("let __wg_parsed = match &__wg_source {{ Ok(__wg_text) => {}::parse_{}_str_each(__wg_text, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {}::parse_{}_slice_each(&__wg_bytes[..], &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(&__wg_bytes[..])) }}; ", name, rule_name, handed, each, name, rule_name, handed, each));
+            out.push(&emit_stream_batched_end("__wg_error"));
             out.push(" }\n");
         }
-        out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}<__WgB>(__wg_source: &[u8]{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{}) -> ::std::ops::ControlFlow<__WgB>) -> {}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ", emit_stream_each_name(name, &rule_name), params, emit_renamed_lifetime(&item, "'a", "'_"), self.rust_result()));
+        out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}<__WgB>(__wg_source: ::std::result::Result<&str, &[u8]>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{}) -> ::std::ops::ControlFlow<__WgB>) -> {}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ", emit_stream_each_name(name, &rule_name), params, emit_renamed_lifetime(&item, "'a", "'_"), self.rust_result()));
         for j in 0..rule.config.len() as i64 {
             out.push(&format!("let __wg_option{} = match __wg_given{} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ", j, j));
             self.emit_expr(world, walk, out, host, &unsafe { nikaia_std::proven::read(&rule.config, (j) as usize) }.default, 0, EmitFlow::plain(), &EmitScope::plain())?;
@@ -283,7 +283,7 @@ impl EmitState {
         out.push("let mut __wg_context = match __wg_words { ::std::option::Option::Some(__wg_table) => winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_table), ::std::option::Option::None => winnow_grammar::ParseContext::<()>::default() }; ");
         let mut each = String::from("|__wg_one| __wg_each(__wg_one)");
         if self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)) { each = format!("|__wg_item: &::std::option::Option<{}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => __wg_each(__wg_one), ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", emit_renamed_lifetime(&item, "'a", "'_")); }
-        out.push(&format!("match {}::parse_{}_slice_each(__wg_source, &mut __wg_context, {}{}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error.render(__wg_source))) }} }}\n", name, rule_name, handed, each));
+        out.push(&format!("match match __wg_source {{ Ok(__wg_text) => {}::parse_{}_str_each(__wg_text, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {}::parse_{}_slice_each(__wg_bytes, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_bytes)) }} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error)) }} }}\n", name, rule_name, handed, each, name, rule_name, handed, each));
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -691,6 +691,11 @@ impl EmitState {
         let used = if walk.stream_use == "" { String::from("is used as a value (passed to a call, stored, combined or given to a task)") } else { nikaia_std::block::Text::from(walk.stream_use.to_string()) };
         return Err(nikaia_std::error::throwing(EmitRefused { message: format!("[NK1359] `{}` {}, so it would be walked on a thread of its own, but its items view the input they are parsed from (`{}` holds a view), and a view can't leave the walk over that input. Walk the call with a `for` right where it is made, or bound by a `let` that one `for` walks, in a function that throws, outside a `catch`, with a body that doesn't pause. The other ways to walk such a stream are \"The other methods of a `@stream` walk\" (#2709).", entry, used, item), at }, &"emit_stream_thread_refused"));
     }
+}
+
+pub(crate) fn emit_stream_over(text: bool) -> (String, String) {
+    if text { return (String::from("str"), String::from("str_each")); }
+    (String::from("[u8]"), String::from("slice_each"))
 }
 
 pub(crate) fn emit_stream_walk_name(book: &str, rule: &str) -> String { format!("__nikaia_walk_{}__{}", book, rule) }
