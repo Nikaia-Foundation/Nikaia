@@ -803,6 +803,7 @@ pub(crate) fn vc_block(block: &Block, outer: &[VcView], ask: &VcAsk<'_, '_, '_, 
         vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk);
     }
     for (name, entry) in declared.iter() {
+        let entry = *entry;
         if !entry.1 { continue; }
         let mut rebound = false;
         let mut other = false;

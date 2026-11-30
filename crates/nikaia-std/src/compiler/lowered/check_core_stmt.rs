@@ -1994,7 +1994,11 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
         let copied = (lent || lent_by_a_call) && !mut_view && name != "_" && a_copy_by_value(&element);
         if copied { state.facts.copied_loop_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
-        let declared_copy = lent && !mut_view && name != "_" && !copied && !element.is_a_view() && state.a_view_that_copies(world, &view_of_type(&element));
+        let parts_copy = match element {
+            Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || !part.is_a_view() && state.a_view_that_copies(world, &view_of_type(part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            _ => false,
+        };
+        let declared_copy = lent && !mut_view && name != "_" && !copied && !element.is_a_view() && (parts_copy || state.a_view_that_copies(world, &view_of_type(&element)));
         let an_option_that_copies = match element {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); a_copy_by_value(inner) || !inner.is_a_view() && state.a_view_that_copies(world, &view_of_type(inner)) },
             _ => false,
@@ -2009,7 +2013,8 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         if streams { state.flow.stream_lines.insert(id); }
         if !lent && name != "_" && (state.flow.lent_walks.contains(&(id_of(iter) as i64)) || element.is_a_view()) && check_owned_text(&bound) { state.flow.lent_text_params.insert(id); }
         state.declared_binding(id, span, &name);
-        let lent_by_the_walk = !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && check_core_stmt_a_tuple(&element);
+        let lent_by_the_walk = !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && check_core_stmt_a_tuple(&element) && !parts_copy;
+        if !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && parts_copy { state.facts.copied_view_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let mut local = CheckLocal::free(name, bound, id);
         local.written_mut = name_mut;
         if mut_view { local.view_of = nikaia_std::index::or(dotted_path(world, iter), || "".into()); }

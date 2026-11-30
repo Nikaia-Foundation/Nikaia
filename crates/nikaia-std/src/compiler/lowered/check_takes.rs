@@ -675,6 +675,7 @@ impl CheckState {
             if taken.until.is_none() { ahead.push((ends, 0, -1)); }
             let places = by_position(&ahead);
             for position in places.iter() {
+                let position = *position;
                 let mut choices: Vec<(i64, i64)> = vec![];
                 if position.2 >= 0 { choices = nikaia_std::index::get(&ways, nikaia_std::index::at(position.2)).choices.copy_owned(); }
                 let mut held: Vec<Vec<(i64, i64)>> = vec![];
@@ -792,6 +793,7 @@ pub(crate) fn a_root_segment(path: &str) -> String {
 pub(crate) fn by_position(ahead: &[(i64, i64, i64)]) -> Vec<(i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64)> = vec![];
     for item in ahead.iter() {
+        let item = *item;
         let mut spot = out.len() as i64;
         while spot > 0 && (unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 > item.0 || unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 == item.0 && unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.1 > item.1) { spot = unsafe { nikaia_std::proven::sub::<i64>(spot, 1) }; }
         out.insert(nikaia_std::count::of(spot), item.clone());
@@ -804,6 +806,7 @@ pub(crate) fn gives_cover(gives: &[Vec<(i64, i64)>], base: &[(i64, i64)], arms: 
     let mut tried: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for give in gives.iter() {
         for one in give.iter() {
+            let one = *one;
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match base.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { b.0 == one.0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) || tried.contains(&one.0) { continue; }
             tried.insert(one.0);
             let count = match arms.get(&one.0) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
@@ -824,9 +827,16 @@ pub(crate) fn gives_cover(gives: &[Vec<(i64, i64)>], base: &[(i64, i64)], arms: 
 
 pub(crate) fn every_choice_held(given: &[(i64, i64)], taking: &[(i64, i64)], way: &[(i64, i64)]) -> bool {
     for choice in given.iter() {
+        let choice = *choice;
         let mut held = false;
-        for other in taking.iter() { if other.0 == choice.0 && other.1 == choice.1 { held = true; } }
-        for other in way.iter() { if other.0 == choice.0 && other.1 == choice.1 { held = true; } }
+        for other in taking.iter() {
+            let other = *other;
+            if other.0 == choice.0 && other.1 == choice.1 { held = true; }
+        }
+        for other in way.iter() {
+            let other = *other;
+            if other.0 == choice.0 && other.1 == choice.1 { held = true; }
+        }
         if !held { return false; }
     }
     true

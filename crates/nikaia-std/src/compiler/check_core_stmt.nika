@@ -2834,7 +2834,13 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         // (`selfhosting_defects::a_loop_over_copies_binds_the_value`): a type
         // of the package that derives `Copy`, or a described one whose ledger
         // says `copies`, as a number is above.
-        let declared_copy = lent && !mut_view && name != "_" && !copied && !element.is_a_view() && state.a_view_that_copies(world, view_of_type(element))
+        // So is a tuple whose parts all copy (ADR-233 D4, #2754): `for pair in
+        // pairs` over a `ref Vec[(u32, u64)]` binds the tuple, as `Copy` makes it.
+        let parts_copy = match element {
+            Ty::Tuple(parts) => parts.iter().all(fn(part) { a_copy_by_value(part) || (!part.is_a_view() && state.a_view_that_copies(world, view_of_type(part))) }),
+            else => false,
+        }
+        let declared_copy = lent && !mut_view && name != "_" && !copied && !element.is_a_view() && (parts_copy || state.a_view_that_copies(world, view_of_type(element)))
         // **An element `T?` of a type that copies is the option** (#1254): a
         // number's or a `Symbol`'s option is read out of the view, so `x ??
         // continue` binds the value and not a view of it.
@@ -2871,7 +2877,12 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.flow.lent_text_params.insert(id)
         }
         state.declared_binding(id, span, name)
-        let lent_by_the_walk = !lent && !mutable && name != "_" && lent_parts.len() > at - 1 && lent_parts[at - 1] && check_core_stmt_a_tuple(element)
+        let lent_by_the_walk = !lent && !mutable && name != "_" && lent_parts.len() > at - 1 && lent_parts[at - 1] && check_core_stmt_a_tuple(element) && !parts_copy
+        // A lending walk's tuple whose parts all copy is read out of it too
+        // (#2754): `pairs.iter()` hands `&(u32, u64)`.
+        if !lent && !mutable && name != "_" && lent_parts.len() > at - 1 && lent_parts[at - 1] && parts_copy {
+            state.facts.copied_view_bindings.insert((span.start as i64, name.clone()))
+        }
         let mut local = CheckLocal::free(name, bound, id)
         local.written_mut = name_mut
         if mut_view {

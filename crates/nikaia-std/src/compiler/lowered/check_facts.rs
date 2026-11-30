@@ -476,6 +476,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     let mut line: i64 = 1;
     let mut at: i64 = 0;
     for (key, claim) in claims.iter() {
+        let key = *key;
         let mut start = key.0;
         if start > source.as_bytes().len() as i64 { start = source.as_bytes().len() as i64; }
         if start > at {

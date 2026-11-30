@@ -490,7 +490,10 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
     for f in 0..resolved.len() as i64 {
         names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.name.to_string()));
         let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        for edge in edges.iter() { if edge.0 == f { entries.push(format!("\"{}\"", nikaia_std::index::get(&resolved, nikaia_std::index::at(edge.1)).name)); } }
+        for edge in edges.iter() {
+            let edge = *edge;
+            if edge.0 == f { entries.push(format!("\"{}\"", nikaia_std::index::get(&resolved, nikaia_std::index::at(edge.1)).name)); }
+        }
         entries.reserve((*nikaia_std::index::get(&uses, (f) as usize)).iter().size_hint().0); for dep in (*nikaia_std::index::get(&uses, (f) as usize)).iter() { entries.push(format!("\"{}\"", dep)); }
         table = format!("{}{} = [{}]\n", table, unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.name, nikaia_std::block::Text::from(entries.join(", ")));
     }
