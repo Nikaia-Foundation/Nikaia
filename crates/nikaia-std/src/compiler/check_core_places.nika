@@ -1320,6 +1320,15 @@ fn check_core_index[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
     if state.number_shaped(world, index) {
         state.flow.unknown_said = said
     }
+    // **`cli::Args` has no index, on purpose** (#2747): an argument that may
+    // be missing is read with `nth(i) ?? default`, so the absence shows at
+    // the call; said here instead of `NK1245`'s "write the type down".
+    if !writing && the_command_line(first) {
+        let shown = written_expression(world.words, base)
+        state.flow.unknown_said += 1
+        state.findings.push(check_refusal("NK1245", span, f"`cli::Args` has no index, so `{written_expression(world.words, expr)}` can't be read.", ["`cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read."], f"Read an argument with `{shown}.nth(i) ?? default`."))
+        return Ty::Unknown
+    }
     // **An index of a mapping is a page fault** (ADR-281 D35).
     state.io_inside_a_door(world, first, "this index", span)
     let stamped = match first {

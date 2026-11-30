@@ -619,9 +619,18 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
         let a_lambda = matches!(arg, Expr::Closure { .. });
         if !a_lambda || !state.flow.last_lambda_fails { continue; }
         failed = true;
-        let mut thrown: Vec<String> = vec![];
+        #[allow(unused_mut)] let mut thrown: Vec<String> = vec![];
         thrown.reserve(seen.thrown.iter().size_hint().0); for error in seen.thrown.iter() { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
         if seen.unanswered || thrown.is_empty() { thrown = vec![String::from("?")]; }
+        let below = sequence_failures(on); #[allow(unused_mut, clippy::redundant_locals)] let mut thrown = thrown;
+        if shape_failing_items(on) && !below.is_empty() {
+            if nikaia_std::list::contains(&below, &"?") || nikaia_std::list::contains(&thrown, &"?") { thrown = vec![String::from("?")]; } else {
+                let mut joined: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for error in below.iter() { joined.insert(nikaia_std::block::Text::from(error.to_string())); }
+                for error in thrown.iter() { joined.insert(nikaia_std::block::Text::from(error.to_string())); }
+                thrown = joined.iter().cloned().collect::<Vec<_>>();
+            }
+        }
         state.facts.failing_lambdas.insert(id_of(arg) as i64);
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown);
     }

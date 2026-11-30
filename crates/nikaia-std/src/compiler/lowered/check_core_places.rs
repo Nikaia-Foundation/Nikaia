@@ -1018,6 +1018,12 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
     let said = state.flow.unknown_said;
     let key = check_core_expr(state, world, host, index, span);
     if state.number_shaped(world, index) { state.flow.unknown_said = said; }
+    if !writing && the_command_line(&first) {
+        let shown = written_expression(world.words, base);
+        state.flow.unknown_said += 1;
+        state.findings.push(check_refusal("NK1245", span, format!("`cli::Args` has no index, so `{}` can't be read.", written_expression(world.words, expr)), vec![String::from("`cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.")], Some(format!("Read an argument with `{}.nth(i) ?? default`.", shown))));
+        return Ty::Unknown;
+    }
     state.io_inside_a_door(world, &first, "this index", span);
     let stamped = match first {
         Ty::Named { ref name, ref args, .. } => name == SEEN && args.len() == 1,

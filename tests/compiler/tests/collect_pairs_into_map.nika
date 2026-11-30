@@ -1,0 +1,25 @@
+// A `collect` of the tuples `iter()` lends copies each out (#2601): into a
+// map, a set and a list, of text and of numbers.
+use std::collections
+
+fn make(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn main() throws {
+	let es: Vec[(String, String)] = [("a", "1"), ("b", "2")]
+	let m: collections::HashMap[String, String] = es.iter().collect()
+	println(f"{m.len()}")
+	let made: Vec[(String, String)] = [(make("a"), make("1")), (make("b"), make("2")), (make("c"), make("3"))]
+	let n: collections::BTreeMap[String, String] = made.iter().collect()
+	println(f"{n.len()} {n["c"] ?? ""}")
+	let ps: Vec[(i64, i64)] = [(1, 10), (2, 20), (1, 30)]
+	let q: collections::BTreeMap[i64, i64] = ps.iter().collect()
+	println(f"{q.len()} {q[1] ?? 0}")
+	let r: Vec[(i64, i64)] = ps.iter().collect()
+	println(f"{r.len()}")
+	let s: collections::HashSet[(i64, i64)] = ps.iter().collect()
+	println(f"{s.len()}")
+}

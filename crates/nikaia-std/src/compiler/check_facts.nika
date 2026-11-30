@@ -405,6 +405,11 @@ pub struct CheckFacts {
     /// or run over its budget, so its fallback's guarded block runs in
     /// `task::fell`, which hands either to the fallback.
     pub crashing_fallbacks: collections::BTreeSet[i64],
+    /// **The one error a `catch` takes** (Part I 7.1, #2952), by its guarded
+    /// node, where the guarded half throws exactly one named type: `error`
+    /// is that type in the handler, so a handler over the box opens it as
+    /// that type and reads its fields.
+    pub caught_errors: collections::BTreeMap[i64, String],
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
@@ -517,6 +522,10 @@ pub struct CheckFacts {
     /// receiver (#1388): the items are `&String` below, so they are made the
     /// `&str` a list of text views holds (ADR-282 D1).
     pub text_slot_collects: collections::BTreeSet[i64],
+    /// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
+    /// items are `&(A, B)` below, which builds no list, set or map, so each
+    /// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-384 D2).
+    pub tuple_collects: collections::BTreeSet[i64],
     /// **A sequence's `sum`, by the receiver: the number type it hands
     /// back** (#1007). The language below infers no result type for `sum`
     /// where nothing annotates it, so the call names it (`.sum::<i64>()`).
@@ -1130,6 +1139,7 @@ impl CheckFacts {
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
             crashing_fallbacks: collections::BTreeSet(),
+            caught_errors: collections::BTreeMap(),
             handed_joins: collections::BTreeSet(),
             timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
@@ -1163,6 +1173,7 @@ impl CheckFacts {
             guards_inside_boxes: collections::BTreeMap(),
             collected_into: collections::BTreeSet(),
             text_slot_collects: collections::BTreeSet(),
+            tuple_collects: collections::BTreeSet(),
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
             kept_ranges: collections::BTreeSet(),

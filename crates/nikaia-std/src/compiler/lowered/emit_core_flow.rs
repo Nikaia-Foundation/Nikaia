@@ -862,6 +862,18 @@ impl EmitState {
             boxed = true;
             named = false;
         }
+        let mut opened_as: String = String::from("");
+        if caught && nested && !fallback && !fell_here && hold == "" {
+            let single = nikaia_std::index::or(self.facts.caught_errors.get(&at), || "");
+            if single != "" && !self.borrows_named(world, single) {
+                let kind = self.name_of_error(world, single);
+                if kind == 1 { opened_as = nikaia_std::block::Text::from(single.to_string()); } else if kind == 2 { opened_as = library_error_path(single, self.is_std); }
+            }
+        }
+        if opened_as != "" {
+            sum = None;
+            boxed = false;
+        }
         if caught && sum.is_none() && !named {
             let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
             if self.own_contracts.functions.contains_key(&callee) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
@@ -874,7 +886,7 @@ impl EmitState {
         if boxed { boxed_names.push(String::from("error")); }
         let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
             let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
