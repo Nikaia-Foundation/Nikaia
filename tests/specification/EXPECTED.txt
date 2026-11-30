@@ -122,7 +122,7 @@
 10-nikaia-light.md #122 refused (as written) [NK1117,NK1135]  // file: src/main.nika
 10-nikaia-light.md #123 refused (as written) [NK1245]  use http
 10-nikaia-light.md #124 lowered (as written)  // file: network.nika
-20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1181]  grammar Json {
+20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {
 20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.
 20-nikaia-advance.md #3 refused (as written) [NK1181]  fn parse_input(input: String) throws {
 20-nikaia-advance.md #4 refused (as written) [NK1166,NK1170]  comptime ROUTES: Fixed[String, i64] = [("get", 1), ("po…
