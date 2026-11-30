@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1568] — 2026-11-30
+
+**Builders' changes (#2809)**
+- A task's fallback receives task::OverBudget and task::Crashed: `async(handle, admission: …) fn { … } catch { … }` whose task runs over its memory budget, or panics, runs its fallback with that error, with handle, detached, within: and pausing tasks alike (ADR-async-v7 D19, D22, D35); before, the program was refused with NK1343.
+- `let r = async { … } catch { … }` binds the group with its `catch` (ADR-async-v7 D9, D22 step 4) instead of drawing a false NK2110 as the value form of a block.
+- NK1134 on `(async a(), async b()) catch` names both rewrites, a fallback per task and `async { (async a(), async b()) } catch { … }`; `nikaia fix --only NK2124` rewrites an `overlap` under a `catch` into that group form, so the program keeps its fallback.
+- `async data[0]` over `[1, 2, 3]` (and `async 5`) no longer draws a false NK1245: a task's value is its expression's, typed by its uses like the expression itself.
+
 ## [0.0.1567] — 2026-11-30
 
 **agent.nika gives the state of every issue an inlined issue names (#2964)**

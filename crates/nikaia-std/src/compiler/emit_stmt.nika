@@ -273,6 +273,8 @@ impl EmitState {
             let declared = walk.preluded.clone()
             // So is the deadline a fallback's guarded block takes (D16).
             let bound = walk.async_bound.clone()
+            // And how it catches its task's crash (#2809).
+            let fell = walk.async_fell.clone()
             let mut rendered = EmitOut::empty()
             let st = rendered.mark()
             let keeps = walk.async_keeps
@@ -294,6 +296,7 @@ impl EmitState {
             walk.async_hoisted.truncate(hoisted)
             walk.preluded = declared
             walk.async_bound = bound
+            walk.async_fell = fell
         }
 
         let pad = "    ".repeat(depth)
