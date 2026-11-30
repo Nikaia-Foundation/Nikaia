@@ -563,6 +563,13 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
             let value = given_here ?? continue
             state.hands_over(world, value, found_here, f"passed to `{written}`, which keeps it", span)
         }
+        // **A tuple lent here, handed to a parameter that keeps it** (#2754).
+        if kept && !want.is_a_view() && given_here != null {
+            let value = given_here ?? continue
+            if state.a_lent_tuple_kept(world, key, name, value, found_here, want, check_span_at(world, value, span)) {
+                continue
+            }
+        }
         // The view is the compiler's `&` (ADR-094 D1): `es.push(n.raw)`
         // lowers `es.push(&n.raw)`.
         if kept && bound_view {

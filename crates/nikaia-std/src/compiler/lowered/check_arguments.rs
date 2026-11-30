@@ -316,7 +316,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
     }
     let own = world.own.functions.contains_key(key);
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     if own {
         let mut next: i64 = 0;
         while ((next) as usize) < expanded.len() {
@@ -330,7 +330,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if literal || is_a_view_of_a_string(&argument.found) || argument.found == text_view { viewed_vars.insert(var); }
         }
     }
-    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     for argument in expanded.iter() {
         let literal = match argument.given {
             None => true,
@@ -396,6 +396,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(written) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
+        }
+        if kept && !want.is_a_view() && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if state.a_lent_tuple_kept(world, key, &name, value, &found_here, &want, &check_span_at(world, value, span)) { continue; }
         }
         if kept && bound_view {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

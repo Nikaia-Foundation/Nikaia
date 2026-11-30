@@ -217,7 +217,7 @@ pub async fn output_tests(root: &std::path::Path) -> Result<Vec<OutputTest>, nik
         if project_tests_is_file_under(&program, &at) { continue; }
         let stdout = project_tests_optional(std::path::Path::new(&(format!("{}.stdout", name))), &at).await?;
         let out: fs::Path = std::path::PathBuf::from(format!("{}.out", name));
-        let mut files: Vec<(String, Bytes)> = vec![];
+        #[allow(unused_mut)] let mut files: Vec<(String, Bytes)> = vec![];
         if project_tests_is_dir(&out, &at) { for (relative, path) in files_under(&out, &at).await? { files.push((relative, fs::read(&path, &at).await?)); } }
         let given: fs::Path = std::path::PathBuf::from(format!("{}.in", name));
         let inputs: Option<fs::Path> = match project_tests_is_dir(&given, &at) {
@@ -225,7 +225,7 @@ pub async fn output_tests(root: &std::path::Path) -> Result<Vec<OutputTest>, nik
             false => None,
         };
         let stdin = nikaia_std::index::or(project_tests_optional(std::path::Path::new(&(format!("{}.stdin", name))), &at).await?, || Bytes(vec![]).into());
-        let mut args: Vec<String> = vec![];
+        let mut args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
         let listed = project_tests_optional(std::path::Path::new(&(format!("{}.args", name))), &at).await?;
         if listed.is_some() {
             let bytes = nikaia_std::index::or(listed, || Bytes(vec![]).into());
@@ -273,8 +273,8 @@ pub fn project_tests_tests_of(root: &std::path::Path, input: &std::path::Path) -
 
 pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFile) -> ProjectMembersManifest {
     #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
-    let mut paths: Vec<(String, fs::Path)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    let mut versions: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    #[allow(unused_mut)] let mut paths: Vec<(String, fs::Path)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    let mut versions: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths;
     match &file.name {
         None => { },
         Some(name) => {
@@ -1168,15 +1168,15 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
     let mut failed: Vec<ProjectTestsFailed> = vec![];
     for (title, path, line, number) in blocks.iter() {
         let line = nikaia_std::num::value(line);let number = nikaia_std::num::value(number);
-        let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
+        #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
         outcomes.reserve(test_builds.iter().size_hint().0); for (setting, binary) in test_builds.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.block_outcome(binary, number)?)); }
-        let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line);
+        let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: None }); }
     }
     for output in outputs.iter() {
-        let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
+        #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
         outcomes.reserve(programs.iter().size_hint().0); for (setting, binary) in programs.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.output_outcome(binary, output)?)); }
-        let label = project_tests_output_label(output);
+        let label = project_tests_output_label(output); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if bless {
             let blessed = project_tests_bless(output, &outcomes).await?;
             if !project_tests_blessed_line(&label, &blessed)? { failed.push(ProjectTestsFailed { label, outcomes, output: Some(output.clone()) }); }

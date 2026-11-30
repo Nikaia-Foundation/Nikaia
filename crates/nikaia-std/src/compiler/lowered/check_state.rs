@@ -165,7 +165,13 @@ pub(crate) fn a_path_revives(written: &str, taken: &str) -> bool {
 }
 
 pub(crate) fn choices_apart(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
-    for mine in a.iter() { for theirs in b.iter() { if theirs.0 == mine.0 && theirs.1 != mine.1 { return true; } } }
+    for mine in a.iter() {
+        let mine = *mine;
+        for theirs in b.iter() {
+            let theirs = *theirs;
+            if theirs.0 == mine.0 && theirs.1 != mine.1 { return true; }
+        }
+    }
     false
 }
 

@@ -34,8 +34,8 @@ impl CxNode {
         self.members.insert(nikaia_std::block::Text::from(owner.to_string()), list);
     }
     pub(crate) fn add_method(&mut self, owner: &str, name: String, function: String) {
-        let mut list: Vec<(String, String)> = vec![];
-        let before = *nikaia_std::index::get(&self.methods, owner);
+        #[allow(unused_mut)] let mut list: Vec<(String, String)> = vec![];
+        let before = *nikaia_std::index::get(&self.methods, owner); #[allow(unused_mut, clippy::redundant_locals)] let mut list = list;
         if before.is_some() {
             let held = match before { Some(__nikaia_value) => __nikaia_value, None => return };
             list.reserve(held.iter().size_hint().0); for (a, b) in held.iter() { list.push((nikaia_std::block::Text::from(a.to_string()), nikaia_std::block::Text::from(b.to_string()))); }
@@ -351,14 +351,14 @@ impl CxNode {
     pub fn module(&self, package: &str, prefix: &str, ctx: &CxCtx, held: &[bool]) -> String {
         let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
         let status_names: [&str; 7] = ["ARGUMENT", "TOO_SMALL", "NOT_RUNNING", "PANICKED", "REENTRANT", "CLEANUP", "CANCELLED"];
-        let mut statuses: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut statuses: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         let mut number = 0;
         statuses.reserve(status_names.iter().size_hint().0); for name in status_names.iter() {
             let name = *name;
             number -= 1;
             statuses.push((number, format!("{}_E_{}", upper, name)));
         }
-        let mut errnos: String = String::from("");
+        let mut errnos: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut statuses = statuses;
         for raising in ctx.codes.iter() {
             for code in raising.codes.iter() {
                 let errno = match code.errno.as_ref() {

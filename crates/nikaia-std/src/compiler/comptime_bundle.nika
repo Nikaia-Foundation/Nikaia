@@ -366,7 +366,7 @@ pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](host: ref H) -> Comptim
 /// compiler that build runs as `rustc` finds it here and starts no Cargo of
 /// its own.
 fn comptime_bundle_recorded[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> ComptimeBundle throws {
-    let (manifest, source) = comptime_bundle_bundle_text(flavour, host)
+    let (manifest, source, _) = comptime_bundle_bundle_text(flavour, host)
     let at = comptime_bundle_bundle_dir(flavour, manifest, source, host)
     // **Held before the record is read** (#1128): a program found from the
     // record links against the bundle and loads it, and a prune by a build
@@ -468,7 +468,7 @@ fn comptime_bundle_path_dependency(line: ref String) -> String? {
 }
 
 /// The target directory a record's crates were built in: three levels above
-/// its library (`<tree>/<triple>/debug/libnikaia_run_bundle.so`), where
+/// its library (`<tree>/<triple>/debug/libnikaia_run_bundle_<key>.so`), where
 /// Cargo puts it under either layout (#2136).
 fn comptime_bundle_tree_of(text: ref String) -> fs::Path? {
     let dylib: fs::Path = text.lines().nth(1) ?? return null
@@ -504,13 +504,14 @@ fn comptime_bundle_path(text: String) -> fs::Path {
     return path
 }
 
-/// A bundle's manifest and its one file.
+/// A bundle's manifest, its one file and its crate's name.
 ///
 /// The build-time bundle's own crate keeps Cargo's checks (`cr_own_profile`);
 /// the run bundle's is built as a program's dependency is.
-fn comptime_bundle_bundle_text[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> (String, String) {
-    let name = comptime_bundle_library(flavour)
-    let mut manifest = cr_bundle_manifest(name, host.runtime_dependencies(comptime_bundle_named().join(" ")))
+fn comptime_bundle_bundle_text[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> (String, String, String) {
+    let dependencies = host.runtime_dependencies(comptime_bundle_named().join(" "))
+    let name = comptime_bundle_library(flavour, dependencies)
+    let mut manifest = cr_bundle_manifest(name, dependencies)
     let source = match flavour {
         ComptimeBundleFlavour::BuildTime => {
             manifest.push_str(cr_own_profile(name))
@@ -518,18 +519,29 @@ fn comptime_bundle_bundle_text[H: ComptimeBundleHost](flavour: ComptimeBundleFla
         },
         ComptimeBundleFlavour::Run => COMPTIME_BUNDLE_RUN_SOURCE.clone(),
     }
-    return (manifest, source)
+    return (manifest, source, name)
 }
 
-/// **The bundle's crate**, one name for each flavour: the two are built in
-/// one target directory (#1705), where a dynamic library's file carries no
-/// hash. What links against one names it `nikaia_bundle` either way
-/// (`--extern`).
-fn comptime_bundle_library(flavour: ComptimeBundleFlavour) -> String {
-    return match flavour {
+/// **The bundle's crate**, one name for each flavour and each `std` it is
+/// built from: every bundle is built in one target directory (#1705), where
+/// a dynamic library's file carries no hash, while Cargo names the `rlib` of
+/// a `std` at another path with a hash of its own. With one name, the bundle
+/// of one `std` overwrote the library another's record still named beside
+/// its own `std`'s `rlib`, and a program compiled against that `rlib` did
+/// not link (#2767: `undefined symbol: nikaia_std::error::crossed_lines`).
+/// What links against one names it `nikaia_bundle` either way (`--extern`).
+fn comptime_bundle_library(flavour: ComptimeBundleFlavour, dependencies: ref Vec[(String, String)]) -> String {
+    let mut text = ""
+    for (dependency, value) in dependencies {
+        text.push_str(f"{dependency} = {value}\n")
+    }
+    let key = comptime_bundle_digest(text)
+    let short: String = key.scalars.take(16).collect()
+    let base = match flavour {
         ComptimeBundleFlavour::BuildTime => "nikaia_bundle",
         ComptimeBundleFlavour::Run => "nikaia_run_bundle",
     }
+    return f"{base}_{short}"
 }
 
 /// Where a bundle's sources and record live: the user cache, keyed by its
@@ -570,7 +582,7 @@ fn comptime_bundle_stamp_of(dylib: ref fs::Path, rlibs: ref Vec[(String, fs::Pat
 
 /// Builds the bundle of `flavour` with Cargo, or finds it built.
 fn comptime_bundle_bundle_of[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> ComptimeBundle throws {
-    let (manifest, bundle_source) = comptime_bundle_bundle_text(flavour, host)
+    let (manifest, bundle_source, library) = comptime_bundle_bundle_text(flavour, host)
     let at = comptime_bundle_bundle_dir(flavour, manifest, bundle_source, host)
     host.use_entry(at)
     let dir = at.join("bundle")
@@ -602,7 +614,7 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](flavour: ComptimeBundleFlavo
     if !built.ok {
         throw ComptimeBundleFailed::Said(built.stderr)
     }
-    let found = comptime_bundle_artifacts(built.stdout, comptime_bundle_named(), comptime_bundle_library(flavour))
+    let found = comptime_bundle_artifacts(built.stdout, comptime_bundle_named(), library)
     if found.rlibs.len() != COMPTIME_BUNDLE_NAMED.len() {
         throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
     }

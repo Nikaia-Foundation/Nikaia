@@ -962,10 +962,10 @@ pub(crate) async fn project_drive_rust_library<H: ProjectDriveHost>(host: &H, me
     }
     let crate_dir = nikaia_std::fs::path::join(&(made), std::path::Path::new(&(project_drive_rust_crate(&nikaia_std::index::get(&members, 0).name))));
     let check_dir = nikaia_std::index::or(env::var("CARGO_TARGET_DIR"), || nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&("rust-library-check"))))).into());
-    let mut check_env: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut check_env: Vec<(String, String)> = vec![];
     check_env.push((String::from("CARGO_TARGET_DIR"), check_dir));
     check_env.push((String::from("RUSTC_WORKSPACE_WRAPPER"), String::from("")));
-    let unset: Vec<String> = vec![];
+    let unset: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut check_env = check_env;
     let check_manifest = nikaia_std::fs::path::join(&(crate_dir), std::path::Path::new(&("Cargo.toml")));
     let applied = match checked { Some(__nikaia_value) => __nikaia_value, None => {
         if checking {

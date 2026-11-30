@@ -241,8 +241,12 @@ pub(crate) fn check_walked_proved(state: &mut CheckState, entries: collections::
     state.facts.outside_indices = outside;
     state.facts.reaches = reaches;
     state.facts.published = published;
-    for (key, written) in std_claims.iter() { state.facts.claims.insert(key.clone(), FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false }); }
+    for (key, written) in std_claims.iter() {
+        let key = *key;
+        state.facts.claims.insert(key.clone(), FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false });
+    }
     for (key, how) in held.iter() {
+        let key = *key;
         let claim = match state.facts.claims.get_mut(&key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         claim.held = Some(how.clone());
     }

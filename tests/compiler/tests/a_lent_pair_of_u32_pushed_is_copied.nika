@@ -1,0 +1,17 @@
+// An element of a `ref Vec[(u32, u32)]`, walked or indexed, pushed into a
+// `Vec[(u32, u32)]` is copied out (ADR-387 D1, ADR-233 D4); it was NK1343
+// (rustc "expected tuple") before the for head copied such a tuple out (#2755).
+fn hold(pairs: ref Vec[(u32, u32)], mut into: Vec[(u32, u32)]) {
+	for pair in pairs.iter() {
+		into.push(pair)
+	}
+	let w = pairs[0]
+	into.push(w)
+}
+
+fn main() throws {
+	let mut v: Vec[(u32, u32)] = []
+	let ps = [(1, 2)]
+	hold(ps, v)
+	println(f"{v.len()} {v[1].1}")
+}

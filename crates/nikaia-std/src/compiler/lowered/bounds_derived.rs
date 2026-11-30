@@ -681,6 +681,7 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) {
         for k in 0..function.claims.len() as i64 {
             let mut everywhere = true;
             for site in function.sites.iter() {
+                let site = *site;
                 let answer = nikaia_std::index::or(match *nikaia_std::index::get(&around.derived.answers, &site.0) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -719,7 +720,10 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
         #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         claims.reserve(held.iter().size_hint().0); for claim in held.iter() { claims.push(derived_written(claim)); }
         let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
-        sites.reserve(function.sites.iter().size_hint().0); for site in function.sites.iter() { sites.push(nikaia_std::block::Text::from(site.1.to_string())); }
+        sites.reserve(function.sites.iter().size_hint().0); for site in function.sites.iter() {
+            let site = *site;
+            sites.push(nikaia_std::block::Text::from(site.1.to_string()));
+        }
         rows.push(format!("{}\t{}\t{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" "))));
     }
     rows
