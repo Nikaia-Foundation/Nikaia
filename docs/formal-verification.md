@@ -102,7 +102,7 @@ compiler uses, the certificate checker, the operating system.
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
 | A proof is used only with a checked certificate | ADR-270 D5 | built |
 | Kani checks the proved facts on the emitted Rust, in a run on `main` beside the CI, never in front of it | ADR-proof-kani-v1 D1-D8 | decided; issues #2721, #2724, #2725, #2727 |
-| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-361's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577 | decided; no ADR yet, written after the owner has reviewed the ADRs |
+| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-361's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577; [ADR-termination-v1](specification/adr/adr-termination-v1.md) | decided, not built |
 | **The Kani switch holds for every lowering**: `test`, `build`, `check` and `lower-std`, so the compiler itself is checked; the run stays on `main` | owner, 2026-11-29 | decided; ADR-proof-kani-v1 D1 and D7 still say `nikaia test` and the tests' crates, and change after the owner has reviewed the ADRs |
 
 Open:
