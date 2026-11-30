@@ -206,6 +206,25 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
     }
 }
 
+/// **The steps of a chain over a kept chain or stream and what it starts
+/// from** (ADR-chain-loop-v1 D7, #2927): `expr`'s steps innermost first
+/// into `steps` while each is one of `allowed` over a sequence that pauses
+/// and fails (`kept_stream_steps`), and the value they start from, a name,
+/// a field or a call that hands such a sequence back.
+fn emit_chain_over_kept(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, allowed: ref Vec[String], mut steps: Vec[Expr]) -> Expr {
+    match expr {
+        Expr::MethodCall { receiver, method, .. } => {
+            if allowed.contains(emit_text(world, method)) && facts.kept_stream_steps.contains(node_key(receiver)) {
+                let root = emit_chain_over_kept(world, facts, receiver, allowed, steps)
+                steps.push(expr.clone())
+                return root
+            }
+        },
+        else => {},
+    }
+    return expr.clone()
+}
+
 /// **The steps of a chain over a list's elements and its `iter` call**
 /// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
 /// and the `iter` of a list or an array, a map's `iter`, `keys` or
@@ -444,25 +463,42 @@ fn emit_list_loop_head(stride: bool) -> (String, String, String) {
 }
 
 /// **The enum of `count` kept chains' states** (ADR-chain-loop-v1 D7,
-/// #2899): one variant per chain, a step that dispatches on it, and a lent
-/// turn where every state lends (`nikaia_std::seq::Lend`).
+/// #2899, #2927): one variant per chain, and the enum's own `next`, which
+/// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
+/// turn where every state lends. Each state answers the two traits declared
+/// here, in the block of the enum, which no other code sees.
 fn emit_stream_enum(count: i64) -> String {
     let mut params: Vec[String] = []
     let mut variants: Vec[String] = []
-    let mut steps: Vec[String] = []
+    let mut nexts: Vec[String] = []
     let mut lends: Vec[String] = []
     let mut stepped: Vec[String] = []
     let mut lent: Vec[String] = []
     for at in 0..<count {
         params.push(f"T{at}")
         variants.push(f"V{at}(T{at})")
-        steps.push(if at == 0 { "T0: nikaia_std::seq::Step" } else { f"T{at}: nikaia_std::seq::Step<Item = T0::Item>" })
-        lends.push(if at == 0 { "T0: nikaia_std::seq::Lend" } else { f"T{at}: nikaia_std::seq::Lend<Error = T0::Error>" })
-        stepped.push(f"Self::V{at}(s) => nikaia_std::seq::Step::step(s).await")
-        lent.push(f"Self::V{at}(s) => nikaia_std::seq::Lend::lend(s).await")
+        nexts.push(if at == 0 { "T0: __NikaiaNext" } else { f"T{at}: __NikaiaNext<Item = T0::Item, Error = T0::Error>" })
+        lends.push(f"T{at}: __NikaiaLend")
+        stepped.push(f"Self::V{at}(s) => s.__nikaia_next().await")
+        lent.push(f"Self::V{at}(s) => s.__nikaia_lend().await")
     }
     let named = params.join(", ")
-    return f"enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} impl<{steps.join(", ")}> nikaia_std::seq::Step for __NikaiaOneOf<{named}> {{ type Item = T0::Item; async fn step(&mut self) -> Option<Self::Item> {{ match self {{ {stepped.join(", ")} }} }} }} impl<{lends.join(", ")}> nikaia_std::seq::Lend for __NikaiaOneOf<{named}> {{ type Error = T0::Error; async fn lend(&mut self) -> Option<Option<Result<&str, T0::Error>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+    let traits = "trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+    let consumers = emit_stream_consumers("T0::Item", "T0::Error")
+    return f"{traits}enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> __NikaiaOneOf<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> __NikaiaOneOf<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+}
+
+/// **A kept chain's own consumers** (ADR-chain-loop-v1 D7, #2927): `collect`,
+/// `count`, `nth` and `join` of a state whose `next` hands out `item` or
+/// fails with `error`, each a loop over that `next`; the first failure ends
+/// the walk and is handed back. The rest of the walks (`fold`, `any`, `all`)
+/// are the loops `emit_kept_walk` writes where they are called.
+fn emit_stream_consumers(item: ref String, error: ref String) -> String {
+    let collect = f"async fn collect(mut self) -> Result<nikaia_std::block::List<{item}>, {error}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item?); }} Ok(__nikaia_out) }} "
+    let count = f"async fn count(mut self) -> Result<i64, {error}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} "
+    let nth = f"async fn nth(mut self, at: i64) -> Result<Option<{item}>, {error}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} "
+    let join = f"async fn join(mut self, separator: &str) -> Result<nikaia_std::block::Text, {error}> where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} Ok(__nikaia_out) }} "
+    return f"{collect}{count}{nth}{join}"
 }
 
 /// Whether `func` names a function whose ledger entry says `iterates =
@@ -2986,8 +3022,16 @@ impl EmitState {
         if !callee.starts_with("Seq::") {
             return false
         }
+        // A step on a kept chain or stream (`s.map(f).fold(..)`) is a state
+        // of its own (D7, #2927), walked here; its items are values.
+        let mut stepped = false
         match on {
-            Expr::MethodCall { .. } => return false,
+            Expr::MethodCall { receiver: kept, method, .. } => {
+                if !self.facts.kept_stream_steps.contains(node_key(kept)) || !["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"].contains(emit_text(world, method)) {
+                    return false
+                }
+                stepped = true
+            },
             Expr::Call { .. } => return false,
             else => {},
         }
@@ -3016,7 +3060,7 @@ impl EmitState {
         } else {
             result = "true"
         }
-        if self.facts.lent_walks.contains(on_node) {
+        if self.facts.lent_walks.contains(on_node) && !stepped {
             self.emit_lent_walk(world, walk, out, host, name, method_callee, args, depth, flow, scope)
         } else {
             self.emit_owned_walk(world, walk, out, host, name, method_callee, args, depth, flow, scope)
@@ -3034,7 +3078,7 @@ impl EmitState {
     /// pool for the turn, as in the loop of `emit_stream_chain`, and the
     /// lambda is handed it as a `&str`. A turn a step left out is none.
     fn emit_lent_walk[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, name: ref String, method_callee: ref String?, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        out.push("while let Some(__nikaia_turn) = nikaia_std::seq::Lend::lend(&mut __nikaia_sequence).await { let __nikaia_view = match __nikaia_turn { None => continue, Some(Ok(__nikaia_view)) => __nikaia_view, Some(Err(__nikaia_error)) => return Err(__nikaia_error) }; ")
+        out.push("while let Some(__nikaia_turn) = __nikaia_sequence.lend().await { let __nikaia_view = match __nikaia_turn { None => continue, Some(Ok(__nikaia_view)) => __nikaia_view, Some(Err(__nikaia_error)) => return Err(__nikaia_error) }; ")
         if name == "count" {
             out.push("let _ = __nikaia_view; __nikaia_count += 1; ")
         } else if name == "join" {
@@ -3117,7 +3161,7 @@ impl EmitState {
         let mut steps: Vec[(Expr, String, Vec[Expr])] = []
         let root = self.emit_stream_kept_steps(world, on, name, args, steps) ?? return false
         let variant = walk.stream_variants.remove(node_key(on)) ?? -1
-        self.emit_stream_state(world, walk, out, host, root, steps, true, variant, depth, flow, scope)
+        self.emit_stream_state(world, walk, out, host, root, steps, false, variant, depth, flow, scope)
         return true
     }
 
@@ -3160,12 +3204,18 @@ impl EmitState {
     /// `steps`, and the stream's call: `null` where it is no such chain, or a
     /// step's lambda can fail, which the general walk carries.
     fn emit_stream_kept_steps(ref self, world: ref EmitWorld, on: ref Expr, name: ref String, args: ref Vec[Expr], mut steps: Vec[(Expr, String, Vec[Expr])]) -> Expr? {
-        let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"]
+        let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"]
         if !allowed.contains(name) || (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0 {
             return null
         }
         let mut found: Vec[Expr] = []
-        let root = emit_chain_over_stream(world, on, allowed, found) ?? return null
+        let mut start: Expr? = emit_chain_over_stream(world, on, allowed, found)
+        // **A step on a kept chain or a kept stream is a state over it**
+        // (D7, #2927): its `next` is the cursor.
+        if start == null && self.facts.kept_stream_steps.contains(node_key(on)) {
+            start = emit_chain_over_kept(world, self.facts, on, allowed, found)
+        }
+        let root = start ?? return null
         for step in found {
             match step {
                 Expr::MethodCall { receiver: before, method, args: given, .. } => {
@@ -3190,13 +3240,13 @@ impl EmitState {
         let mut second: Vec[(Expr, String, Vec[Expr])] = []
         let first_root = self.emit_stream_value_steps(world, then_value, first) ?? return false
         let second_root = self.emit_stream_value_steps(world, else_value, second) ?? return false
-        out.push(f"{{ {emit_stream_enum(2)}nikaia_std::seq::Failing(if ")
+        out.push(f"{{ {emit_stream_enum(2)}if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
         out.push(" { __NikaiaOneOf::V0(")
-        self.emit_stream_state(world, walk, out, host, first_root, first, false, -1, depth, flow, scope)
+        self.emit_stream_state(world, walk, out, host, first_root, first, true, -1, depth, flow, scope)
         out.push(") } else { __NikaiaOneOf::V1(")
-        self.emit_stream_state(world, walk, out, host, second_root, second, false, -1, depth, flow, scope)
-        out.push(") }) }")
+        self.emit_stream_state(world, walk, out, host, second_root, second, true, -1, depth, flow, scope)
+        out.push(") } }")
         return true
     }
 
@@ -3213,28 +3263,65 @@ impl EmitState {
     /// where it is made (pushed into a list, held in a field or a tuple,
     /// named and walked later, or walked by a step the loop does not write)
     /// is a value of a type written here for its shape, the pool's cursor,
-    /// each step's counter and lambda as fields, and a `step` that runs the
+    /// each step's counter and lambda as fields, and a `next` that runs the
     /// steps' body once and hands out the next item or none, as the loop of
-    /// D6 does. The steps are `steps`, each as its receiver, its name and its
-    /// arguments. Where `wrapped`, the state is handed out as a walk that can
-    /// fail (`nikaia_std::seq::Failing`); else bare, for the enum of
-    /// `emit_stream_states`. A `variant` of 0 or more puts it into that
-    /// variant of the enum `emit_stream_variants` declared. A line that leaves `step` is copied, since its
-    /// walk holds it past the step; a chain that hands the lines on as they
-    /// are also lends each for one turn (`nikaia_std::seq::Lend`), which a
-    /// walk the checker found lending reads in place.
-    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], wrapped: bool, variant: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    /// D6 does, with the state's own consumers beside it
+    /// (`emit_stream_consumers`, #2927). The steps are `steps`, each as its
+    /// receiver, its name and its arguments. A `root` that is no stream's
+    /// call is a kept chain or stream itself (`kept_stream_steps`): its own
+    /// `next` is the cursor, and its items are values (#2927). Where
+    /// `joined`, or a `variant` of 0 or more puts it into that variant of
+    /// the enum `emit_stream_enum` declared, the state answers that enum's
+    /// traits. A line that leaves `next` is copied, since its walk holds it
+    /// past the turn; a chain that hands the lines on as they are also lends
+    /// each for one turn (`lend`), which a walk the checker found lending
+    /// reads in place.
+    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], joined: bool, variant: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        let streamed = match root {
+            Expr::Call { func, .. } => emit_chain_streams(world, func),
+            else => false,
+        }
         let mut fields: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut params: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut names: Vec[String] = ["__nikaia_sequence"]
         let mut generics: Vec[String] = []
         let mut bounds: Vec[String] = []
+        let mut phantoms: Vec[String] = []
+        let mut still = true
+        let mut item = "nikaia_std::block::Text"
+        let mut error = "nikaia_std::io::IoError"
+        if !streamed {
+            fields = ["__nikaia_sequence: G0", "__nikaia_in: ::core::marker::PhantomData<fn() -> (T0, E0)>"]
+            params = ["__nikaia_sequence: G0"]
+            generics = ["G0", "T0", "E0"]
+            bounds = ["G0: AsyncFnMut() -> Option<Result<T0, E0>>"]
+            phantoms = ["__nikaia_in"]
+            still = false
+            item = "T0"
+            error = "E0"
+        }
+        // **A line zipped before any step reads it is the stream's own
+        // value** (D6 rule 4, #2927): the pair keeps it past the turn, and
+        // the stream's `next` hands it out owned at fewer mispredicted
+        // branches than a copy out of the pool (zip(..).count() 0.71 M
+        // against 1.04 M over 200 000 lines).
+        let mut owned = false
+        if streamed {
+            for step in steps {
+                if step.1 == "zip" {
+                    owned = true
+                }
+                if !["take", "skip", "step_by"].contains(step.1) {
+                    break
+                }
+            }
+        }
+        if owned {
+            still = false
+        }
         let mut heads = ""
         let mut body = ""
         let mut made = EmitOut::empty()
-        let mut still = true
-        let mut item = "nikaia_std::block::Text"
-        let mut phantoms: Vec[String] = []
         let mut k = 0
         for (before, named, args) in steps {
             k += 1
@@ -3261,10 +3348,31 @@ impl EmitState {
                 made.push(", 0")
                 body = f"{body}let __nikaia_hit = self.__nikaia_seen_{k}.is_multiple_of(self.__nikaia_count_{k}); self.__nikaia_seen_{k} += 1; if !__nikaia_hit {{ continue; }} "
             } else if named == "cloned" {
+                // A line is copied out of the pool; a value is cloned, and
+                // keeps its type.
                 let copied = if still { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view.clone()" }
+                if !still {
+                    bounds.push(f"{item}: Clone")
+                }
                 body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok({copied}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
                 still = false
-                item = "nikaia_std::block::Text"
+            } else if named == "zip" {
+                // **A `zip` is a second cursor** (D6 rule 3): one item of it
+                // per item that is there, the walk over where it ends; a
+                // failure passes through and takes nothing from it. A line
+                // is copied, since the pair holds it past the turn.
+                fields.push(f"__nikaia_other_{k}: J{k}")
+                params.push(f"__nikaia_other_{k}: J{k}")
+                names.push(f"__nikaia_other_{k}")
+                generics.push(f"J{k}")
+                bounds.push(f"J{k}: Iterator")
+                made.push(", ::core::iter::IntoIterator::into_iter(")
+                self.emit_core_argument(world, walk, made, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                made.push(")")
+                let owned = if still { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view" }
+                body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => match self.__nikaia_other_{k}.next() {{ Some(__nikaia_other) => Ok(({owned}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; "
+                still = false
+                item = f"({item}, J{k}::Item)"
             } else {
                 let filters = named == "filter" || named == "then_filter"
                 let seen = if filters { if still { "&&str" } else { f"&{item}" } } else { if still { "&str" } else { item.clone() } }
@@ -3297,38 +3405,54 @@ impl EmitState {
             inits.push(f"{n}: ::core::marker::PhantomData")
         }
         let shape = if generics.len() == 0 { "" } else { f"<{generics.join(", ")}>" }
-        let bounded = if generics.len() == 0 { "" } else { f"<{generics.join(", ")}>" }
         let clauses = if bounds.len() == 0 { "" } else { f" where {bounds.join(", ")}" }
         let handed = if still { "__nikaia_item.map(nikaia_std::block::Text::from)" } else { "__nikaia_item" }
+        let pulled = if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" }
         out.push(f"{{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
-        out.push(f"impl{bounded} nikaia_std::seq::Step for __NikaiaChain{shape}{clauses} {{ type Item = Result<{item}, nikaia_std::io::IoError>; ")
-        out.push(f"async fn step(&mut self) -> Option<Self::Item> {{ loop {{ {heads}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body}return Some({handed}); }} None }} }} ")
-        // **A chain that hands the lines on as they are lends them**
-        // (#2899): a walk the checker found lending (`emit_kept_walk`) reads
-        // each turn's line in the pool, with no copy. A turn is one line, so
-        // the line handed out is never borrowed across a turn of the loop.
-        if still {
-            let heads_lent = heads.replace("break;", "return None;")
-            let body_lent = body.replace("continue;", "return Some(None);")
-            out.push(f"impl{bounded} nikaia_std::seq::Lend for __NikaiaChain{shape}{clauses} {{ type Error = nikaia_std::io::IoError; ")
-            out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {heads_lent}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => return None, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body_lent}Some(Some(__nikaia_item)) }} }} ")
+        let next = f"loop {{ {heads}let __nikaia_item = {pulled}; {body}return Some({handed}); }} None"
+        let heads_lent = heads.replace("break;", "return None;")
+        let body_lent = body.replace("continue;", "return Some(None);")
+        let lend = f"{heads_lent}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => return None, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body_lent}Some(Some(__nikaia_item))"
+        // **A state in an enum answers the enum's traits with its body**
+        // (#2927): the enum's `next` and consumers walk it, and a second
+        // `next` around it would be one more future per turn (+0.5 % of a
+        // joined chain's collect).
+        if joined || variant >= 0 {
+            out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> Option<Result<{item}, {error}>> {{ {next} }} }} ")
+            if still {
+                out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
+            }
+        } else {
+            out.push(f"#[allow(dead_code)] impl{shape} __NikaiaChain{shape}{clauses} {{ async fn next(&mut self) -> Option<Result<{item}, {error}>> {{ {next} }} ")
+            // **A chain that hands the lines on as they are lends them**
+            // (#2899): a walk the checker found lending (`emit_kept_walk`)
+            // reads each turn's line in the pool, with no copy. A turn is
+            // one line, so the line handed out is never borrowed across a
+            // turn of the loop.
+            if still {
+                out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} ")
+            }
+            out.push(emit_stream_consumers(item, error))
+            out.push("} ")
         }
-        out.push(f"fn __nikaia_chain{bounded}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
-        if wrapped {
-            out.push("nikaia_std::seq::Failing(")
-        }
+        out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
         if variant >= 0 {
             out.push(f"__NikaiaOneOf::V{variant}(")
         }
         out.push("__nikaia_chain(")
-        self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-        out.push(".in_pool(2)")
+        if streamed {
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+            if !owned {
+                out.push(".in_pool(2)")
+            }
+        } else {
+            out.push("{ let mut __nikaia_kept = ")
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+            out.push("; async move || __nikaia_kept.next().await }")
+        }
         out.append(made)
         out.push(")")
         if variant >= 0 {
-            out.push(")")
-        }
-        if wrapped {
             out.push(")")
         }
         out.push(" }")

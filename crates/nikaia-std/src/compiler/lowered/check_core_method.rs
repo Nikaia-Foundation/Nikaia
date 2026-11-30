@@ -333,6 +333,14 @@ pub(crate) fn check_core_method_a_part(expr: &Expr) -> bool {
     }
 }
 
+pub(crate) fn check_core_method_from_a_call(expr: &Expr) -> bool {
+    match expr {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_method_from_a_call(receiver) },
+        Expr::Call { .. } => true,
+        _ => false,
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
@@ -652,11 +660,12 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let open_items = a_range || state.open_items_of(world, receiver).is_some();
     if binds_hands_a_view(&name) && args.len() == 1 {
         match on {
-            Ty::Seq { ref item, .. } => {
+            Ty::Seq { ref item, pauses, ref fails, .. } => {
                 let item = nikaia_std::boxed::open(item);
+                let kept = pauses && !fails.is_empty() && !check_core_method_from_a_call(receiver);
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::Closure { params, .. } => {
-                        let copies = item.is_unknown() && open_items || !item.is_unknown() && (item.is_a_view() || !moves(item));
+                        let copies = !(kept && is_text_type(item)) && (item.is_unknown() && open_items || !item.is_unknown() && (item.is_a_view() || !moves(item)));
                         if params.len() == 1 && copies { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
                     },
                     _ => { },

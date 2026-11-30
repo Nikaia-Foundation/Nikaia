@@ -526,6 +526,11 @@ pub struct CheckFacts {
     /// replays, ADR-293 D16): a chain over it is one loop over the kept
     /// range itself (ADR-chain-loop-v1 D6 rule 3, #2927).
     pub kept_ranges: collections::BTreeSet[i64],
+    /// **The receivers of a step on a sequence that pauses and fails**
+    /// (ADR-chain-loop-v1 D7, #2927): `s` of `s.map(f)` where `s` holds a
+    /// chain over a stream or the stream itself; the emitter writes the step
+    /// as a state over it (`emit_chain_over_kept`).
+    pub kept_stream_steps: collections::BTreeSet[i64],
     /// **A `cloned()` over elements already owned below**, by the call
     /// (ADR-384 D2): nothing else holds them, so the lowering writes nothing.
     pub owned_clones: collections::BTreeSet[i64],
@@ -1156,6 +1161,7 @@ impl CheckFacts {
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
             kept_ranges: collections::BTreeSet(),
+            kept_stream_steps: collections::BTreeSet(),
             owned_clones: collections::BTreeSet(),
             defaulted_entries: collections::BTreeMap(),
             filter_patterns: collections::BTreeSet(),

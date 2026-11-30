@@ -469,6 +469,16 @@ fn check_core_method_a_part(expr: ref Expr) -> bool sync {
     }
 }
 
+/// Whether the chain `expr` starts from a call, as a chain over a stream
+/// made where it is walked does; else it starts from a value kept before.
+fn check_core_method_from_a_call(expr: ref Expr) -> bool {
+    return match expr {
+        Expr::MethodCall { receiver, .. } => check_core_method_from_a_call(receiver),
+        Expr::Call { .. } => true,
+        else => false,
+    }
+}
+
 /// What `std` resolved the call to: copies, lists of text, counts.
 fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: ref Ty, receiver: ref Expr, args: ref Vec[Expr]) sync {
     let last: String? = state.flow.last_resolved?.clone()
@@ -944,10 +954,15 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     let open_items = a_range || state.open_items_of(world, receiver) != null
     if binds_hands_a_view(name) && args.len() == 1 {
         match on {
-            Ty::Seq { item, .. } => {
+            Ty::Seq { item, pauses, fails, .. } => {
+                // **A kept chain's step hands its lambda lines as values**
+                // (#2927): a step on a chain or a stream kept as a value is a
+                // state over that value's `next`, whose lines are text of
+                // their own, not views of the pool (ADR-chain-loop-v1 D7).
+                let kept = pauses && fails.len() > 0 && !check_core_method_from_a_call(receiver)
                 match args[0] {
                     Expr::Closure { params, .. } => {
-                        let copies = (item.is_unknown() && open_items) || (!item.is_unknown() && (item.is_a_view() || !moves(item)))
+                        let copies = !(kept && is_text_type(item)) && ((item.is_unknown() && open_items) || (!item.is_unknown() && (item.is_a_view() || !moves(item))))
                         if params.len() == 1 && copies {
                             state.facts.filter_patterns.insert(id_of(args[0]) as i64)
                         }
