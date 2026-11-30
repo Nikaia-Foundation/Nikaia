@@ -174,31 +174,44 @@ fn codegen_key(target: ref String, key: ref String) throws {
     }
 }
 
-/// Which of the three shapes a `[dependencies]` entry is (ADR-002 D1,
-/// ADR-286 D15).
+/// Which of the four shapes a `[dependencies]` entry is (ADR-002 D1,
+/// ADR-286 D15, ADR-registry-1 D10).
 pub enum DependencyShape {
     /// `type = "rust"`: a crate, handed to Cargo without the marker.
     Rust,
     /// `path = "…"`: a Nikaia package, read as part of this program.
     Path,
-    /// A version, or a table with `version` or `git`: a Nikaia package Cargo
-    /// finds as the crate `nikaia_<key>`
+    /// `git = "…"` with `rev`: a Nikaia package in a Git repository, fetched
+    /// by Nikaia into its cache and read from there as one by `path`; Cargo
+    /// sees only the path
+    /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+    /// D10, decided ahead by the owner 2026-11-29, #2958).
+    Git,
+    /// A version, or a table with `version`: a Nikaia package Cargo finds as
+    /// the crate `nikaia_<key>`
     /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D23, D24).
     Nikaia,
 }
 
 /// The shape of dependency `name`, from the `type` it says (where `typed`)
-/// and whether it says a `path`. A `type` other than `rust` names no
-/// ecosystem, and is refused rather than guessed at.
-pub fn dependency(name: ref String, typed: bool, kind: ref String, has_path: bool) -> DependencyShape throws {
+/// and whether it says a `path` or a `git`. A `type` other than `rust` names
+/// no ecosystem, and is refused rather than guessed at; a `path` and a `git`
+/// together are two answers to where the package is.
+pub fn dependency(name: ref String, typed: bool, kind: ref String, has_path: bool, has_git: bool) -> DependencyShape throws {
     if typed {
         if kind == "rust" {
             return DependencyShape::Rust
         }
         throw Refused::Because(f"Dependency `{name}` has `type = \"{kind}\"`, which isn't a kind of dependency Nikaia knows. The only one is `rust`, for a crate from crates.io.")
     }
+    if has_path && has_git {
+        throw Refused::Because(f"Dependency `{name}` says both a `path` and a `git`: a Nikaia package is in one place. Keep one of them.")
+    }
     if has_path {
         return DependencyShape::Path
+    }
+    if has_git {
+        return DependencyShape::Git
     }
     return DependencyShape::Nikaia
 }
@@ -266,7 +279,19 @@ pub struct ManifestItem {
     pub machine: bool,
 }
 
-/// One entry of `[dependencies]`, and which of the three shapes it is.
+/// **Where a Nikaia package by `git` is** (ADR-registry-1 D10, #2958): the
+/// repository, the commit and the package's directory inside it.
+pub struct ManifestGit {
+    /// `git = "…"`, as written: a URL or a path `git fetch` takes.
+    pub url: String,
+    /// `rev = "…"`: the whole commit, 40 hexadecimal digits, in lowercase.
+    pub rev: String,
+    /// `subdir = "…"`: the package's directory, relative to the repository's
+    /// root, its parts joined by `/`; empty for the root itself.
+    pub subdir: String,
+}
+
+/// One entry of `[dependencies]`, and which of the four shapes it is.
 ///
 /// The distinction is the whole of the translation: a native Rust crate is
 /// passed to Cargo exactly as written (ADR-002 D1), a Nikaia package **by path**
@@ -287,6 +312,9 @@ pub struct ManifestDependency {
     /// for it: Cargo's own renaming to the crate `nikaia_<key>`
     /// (`manifest_by_version`).
     pub cargo: String?,
+    /// For a package by `git`, where it is (`manifest_git`); `project_git`
+    /// fetches it.
+    pub git: ManifestGit?,
 }
 
 /// Where a `nikaia.toml` was found, and what it said.
@@ -682,35 +710,40 @@ fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[
         let path = manifest_word_at(items, "dependencies", value.name.clone(), "path")
         let typed = kind != null
         let has_path = path != null
-        let shape = dependency(value.name, typed, kind ?? "", has_path)
+        let has_git = value.table && manifest_text_at(items, "dependencies", value.name.clone(), "git") != null
+        let shape = dependency(value.name, typed, kind ?? "", has_path, has_git)
         let cargo: String? = match shape {
             DependencyShape::Nikaia => manifest_by_version(items, value),
             else => null,
         }
-        out.insert(value.name.clone(), ManifestDependency { shape: shape, text: value.text.clone(), path: path, cargo: cargo })
+        let git: ManifestGit? = match shape {
+            DependencyShape::Git => manifest_git(items, value),
+            else => null,
+        }
+        out.insert(value.name.clone(), ManifestDependency { shape: shape, text: value.text.clone(), path: path, cargo: cargo, git: git })
     }
     return out
 }
 
-/// The keys a Nikaia package by version may carry: Cargo's words for where a
-/// crate comes from, which the generated entry hands on as written.
+/// The keys a Nikaia package by version may carry: Cargo's word for which
+/// versions it takes, which the generated entry hands on as written. A `git`
+/// is no package by version: `manifest_git` reads it.
 fn by_version_keys() -> Vec[String] {
-    return ["version", "git", "tag", "branch", "rev"]
+    return ["version"]
 }
 
 /// **A Nikaia package by version** (ADR-286 D23, D24): the entry the generated
 /// `Cargo.toml` writes for dependency `value`, Cargo's own renaming to the
 /// crate `nikaia_<key>`, so the prefix is written once, where Cargo reads it.
-/// `"1.2"` is the `version`; a table carries `version`, or `git` with a `tag`,
-/// `branch` or `rev`. The key is the name a `use` line writes, so it is an
-/// identifier.
+/// `"1.2"` is the `version`; a table carries `version`. The key is the name a
+/// `use` line writes, so it is an identifier.
 fn manifest_by_version(items: ref Vec[ManifestItem], value: ref ManifestItem) -> String throws {
     let key = value.name.clone()
     if !manifest_an_identifier(key) {
         let word = key.replace("-", "_")
         throw Refused::Because(f"Dependency `{key}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
     }
-    let shapes = f"A Nikaia package is named by a version (`{key} = \"1.2\"`), by a table with `version` or `git`, or by a `path`; a Rust crate says `type = \"rust\"`."
+    let shapes = f"A Nikaia package is named by a version (`{key} = \"1.2\"`), by a table with `version`, by a `git` with its `rev`, or by a `path`; a Rust crate says `type = \"rust\"`."
     if !value.table {
         if value.word == null {
             throw Refused::Because(f"Dependency `{key}` is `{value.text}`. {shapes}")
@@ -727,13 +760,93 @@ fn manifest_by_version(items: ref Vec[ManifestItem], value: ref ManifestItem) ->
             let expected = choices(by_version_keys())
             throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by version doesn't take. Its keys are: {expected}.")
         }
-        located = located || item.key == "version" || item.key == "git"
+        located = located || item.key == "version"
         out = f"{out}, {item.key} = {item.text}"
     }
     if !located {
-        throw Refused::Because(f"Dependency `{key}` says neither a `version` nor a `git`. {shapes}")
+        throw Refused::Because(f"Dependency `{key}` says no `version`. {shapes}")
     }
     return f"{out} }}"
+}
+
+/// The keys a Nikaia package by `git` may carry (#2958).
+fn git_keys() -> Vec[String] {
+    return ["git", "rev", "subdir"]
+}
+
+/// **A Nikaia package by `git`** (ADR-registry-1 D10, decided ahead by the
+/// owner 2026-11-29, #2958): `git` with the whole commit in `rev`, and the
+/// package's directory in `subdir` where it is not the repository's root.
+///
+/// **Only a commit.** A `tag` or a `branch` can be moved after the fact and
+/// a commit cannot, so the same manifest could build other code tomorrow:
+/// both are refused, and so is a `rev` shorter than the commit, which a
+/// later commit can come to share. The key is the name a `use` line writes,
+/// so it is an identifier.
+fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> ManifestGit throws {
+    let key = value.name.clone()
+    if !manifest_an_identifier(key) {
+        let word = key.replace("-", "_")
+        throw Refused::Because(f"Dependency `{key}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
+    }
+    let url = manifest_word_at(items, "dependencies", key.clone(), "git") ?? throw Refused::Because(f"Dependency `{key}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.")
+    let form = f"`{key} = {{ git = \"{url}\", rev = \"<the commit, 40 hex digits>\" }}`"
+    for item in items {
+        if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
+            continue
+        }
+        if item.key == "tag" || item.key == "branch" {
+            throw Refused::Because(f"Dependency `{key}` names a `{item.key}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {form}.")
+        }
+        if !contains(git_keys(), item.key) {
+            let expected = choices(git_keys())
+            throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by `git` doesn't take. Its keys are: {expected}.")
+        }
+    }
+    let rev = manifest_word_at(items, "dependencies", key.clone(), "rev") ?? throw Refused::Because(f"Dependency `{key}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {form}.")
+    if !manifest_a_commit(rev) {
+        throw Refused::Because(f"Dependency `{key}` has `rev = \"{rev}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {form}.")
+    }
+    let said = manifest_word_at(items, "dependencies", key.clone(), "subdir")
+    let subdir = match said {
+        null => "",
+        written => manifest_git_subdir(key, written),
+    }
+    return ManifestGit { url: url, rev: rev.to_lowercase(), subdir: subdir }
+}
+
+/// Whether `word` is a whole Git commit: 40 hexadecimal digits.
+fn manifest_a_commit(word: ref String) -> bool {
+    let mut count = 0
+    for c in word.scalars {
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+            return false
+        }
+        count += 1
+    }
+    return count == 40
+}
+
+/// `subdir` of dependency `key`, checked: relative and inside the repository,
+/// its parts joined by `/` without the empty ones and `.`.
+fn manifest_git_subdir(key: ref String, written: ref String) -> String throws {
+    if written.starts_with("/") || written.starts_with("\\") || written.contains(":") {
+        throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.")
+    }
+    let mut out: String = ""
+    for part in written.split("/") {
+        if part == ".." || part.contains("\\") {
+            throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.")
+        }
+        if part.len() == 0 || part == "." {
+            continue
+        }
+        if out.len() > 0 {
+            out.push('/')
+        }
+        out.push_str(part)
+    }
+    return out
 }
 
 /// Whether `word` is an identifier: letters, digits and `_`, not starting

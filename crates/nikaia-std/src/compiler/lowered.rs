@@ -2551,6 +2551,17 @@ mod project_features_lowered {
 pub use project_features_lowered::*;
 
 #[allow(unsafe_code)]
+mod project_git_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/project_git.rs");
+}
+#[allow(unused_imports)]
+pub use project_git_lowered::*;
+
+#[allow(unsafe_code)]
 mod project_lower_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3636,7 +3647,7 @@ pub mod lsp {
 }
 pub mod manifest {
     #[allow(unused_imports)]
-    pub use super::{Switch, known, targets, codegen_units, DependencyShape, dependency, crate_name, ManifestItem, ManifestDependency, ManifestFile, manifest_empty, ManifestFeature, ManifestRustLibrary, manifest_parse, manifest_described_at, manifest_has_build_section, manifest_foreign_crates};
+    pub use super::{Switch, known, targets, codegen_units, DependencyShape, dependency, crate_name, ManifestItem, ManifestGit, ManifestDependency, ManifestFile, manifest_empty, ManifestFeature, ManifestRustLibrary, manifest_parse, manifest_described_at, manifest_has_build_section, manifest_foreign_crates};
 }
 pub mod maps {
     #[allow(unused_imports)]
@@ -3718,6 +3729,10 @@ pub mod project_drive {
 pub mod project_features {
     #[allow(unused_imports)]
     pub use super::{FeaturesMade, FeaturesRefusal, features_kept};
+}
+pub mod project_git {
+    #[allow(unused_imports)]
+    pub use super::{ProjectGitPin, ProjectGitResolved, project_git_resolve};
 }
 pub mod project_lower {
     #[allow(unused_imports)]
@@ -3977,4 +3992,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5e7061ddc9165e2b668e3f80c6b557103189dd6616cd463215efbe454c8c1760";
+pub const LOWERED_DIGEST: &str = "c513f0438b6982629376ccade9de2fe861469aeb3be63d2be9d4ee9b67df6120";
