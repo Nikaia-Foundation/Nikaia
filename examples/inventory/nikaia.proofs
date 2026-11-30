@@ -4,3 +4,5 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+HCNjB?w#8+!oo9KUMXE9RhFxkg75eddPm2`ByIbx refuted d0,0,0,0,0,0,0,4611686018427387905
+X0%ViU*{ezWyYxti%y3CT~$uxVL2F)kN$yp0@=5P refuted d0,0,0,-4611686018427387905,-4611686018427387905
