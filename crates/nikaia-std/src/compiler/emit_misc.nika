@@ -284,6 +284,15 @@ impl EmitState {
                         return true
                     }
                 },
+                // **So is a group's crash** (ADR-async-v7 D21, ADR-328 D8,
+                // #2952): a task that panics cancels its siblings and is
+                // thrown at the group's end, so a group fails even where no
+                // call in it can; it breaks out to this `catch` too.
+                Expr::AsyncGroup(_, _, _, _, _) => {
+                    if !elsewhere.contains(node_key(each)) {
+                        return true
+                    }
+                },
                 else => {},
             }
         }

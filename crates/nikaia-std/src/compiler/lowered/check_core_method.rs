@@ -333,6 +333,14 @@ pub(crate) fn check_core_method_a_part(expr: &Expr) -> bool {
     }
 }
 
+pub(crate) fn check_core_method_from_a_call(expr: &Expr) -> bool {
+    match expr {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_method_from_a_call(receiver) },
+        Expr::Call { .. } => true,
+        _ => false,
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
@@ -356,6 +364,9 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
             Expr::Call { .. } => check_core_method_text_items(on),
             Expr::MethodCall { .. } => check_core_method_text_items(on),
             Expr::Index { .. } => check_core_method_text_items(on),
+            Expr::Coalesce { .. } => check_core_method_text_items(on),
+            Expr::If { .. } => check_core_method_text_items(on),
+            Expr::Match { .. } => check_core_method_text_items(on),
             _ => false,
         };
         if text { state.facts.text_in_lists.insert(id_of(receiver) as i64); }
@@ -619,6 +630,19 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         },
         _ => { },
     }
+    let copied_already = match receiver {
+        Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "cloned" || world.words.resolve(method) == "copied" },
+        _ => false,
+    };
+    if name == "collect" && args.is_empty() && !copied_already && nikaia_std::index::or(resolved.as_deref(), || "") == "Seq::collect" && state.flow.lent_walks.contains(&(id_of(receiver) as i64)) {
+        match on {
+            Ty::Seq { ref item, .. } => {
+                let item = nikaia_std::boxed::open(item);
+                if check_core_method_a_tuple(item) { state.facts.tuple_collects.insert(id_of(receiver) as i64); }
+            },
+            _ => { },
+        }
+    }
     let key: String = nikaia_std::index::or(resolved, || "".into());
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
     if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" { state.flow.std_entry_views.insert(id_of(expr) as i64); }
@@ -649,11 +673,12 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let open_items = a_range || state.open_items_of(world, receiver).is_some();
     if binds_hands_a_view(&name) && args.len() == 1 {
         match on {
-            Ty::Seq { ref item, .. } => {
+            Ty::Seq { ref item, pauses, ref fails, .. } => {
                 let item = nikaia_std::boxed::open(item);
+                let kept = pauses && !fails.is_empty() && !check_core_method_from_a_call(receiver);
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::Closure { params, .. } => {
-                        let copies = item.is_unknown() && open_items || !item.is_unknown() && (item.is_a_view() || !moves(item));
+                        let copies = !(kept && is_text_type(item)) && (item.is_unknown() && open_items || !item.is_unknown() && (item.is_a_view() || !moves(item)));
                         if params.len() == 1 && copies { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
                     },
                     _ => { },

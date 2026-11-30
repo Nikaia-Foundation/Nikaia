@@ -7,11 +7,12 @@ pub(crate) fn check_is_fatal(ledger: &Ledger, error: &str) -> bool {
 }
 
 impl CheckState {
-    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span) {
+    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
         for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(error) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
         if passing.is_empty() { return; }
+        self.facts.fatal_passing.insert(at, passing.copy_owned());
         if self.flow.guarded.is_some() {
             let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

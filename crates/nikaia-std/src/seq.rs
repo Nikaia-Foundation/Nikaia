@@ -4,8 +4,8 @@
 //! `std` takes a lambda in a handful of places, and the language below takes a
 //! **synchronous** closure in every one of them: `Iterator::map`, `sort_by_key`,
 //! `Entry::or_insert_with`. A lambda whose body pauses has no shape there, so
-//! each gets its counterpart here, over the language below's own async closures
-//! (`AsyncFnMut`):
+//! a lazy step gets its counterpart here, over the language below's own async
+//! closures (`AsyncFnMut`):
 //!
 //! * [`then`] and [`then_filter`] make a **sequence whose step pauses**,
 //!   [`Paused`], out of a plain one. It is walked the way `io::lines()` is
@@ -13,13 +13,11 @@
 //!   it gives its thread up at each step, and `collect`, `count`, `nth` and
 //!   `join` are loops around its step. A `map`, `filter`, `take`, `skip`,
 //!   `step_by` or `zip` on it makes another.
-//! * [`map_list`], [`sort_by_key`], [`or_insert_with`] and [`and_modify`] are
-//!   the eager ones: each runs the lambda, awaiting it, where the synchronous
-//!   entry would have called it.
 //!
-//! Nothing here allocates that the synchronous entry would not, except
-//! [`sort_by_key`], which works each key out once rather than on every
-//! comparison - a pausing key could not be asked for again and again.
+//! The eager entries (a list's `map`, `sort_by_key`, `or_insert_with`,
+//! `and_modify`) have no counterpart here: the compiler writes their loop
+//! where they are called (ADR-233 D2, #2927), over `map::Slot` for an
+//! entry.
 
 /// **`Seq::join` over a sequence that does not pause**: every item written one
 /// after another with this text between them.
@@ -55,26 +53,6 @@ pub trait Step {
     type Item;
     /// The next item, or nothing when the sequence is over.
     fn step(&mut self) -> impl Future<Output = Option<Self::Item>>;
-}
-
-/// **One turn of a kept chain that lends its lines** (ADR-chain-loop-v1 D7,
-/// #2899): the state the compiler writes for a chain over a stream's lines
-/// hands each line out as a view of the stream's pool, which the walk reads
-/// before the next turn. `None` where the chain is over, `Some(None)` where
-/// a step left the line out.
-pub trait Lend {
-    /// What a step fails with.
-    type Error;
-    /// The next turn, the line a view for that turn alone.
-    #[allow(clippy::type_complexity)]
-    fn lend(&mut self) -> impl Future<Output = Option<Option<Result<&str, Self::Error>>>>;
-}
-
-impl<S: Lend> Lend for Failing<S> {
-    type Error = S::Error;
-    async fn lend(&mut self) -> Option<Option<Result<&str, S::Error>>> {
-        self.0.lend().await
-    }
 }
 
 /// A plain sequence, stepped as one that may pause.
@@ -371,227 +349,6 @@ impl<S: Step> Paused<S> {
     }
 }
 
-/// Each item that is there through a plain lambda; a failure passes through.
-pub struct OkMap<S, F> {
-    inner: S,
-    f: F,
-}
-
-impl<S: Step<Item = Result<T, E>>, T, E, U, F: FnMut(T) -> U> Step for OkMap<S, F> {
-    type Item = Result<U, E>;
-    async fn step(&mut self) -> Option<Result<U, E>> {
-        Some(self.inner.step().await?.map(&mut self.f))
-    }
-}
-
-/// Only the items a plain lambda says yes to; a failure passes through.
-pub struct OkFilter<S, F> {
-    inner: S,
-    f: F,
-}
-
-impl<S: Step<Item = Result<T, E>>, T, E, F: FnMut(&T) -> bool> Step for OkFilter<S, F> {
-    type Item = Result<T, E>;
-    async fn step(&mut self) -> Option<Result<T, E>> {
-        loop {
-            match self.inner.step().await? {
-                Ok(item) if !(self.f)(&item) => continue,
-                other => return Some(other),
-            }
-        }
-    }
-}
-
-/// Each item that is there through a lambda that pauses; a failure passes
-/// through.
-pub struct OkThen<S, F> {
-    inner: S,
-    f: F,
-}
-
-impl<S: Step<Item = Result<T, E>>, T, E, U, F: AsyncFnMut(T) -> U> Step for OkThen<S, F> {
-    type Item = Result<U, E>;
-    async fn step(&mut self) -> Option<Result<U, E>> {
-        match self.inner.step().await? {
-            Ok(item) => Some(Ok((self.f)(item).await)),
-            Err(e) => Some(Err(e)),
-        }
-    }
-}
-
-/// Only the items a lambda that pauses says yes to; a failure passes through.
-pub struct OkThenFilter<S, F> {
-    inner: S,
-    f: F,
-}
-
-impl<S: Step<Item = Result<T, E>>, T, E, F: AsyncFnMut(&T) -> bool> Step for OkThenFilter<S, F> {
-    type Item = Result<T, E>;
-    async fn step(&mut self) -> Option<Result<T, E>> {
-        loop {
-            match self.inner.step().await? {
-                Ok(item) if !(self.f)(&item).await => continue,
-                other => return Some(other),
-            }
-        }
-    }
-}
-
-/// Pairs, one item of each, until the shorter ends; a failure passes through
-/// and takes nothing from `other`.
-pub struct OkZip<S, J> {
-    inner: S,
-    other: J,
-}
-
-impl<S: Step<Item = Result<T, E>>, T, E, J: Iterator> Step for OkZip<S, J> {
-    type Item = Result<(T, J::Item), E>;
-    async fn step(&mut self) -> Option<Self::Item> {
-        match self.inner.step().await? {
-            Ok(item) => Some(Ok((item, self.other.next()?))),
-            Err(e) => Some(Err(e)),
-        }
-    }
-}
-
-/// **A sequence whose step pauses and can fail**
-/// ([ADR-234](../../../docs/specification/adr/adr-234.md) D1): what
-/// `io::lines()` is, and what a lazy walk of it makes. Each step hands back the
-/// item or the failure; a lambda handed to a walk sees the item, and the
-/// failure goes on to whatever walks the result - the eager walks here end at
-/// the first one and hand it back, which is where the program's `?` is.
-pub struct Failing<S>(pub S);
-
-impl<S: Step<Item = Result<T, E>>, T, E> Failing<S> {
-    /// The next item or failure, pausing while the step does - the shape a
-    /// `for` over the sequence lowers to, with the `?` after it.
-    pub async fn next(&mut self) -> Option<Result<T, E>> {
-        self.0.step().await
-    }
-
-    /// Everything the sequence produces, as a list, or the first failure.
-    pub async fn collect(mut self) -> Result<crate::block::List<T>, E> {
-        let mut out = crate::block::List::new();
-        while let Some(item) = self.next().await {
-            out.push(item?);
-        }
-        Ok(out)
-    }
-
-    /// How many items the sequence produces, or the first failure.
-    pub async fn count(mut self) -> Result<i64, E> {
-        let mut n = 0_i64;
-        while let Some(item) = self.next().await {
-            item?;
-            n += 1;
-        }
-        Ok(n)
-    }
-
-    /// The item at a position, nothing where the sequence is shorter, or the
-    /// first failure before it.
-    pub async fn nth(mut self, at: i64) -> Result<Option<T>, E> {
-        if at < 0 {
-            return Ok(None);
-        }
-        let mut seen = 0_i64;
-        while let Some(item) = self.next().await {
-            let item = item?;
-            if seen == at {
-                return Ok(Some(item));
-            }
-            seen += 1;
-        }
-        Ok(None)
-    }
-
-    /// Every item written one after another with this text between them, or
-    /// the first failure.
-    pub async fn join(mut self, separator: &str) -> Result<crate::block::Text, E>
-    where
-        T: std::fmt::Display,
-    {
-        let mut out = crate::block::Text::new();
-        let mut first = true;
-        while let Some(item) = self.next().await {
-            let item = item?;
-            if !first {
-                out.push_str(separator);
-            }
-            out.push_str(&item.to_string());
-            first = false;
-        }
-        Ok(out)
-    }
-
-    /// Each item through a plain lambda.
-    pub fn map<U, F: FnMut(T) -> U>(self, f: F) -> Failing<OkMap<S, F>> {
-        Failing(OkMap { inner: self.0, f })
-    }
-
-    /// A copy of each item a view hands (ADR-384 D2).
-    #[allow(clippy::type_complexity)]
-    pub fn cloned<'a, V: Clone + 'a>(self) -> Failing<OkMap<S, fn(&'a V) -> V>>
-    where
-        S: Step<Item = Result<&'a V, E>>,
-    {
-        Failing(OkMap {
-            inner: self.0,
-            f: V::clone,
-        })
-    }
-
-    /// Only the items a plain lambda says yes to.
-    pub fn filter<F: FnMut(&T) -> bool>(self, f: F) -> Failing<OkFilter<S, F>> {
-        Failing(OkFilter { inner: self.0, f })
-    }
-
-    /// Each item through a lambda that pauses.
-    pub fn then<U, F: AsyncFnMut(T) -> U>(self, f: F) -> Failing<OkThen<S, F>> {
-        Failing(OkThen { inner: self.0, f })
-    }
-
-    /// Only the items a lambda that pauses says yes to.
-    pub fn then_filter<F: AsyncFnMut(&T) -> bool>(self, f: F) -> Failing<OkThenFilter<S, F>> {
-        Failing(OkThenFilter { inner: self.0, f })
-    }
-
-    /// The first `n` steps. A failure is a step, and the walk ends at it.
-    pub fn take(self, n: usize) -> Failing<Take<S>> {
-        Failing(Take {
-            inner: self.0,
-            left: n,
-        })
-    }
-
-    /// Everything after the first `n` steps.
-    pub fn skip(self, n: usize) -> Failing<Skip<S>> {
-        Failing(Skip {
-            inner: self.0,
-            skip: n,
-        })
-    }
-
-    /// The first step, and then every `step`-th after it. A step of `0`
-    /// aborts, as the language below's does.
-    pub fn step_by(self, step: usize) -> Failing<StepBy<S>> {
-        assert!(step != 0, "step_by: a step of 0 would never move");
-        Failing(StepBy {
-            inner: self.0,
-            step,
-            first: true,
-        })
-    }
-
-    /// Pairs, one item of this and one of `other`, until the shorter ends.
-    pub fn zip<J: IntoIterator>(self, other: J) -> Failing<OkZip<S, J::IntoIter>> {
-        Failing(OkZip {
-            inner: self.0,
-            other: other.into_iter(),
-        })
-    }
-}
-
 /// **`map` with a lambda that pauses** (ADR-233 D1): a sequence whose step
 /// pauses, one item at a time.
 pub fn then<I: IntoIterator, U, F: AsyncFnMut(I::Item) -> U>(
@@ -744,114 +501,4 @@ pub fn fan_filter<W: crate::par::Fanned, F: AsyncFn(&W::Item) -> bool>(
 pub async fn fan_for_each<W: crate::par::Fanned, F: AsyncFn(W::Item)>(walk: W, f: F) {
     let limit = walk.task_limit();
     fanned(walk.into_iter(), limit, &f).await;
-}
-
-/// **A list's own `map` with a lambda that pauses** (ADR-233 D2): the list,
-/// each item awaited in turn.
-pub async fn map_list<T, U>(
-    items: crate::block::List<T>,
-    mut f: impl AsyncFnMut(T) -> U,
-) -> crate::block::List<U> {
-    let mut out = crate::block::List::with_capacity(items.len());
-    for item in items {
-        out.push(f(item).await);
-    }
-    out
-}
-
-/// **`sort_by_key` with a key that pauses** (ADR-233 D2): each key is worked
-/// out once, in order, and the list is sorted by them - stably, as the
-/// synchronous entry sorts.
-pub async fn sort_by_key<T, K: Ord>(
-    items: &mut crate::block::List<T>,
-    mut key: impl AsyncFnMut(&T) -> K,
-) {
-    let mut keyed = Vec::with_capacity(items.len());
-    for item in items.drain(..) {
-        let k = key(&item).await;
-        keyed.push((k, item));
-    }
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    items.extend(keyed.into_iter().map(|(_, item)| item));
-}
-
-/// **A map's entry, of either kind of map** — what [`or_insert_with`] and
-/// [`and_modify`] need of one: the value where the key is there, and a place to
-/// put one where it is not.
-pub trait Slot<'a>: Sized {
-    /// What the map holds.
-    type Value: 'a;
-    /// The value where the key is there, or the entry back where it is not.
-    fn there(self) -> Result<&'a mut Self::Value, Self>;
-    /// The value where the key is there, to change in place.
-    fn there_mut(&mut self) -> Option<&mut Self::Value>;
-    /// Put a value where the key is not there.
-    fn put(self, value: Self::Value) -> &'a mut Self::Value;
-}
-
-impl<'a, K, V, S> Slot<'a> for crate::hash::Entry<'a, K, V, S>
-where
-    K: std::hash::Hash,
-    S: std::hash::BuildHasher,
-{
-    type Value = V;
-    fn there(self) -> Result<&'a mut V, Self> {
-        match self {
-            Self::Occupied(occupied) => Ok(occupied.into_mut()),
-            vacant => Err(vacant),
-        }
-    }
-    fn there_mut(&mut self) -> Option<&mut V> {
-        match self {
-            Self::Occupied(occupied) => Some(occupied.get_mut()),
-            Self::Vacant(_) => None,
-        }
-    }
-    fn put(self, value: V) -> &'a mut V {
-        self.or_insert(value)
-    }
-}
-
-impl<'a, K: Ord, V> Slot<'a> for std::collections::btree_map::Entry<'a, K, V> {
-    type Value = V;
-    fn there(self) -> Result<&'a mut V, Self> {
-        match self {
-            Self::Occupied(occupied) => Ok(occupied.into_mut()),
-            vacant => Err(vacant),
-        }
-    }
-    fn there_mut(&mut self) -> Option<&mut V> {
-        match self {
-            Self::Occupied(occupied) => Some(occupied.get_mut()),
-            Self::Vacant(_) => None,
-        }
-    }
-    fn put(self, value: V) -> &'a mut V {
-        self.or_insert(value)
-    }
-}
-
-/// **`or_insert_with` with a lambda that pauses** (ADR-233 D2): the value is
-/// made only where the key is not there, as the synchronous entry makes it.
-pub async fn or_insert_with<'a, E: Slot<'a>>(
-    entry: E,
-    make: impl AsyncFnOnce() -> E::Value,
-) -> &'a mut E::Value {
-    match entry.there() {
-        Ok(value) => value,
-        Err(vacant) => vacant.put(make().await),
-    }
-}
-
-/// **`and_modify` with a lambda that pauses** (ADR-233 D2): the value is
-/// changed only where the key is there, and the entry goes on to the next call
-/// of the chain.
-pub async fn and_modify<'a, E: Slot<'a>>(
-    mut entry: E,
-    change: impl AsyncFnOnce(&mut E::Value),
-) -> E {
-    if let Some(value) = entry.there_mut() {
-        change(value).await;
-    }
-    entry
 }

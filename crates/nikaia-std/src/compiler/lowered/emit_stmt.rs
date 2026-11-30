@@ -1231,6 +1231,31 @@ impl EmitState {
                     return Ok(());
                 }
             }
+            if pool.is_none() && unwrap.is_none() {
+                let mut paused: Vec<Expr> = vec![];
+                let found = emit_chain_over_plain(world, &self.facts, iter, &vec![String::from("map"), String::from("then"), String::from("filter"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned"), String::from("zip")], &mut paused);
+                if found.is_some() && self.emit_stream_steps_unfailing(&paused) {
+                    let root = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                    let mut lets = EmitOut::empty();
+                    let mut heads = EmitOut::empty();
+                    let mut checks = EmitOut::empty();
+                    self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut checks, host, &paused, "__nikaia_item", "__nikaia_view", false, depth + 1, flow, scope)?;
+                    out.push("{\n");
+                    out.push(&inner);
+                    out.push("let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(");
+                    self.emit_core_receiver_as_argument(world, walk, out, host, Some(&root), depth + 1, flow, scope)?;
+                    out.push(");\n");
+                    out.push(&inner);
+                    out.append(&lets);
+                    let opening = format!("{}let __nikaia_item = match __nikaia_sequence.next() {{ None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }}; {}let {} = match __nikaia_item {{ Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {{}} }};", heads.buf, checks.buf, bound);
+                    out.push(&format!("{}loop ", allowed));
+                    self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(opening)))?;
+                    out.push("\n");
+                    out.push(&pad);
+                    out.push("}");
+                    return Ok(());
+                }
+            }
             out.push("{\n");
             out.push(&inner);
             out.push("let mut __nikaia_sequence = ");

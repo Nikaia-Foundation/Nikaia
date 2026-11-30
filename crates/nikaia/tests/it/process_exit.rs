@@ -218,7 +218,7 @@ fn an_else_arm_lets_exit_through() {
 /// D5: in a task `Exit` is an ordinary error; `NK2607` is retired.
 #[test]
 fn exit_in_a_spawn_is_an_ordinary_error() {
-    let source = "use std::process\n\nfn stop() throws {\n    process::exit(1)\n}\n\nfn main() throws {\n    spawn fn { stop() }\n}\n";
+    let source = "use std::process\n\nfn stop() throws {\n    process::exit(1)\n}\n\nfn main() throws {\n    async(detached) fn { stop() }\n}\n";
     let found = codes(source);
     assert!(!found.contains(&"NK2607".to_text()), "{found:?}");
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -232,7 +232,7 @@ fn exit_in_a_spawn_is_an_ordinary_error() {
 /// ADR-346 D5: the joiner receives the task's `Exit`, and `main` ends with it.
 #[test]
 fn exit_in_a_spawn_reaches_the_joiner() {
-    let source = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(3)\n    return 1\n}\n\nfn main() throws {\n    let h = spawn fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
+    let source = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(3)\n    return 1\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
     let (out, err, code) = ran("spawn-exit", source, Build::default());
     assert_eq!(code, Some(3), "{err}");
     assert_eq!(out, "");
@@ -242,7 +242,7 @@ fn exit_in_a_spawn_reaches_the_joiner() {
 /// handle up.
 #[test]
 fn a_task_error_reaches_join() {
-    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let a = spawn fn { work(1) }\n    let b = spawn fn { work(7) }\n    let x = a.join()\n    let y = b.join() catch { 5 }\n    let w = spawn fn { work(0) }\n    w.detach()\n    println(f\"{x} {y}\")\n}\n";
+    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let a = async(detached) fn { work(1) }\n    let b = async(detached) fn { work(7) }\n    let x = a.join()\n    let y = b.join() catch { 5 }\n    let w = async(detached) fn { work(0) }\n    w.detach()\n    println(f\"{x} {y}\")\n}\n";
     let (out, err, code) = ran("spawn-join-error", source, Build::default());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "1 5");
@@ -253,11 +253,11 @@ fn a_task_error_reaches_join() {
 /// its `Exit` to the joiner.
 #[test]
 fn a_catch_at_join_names_the_body_error() {
-    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let b = spawn fn { work(7) }\n    let y = b.join() catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n    println(f\"{y}\")\n}\n";
+    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let b = async(detached) fn { work(7) }\n    let y = b.join() catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n    println(f\"{y}\")\n}\n";
     let (out, err, code) = ran("spawn-join-typed", source, Build::default());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "7");
-    let exit = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(4)\n    return 1\n}\n\nfn main() throws {\n    let h = spawn fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
+    let exit = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(4)\n    return 1\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
     let (out, err, code) = ran("spawn-exit-pool", exit, Build::parallel());
     assert_eq!(code, Some(4), "{err}");
     assert_eq!(out, "");
@@ -267,7 +267,7 @@ fn a_catch_at_join_names_the_body_error() {
 /// and the first fatal one's code is the program's; `main` itself runs on.
 #[test]
 fn a_detached_error_reaches_the_log_at_the_end() {
-    let source = "use std::process\nuse std::time\n\nenum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn stop() -> i64 throws {\n    process::exit(5)\n    return 1\n}\n\nfn main() throws {\n    let w = spawn fn { work(7) }\n    w.detach()\n    time::sleep(20.millis())\n    spawn fn { stop() }\n    time::sleep(20.millis())\n    println(\"end\")\n}\n";
+    let source = "use std::process\nuse std::time\n\nenum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn stop() -> i64 throws {\n    process::exit(5)\n    return 1\n}\n\nfn main() throws {\n    let w = async(detached) fn { work(7) }\n    w.detach()\n    time::sleep(20.millis())\n    async(detached) fn { stop() }\n    time::sleep(20.millis())\n    println(\"end\")\n}\n";
     for (purpose, how) in [
         ("detached", Build::default()),
         ("detached-pool", Build::parallel()),
@@ -304,7 +304,7 @@ fn a_program_fatal_type_is_fatal_in_tasks() {
     assert_eq!(out.trim(), "try", "{err}");
     assert!(err.contains("doom"), "{err}");
     let detached = format!(
-        "{decl}fn work() -> i64 throws {{\n    throw Doom::Over(2)\n    return 1\n}}\n\nfn main() throws {{\n    spawn fn {{ work() }}\n    time::sleep(20.millis())\n    println(\"end\")\n}}\n"
+        "{decl}fn work() -> i64 throws {{\n    throw Doom::Over(2)\n    return 1\n}}\n\nfn main() throws {{\n    async(detached) fn {{ work() }}\n    time::sleep(20.millis())\n    println(\"end\")\n}}\n"
     );
     for (purpose, how) in [
         ("detached-own-fatal", Build::default()),
@@ -323,7 +323,7 @@ fn a_program_fatal_type_is_fatal_in_tasks() {
 /// (D7).
 #[test]
 fn a_typed_error_crosses_the_pool() {
-    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let b = spawn fn { work(7) }\n    let y = b.join() catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n    println(f\"{y}\")\n}\n";
+    let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let b = async(detached) fn { work(7) }\n    let y = b.join() catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n    println(f\"{y}\")\n}\n";
     let (out, err, code) = ran("spawn-join-typed-pool", source, Build::parallel());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "7");
@@ -343,7 +343,7 @@ fn a_typed_error_crosses_the_pool() {
 /// `task::TimedOut` (the task cancelled) once `d` ran out.
 #[test]
 fn join_within_times_out() {
-    let source = "use std::time\n\nfn slow() -> i64 {\n    time::sleep(5.seconds())\n    return 1\n}\n\nfn quick() -> i64 {\n    return 2\n}\n\nfn main() throws {\n    let a = spawn fn { quick() }\n    let x = a.join(within: 2.seconds(), on_timeout: task::OnTimeout::Cancel)\n    let b = spawn fn { slow() }\n    let y = b.join(within: 10.millis(), on_timeout: task::OnTimeout::Cancel) catch {\n        match error {\n            task::TimedOut => 9,\n            else => 0,\n        }\n    }\n    println(f\"{x} {y}\")\n}\n";
+    let source = "use std::time\n\nfn slow() -> i64 {\n    time::sleep(5.seconds())\n    return 1\n}\n\nfn quick() -> i64 {\n    return 2\n}\n\nfn main() throws {\n    let a = async(detached) fn { quick() }\n    let x = a.join(within: 2.seconds(), on_timeout: task::OnTimeout::Cancel)\n    let b = async(detached) fn { slow() }\n    let y = b.join(within: 10.millis(), on_timeout: task::OnTimeout::Cancel) catch {\n        match error {\n            task::TimedOut => 9,\n            else => 0,\n        }\n    }\n    println(f\"{x} {y}\")\n}\n";
     let (out, err, code) = ran("spawn-join-within", source, Build::default());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "2 9");
@@ -480,9 +480,7 @@ fn several_variants_refuse_the_short_form() {
     }
 }
 
-const SCOPE_FAILS: &str = r#"use std::task
-
-enum Bad { Oops(i64) }
+const SCOPE_FAILS: &str = r#"enum Bad { Oops(i64) }
 impl Error for Bad {
     fn message(ref self) -> String { return "bad" }
 }
@@ -496,13 +494,13 @@ fn work(n: i64) -> i64 throws {
 
 fn main() throws {
     let base = 6
-    let y = task::scope fn(s) {
-        s.spawn fn { work(base - 5) }
-        s.spawn fn {
+    let y = async {
+        async work(base - 5)
+        async fn {
             let n = work(7)
             println(f"never {n}")
         }
-        s.spawn fn { work(9) }
+        async work(9)
         5
     } catch {
         match error {
@@ -514,9 +512,10 @@ fn main() throws {
 }
 "#;
 
-/// ADR-346 D7: `task::scope` hands a task's error on; the first in start
-/// order is what a `catch` around the scope takes, at both settings, and one
-/// nobody catches leaves `main`. A fatal one passes a plain `catch`.
+/// ADR-async-v7 D21 (it was `task::scope`'s, ADR-346 D7): a group hands a
+/// task's error on; the first in start order is what a `catch` around the
+/// group takes, at both settings, and one nobody catches leaves `main`. A
+/// fatal one passes a plain `catch` (ADR-345 D2).
 #[test]
 fn a_scope_hands_its_tasks_errors_on() {
     for how in [Build::default(), Build::parallel()] {
@@ -607,7 +606,9 @@ fn main() throws {
 
 /// ADR-346 D7: in a sum channel a later failure of the first one's type joins
 /// it; a fatal one passing a scope's `catch` into a typed channel keeps the
-/// site it was raised at.
+/// site it was raised at. Both stay on `task::scope` until the group form
+/// keeps a later member's failure and the fatal site (issue #990's run 3
+/// filed both as defects).
 #[test]
 fn a_scope_joins_in_a_sum_and_keeps_a_fatal_site() {
     for how in [Build::default(), Build::parallel()] {
@@ -731,8 +732,7 @@ fn skip_free_at_exit_is_on_or_off() {
     assert!(optimizations("skip-free-at-exit:on").is_ok());
     assert!(optimizations("skip-free-at-exit:yes").is_err());
 }
-const SCOPE_BODY_THROWS: &str = r#"use std::task
-use std::time
+const SCOPE_BODY_THROWS: &str = r#"use std::time
 
 enum Bad { Oops(i64) }
 impl Error for Bad {
@@ -748,8 +748,8 @@ fn work(n: i64) -> i64 throws {
 
 fn main() throws {
     let base = 6
-    let y = task::scope fn(s) {
-        s.spawn fn { work(base - 5) }
+    let y = async {
+        async work(base - 5)
         let k = work(base)
         k + 1
     } catch {
@@ -762,8 +762,9 @@ fn main() throws {
 }
 "#;
 
-/// ADR-346 D7: the scope's own function may throw; its error is the scope's,
-/// after its tasks', at both settings, with tasks that pause and without.
+/// ADR-async-v7 D21: the group's own body may throw; its error leads, and a
+/// task's unread failure travels after it, at both settings, with tasks that
+/// pause and without (it was `task::scope`'s, where the tasks' came first).
 #[test]
 fn a_scope_whose_function_throws() {
     for how in [Build::default(), Build::parallel()] {
@@ -777,7 +778,7 @@ fn a_scope_whose_function_throws() {
         let first = SCOPE_BODY_THROWS.replace("work(base - 5)", "work(base - 3)");
         let (out, err, code) = ran("scope-body-second", &first, how);
         assert_eq!(code, Some(0), "{err}");
-        assert_eq!(out, "3\n", "the task's error comes first");
+        assert_eq!(out, "6\n", "the error the body throws leads");
         let uncaught = SCOPE_BODY_THROWS.replace(
             "    } catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n",
             "    }\n",
@@ -787,8 +788,8 @@ fn a_scope_whose_function_throws() {
         assert_eq!(out, "");
         assert!(err.contains("bad"), "{err}");
         let paused = SCOPE_BODY_THROWS.replace(
-            "s.spawn fn { work(base - 5) }",
-            "s.spawn fn {\n            time::sleep(1.millis())\n            work(base - 5)\n        }",
+            "async work(base - 5)",
+            "async fn {\n            time::sleep(1.millis())\n            work(base - 5)\n        }",
         );
         let (out, err, code) = ran("scope-body-paused", &paused, how);
         assert_eq!(code, Some(0), "{err}");

@@ -258,6 +258,20 @@ impl EmitState {
                         }
                     }
                 }
+            } else if params == "" {
+                for member in members.iter() {
+                    let variant = sum_variant(member);
+                    let held = self.sum_member_held(world, member, &params);
+                    if held.starts_with("nikaia_std::error::Thrown<") {
+                        for other in members.iter() {
+                            let other_held = self.sum_member_held(world, other, &params);
+                            if other != member && other_held.starts_with("nikaia_std::error::Thrown<") {
+                                let other_variant = sum_variant(other);
+                                out.push(&format!("            ({}::{}(first), {}::{}(later)) => {{ #[allow(unused_imports)] use nikaia_std::error::{{LaterNot as _, LaterSend as _}}; (&&nikaia_std::error::Later::new(first, later)).join() }}\n", name, variant, name, other_variant));
+                            }
+                        }
+                    }
+                }
             }
             out.push("            _ => {}\n        }\n    }\n}\n");
             let mut crossed: String = String::from("");

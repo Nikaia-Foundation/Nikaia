@@ -3,7 +3,6 @@
 // task ended first; the second joins it (a program does not read the joined
 // ones, Part I 7.1: an uncaught failure shows them under the first). Every
 // task ran: a failure does not cancel its siblings.
-use std::task
 
 enum Bad { Oops(i64) }
 impl Error for Bad {
@@ -26,10 +25,10 @@ fn main() throws {
 	let first: SharedMut[bool] = SharedMut(false)
 	let ok: SharedMut[bool] = SharedMut(false)
 	let second: SharedMut[bool] = SharedMut(false)
-	let r = task::scope fn(s) {
-		s.spawn fn { work(9, first) }
-		s.spawn fn { work(2, ok) }
-		s.spawn fn { work(8, second) }
+	let r = async {
+		async work(9, first)
+		async work(2, ok)
+		async work(8, second)
 		1
 	} catch {
 		match error {

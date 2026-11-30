@@ -619,9 +619,18 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
         let a_lambda = matches!(arg, Expr::Closure { .. });
         if !a_lambda || !state.flow.last_lambda_fails { continue; }
         failed = true;
-        let mut thrown: Vec<String> = vec![];
+        #[allow(unused_mut)] let mut thrown: Vec<String> = vec![];
         thrown.reserve(seen.thrown.iter().size_hint().0); for error in seen.thrown.iter() { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
         if seen.unanswered || thrown.is_empty() { thrown = vec![String::from("?")]; }
+        let below = sequence_failures(on); #[allow(unused_mut, clippy::redundant_locals)] let mut thrown = thrown;
+        if shape_failing_items(on) && !below.is_empty() {
+            if nikaia_std::list::contains(&below, &"?") || nikaia_std::list::contains(&thrown, &"?") { thrown = vec![String::from("?")]; } else {
+                let mut joined: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for error in below.iter() { joined.insert(nikaia_std::block::Text::from(error.to_string())); }
+                for error in thrown.iter() { joined.insert(nikaia_std::block::Text::from(error.to_string())); }
+                thrown = joined.iter().cloned().collect::<Vec<_>>();
+            }
+        }
         state.facts.failing_lambdas.insert(id_of(arg) as i64);
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown);
     }
@@ -1150,6 +1159,17 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     }
     let pauses = !contract.sync_claim.is_sync() && !sync_close || walks_a_pausing_step;
     state.method_pauses(node, pauses);
+    let fails_and_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => { let seq_paused = *seq_paused; seq_paused && !fails.is_empty() },
+        _ => false,
+    };
+    let only_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => { let seq_paused = *seq_paused; seq_paused && fails.is_empty() },
+        _ => false,
+    };
+    let a_step = nikaia_std::list::contains(&vec!["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"], &key);
+    if fails_and_pauses && a_step { state.facts.kept_stream_steps.insert(node); }
+    if only_pauses && a_step { state.facts.kept_paused_steps.insert(node); }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract);
     if shape_failing_items(on) {
         state.facts.failing_item_receivers.insert(node, sequence_failures(on));
@@ -1355,11 +1375,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.a_sequence_that_cannot_do_this(world, on, method, contract, &found, span);
     state.counts_in_usize(key, args);
     if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(&node) { state.facts.path_methods.insert(node, false); }
-    let mut passed: Vec<(String, Ty)> = vec![];
+    #[allow(unused_mut)] let mut passed: Vec<(String, Ty)> = vec![];
     let mut values: Vec<i64> = vec![];
     let mut literals: Vec<bool> = vec![];
     let mut integers: Vec<bool> = vec![];
-    let mut texts: Vec<String> = vec![];
+    let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
     for (name, ty, value, literal, integer, text) in nikaia_std::index::or(state.flow.method_passed.remove(&node), || vec![].into()) {
         passed.push((name, ty));
         values.push(value);

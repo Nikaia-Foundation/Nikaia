@@ -15,7 +15,7 @@ fn check_is_fatal(ledger: ref Ledger, error: ref String) -> bool {
 impl CheckState {
     /// **`NK2605`: a fatal error passes a `catch`** whose handler names it in
     /// no `match` arm (ADR-345 D2); an outer `catch` is given it to handle.
-    fn a_fatal_error_passes(ref mut self, world: ref CheckWorld, guarded: ref CheckGuarded, handler: ref Block, span: ref Span) {
+    fn a_fatal_error_passes(ref mut self, world: ref CheckWorld, guarded: ref CheckGuarded, handler: ref Block, span: ref Span, at: i64) {
         let named = fatal_named(handler, world.words)
         let mut passing: Vec[String] = []
         for error in guarded.thrown {
@@ -26,6 +26,7 @@ impl CheckState {
         if passing.len() == 0 {
             return
         }
+        self.facts.fatal_passing.insert(at, passing.clone())
         if self.flow.guarded != null {
             let held: CheckGuarded? = self.flow.guarded?.clone()
             let mut outer = held ?? CheckGuarded::nothing()

@@ -405,6 +405,11 @@ pub struct CheckFacts {
     /// or run over its budget, so its fallback's guarded block runs in
     /// `task::fell`, which hands either to the fallback.
     pub crashing_fallbacks: collections::BTreeSet[i64],
+    /// **The one error a `catch` takes** (Part I 7.1, #2952), by its guarded
+    /// node, where the guarded half throws exactly one named type: `error`
+    /// is that type in the handler, so a handler over the box opens it as
+    /// that type and reads its fields.
+    pub caught_errors: collections::BTreeMap[i64, String],
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
@@ -517,6 +522,10 @@ pub struct CheckFacts {
     /// receiver (#1388): the items are `&String` below, so they are made the
     /// `&str` a list of text views holds (ADR-282 D1).
     pub text_slot_collects: collections::BTreeSet[i64],
+    /// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
+    /// items are `&(A, B)` below, which builds no list, set or map, so each
+    /// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-384 D2).
+    pub tuple_collects: collections::BTreeSet[i64],
     /// **A sequence's `sum`, by the receiver: the number type it hands
     /// back** (#1007). The language below infers no result type for `sum`
     /// where nothing annotates it, so the call names it (`.sum::<i64>()`).
@@ -526,6 +535,16 @@ pub struct CheckFacts {
     /// replays, ADR-293 D16): a chain over it is one loop over the kept
     /// range itself (ADR-chain-loop-v1 D6 rule 3, #2927).
     pub kept_ranges: collections::BTreeSet[i64],
+    /// **The receivers of a step on a sequence that pauses and fails**
+    /// (ADR-chain-loop-v1 D7, #2927): `s` of `s.map(f)` where `s` holds a
+    /// chain over a stream or the stream itself; the emitter writes the step
+    /// as a state over it (`emit_chain_over_kept`).
+    pub kept_stream_steps: collections::BTreeSet[i64],
+    /// **The receivers of a step on a sequence that pauses and does not
+    /// fail** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): `s` of `s.map(f)`
+    /// where `s` holds a chain whose step pauses over a plain sequence; the
+    /// emitter writes the step as a state over it (`emit_chain_over_kept`).
+    pub kept_paused_steps: collections::BTreeSet[i64],
     /// **A `cloned()` over elements already owned below**, by the call
     /// (ADR-384 D2): nothing else holds them, so the lowering writes nothing.
     pub owned_clones: collections::BTreeSet[i64],
@@ -907,6 +926,10 @@ pub struct CheckFacts {
     /// A `catch` whose value is not used (#885): the guarded value and the
     /// handler's are both dropped.
     pub dropped_catches: collections::BTreeSet[i64],
+    /// The fatal errors that pass a `catch` its handler does not name
+    /// (ADR-345 D2), by the guarded expression: the emitter hands them on
+    /// where they arrive in the box (a guarded block, a group, #990).
+    pub fatal_passing: collections::BTreeMap[i64, Vec[String]],
     /// `s.bytes` on text: the text's own bytes, borrowed (ADR-320 D11).
     pub text_bytes: collections::BTreeSet[i64],
     /// **A cut a `let mut` changes, given its source's text**
@@ -1125,6 +1148,7 @@ impl CheckFacts {
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
             crashing_fallbacks: collections::BTreeSet(),
+            caught_errors: collections::BTreeMap(),
             handed_joins: collections::BTreeSet(),
             timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
@@ -1158,9 +1182,12 @@ impl CheckFacts {
             guards_inside_boxes: collections::BTreeMap(),
             collected_into: collections::BTreeSet(),
             text_slot_collects: collections::BTreeSet(),
+            tuple_collects: collections::BTreeSet(),
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
             kept_ranges: collections::BTreeSet(),
+            kept_stream_steps: collections::BTreeSet(),
+            kept_paused_steps: collections::BTreeSet(),
             owned_clones: collections::BTreeSet(),
             defaulted_entries: collections::BTreeMap(),
             filter_patterns: collections::BTreeSet(),
@@ -1305,6 +1332,7 @@ impl CheckFacts {
             owned_catches: collections::BTreeSet(),
             nullable_catches: collections::BTreeSet(),
             dropped_catches: collections::BTreeSet(),
+            fatal_passing: collections::BTreeMap(),
             text_bytes: collections::BTreeSet(),
             given_cuts: collections::BTreeSet(),
             cut_gives: collections::BTreeSet(),

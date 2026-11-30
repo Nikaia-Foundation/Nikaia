@@ -183,6 +183,7 @@ pub(crate) fn count_checked_calls(walk: &mut ProverWalk) {
     let carried = carried_to(&walk.state);
     let mut counted: collections::BTreeMap<(i64, i64), ClaimHeld> = collections::BTreeMap::new();
     for (key, held) in walk.held.iter() {
+        let key = *key;
         let now = match held {
             ClaimHeld::Precondition(function, _) => ClaimHeld::Precondition(nikaia_std::block::Text::from(function.to_string()), checked_through(&checked, &carried, &walk.findings, function)),
             _ => held.clone(),

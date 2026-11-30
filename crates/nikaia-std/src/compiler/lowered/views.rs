@@ -244,8 +244,8 @@ pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanne
 }
 
 pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
-    let mut types_of: Vec<(String, Vec<Type>)> = vec![];
-    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
+    #[allow(unused_mut)] let mut types_of: Vec<(String, Vec<Type>)> = vec![];
+    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut types_of = types_of;
     for item in items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -1779,7 +1779,7 @@ pub(crate) fn rsrc_index(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_struct_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let declared = match *nikaia_std::index::get(&unit.fields, owner) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_fields(unit, asked, here, known, &mut &mut *own_buffer, fields, flow) };
-    let mut out = rsrc_none();
+    let mut out = rsrc_none(); #[allow(clippy::redundant_locals)] let declared = declared;
     for field in fields.iter() {
         let named = asked.names.resolve(field.name);
         let mut more = rsrc_none();

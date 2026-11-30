@@ -47,7 +47,7 @@ hashbrown = [
     "0.17.2",
 ]
 hermit-abi = ["0.5.3"]
-io-uring = ["0.7.16"]
+io-uring = ["0.7.17"]
 is_terminal_polyfill = ["1.70.2"]
 js-sys = ["0.3.107"]
 lasso = ["0.7.3"]

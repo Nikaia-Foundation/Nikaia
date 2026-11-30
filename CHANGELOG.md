@@ -8,6 +8,25 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1571] — 2026-11-30
+
+**Builders' changes**
+- Fixed: a task of an `async` group that crashes now cancels its siblings waiting at a pause, which hung before (ADR-async-v7 D3).
+- Changed: the language and compiler tests of task scopes and `overlap` catches now use `async` groups and task tuples.
+- Changed: the test of a block's joined failures runs as a Nikaia test of an `async` group.
+
+## [0.0.1570] — 2026-11-30
+
+**Name a lock touch by the parameter that holds it, mapped on through calls (#2953)**
+- Two tasks that call one function on two different locks are no longer refused with NK2104; the lock touch names the parameter that holds it and is mapped on through calls to the argument's binding.
+
+## [0.0.1569] — 2026-11-30
+
+**Builders' changes (#2951, #2952, #2967)**
+- Fixed: a group `async { … } catch { … }` in a function that throws nothing builds; its tasks fail in the box the catch opens, not in `task::Crashed` (rustc NK1343 before).
+- A group whose task panics under a catch now runs the catch with error typed task::Crashed (it used to fail in rustc with NK1343 and warn "Unreachable expression"), and a nested catch with exactly one named error reads that error's fields.
+- A later task's failure is no longer lost: in `(async a, async b)`, `f(async a, async b)` and `async a + async b`, every task starts before the expression, and a second failure joins the first with "and then:" (ADR-async-v7 D6, ADR-292 D5).
+
 ## [0.0.1568] — 2026-11-30
 
 **Builders' changes (#2809)**

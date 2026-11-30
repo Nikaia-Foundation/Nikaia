@@ -32,6 +32,27 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn leaves_hand_on_lent_names(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, part: i64) -> bool {
+        let leaves = self.value_leaves(world, value);
+        if leaves.is_empty() { return false; }
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            let mut named = check_peeled(leaf);
+            if part >= 0 {
+                named = match named {
+                    Expr::Tuple(parts, _) => if part < parts.len() as i64 { check_peeled(unsafe { nikaia_std::proven::read(&parts, (part) as usize) }) } else { return false; },
+                    _ => return false,
+                };
+            }
+            match named {
+                Expr::Variable(..) => { if !self.flow.lent_name_reads.contains(&node_key(named)) { return false; } },
+                _ => { return false; },
+            }
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn choice_nodes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Vec<i64> {
         let mut out: Vec<i64> = vec![];
         match value {
@@ -539,6 +560,33 @@ impl CheckState {
         } } } }
         false
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn a_lent_tuple_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, given: &Expr, found: &Ty, want: &Ty, span: &Span) -> bool {
+        let parts: Vec<Ty> = match found {
+            Ty::Tuple(parts) => parts.copy_owned(),
+            _ => return false,
+        };
+        let wanted: Vec<Ty> = match want {
+            Ty::Tuple(parts) => parts.copy_owned(),
+            _ => return false,
+        };
+        let bound = match given {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            _ => return false,
+        };
+        if (parts.len() as i64) != wanted.len() as i64 || !(self.lent_here(&bound) || self.a_tuple_a_walk_lends(&bound)) { return false; }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
+            let seen = part.as_a_view();
+            if views_into_text(&seen, nikaia_std::index::get(&wanted, nikaia_std::index::at(k))) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
+                self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but `{}` is a view of one.", key, name, want.text(), bound), want, None), vec![format!("This is a view: it points into a `{}` that something else owns, and part {} does not copy.", want.shown(), k), format!("`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", key, name, want.shown())], Some(String::from("Write `.clone()` to copy it here."))));
+                return true;
+            }
+        } } } }
+        false
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -569,6 +617,7 @@ impl CheckState {
                 self.a_view_kept_whole(key, &name, &found_here, &want, span);
                 continue;
             }
+            if generic && kept && i < given.len() as i64 && self.a_lent_tuple_kept(world, key, &name, unsafe { nikaia_std::proven::read(&given, (i) as usize) }, &found_here, &want, span) { continue; }
             if generic && kept && i < given.len() as i64 && self.a_view_kept_in_a_tuple_part(world, key, &name, unsafe { nikaia_std::proven::read(&given, (i) as usize) }, &found_here, &want, span) { continue; }
             if !generic || !kept || !views_into_text(&found_here, &want) { continue; }
             let mut ty = found_here.clone();

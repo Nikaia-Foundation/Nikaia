@@ -391,8 +391,8 @@ pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::ide
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_unpack(packed: &str) -> Option<Vec<(String, String)>> {
-    let mut files: Vec<(String, String)> = vec![];
-    let pieces: Vec<&str> = packed.split("\n").collect::<Vec<_>>();
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
+    let pieces: Vec<&str> = packed.split("\n").collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for at in 0..pieces.len() as i64 {
         let line: String = match ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < pieces.len() {
             true => format!("{}\n", *unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }),

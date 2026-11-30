@@ -1,0 +1,50 @@
+// **A group whose tasks both fail throws the first in written order**
+// (ADR-async-v7 D21, D22, #990): every task runs, and the group throws the
+// failure of its first task at its end, which a catch after the block takes,
+// at both settings of `user_parallelism`, in the tuple and the statement form.
+// This replaces the Rust test of `overlap` in `joining.rs`
+// (`the_block_keeps_every_failure_and_the_first_still_wins`).
+enum LoadError {
+	Missing(String),
+	Broken(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		match self {
+			LoadError::Missing(w) => { return f"{w} is missing" }
+			LoadError::Broken(w) => { return f"{w} is broken" }
+		}
+	}
+}
+
+fn load(which: String) -> i64 throws {
+	if which == "a" {
+		throw LoadError::Missing(which)
+	}
+	if which == "b" {
+		throw LoadError::Broken(which)
+	}
+	return which.len()
+}
+
+fn main() throws {
+	let pair = async { (async load("a"), async load("b")) } catch {
+		println(f"thrown: {error.message()}")
+		(0, 0)
+	}
+	println(f"pair: {pair.0} {pair.1}")
+	let one = SharedMut(0)
+	let ten = SharedMut(0)
+	async {
+		async load("b")
+		async one.update fn(mut v) { v += 1 }
+		async load("a")
+		async ten.update fn(mut v) { v += 10 }
+	} catch {
+		println(f"thrown: {error.message()}")
+	}
+	println(f"ran: {one.get() + ten.get()}")
+	let fine = async { (async load("cd"), async load("efg")) }
+	println(f"fine: {fine.0} {fine.1}")
+}

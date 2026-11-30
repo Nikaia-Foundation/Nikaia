@@ -309,8 +309,8 @@ pub(crate) fn padded(word: &str, width: i64) -> String {
 }
 
 pub(crate) fn narrated_lines(narrated: &collections::BTreeSet<(i64, String)>, source: &str) -> Vec<(i64, i64, String)> {
-    let mut out: Vec<(i64, i64, String)> = vec![];
-    let mut said: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    #[allow(unused_mut)] let mut out: Vec<(i64, i64, String)> = vec![];
+    let mut said: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     for (at, text) in narrated.iter() {
         let at = nikaia_std::num::value(at);
         let (line, _) = lsp_position(source, at);

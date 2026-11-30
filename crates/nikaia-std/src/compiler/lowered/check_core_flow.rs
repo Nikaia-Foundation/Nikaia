@@ -1607,7 +1607,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.swallowed = swallowed_outer;
     if lambda_outer.is_some() { check_core_flow_lambda_caught(state, nikaia_std::index::or(lambda_outer, || false)); }
     let guarded: CheckGuarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
-    state.a_fatal_error_passes(world, &guarded, handler, span);
+    state.a_fatal_error_passes(world, &guarded, handler, span, node_key(guarded_expr));
     let caught = check_core_flow_caught_type(&guarded);
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(guarded_expr, world.words, &mut named);
@@ -1625,6 +1625,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
             }
         }
     }
+    if task.is_none() && !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { state.facts.caught_errors.insert(id_of(guarded_expr) as i64, nikaia_std::block::Text::from(name.to_string())); } } }
     let per_task = check_core_flow_fallbacks_per_task(&state, world, guarded_expr, &past);
     let grouped = check_core_flow_grouped(world, guarded_expr);
     state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span);

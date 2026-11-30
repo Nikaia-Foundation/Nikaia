@@ -2113,7 +2113,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         check_core_flow_lambda_caught(state, lambda_outer ?? false)
     }
     let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
-    state.a_fatal_error_passes(world, guarded, handler, span)
+    state.a_fatal_error_passes(world, guarded, handler, span, node_key(guarded_expr))
     let caught = check_core_flow_caught_type(guarded)
     // **A pending binding named in it** (ADR-async-v7 D22): its task's
     // failure arrives before the statement, where this `catch` is not.
@@ -2127,6 +2127,17 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
                     task = state.flow.pending_tasks.get(bound.id)?.clone()
                 },
                 null => {},
+            }
+        }
+    }
+    // **A box that holds one named error is opened as it** (#2952), unless a
+    // pending binding the expression names brings its own failure, which
+    // this set does not hold: the fallback of `async f(a) catch` takes
+    // `a`'s, whatever the walk of `f` counted.
+    if task == null && !guarded.unanswered && guarded.thrown.len() == 1 {
+        for name in guarded.thrown {
+            if name != "?" && !throws_given(name) {
+                state.facts.caught_errors.insert(id_of(guarded_expr) as i64, name.clone())
             }
         }
     }

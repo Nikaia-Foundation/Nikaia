@@ -1,0 +1,38 @@
+// A tuple whose parts all copy, handed by a walk or a `for` over a place
+// and kept by `push` or a `keep` parameter, is the value (ADR-233 D4, #2754).
+fn walked(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+	for pair in pairs.iter() {
+		into.push(pair)
+	}
+}
+
+fn looped(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+	for pair in pairs {
+		into.push(pair)
+	}
+}
+
+fn indexed(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+	let pair = pairs[0]
+	into.push(pair)
+}
+
+fn store(keep x: (u32, u64), mut into: Vec[(u32, u64)]) {
+	into.push(x)
+}
+
+fn handed(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+	for pair in pairs {
+		store(pair, into)
+	}
+}
+
+fn main() throws {
+	let pairs: Vec[(u32, u64)] = [(1, 2), (3, 4)]
+	let mut a: Vec[(u32, u64)] = []
+	walked(pairs, a)
+	looped(pairs, a)
+	indexed(pairs, a)
+	handed(pairs, a)
+	println(f"{a.len()} {a[6].1}")
+}

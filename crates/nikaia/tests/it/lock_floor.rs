@@ -224,7 +224,7 @@ fn at_several_threads_a_lock_follows_the_value() {
         "fn main() {\n\
         \x20   let n: i64 = 1\n\
         \x20   let crossing: SharedMut[i64] = n\n\
-        \x20   let t = spawn fn { crossing.access fn { n } }\n\
+        \x20   let t = async(detached) fn { crossing.access fn { n } }\n\
          }",
         true,
     );

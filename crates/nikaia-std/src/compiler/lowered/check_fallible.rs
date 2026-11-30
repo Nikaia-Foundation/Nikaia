@@ -48,7 +48,7 @@ impl CheckState {
     pub(crate) fn method_options(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: winnow_grammar::Symbol, contract: &FnContract, on: i64) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         if signature.config.is_empty() { return; }
-        let mut options: Vec<(String, String)> = vec![];
+        #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
         for option in lowered_options(contract) {
             if contract.provenance.is_some() && option.name == "trusted" { continue; }
             if option.default.starts_with("\"") && a_plain_string(&option.ty) {
@@ -58,7 +58,7 @@ impl CheckState {
             options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
         }
         if options.is_empty() { return; }
-        let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string()));
+        let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
         self.facts.method_options.insert(key, options);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -101,6 +101,13 @@ impl CheckState {
         if pauses {
             let added = self.facts.pausing_loops.insert(span.start as i64);
             self.a_call_that_may_pause("a step of this `for`", true, false, span);
+            if self.handed_over.is_none() && self.current.is_some() {
+                let current: String = nikaia_std::index::or(match self.current.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                check_core_args_code_said(&mut *self, &current, true, false);
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

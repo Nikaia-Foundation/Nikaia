@@ -127,7 +127,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
     let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
@@ -164,7 +164,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
-    let mut writers: collections::BTreeMap<String, Vec<collections::BTreeSet<String>>> = collections::BTreeMap::new();
+    let mut writers: collections::BTreeMap<String, Vec<collections::BTreeSet<String>>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut results = results;
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { args, body, .. } => {
@@ -201,7 +201,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
-    let mut built: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    let mut built: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut results = results;
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { body, .. } => {

@@ -189,10 +189,16 @@ impl CheckState {
     pub(crate) fn a_shift_asked_as(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &str, span: &Span) {
         let literals = literals_in(value);
         let mut done = !literals.is_empty();
-        for literal in literals.iter() { if nikaia_std::index::or(self.facts.unsigned_literals.get(&literal.0), || "") != ty { done = false; } }
+        for literal in literals.iter() {
+            let literal = *literal;
+            if nikaia_std::index::or(self.facts.unsigned_literals.get(&literal.0), || "") != ty { done = false; }
+        }
         if done { return; }
         self.literal_shifts_as(world, value, ty, span);
-        for literal in literals.iter() { self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string())); }
+        for literal in literals.iter() {
+            let literal = *literal;
+            self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string()));
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

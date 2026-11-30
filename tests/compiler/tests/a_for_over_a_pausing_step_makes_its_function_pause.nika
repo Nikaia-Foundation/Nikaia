@@ -1,0 +1,17 @@
+// A `for` over a step that pauses makes the function around it pause
+// (ADR-055 D1, ADR-172 D1, #2927): `main` here calls nothing else that
+// pauses, and its loop drew rustc's "`await` is only allowed inside
+// `async` functions" (NK1343).
+use std::time
+
+fn pp(x: i64) -> bool {
+    time::sleep(0.millis())
+    return x % 2 == 0
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4]
+    for y in xs.iter().filter(fn(x) { pp(x) }) {
+        println(f"{y}")
+    }
+}

@@ -434,9 +434,9 @@ async fn refill() -> Result<(), IoError> {
 /// **Not an `Iterator`**, and that is the decision rather than an omission.
 /// `Iterator::next` has no `await` in it, which is the whole reason D1 exists;
 /// the inherent `async fn next` below is the shape a `for` over a pausing
-/// sequence lowers to. The trait a second such producer wanted is
-/// `nikaia_std::seq::Step` ([ADR-233](../../../docs/specification/adr/adr-233.md)
-/// D1), and this is one: its item is the line or the failure.
+/// sequence lowers to: its item is the line or the failure. A chain over the
+/// lines, a `zip` included, is the loop or the state the compiler writes
+/// (ADR-chain-loop-v1 D6, D7, #2927), no step here.
 pub struct Lines {
     /// The buffer is the process's ([`HELD`]), shared with [`read_line`] and
     /// [`read_exact`]; a `Lines` is only the handle a `for` walks.
@@ -704,14 +704,6 @@ impl Lines {
         }
         Ok(None)
     }
-
-    /// Pairs, one line and one item of `other` — `Seq::zip`, lazy.
-    pub fn zip<J: IntoIterator>(
-        self,
-        other: J,
-    ) -> crate::seq::Failing<crate::seq::OkZip<Self, J::IntoIter>> {
-        crate::seq::Failing(self).zip(other)
-    }
 }
 
 impl Held {
@@ -904,12 +896,5 @@ impl Drop for Lines {
             held.at = 0;
             held.ended = held.ended || ended;
         });
-    }
-}
-
-impl crate::seq::Step for Lines {
-    type Item = Result<crate::block::Text, IoError>;
-    async fn step(&mut self) -> Option<Result<crate::block::Text, IoError>> {
-        self.next().await
     }
 }

@@ -1,0 +1,11 @@
+// `io::lines().zip(...)` is a state the compiler writes, the list's cursor a
+// field of it (ADR-chain-loop-v1 D6 rule 3, D7, #2927): a pair per line
+// until the shorter ends.
+use std::io
+
+fn main() throws {
+    let names = ["x", "y", "z"]
+    for p in io::lines().zip(names.iter()) {
+        println(f"{p.0} {p.1}")
+    }
+}

@@ -530,6 +530,27 @@ panics = false
 touches = []
 signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
 
+[fn."async_groups_asleep"]
+panics = false
+signature = "() -> ref String"
+
+[fn."async_groups_boom"]
+sync = "inferred"
+locks = "?"
+panics = true
+signature = "() -> String"
+
+[fn."async_groups_late_boom"]
+locks = "?"
+panics = true
+signature = "() -> String"
+
+[fn."async_groups_paused_len"]
+panics = false
+views = ["config: borrowed"]
+inferred = ["result == config.len()"]
+signature = "(config: String) -> i64"
+
 [fn."bits_fnv"]
 sync = "inferred"
 panics = false
@@ -2377,7 +2398,7 @@ signature = "[T: Enum](_value: T) -> ref String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(counter) write"]
 sharing = ["counter: plain"]
 signature = "(counter: SharedMut[i64], times: i64)"
 
@@ -2437,7 +2458,7 @@ signature = "(db: Shared[SharedConnection]) -> String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(counter) write"]
 sharing = ["counter: plain"]
 signature = "(counter: SharedMut[i64])"
 
@@ -2446,7 +2467,7 @@ sync = "inferred"
 throws = ["?"]
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(starts) write"]
 sharing = ["starts: plain"]
 signature = "(starts: SharedMut[i64])"
 
@@ -2478,7 +2499,7 @@ sync = "inferred"
 throws = ["?"]
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(greeted) write"]
 views = ["name: borrowed"]
 sharing = ["greeted: plain"]
 signature = "(name: String, greeted: SharedMut[i64])"
@@ -2728,7 +2749,7 @@ signature = "(line: String) -> String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(c) write"]
 sharing = ["c: plain"]
 signature = "(c: SharedMut[i64], by: i64)"
 
@@ -2737,7 +2758,7 @@ pub = true
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock write"]
+touches = ["lock(c) write"]
 sharing = ["c: atomic"]
 signature = "(c: SharedMut[i64])"
 
@@ -3231,7 +3252,7 @@ equates = true
 hashes = true
 
 [type."ListOperatorsAccount"]
-fields = ["balance: i32", "owner: String"]
+fields = ["balance: i32", "owner: ref String"]
 compares = true
 equates = true
 hashes = true

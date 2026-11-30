@@ -292,7 +292,7 @@ const WALKED: &str = "struct Noted {\n\
     \x20       return x + 1\n\
     \x20   }).collect()\n\
     \x20   println(f\"mapped {ys.len()}\")\n\
-    \x20   let t = spawn fn {\n\
+    \x20   let t = async(detached) fn {\n\
     \x20       let n = Noted { name: f\"task\" }\n\
     \x20       println(f\"in {n.name}\")\n\
     \x20   }\n\
@@ -485,7 +485,7 @@ const CANCELLED: &str = "use std::time\n\
     }\n\
     \n\
     fn main() {\n\
-    \x20   let handle = spawn fn {\n\
+    \x20   let handle = async(detached) fn {\n\
     \x20       let s = Slow { name: f\"cancelled\", wait: WAIT }\n\
     \x20       time::sleep(5000.millis())\n\
     \x20       println(f\"the task finished {s.name}\")\n\

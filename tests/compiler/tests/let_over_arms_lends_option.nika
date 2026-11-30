@@ -1,0 +1,64 @@
+// A name a `let` binds from a `match` arm's lent option is lent too (#2759):
+// handed to a `ref T?` parameter, it is the arm's `&Option<T>` below, taken
+// through `.as_ref()` as the arm's own name is (Part I 6.6).
+
+struct T { name: String }
+
+enum Item { F { ret: T?, n: i64 }, G }
+
+fn named(t: ref T?) -> i64 {
+	return match t {
+		null => 0,
+		x => x.name.len() as i64,
+	}
+}
+
+fn from_a_tuple(item: ref Item) -> i64 {
+	let (ret, n) = match item {
+		Item::F { ret, n } => (ret, n),
+		else => return 0,
+	}
+	return named(ret) + n
+}
+
+fn from_one_name(item: ref Item) -> i64 {
+	let ret = match item {
+		Item::F { ret, .. } => ret,
+		else => return 0,
+	}
+	return named(ret)
+}
+
+fn handed_on_again(item: ref Item) -> i64 {
+	let (ret, n) = match item {
+		Item::F { ret, n } => (ret, n),
+		else => return 0,
+	}
+	let again = ret
+	return named(again) + n
+}
+
+fn from_the_arm(item: ref Item) -> i64 {
+	return match item {
+		Item::F { ret, n } => named(ret) + n,
+		else => 0,
+	}
+}
+
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn main() throws {
+	let full = Item::F { ret: T { name: make("abc") }, n: 1 }
+	let empty = Item::F { ret: null, n: 2 }
+	println(from_a_tuple(full))
+	println(from_one_name(full))
+	println(handed_on_again(full))
+	println(from_the_arm(full))
+	println(from_a_tuple(empty))
+	println(from_one_name(empty))
+	println(from_a_tuple(Item::G))
+}

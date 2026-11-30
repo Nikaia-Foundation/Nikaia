@@ -94,6 +94,82 @@ impl EmitState {
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.async_waits.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |wait| { wait.group == group }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return group; }
         0
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_function_grouped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, ret: &str, returned: &str, pausing: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let group = self.emit_async_body_group(body);
+        let outer_pausing = walk.async_pausing;
+        walk.async_pausing = pausing != "";
+        let mut widened: Vec<String> = vec![];
+        if group == 0 && throws_ && self.holds_a_detached_failure(key) { widened = self.group_widened(world, key); }
+        if group == 0 && !widened.is_empty() && (widened.len() == 1 || self.sums.get(&widened).is_some()) {
+            let held_channel = self.channel_of(world, &widened, true, "", "", false);
+            let narrowing = self.group_narrowing(world, key, &widened, channel);
+            let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
+            let mut inner = EmitOut::empty();
+            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, awaited, key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            if pausing != "" {
+                out.push(&format!("{{ {}(async ||{} ", narrowing.0, held_ret));
+                out.append(&inner);
+                out.push(&format!(")().await{} }}", narrowing.1));
+            } else {
+                out.push(&format!("{{ {}(||{} ", narrowing.0, held_ret));
+                out.append(&inner);
+                out.push(&format!(")(){} }}", narrowing.1));
+            }
+            walk.async_pausing = outer_pausing;
+        } else if group == 0 {
+            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            walk.async_pausing = outer_pausing;
+        } else {
+            let mut inner = EmitOut::empty();
+            let outer_groups = walk.async_groups.copy_owned();
+            walk.async_groups = vec![group];
+            let outer_gates = walk.async_gates.copy_owned();
+            walk.async_gates = vec![];
+            if pausing != "" { walk.async_gates = vec![group]; }
+            let widened = self.group_widened(world, key);
+            let mut narrowing: (String, String) = (String::from(""), String::from("")); #[allow(clippy::redundant_locals)] let widened = widened;
+            let mut group_channel: String = nikaia_std::block::Text::from(channel.to_string()); #[allow(clippy::redundant_locals)] let widened = widened;
+            let mut group_ret: String = nikaia_std::block::Text::from(ret.to_string()); #[allow(clippy::redundant_locals)] let widened = widened;
+            if widened.len() == 1 || self.sums.get(&widened).is_some() {
+                group_channel = self.channel_of(world, &widened, true, "", "", false);
+                narrowing = self.group_narrowing(world, key, &widened, channel);
+                group_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, group_channel);
+            }
+            let group_throws = throws_ || narrowing.0 != "";
+            self.emit_function_body(world, walk, &mut inner, host, body, depth, group_throws, returns_value, awaited, key, &group_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            walk.async_gates = outer_gates;
+            walk.async_groups = outer_groups;
+            walk.async_pausing = outer_pausing;
+            walk.async_pending = vec![];
+            walk.async_handles.clear();
+            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses (#988)."), at: Some(i64::from(nikaia_std::index::get(&body.stmts, 0).span.start)) }, &"emit_function_grouped")); }
+            let name = emit_async_group_name(group);
+            let grouped = group_throws && self.emit_async_tasks_channel(&group_channel) == group_channel;
+            let raised = group_throws && !grouped;
+            let named = nikaia_std::index::or(key.rsplit("::").next(), || "");
+            let site = format!("&{}", rust_string(named));
+            let mut arriving: &'static str = "";
+            let mut arrived: String = String::from("");
+            if grouped || raised {
+                arriving = "nikaia_std::error::arrived(";
+                arrived = format!(", {})", site);
+            }
+            if pausing != "" {
+                if grouped { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused::<_, {}>({}, (async ||{} ", name, narrowing.0, arriving, group_channel, name, group_ret)); } else if raised { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused_raised({}, (async ||{} ", name, narrowing.0, arriving, name, group_ret)); } else { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({}, (async ||{} ", name, name, group_ret)); }
+                out.push(&format!("{{ let {}_gate = nikaia_std::task::Gate::new(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive())); let {}_waiting = nikaia_std::task::Waiting::new(&{}_gate); ", name, name, name));
+                out.append(&inner);
+                out.push(&format!(" }})()).await{}{} }}", arrived, narrowing.1));
+            } else {
+                if grouped { out.push(&format!("{{ {}{}nikaia_std::task::group::<_, {}>(|{}|{} ", narrowing.0, arriving, group_channel, name, group_ret)); } else if raised { out.push(&format!("{{ {}{}nikaia_std::task::group_raised(|{}|{} ", narrowing.0, arriving, name, group_ret)); } else { out.push(&format!("{{ nikaia_std::task::group_plain(|{}|{} ", name, group_ret)); }
+                out.append(&inner);
+                out.push(&format!("){}{} }}", arrived, narrowing.1));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn emit_fn_signature(vis: &str, pausing: &str, name: &str, declared: &[String], params: &[String], ret: &str) -> String { format!("{}{}fn {}{}({}){} ", vis, pausing, name, emit_angled(declared), nikaia_std::block::Text::from(params.join(", ")), ret) }
@@ -541,7 +617,7 @@ impl EmitState {
                 if shared { declared.insert(0, String::from("'r")); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
                 walk.either_prelude = either_first.copy_owned();
-                let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 match ret_type {
                     Some(ty) => {
                         if emit_text(world, ty.name) == "Self::dsl" {
@@ -575,7 +651,7 @@ impl EmitState {
                     },
                     None => { returned = String::from("()"); },
                 }
-                let mut channel: String = String::from("std::boxed::Box<dyn std::error::Error>"); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named;
+                let mut channel: String = String::from("std::boxed::Box<dyn std::error::Error>"); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if !has_declared_by {
                     let mut borrows_any = receiver.is_some();
                     for each in args.iter() { if self.carries_a_view(world, &each.ty) { borrows_any = true; } }
@@ -632,7 +708,7 @@ impl EmitState {
                         None => { },
                     }
                 }
-                let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
                 let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
@@ -665,7 +741,7 @@ impl EmitState {
                 if emitted == "__nikaia_main" { host.set_main_params(&params); }
                 let mut declared_pausing = false;
                 if has_declared_by && !is_bridged { declared_pausing = self.emit_fn_declared_pausing(&format!("{}::{}", declared_by, own_name)); }
-                let mut pausing: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let mut pausing: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if call_pauses(&self.own_contracts, &key) || declared_pausing || self.lambda_decides(&key) { pausing = String::from("async "); }
                 let only_in_tests = emit_fn_only_in_tests(world.words, &written.attributes);
                 if only_in_tests {
@@ -749,7 +825,7 @@ impl EmitState {
                 match (settle).copied() {
                     Some(failing) => {
                         let mut inner = EmitOut::empty();
-                        self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &channel, host.counts_steps(), host.skip_free_at_exit())?;
+                        self.emit_function_grouped(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?;
                         let mut settle_fn: String = String::from("nikaia_std::cleanup::settle_with");
                         let mut rest: &'static str = "_, _";
                         if failing {
@@ -769,78 +845,7 @@ impl EmitState {
                             out.push(&format!(", &{}){} }}", rust_string(origin), awaits));
                         } else { out.push(&format!("){} }}", awaits)); }
                     },
-                    None => {
-                        let group = self.emit_async_body_group(body);
-                        let outer_pausing = walk.async_pausing;
-                        walk.async_pausing = pausing != "";
-                        let mut widened: Vec<String> = vec![];
-                        if group == 0 && throws_ && self.holds_a_detached_failure(&key) { widened = self.group_widened(world, &key); }
-                        if group == 0 && !widened.is_empty() && (widened.len() == 1 || self.sums.get(&widened).is_some()) {
-                            let held_channel = self.channel_of(world, &widened, true, "", "", false);
-                            let narrowing = self.group_narrowing(world, &key, &widened, &channel);
-                            let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
-                            let mut inner = EmitOut::empty();
-                            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
-                            if pausing != "" {
-                                out.push(&format!("{{ {}(async ||{} ", narrowing.0, held_ret));
-                                out.append(&inner);
-                                out.push(&format!(")().await{} }}", narrowing.1));
-                            } else {
-                                out.push(&format!("{{ {}(||{} ", narrowing.0, held_ret));
-                                out.append(&inner);
-                                out.push(&format!(")(){} }}", narrowing.1));
-                            }
-                            walk.async_pausing = outer_pausing;
-                        } else if group == 0 {
-                            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, host.counts_steps(), host.skip_free_at_exit())?;
-                            walk.async_pausing = outer_pausing;
-                        } else {
-                            let mut inner = EmitOut::empty();
-                            let outer_groups = walk.async_groups.copy_owned();
-                            walk.async_groups = vec![group];
-                            let outer_gates = walk.async_gates.copy_owned();
-                            walk.async_gates = vec![];
-                            if pausing != "" { walk.async_gates = vec![group]; }
-                            let widened = self.group_widened(world, &key);
-                            let mut narrowing: (String, String) = (String::from(""), String::from("")); #[allow(clippy::redundant_locals)] let widened = widened;
-                            let mut group_channel: String = nikaia_std::block::Text::from(channel.to_string()); #[allow(clippy::redundant_locals)] let widened = widened;
-                            let mut group_ret: String = nikaia_std::block::Text::from(ret.to_string()); #[allow(clippy::redundant_locals)] let widened = widened;
-                            if widened.len() == 1 || self.sums.get(&widened).is_some() {
-                                group_channel = self.channel_of(world, &widened, true, "", "", false);
-                                narrowing = self.group_narrowing(world, &key, &widened, &channel);
-                                group_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, group_channel);
-                            }
-                            let group_throws = throws_ || narrowing.0 != "";
-                            self.emit_function_body(world, walk, &mut inner, host, body, depth, group_throws, returns_value, &awaited, &key, &group_channel, host.counts_steps(), host.skip_free_at_exit())?;
-                            walk.async_gates = outer_gates;
-                            walk.async_groups = outer_groups;
-                            walk.async_pausing = outer_pausing;
-                            walk.async_pending = vec![];
-                            walk.async_handles.clear();
-                            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses (#988)."), at: Some(i64::from(nikaia_std::index::get(&body.stmts, 0).span.start)) }, &"emit_function")); }
-                            let name = emit_async_group_name(group);
-                            let grouped = group_throws && self.emit_async_tasks_channel(&group_channel) == group_channel;
-                            let raised = group_throws && !grouped;
-                            let named = nikaia_std::index::or(key.rsplit("::").next(), || "");
-                            let site = format!("&{}", rust_string(named));
-                            let mut arriving: &'static str = "";
-                            let mut arrived: String = String::from("");
-                            if grouped || raised {
-                                arriving = "nikaia_std::error::arrived(";
-                                arrived = format!(", {})", site);
-                            }
-                            if pausing != "" {
-                                if grouped { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused::<_, {}>({}, (async ||{} ", name, narrowing.0, arriving, group_channel, name, group_ret)); } else if raised { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused_raised({}, (async ||{} ", name, narrowing.0, arriving, name, group_ret)); } else { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({}, (async ||{} ", name, name, group_ret)); }
-                                out.push(&format!("{{ let {}_gate = nikaia_std::task::Gate::new(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive())); let {}_waiting = nikaia_std::task::Waiting::new(&{}_gate); ", name, name, name));
-                                out.append(&inner);
-                                out.push(&format!(" }})()).await{}{} }}", arrived, narrowing.1));
-                            } else {
-                                if grouped { out.push(&format!("{{ {}{}nikaia_std::task::group::<_, {}>(|{}|{} ", narrowing.0, arriving, group_channel, name, group_ret)); } else if raised { out.push(&format!("{{ {}{}nikaia_std::task::group_raised(|{}|{} ", narrowing.0, arriving, name, group_ret)); } else { out.push(&format!("{{ nikaia_std::task::group_plain(|{}|{} ", name, group_ret)); }
-                                out.append(&inner);
-                                out.push(&format!("){}{} }}", arrived, narrowing.1));
-                            }
-                        }
-                    },
+                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?; },
                 }
                 walk.unpinned = outer_unpinned;
                 match pending {

@@ -425,7 +425,7 @@ pub(crate) fn fmt_operator_starts(text: &str) -> bool { matches!(text, "." | "?.
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fmt_looseness(toks: &[FmtToken], k: i64) -> i64 {
-    let t = (*unsafe { nikaia_std::proven::read(&toks, (k) as usize) }).clone();
+    let t = (*nikaia_std::index::get(&toks, nikaia_std::index::at(k))).clone();
     if t.kind != FmtKind::Punct || k == 0 { return 0; }
     if t.text == "." || t.text == "?." {
         let call = k + 2 < toks.len() as i64 && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind == FmtKind::Word && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 2)) as usize) }.text == "(";
@@ -639,8 +639,10 @@ impl FmtPrinter {
         let mut cuts: Vec<i64> = vec![];
         if !self.frames.is_empty() { for k in 0..last { if unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.kind == FmtKind::Punct && unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.text == "," && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 { cuts.push(unsafe { nikaia_std::proven::add::<i64>(k, 1) }); } } }
         if !cuts.is_empty() { return fmt_cut(line, &cuts); }
+        let heads = fmt_closed_head(&toks, &shape, last);
         let loosest = fmt_loosest(&toks, &shape, last);
-        if loosest > 0 && loosest < 7 { return fmt_cut(line, &fmt_operators(&toks, &shape, last, loosest)); }
+        let open_loosest = fmt_loosest(&toks, &shape, heads - 1);
+        if open_loosest > 0 && open_loosest < 7 { return fmt_cut(line, &fmt_operators(&toks, &shape, heads - 1, open_loosest)); }
         let mut first = nikaia_std::index::get(&toks, nikaia_std::index::at(last)).text == "{";
         for k in 0..last { if unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.text == "->" && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 { first = true; } }
         let rule = self.in_grammar();
@@ -667,9 +669,26 @@ impl FmtPrinter {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn fmt_closed_head(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64 {
+    let mut head: i64 = -1;
+    for k in 0..unsafe { nikaia_std::proven::add::<i64>(last, 1) } {
+        if *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 {
+            let t = (*unsafe { nikaia_std::proven::read(&toks, (k) as usize) }).clone();
+            let word = t.kind == FmtKind::Word && (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match");
+            if word && head < 0 { head = k; } else if head >= 0 && t.kind == FmtKind::Open && t.text == "{" {
+                let close = fmt_partner(toks, k);
+                if close >= 0 && close <= last { return head; }
+            }
+        }
+    }
+    unsafe { nikaia_std::proven::add::<i64>(last, 1) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn fmt_loosest(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64 {
     let mut loosest: i64 = 0;
-    for k in 1..unsafe { nikaia_std::proven::add::<i64>(last, 1) } {
+    for k in 1..last + 1 {
         let level = fmt_looseness(toks, k);
         if *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 && level > 0 && (loosest == 0 || level < loosest) { loosest = level; }
     }
@@ -680,7 +699,7 @@ pub(crate) fn fmt_loosest(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64
 // this was written - see `contracts::sync`.
 pub(crate) fn fmt_operators(toks: &[FmtToken], shape: &FmtShape, last: i64, level: i64) -> Vec<i64> {
     let mut cuts: Vec<i64> = vec![];
-    for k in 1..unsafe { nikaia_std::proven::add::<i64>(last, 1) } { if *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 && fmt_looseness(toks, k) == level { if unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.text == "-" { cuts.push(unsafe { nikaia_std::proven::add::<i64>(k, 1) }); } else { cuts.push(k); } } }
+    for k in 1..last + 1 { if *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 && fmt_looseness(toks, k) == level { if nikaia_std::index::get(&toks, nikaia_std::index::at(k)).text == "-" { cuts.push(unsafe { nikaia_std::proven::add::<i64>(k, 1) }); } else { cuts.push(k); } } }
     cuts
 }
 

@@ -469,6 +469,16 @@ fn check_core_method_a_part(expr: ref Expr) -> bool sync {
     }
 }
 
+/// Whether the chain `expr` starts from a call, as a chain over a stream
+/// made where it is walked does; else it starts from a value kept before.
+fn check_core_method_from_a_call(expr: ref Expr) -> bool {
+    return match expr {
+        Expr::MethodCall { receiver, .. } => check_core_method_from_a_call(receiver),
+        Expr::Call { .. } => true,
+        else => false,
+    }
+}
+
 /// What `std` resolved the call to: copies, lists of text, counts.
 fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: ref Ty, receiver: ref Expr, args: ref Vec[Expr]) sync {
     let last: String? = state.flow.last_resolved?.clone()
@@ -493,6 +503,11 @@ fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: 
             // An element of a list of text may be a view (`parts[0]` of a
             // `Vec[ref String]`, #1603): asked as text where the list holds text.
             Expr::Index { .. } => check_core_method_text_items(on),
+            // A value with a fallback, an `if` or a `match` hands back text
+            // where the list holds text (#2970): `names.contains(m[k] ?? "")`.
+            Expr::Coalesce { .. } => check_core_method_text_items(on),
+            Expr::If { .. } => check_core_method_text_items(on),
+            Expr::Match { .. } => check_core_method_text_items(on),
             else => false,
         }
         if text {
@@ -880,6 +895,24 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         },
         else => {}
     }
+    // **A `collect` of tuples a walk lends copies each out** (#2601): the
+    // language below builds no list, set or map from `&(A, B)`, and the
+    // tuple's type says no view, the walk does (`lent_walks`, #1303).
+    // A walk already `cloned()` hands owned tuples (ADR-384 D2).
+    let copied_already = match receiver {
+        Expr::MethodCall { method, .. } => world.words.resolve(method) == "cloned" || world.words.resolve(method) == "copied",
+        else => false,
+    }
+    if name == "collect" && args.len() == 0 && !copied_already && (resolved ?? "") == "Seq::collect" && state.flow.lent_walks.contains(id_of(receiver) as i64) {
+        match on {
+            Ty::Seq { item, .. } => {
+                if check_core_method_a_tuple(item) {
+                    state.facts.tuple_collects.insert(id_of(receiver) as i64)
+                }
+            },
+            else => {}
+        }
+    }
     // **A list's element read by `get`, `first` or `last` is a view below**
     // (`Option<&T>`): a value that copies is copied out of it, as a walk's is.
     let key: String = resolved ?? ""
@@ -939,10 +972,15 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     let open_items = a_range || state.open_items_of(world, receiver) != null
     if binds_hands_a_view(name) && args.len() == 1 {
         match on {
-            Ty::Seq { item, .. } => {
+            Ty::Seq { item, pauses, fails, .. } => {
+                // **A kept chain's step hands its lambda lines as values**
+                // (#2927): a step on a chain or a stream kept as a value is a
+                // state over that value's `next`, whose lines are text of
+                // their own, not views of the pool (ADR-chain-loop-v1 D7).
+                let kept = pauses && fails.len() > 0 && !check_core_method_from_a_call(receiver)
                 match args[0] {
                     Expr::Closure { params, .. } => {
-                        let copies = (item.is_unknown() && open_items) || (!item.is_unknown() && (item.is_a_view() || !moves(item)))
+                        let copies = !(kept && is_text_type(item)) && ((item.is_unknown() && open_items) || (!item.is_unknown() && (item.is_a_view() || !moves(item))))
                         if params.len() == 1 && copies {
                             state.facts.filter_patterns.insert(id_of(args[0]) as i64)
                         }

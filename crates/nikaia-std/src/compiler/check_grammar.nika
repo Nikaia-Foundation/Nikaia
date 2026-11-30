@@ -125,6 +125,22 @@ fn grammar_ungrouped(pattern: ref Pattern) -> ref Pattern sync {
     }
 }
 
+/// **The built-ins of Part II 10.8** (*The Grammar's Vocabulary*), by name:
+/// what a grammar may name without declaring it. A name neither the grammar
+/// declares nor this list holds is no rule at all (`NK1171`, #2245).
+/// `byte` is a bytes grammar's (ADR-grammar-input-v1), `WS` the whitespace
+/// rule every grammar has unless it declares its own (10.8, *Lexical and
+/// syntactic*). A number type named bare (`n:i64`, as `dec[i64]` reads it)
+/// is the generated parser's too (`grammar_stream_counted`).
+fn grammar_built_ins() -> Vec[String] sync {
+    return ["until", "text", "bytes", "span", "here", "count", "same_line", "dec", "intern", "ident", "raw_ident", "string", "char", "any", "digit", "alpha1", "hex_digit", "multispace0", "multispace1", "line_ending", "empty", "eof", "frame_end", "fail", "refuse", "members", "recover", "list", "fold", "par_fold", "not", "peek", "paren", "byte", "WS", "i32", "i64", "u8", "u32", "u64", "f32", "f64"]
+}
+
+/// Whether `called` is a built-in of Part II 10.8.
+fn a_grammar_built_in(called: ref String) -> bool sync {
+    return grammar_built_ins().contains(called)
+}
+
 fn an_offered_number_name(name: ref String) -> bool sync {
     return name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64"
 }
@@ -586,13 +602,30 @@ impl CheckState {
                 }
                 return out
             },
-            Pattern::Ref { name, args, .. } => {
+            Pattern::Ref { name, generics, args } => {
                 for arg in args {
                     self.grammar_values(world, host, gram, arg, rules, scope.clone())
                 }
                 // **A rule that takes values is called with them**: `Block`
                 // alone, where `Block(n: i64)` was declared, has none to give.
                 let called = world.words.resolve(name).clone()
+                // **A name with no values is a rule of the grammar or a
+                // built-in of Part II 10.8** (#2245): any other is refused
+                // here, before a parser is generated that cannot compile.
+                if args.len() == 0 && generics.len() == 0 && !rules.contains(called) && !a_grammar_built_in(called) {
+                    let grammar_name = world.words.resolve(gram.name).clone()
+                    let mut known: Vec[String] = []
+                    for rule in gram.rules {
+                        known.push(world.words.resolve(rule.name).clone())
+                    }
+                    for built_in in grammar_built_ins() {
+                        known.push(built_in)
+                    }
+                    let near = nearest_name(called, known)
+                    let help: String = if near != null { let one = near ?? ""
+                        f"Did you mean `{one}`?" } else { "Declare the rule, or use a built-in of Part II 10.8." }
+                    self.findings.push(check_refusal("NK1171", pattern.span, f"Grammar `{grammar_name}` has no rule called `{called}`.", ["A name in a pattern is a rule of the grammar or a built-in of Part II 10.8."], help))
+                }
                 if args.len() == 0 && rules.contains(called) {
                     for rule in gram.rules {
                         if rule.name == name && rule.args.len() > 0 {
