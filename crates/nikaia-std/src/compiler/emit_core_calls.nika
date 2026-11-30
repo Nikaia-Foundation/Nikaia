@@ -1632,6 +1632,11 @@ impl EmitState {
         if self.emit_stream_kept(world, walk, out, host, receiver, name, args, depth, flow, scope) {
             return
         }
+        // **And the `join` of any other sequence is the loop it is too**
+        // (D6), over the sequence the language below hands out.
+        if self.emit_seq_join(world, walk, out, host, receiver, on_node, name, args, depth, flow, scope) {
+            return
+        }
         // **`text.scalars.collect()` is a list of scalars asked for at its
         // size** (`nikaia_std::list::scalars`): the same list, without the
         // growing a `collect` over Rust's `Chars` does. Only where nothing
@@ -2274,8 +2279,8 @@ impl EmitState {
             }
         }
         // **A lambda that pauses, handed to a `std` entry** (ADR-233 D1, D2): the
-        // entry's counterpart in `nikaia_std::seq`, which takes the `async`
-        // closure the lambda is written as.
+        // function the compiler declares for the entry, which takes the
+        // `async` closure the lambda is written as.
         // **The step that ends a walk with `within:`** (ADR-async-v7 D27):
         // `par::ended` turns a deadline that ran out into `task::TimedOut`.
         let timed = self.facts.timed_ends.contains(on_node)
@@ -3357,6 +3362,36 @@ impl EmitState {
                 else => {},
             }
         }
+        return true
+    }
+
+    /// **The `join` of a sequence no chain's loop is written for is a loop
+    /// too** (ADR-chain-loop-v1 D6, rule 3: the sequence is the cursor the
+    /// loop pulls from, #2927): a range or a text's view with no step, a step
+    /// handed a function value, a `rev`, a chain kept in a name. The sequence
+    /// is walked once, each item written after the separator, as the chain's
+    /// own `join` writes it; nothing is left to a library's `join`. A `join`
+    /// that pauses or fails is the walks' that handle those. `true` where it
+    /// is written.
+    fn emit_seq_join[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        if name != "join" || args.len() != 1 {
+            return false
+        }
+        let method_callee: String? = self.facts.method_callees[on_node]?.clone()
+        if (method_callee?.clone() ?? "") != "Seq::join" || self.method_pauses(on_node) || self.method_can_fail(on_node) {
+            return false
+        }
+        let on = receiver ?? return false
+        // The separator is written as the call's argument would be, bound
+        // ahead with the call's others where they are (`emit_core_args`).
+        let mut separator = EmitOut::empty()
+        walk.method_callee = method_callee
+        self.emit_core_args(world, walk, separator, host, name, args, [], depth, flow, scope)
+        out.push("::core::convert::identity(match ")
+        self.emit_expr(world, walk, out, host, on, depth, flow, scope)
+        out.push(" { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &")
+        out.append(separator)
+        out.push("; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } } __nikaia_out } })")
         return true
     }
 

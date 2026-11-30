@@ -271,7 +271,6 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextPositions as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};\n");
-    rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::seq::Join as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextQuoted as _;\n");
     imports.sort();
     for import in imports.iter() {

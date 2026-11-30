@@ -79,7 +79,6 @@ pub mod range;
 pub mod regex;
 pub mod rt;
 pub mod search;
-pub mod seq;
 pub mod simd;
 /// `std::supervisor`: the runtime in Rust, `supervision.rs`, which includes
 /// `src/supervisor.nika` lowered to `src/supervisor.rs` - the policy's trait
@@ -488,11 +487,6 @@ pub mod compiler {
     #[allow(unused_imports)]
     use crate::abort::{ShownByDebug as _, ShownByNothing as _};
 
-    /// `seq.join(", ")`, a sequence's elements as one text: a program gets
-    /// `Join` from its prelude, a tool has none.
-    #[allow(unused_imports)]
-    use crate::seq::Join as _;
-
     // --- ast.nika ---
 
     /// The longest source the compiler reads: a `Span` holds a byte offset
@@ -639,7 +633,6 @@ pub mod prelude {
     // `either_items`) into the program, and a method needs its trait in scope.
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};
     pub use crate::error::Full;
-    pub use crate::seq::Join as _;
     // **The C boundary's one `std` type**
     // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D8): a program
     // that declares `fn getenv(name: &[u8]) -> CStr` has to be able to name
