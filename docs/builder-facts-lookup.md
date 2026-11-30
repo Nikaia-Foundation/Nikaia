@@ -370,6 +370,7 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * **A task still pending at its pause is dropped, not joined, when `?` leaves
   a group early** (against ADR-async-v7 D21; #2981): suspected in the
   `Rest`/`ChildHandle` drop in `task/group.rs` (2026-11-30).
+* A needless `let mut` in a `.nika` std test passes `lower-std` but fails clippy on the lowered file: run `cargo check` after `lower-std`, before the clippy round. (issue-2953)
 
 ### Grammar
 
@@ -654,6 +655,9 @@ A topic section as above: files, measure, latest figures with date and commit.
 * Measure: callgrind of `nikaia check src/main.nika` on a copy of `packages/logic` with `target/` removed; the corpus tests (`crates/nikaia/tests/it/bytes.rs`, `contracts.rs`, `tethers.rs`, `sharing.rs`) run only the ledger over the whole corpus. (5651724e, #2474)
 * Figures (2026-11-21, 5651724e, ADR-361 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)
 
+* Lock touches are named per parameter in `touch.nika` (`lock_doors`, `TouchPass`, `passed_on`) and compared by argument binding in `order.nika` `a_call_reaches` (ADR-288 D23 as amended 2026-11-30). `access_all`/`update_all`, `SafeMethod` doors and recursive units still give an unnamed `lock` touch, which collides with every lock (conservative). (edcbe9dd, #2953)
+* `MethodsCalled.resolved` keys carry no receiver: a per-receiver touch re-walks the body (`lock_doors`). Further work on per-lock touches starts in touch.nika `unit_touches`/`touches_of_unit`/`absorb`/`methods_reach`, order.nika `a_call_reaches`/`argument_named`/`OneCall` and foreign.nika `Seen::Call`. (issue-2953)
+
 ### Wip branches and drafts
 
 Paths: `wip/`, `draft`
@@ -726,6 +730,9 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
 * [design: ADR-293 D19] `opt ?? ""` moves the option: `(opt ?? "").clone()`
   for a second use; a method on a `String?` is `opt?.len() ?? 0`; a `T?` local
   needs `?.clone()` (NK1125);
+* [design: ADR-293 D19] a `?.` chain does not carry on: `x[k]?.set.contains(v)`
+  is NK1125 on the `T?` field; write `?.` at each step,
+  `x[k]?.set?.contains(v) ?? false` (issue-2953);
 * [design: Part I 2.5] f-string braces are `{{` `}}`;
 * [design: ADR-288] a function parameter is `fn(ref X) -> T sync`; a `Span` by
   reference is copied with `s.clone()`;
