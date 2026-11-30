@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use orchestrator::cache::Layout;
+use winnow_grammar::{InternerContext, Symbol};
 
 use crate::parser::parse_to_ast;
 use crate::project::EXTENSION;
@@ -37,7 +38,8 @@ pub fn format(source: &str) -> Result<String> {
     if comments_of(source, &parsed.comments) != comments_of(&formatted, &again.comments) {
         bail!("formatting would move or lose a comment");
     }
-    if placeless(&format!("{:#?}", parsed.program)) != placeless(&format!("{:#?}", again.program)) {
+    let before = placeless(&format!("{:#?}", parsed.program), &parsed.interner);
+    if before != placeless(&format!("{:#?}", again.program), &again.interner) {
         bail!("formatting would change what the file means");
     }
     Ok(formatted)
@@ -57,8 +59,11 @@ fn comments_of<'a>(source: &'a str, spans: &[crate::ast::Span]) -> Vec<&'a str> 
 
 /// A tree's printed form, one field a line (`{:#?}`), with every place in
 /// the text taken out: a span's two ends, a node's offset, and a node's id,
-/// which counts the parser's attempts rather than anything written.
-fn placeless(tree: &str) -> String {
+/// which counts the parser's attempts rather than anything written. A name
+/// is written as its text, not its number: the number counts the order the
+/// parser first met each name, attempts it gave up included, so two
+/// `async f()` on one line and on two lines number `println` apart.
+fn placeless(tree: &str, names: &InternerContext) -> String {
     let mut idless = String::with_capacity(tree.len());
     let mut rest = tree;
     while let Some(at) = rest.find("NodeId(") {
@@ -66,6 +71,28 @@ fn placeless(tree: &str) -> String {
         rest = rest[at + "NodeId(".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
     }
     idless.push_str(rest);
+    let mut named = String::with_capacity(idless.len());
+    let mut rest = idless.as_str();
+    while let Some(at) = rest.find("Symbol(") {
+        named.push_str(&rest[..at + "Symbol(".len()]);
+        rest = &rest[at + "Symbol(".len()..];
+        let inner = rest.trim_start();
+        let digits = inner.len() - inner.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let close = inner[digits..].trim_start_matches(',').trim_start();
+        match (inner[..digits].parse::<u32>(), close.strip_prefix(')')) {
+            (Ok(raw), Some(after)) if raw > 0 => {
+                named.push_str(&format!(
+                    "{:?})",
+                    names.resolve(Symbol::from_index(raw - 1))
+                ));
+                rest = after;
+            }
+            _ => {}
+        }
+    }
+    named.push_str(rest);
+    let idless = named;
+    let idless = renumbered_symbols(&idless);
     idless
         .lines()
         .filter(|line| {
@@ -81,6 +108,42 @@ fn placeless(tree: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n")
         .into()
+}
+
+/// A tree with its `Symbol(n)` numbered by first appearance. A symbol's
+/// number is the order the parser interned its name in, and a parse that
+/// tries a form and backs out interns names the text never reaches, so the
+/// same names in the same places can carry other numbers (`async f(); async
+/// f(); 1` on one line against the same on three). Two symbols stay equal
+/// exactly where their names are.
+fn renumbered_symbols(tree: &str) -> String {
+    const OPEN: &str = "Symbol(";
+    let mut seen: Vec<&str> = Vec::new();
+    let mut out = String::with_capacity(tree.len());
+    let mut rest = tree;
+    while let Some(at) = rest.find(OPEN) {
+        let after = &rest[at + OPEN.len()..];
+        let trimmed = after.trim_start();
+        let digits = trimmed.len()
+            - trimmed
+                .trim_start_matches(|c: char| c.is_ascii_digit())
+                .len();
+        out.push_str(&rest[..at + OPEN.len()]);
+        if digits == 0 {
+            rest = after;
+            continue;
+        }
+        let number = &trimmed[..digits];
+        let index = seen.iter().position(|n| *n == number).unwrap_or_else(|| {
+            seen.push(number);
+            seen.len() - 1
+        });
+        out.push_str(&after[..after.len() - trimmed.len()]);
+        out.push_str(&index.to_string());
+        rest = &trimmed[digits..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `nikaia fmt [FILE...] [--check]` (D5): the exit code.
