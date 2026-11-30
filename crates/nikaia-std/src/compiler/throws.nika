@@ -936,6 +936,17 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
         // ADR-346 D5, ADR-async-v7 D40: a task's errors reach whoever joins
         // it, through its handle's set; the start site counts none of them.
         Expr::Spawn { .. } => {}
+        // **A value task's lambda fails where it is waited for** (ADR-async-v7
+        // D6, D21, D22): in this function, as `async e`'s call does, so its
+        // body is walked as a lambda's is; a `let` beside a failing cleanup
+        // in it no longer hides the rest of its set.
+        Expr::Async(inner, _, _, _) => thrown_in_blocks(inner, names, holes_of, contribution_of, in_a_handler, out),
+        // A tuple of value tasks is how two of them run at once (ADR-async-v7).
+        Expr::Tuple(parts, _) => {
+            for part in parts {
+                thrown_in_blocks(part, names, holes_of, contribution_of, in_a_handler, out)
+            }
+        }
         Expr::Call { func, args, config, .. } => {
             thrown_in_blocks(func, names, holes_of, contribution_of, in_a_handler, out)
             for arg in args {
@@ -968,7 +979,15 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
             thrown_in_block(else_branch ?? return, names, holes_of, contribution_of, in_a_handler, out)
         }
         Expr::TryCatch { expr, handler, .. } => {
-            thrown_in_blocks(expr, names, holes_of, contribution_of, in_a_handler, out)
+            // **A value task's fallback takes its failures** (ADR-async-v7
+            // D22 step 3), unless its handler passes them on.
+            let fallback_of_a_value_task = match expr {
+                Expr::Async(_, _, _, _) => !passes_on(handler, names, holes_of, contribution_of),
+                else => false,
+            }
+            if !fallback_of_a_value_task {
+                thrown_in_blocks(expr, names, holes_of, contribution_of, in_a_handler, out)
+            }
             // **A task's fallback is its handle's** (ADR-async-v7 D40): what it
             // throws reaches the `join`, not the start site.
             let fallback_of_a_task = match expr {

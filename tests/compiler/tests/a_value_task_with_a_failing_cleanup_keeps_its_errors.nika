@@ -1,0 +1,57 @@
+// A value task's lambda fails where it is waited for (ADR-async-v7 D6, D21,
+// D22), so its errors are the starting function's: a value with a failing
+// cleanup in the lambda used to leave only `cleanup::Failure` in that set,
+// and `error.full()` in the caller's `catch` was NK1245 (#990).
+
+struct Bad { why: String }
+impl Error for Bad {
+	fn message(ref self) -> String { return self.why.clone() }
+}
+
+struct Flaky { name: String }
+impl Cleanup for Flaky {
+	fn cleanup(ref mut self) throws {
+		throw Bad { why: f"{self.name} would not flush" }
+	}
+}
+
+fn a() -> i64 throws {
+	throw Bad { why: "a failed" }
+}
+
+fn b() -> i64 {
+	return 2
+}
+
+fn tuple() -> i64 throws {
+	let (x, y) = (async fn {
+		let f = Flaky { name: "first" }
+		a()
+	}, async b())
+	return x + y
+}
+
+fn group() -> i64 throws {
+	let (x, y) = async {
+		let first = async fn {
+			let f = Flaky { name: "second" }
+			a()
+		}
+		let second = async b()
+		(first, second)
+	}
+	return x + y
+}
+
+fn main() throws {
+	let n = tuple() catch {
+		println(error.full())
+		0
+	}
+	println(f"tuple {n}")
+	let m = group() catch {
+		println(error.full())
+		0
+	}
+	println(f"group {m}")
+}
