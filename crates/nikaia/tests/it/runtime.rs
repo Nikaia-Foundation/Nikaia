@@ -178,7 +178,8 @@ fn one_binary_runs_on_both_mechanisms_and_prints_the_same_thing() {
 }
 
 /// **[ADR-292](../../../docs/specification/adr/adr-292.md) D2, end to end: an
-/// `overlap` prints what the sequential program printed.**
+/// `async` pair prints what the sequential program printed** (now
+/// ADR-async-v7 D6: two `async e` in one tuple are in flight at once).
 ///
 /// The claim the whole construct rests on is that putting two reads in flight
 /// changes what they *cost* and never what they *mean* (Part I 1.2), and the
@@ -194,22 +195,22 @@ fn one_binary_runs_on_both_mechanisms_and_prints_the_same_thing() {
 const READS_OVERLAPPED: &str = "use std::fs\n\
      \n\
      fn main() throws {\n\
-     \x20   let r = overlap {\n\
-     \x20       fs::read_to_string(\"eins.txt\", fs::Root::Anywhere) catch { \"\" }\n\
-     \x20       fs::read_to_string(\"zwei.txt\", fs::Root::Anywhere) catch { \"\" }\n\
-     \x20   }\n\
-     \x20   println(f\"{r.0.len()} {r.1.len()}\")\n\
-     \x20   fs::write(\"drei.txt\", fs::Root::Anywhere, f\"{r.0}{r.1}\") catch { return }\n\
+     \x20   let (eins, zwei) = (\n\
+     \x20       async fs::read_to_string(\"eins.txt\", fs::Root::Anywhere) catch { \"\" },\n\
+     \x20       async fs::read_to_string(\"zwei.txt\", fs::Root::Anywhere) catch { \"\" },\n\
+     \x20   )\n\
+     \x20   println(f\"{eins.len()} {zwei.len()}\")\n\
+     \x20   fs::write(\"drei.txt\", fs::Root::Anywhere, f\"{eins}{zwei}\") catch { return }\n\
      \x20   let back = fs::read_to_string(\"drei.txt\", fs::Root::Anywhere) catch { \"\" }\n\
      \x20   println(f\"{back.len()}\")\n\
      }";
 
 #[test]
-fn an_overlap_prints_what_the_sequential_program_printed() {
+fn an_async_pair_prints_what_the_sequential_program_printed() {
     let together = common::scratch_dir("runtime-overlap-together");
     let overlapped = lower(&together, READS_OVERLAPPED, &[]);
     assert!(
-        overlapped.contains("task::overlap2("),
+        overlapped.contains("start_kept_gated(") && !overlapped.contains("task::overlap"),
         "the branches must be in flight at once:\n{overlapped}"
     );
 

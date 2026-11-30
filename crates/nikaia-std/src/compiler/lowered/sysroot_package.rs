@@ -222,9 +222,9 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
 pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
     let __keep_frame = nikaia_std::tether::Keep::new();
     #[allow(unused_mut)] let mut imports: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
-    let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
-    let mut files: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
+    #[allow(unused_mut)] let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
+    #[allow(unused_mut)] let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules;
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules; #[allow(unused_mut, clippy::redundant_locals)] let mut facades = facades;
     let mut has_grammar = false;
     for at in 0..names.len() as i64 {
         let name = __keep_frame.put(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
@@ -284,7 +284,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
         if imports.contains(&format!("use nikaia_std::{};", stem)) { continue; }
         rust.push_str(one);
     }
-    let mut package: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(SYSROOT_COMPILER_PACKAGE.to_string()), rust)];
+    let mut package: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(SYSROOT_COMPILER_PACKAGE.to_string()), rust)]; #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for entry in files.into_iter() { package.push(entry); }
     package
 }
@@ -295,9 +295,9 @@ pub(crate) const SYSROOT_PACKAGE_HANDED: &[&str] = &["scalar", "IntoEither", "In
 pub fn sysroot_package_with_dependencies__unchecked(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Vec<(String, String)> {
     ();
     let mut index = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.1.to_string());
-    let mut files: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
     for at in 1..package.len() as i64 { files.push((*unsafe { nikaia_std::proven::read(&package, (at) as usize) }).clone()); }
-    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } });
+    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for (name, theirs) in dependencies.iter() {
         { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("pub mod {} {{\n    #[allow(unused_imports)]\n    use super::{{{}}};\n    include!(\"{}/{}/{}\");\n}}\n", name, handed, SYSROOT_COMPILER_FILES, name, SYSROOT_COMPILER_PACKAGE)); };
         files.reserve(theirs.iter().size_hint().0); for (file, text) in theirs.iter() { files.push((format!("{}/{}/{}", SYSROOT_COMPILER_FILES, name, file), nikaia_std::block::Text::from(text.to_string()))); }

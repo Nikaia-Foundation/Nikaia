@@ -1,0 +1,34 @@
+// #2751: a path dependency whose `src/` folder is missing is refused like
+// one whose `src/` is empty: an NK refusal that names the folder, not a raw
+// `Error: cannot read .../src` with a Rust backtrace.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn run_app(root: String) throws {
+    let out = process::run(toolchain(), ["run"]; dir: f"{root}/app")
+    print(out.stderr.replace(root, "TMP"))
+    println(f"exit {out.code}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let root = tmp.path().to_text()
+    process::run("mkdir", ["-p", f"{root}/missing", f"{root}/empty/src", f"{root}/app/src"])
+    fs::write("missing/nikaia.toml", tmp, "[package]\nname = \"missing\"\nversion = \"0.1.0\"\n")
+    fs::write("missing/nikaia.contracts", tmp, "")
+    fs::write("empty/nikaia.toml", tmp, "[package]\nname = \"empty\"\nversion = \"0.1.0\"\n")
+    fs::write("empty/nikaia.contracts", tmp, "")
+    fs::write("app/src/main.nika", tmp, "fn main() throws {\n    println(\"hi\")\n}\n")
+    let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n"
+    fs::write("app/nikaia.toml", tmp, manifest + "missing = { path = \"../missing\" }\n")
+    run_app(root)
+    fs::write("app/nikaia.toml", tmp, manifest + "empty = { path = \"../empty\" }\n")
+    run_app(root)
+}

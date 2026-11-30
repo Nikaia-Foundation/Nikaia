@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_ProjectDriveRefusal__io_IoErro
         match (self, later) {
             (__NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }
@@ -960,10 +962,10 @@ pub(crate) async fn project_drive_rust_library<H: ProjectDriveHost>(host: &H, me
     }
     let crate_dir = nikaia_std::fs::path::join(&(made), std::path::Path::new(&(project_drive_rust_crate(&nikaia_std::index::get(&members, 0).name))));
     let check_dir = nikaia_std::index::or(env::var("CARGO_TARGET_DIR"), || nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&("rust-library-check"))))).into());
-    let mut check_env: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut check_env: Vec<(String, String)> = vec![];
     check_env.push((String::from("CARGO_TARGET_DIR"), check_dir));
     check_env.push((String::from("RUSTC_WORKSPACE_WRAPPER"), String::from("")));
-    let unset: Vec<String> = vec![];
+    let unset: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut check_env = check_env;
     let check_manifest = nikaia_std::fs::path::join(&(crate_dir), std::path::Path::new(&("Cargo.toml")));
     let applied = match checked { Some(__nikaia_value) => __nikaia_value, None => {
         if checking {

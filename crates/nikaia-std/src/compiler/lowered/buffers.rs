@@ -1728,7 +1728,10 @@ pub(crate) fn put_into(root: &str, at: i64, of: &collections::BTreeSet<(i64, Str
     let before = nikaia_std::index::or(shapes.get(&at), || (true, true));
     shapes.insert(at, (before.0 && shape.0, before.1 && shape.1));
     let mut path: Vec<i64> = vec![];
-    path.reserve(walk.path.iter().size_hint().0); for open in walk.path.iter() { path.push(open.0); }
+    path.reserve(walk.path.iter().size_hint().0); for open in walk.path.iter() {
+        let open = *open;
+        path.push(open.0);
+    }
     path.push(walk.statement);
     let structs: collections::BTreeMap<i64, i64> = nikaia_std::index::or(match (*nikaia_std::index::get(&walk.puts_into, &key)).as_ref().map(|__nikaia_it| &__nikaia_it.structs) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2485,14 +2488,23 @@ pub(crate) fn sheds_across(keeper: &str, path: &[(i64, bool)], walk: &BufferWalk
         None => None,
     }, || vec![].into());
     for around in path.iter() {
+        let around = *around;
         if !around.1 || declared_in(&declared, around.0) { continue; }
-        for shed in sheds.iter() { for step in shed.iter() { if step.0 == around.0 && step.1 == around.1 { return true; } } }
+        for shed in sheds.iter() {
+            for step in shed.iter() {
+                let step = *step;
+                if step.0 == around.0 && step.1 == around.1 { return true; }
+            }
+        }
     }
     false
 }
 
 pub(crate) fn declared_in(declared: &[(i64, bool)], at: i64) -> bool {
-    for step in declared.iter() { if step.0 == at && step.1 { return true; } }
+    for step in declared.iter() {
+        let step = *step;
+        if step.0 == at && step.1 { return true; }
+    }
     false
 }
 

@@ -902,7 +902,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
         Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("a signature is `[T](a: A; o: O = v) -> R`, found `{}`", written)), &"spelled_signature")) },
     };
     let mut variables: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut bounds: Vec<(String, Vec<String>)> = vec![];
+    #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![];
     for declared in parts.declared.iter() {
         variables.insert(nikaia_std::block::Text::from(declared.name.to_string()));
         if !declared.traits.is_empty() || key.is_empty() {
@@ -914,9 +914,9 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
             bounds.push(a_bound(declared.name, traits));
         }
     }
-    let mut params: Vec<(String, Ty)> = vec![];
-    #[allow(unused_mut)] let mut changed: Vec<String> = vec![];
-    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+    #[allow(unused_mut)] let mut changed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
     let mut receiver_changes = false;
     let mut first = true;
     for part in parts.parts.iter() {
@@ -947,7 +947,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    #[allow(unused_mut)] let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+    #[allow(unused_mut)] let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
     let result_text = nikaia_std::index::or(parts.result, || ""); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut borrows = borrows;
     if parts.result.is_some() {
         result = Some(typed(result_text, &variables));

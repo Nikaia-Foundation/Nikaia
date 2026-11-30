@@ -144,10 +144,10 @@ fn waiting_for_a_program_gives_the_thread_up() {
     let source = "use std::process\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let (waited, made) = overlap {\n\
-                  \x20       process::run(\"sh\", [\"-c\", \"i=0; while [ ! -f marker ]; do i=$((i+1)); if [ $i -gt 500 ]; then echo timed out; exit 1; fi; sleep 0.01; done; echo saw it\"])\n\
-                  \x20       process::run(\"sh\", [\"-c\", \"sleep 0.2; touch marker\"])\n\
-                  \x20   }\n\
+                  \x20   let (waited, made) = (\n\
+                  \x20       async process::run(\"sh\", [\"-c\", \"i=0; while [ ! -f marker ]; do i=$((i+1)); if [ $i -gt 500 ]; then echo timed out; exit 1; fi; sleep 0.01; done; echo saw it\"]),\n\
+                  \x20       async process::run(\"sh\", [\"-c\", \"sleep 0.2; touch marker\"]),\n\
+                  \x20   )\n\
                   \x20   print(waited.stdout)\n\
                   \x20   println(f\"{made.ok}\")\n\
                   }\n";

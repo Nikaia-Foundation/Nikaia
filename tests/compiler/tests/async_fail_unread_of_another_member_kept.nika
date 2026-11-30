@@ -1,0 +1,63 @@
+// A group's unread failures of different error types are all kept
+// (ADR-async-v7 D21, #2997): the first in written order leads and every later
+// one joins it, whichever member of the function's sum it is. The group's
+// channel cannot carry a crash here (D35), so it is the function's own sum.
+
+enum Bad { Oops(i64) }
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return match self {
+			Bad::Oops(n) => f"task {n} failed",
+		}
+	}
+}
+
+enum Worse { Ugh }
+impl Error for Worse {
+	fn message(ref self) -> String {
+		return "worse"
+	}
+}
+
+fn work(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Bad::Oops(n)
+	}
+	return n
+}
+
+fn other() throws {
+	throw Worse::Ugh
+}
+
+fn two() -> i64 throws {
+	let y = async {
+		async other()
+		async work(9)
+		5
+	}
+	return y
+}
+
+fn three() -> i64 throws {
+	let y = async {
+		async work(7)
+		async other()
+		async work(9)
+		5
+	}
+	return y
+}
+
+fn main() throws {
+	let a = two() catch {
+		println(error.full())
+		0
+	}
+	println(f"{a}")
+	let b = three() catch {
+		println(error.full())
+		0
+	}
+	println(f"{b}")
+}

@@ -470,6 +470,10 @@ pub struct CheckFlow {
     /// The reads of such an element, `xs[0]` or `e`, by their nodes, found
     /// while the scope stands: a function's last value is asked after it.
     pub made_element_reads: collections::BTreeSet[i64],
+    /// The reads of a name bound lent (an arm's binding of a part of a
+    /// view), by their nodes, found while its scope stands: a `let` over
+    /// arms that hand them on binds a name lent the same way (#2759).
+    pub lent_name_reads: collections::BTreeSet[i64],
     /// The bindings a `let` without a type bound to a lambda no use typed
     /// yet, by their ids (#2682): code, though their type is not known.
     pub untyped_lambdas: collections::BTreeSet[i64],
@@ -718,6 +722,7 @@ impl CheckFlow {
             lent_tail_leaves: collections::BTreeSet(),
             made_elements: collections::BTreeSet(),
             made_element_reads: collections::BTreeSet(),
+            lent_name_reads: collections::BTreeSet(),
             untyped_lambdas: collections::BTreeSet(),
             open_calls: collections::BTreeMap(),
             unknown_bound: collections::BTreeSet(),

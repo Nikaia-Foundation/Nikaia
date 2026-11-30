@@ -74,7 +74,10 @@ impl CheckState {
         let ty = match integer_named(&wanted) { Some(__nikaia_value) => __nikaia_value, None => return };
         let keys = self.flow.literal_receivers.copy_owned();
         self.flow.literal_receivers = vec![];
-        for key in keys.iter() { if integer_fits(&key.1, &ty) { self.facts.unsigned_literals.insert(key.0, nikaia_std::block::Text::from(ty.to_string())); } }
+        for key in keys.iter() {
+            let key = *key;
+            if integer_fits(&key.1, &ty) { self.facts.unsigned_literals.insert(key.0, nikaia_std::block::Text::from(ty.to_string())); }
+        }
     }
 }
 

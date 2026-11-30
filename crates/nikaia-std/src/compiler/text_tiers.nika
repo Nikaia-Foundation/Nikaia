@@ -6451,16 +6451,13 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         }
         Expr::Binary { op, lhs, rhs, .. } => {
             walk.read_here = true
-            let left = tier_expr(lhs, ask, walk)
+            // A text `+` is `concat::plus` (ADR-081 D2), which takes a view on
+            // either side: neither operand is asked to be text of its own, or
+            // `m + "b"` over a declared `Vec[String]` of views would ask owned
+            // items where `"b" + m` does not (#2764).
+            tier_expr(lhs, ask, walk)
             walk.read_here = true
             tier_expr(rhs, ask, walk)
-            let adds = match op {
-                BinaryOp::Add => true,
-                else => false,
-            }
-            if adds && left.still {
-                kept_unseen(lhs, ask, walk)
-            }
             let compares = match op {
                 BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => true,
                 else => false,

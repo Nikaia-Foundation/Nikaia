@@ -128,7 +128,7 @@ fn certainty_overtakes_doubt() {
 #[test]
 fn a_spawned_body_does_not_give_its_caller_the_property() {
     let source = "fn start(counter: SharedMut[i64]) {\n\
-                  \x20   let h = spawn fn { counter.update fn(mut n) { n += 1 } }\n\
+                  \x20   let h = async(detached) fn { counter.update fn(mut n) { n += 1 } }\n\
                   }\n";
     assert_eq!(
         locks(source, "start"),

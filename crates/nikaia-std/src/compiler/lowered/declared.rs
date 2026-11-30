@@ -177,7 +177,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         }
         for arg in args.iter() { if holds_view(&arg.ty) { borrows.push(nikaia_std::block::Text::from(names.resolve(arg.name).to_string())); } }
     }
-    let mut params: Vec<(String, Ty)> = vec![];
+    #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
     let mut mutates = false;
     if receiver.is_some() {
         let subject = match receiver { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -189,7 +189,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         params.push((self_name, Ty::Named { name: owner, args: vec![], view: subject.is_ref }));
         mutates = subject.is_mut && subject.is_ref;
     }
-    #[allow(unused_mut)] let mut mutable: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     params.reserve(args.iter().size_hint().0); for arg in args.iter() {
         let arg_name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
         let mut ty = written_ty(names, aliases, &arg.ty).parameterise(&parameters);
@@ -200,7 +200,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         params.push((nikaia_std::block::Text::from(arg_name.to_string()), ty));
         if arg.mutable { mutable.push(arg_name); }
     }
-    let mut bounds: Vec<(String, Vec<String>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
+    let mut bounds: Vec<(String, Vec<String>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
     bounds.reserve(generics.iter().size_hint().0); for generic in generics.iter() {
         if generic.bounds.is_empty() { continue; }
         let mut written: Vec<String> = vec![];
@@ -261,7 +261,7 @@ pub(crate) fn default_text(expr: &Expr) -> String {
 }
 
 pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, trait_name: &str, method: &TraitMethod, public: bool) -> DeclaredFn {
-    let mut params: Vec<(String, Ty)> = vec![];
+    #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
     if method.receiver.is_some() {
         let subject = nikaia_std::index::or(match method.receiver.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -271,7 +271,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
         let self_name: String = String::from("self");
         params.push((self_name, Ty::Named { name: owner, args: vec![], view: subject.is_ref }));
     }
-    let mut mutable: Vec<String> = vec![];
+    let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     params.reserve(method.args.iter().size_hint().0); for arg in method.args.iter() {
         let arg_name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
         params.push((nikaia_std::block::Text::from(arg_name.to_string()), written_ty(names, aliases, &arg.ty)));

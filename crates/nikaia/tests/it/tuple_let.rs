@@ -62,8 +62,8 @@ fn main() throws {
 }
 
 /// **The line Part I 8.1.2 writes**, which is one of the two sites this exists
-/// for. It used to be reached by its tuple — `let r = overlap { … }`, then
-/// `r.0` — which works and reads worse than what the page promises.
+/// for, written as ADR-async-v7 D6 writes it: a tuple of `async e`, taken
+/// apart.
 #[test]
 fn part_one_eight_one_twos_own_line_is_a_program() {
     let source = r#"
@@ -71,10 +71,7 @@ fn one() -> i64 { return 1 }
 fn two() -> i64 { return 2 }
 
 fn main() throws {
-    let (a, b) = overlap {
-        one()
-        two()
-    }
+    let (a, b) = (async one(), async two())
     println(f"{a} {b}")
 }
 "#;

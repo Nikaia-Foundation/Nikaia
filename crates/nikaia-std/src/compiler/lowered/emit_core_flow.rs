@@ -764,7 +764,7 @@ impl EmitState {
     pub(crate) fn emit_core_try_catch<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, guarded_expr: &Expr, handler: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let dropped = walk.dropped_catch == node_key(guarded_expr) || self.facts.dropped_catches.contains(&node_key(guarded_expr));
         let passing = self.fatal_passing(world, guarded_expr, handler);
-        let unread = !host.block_mentions(handler, "error") && passing.is_empty() && !emit_catch_is_a_scope(world, guarded_expr);
+        let unread = !host.block_mentions(handler, "error") && passing.is_empty() && !emit_catch_is_a_scope(world, guarded_expr) && !self.facts.fatal_passing.contains_key(&node_key(guarded_expr));
         let mut hold: String = String::from("");
         if walk.async_hold != "" && walk.async_hold == format!("__hold_{}", node_key(guarded_expr)) { hold = nikaia_std::block::Text::from(walk.async_hold.to_string()); }
         let an_else = unread && self.block_pauses(world, handler) && hold == "";
@@ -835,7 +835,7 @@ impl EmitState {
         let mut named = caught && self.caught_channel_is_named(world, guarded_expr);
         let mut sum: Option<String> = None;
         if caught { sum = self.caught_sum(world, guarded_expr); }
-        let mut boxed = false;
+        let mut boxed = false; #[allow(clippy::redundant_locals)] let passing = passing;
         if caught && a_scope {
             sum = Some(String::from(""));
             boxed = true;
@@ -884,9 +884,10 @@ impl EmitState {
         let inside = flow.handling(named);
         let mut boxed_names: Vec<String> = vec![];
         if boxed { boxed_names.push(String::from("error")); }
-        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
+        let caught_full = opened_as != "" && host.block_mentions(handler, "full");
+        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, caught_full: caught_full, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if caught_full { opening = Some(format!("let error: std::boxed::Box<dyn std::error::Error> = error.into(); let __nikaia_full = nikaia_std::error::Full::full(&error); #[allow(unused_variables)] let error = nikaia_std::error::opened::<{}>(error);", opened_as)); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
             let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
@@ -902,6 +903,11 @@ impl EmitState {
             let copy = if self.on_block_types() { "copy_owned" } else { "to_owned" };
             out.push(&format!(" {{\n{}Ok(value) => value.{}(),\n", pad, copy));
         } else { out.push(&format!(" {{\n{}Ok(value) => value,\n", pad)); }
+        let mut boxed: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let passing = passing;
+        if nested && !passing.is_empty() { boxed = passing.copy_owned(); } else if passing.is_empty() && (nested || fallback) && !gated {
+            let known = self.facts.fatal_passing.get(&at);
+            if known.is_some() { boxed = match known { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }.copy_owned(); }
+        }
         let mut handler_takes: String = format!("Err({}) => ", bound); #[allow(clippy::redundant_locals)] let passing = passing;
         if !passing.is_empty() && nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into()) == "supervisor::run" {
             out.push(&format!("{}Err(nikaia_std::supervisor::Stopped::Handed(error)) => return Err(error.into()),\n", pad));
@@ -917,7 +923,7 @@ impl EmitState {
                 let contract = match own { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 for ty in contract.fails_with.iter() { if !ty.contains("::") && !named.contains(ty) && emit_is_fatal(&self.own_contracts, ty) { out.push(&format!("{}Err(nikaia_std::task::Boxed(error)) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } }
             }
-        } else if nested && !passing.is_empty() { for ty in passing.iter() { if !ty.contains("::") { out.push(&format!("{}Err(error) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } } } else if !passing.is_empty() {
+        } else if !boxed.is_empty() { for ty in boxed.iter() { if !ty.contains("::") { out.push(&format!("{}Err(error) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } } } else if !passing.is_empty() {
             let caught_in = self.caught_sum(world, guarded_expr);
             if caught_in.is_none() {
                 out.push(&format!("{}Err(error) => return Err(error.into()),\n", pad));

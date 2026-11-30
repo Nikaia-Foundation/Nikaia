@@ -3252,7 +3252,7 @@ equates = true
 hashes = true
 
 [type."ListOperatorsAccount"]
-fields = ["balance: i32", "owner: String"]
+fields = ["balance: i32", "owner: ref String"]
 compares = true
 equates = true
 hashes = true

@@ -91,7 +91,7 @@ impl CheckState {
                     } else { indexed = true; }
                 }
             }
-            let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            #[allow(unused_mut)] let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             for ask in beside.iter() {
                 let mut seen = false;
                 for one in types.iter() { if one.0 == ask.0 { seen = true; } }
@@ -108,14 +108,19 @@ impl CheckState {
                 } else { self.findings.push(a_number_asked_for_two_types(&head.name, head.element, &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1)); }
                 continue;
             }
-            let mut decided: Option<String> = None;
+            let mut decided: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
             if !types.is_empty() { decided = Some(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0.to_string())); } else if indexed { decided = Some(String::from("i64")); }
             let mut held: String = String::from("i32");
             if decided.is_some() { held = nikaia_std::block::Text::from(nikaia_std::index::or(decided.as_deref(), || "").to_string()); } else {
                 for member in members.iter() {
                     for given in member.1.given.iter() { if given.0.beyond || !integer_fits(&given.0.value, "i32") { held = String::from("i64"); } }
                     for shifted in member.1.shifted.iter() { if shifted.beyond || !integer_fits(&shifted.value, "i32") { held = String::from("i64"); } }
-                    for put in member.1.written.iter() { for literal in put.1.iter() { if !integer_fits(&literal.1, "i32") { held = String::from("i64"); } } }
+                    for put in member.1.written.iter() {
+                        for literal in put.1.iter() {
+                            let literal = *literal;
+                            if !integer_fits(&literal.1, "i32") { held = String::from("i64"); }
+                        }
+                    }
                 }
             }
             let mut why: Option<String> = None;
@@ -160,7 +165,16 @@ impl CheckState {
             }
             let mut of_a_map = false;
             for member in members.iter() { of_a_map = of_a_map || self.flow.open_map_parts.contains_key(&member.0); }
-            if held != "i32" && of_a_map { for member in members.iter() { for put in member.1.written.iter() { for literal in put.1.iter() { self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(held.to_string())); } } } }
+            if held != "i32" && of_a_map {
+                for member in members.iter() {
+                    for put in member.1.written.iter() {
+                        for literal in put.1.iter() {
+                            let literal = *literal;
+                            self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(held.to_string()));
+                        }
+                    }
+                }
+            }
             if decided.is_some() || typed {
                 let ty = nikaia_std::block::Text::from(held.to_string());
                 if sums.contains_key(&head_at) {
@@ -188,8 +202,16 @@ impl CheckState {
                     }
                     for put in member.1.written.iter() {
                         let mut suffixed = put.2;
-                        for literal in put.1.iter() { if !integer_fits(&literal.1, "i32") { suffixed = true; } }
-                        if ty != "i64" && suffixed || in_place { for literal in put.1.iter() { self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string())); } }
+                        for literal in put.1.iter() {
+                            let literal = *literal;
+                            if !integer_fits(&literal.1, "i32") { suffixed = true; }
+                        }
+                        if ty != "i64" && suffixed || in_place {
+                            for literal in put.1.iter() {
+                                let literal = *literal;
+                                self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string()));
+                            }
+                        }
                     }
                 }
             }

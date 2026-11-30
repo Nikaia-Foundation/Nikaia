@@ -1,0 +1,49 @@
+// #2767: every bundle `nikaia run` links a program against is built in one
+// shared target directory, where Cargo names a `std` at another path with a
+// hash of its own but a dynamic library's file with none. With one library
+// name for every `std`, a bundle built from one `std` overwrote the library a
+// record of another still named beside that `std`'s `rlib`, and a script
+// compiled against the `rlib` failed to link (`undefined symbol:
+// nikaia_std::error::crossed_lines`). Now each bundle's library is named for
+// the `std` it is built from: the record names `libnikaia_run_bundle_<key>`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The record's library, its 16 hex digits of key shown as `<key>`.
+fn library_of(record: String) -> String {
+	let dylib = record.lines().nth(1) ?? return "no library line"
+	let (_, file) = dylib.rsplit_once("/") ?? return "no file name"
+	let (stem, _) = file.rsplit_once(".") ?? return "no extension"
+	let (base, key) = stem.rsplit_once("_") ?? return stem
+	let hex = key.len() == 16
+		&& key.scalars.all(fn(c) { (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') })
+	if !hex {
+		return stem
+	}
+	return f"{base}_<key>"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let cache = f"{tmp.path().to_text()}/cache"
+	fs::write("thrown.nika", tmp, "fn main() throws {\n\tprintln(\"it runs\")\n}\n")
+	let out = process::run(
+		toolchain(),
+		["run", "thrown.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_CACHE_DIR", cache)],
+	)
+	println(out.stdout.trim())
+	println(f"exit {out.code}")
+	let bundles = fs::read_dir("cache/run-bundle", tmp)
+	for bundle in bundles {
+		let record = fs::read_to_string(f"cache/run-bundle/{bundle.display()}/built", tmp)
+		println(library_of(record))
+	}
+}

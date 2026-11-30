@@ -926,6 +926,10 @@ pub struct CheckFacts {
     /// A `catch` whose value is not used (#885): the guarded value and the
     /// handler's are both dropped.
     pub dropped_catches: collections::BTreeSet[i64],
+    /// The fatal errors that pass a `catch` its handler does not name
+    /// (ADR-345 D2), by the guarded expression: the emitter hands them on
+    /// where they arrive in the box (a guarded block, a group, #990).
+    pub fatal_passing: collections::BTreeMap[i64, Vec[String]],
     /// `s.bytes` on text: the text's own bytes, borrowed (ADR-320 D11).
     pub text_bytes: collections::BTreeSet[i64],
     /// **A cut a `let mut` changes, given its source's text**
@@ -1328,6 +1332,7 @@ impl CheckFacts {
             owned_catches: collections::BTreeSet(),
             nullable_catches: collections::BTreeSet(),
             dropped_catches: collections::BTreeSet(),
+            fatal_passing: collections::BTreeMap(),
             text_bytes: collections::BTreeSet(),
             given_cuts: collections::BTreeSet(),
             cut_gives: collections::BTreeSet(),

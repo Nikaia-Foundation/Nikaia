@@ -1375,11 +1375,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.a_sequence_that_cannot_do_this(world, on, method, contract, &found, span);
     state.counts_in_usize(key, args);
     if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(&node) { state.facts.path_methods.insert(node, false); }
-    let mut passed: Vec<(String, Ty)> = vec![];
+    #[allow(unused_mut)] let mut passed: Vec<(String, Ty)> = vec![];
     let mut values: Vec<i64> = vec![];
     let mut literals: Vec<bool> = vec![];
     let mut integers: Vec<bool> = vec![];
-    let mut texts: Vec<String> = vec![];
+    let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
     for (name, ty, value, literal, integer, text) in nikaia_std::index::or(state.flow.method_passed.remove(&node), || vec![].into()) {
         passed.push((name, ty));
         values.push(value);

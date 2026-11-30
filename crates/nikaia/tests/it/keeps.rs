@@ -187,7 +187,7 @@ fn a_parameter_a_task_names_is_kept() {
     assert_eq!(
         keeps(
             "fn start(text: String, n: i64) -> i64 throws {\n\
-             \x20   let h = spawn fn { println(f\"{text}\") }\n\
+             \x20   let h = async(detached) fn { println(f\"{text}\") }\n\
              \x20   return n + 1\n\
              }",
             "start"
@@ -201,7 +201,7 @@ fn a_parameter_a_task_names_is_kept() {
     assert_eq!(
         keeps(
             "fn start(text: String, n: i64) -> i64 throws {\n\
-             \x20   let h = spawn fn { println(f\"{text}\") }\n\
+             \x20   let h = async(detached) fn { println(f\"{text}\") }\n\
              \x20   return n\n\
              }",
             "start"
