@@ -4,17 +4,11 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-+1*Dj02G4WqR)4[fCjhtOvrx}]8VD5]3T_1~VEN! proved R(h1,h5,c1:1:0:1)
--cS1Uh.nw.p:J]g{08qV[ZHe*ph7D5gqn.Z}9G^e proved R(h0,h4,c1:1:0:1)
 0O_+RgVBnO[M%5CnNr_WPLptC6%U[zI1sKQ/1G!T proved R(h2,h5,c1:1:0:1)
 3+)T*@tAD8F$4hp`!by@[/t:9*?`2[FRlN3uLia} refuted b2.2
-6t3S7dky_/(n`RH-Le_8fIuv^rMeI6!z%:9K3jaH refuted b1.1
-=a`c{PbHrpojr{J7o%of3g5srnE6phWRa=vTo=xY proved R(h5,h6,c0:1:1:1)
-I~I3WX`3STmp!~JeK}iA6Nu#`-7*tiqfvXt-Q[ve proved R(h2,h4,c0:1:1:1)
 MJqNh0)ge2M9l{[E}}hqW2tTq*E~srmS#_rFdGyS refuted d0,1,2
 W[F1_ja~^}z[P%7Ju=wHhN/hzT(:xG_S.RsR[5YC proved S0[R(h3)|R(h0,h4,c1:1:0:1)]
 WwT0j2lc*[eg!fT]WBYfK~K$CCI98h%b+QbpQWnj refuted b3.2
 XcQ3G0$?R$k7)H*R)i:G5Gtb/h#u]T75l^PvV[]m proved R(h3,h5,c0:1:1:1)
 [sOQjtznz^_G8($f#{aPiIC$Ra=znOIipz42?(K3 refuted d2
-bW#.ZS@d!qFdv4wDh=~-1Uuo:5yYT+{ao:JUg{a~ proved R(h0,h4,c1:1:0:1)
 u1Q[4ONFnDp0_!-W~h7_MOttPbXN%*zt~Ow__T3@ proved R(h5,h6,c0:1:1:1)
