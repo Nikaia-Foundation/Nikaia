@@ -1,0 +1,30 @@
+// `nikaia fmt` does not cut a line at an operator in the head of an `if`,
+// `while`, `for` or `match` whose block closes on the same line: it breaks
+// the block instead, so no condition is split between an operand and its
+// operator (#2740, ADR-337 D1); a `while` head likewise. Formatting twice
+// changes nothing, and the program still runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/order.nika"
+	let source = "fn order_of(order: i64) -> Ordering sync {\n    return if order < 0 { Ordering::Less } else if order > 0 { Ordering::Greater } else { Ordering::Equal }\n}\n\nfn main() throws {\n    let mut remaining_count_of_steps = 2\n    while remaining_count_of_steps > 0 && remaining_count_of_steps < 10 { remaining_count_of_steps = remaining_count_of_steps - 1 }\n    println(f\"{order_of(3) == Ordering::Greater} {remaining_count_of_steps}\")\n}\n"
+	fs::write("order.nika", tmp, source)
+	process::run(nikaia, ["fmt", file.clone()])
+	let once = fs::read_to_string("order.nika", tmp)
+	print(once)
+	process::run(nikaia, ["fmt", file.clone()])
+	let twice = fs::read_to_string("order.nika", tmp)
+	println(f"idempotent: {once == twice}")
+	let ran = process::run(nikaia, ["run", file.clone()])
+	print(ran.stdout)
+}

@@ -6,10 +6,8 @@ page collects and points; it does not decide. A decision lives in an ADR, an
 owner's answer on an issue, or an issue's *Done when*; what the prover reads
 today is shown in the guide, whose examples CI runs against the compiler.
 
-Written 2026-11-29, from the decision basis of 2026-10-24 on
-"A formally verified compiler? Decision basis for using Nikaia's proofs on the
-compiler itself" ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796))
-and the owner's discussion of 2026-11-29. Its companion on the meaning of the
+Written 2026-11-29 ([#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796)).
+Its companion on the meaning of the
 language is [`formal-semantics.md`](formal-semantics.md).
 
 ## 1. What a program can prove today
@@ -27,9 +25,12 @@ a claim is an `assert`. Shown with runnable examples in
   clause, on purpose.
 * **Loop invariants** are found by the compiler
   ([ADR-361](specification/adr/adr-361.md) D5); an `assert` inside the loop
-  may be one (D3), and writing one is never required. A separate syntax for
-  invariants and ghost code is not planned ("Invariants over every slot of a
-  table", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)).
+  may be one (D3), and writing one is never required. Unlike Dafny or SPARK, a
+  program never has to write quantified invariants or ghost variables: the
+  compiler is to find those too, a fact about every slot of a table among them
+  ("Invariants over every slot of a table: array smashing as a strategy of
+  ADR-361 D5", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770),
+  being prepared).
 * **Named properties** ([ADR-381](specification/adr/adr-381.md), built in
   #797): a pure (`sync`) `bool` function of one argument in a claim, such as
   `assert(is_sorted(xs))`, is proved by name, carried to the callers and known
@@ -37,8 +38,10 @@ a claim is an `assert`. Shown with runnable examples in
 * **Index and overflow checks** are proved where they can be and dropped
   ([ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md) D11); the rest stay checks.
 * **Recursion, partly**: a postcondition holds at the function's own
-  recursive call, induction for partial correctness. Termination is not
-  proved.
+  recursive call, induction for partial correctness. That every loop and call
+  ends is not proved yet; the compiler is to find a decreasing measure itself,
+  as it finds invariants, and report each loop and recursion first (decided,
+  section 4; [#1577](https://github.com/Nikaia-Foundation/Nikaia/issues/1577)).
 
 What it does not reach yet is shown, with examples CI runs, in
 [`guide/prover.md`](../guide/prover.md) (*Where it stops today*); each gap has
@@ -99,6 +102,7 @@ compiler uses, the certificate checker, the operating system.
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
 | A proof is used only with a checked certificate | ADR-270 D5 | built |
 | Kani checks the proved facts on the emitted Rust, in a run on `main` beside the CI, never in front of it | ADR-proof-kani-v1 D1-D8 | decided; issues #2721, #2724, #2725, #2727 |
+| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-361's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577; [ADR-termination-v1](specification/adr/adr-termination-v1.md) | decided, not built |
 | **The Kani switch holds for every lowering**: `test`, `build`, `check` and `lower-std`, so the compiler itself is checked; the run stays on `main` | owner, 2026-11-29 | decided; ADR-proof-kani-v1 D1 and D7 still say `nikaia test` and the tests' crates, and change after the owner has reviewed the ADRs |
 
 Open:
@@ -107,7 +111,6 @@ Open:
 | :--- | :--- |
 | A formal semantics of Nikaia | #796, question 3; basis [`formal-semantics.md`](formal-semantics.md) |
 | Whether a proof assistant may enter the repository | `formal-semantics.md`, never asked |
-| Termination | "Decision: should the compiler prove that functions and loops terminate" (#1577) |
 | A rule over every element; `std`'s sorted contracts | "Facts about data, steps 2-3" (#798) |
 | What a function hands back as a fact for its callers | #2552 |
 | Products and quotients of two unknowns | #386 |
@@ -134,7 +137,7 @@ built with AI that is the point of it.
 | Needed | Today | Issues |
 | :--- | :--- | :--- |
 | Something to prove against: a formal semantics of Nikaia, written in Nikaia | the syntax is a grammar; the rest is prose | none for the language; #1593 for a subset |
-| A logic that can state compiler properties: quantifiers over lists, trees and maps, induction, non-linear arithmetic, termination | linear arithmetic, named properties, partial induction | #798, #1577, #386 |
+| A logic that can state compiler properties: quantifiers over lists, trees and maps, induction, non-linear arithmetic, termination | linear arithmetic, named properties, partial induction; termination decided (report first) | #798, #1577, #386 |
 | Specifications in the compiler's code, which the owner's rule of 2026-11-08 has to tell apart from an `assert` that only raises the figure | 4 contracts in 275 files | none |
 | A small kernel: every new form of reasoning gets a certificate format and a checker rule, and the checker stays small | the certificate checker | #1104 (free of run-time errors) |
 | An independent check for every layer | see below | |

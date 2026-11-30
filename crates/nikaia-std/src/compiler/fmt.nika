@@ -824,9 +824,14 @@ impl FmtPrinter {
         // The loosest operators outside any bracket first, then the last
         // bracket that holds a list or a block, and a chain of method calls
         // last: a call's arguments go apart before the calls do.
+        // An operator in the head of an `if`, `while`, `for` or `match` whose
+        // block closes on this line is not cut: the block goes apart instead,
+        // so no head is split between an operand and its operator (#2740).
+        let heads = fmt_closed_head(toks, shape, last)
         let loosest = fmt_loosest(toks, shape, last)
-        if loosest > 0 && loosest < 7 {
-            return fmt_cut(line, fmt_operators(toks, shape, last, loosest))
+        let open_loosest = fmt_loosest(toks, shape, heads - 1)
+        if open_loosest > 0 && open_loosest < 7 {
+            return fmt_cut(line, fmt_operators(toks, shape, heads - 1, open_loosest))
         }
         // A line that opens a block breaks its first group, a signature's
         // parameters before its result type; any other line its last.
@@ -865,6 +870,28 @@ impl FmtPrinter {
         }
         return fmt_cut(line, calls)
     }
+}
+
+// Where the first `if`, `while`, `for` or `match` outside any bracket stands
+// whose block, a `{` outside any bracket after it, closes on this line; past
+// the last code token if there is none.
+fn fmt_closed_head(toks: ref Vec[FmtToken], shape: ref FmtShape, last: i64) -> i64 sync {
+    let mut head = -1
+    for k in 0..<last + 1 {
+        if shape.depth[k] == 0 {
+            let t = toks[k].clone()
+            let word = t.kind == FmtKind::Word && (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match")
+            if word && head < 0 {
+                head = k
+            } else if head >= 0 && t.kind == FmtKind::Open && t.text == "{" {
+                let close = fmt_partner(toks, k)
+                if close >= 0 && close <= last {
+                    return head
+                }
+            }
+        }
+    }
+    return last + 1
 }
 
 // How loosely the loosest binary operator outside any bracket binds, 0 if

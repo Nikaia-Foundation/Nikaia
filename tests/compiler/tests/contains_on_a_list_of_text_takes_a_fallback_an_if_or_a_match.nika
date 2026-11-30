@@ -1,0 +1,18 @@
+// `contains` on a list of text takes text a fallback, an `if` or a `match`
+// hands back (#2970): the value is lent as text, as a name's is.
+use std::collections
+
+fn main() throws {
+    let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
+    m.insert(1, "a")
+    let names: Vec[String] = ["a", "b"]
+    let hit = ["a", "b"].contains(m[1] ?? "")
+    let miss = ["a", "b"].contains(m[2] ?? "z")
+    let kept = names.contains(m[1] ?? "")
+    let branch = ["a", "b"].contains(if m.len() > 0 { "b" } else { "c" })
+    let picked = ["a", "b"].contains(match m.len() {
+        1 => "a",
+        else => "c",
+    })
+    println(f"{hit} {miss} {kept} {branch} {picked}")
+}

@@ -15,8 +15,8 @@ star ([`formal-verification.md`](formal-verification.md) section 5); they are
 findings and ideas, not decisions. Issues that touch a formal semantics:
 none for the language as a whole; "Write down the semantics of the reduced
 Nikaia subset that copy-and-patch stencils are proved against" (#1593,
-`blocked`, `future`) for a subset; "Decision: should the compiler prove that
-functions and loops terminate" (#1577, `decision`).
+`blocked`, `future`) for a subset; termination, decided by the owner on
+2026-11-30 (report first, require later; #1577).
 
 ## From zero
 
