@@ -478,6 +478,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
         }, || "".into());
         settled = world.own.code_throws.contains_key(&format!("{}::{}", here, name));
     }
+    if check_core_call_the_prelude_claim(&state, world, func, "panic") { settled = true; }
     if state.flow.guarded.is_some() && !settled {
         let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
