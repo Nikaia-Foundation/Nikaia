@@ -508,6 +508,25 @@ impl EmitState {
                         }
                     }
                 }
+            } else if params == "" {
+                // **Any other sum keeps a later failure of another member
+                // too** (ADR-async-v7 D21, #2997): a group whose channel
+                // cannot carry a crash (D35) fails in the function's own
+                // sum, and each unread failure is kept. A member whose
+                // `Send` the emitter cannot see joins as its long form.
+                for member in members {
+                    let variant = sum_variant(member)
+                    let held = self.sum_member_held(world, member, params)
+                    if held.starts_with("nikaia_std::error::Thrown<") {
+                        for other in members {
+                            let other_held = self.sum_member_held(world, other, params)
+                            if other != member && other_held.starts_with("nikaia_std::error::Thrown<") {
+                                let other_variant = sum_variant(other)
+                                out.push(f"            ({name}::{variant}(first), {name}::{other_variant}(later)) => {{ #[allow(unused_imports)] use nikaia_std::error::{{LaterNot as _, LaterSend as _}}; (&&nikaia_std::error::Later::new(first, later)).join() }}\n")
+                            }
+                        }
+                    }
+                }
             }
             out.push("            _ => {}\n        }\n    }\n}\n")
             // **Where a failure crossed a task's boundary** (ADR-async-v7

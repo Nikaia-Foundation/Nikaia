@@ -1,6 +1,7 @@
 // #99, ADR-286 D24, D26: a crate `nikaia_fake` with no `.nika` sources and no
 // ledger is refused by name, not trusted for its prefix; a key by version is a
-// `use` name, so an identifier; a table by version says `version` or `git`.
+// `use` name, so an identifier; a table by version says `version` (a `git`
+// is no package by version since #2958).
 use std::env
 use std::fs
 use std::process

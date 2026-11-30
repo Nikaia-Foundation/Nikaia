@@ -191,10 +191,28 @@ pub struct Lockfile {
     /// graph, and a record that drops one is not the whole answer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependencies: BTreeMap<String, BTreeSet<String>>,
+    /// The Nikaia packages by `git`, per dependency name: where each was
+    /// fetched from and the content hash of what was there
+    /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+    /// D4, D10; #2958). Written and checked by the compiler's
+    /// `project_git_resolve`; held here only so that a save keeps it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub git: BTreeMap<String, GitPin>,
     /// `BTreeMap`, so the file is byte-identical for identical inputs rather
     /// than ordered by whatever a hash map felt like.
     #[serde(default)]
     pub units: BTreeMap<String, UnitRecord>,
+}
+
+/// One entry of `nikaia.lock`'s `[git]` (#2958): the compiler's
+/// `ProjectGitPin`, as the file spells it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitPin {
+    pub url: String,
+    pub rev: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub subdir: String,
+    pub hash: String,
 }
 
 impl Lockfile {
@@ -203,6 +221,7 @@ impl Lockfile {
             version: LOCK_VERSION,
             toolchain: toolchain.into(),
             dependencies: BTreeMap::new(),
+            git: BTreeMap::new(),
             units: BTreeMap::new(),
         }
     }

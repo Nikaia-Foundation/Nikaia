@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_ProjectTestsRefusal__io_IoErro
         match (self, later) {
             (__NikaiaThrows_ProjectTestsRefusal__io_IoError::ProjectTestsRefusal(first), __NikaiaThrows_ProjectTestsRefusal__io_IoError::ProjectTestsRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_ProjectTestsRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectTestsRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_ProjectTestsRefusal__io_IoError::ProjectTestsRefusal(first), __NikaiaThrows_ProjectTestsRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_ProjectTestsRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectTestsRefusal__io_IoError::ProjectTestsRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }
@@ -318,6 +320,7 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
                 { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", key, at)); };
             },
             DependencyShape::Nikaia => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+            DependencyShape::Git => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
             DependencyShape::Rust => { },
         }
     }
