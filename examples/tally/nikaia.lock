@@ -41,7 +41,7 @@ hashbrown = [
     "0.17.2",
 ]
 hermit-abi = ["0.5.3"]
-io-uring = ["0.7.16"]
+io-uring = ["0.7.17"]
 js-sys = ["0.3.107"]
 lasso = ["0.7.3"]
 libc = ["0.2.191"]
