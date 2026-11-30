@@ -1,0 +1,19 @@
+error[NK1135]: There's no type called `net::Udp`.
+  --> tests/a_type_its_std_module_does_not_declare_is_refused.nika:8:1
+   |
+ 8 | struct Peer {
+   | ^^^^^^^^^^^^^
+   |
+   = note: `std::net` does not declare `Udp`.
+   = note: The types of `std::net` are `Connection`, `Listener`, `Tls`.
+   = help: Check the spelling, or use one of the module's types.
+error[NK1135]: There's no type called `fs::Dir`.
+   --> tests/a_type_its_std_module_does_not_declare_is_refused.nika:17:1
+    |
+ 17 | fn opened(d: fs::Dir) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `std::fs` does not declare `Dir`.
+    = note: The types of `std::fs` are `File`, `Mapped`, `Metadata`, `Path`, `Root`, `Seek`, `Writer`.
+    = help: Check the spelling, or use one of the module's types.
+2 type errors

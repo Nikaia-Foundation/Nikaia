@@ -71,6 +71,11 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
             Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped") && inner.is_empty(),
             _ => false,
         };
+        let over_string = match given {
+            Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str") && inner.is_empty(),
+            _ => false,
+        };
+        if over_string { state.facts.text_entries.insert(id_of(arg) as i64); }
         if !over_bytes && !over_text && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
         if over_bytes && cut > key.start() {

@@ -639,7 +639,7 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
     for ledger in [own, world.library] {
         for (key, methods) in ledger.traits.iter() {
             let name = nikaia_std::index::or(key.strip_prefix(&*prefix), || "");
-            let public = methods.iter().any(|m| { nikaia_std::index::or(ledger.functions.get(&format!("{}::{}", key, m)).map(|__nikaia_it| __nikaia_it.public), || false) });
+            let public = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |m| { nikaia_std::index::or(ledger.functions.get(&format!("{}::{}", key, m)).map(|__nikaia_it| __nikaia_it.public), || false) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if !name.contains("::") && !name.is_empty() && public { names.insert(format!("{} as _", name)); }
         }
     }

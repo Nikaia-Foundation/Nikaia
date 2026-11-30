@@ -1706,6 +1706,10 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     if part_opens.len() > 0 {
         state.flow.open_parts.insert(id, part_opens)
     }
+    // **A hull of an open number, and what it hands out** (#2690).
+    if ty == null && state.an_open_hull_bound(world, bound, value) {
+        let marked = state.flow.open_hulls.insert(id)
+    }
     if element_at != null {
         state.flow.open_elements.insert(id, element_at ?? 0)
         if element_levels > 1 {

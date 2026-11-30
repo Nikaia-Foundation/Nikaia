@@ -522,6 +522,10 @@ pub struct CheckFacts {
     /// where nothing annotates it, so the call names it (`.sum::<i64>()`).
     pub summed: collections::BTreeMap[i64, String],
     pub copied_walks: collections::BTreeSet[i64],
+    /// **A name read whose value is a range**, by the read (a `Seq` that
+    /// replays, ADR-293 D16): a chain over it is one loop over the kept
+    /// range itself (ADR-chain-loop-v1 D6 rule 3, #2927).
+    pub kept_ranges: collections::BTreeSet[i64],
     /// **A `cloned()` over elements already owned below**, by the call
     /// (ADR-384 D2): nothing else holds them, so the lowering writes nothing.
     pub owned_clones: collections::BTreeSet[i64],
@@ -739,6 +743,11 @@ pub struct CheckFacts {
     /// **An argument of a grammar's entry that is a `Bytes`** (ADR-grammar-input-v1 D1), by
     /// the argument: the call enters the grammar's copy over bytes.
     pub bytes_entries: collections::BTreeSet[i64],
+    /// **An argument of a grammar's entry that is a `String` or a view of
+    /// one** (#2716), by the argument: a `@stream` entry's walk hands it to
+    /// the engine as text (`parse_<rule>_str_each`), which is not checked as
+    /// UTF-8 again.
+    pub text_entries: collections::BTreeSet[i64],
     /// **A grammar of this file entered with a `Bytes`**, by its name: it is
     /// lowered a second time, with `input bytes;`.
     pub bytes_grammars: collections::BTreeSet[String],
@@ -1151,6 +1160,7 @@ impl CheckFacts {
             text_slot_collects: collections::BTreeSet(),
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
+            kept_ranges: collections::BTreeSet(),
             owned_clones: collections::BTreeSet(),
             defaulted_entries: collections::BTreeMap(),
             filter_patterns: collections::BTreeSet(),
@@ -1228,6 +1238,7 @@ impl CheckFacts {
             set_alternatives: collections::BTreeMap(),
             task_handles: collections::BTreeSet(),
             bytes_entries: collections::BTreeSet(),
+            text_entries: collections::BTreeSet(),
             bytes_grammars: collections::BTreeSet(),
             text_grammars: collections::BTreeSet(),
             method_options: collections::BTreeMap(),

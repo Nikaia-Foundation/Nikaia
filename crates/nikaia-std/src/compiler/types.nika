@@ -110,12 +110,46 @@ fn known_names(own: ref Ledger, library: ref Ledger, declared: ref collections::
     known.extend(BUILT_IN)
     for (key, _) in library.types {
         known.insert(key.clone())
+        library_module(key, known)
+    }
+    // A type `std` declares only through its functions (`html::Raw::new`)
+    // is known by them, and each function's module is a module of `std`.
+    for (key, _) in library.functions {
+        let before = before_last_segment(key)
+        if before.contains("::") {
+            known.insert(before.clone())
+        }
+        library_module(key, known)
     }
     for (key, _) in own.types {
         with_its_last_segment(key, known)
     }
     known.extend(declared.clone())
     return known
+}
+
+// What stands before the last `::` of `key`; `""` for a bare name.
+fn before_last_segment(key: ref String) -> String {
+    let c: Vec[scalar] = key.scalars.collect()
+    let mut last = -1
+    for at in 0..<c.len() {
+        if at + 1 < c.len() && c[at] == ':' && c[at + 1] == ':' {
+            last = at
+        }
+    }
+    if last < 0 {
+        return ""
+    }
+    return slice(c, 0, last)
+}
+
+// The module a library key stands in, marked `module::` in `known`: no type
+// is named with a trailing `::`, so the mark meets no written type.
+fn library_module(key: ref String, mut known: collections::BTreeSet[String]) {
+    let module = before_last_segment(key)
+    if module.len() > 0 {
+        known.insert(f"{module}::")
+    }
 }
 
 // The type parameters a function or a struct declares.
@@ -639,8 +673,12 @@ fn written_at_the_boundary(names: ref winnow_grammar::InternerContext, ty: ref T
         }
         return
     }
-    if !ty.is_tuple && ty.code == null && !known.contains(name) && !name.contains("::") {
-        out.push(nothing_declares(name, known, span))
+    if !ty.is_tuple && ty.code == null && !known.contains(name) {
+        if !name.contains("::") {
+            out.push(nothing_declares(name, known, span))
+        } else {
+            nothing_in_its_module(name, known, span, out)
+        }
     }
     // A function type's `from` names its parameters (ADR-views-v4 D14).
     if ty.code != null {
@@ -663,6 +701,33 @@ fn nothing_declares(name: ref String, known: ref collections::BTreeSet[String], 
         return refusal("NK1135", span.clone(), f"`{name}` needs its module in front of it.", [f"Its full name is `{module}::{name}`: a type from a module is written with the module's name."], f"Write `use std::{module}` at the top of the file, and `{module}::{name}` here.")
     }
     return refusal("NK1135", span.clone(), f"There's no type called `{name}`.", ["A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter."], f"Check the spelling, or declare `{name}` with `struct` or `enum`.")
+}
+
+// **`NK1135` for a type written with a module of `std` in front that the
+// module does not declare** (ADR-096, Part III C.1, #2702): `net::Udp` was
+// lowered and came back as `rustc`'s "cannot find type". A module no ledger
+// of `std` knows is left to `NK2504` or the package's own modules, and
+// `meta`'s types (`meta::Field`, `meta::Type`) the compiler answers itself
+// (ADR-grammar-typed-read-v2 D4).
+fn nothing_in_its_module(name: ref String, known: ref collections::BTreeSet[String], span: ref Span, mut out: Vec[Finding]) {
+    let module = before_last_segment(name)
+    if module == "meta" || !known.contains(f"{module}::") {
+        return
+    }
+    let mut offered: Vec[String] = []
+    let prefix = f"{module}::"
+    for key in known {
+        if key.starts_with(ref prefix) && key.len() > prefix.len() {
+            let rest = key.strip_prefix(ref prefix) ?? ""
+            let c: Vec[scalar] = rest.scalars.collect()
+            if !rest.contains("::") && c.len() > 0 && c[0] >= 'A' && c[0] <= 'Z' {
+                offered.push(f"`{rest}`")
+            }
+        }
+    }
+    let name_only = name.strip_prefix(ref prefix) ?? ""
+    let note = if offered.len() == 0 { f"`std::{module}` declares no type." } else { f"The types of `std::{module}` are {offered.join(", ")}." }
+    out.push(refusal("NK1135", span.clone(), f"There's no type called `{name}`.", [f"`std::{module}` does not declare `{name_only}`.", note], "Check the spelling, or use one of the module's types."))
 }
 
 /// **Whether nothing this compiler reads knows a type by this name**

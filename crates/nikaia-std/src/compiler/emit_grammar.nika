@@ -380,7 +380,7 @@ impl EmitState {
         out.push(f"\n#[allow(non_snake_case)]\npub fn {emit_stream_reader_name(name, rule_name)}(reader: impl ::std::io::Read + Send + 'static) -> impl Iterator<Item = {self.rust_result()}<{item}, nikaia_std::grammar::ParseError>> {{ ")
         out.push("let (__wg_tx, __wg_rx) = ::std::sync::mpsc::sync_channel(0); ::std::thread::spawn(move || { ")
         let each = emit_stream_each(item, self.facts.emitting_entries.contains(f"{name}::{rule_name}"), false)
-        out.push(f"let __wg_parsed = {name}::parse_{rule_name}_reader_each(reader, &mut winnow_grammar::ParseContext::<()>::default(), winnow_grammar::rt::Reading::default(), {each}); ")
+        out.push(f"let __wg_parsed = {name}::parse_{rule_name}_reader_each(reader, &mut {emit_grammar_context("")}, winnow_grammar::rt::Reading::default(), {each}); ")
         out.push("if let Err(__wg_error) = __wg_parsed { let _ = __wg_tx.send(Err(nikaia_std::grammar::ParseError::of(__wg_error.render_excerpt()))); } }); __wg_rx.into_iter() }\n")
     }
 
@@ -396,7 +396,10 @@ impl EmitState {
     /// table, shared, where it hands one (ADR-grammar-input-v1 D10). The
     /// input is all in memory, so the walk takes the engine's slice entry,
     /// whose steps run the plain rules, not the edge-tracked ones a reader
-    /// needs (#2420).
+    /// needs (#2420). **Text is walked as text** (#2716): the input comes
+    /// as `Ok` of a `String`, which the engine's `_str_each` does not check
+    /// as UTF-8 again, or as `Err` of bytes (a `Bytes`, a mapping), checked
+    /// as the walk reads them; the caller knows which (`text_entries`).
     fn emit_stream_walk[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, name: ref String, rule: ref GrammarRule) sync throws {
         let rule_name = emit_text(world, rule.name)
         let ty = rule.ret_type ?? return
@@ -420,17 +423,17 @@ impl EmitState {
             handed.push_str(f"__wg_option{j}, ")
         }
         if !viewing {
-            out.push(f"\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {emit_stream_walk_name(name, rule_name)}(__wg_source: ::std::vec::Vec<u8>{params}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {self.rust_result()}<{item}, nikaia_std::grammar::ParseError>> {{ ")
+            out.push(f"\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {emit_stream_walk_name(name, rule_name)}(__wg_source: ::std::result::Result<::std::string::String, ::std::vec::Vec<u8>>{params}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {self.rust_result()}<{item}, nikaia_std::grammar::ParseError>> {{ ")
             for j in 0..<rule.config.len() {
                 out.push(f"let __wg_option{j} = match __wg_given{j} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ")
                 self.emit_expr(world, walk, out, host, rule.config[j].default, 0, EmitFlow::plain(), EmitScope::plain())
                 out.push(" }; ")
             }
             out.push(emit_stream_batched_start())
-            out.push("let mut __wg_context = match __wg_words { ::std::option::Option::Some(__wg_table) => winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_table), ::std::option::Option::None => winnow_grammar::ParseContext::<()>::default() }; ")
+            out.push(f"let mut __wg_context = match __wg_words {{ ::std::option::Option::Some(__wg_table) => {emit_grammar_context("__wg_table")}, ::std::option::Option::None => {emit_grammar_context("")} }}; ")
             let each = emit_stream_each(item, self.facts.emitting_entries.contains(f"{name}::{rule_name}"), true)
-            out.push(f"let __wg_parsed = {name}::parse_{rule_name}_slice_each(&__wg_source[..], &mut __wg_context, {handed}{each}); ")
-            out.push(emit_stream_batched_end("__wg_error.render(&__wg_source[..])"))
+            out.push(f"let __wg_parsed = match &__wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(&__wg_bytes[..], &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(&__wg_bytes[..])) }}; ")
+            out.push(emit_stream_batched_end("__wg_error"))
             out.push(" }\n")
         }
         // **The walk a `for` runs its body in, as the parser's `each`**
@@ -438,18 +441,18 @@ impl EmitState {
         // input lent, no thread, each item handed to the caller's closure by
         // reference. Its value is `Some` of what broke the parse, `None` where
         // it read to the end, or the failure rendered against the input.
-        out.push(f"\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {emit_stream_each_name(name, rule_name)}<__WgB>(__wg_source: &[u8]{params}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{emit_renamed_lifetime(item, "'a", "'_")}) -> ::std::ops::ControlFlow<__WgB>) -> {self.rust_result()}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ")
+        out.push(f"\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {emit_stream_each_name(name, rule_name)}<__WgB>(__wg_source: ::std::result::Result<&str, &[u8]>{params}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{emit_renamed_lifetime(item, "'a", "'_")}) -> ::std::ops::ControlFlow<__WgB>) -> {self.rust_result()}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ")
         for j in 0..<rule.config.len() {
             out.push(f"let __wg_option{j} = match __wg_given{j} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ")
             self.emit_expr(world, walk, out, host, rule.config[j].default, 0, EmitFlow::plain(), EmitScope::plain())
             out.push(" }; ")
         }
-        out.push("let mut __wg_context = match __wg_words { ::std::option::Option::Some(__wg_table) => winnow_grammar::ParseContext::<()>::with_state_and_interner((), __wg_table), ::std::option::Option::None => winnow_grammar::ParseContext::<()>::default() }; ")
+        out.push(f"let mut __wg_context = match __wg_words {{ ::std::option::Option::Some(__wg_table) => {emit_grammar_context("__wg_table")}, ::std::option::Option::None => {emit_grammar_context("")} }}; ")
         let mut each = "|__wg_one| __wg_each(__wg_one)"
         if self.facts.emitting_entries.contains(f"{name}::{rule_name}") {
             each = f"|__wg_item: &::std::option::Option<{emit_renamed_lifetime(item, "'a", "'_")}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => __wg_each(__wg_one), ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}"
         }
-        out.push(f"match {name}::parse_{rule_name}_slice_each(__wg_source, &mut __wg_context, {handed}{each}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error.render(__wg_source))) }} }}\n")
+        out.push(f"match match __wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(__wg_bytes, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_bytes)) }} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error)) }} }}\n")
     }
 
     /// **The options a `par_fold` entry names after its `;`** (ADR-372 D6),
@@ -1034,6 +1037,19 @@ fn emit_stream_each(item: ref String, emitting: bool, batched: bool) -> String {
     return f"|__wg_one: &{item}| {send}"
 }
 
+/// **The context a walk, a reader or a `par_fold` entry parses with**
+/// (ADR-grammar-syntax-v1 D17, #2715): the whitespace record
+/// `nikaia_std::runtime::LineBreaks` as its state, as the in-memory entries
+/// in `grammar.rs` hand it, so a grammar that writes `same_line` (and so
+/// declares `state LineBreaks`) parses there too. One that does not ignores
+/// it. `words` is the expression of the caller's table, or empty for none.
+fn emit_grammar_context(words: ref String) -> String {
+    if words.is_empty() {
+        return "winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks())"
+    }
+    return f"winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), {words})"
+}
+
 /// **A walk over a `String` or `Bytes` hands its items over in batches**
 /// (ADR-grammar-typed-read-v2 D7, #2433): the parser's thread collects up to
 /// 256 items into `__wg_batch` (`emit_stream_each`) and sends each full
@@ -1106,6 +1122,18 @@ impl EmitState {
         let used = if walk.stream_use == "" { "is used as a value (passed to a call, stored, combined or given to a task)" } else { walk.stream_use.clone() }
         throw EmitRefused { message: f"[NK1359] `{entry}` {used}, so it would be walked on a thread of its own, but its items view the input they are parsed from (`{item}` holds a view), and a view can't leave the walk over that input. Walk the call with a `for` right where it is made, or bound by a `let` that one `for` walks, in a function that throws, outside a `catch`, with a body that doesn't pause. The other ways to walk such a stream are \"The other methods of a `@stream` walk\" (#2709).", at: at }
     }
+}
+
+/// **How a `@stream` walk reads its input** (#2716): a `String` as text,
+/// through the engine's `_str_each`, which does not check it as UTF-8
+/// again; anything else (a `Bytes`, a mapping) as bytes, through
+/// `_slice_each`, which checks a text grammar's input as it reads. The type
+/// the input is seen as, and the entry's suffix.
+fn emit_stream_over(text: bool) -> (String, String) {
+    if text {
+        return ("str", "str_each")
+    }
+    return ("[u8]", "slice_each")
 }
 
 /// The function beside grammar `book` another package walks its `@stream`

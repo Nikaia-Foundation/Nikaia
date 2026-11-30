@@ -107,6 +107,15 @@ fn check_core_grammar_call[H: CheckHost](mut state: CheckState, world: ref Check
             Ty::Named { name, args: inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped") && inner.len() == 0,
             else => false,
         }
+        // **Text the entry's walk need not check again** (#2716): a
+        // mapping is bytes, its text checked by the walk.
+        let over_string = match given {
+            Ty::Named { name, args: inner, .. } => (name == "String" || name == "str") && inner.len() == 0,
+            else => false,
+        }
+        if over_string {
+            state.facts.text_entries.insert(id_of(arg) as i64)
+        }
         if !over_bytes && !over_text && !given.is_unknown() {
             state.findings.push(check_core_grammar_input_refused(key, given, span))
         }

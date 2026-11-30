@@ -665,7 +665,7 @@ pub(crate) async fn modules_package_at<H: ModulesHost>(entry: &std::path::Path, 
             listed.insert(nikaia_std::block::Text::from(name.to_string()));
         }
     }
-    let beside: Vec<fs::Path> = listed.iter().filter(|&name| { AsRef::<str>::as_ref(&(name)) != AsRef::<str>::as_ref(&(entry_name)) }).map(|name| { nikaia_std::fs::path::join(&(base), std::path::Path::new(&(name))) }).collect::<Vec<_>>();
+    let beside: Vec<fs::Path> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match listed.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&name| { AsRef::<str>::as_ref(&(name)) != AsRef::<str>::as_ref(&(entry_name)) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(base), std::path::Path::new(&(name))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut units: Vec<ModulesUnit> = vec![];
     if modules_is_file(entry) || open.contains_key(&nikaia_std::fs::path::display(&(entry))) {
         units.push(modules_read_unit(entry, match package {

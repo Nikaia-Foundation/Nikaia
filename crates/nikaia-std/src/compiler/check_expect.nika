@@ -230,6 +230,7 @@ impl CheckState {
         let given = value ?? return false
         let named = match given {
             Expr::Variable(_, _) => true,
+            Expr::Tuple(parts, _) => return self.a_tuple_copied_out(world, found, want, parts),
             else => false,
         }
         if !named || !self.a_view_that_copies(world, found) {
@@ -258,6 +259,51 @@ impl CheckState {
             }
         }
         self.facts.copied_views.insert(id_of(given) as i64)
+        return true
+    }
+
+    /// **A tuple literal whose named parts are views of values that copy**
+    /// (ADR-387 D1, #2738): each such part is copied out as a lone name is,
+    /// `(self, false)` from a `self` of `u64` where a `(u64, bool)` is
+    /// wanted; every other part already is what is wanted.
+    fn a_tuple_copied_out(ref mut self, world: ref CheckWorld, found: ref Ty, want: ref Ty, parts: ref Vec[Expr]) -> bool sync {
+        let found_parts: Vec[Ty] = match found {
+            Ty::Tuple(inner) => inner.clone(),
+            else => return false,
+        }
+        let want_parts: Vec[Ty] = match want {
+            Ty::Tuple(inner) => inner.clone(),
+            else => return false,
+        }
+        if found_parts.len() != parts.len() || want_parts.len() != parts.len() {
+            return false
+        }
+        let mut copied = false
+        let mut at = 0
+        for part in parts {
+            if found_parts[at] != want_parts[at] {
+                let named = match part {
+                    Expr::Variable(_, _) => true,
+                    else => false,
+                }
+                if !named || !self.a_view_that_copies(world, found_parts[at]) || unviewed_type(found_parts[at]) != want_parts[at] {
+                    return false
+                }
+                copied = true
+            }
+            at += 1
+        }
+        if !copied {
+            return false
+        }
+        at = 0
+        for part in parts {
+            if found_parts[at] != want_parts[at] {
+                let one: Expr? = part.clone()
+                self.a_view_copied_out(world, found_parts[at], want_parts[at], one)
+            }
+            at += 1
+        }
         return true
     }
 
