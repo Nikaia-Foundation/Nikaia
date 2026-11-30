@@ -299,10 +299,7 @@ fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
 /// Whether the cursor a chain starts from is a text's `bytes`.
 fn emit_chain_over_bytes(facts: ref CheckFacts, root: ref Expr) -> bool {
     return match root {
-        Expr::MethodCall { receiver, .. } => {
-            let callee = facts.method_callees[node_key(receiver)] ?? ""
-            callee == "String::bytes" || callee == "str::bytes"
-        },
+        Expr::MethodCall { receiver, .. } => ["String::bytes", "str::bytes"].contains(facts.method_callees[node_key(receiver)] ?? ""),
         else => false,
     }
 }

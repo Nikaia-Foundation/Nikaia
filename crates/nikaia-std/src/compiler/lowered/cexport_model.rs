@@ -641,7 +641,7 @@ pub fn cx_entries_in(words: &winnow_grammar::InternerContext, items: &[Spanned<I
 
 pub fn cx_entries_bound(found: &[CxEntry], kept: &[String]) -> Vec<CxEntry> {
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&entry| {
-        kept.contains(&nikaia_std::index::or(match entry.owner.as_ref() {
+        nikaia_std::list::contains(&kept, &nikaia_std::index::or(match entry.owner.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || nikaia_std::block::Text::from(entry.name.to_string()).into()))

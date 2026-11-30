@@ -356,6 +356,9 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
             Expr::Call { .. } => check_core_method_text_items(on),
             Expr::MethodCall { .. } => check_core_method_text_items(on),
             Expr::Index { .. } => check_core_method_text_items(on),
+            Expr::Coalesce { .. } => check_core_method_text_items(on),
+            Expr::If { .. } => check_core_method_text_items(on),
+            Expr::Match { .. } => check_core_method_text_items(on),
             _ => false,
         };
         if text { state.facts.text_in_lists.insert(id_of(receiver) as i64); }

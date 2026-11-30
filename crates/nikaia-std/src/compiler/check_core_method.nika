@@ -493,6 +493,11 @@ fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: 
             // An element of a list of text may be a view (`parts[0]` of a
             // `Vec[ref String]`, #1603): asked as text where the list holds text.
             Expr::Index { .. } => check_core_method_text_items(on),
+            // A value with a fallback, an `if` or a `match` hands back text
+            // where the list holds text (#2970): `names.contains(m[k] ?? "")`.
+            Expr::Coalesce { .. } => check_core_method_text_items(on),
+            Expr::If { .. } => check_core_method_text_items(on),
+            Expr::Match { .. } => check_core_method_text_items(on),
             else => false,
         }
         if text {
