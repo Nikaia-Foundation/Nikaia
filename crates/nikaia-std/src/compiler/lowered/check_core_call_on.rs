@@ -1163,7 +1163,13 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         Ty::Seq { pauses: seq_paused, fails, .. } => { let seq_paused = *seq_paused; seq_paused && !fails.is_empty() },
         _ => false,
     };
-    if fails_and_pauses && nikaia_std::list::contains(&vec!["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"], &key) { state.facts.kept_stream_steps.insert(node); }
+    let only_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => { let seq_paused = *seq_paused; seq_paused && fails.is_empty() },
+        _ => false,
+    };
+    let a_step = nikaia_std::list::contains(&vec!["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"], &key);
+    if fails_and_pauses && a_step { state.facts.kept_stream_steps.insert(node); }
+    if only_pauses && a_step { state.facts.kept_paused_steps.insert(node); }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract);
     if shape_failing_items(on) {
         state.facts.failing_item_receivers.insert(node, sequence_failures(on));

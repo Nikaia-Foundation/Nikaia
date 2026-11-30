@@ -1,0 +1,39 @@
+// A chain whose step pauses over a list, kept in a name, is a state the
+// compiler writes (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): its own `next`,
+// `collect`, `count`, `nth` and `join`, and a step on it a state over it.
+use std::time
+
+fn slow(x: i64) -> i64 {
+    time::sleep(0.millis())
+    return x * 2
+}
+
+fn slow_len(w: String) -> i64 {
+    time::sleep(0.millis())
+    return w.len()
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5]
+    let ws: Vec[String] = ["a", "bb", "ccc"]
+    let k = xs.iter().map(fn(x) { slow(x) })
+    let k2 = k.filter(fn(y) { y > 4 })
+    println(f"20 {k2.collect().len()}")
+    let c = xs.iter().filter(fn(x) { slow(x) > 2 })
+    println(f"21 {c.count()}")
+    let n = xs.iter().map(fn(x) { slow(x) }).skip(1)
+    println(f"22 {n.nth(2) ?? 0}")
+    let z = ws.iter().map(fn(w) { slow_len(w) }).zip(xs.iter())
+    println(f"23 {z.collect().len()}")
+    let t = xs.iter().map(fn(x) { slow(x) })
+    for v in t.take(2) {
+        println(f"24 {v}")
+    }
+    let j = xs.iter().map(fn(x) { slow(x) }).map(fn(y) { y + 1 })
+    println(f"25 {j.join("-")}")
+    let s = xs.iter().map(fn(x) { slow(x) })
+    let s2 = s.map(fn(y) { slow(y) })
+    for v in s2 {
+        println(f"26 {v}")
+    }
+}
