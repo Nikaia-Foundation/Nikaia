@@ -170,6 +170,31 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
     }
 }
 
+/// **The loop of an eager entry whose lambda pauses** (ADR-233 D2, #2927):
+/// the function the call's block declares for `entry`, each awaiting the
+/// lambda where the synchronous entry would have called it, or `""` where
+/// `entry` is none. A list's `map` keeps the list's room; `sort_by_key`
+/// works each key out once, in order, and sorts stably by them, since a
+/// pausing key could not be asked for again on every comparison; an
+/// entry's value is made only where the key is not there, and changed only
+/// where it is (`map::Slot`, the one `Entry[V]` over both maps'
+/// entries, ADR-collections-v3 D1).
+fn emit_call_eager_entry(entry: ref String) -> String {
+    if entry == "map_list" {
+        return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
+    }
+    if entry == "sort_by_key" {
+        return "async fn __nikaia_sort_by_key<T, K: Ord>(items: &mut nikaia_std::block::List<T>, mut key: impl AsyncFnMut(&T) -> K) { let mut keyed = ::std::vec::Vec::with_capacity(items.len()); for item in items.drain(..) { let k = key(&item).await; keyed.push((k, item)); } keyed.sort_by(|a, b| a.0.cmp(&b.0)); items.extend(keyed.into_iter().map(|(_, item)| item)); }"
+    }
+    if entry == "or_insert_with" {
+        return "async fn __nikaia_or_insert_with<'a, E: nikaia_std::map::Slot<'a>>(entry: E, make: impl AsyncFnOnce() -> E::Value) -> &'a mut E::Value { match entry.there() { Ok(value) => value, Err(vacant) => vacant.put(make().await) } }"
+    }
+    if entry == "and_modify" {
+        return "async fn __nikaia_and_modify<'a, E: nikaia_std::map::Slot<'a>>(mut entry: E, change: impl AsyncFnOnce(&mut E::Value)) -> E { if let Some(value) = entry.there_mut() { change(value).await; } entry }"
+    }
+    return ""
+}
+
 /// Whether the receiver is the name `self`.
 fn emit_call_on_self(world: ref EmitWorld, receiver: ref Expr?) -> bool {
     let on = receiver ?? return false
@@ -2270,7 +2295,19 @@ impl EmitState {
         if rust_text {
             out.push(block_text_open(self.on_block_types()))
         }
-        if kind == 1 {
+        // **An eager entry's loop is the compiler's** (ADR-233 D2, #2927):
+        // a function of the block the call stands in, awaiting the lambda
+        // where the synchronous entry would have called it.
+        let eager = emit_call_eager_entry(entry)
+        if kind == 1 && eager != "" {
+            out.push(f"{{ {eager} __nikaia_{entry}(")
+            self.emit_core_receiver_as_argument(world, walk, out, host, receiver, depth, flow, scope)
+            out.push(", ")
+        } else if kind == 2 && eager != "" {
+            out.push(f"{{ {eager} __nikaia_{entry}(&mut ")
+            self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+            out.push(", ")
+        } else if kind == 1 {
             out.push(f"nikaia_std::seq::{entry}(")
             self.emit_core_receiver_as_argument(world, walk, out, host, receiver, depth, flow, scope)
             out.push(", ")
@@ -2510,6 +2547,9 @@ impl EmitState {
             }
             out.push(emit_async_pause(walk))
         }
+        if (kind == 1 || kind == 2) && eager != "" {
+            out.push(" }")
+        }
         if kept_each {
             out.push(".collect::<Vec<_>>())")
         } else if kept_collect {
@@ -2568,16 +2608,11 @@ impl EmitState {
         // **A chain whose step pauses over a plain sequence is the same
         // loop** (ADR-233 D1, #2927): the sequence's cursor in place of the
         // pool's, its items never failed, and the walks a pausing sequence
-        // has (`count`, `collect`, `join`, `nth`). A `step_by` after the
-        // pausing step stays the runtime's (D6 rule 4): the loop's one
-        // condition per item took ten times the mispredicted branches
-        // (`map(f).skip(10).step_by(2).count()` 109 979 against 9 308 over
-        // 200 000 items), where the runtime's pull of the skipped items is
-        // a branch of its own.
+        // has (`count`, `collect`, `join`, `nth`).
         let mut plain = false
         if found == null && ["count", "collect", "join", "nth"].contains(name) {
             steps = []
-            found = emit_chain_over_plain(world, self.facts, on, ["map", "filter", "then", "then_filter", "take", "skip", "cloned", "zip"], steps)
+            found = emit_chain_over_plain(world, self.facts, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"], steps)
             plain = found != null
         }
         if found == null {
@@ -3279,7 +3314,7 @@ impl EmitState {
             // state too** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): over
             // the sequence's cursor, or over a kept one's `next`.
             steps = []
-            let root = self.emit_paused_kept_steps(world, walk, on, name, args, steps) ?? return false
+            let root = self.emit_paused_kept_steps(world, on, name, args, steps) ?? return false
             let first = emit_call_pausing_entry(self.facts, steps[0].2)
             let over = if first.0 == 1 && (first.1 == "then" || first.1 == "then_filter") { 1 } else { 2 }
             self.emit_stream_state(world, walk, out, host, root, steps, false, -1, over, depth, flow, scope)
@@ -3296,9 +3331,9 @@ impl EmitState {
     /// chain the steps start from (`kept_paused_steps`): `null` where it is
     /// no such chain, or a step's lambda can fail, which the general walk
     /// carries.
-    fn emit_paused_kept_steps(ref self, world: ref EmitWorld, mut walk: EmitWalk, on: ref Expr, name: ref String, args: ref Vec[Expr], mut steps: Vec[(Expr, String, Vec[Expr])]) -> Expr? {
+    fn emit_paused_kept_steps(ref self, world: ref EmitWorld, on: ref Expr, name: ref String, args: ref Vec[Expr], mut steps: Vec[(Expr, String, Vec[Expr])]) -> Expr? {
         let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"]
-        if !allowed.contains(name) || walk.paused_steps.contains(node_key(on)) {
+        if !allowed.contains(name) {
             return null
         }
         // **The first pausing step alone may fail** (ADR-loop-failure-v1
@@ -3314,7 +3349,6 @@ impl EmitState {
         }
         let mut found: Vec[Expr] = []
         let mut start: Expr? = emit_chain_over_plain(world, self.facts, on, allowed, found)
-        let in_place = start != null
         if start == null && self.facts.kept_paused_steps.contains(node_key(on)) {
             found = []
             start = emit_chain_over_kept(world, self.facts, on, allowed, found, true)
@@ -3332,15 +3366,6 @@ impl EmitState {
             }
         }
         steps.push((on.clone(), name.clone(), args.clone()))
-        // **A `step_by` over the sequence's cursor stays the runtime's**
-        // (D6 rule 4, `emit_stream_chain`); on a kept state it is a step
-        // of a state over it, the state having no other.
-        if in_place && steps.iter().any(fn(step) { step.1 == "step_by" }) {
-            for step in steps {
-                walk.paused_steps.insert(node_key(step.0))
-            }
-            return null
-        }
         return root
     }
 
@@ -3531,8 +3556,13 @@ impl EmitState {
                 fields.push(f"__nikaia_count_{k}: usize")
                 params.push(f"__nikaia_count_{k}: usize")
                 names.push(f"__nikaia_count_{k}")
-                made.push(", ")
+                // A step of 0 aborts where the state is made, as the
+                // loop's does before its first item.
+                made.push(if named == "step_by" { ", { let __nikaia_stride: usize = " } else { ", " })
                 self.emit_core_argument(world, walk, made, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                if named == "step_by" {
+                    made.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } __nikaia_stride }")
+                }
             }
             if named == "take" {
                 heads = f"{heads}if self.__nikaia_count_{k} == 0 {{ break; }} "
@@ -3540,11 +3570,13 @@ impl EmitState {
             } else if named == "skip" {
                 body = f"{body}if self.__nikaia_count_{k} > 0 {{ self.__nikaia_count_{k} -= 1; continue; }} "
             } else if named == "step_by" {
-                fields.push(f"__nikaia_seen_{k}: usize")
-                params.push(f"__nikaia_seen_{k}: usize")
-                names.push(f"__nikaia_seen_{k}")
+                // A counter down to the next item handed out, as in the
+                // loop (`emit_stream_steps`).
+                fields.push(f"__nikaia_left_{k}: usize")
+                params.push(f"__nikaia_left_{k}: usize")
+                names.push(f"__nikaia_left_{k}")
                 made.push(", 0")
-                body = f"{body}let __nikaia_hit = self.__nikaia_seen_{k}.is_multiple_of(self.__nikaia_count_{k}); self.__nikaia_seen_{k} += 1; if !__nikaia_hit {{ continue; }} "
+                body = f"{body}if self.__nikaia_left_{k} > 0 {{ self.__nikaia_left_{k} -= 1; continue; }} self.__nikaia_left_{k} = self.__nikaia_count_{k} - 1; "
             } else if named == "cloned" {
                 // A line is copied out of the pool; a value is cloned, and
                 // keeps its type.
@@ -3686,7 +3718,7 @@ impl EmitState {
                     let named = emit_text(world, method)
                     let callee: String? = self.facts.method_callees[node_key(before)]?.clone()
                     if named == "take" || named == "skip" || named == "step_by" {
-                        lets.push(f"let mut __nikaia_count_{k}: usize = ")
+                        lets.push(if named == "step_by" { f"let __nikaia_count_{k}: usize = " } else { f"let mut __nikaia_count_{k}: usize = " })
                         self.emit_core_argument(world, walk, lets, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
                         lets.push("; ")
                     }
@@ -3696,8 +3728,15 @@ impl EmitState {
                     } else if named == "skip" {
                         body.push(f"if __nikaia_count_{k} > 0 {{ __nikaia_count_{k} -= 1; continue; }} ")
                     } else if named == "step_by" {
-                        lets.push(f"let mut __nikaia_seen_{k}: usize = 0; ")
-                        body.push(f"let __nikaia_hit = __nikaia_seen_{k}.is_multiple_of(__nikaia_count_{k}); __nikaia_seen_{k} += 1; if !__nikaia_hit {{ continue; }} ")
+                        // **A `step_by` is a counter down to the next item it
+                        // hands out** (D6 rule 4, #2927): a test of the
+                        // position's remainder took eleven times the
+                        // mispredicted branches of the runtime's pull of the
+                        // skipped items (`map(f).skip(10).step_by(2).count()`
+                        // 110 014 against 9 999 over 200 000 items), the
+                        // counter as many (9 993) at 36 % fewer instructions.
+                        lets.push(f"if __nikaia_count_{k} == 0 {{ nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); }} let mut __nikaia_left_{k}: usize = 0; ")
+                        body.push(f"if __nikaia_left_{k} > 0 {{ __nikaia_left_{k} -= 1; continue; }} __nikaia_left_{k} = __nikaia_count_{k} - 1; ")
                     } else if named == "filter" || named == "then_filter" {
                         body.push(f"if let Ok({view}) = &{item} {{ if !")
                         body.push(if applied { f"__nikaia_apply({view}, " } else { "(" })
