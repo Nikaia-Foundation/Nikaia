@@ -31,8 +31,11 @@ You build one small slice of an issue in the Nikaia repository and end.
   further reading: run the issue's probe (`scripts/probe.nika`), and check
   that each issue it depends on (`Needs #N`, `After #N`, `Blocked by #N`,
   `waits for #N`, `Depends on #N`, in the issue or its comments) is closed
-  (the prompt holds its state; one not there is closed only when `git log
-  -400 --grep='Fixes #N'` finds its fix). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
+  (the prompt holds its state: an inlined issue's `[state]`, else its line
+  under *State of the issues named above*, which lists every `#N` the
+  inlined issues and their comments name, #2964; one in neither is closed
+  only when `git log -400 --grep='Fixes #N'` finds its fix, which a decision
+  issue never has). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
   into Nikaia*: not decided yet, no ADR refuses it), ends the run at once:
   `Result: blocked`, `Found:` the gap with the probe (or the open
   dependency), `Needs:` the decision or the issue it waits for, nothing

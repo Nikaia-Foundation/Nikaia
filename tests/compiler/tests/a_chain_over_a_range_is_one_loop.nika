@@ -1,0 +1,41 @@
+// A chain over a range written in place is one loop over the language
+// below's own range (ADR-chain-loop-v1 D6, #2927): map, filter, take,
+// skip, enumerate and zip steps, ended by sum, count, fold, any, all,
+// find, collect or join, and a for over one; an inclusive range and a
+// step_by right after a range stay the adapters', and print the same.
+
+fn made() -> Vec[i64] {
+	return [5, 6, 7, 8]
+}
+
+fn main() throws {
+	let n: i64 = 100
+	let a = (0..<n).map(fn(i) { i * 2 }).sum()
+	let b = (0..<n).filter(fn(i) { i % 3 == 0 }).count()
+	let c: Vec[i64] = (0..<n).map(fn(i) { i + 1 }).collect()
+	let d = (1..n).step_by(3).sum()
+	let mut e = 0
+	for i in (0..<n).filter(fn(i) { i % 7 == 0 }) {
+		e += i
+	}
+	let f: i64 = (0..<100000).map(fn(i) { i * i }).map(fn(x) { x / 4000000000 }).sum()
+	let g = (0..<n).any(fn(i) { i == 42 })
+	let h = (0..<n).all(fn(i) { i < 50 })
+	let k = (0..<n).map(fn(i) { i * 3 }).find(fn(x) { x > 100 }) ?? 0
+	let l = (0..<n).fold(0, fn(acc, i) { acc + i })
+	let m = (0..<n).skip(10).take(5).sum()
+	let o = (5..<n).enumerate().map(fn(p) { p.0 * p.1 }).take(3).sum()
+	let p: Vec[i64] = (0..<5).collect()
+	let q = (0..<n).map(fn(i) { f"{i}" }).take(4).join(",")
+	let xs = made()
+	let r = xs.iter().zip(0..<3).count()
+	let s = (0..<n).filter(fn(i) { i % 2 == 0 }).skip(3).count()
+	let t = (10..<n).step_by(7).map(fn(i) { i + 1 }).filter(fn(i) { i % 2 == 0 }).count()
+	let mut u = 0
+	for (i, x) in (0..<n).step_by(10).enumerate() {
+		u += i * x
+	}
+	let v: Vec[i64] = (0..<n).skip(95).collect()
+	let w = (n..<0).map(fn(i) { i }).sum()
+	println(f"{a} {b} {c.len()} {c[99]} {d} {e} {f} {g} {h} {k} {l} {m} {o} {p.len()} {q} {r} {s} {t} {u} {v.len()} {w}")
+}

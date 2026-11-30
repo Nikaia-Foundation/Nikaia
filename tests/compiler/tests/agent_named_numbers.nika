@@ -1,0 +1,27 @@
+// scripts/agent.nika --named FILE: the numbers of the issues a text names,
+// which a builder's prompt lists under *State of the issues named above*
+// (#2964: a decision issue named only as `Needs #2941` read as open for ever).
+// Each once, in order; `&#39;` and `a#1` name no issue, `(#12)` and `#7,` do.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    let text = "## #2939 Build proofs-book results [open]\n\nNeeds #2941, waits for #2960.\nIt&#39;s a#1 (#12) and #7, again #2941 and ##33.\n"
+    process::run("sh", ["-c", f"printf '%s' \"$1\" > named.txt", "sh", text]; dir: tmp.path().to_text())
+    let out = process::run("sh", ["-c", f"{nikaia} run {repo}/scripts/agent.nika -- --named named.txt 2>/dev/null"]; dir: tmp.path().to_text())
+    println(out.stdout.trim())
+}

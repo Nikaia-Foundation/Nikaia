@@ -465,7 +465,7 @@ pub trait ComptimeLowerHost {
 
 pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contracts: &Ledger, packages: &collections::BTreeMap<String, Ledger>) -> Option<String> {
     let home = host.package_of(entry);
-    let beside: Vec<i64> = (nikaia_std::range::span(0, host.unit_count())).filter(|&u| { host.package_of(u) == home }).collect::<Vec<_>>();
+    let beside: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut rust: String = String::from("// Generated: a `comptime`'s program (ADR-321).\n\n");
     rust.push_str(&host.preamble());
     rust.push('\n');
@@ -515,7 +515,7 @@ pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &co
     let mut rust: String = String::from("");
     for (name, own) in packages.iter() {
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
-        let theirs: Vec<i64> = (nikaia_std::range::span(0, host.unit_count())).filter(|&u| { host.package_of(u) == wanted }).collect::<Vec<_>>();
+        let theirs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == wanted }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n", name)); };
         rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n");
         rust.push_str(&block_types_import(true));
@@ -535,7 +535,7 @@ pub fn comptime_by_package<H: ComptimeLowerHost>(host: &H) -> collections::BTree
     let mut out: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for name in names.iter() {
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
-        let theirs: Vec<i64> = (nikaia_std::range::span(0, host.unit_count())).filter(|&u| { host.package_of(u) == wanted }).collect::<Vec<_>>();
+        let theirs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == wanted }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         out.insert(nikaia_std::block::Text::from(name.to_string()), host.infer_package(&theirs));
     }
     out

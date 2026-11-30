@@ -208,8 +208,9 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
 
 /// **The steps of a chain over a list's elements and its `iter` call**
 /// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
-/// and the `iter` of a list or an array, or a map's `iter`, `keys` or
-/// `values` (`emit_chain_producer`); `null` where a step is not `map`,
+/// and the `iter` of a list or an array, a map's `iter`, `keys` or
+/// `values` (`emit_chain_producer`), or a range written where the chain
+/// starts; `null` where a step is not `map`,
 /// `filter`, `take`, `skip`, `step_by`, `enumerate` or a `zip` with another
 /// list's `iter`, or the chain starts elsewhere.
 fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, mut steps: Vec[Expr]) -> Expr? {
@@ -221,6 +222,12 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
                 return if args.len() == 0 && emit_chain_producer(callee) { expr.clone() } else { null }
             }
             if !["map", "filter", "take", "skip", "step_by", "enumerate", "zip"].contains(named) {
+                return null
+            }
+            // **A `step_by` right after a range is the language below's own**
+            // (D6 rules 1 and 4): its stride over a range is one addition,
+            // which the cursor's `nth` was not (7.1 M against 5.1 M).
+            if named == "step_by" && emit_chain_a_range(receiver) {
                 return null
             }
             if named == "zip" {
@@ -242,6 +249,12 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
             steps.push(expr.clone())
             root
         },
+        // **A range is its own cursor** (D6 rule 3): the language below's
+        // `a..b`, walked once where the chain starts (`emit_list_root`).
+        // An inclusive one stays the adapters' (D6 rule 4): the language
+        // below steps `a..=b` by `next` at twice the instructions of its
+        // own `fold` (`(r..n).map(f).sum()` 30.4 M against 16.4 M).
+        Expr::Range { inclusive, .. } => if inclusive { null } else { expr.clone() },
         else => null,
     }
 }
@@ -274,6 +287,14 @@ fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
     }
 }
 
+/// Whether a chain's step is called on a range written in place.
+fn emit_chain_a_range(expr: ref Expr) -> bool {
+    return match expr {
+        Expr::Range { .. } => true,
+        else => false,
+    }
+}
+
 /// **Whether a list is a place** (a name, a path, a field of one): what a
 /// `find`, a `fold` or a `collect` over it hands back may borrow from it
 /// past the loop the compiler writes, which a list a call made for the loop
@@ -287,10 +308,12 @@ fn emit_list_place(expr: ref Expr) -> bool {
     }
 }
 
-/// Whether the list under an `iter` call is a place (`emit_list_place`).
+/// Whether the list under an `iter` call is a place (`emit_list_place`);
+/// a range hands out numbers, which borrow nothing.
 fn emit_list_iter_place(root: ref Expr) -> bool {
     return match root {
         Expr::MethodCall { receiver: list, .. } => emit_list_place(list),
+        Expr::Range { .. } => true,
         else => false,
     }
 }
@@ -2555,11 +2578,19 @@ impl EmitState {
         if name == "count" && steps.len() == 0 {
             return false
         }
+        // **A range with no step is the adapter's** (D6 rule 4):
+        // `(r..<n).sum()` took 13 % more as a loop (14.1 M against 12.5 M).
+        if steps.len() == 0 && emit_chain_a_range(root) {
+            return false
+        }
         if !self.emit_list_steps_plain(world, steps) {
             return false
         }
-        // **A `filter` over a map's cursor stays the language below's
-        // adapter, but where it is collected or joined** (D6 rule 4): the
+        // **A `filter` over a map's cursor or a range stays the language
+        // below's adapter, but where it is collected or joined** (D6 rule
+        // 4): a range's `filter(f).sum()` took 23 % more as a loop
+        // (25.8 M against 21.0 M), the language below's `fold` stepping
+        // the range faster than `next` does. For a map, the
         // adapter's `fold` and `count` walk the map's own way, and the loop
         // took more: `h.keys().filter(f).sum()` 6 %,
         // `h.values().filter(f).fold(..)` 12 %, `h.values().filter(f).count()`
@@ -2590,13 +2621,8 @@ impl EmitState {
             if at > first && emit_list_step_name(world, steps[at - 1]) == "filter" {
                 last = at - 1
                 counted = steps[at - 1].clone()
-                let mut k = 0
-                for tail in steps {
-                    k += 1
-                    if k <= at {
-                        continue
-                    }
-                    match tail {
+                for tail in at..<steps.len() {
+                    match steps[tail] {
                         Expr::MethodCall { receiver: before, args: given, .. } => {
                             less.push((given[0].clone(), self.facts.method_callees[node_key(before)]?.clone()))
                         },
@@ -2776,7 +2802,7 @@ impl EmitState {
         let stride = cursor.1
         let first = cursor.2
         out.push("match ")
-        self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+        self.emit_list_root(world, walk, out, host, root, depth, flow, scope)
         out.push(if skipped != null || stride != null { " { mut __nikaia_cursor => { " } else { " { __nikaia_cursor => { " })
         let list_callee: String? = self.facts.method_callees[node_key(root)]?.clone()
         match skipped {
@@ -2804,6 +2830,33 @@ impl EmitState {
             out.push("; ")
         }
         return stride != null
+    }
+
+    /// **The cursor a chain's loop pulls from** (ADR-chain-loop-v1 D6 rule
+    /// 3, #2927): a list's or a map's call as it is, and a range as the
+    /// language below's own `a..b` or `a..=b`, walked once there (ADR-293
+    /// D18), whose length the language below knows: a `collect` over it
+    /// makes room once and fills it without a check per element, which
+    /// `nikaia_std::range::span`, a value kept and walked again, does not.
+    /// Two literal ends are an `i64` range, as a kept one is (#2082).
+    fn emit_list_root[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        match root {
+            Expr::Range { start, end, inclusive, .. } => {
+                let literal_start = match start {
+                    Expr::LitInt { .. } => true,
+                    else => false,
+                }
+                let literal_end = match end {
+                    Expr::LitInt { .. } => true,
+                    else => false,
+                }
+                let start_flow = if literal_start && literal_end { flow.widened() } else { flow }
+                self.emit_expr(world, walk, out, host, start, depth, start_flow, scope)
+                out.push(if inclusive { "..=" } else { ".." })
+                self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+            },
+            else => self.emit_expr(world, walk, out, host, root, depth, flow, scope),
+        }
     }
 
     /// **The steps of a chain over a list, written into the loop over its

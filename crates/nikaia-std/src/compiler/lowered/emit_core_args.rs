@@ -1372,8 +1372,10 @@ impl EmitState {
                 walk.async_bound = nikaia_std::block::Text::from(deadline.to_string());
                 deadline = String::from("");
             }
+            if self.emit_fallback_catches_a_crash(task, id) { walk.async_fell = if walk.async_pausing || bound_inside { String::from("paused") } else { String::from("sync") }; }
             self.emit_expr(world, walk, &mut body, host, task, depth, failing, &inner)?;
             walk.async_bound = String::from("");
+            walk.async_fell = String::from("");
         }
         walk.async_gates = gates.copy_owned();
         walk.async_hold = String::from("");

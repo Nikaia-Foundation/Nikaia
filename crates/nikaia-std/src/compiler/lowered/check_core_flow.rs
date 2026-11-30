@@ -1178,7 +1178,10 @@ pub(crate) fn check_core_flow_caught(state: &CheckState, world: &CheckWorld<'_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, arms: &[MatchArm], span: &Span) -> Ty {
+    let outer_read = state.flow.read_a_map;
+    state.flow.read_a_map = false;
     let on = check_core_expr(state, world, host, value, span);
+    state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
     if subject != "" {
         let bound = state.binding(&subject);
@@ -1671,6 +1674,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             }, || collections::BTreeSet::new().into());
+                            if raw.contains("task::Crashed") || raw.contains("task::OverBudget") { state.facts.crashing_fallbacks.insert(id_of(guarded_expr) as i64); }
                             let mut carried = fallback_set.copy_owned();
                             if !raw.contains("?") {
                                 for member in raw.iter() { carried.insert(nikaia_std::block::Text::from(member.to_string())); }

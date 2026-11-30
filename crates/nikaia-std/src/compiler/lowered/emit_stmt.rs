@@ -187,6 +187,7 @@ impl EmitState {
         if block.stmts.len() == 1 && opening.is_none() {
             let declared = walk.preluded.copy_owned();
             let bound = nikaia_std::block::Text::from(walk.async_bound.to_string());
+            let fell = nikaia_std::block::Text::from(walk.async_fell.to_string());
             let mut rendered = EmitOut::empty();
             let st = rendered.mark();
             let keeps = walk.async_keeps;
@@ -206,6 +207,7 @@ impl EmitState {
             walk.async_hoisted.truncate(nikaia_std::count::of(hoisted));
             walk.preluded = declared;
             walk.async_bound = bound;
+            walk.async_fell = fell;
         }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         let inner_pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));

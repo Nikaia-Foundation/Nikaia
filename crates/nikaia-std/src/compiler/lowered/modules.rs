@@ -304,14 +304,14 @@ pub(crate) fn absorb_own(contracts: &mut Ledger, renames: &collections::BTreeMap
 }
 
 pub fn shown_paths(paths: &[String], shown_as: Option<&str>) -> Vec<String> {
-    (nikaia_std::range::span(0, paths.len() as i64)).map(|at| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..paths.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |at| {
         if at == 0 && shown_as.is_some() {
             nikaia_std::index::or(match shown_as {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into())
         } else { nikaia_std::block::Text::from((*nikaia_std::index::get(&paths, nikaia_std::index::at(at))).to_string()) }
-    }).collect::<Vec<_>>()
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 pub fn package_names(packages: &[Option<String>]) -> collections::BTreeSet<String> {
