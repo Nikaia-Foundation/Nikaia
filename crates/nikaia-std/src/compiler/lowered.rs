@@ -3867,7 +3867,7 @@ pub mod toml {
 }
 pub mod touch {
     #[allow(unused_imports)]
-    pub use super::{Reached, Reach, TouchGraph, touches_infer, touch_kind_is_known};
+    pub use super::{Reached, Reach, TouchPass, TouchGraph, touches_infer, touch_kind_is_known};
 }
 pub mod traits {
     #[allow(unused_imports)]
@@ -3977,4 +3977,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e0fed6e2ebdbfb095dd29e9bb1bc9e773167eb728b0efba77bfa84bf613aafe2";
+pub const LOWERED_DIGEST: &str = "fac6554b069dc4cd4f0ee41fde29688d002a2aef596c41ca38399750242ec5be";
