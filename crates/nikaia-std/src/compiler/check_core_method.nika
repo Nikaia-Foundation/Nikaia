@@ -895,6 +895,24 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         },
         else => {}
     }
+    // **A `collect` of tuples a walk lends copies each out** (#2601): the
+    // language below builds no list, set or map from `&(A, B)`, and the
+    // tuple's type says no view, the walk does (`lent_walks`, #1303).
+    // A walk already `cloned()` hands owned tuples (ADR-384 D2).
+    let copied_already = match receiver {
+        Expr::MethodCall { method, .. } => world.words.resolve(method) == "cloned" || world.words.resolve(method) == "copied",
+        else => false,
+    }
+    if name == "collect" && args.len() == 0 && !copied_already && (resolved ?? "") == "Seq::collect" && state.flow.lent_walks.contains(id_of(receiver) as i64) {
+        match on {
+            Ty::Seq { item, .. } => {
+                if check_core_method_a_tuple(item) {
+                    state.facts.tuple_collects.insert(id_of(receiver) as i64)
+                }
+            },
+            else => {}
+        }
+    }
     // **A list's element read by `get`, `first` or `last` is a view below**
     // (`Option<&T>`): a value that copies is copied out of it, as a walk's is.
     let key: String = resolved ?? ""

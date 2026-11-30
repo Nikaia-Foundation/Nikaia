@@ -517,6 +517,10 @@ pub struct CheckFacts {
     /// receiver (#1388): the items are `&String` below, so they are made the
     /// `&str` a list of text views holds (ADR-282 D1).
     pub text_slot_collects: collections::BTreeSet[i64],
+    /// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
+    /// items are `&(A, B)` below, which builds no list, set or map, so each
+    /// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-384 D2).
+    pub tuple_collects: collections::BTreeSet[i64],
     /// **A sequence's `sum`, by the receiver: the number type it hands
     /// back** (#1007). The language below infers no result type for `sum`
     /// where nothing annotates it, so the call names it (`.sum::<i64>()`).
@@ -1163,6 +1167,7 @@ impl CheckFacts {
             guards_inside_boxes: collections::BTreeMap(),
             collected_into: collections::BTreeSet(),
             text_slot_collects: collections::BTreeSet(),
+            tuple_collects: collections::BTreeSet(),
             summed: collections::BTreeMap(),
             copied_walks: collections::BTreeSet(),
             kept_ranges: collections::BTreeSet(),

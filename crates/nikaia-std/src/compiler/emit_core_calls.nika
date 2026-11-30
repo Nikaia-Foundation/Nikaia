@@ -4039,6 +4039,10 @@ impl EmitState {
         if self.facts.copied_walks.contains(node_key(node)) {
             out.push(".copied()")
         }
+        // **Tuples a walk lends, collected, are copied out** (#2601).
+        if self.facts.tuple_collects.contains(node_key(node)) {
+            out.push(".cloned()")
+        }
     }
 
     /// The attributes a field of `owner` carries, or a variant of it.
