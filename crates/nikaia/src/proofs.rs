@@ -343,11 +343,14 @@ mod tests {
         let dir = scratch("wrong");
         first.write(&dir).expect("written");
         let text = std::fs::read_to_string(dir.join(FILE)).expect("the file");
-        let broken = text.replace(" refuted v0=3", " refuted v0=11").replacen(
-            " proved R(",
-            " proved R(h9,",
-            1,
-        ) + &format!("{} proved R(h0)\n", "0".repeat(64));
+        assert!(
+            text.contains(" refuted d3\n"),
+            "the model x = 3 as its values: {text}"
+        );
+        let broken =
+            text.replace(" refuted d3", " refuted d11")
+                .replacen(" proved R(", " proved R(h9,", 1)
+                + &format!("{} proved R(h0)\n", "0".repeat(64));
         std::fs::write(dir.join(FILE), broken).expect("rewritten");
         let ((), again) = with_book(Book::read(&dir), ask_two);
         assert_eq!(again.searched, 2);
