@@ -1518,6 +1518,12 @@ fn emit_call_tasks_channel(flow: EmitFlow, scope: ref EmitScope) -> String {
     if flow.can_throw {
         return scope.channel.clone()
     }
+    // **Under a `catch` in a function that throws nothing** (ADR-async-v7
+    // D21, #2951): the failure breaks out to the `catch`'s box, so the tasks
+    // fail there, not in `Crashed`, which holds none of their errors.
+    if flow.breaks_to >= 0 {
+        return "std::boxed::Box<dyn std::error::Error>"
+    }
     return "nikaia_std::task::Crashed"
 }
 
