@@ -5,7 +5,9 @@
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
 -i_jb}F.J%)v=bo7=MVYVl=c%?Hl3/xG)m~i4#HJ refuted d0,0,0,4611686018427387904
+3T8gnB*7b#L@Op+z*0D^WwXLMSh{7Vrj=u^tRXX[ refuted d0,0,0,-2
 4+WWjU/ZuU`}h2qFF}`Q^32}~Zh(=1QXBU^V?d!6 proved R(h1,h2,c0:1:1:1)
+42MTJ4YYdq{j6j!Lj{Iz{iX4en]K}Tn7Y!Kyu~w_ refuted d0,0,-2
 92tMj0)F[2.@SGuLd^@2:R%7B1O8ZTWs)^p}?yre proved R(h0)
 trace ?7j.VoB+us?#(EK)f4PZbtV9]-]P7gL(QgcfG9#k
 @K77$(7!ZsG{hY`S*4+EF$]1pTyC1qK#kY4MWf(% proved R(h0,h6,c1:1:0:1)
@@ -25,12 +27,12 @@ aC0]r7-Fxzdc*cD`M+1^5*y%dir?]5!)+fN%i_K8 refuted b4.0
 b)6*F!:hIDE#Bb_D=hGh)~sCZfLPyX2[x=C:=R?: proved R(h0,h1,c0:1:1:1)
 bW#.ZS@d!qFdv4wDh=~-1Uuo:5yYT+{ao:JUg{a~ proved R(h0,h4,c1:1:0:1)
 d%i9kyIB+9*MtY~nqI{^FJGZvZi)/9_}J3a=wSQ* proved R(h1,h2,c1:1:0:1)
-trace i9nTfHC)^YVFT/z!)a#tcJC5$0vAyiFu5I(dp:oK
 iKbkq@sHwqa4i5/f2XqJ_no5ozU%}+P9rBQe}j15 proved R(h1,h2,c1:1:0:1)
 j9$KrX-{{$=6wk.TY1[R3lw_3Vmd!%b``:tXDh81 proved R(h2,h5,c0:1:1:1)
 j9)@lG(c^{E-+rUk8PF+fw/rC)R46x89s~Ir}+PA proved R(h2,h3,c0:1:1:1)
 l):O:V*=+{*Vw0khPOe8UAC3x()qc@qC:N1Y[oY` proved R(h0,h4,c1:1:0:1)
 leUk0SQ`pyNumOPdja+IXAf==wyF$uEdlXFRCJp] proved R(h1,h2,c0:1:1:1)
 trace ot9TELbPf#b%A3V.D^w$xw?tY[YwBGC%!A+@Oglq
+trace p6Ed`Q`chYt}T/-2ip0(kE1drf0w:2A#)ABlIzeI
 r3s?9DzcCCRqpM-4CFan4*Q_AQ3Yhpa7#/EdsGg5 proved R(h0,h2,c0:1:1:1)
 {Zg)05/S*-O(p9G.RJjTsWsp=d?tqJXjSA/u5`O! proved R(h0,h2,c1:1:0:1)

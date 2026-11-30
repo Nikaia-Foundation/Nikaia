@@ -873,6 +873,7 @@ impl EmitState {
         if opened_as != "" {
             sum = None;
             boxed = false;
+            named = true;
         }
         if caught && sum.is_none() && !named && opened_as == "" {
             let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
@@ -884,10 +885,9 @@ impl EmitState {
         let inside = flow.handling(named);
         let mut boxed_names: Vec<String> = vec![];
         if boxed { boxed_names.push(String::from("error")); }
-        let caught_full = opened_as != "" && host.block_mentions(handler, "full");
-        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, caught_full: caught_full, ..scope.clone() };
+        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if caught_full { opening = Some(format!("let error: std::boxed::Box<dyn std::error::Error> = error.into(); let __nikaia_full = nikaia_std::error::Full::full(&error); #[allow(unused_variables)] let error = nikaia_std::error::opened::<{}>(error);", opened_as)); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if opened_as != "" { opening = Some(format!("let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>(error.into()).split();", opened_as)); } else if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
             let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
@@ -1038,7 +1038,10 @@ impl EmitState {
         let passing_on = flow.caught_named && is_the_binding && scope.caught_sum.is_none();
         if passing_on || scope.caught_member.is_some() && is_the_binding {
             let mut held: String = String::from("error");
-            if flow.caught_named { held = String::from("__nikaia_site.refill(error)"); }
+            if flow.caught_named {
+                held = String::from("__nikaia_site.refill(error)");
+                if scope.caught_sum.is_none() && !scope.channel.starts_with("nikaia_std::error::Thrown<") { held = format!("{}.into()", held); }
+            }
             if scope.caught_sum.is_some() && scope.caught_member.is_some() {
                 let sum = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_sum.as_deref(), || "").to_string());
                 let member = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_member.as_deref(), || "").to_string());

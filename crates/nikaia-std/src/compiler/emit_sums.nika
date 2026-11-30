@@ -605,7 +605,9 @@ impl EmitState {
                         taken = f"{taken}            {name}::{variant}(e) => std::boxed::Box::new(e) as std::boxed::Box<dyn std::error::Error>,\n"
                     } else {
                         read = f"{read}            {name}::{variant}(e) => e.held() as &(dyn std::error::Error + 'static),\n"
-                        taken = f"{taken}            {name}::{variant}(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,\n"
+                        // In its envelope (ADR-280 D28, #2998): the member
+                        // taken out keeps the site it was raised at.
+                        taken = f"{taken}            {name}::{variant}(e) => std::boxed::Box::<dyn std::error::Error>::from(e),\n"
                     }
                 }
                 out.push(f"impl nikaia_std::error::Members for {name} {{\n    fn member(&self) -> &(dyn std::error::Error + 'static) {{\n        match self {{\n{read}        }}\n    }}\n    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {{\n        match *self {{\n{taken}        }}\n    }}\n}}\n\n")
