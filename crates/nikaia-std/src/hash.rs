@@ -212,6 +212,17 @@ fn crc32c_by_table(crc: u32, word: u64) -> u32 {
 /// copies rustc-hash: `std` is built into every program, and its dependency graph
 /// stays small (ADR-002 D4).
 pub fn sha256_hex(data: &[u8]) -> crate::block::Text {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = crate::block::Text::with_capacity(64);
+    for b in sha256(data) {
+        out.push(DIGITS[(b >> 4) as usize] as char);
+        out.push(DIGITS[(b & 15) as usize] as char);
+    }
+    out
+}
+
+/// The SHA-256 digest of `data` (FIPS 180-4), its 32 bytes.
+fn sha256(data: &[u8]) -> [u8; 32] {
     let mut state = SHA256_START;
     let (blocks, rest) = data.as_chunks::<64>();
     for block in blocks {
@@ -228,15 +239,37 @@ pub fn sha256_hex(data: &[u8]) -> crate::block::Text {
     for block in tail[..end].as_chunks::<64>().0 {
         sha256_block(&mut state, block);
     }
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = crate::block::Text::with_capacity(64);
-    for word in state {
-        for b in word.to_be_bytes() {
-            out.push(DIGITS[(b >> 4) as usize] as char);
-            out.push(DIGITS[(b & 15) as usize] as char);
-        }
+    let mut out = [0u8; 32];
+    for (at, word) in state.iter().enumerate() {
+        out[4 * at..4 * at + 4].copy_from_slice(&word.to_be_bytes());
     }
     out
+}
+
+/// **The SHA-256 digest of `data` in Base85N** (the owner's encoding, spec
+/// v0.5, the `base85n` crate as a platform primitive until its Nikaia port is
+/// ready: ADR-270 D19 as amended on #2941, ADR-platform-layer-v1): the key of
+/// a `nikaia.proofs` entry, at most 40 characters for the 64 of hex. The
+/// compiler's alone (`compiler/described.contracts`), so a program's `std`
+/// does not depend on the crate.
+#[cfg(feature = "compiler")]
+pub fn sha256_base85n(data: &[u8]) -> crate::block::Text {
+    crate::block::Text::from(base85n::encode(&sha256(data)))
+}
+
+/// **A Base85N text's bytes in lowercase hex**, null where it does not
+/// decode: the name of a side file of `nikaia.proofs`, which Base85N's
+/// alphabet cannot give on every file system (ADR-270 D19 as amended).
+#[cfg(feature = "compiler")]
+pub fn base85n_hex(text: &str) -> Option<crate::block::Text> {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let bytes = base85n::decode(text).ok()?;
+    let mut out = crate::block::Text::with_capacity(2 * bytes.len());
+    for b in bytes {
+        out.push(DIGITS[(b >> 4) as usize] as char);
+        out.push(DIGITS[(b & 15) as usize] as char);
+    }
+    Some(out)
 }
 
 /// SHA-256's initial hash value (FIPS 180-4 5.3.3).
