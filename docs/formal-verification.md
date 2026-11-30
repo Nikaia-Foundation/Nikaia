@@ -38,8 +38,10 @@ a claim is an `assert`. Shown with runnable examples in
 * **Index and overflow checks** are proved where they can be and dropped
   ([ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md) D11); the rest stay checks.
 * **Recursion, partly**: a postcondition holds at the function's own
-  recursive call, induction for partial correctness. Termination is not
-  proved.
+  recursive call, induction for partial correctness. That every loop and call
+  ends is not proved yet; a measure the compiler finds itself, as it finds
+  invariants, is being prepared ("Decision: should the compiler prove that
+  functions and loops terminate", [#1577](https://github.com/Nikaia-Foundation/Nikaia/issues/1577)).
 
 What it does not reach yet is shown, with examples CI runs, in
 [`guide/prover.md`](../guide/prover.md) (*Where it stops today*); each gap has
