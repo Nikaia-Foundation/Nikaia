@@ -1671,6 +1671,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             }, || collections::BTreeSet::new().into());
+                            if raw.contains("task::Crashed") || raw.contains("task::OverBudget") { state.facts.crashing_fallbacks.insert(id_of(guarded_expr) as i64); }
                             let mut carried = fallback_set.copy_owned();
                             if !raw.contains("?") {
                                 for member in raw.iter() { carried.insert(nikaia_std::block::Text::from(member.to_string())); }

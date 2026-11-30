@@ -400,6 +400,11 @@ pub struct CheckFacts {
     /// group carries too (`task_sets` holds both), so a `join` under a
     /// `catch` takes the failure and the fallback does not run.
     pub held_tasks: collections::BTreeSet[i64],
+    /// **The handles whose fallback takes a crash or a full block**
+    /// (ADR-async-v7 D19, D22, D35), by the `async` node: the task can panic
+    /// or run over its budget, so its fallback's guarded block runs in
+    /// `task::fell`, which hands either to the fallback.
+    pub crashing_fallbacks: collections::BTreeSet[i64],
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
@@ -1096,6 +1101,7 @@ impl CheckFacts {
             async_waits: collections::BTreeMap(),
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
+            crashing_fallbacks: collections::BTreeSet(),
             handed_joins: collections::BTreeSet(),
             timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),

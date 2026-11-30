@@ -2166,8 +2166,14 @@ impl EmitState {
                 walk.async_bound = deadline.clone()
                 deadline = ""
             }
+            // **A child task's fallback takes its crash and a full block**
+            // (D19, D22, D35, #2809): its guarded block runs in `task::fell`.
+            if self.emit_fallback_catches_a_crash(task, id) {
+                walk.async_fell = if walk.async_pausing || bound_inside { "paused" } else { "sync" }
+            }
             self.emit_expr(world, walk, body, host, task, depth, failing, inner)
             walk.async_bound = ""
+            walk.async_fell = ""
         }
         walk.async_gates = gates.clone()
         walk.async_hold = ""
