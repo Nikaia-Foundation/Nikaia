@@ -61,9 +61,9 @@ fn program(body: &str) -> String {
     format!("{SLOW}fn main() {{\n{body}}}\n")
 }
 
-/// **D1: `map` and `filter` hand back a sequence whose step pauses**, lowered
-/// onto `seq::then` and `seq::then_filter`, and a second pausing lambda chains
-/// onto the first.
+/// **D1: `map` and `filter` hand back a sequence whose step pauses**, a loop
+/// the compiler writes (ADR-chain-loop-v1 D6, #2927): each pausing lambda is
+/// awaited in its body, a second one after the first.
 #[test]
 fn map_and_filter_with_a_pausing_lambda_lower_to_a_pausing_sequence() {
     let source = program(
@@ -81,10 +81,12 @@ fn map_and_filter_with_a_pausing_lambda_lower_to_a_pausing_sequence() {
          \x20   }\n",
     );
     let rust = lowered(&source, Build::default());
-    assert!(rust.contains("nikaia_std::seq::then("), "{rust}");
-    assert!(rust.contains("nikaia_std::seq::then_filter("), "{rust}");
+    assert!(!rust.contains("nikaia_std::seq::then"), "{rust}");
     assert!(rust.contains("async |x|"), "{rust}");
-    assert!(rust.contains(".then(async |y|"), "{rust}");
+    assert!(
+        rust.contains("__nikaia_apply(__nikaia_view, async |y|"),
+        "{rust}"
+    );
 }
 
 /// **D2: the eager entries await the lambda where they would have called it**,

@@ -1485,8 +1485,18 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
         Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() > 0,
         else => false,
     }
-    if fails_and_pauses && ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key) {
+    // **And one on a sequence that pauses and does not fail** (ADR-233 D1,
+    // #2927): a chain whose step pauses over a plain sequence, kept.
+    let only_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() == 0,
+        else => false,
+    }
+    let a_step = ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key)
+    if fails_and_pauses && a_step {
         state.facts.kept_stream_steps.insert(node)
+    }
+    if only_pauses && a_step {
+        state.facts.kept_paused_steps.insert(node)
     }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract)
     // **A walk of failing elements is worked on inside each `Result`**

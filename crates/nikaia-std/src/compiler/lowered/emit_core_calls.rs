@@ -144,12 +144,13 @@ pub(crate) fn emit_chain_over_stream(world: &EmitWorld<'_, '_, '_, '_>, expr: &E
     }
 }
 
-pub(crate) fn emit_chain_over_kept(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, allowed: &[String], steps: &mut Vec<Expr>) -> Expr {
+pub(crate) fn emit_chain_over_kept(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, allowed: &[String], steps: &mut Vec<Expr>, plain: bool) -> Expr {
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if nikaia_std::list::contains(&allowed, &emit_text(world, method)) && facts.kept_stream_steps.contains(&node_key(receiver)) {
-                let root = emit_chain_over_kept(world, facts, receiver, allowed, steps);
+            let kept = if plain { facts.kept_paused_steps.contains(&node_key(receiver)) } else { facts.kept_stream_steps.contains(&node_key(receiver)) };
+            if nikaia_std::list::contains(&allowed, &emit_text(world, method)) && kept {
+                let root = emit_chain_over_kept(world, facts, receiver, allowed, steps, plain);
                 steps.push(expr.clone());
                 return root;
             }
@@ -157,6 +158,24 @@ pub(crate) fn emit_chain_over_kept(world: &EmitWorld<'_, '_, '_, '_>, facts: &Ch
         _ => { },
     }
     expr.clone()
+}
+
+pub(crate) fn emit_chain_over_plain(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, allowed: &[String], steps: &mut Vec<Expr>) -> Option<Expr> {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !nikaia_std::list::contains(&allowed, &emit_text(world, method)) { return None; }
+            let (kind, entry) = emit_call_pausing_entry(facts, args);
+            if kind == 1 && (entry == "then" || entry == "then_filter") {
+                steps.push(expr.clone());
+                return Some(receiver.clone());
+            }
+            let root = match emit_chain_over_plain(world, facts, receiver, allowed, steps) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            steps.push(expr.clone());
+            Some(root)
+        },
+        _ => None,
+    }
 }
 
 pub(crate) fn emit_chain_over_list(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, steps: &mut Vec<Expr>) -> Option<Expr> {
@@ -318,6 +337,14 @@ pub(crate) fn emit_stream_consumers(item: &str, error: &str) -> String {
     let count = format!("async fn count(mut self) -> Result<i64, {}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} ", error);
     let nth = format!("async fn nth(mut self, at: i64) -> Result<Option<{}>, {}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} ", item, error);
     let join = format!("async fn join(mut self, separator: &str) -> Result<nikaia_std::block::Text, {}> where {}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} Ok(__nikaia_out) }} ", error, item);
+    format!("{}{}{}{}", collect, count, nth, join)
+}
+
+pub(crate) fn emit_paused_consumers(item: &str) -> String {
+    let collect = format!("async fn collect(mut self) -> nikaia_std::block::List<{}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} ", item);
+    let count = "async fn count(mut self) -> i64 { let mut __nikaia_count = 0_i64; while self.next().await.is_some() { __nikaia_count += 1; } __nikaia_count } ";
+    let nth = format!("async fn nth(mut self, at: i64) -> Option<{}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} ", item);
+    let join = format!("async fn join(mut self, separator: &str) -> nikaia_std::block::Text where {}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} __nikaia_out }} ", item);
     format!("{}{}{}{}", collect, count, nth, join)
 }
 
@@ -1592,7 +1619,13 @@ impl EmitState {
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         if name == "collect" && self.facts.collected_into.contains(&node_key(on)) { return Ok(false); }
         let mut steps: Vec<Expr> = vec![];
-        let found = emit_chain_over_stream(world, on, &vec![String::from("map"), String::from("filter"), String::from("then"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned")], &mut steps);
+        let mut found = emit_chain_over_stream(world, on, &vec![String::from("map"), String::from("filter"), String::from("then"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned")], &mut steps);
+        let mut plain = false;
+        if found.is_none() && nikaia_std::list::contains(&vec!["count", "collect", "join", "nth"], &name) {
+            steps = vec![];
+            found = emit_chain_over_plain(world, &self.facts, on, &vec![String::from("map"), String::from("filter"), String::from("then"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("cloned"), String::from("zip")], &mut steps);
+            plain = found.is_some();
+        }
         if found.is_none() { return Ok(self.emit_kept_walk(world, walk, out, host, on, on_node, name, args, depth, flow, scope)?); }
         let root = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         for step in steps.iter() {
@@ -1608,16 +1641,22 @@ impl EmitState {
         let mut lets = EmitOut::empty();
         let mut heads = EmitOut::empty();
         let mut body = EmitOut::empty();
-        let line = self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut body, host, &steps, "__nikaia_item", "__nikaia_view", true, depth, flow, scope)?;
-        out.push("(async { let mut __nikaia_sequence = ");
-        self.emit_expr(world, walk, out, host, &root, depth, flow, scope)?;
-        out.push(".in_pool(2); ");
+        let line = self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut body, host, &steps, "__nikaia_item", "__nikaia_view", !plain, depth, flow, scope)?;
+        if plain {
+            out.push("(async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(");
+            self.emit_core_receiver_as_argument(world, walk, out, host, Some(&root), depth, flow, scope)?;
+            out.push("); ");
+        } else {
+            out.push("(async { let mut __nikaia_sequence = ");
+            self.emit_expr(world, walk, out, host, &root, depth, flow, scope)?;
+            out.push(".in_pool(2); ");
+        }
         out.append(&lets);
         let method_callee: Option<String> = match *nikaia_std::index::get(&self.facts.method_callees, &on_node) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        let taken = "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => return Err(__nikaia_error) }";
+        let taken = if plain { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => return Err(__nikaia_error) }" };
         let mut result: &'static str = "";
         if name == "count" {
             out.push("let mut __nikaia_count = 0_i64; ");
@@ -1644,7 +1683,7 @@ impl EmitState {
         out.push("loop { ");
         if name == "nth" { out.push("if __nikaia_at < 0 { break; } "); }
         out.append(&heads);
-        out.push("let __nikaia_item = match __nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }; ");
+        if plain { out.push("let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; "); } else { out.push("let __nikaia_item = match __nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }; "); }
         out.append(&body);
         let copied = if line { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view" };
         if name == "count" { out.push(&format!("let _ = {}; __nikaia_count += 1; ", taken)); } else if name == "collect" { out.push(&format!("let __nikaia_view = {}; __nikaia_out.push({}); ", taken, copied)); } else if name == "join" {
@@ -1666,9 +1705,9 @@ impl EmitState {
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(&format!(" {{ return Ok({}); }} ", if name == "any" { "true" } else { "false" }));
         } else { out.push(&format!("let __nikaia_view = {}; if __nikaia_seen == __nikaia_at {{ __nikaia_found = Some({}); break; }} __nikaia_seen += 1; ", taken, copied)); }
-        out.push(&format!("}} Ok::<_, nikaia_std::io::IoError>({}) }})", result));
+        if plain { out.push(&format!("}} {} }})", result)); } else { out.push(&format!("}} Ok::<_, nikaia_std::io::IoError>({}) }})", result)); }
         out.push(&emit_async_pause(&walk));
-        if flow.can_throw && !flow.caught && self.method_can_fail(on_node) { out.push("?"); }
+        if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) { out.push("?"); }
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2056,16 +2095,71 @@ impl EmitState {
         }
         valued
     }
+    pub(crate) fn emit_stream_steps_unfailing(&self, steps: &[Expr]) -> bool {
+        for step in steps.iter() {
+            match step {
+                Expr::MethodCall { receiver: before, .. } => {
+                    let before = nikaia_std::boxed::open(before);
+                    if nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(before)), || 0) != 0 { return false; }
+                },
+                _ => { },
+            }
+        }
+        true
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stream_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: Option<&Expr>, name: &str, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let mut steps: Vec<(Expr, String, Vec<Expr>)> = vec![];
-        let root = match self.emit_stream_kept_steps(world, on, name, args, &mut steps) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let found = self.emit_stream_kept_steps(world, on, name, args, &mut steps);
+        if found.is_none() {
+            steps = vec![];
+            let root = match self.emit_paused_kept_steps(world, walk, on, name, args, &mut steps) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+            let first = emit_call_pausing_entry(&self.facts, &nikaia_std::index::get(&steps, 0).2);
+            let over: i64 = if first.0 == 1 && (first.1 == "then" || first.1 == "then_filter") { 1 } else { 2 };
+            self.emit_stream_state(world, walk, out, host, &root, &steps, false, -1, over, depth, flow, scope)?;
+            return Ok(true);
+        }
+        let root = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let variant = nikaia_std::index::or(walk.stream_variants.remove(&node_key(on)), || -1);
-        self.emit_stream_state(world, walk, out, host, &root, &steps, false, variant, depth, flow, scope)?;
+        self.emit_stream_state(world, walk, out, host, &root, &steps, false, variant, 0, depth, flow, scope)?;
         Ok(true)
+    }
+    pub(crate) fn emit_paused_kept_steps(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, on: &Expr, name: &str, args: &[Expr], steps: &mut Vec<(Expr, String, Vec<Expr>)>) -> Option<Expr> {
+        let allowed: Vec<String> = vec![String::from("map"), String::from("filter"), String::from("then"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned"), String::from("zip")];
+        if !nikaia_std::list::contains(&allowed, &name) || walk.paused_steps.contains(&node_key(on)) { return None; }
+        let (kind, entry) = emit_call_pausing_entry(&self.facts, args);
+        if kind == 1 && (entry == "then" || entry == "then_filter") {
+            steps.push((on.clone(), nikaia_std::block::Text::from(name.to_string()), args.copy_owned()));
+            return Some(on.clone());
+        }
+        if nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(on)), || 0) != 0 { return None; }
+        let mut found: Vec<Expr> = vec![];
+        let mut start: Option<Expr> = emit_chain_over_plain(world, &self.facts, on, &allowed, &mut found);
+        let in_place = start.is_some();
+        if start.is_none() && self.facts.kept_paused_steps.contains(&node_key(on)) {
+            found = vec![];
+            start = Some(emit_chain_over_kept(world, &self.facts, on, &allowed, &mut found, true));
+        }
+        let root = match start { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for step in found.iter() {
+            match step {
+                Expr::MethodCall { receiver: before, method, args: given, .. } => {
+                    let before = nikaia_std::boxed::open(before); let method = *method;
+                    if nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(before)), || 0) != 0 { return None; }
+                    steps.push((before.clone(), nikaia_std::block::Text::from(emit_text(world, method).to_string()), given.copy_owned()));
+                },
+                _ => { return None; },
+            }
+        }
+        steps.push((on.clone(), nikaia_std::block::Text::from(name.to_string()), args.copy_owned()));
+        if in_place && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match steps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |step| { step.1 == "step_by" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            for step in steps.iter() { walk.paused_steps.insert(node_key(&step.0)); }
+            return None;
+        }
+        Some(root)
     }
     pub(crate) fn emit_stream_variants(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, values: &[Expr]) -> bool {
         if values.len() < 2 { return false; }
@@ -2096,7 +2190,7 @@ impl EmitState {
         if !nikaia_std::list::contains(&allowed, &name) || nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(on)), || 0) != 0 { return None; }
         let mut found: Vec<Expr> = vec![];
         let mut start: Option<Expr> = emit_chain_over_stream(world, on, &allowed, &mut found);
-        if start.is_none() && self.facts.kept_stream_steps.contains(&node_key(on)) { start = Some(emit_chain_over_kept(world, &self.facts, on, &allowed, &mut found)); }
+        if start.is_none() && self.facts.kept_stream_steps.contains(&node_key(on)) { start = Some(emit_chain_over_kept(world, &self.facts, on, &allowed, &mut found, false)); }
         let root = match start { Some(__nikaia_value) => __nikaia_value, None => return None };
         for step in found.iter() {
             match step {
@@ -2122,9 +2216,9 @@ impl EmitState {
         out.push(&format!("{{ {}if ", emit_stream_enum(2)));
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" { __NikaiaOneOf::V0(");
-        self.emit_stream_state(world, walk, out, host, &first_root, &first, true, -1, depth, flow, scope)?;
+        self.emit_stream_state(world, walk, out, host, &first_root, &first, true, -1, 0, depth, flow, scope)?;
         out.push(") } else { __NikaiaOneOf::V1(");
-        self.emit_stream_state(world, walk, out, host, &second_root, &second, true, -1, depth, flow, scope)?;
+        self.emit_stream_state(world, walk, out, host, &second_root, &second, true, -1, 0, depth, flow, scope)?;
         out.push(") } }");
         Ok(true)
     }
@@ -2137,8 +2231,8 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_stream_state<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, root: &Expr, steps: &[(Expr, String, Vec<Expr>)], joined: bool, variant: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let streamed = match root {
+    pub(crate) fn emit_stream_state<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, root: &Expr, steps: &[(Expr, String, Vec<Expr>)], joined: bool, variant: i64, over: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let streamed = over == 0 && match root {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); emit_chain_streams(world, func) },
             _ => false,
         };
@@ -2161,6 +2255,19 @@ impl EmitState {
             item = String::from("T0");
             error = "E0";
         }
+        if over == 1 {
+            fields = vec![String::from("__nikaia_sequence: G0")];
+            params = vec![String::from("__nikaia_sequence: G0")];
+            bounds = vec![String::from("G0: Iterator")];
+            generics = vec![String::from("G0")];
+            phantoms = vec![];
+            item = String::from("G0::Item");
+        } else if over == 2 {
+            fields = vec![String::from("__nikaia_sequence: G0"), String::from("__nikaia_in: ::core::marker::PhantomData<fn() -> T0>")];
+            generics = vec![String::from("G0"), String::from("T0")];
+            bounds = vec![String::from("G0: AsyncFnMut() -> Option<T0>")];
+        }
+        if over != 0 { error = "::core::convert::Infallible"; }
         let mut owned = false;
         if streamed {
             for step in steps.iter() {
@@ -2246,9 +2353,10 @@ impl EmitState {
         let shape = if generics.is_empty() { String::from("") } else { format!("<{}>", nikaia_std::block::Text::from(generics.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut inits = inits;
         let clauses = if bounds.is_empty() { String::from("") } else { format!(" where {}", nikaia_std::block::Text::from(bounds.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut inits = inits;
         let handed = if still { "__nikaia_item.map(nikaia_std::block::Text::from)" } else { "__nikaia_item" };
-        let pulled = if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" };
+        let pulled = if over == 1 { "match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" };
         out.push(&format!("{{ struct __NikaiaChain{} {{ {} }} ", shape, nikaia_std::block::Text::from(fields.join(", "))));
-        let next = format!("loop {{ {}let __nikaia_item = {}; {}return Some({}); }} None", heads, pulled, body, handed);
+        let given = if over != 0 { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { handed };
+        let next = format!("loop {{ {}let __nikaia_item = {}; {}return Some({}); }} None", heads, pulled, body, given);
         let heads_lent = nikaia_std::block::Text::from(heads.replace("break;", "return None;"));
         let body_lent = nikaia_std::block::Text::from(body.replace("continue;", "return Some(None);"));
         let lend = format!("{}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => return None, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {}Some(Some(__nikaia_item))", heads_lent, body_lent);
@@ -2256,15 +2364,20 @@ impl EmitState {
             out.push(&format!("impl{} __NikaiaNext for __NikaiaChain{}{} {{ type Item = {}; type Error = {}; async fn __nikaia_next(&mut self) -> Option<Result<{}, {}>> {{ {} }} }} ", shape, shape, clauses, item, error, item, error, next));
             if still { out.push(&format!("impl{} __NikaiaLend for __NikaiaChain{}{} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {} }} }} ", shape, shape, clauses, lend)); }
         } else {
-            out.push(&format!("#[allow(dead_code)] impl{} __NikaiaChain{}{} {{ async fn next(&mut self) -> Option<Result<{}, {}>> {{ {} }} ", shape, shape, clauses, item, error, next));
+            let handing = if over != 0 { nikaia_std::block::Text::from(item.to_string()) } else { format!("Result<{}, {}>", item, error) };
+            out.push(&format!("#[allow(dead_code)] impl{} __NikaiaChain{}{} {{ async fn next(&mut self) -> Option<{}> {{ {} }} ", shape, shape, clauses, handing, next));
             if still { out.push(&format!("async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {} }} ", lend)); }
-            out.push(&emit_stream_consumers(&item, error));
+            out.push(&if over != 0 { emit_paused_consumers(&item) } else { emit_stream_consumers(&item, error) });
             out.push("} ");
         }
         out.push(&format!("fn __nikaia_chain{}({}) -> __NikaiaChain{}{} {{ __NikaiaChain {{ {} }} }} ", shape, nikaia_std::block::Text::from(params.join(", ")), shape, clauses, nikaia_std::block::Text::from(inits.join(", "))));
         if variant >= 0 { out.push(&format!("__NikaiaOneOf::V{}(", variant)); }
         out.push("__nikaia_chain(");
-        if streamed {
+        if over == 1 {
+            out.push("::core::iter::IntoIterator::into_iter(");
+            self.emit_core_receiver_as_argument(world, walk, out, host, Some(root), depth, flow, scope)?;
+            out.push(")");
+        } else if streamed {
             self.emit_expr(world, walk, out, host, root, depth, flow, scope)?;
             if !owned { out.push(".in_pool(2)"); }
         } else {
@@ -2283,6 +2396,8 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stream_steps<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, lets: &mut EmitOut, heads: &mut EmitOut, body: &mut EmitOut, host: &H, steps: &[Expr], item: &str, view: &str, line: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let mut still = line;
+        let applied = !line;
+        if applied && !steps.is_empty() { lets.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } "); }
         let mut k = 0;
         for step in steps.iter() {
             k += 1;
@@ -2306,21 +2421,30 @@ impl EmitState {
                         lets.push(&format!("let mut __nikaia_seen_{}: usize = 0; ", k));
                         body.push(&format!("let __nikaia_hit = __nikaia_seen_{}.is_multiple_of(__nikaia_count_{}); __nikaia_seen_{} += 1; if !__nikaia_hit {{ continue; }} ", k, k, k));
                     } else if named == "filter" || named == "then_filter" {
-                        body.push(&format!("if let Ok({}) = &{} {{ if !(", view, item));
+                        body.push(&format!("if let Ok({}) = &{} {{ if !", view, item));
+                        body.push(&if applied { format!("__nikaia_apply({}, ", view) } else { String::from("(") });
                         emit_chain_typed(walk, nikaia_std::index::get(&args, 0), if still { "filter" } else { "" });
                         self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
-                        body.push(&format!(")({})", view));
+                        body.push(&if applied { String::from(")") } else { format!(")({})", view) });
                         if named == "then_filter" || emit_call_pausing_entry(&self.facts, args).0 != 0 { body.push(".await"); }
                         body.push(" { continue; } } ");
                     } else if named == "cloned" {
                         let made = if still { format!("nikaia_std::block::Text::from({})", view) } else { format!("{}.clone()", view) };
                         body.push(&format!("let {} = match {} {{ Ok({}) => Ok({}), Err(__nikaia_error) => Err(__nikaia_error) }}; ", item, item, view, made));
                         still = false;
+                    } else if named == "zip" {
+                        lets.push(&format!("let mut __nikaia_other_{} = ::core::iter::IntoIterator::into_iter(", k));
+                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), nikaia_std::index::get(&args, 0), 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        lets.push("); ");
+                        let owned = if still { format!("nikaia_std::block::Text::from({})", view) } else { nikaia_std::block::Text::from(view.to_string()) };
+                        body.push(&format!("let {} = match {} {{ Ok({}) => match __nikaia_other_{}.next() {{ Some(__nikaia_other) => Ok(({}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; ", item, item, view, k, owned));
+                        still = false;
                     } else {
-                        body.push(&format!("let {} = match {} {{ Ok({}) => Ok((", item, item, view));
+                        body.push(&format!("let {} = match {} {{ Ok({}) => Ok(", item, item, view));
+                        body.push(&if applied { format!("__nikaia_apply({}, ", view) } else { String::from("(") });
                         emit_chain_typed(walk, nikaia_std::index::get(&args, 0), if still { "line" } else { "" });
                         self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
-                        body.push(&format!(")({})", view));
+                        body.push(&if applied { String::from(")") } else { format!(")({})", view) });
                         if named == "then" || emit_call_pausing_entry(&self.facts, args).0 != 0 { body.push(".await"); }
                         body.push("), Err(__nikaia_error) => Err(__nikaia_error) }; ");
                         still = false;
@@ -2684,8 +2808,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple211480| {
-        let (i, word) = __nikaia_tuple211480;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple223246| {
+        let (i, word) = __nikaia_tuple223246;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
