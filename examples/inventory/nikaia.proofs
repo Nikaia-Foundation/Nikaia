@@ -4,5 +4,12 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+1?o=eJ^dcH0TyhLf56.z}..{+K]q2pAAWlllL`De refuted d0,0,0,4611686018427387905,4611686018427387905,0,0,0,0,0,0
+F.1qig5)TiVJg1OxIFqT+`cKlr:0.%SsdNGJ=)IW refuted d0,0,0,0,0,0,0,0,4611686018427387905,4611686018427387905
 HCNjB?w#8+!oo9KUMXE9RhFxkg75eddPm2`ByIbx refuted d0,0,0,0,0,0,0,4611686018427387905
 X0%ViU*{ezWyYxti%y3CT~$uxVL2F)kN$yp0@=5P refuted d0,0,0,-4611686018427387905,-4611686018427387905
+XjePQ}qOhtYQmg4-a52K@x8(z]KHLxd0uwdkFiL9 proved R(h1,h11,c0:1:1:1)
+_4)Z:_0i-$dS)g*_!#3(Y_[4ZmKhl}5}$Nt:C%Ea refuted d0,0,0,0,0,-1,-1
+trace fe7V`U+]XT2B?[*l0XbgS16@=s`Ouq[U/iEvu=)@
+trace nLD#n.uOTKg4)ajjwt#-BF9c~D@DEylOg@?GaV4G
+tB=DD0s{B7~K7h5=)DdOO`-y6wvbNA6B3yT]h]CR proved R(h2,h11,c1:1:0:1)

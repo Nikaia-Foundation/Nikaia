@@ -1,6 +1,6 @@
 built: 0
 lines by a place: 0
-the first build asked more than the book keeps: yes
+traces: 3
 second build: 0, asked only what the book keeps: true
 --locked: 0
---locked without an entry: 1, refused: true
+--locked without the traces: 1, refused: true

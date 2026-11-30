@@ -45,6 +45,7 @@ impl Book {
     pub fn read(root: &Path) -> Book {
         let mut book = block_on(answers::proofs_book_read(root));
         book.locked = LOCKED.load(std::sync::atomic::Ordering::Relaxed);
+        book.search_unproved = SEARCH_UNPROVED.load(std::sync::atomic::Ordering::Relaxed);
         Book(book)
     }
 
@@ -83,6 +84,16 @@ static LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// Open the books after this as `--locked` builds' or not.
 pub fn set_locked(locked: bool) {
     LOCKED.store(locked, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// **Whether this build is `--search-unproved`** (D19 as amended on
+/// 2026-11-30): a value the command line hands through to every book
+/// [`Book::read`] opens (ADR-platform-layer-v1).
+static SEARCH_UNPROVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open the books after this as `--search-unproved` builds' or not.
+pub fn set_search_unproved(on: bool) {
+    SEARCH_UNPROVED.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Where a searched question was asked (D22): the file, the line and the

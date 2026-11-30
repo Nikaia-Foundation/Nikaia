@@ -1,0 +1,4 @@
+built: 0, proved: 6, traces: 3
+build with the trace: 0, proved: 4
+--search-unproved: 0, proved: 6, traces: 3
+--locked: 0

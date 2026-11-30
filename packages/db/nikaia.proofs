@@ -5,9 +5,11 @@
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
 5bk~rI1PO@4@TG(=_T+w39P}efm1J?kFCMXj31eb unknown fourier-motzkin-1+sv-1
+trace 6:+ue?L+2/aBfZ6mN5qAT^M+]wX5Y^(@Y35SR=Xr
 Fz{}`Hw+B1g^w$-A)u.3vof~dnAD}?sdbQZedW!% proved R(h11)
 J6hVu9]`d+Uwy9B7Dso$zuLn/RHGjXDvlEXHX/d` unknown fourier-motzkin-1+sv-1
 JxWf$PzbCCw3dw4LDjLZFfY=sPCeSLd}y(YycI9s refuted d0,0,0,-1,-1
+trace Mw~lMXYDF!W*pV!Rks8VCg{JI(tP!GM7V!^b9JF}
 P^sT!zE9iloWp4.T!QjOYAzW0:yIJl0V%_h8A)Ir proved R(h21)
 S0oA]fDPV:h%z27mt5XLa4fhx4nX1oiM}d5u}9s. proved S0[R(h6,h20,c1:1:0:1)|R(h0,h21,c0:1:1:1)]
 SQ[8wv$aAJgFgqrD%nkbd/BP=eb:}50/sM9iV#I6 refuted b5.30
@@ -21,5 +23,6 @@ c)C+UPn(AOepHC6R2G+KhCwM3-8@4qn}FZRhWVNn proved R(h0,h6,h8,c2:1:0:1,c1:1:3:1)
 gr8}=_kOJ0PqC~ZoYbFSAVowLMrjtlmC[efUh.x^ proved R(h0,h4,h6,c2:1:0:1,c1:1:3:1)
 i92ZLU*k:D.X$Z5]O5~Q@z(yS}WJq=8ivq3Ux0#h proved R(h0,h2,h4,c2:1:0:1,c1:1:3:1)
 lCe5FVl#(I7]GJSR8sWGcHRTKL[H:RvK!V#g?)5- refuted b6.30
+trace oN$]iR`)*/tM_@VV$YtTNC:OKm[r]3f@i6iUOF$z
 x%0U]tS-bwsp1_IE3]DveST%qh*}6bzet2q6F{l] proved S0[R(h2,h11,c1:1:0:1)|R(h1,h12,c0:1:1:1)]
 {E/*8m@MehRc1v_UkeV9vAbBNnAROI1Ficea.r!U proved S0[R(h2,h11,c1:1:0:1)|R(h0,h12,c0:1:1:1)]

@@ -91,11 +91,22 @@ pub struct ProofsBook {
     /// **Whether the build is `--locked`** (D19 as amended on #2977): no
     /// question is searched, and `searched` counts those without an entry.
     pub locked: bool,
+    /// **The traces the file holds** (D19 as amended on 2026-11-30): per
+    /// walked function, the SHA-256 in Base85N of the keys of every question
+    /// the walk that searched it asked, in order.
+    pub traces: collections::BTreeSet[String],
+    /// The traces a walk of this build matched or wrote: what the file
+    /// keeps.
+    pub traced: collections::BTreeSet[String],
+    /// **Whether the build is `--search-unproved`** (D19 as amended on
+    /// 2026-11-30): a walk that asked a question with no entry is searched
+    /// again, whatever the traces say.
+    pub search_unproved: bool,
 }
 
 /// A book with nothing in it, and no project.
 pub fn proofs_book_empty() -> ProofsBook {
-    return ProofsBook { entries: collections::BTreeMap(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: collections::BTreeMap(), used: collections::BTreeSet(), root: null, locked: false }
+    return ProofsBook { entries: collections::BTreeMap(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: collections::BTreeMap(), used: collections::BTreeSet(), root: null, locked: false, traces: collections::BTreeSet(), traced: collections::BTreeSet(), search_unproved: false }
 }
 
 /// What a book had asked, to go back to when a walk is repeated.
@@ -156,15 +167,21 @@ pub struct ProofsThread {
     /// The function being checked and the byte its declaration starts at.
     pub function: String?,
     pub function_at: i64,
-    /// **The keys a bounds walk may read** (D19 as amended on #2977), where
-    /// it is set (`proofs_walk_view`): the walk that checks what another
-    /// walk kept sees only that, as a later build reading the file would.
-    pub view: collections::BTreeSet[String]?,
+    /// **The keys a bounds walk asked so far, in order** (D19 as amended on
+    /// 2026-11-30), each and a new line, since `bounds_proven`'s
+    /// `BP_TRACE_START`: what its trace is the SHA-256 of.
+    pub trail: String,
+    /// The keys of those questions an entry answered, read or searched:
+    /// what the book keeps for the walk, so the next build's walk with the
+    /// book alone gets the same answers and takes the same path.
+    pub trail_read: Vec[String],
+    /// How many of those questions the book held no entry for that checks.
+    pub missing: i64,
 }
 
 /// A thread before anything is opened.
 pub fn proofs_thread() -> ProofsThread {
-    return ProofsThread { book: null, known: collections::BTreeMap(), answered: collections::BTreeMap(), at: proofs_nowhere(), function: null, function_at: 0, view: null }
+    return ProofsThread { book: null, known: collections::BTreeMap(), answered: collections::BTreeMap(), at: proofs_nowhere(), function: null, function_at: 0, trail: "", trail_read: [], missing: 0 }
 }
 
 /// Where the question being asked now stands.
@@ -291,10 +308,6 @@ fn proofs_write_all(tag: ref String, arena: ref logic::TermArena, parts: ref Vec
 /// place: only the answer is copied out (#2696).
 fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> ProofsAsked? {
     let held = t.known.get(written) ?? return null
-    let viewed = t.view?.contains(held.key) ?? true
-    if !viewed {
-        return null
-    }
     let mut book = t.book ?? return null
     let entry = book.entries.get(held.key) ?? return null
     if entry != held.entry {
@@ -316,9 +329,8 @@ pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref V
 
 /// **A bounds walk's question** (D19 as amended on #2977): as
 /// [`proofs_ask`], but it marks nothing asked, since what the accepted proof
-/// rests on is the walk's to say ([`proofs_keep_written`]); it reads only
-/// the keys the view holds, where one is set ([`proofs_walk_view`]); and a
-/// question the book does not answer is searched only where `how` is
+/// rests on is the walk's to say ([`proofs_keep_written`]), and adds
+/// its key to the walk's trace ([`proofs_trail`]); a question the book does not answer is searched only where `how` is
 /// `bounds_proven`'s `BP_SEARCH` (1) and the build is not `--locked`, else
 /// it is not proved.
 pub fn proofs_ask_walk(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, how: i64) -> ProofsAsked {
@@ -326,29 +338,107 @@ pub fn proofs_ask_walk(mut t: ProofsThread, arena: ref logic::TermArena, facts: 
 }
 
 /// **What `bounds_proven`'s `keep` does with a walk's questions**
-/// (`bp_walk_adopted`, D19 as amended on #2977), by `how`: 0 keeps them
-/// where each has an entry ([`proofs_keep_written`]), 1 keeps them
-/// whatever, 2 lets the walks after read only their entries
-/// ([`proofs_walk_view`]), 3 the whole book again; 4 only says whether
-/// the build is `--locked`.
+/// (`bp_walk_adopted`, D19 as amended on #2977 and on 2026-11-30), by
+/// `how`: 0 keeps those with an entry ([`proofs_keep_written`]); 5 starts
+/// a walk's trace ([`proofs_trace_start`]), 6 says whether the walk is
+/// adopted by it ([`proofs_trace_adopted`]) and 7 writes it
+/// ([`proofs_trace_write`]).
 pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> bool {
-    if how == 4 {
-        return t.book?.locked ?? false
-    }
-    if how >= 2 {
-        proofs_walk_view(t, texts, how == 2)
+    if how == 5 {
+        proofs_trace_start(t)
         return true
     }
-    return proofs_keep_written(t, texts, how == 1)
+    if how == 6 {
+        return proofs_trace_adopted(t)
+    }
+    if how == 7 {
+        proofs_trace_write(t)
+        return true
+    }
+    return proofs_keep_written(t, texts)
 }
 
-/// **The questions a bounds walk's proof rests on, kept** (D19 as amended
-/// on #2977): each as [`proofs_written`] writes it, answered on this thread
-/// from an entry the book still holds. Where one has none, nothing is
-/// marked and the answer is false, unless `force`; under `--locked` each
-/// such question is counted in `searched` instead, which fails the build.
-pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String], force: bool) -> bool {
+/// Adds a walk's question to its trace: the key of its normal form, in
+/// the order asked (D19 as amended on 2026-11-30).
+fn proofs_trail(mut t: ProofsThread, key: ref String) {
+    t.trail.push_str(key)
+    t.trail.push_str("\n")
+}
+
+/// **A walk's trace starts afresh** (D19 as amended on 2026-11-30).
+fn proofs_trace_start(mut t: ProofsThread) {
+    t.trail = ""
+    t.trail_read = []
+    t.missing = 0
+}
+
+/// The trace of the questions in `trail`: the SHA-256, in Base85N, of
+/// their keys in order; null where the walk asked none.
+fn proofs_trace_of(trail: ref String) -> String? {
+    if trail.is_empty() {
+        return null
+    }
+    return hash::sha256_base85n(trail.bytes().collect())
+}
+
+/// **Whether a walk with the book alone is adopted** (D19 as amended on
+/// 2026-11-30): where the book holds its trace, so the walk asked exactly
+/// the questions a searching walk asked and kept, and every one without an
+/// entry was searched and not proved; under `--search-unproved` only where
+/// it asked none without an entry. A walk that asked nothing is adopted. A
+/// walk whose every question has an entry is not adopted on that alone: a
+/// guess the search proved and did not keep is never asked again, so its
+/// proof would be lost. Under `--locked` it is adopted whatever, and a walk
+/// neither holds is counted in `searched`, which fails the build. The trace
+/// of an adopted walk is written again.
+fn proofs_trace_adopted(mut t: ProofsThread) -> bool {
+    let trace = proofs_trace_of(t.trail)
+    let missing = t.missing
     let place = proofs_here(t)
+    let mut book = t.book ?? return true
+    let held = trace != null && (book.traces.contains(trace ?? "") || book.traced.contains(trace ?? ""))
+    let adopted = trace == null || (held && (!book.search_unproved || missing == 0))
+    if adopted || book.locked {
+        if trace != null && (adopted || held) {
+            book.traced.insert(trace ?? "")
+        }
+        proofs_trail_keep(book, t.trail_read)
+        if !adopted {
+            book.searched += 1
+            book.searched_at.insert(place)
+        }
+        return true
+    }
+    return false
+}
+
+/// **A walk's trace, written** in the book (D19 as amended on
+/// 2026-11-30).
+fn proofs_trace_write(mut t: ProofsThread) {
+    let mut book = t.book ?? return
+    proofs_trail_keep(book, t.trail_read)
+    let trace = proofs_trace_of(t.trail) ?? return
+    book.traced.insert(trace)
+}
+
+/// **The entries a walk's trail read, kept** (D19 as amended on
+/// 2026-11-30): each key the book still holds an entry for is marked asked,
+/// proved or refuted, whatever the walk's proof rests on, so the next
+/// build's walk with the book alone answers each question as this one did.
+fn proofs_trail_keep(mut book: ProofsBook, keys: ref Vec[String]) {
+    for key in keys {
+        if book.entries.contains_key(key) {
+            book.asked.insert(key.clone())
+        }
+    }
+}
+
+/// **The questions a bounds walk proved, kept** (D19 as amended on #2977
+/// and on 2026-11-30): each as [`proofs_written`] writes it, answered on
+/// this thread from an entry the book still holds, is marked asked. One
+/// without such an entry was not proved, and the walk's trace says so: it
+/// is left out, and the answer is false.
+pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String]) -> bool {
     let mut keys: Vec[String] = []
     let mut missing = 0
     {
@@ -370,37 +460,14 @@ pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String], force: b
         }
     }
     let mut book = t.book ?? return true
-    if missing > 0 && !force && !book.locked {
-        return false
-    }
     for key in keys {
         book.asked.insert(key.clone())
     }
-    if missing > 0 && book.locked {
-        book.searched += missing
-        book.searched_at.insert(place)
-    }
-    return true
+    return missing == 0
 }
 
-/// **What a bounds walk may read from now on** (D19 as amended on #2977):
-/// with `on`, only the entries of `texts`, each as [`proofs_written`] writes
-/// it and answered on this thread before; without, the whole book.
-pub fn proofs_walk_view(mut t: ProofsThread, texts: ref Vec[String], on: bool) {
-    if !on {
-        t.view = null
-        return
-    }
-    let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
-    for text in texts {
-        let held = t.known.get(text) ?? continue
-        keys.insert(held.key.clone())
-    }
-    t.view = keys
-}
-
-/// [`proofs_ask`] and [`proofs_ask_walk`]: `walk` marks nothing and reads
-/// through the view, `search` may search what the book does not answer.
+/// [`proofs_ask`] and [`proofs_ask_walk`]: `walk` marks nothing and adds
+/// to the trace, `search` may search what the book does not answer.
 fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, walk: bool, search: bool) -> ProofsAsked {
     if t.book == null {
         // Nothing is recorded or looked up in a book (#727), but what this
@@ -419,11 +486,18 @@ fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Ve
     let written = proofs_written(arena, facts, goal)
     let known = proofs_known(t, written, !walk)
     if known != null {
+        if walk {
+            let held = t.known.get(written)?.key?.clone() ?? ""
+            proofs_trail(t, held)
+            t.trail_read.push(held)
+        }
         return known
     }
     let normal = logic::lg_normal_of(arena, facts, goal)
     let key = proofs_key(normal.text())
-    let viewed = !walk || (t.view?.contains(key) ?? true)
+    if walk {
+        proofs_trail(t, key)
+    }
     let mut recorded: ProofsEntry? = null
     let mut locked = false
     {
@@ -432,9 +506,7 @@ fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Ve
             book.asked.insert(key.clone())
         }
         locked = book.locked
-        if viewed {
-            recorded = book.entries.get(key)?.clone()
-        }
+        recorded = book.entries.get(key)?.clone()
     }
     if recorded != null {
         // The book's entry is checked (D20), whatever this thread found of
@@ -443,11 +515,17 @@ fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Ve
         let held = recorded?.clone() ?? ProofsEntry::Unknown("")
         let asked = proofs_read(normal, held)
         if asked != null {
+            if walk {
+                t.trail_read.push(key.clone())
+            }
             t.known.insert(written, ProofsKnown { key: key.clone(), entry: held.clone(), asked: asked.clone() })
             proofs_dump(normal, asked)
             proofs_remember(t, key, asked, recorded)
             return asked
         }
+    }
+    if walk {
+        t.missing += 1
     }
     if locked || !search {
         // Not searched: under `--locked` a question asked for itself is
@@ -468,6 +546,9 @@ fn proofs_ask_as(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref Ve
         // What a read of this entry comes to: the search checked the same
         // certificate or model.
         t.known.insert(written, ProofsKnown { key: key.clone(), entry: entry.clone(), asked: found.asked.clone() })
+        if walk {
+            t.trail_read.push(key.clone())
+        }
     }
     let place = proofs_here(t)
     let mut book = t.book ?? return found.asked
@@ -813,6 +894,9 @@ pub fn proofs_recorded(t: ref ProofsThread) -> String {
             out.push_str(f"u {place}\n")
         }
     }
+    for trace in book.traced.iter() {
+        out.push_str(f"t {trace}\n")
+    }
     return out
 }
 
@@ -825,7 +909,17 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
     let mut book = t.book ?? return true
     let mut asked: Vec[String] = []
     let mut used: Vec[String] = []
+    let mut traced: Vec[String] = []
     for line in recorded.lines() {
+        let trace = line.strip_prefix("t ")
+        if trace != null {
+            let held = trace ?? ""
+            if !book.traces.contains(held) {
+                return false
+            }
+            traced.push(held.clone())
+            continue
+        }
         let key = line.strip_prefix("a ")
         if key != null {
             let held = key ?? ""
@@ -847,6 +941,9 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
     for place in used {
         book.used.insert(place.clone())
     }
+    for trace in traced {
+        book.traced.insert(trace.clone())
+    }
     return true
 }
 
@@ -854,7 +951,7 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 /// answer and invariant to read, nothing asked or searched yet, so that
 /// [`proofs_book_merge`] adds only what the worker did.
 pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
-    return ProofsBook { entries: book.entries.clone(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: book.invariants.clone(), used: collections::BTreeSet(), root: book.root?.clone(), locked: book.locked }
+    return ProofsBook { entries: book.entries.clone(), asked: collections::BTreeSet(), searched: 0, searched_at: collections::BTreeSet(), invariants: book.invariants.clone(), used: collections::BTreeSet(), root: book.root?.clone(), locked: book.locked, traces: book.traces.clone(), traced: collections::BTreeSet(), search_unproved: book.search_unproved }
 }
 
 /// **A worker's book cut to what it found beyond `from`**, the book it was
@@ -876,6 +973,7 @@ pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
         }
     }
     part.invariants = invariants
+    part.traces = collections::BTreeSet()
 }
 
 /// **What a worker's book adds to the book it was copied from**: the
@@ -902,6 +1000,9 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
     }
     for place in part.used.iter() {
         into.used.insert(place.clone())
+    }
+    for trace in part.traced.iter() {
+        into.traced.insert(trace.clone())
     }
 }
 
@@ -999,6 +1100,10 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
             }
             continue
         }
+        if line.kind == "trace" {
+            book.traces.insert(line.key.clone())
+            continue
+        }
         if line.kind == "proved" && logic::sv_log_written(line.body) {
             book.entries.insert(line.key.clone(), ProofsEntry::ProvedLog(line.body.clone()))
         } else if line.kind == "proved" {
@@ -1033,6 +1138,11 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
         if book.used.contains(place) {
             lines.push(PbLine { key: proofs_key(place), kind: "invariant", body: f"{place} {parts}" })
         }
+    }
+    // **A trace a walk matched or wrote** (D19 as amended on 2026-11-30);
+    // one no walk matched is gone, as an entry nothing asked.
+    for trace in book.traced.iter() {
+        lines.push(PbLine { key: trace.clone(), kind: "trace", body: "" })
     }
     lines.sort_by_key(fn(line) { line.key.clone() })
     return pb_render(lines, PROOFS_LONG)
@@ -1094,9 +1204,9 @@ pub fn proofs_book_as_recorded(book: ref ProofsBook, root: ref fs::Path) -> bool
     return true
 }
 
-/// How many entries the file would hold.
+/// How many entries the file would hold, traces included.
 pub fn proofs_book_len(book: ref ProofsBook) -> i64 {
-    let mut count = book.used.len()
+    let mut count = book.used.len() + book.traced.len()
     for key in book.entries.keys() {
         if book.asked.contains(key) {
             count += 1

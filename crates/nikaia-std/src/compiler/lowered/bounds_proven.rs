@@ -119,99 +119,51 @@ pub(crate) const BP_SEARCH: i64 = 1;
 
 pub(crate) const BP_KEEP: i64 = 0;
 
-pub(crate) const BP_KEEP_ALL: i64 = 1;
+pub(crate) const BP_TRACE_START: i64 = 5;
 
-pub(crate) const BP_VIEW: i64 = 2;
+pub(crate) const BP_TRACE_ADOPT: i64 = 6;
 
-pub(crate) const BP_VIEW_OFF: i64 = 3;
-
-pub(crate) const BP_LOCKED: i64 = 4;
+pub(crate) const BP_TRACE_WRITE: i64 = 7;
 
 pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) {
     let whole = "";
     let around = context.around.clone();
     let returns = context.returns.copy_owned();
     context.questions = vec![];
+    keep(whole, 0, &vec![], BP_TRACE_START);
     bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
     bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-    if keep(whole, 0, &context.questions, BP_KEEP) {
+    if keep(whole, 0, &vec![], BP_TRACE_ADOPT) {
+        keep(whole, 0, &context.questions, BP_KEEP);
         context.questions = vec![];
         return;
     }
     context.around = around;
     context.returns = returns;
     context.questions = vec![];
+    keep(whole, 0, &vec![], BP_TRACE_START);
     bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_SEARCH, arena, known, goal) });
     bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_SEARCH, arena, known, goal) });
-    keep(whole, 0, &context.questions, BP_KEEP_ALL);
+    keep(whole, 0, &context.questions, BP_KEEP);
+    keep(whole, 0, &vec![], BP_TRACE_WRITE);
     context.questions = vec![];
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, function: &str, at: i64, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) -> BoundsProven {
+    keep(function, at, &vec![], BP_TRACE_START);
     let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
-    if keep(function, at, &vec![], BP_LOCKED) {
+    if keep(function, at, &vec![], BP_TRACE_ADOPT) {
         keep(function, at, &first.questions, BP_KEEP);
         return first;
     }
-    let mut walks = first.walks;
-    let mut asks = first.asks;
-    let checked = bp_walk_alone(args, body, &nonnegative, context, program, words, function, at, &mut *ask_in, &mut *keep, &first, &first.questions);
-    walks += checked.walks;
-    asks += checked.asks;
-    if checked.kept {
-        let mut taken = first;
-        taken.walks = walks;
-        taken.asks = asks;
-        return taken;
-    }
+    keep(function, at, &vec![], BP_TRACE_START);
     let mut searched = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_SEARCH, arena, known, goal) });
-    walks += searched.walks;
-    asks += searched.asks;
-    let mut seen = searched.questions.copy_owned();
-    for _round in 0..3 {
-        let tried = bp_walk_alone(args, body, &nonnegative, context, program, words, function, at, &mut *ask_in, &mut *keep, &searched, &seen);
-        walks += tried.walks;
-        asks += tried.asks;
-        if tried.kept {
-            let mut again = tried.walked;
-            again.walks = walks;
-            again.asks = asks;
-            return again;
-        }
-        seen = if bp_same_proof(&tried.walked, &searched) { tried.walked.questions.copy_owned() } else { searched.questions_all.copy_owned() };
-    }
-    keep(function, at, &searched.questions_all, BP_KEEP_ALL);
-    searched.walks = walks;
-    searched.asks = asks;
+    searched.walks = first.walks + searched.walks;
+    searched.asks = first.asks + searched.asks;
+    keep(function, at, &searched.questions, BP_KEEP);
+    keep(function, at, &vec![], BP_TRACE_WRITE);
     searched
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct BpAlone {
-    pub(crate) walked: BoundsProven,
-    pub(crate) kept: bool,
-    pub(crate) walks: i64,
-    pub(crate) asks: i64,
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn bp_walk_alone(args: &[FnArg], body: &Block, nonnegative: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, function: &str, at: i64, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, walked: &BoundsProven, seen: &[String]) -> BpAlone {
-    keep(function, at, seen, BP_VIEW);
-    let again = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
-    keep(function, at, seen, BP_VIEW_OFF);
-    let kept = bp_same_proof(&again, walked) && bp_same_questions(&again.questions, seen) && keep(function, at, &again.questions, BP_KEEP);
-    BpAlone { walks: again.walks, asks: again.asks, kept, walked: again }
-}
-
-pub(crate) fn bp_same_proof(a: &BoundsProven, b: &BoundsProven) -> bool { a.indices == b.indices && a.arithmetic == b.arithmetic && a.nonnegative == b.nonnegative && a.negations == b.negations && a.calls == b.calls }
-
-pub(crate) fn bp_same_questions(a: &[String], b: &[String]) -> bool {
-    let mut left: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for text in a.iter() { left.insert(nikaia_std::block::Text::from(text.to_string())); }
-    let mut right: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for text in b.iter() { right.insert(nikaia_std::block::Text::from(text.to_string())); }
-    left == right
 }
 
 pub const WORK_LOG: &str = "NIKAIA_WORK_LOG";

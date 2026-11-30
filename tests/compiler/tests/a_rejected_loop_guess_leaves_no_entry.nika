@@ -1,11 +1,10 @@
-// #2971, ADR-270 D19 as amended on #2977, D21, D22, ADR-361 D4, D10:
-// `nikaia.proofs` keeps only results. A binary search's bounds walk guesses
-// several invariants and the search rejects some of them: the book keeps
-// the questions the accepted proof rests on, by their normal form, no line
-// by a place and nothing of the rejected guesses. A second build adopts
-// the guesses whose questions the book holds and asks no question it does
-// not hold; `--locked` passes and searches nothing. With an entry gone,
-// `--locked` refuses.
+// #2971, ADR-270 D19 as amended on #2977 and on 2026-11-30 (#2991), D21,
+// D22, ADR-361 D4, D10: a binary search's bounds walk guesses several
+// invariants and the search rejects some of them. The book keeps no line by
+// a place, the answers the searching walk read and its trace. A second build
+// walks with the book alone, matches the trace and asks no question the book
+// does not answer; `--locked` passes and searches nothing. With the trace
+// gone, the walk is not adopted and `--locked` refuses.
 use std::env
 use std::fs
 use std::process
@@ -38,14 +37,13 @@ fn main() throws {
 	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: dumped)
 	println(f"built: {first.code}")
 	println(f"lines by a place: {sh(p, "grep -c ' invariant ' nikaia.proofs")}")
-	let kept = sh(p, "grep -cvE '^# ' nikaia.proofs")
-	let more = sh(tmp, f"[ $(ls q1 | wc -l) -gt {kept} ] && echo yes")
-	println(f"the first build asked more than the book keeps: {more}")
+	let kept = sh(p, "grep -cvE '^# |^trace ' nikaia.proofs")
+	println(f"traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
 	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: dumped_again)
 	println(f"second build: {second.code}, asked only what the book keeps: {sh(tmp, "ls q2 | wc -l") == kept}")
 	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env.clone())
 	println(f"--locked: {locked.code}")
-	process::run("sed", ["-i", "$d", "nikaia.proofs"]; dir: p.path().to_text())
+	process::run("sed", ["-i", "/^trace /d", "nikaia.proofs"]; dir: p.path().to_text())
 	let without = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
-	println(f"--locked without an entry: {without.code}, refused: {without.stderr.contains("--locked: ")}")
+	println(f"--locked without the traces: {without.code}, refused: {without.stderr.contains("--locked: ")}")
 }
