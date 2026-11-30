@@ -583,6 +583,12 @@ fn project_members_crate_root_of(root: ref fs::Path) -> fs::Path throws {
     }
 
     let src = root.join("src")
+    // A package without a `src/` folder is refused like one whose `src/`
+    // holds no source (#2751): there is nothing to build either way.
+    let found = fs::metadata(src, fs::Root::Anywhere) catch { throw ProjectMembersRefusal::Refused(f"{src.display()} is not there, so there's nothing to build.\nPut the package's source files in its `src/` folder.") }
+    if !found.is_dir() {
+        throw ProjectMembersRefusal::Refused(f"{src.display()} is not a folder, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
+    }
     let entries = fs::read_dir(src, fs::Root::Anywhere) catch { throw ProjectMembersRefusal::Unreadable { what: f"cannot read {src.display()}", why: f"{error}" } }
     let mut beside: Vec[fs::Path] = entries.iter().filter(fn(name) { (name.extension()?.text_of() ?? "") == "nika" }).map(fn(name) { src.join(name) }).collect()
     beside.sort()

@@ -448,6 +448,11 @@ pub(crate) fn project_members_crate_root_of(root: &std::path::Path) -> Result<fs
     let entry = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src/main.nika")));
     if project_tests_is_file(&entry) { return Ok(entry); }
     let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));
+    let found = match fs::metadata(&src, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} is not there, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")) },
+    };
+    if !found.is_dir() { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} is not a folder, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")); }
     let entries = match fs::read_dir(&src, &fs::Root::Anywhere) {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Unreadable { what: format!("cannot read {}", nikaia_std::fs::path::display(&(src))), why: format!("{}", error) }, &"project_members_crate_root_of")) },
