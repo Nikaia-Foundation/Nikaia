@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_ProjectMembersRefusal__io_IoEr
         match (self, later) {
             (__NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }

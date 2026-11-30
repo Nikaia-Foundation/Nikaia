@@ -729,6 +729,68 @@ impl<E> Thrown<E> {
     }
 }
 
+/// **The emitter's way to [`Thrown::joined_by_other`]** for a member whose
+/// `Send` it cannot see (ADR-async-v7 D21, #2997): `(&&Later::new(first,
+/// later)).join()` with [`LaterSend`] and [`LaterNot`] in scope joins a `Send`
+/// failure as itself, and any other as its long form, written where it
+/// joins. Either way every unread failure of a group is kept.
+pub struct Later<'a, E, W>(std::cell::RefCell<Option<(&'a mut Thrown<E>, Thrown<W>)>>);
+
+impl<'a, E, W> Later<'a, E, W> {
+    pub fn new(first: &'a mut Thrown<E>, later: Thrown<W>) -> Self {
+        Later(std::cell::RefCell::new(Some((first, later))))
+    }
+}
+
+/// The [`Later`] of a failure that can cross threads: it joins as itself.
+pub trait LaterSend {
+    fn join(&self);
+}
+
+impl<E, W: fmt::Display + Send + Sync + 'static> LaterSend for &Later<'_, E, W> {
+    fn join(&self) {
+        if let Some((first, later)) = self.0.take() {
+            first.joined_by_other(later);
+        }
+    }
+}
+
+/// The [`Later`] of any other failure: it joins as its long form.
+pub trait LaterNot {
+    fn join(&self);
+}
+
+impl<E, W: fmt::Display> LaterNot for Later<'_, E, W> {
+    fn join(&self) {
+        if let Some((first, later)) = self.0.take() {
+            let written = Written {
+                plain: later.long(false, false),
+                escaped: later.long(false, true),
+            };
+            first.tail.cold_mut().others.push(Box::new(written));
+        }
+    }
+}
+
+/// A later failure of a type that cannot cross threads, kept as its long
+/// form as it was where it joined.
+struct Written {
+    plain: String,
+    escaped: String,
+}
+
+impl JoinedLater for Written {
+    fn long_form_in(&self, escape: bool) -> String {
+        if escape {
+            self.escaped.clone()
+        } else {
+            self.plain.clone()
+        }
+    }
+
+    fn arrive_at(&mut self, _site: Origin) {}
+}
+
 /// **A failure of another type in a sum's list**: its long form, with its own
 /// site and what joined it. `Send` and `Sync` so that the envelope still
 /// crosses threads where its error does.
