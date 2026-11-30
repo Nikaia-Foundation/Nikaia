@@ -866,7 +866,7 @@ fn a_crate_a_description_and_a_refusal() {
          }\n",
         "fn main() {\n\
          \x20   let h = fremd::hold(\"here\")\n\
-         \x20   spawn fn { println(f\"{h}\") }\n\
+         \x20   async(detached) fn { println(f\"{h}\") }\n\
          }\n",
     );
     let (ledger, described) = draft(&root, "fremd").expect("the draft is written");

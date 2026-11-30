@@ -1607,7 +1607,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.swallowed = swallowed_outer;
     if lambda_outer.is_some() { check_core_flow_lambda_caught(state, nikaia_std::index::or(lambda_outer, || false)); }
     let guarded: CheckGuarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
-    state.a_fatal_error_passes(world, &guarded, handler, span);
+    state.a_fatal_error_passes(world, &guarded, handler, span, node_key(guarded_expr));
     let caught = check_core_flow_caught_type(&guarded);
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(guarded_expr, world.words, &mut named);

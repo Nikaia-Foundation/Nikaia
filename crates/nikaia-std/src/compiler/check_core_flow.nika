@@ -2113,7 +2113,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         check_core_flow_lambda_caught(state, lambda_outer ?? false)
     }
     let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
-    state.a_fatal_error_passes(world, guarded, handler, span)
+    state.a_fatal_error_passes(world, guarded, handler, span, node_key(guarded_expr))
     let caught = check_core_flow_caught_type(guarded)
     // **A pending binding named in it** (ADR-async-v7 D22): its task's
     // failure arrives before the statement, where this `catch` is not.

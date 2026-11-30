@@ -58,7 +58,7 @@ const KNOWN: &[(&str, &str)] = &[
     ),
     // Open issues.
     (
-        "a3eef463dc58ce78",
+        "d6592dcf2be31ee6",
         "#730 item 5: `Shared(Vec())` whose first use is a read (E0282)",
     ),
 ];

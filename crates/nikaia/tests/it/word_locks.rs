@@ -42,22 +42,22 @@ const PROGRAM: &str = "fn bump(c: SharedMut[i64], by: i64) {\n\
     \n\
     fn main() {\n\
     \x20   let hits = SharedMut(0)\n\
-    \x20   let t = spawn fn { bump(hits, 2) }\n\
+    \x20   let t = async(detached) fn { bump(hits, 2) }\n\
     \x20   t.join()\n\
     \x20   bump(hits, 3)\n\
     \x20   let a = SharedMut(10)\n\
     \x20   let b = SharedMut(20)\n\
-    \x20   let u = spawn fn { a.update fn(mut v) { v -= 1 } }\n\
+    \x20   let u = async(detached) fn { a.update fn(mut v) { v -= 1 } }\n\
     \x20   u.join()\n\
     \x20   update_all(a, b) fn(mut x, mut y) {\n\
     \x20       x -= 5\n\
     \x20       y += 5\n\
     \x20   }\n\
     \x20   let p = SharedMut(0)\n\
-    \x20   let w = spawn fn { published(p) }\n\
+    \x20   let w = async(detached) fn { published(p) }\n\
     \x20   w.join()\n\
     \x20   let big = SharedMut(f\"text\")\n\
-    \x20   let z = spawn fn { big.update fn(mut s) { s = f\"{s}!\" } }\n\
+    \x20   let z = async(detached) fn { big.update fn(mut s) { s = f\"{s}!\" } }\n\
     \x20   z.join()\n\
     \x20   let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n\
     \x20   let total = SharedMut(0)\n\
