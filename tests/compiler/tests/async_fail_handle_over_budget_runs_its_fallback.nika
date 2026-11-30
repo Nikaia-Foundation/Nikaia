@@ -13,7 +13,7 @@ impl task::Admission for Small {
 
 fn fill() -> i64 {
 	let mut v: Vec[i64] = []
-	for i in 0..100000 {
+	for i in 0..<100000 {
 		v.push(i)
 	}
 	return v.len()
