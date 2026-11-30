@@ -3380,10 +3380,17 @@ fn tier_let(names: ref Vec[winnow_grammar::Symbol], value: ref Expr, ty: ref Typ
     }
     // **Each part of a tuple is bound to the tuple's kind** where that is one
     // kind (`let (name, rest) = line.split_at(at)` binds two views); parts of
-    // different kinds are text of their own, as an unbound name is.
+    // different kinds are text of their own, as an unbound name is. A part
+    // of a view of a temporary is unkept as one name is (#2182, #2679):
+    // `let (_, after) = line.split_once("=") ?? continue` in a walk of
+    // `read(path).lines()` views text the loop drops, so `trigger = after`
+    // into a `String` is refused with NK1105, not left to rustc.
     if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
+        let unkept = bound.view && (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
         for name in names {
-            bind_tier_local(ask.names.resolve(name).clone(), plain_local(bound.clone()), walk)
+            let mut local = plain_local(bound.clone())
+            local.unkept = unkept
+            bind_tier_local(ask.names.resolve(name).clone(), local, walk)
         }
         return
     }
@@ -4971,12 +4978,18 @@ struct TierLate {
     /// The cuts pushed into a parameter's list, by the `name serial` of the
     /// local cut: a local with two of them keeps both views (#2291).
     cut_pushes: collections::BTreeMap[String, Vec[i64]],
+    /// The names a `let`'s literal lends, by the `name serial` of the
+    /// binding (#2631): handed whole to a keeper, the literal keeps them.
+    literal_parts: collections::BTreeMap[String, Vec[i64]],
+    /// Those among them whose literal is handed whole to a `std` parameter
+    /// that keeps its text (#2631): they are moved into it, not lent.
+    kept_parts: collections::BTreeSet[i64],
 }
 
 /// The arms that are a name still read after their choice, or in a later turn
 /// of a loop around the choice but not around the name, by their nodes.
 fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk) -> TierLateFound {
-    let mut late = TierLate { bound: collections::BTreeMap(), frames: [], serial: 0, loops: 0, leaving: 0, leaves: [], pending: [], found: collections::BTreeSet(), args: collections::BTreeSet(), params: collections::BTreeSet(), params_from: 0, params_upto: 0, branch_args: [], branches: 0, viewing: collections::BTreeSet(), viewing_methods: collections::BTreeSet(), viewing_library: collections::BTreeMap(), variants: collections::BTreeSet(), views: collections::BTreeMap(), viewers: collections::BTreeMap(), moved: collections::BTreeMap(), changing_methods: collections::BTreeSet(), text_fields: collections::BTreeSet(), held: collections::BTreeMap(), held_moves: collections::BTreeSet(), temporaries: collections::BTreeSet(), lendable: collections::BTreeSet(), lent: collections::BTreeSet(), cuts: collections::BTreeSet(), made: collections::BTreeSet(), cut_pushes: collections::BTreeMap() }
+    let mut late = TierLate { bound: collections::BTreeMap(), frames: [], serial: 0, loops: 0, leaving: 0, leaves: [], pending: [], found: collections::BTreeSet(), args: collections::BTreeSet(), params: collections::BTreeSet(), params_from: 0, params_upto: 0, branch_args: [], branches: 0, viewing: collections::BTreeSet(), viewing_methods: collections::BTreeSet(), viewing_library: collections::BTreeMap(), variants: collections::BTreeSet(), views: collections::BTreeMap(), viewers: collections::BTreeMap(), moved: collections::BTreeMap(), changing_methods: collections::BTreeSet(), text_fields: collections::BTreeSet(), held: collections::BTreeMap(), held_moves: collections::BTreeSet(), temporaries: collections::BTreeSet(), lendable: collections::BTreeSet(), lent: collections::BTreeSet(), cuts: collections::BTreeSet(), made: collections::BTreeSet(), cut_pushes: collections::BTreeMap(), literal_parts: collections::BTreeMap(), kept_parts: collections::BTreeSet() }
     for (key, function) in declared.fns {
         let result = function.result ?? continue
         if late_holds_text(result, declared, ask, 0) {
@@ -5046,17 +5059,33 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
             else => {}
         }
     }
+    // **A literal handed whole to a keeper keeps what it was built of**
+    // (ADR-views-v4 D5, #2631): it lends a name only while it stays in the
+    // function, so a name read again after it is moved, and that read is
+    // `NK2105`, as for the literal written at the call.
+    let mut arms: collections::BTreeSet[i64] = collections::BTreeSet()
+    for node in late.found {
+        if !late.kept_parts.contains(node) {
+            arms.insert(node.clone())
+        }
+    }
+    let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+    for node in late.lent {
+        if !late.kept_parts.contains(node) {
+            lent.insert(node.clone())
+        }
+    }
     let mut moved: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
     let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
     for (node, position) in late.moved {
-        if late.found.contains(node) {
+        if arms.contains(node) {
             moved.insert(node.clone(), position.clone())
             if late.held_moves.contains(node) {
                 held.insert(node.clone())
             }
         }
     }
-    return TierLateFound { arms: late.found.clone(), args: late.args.clone(), params: late.params.clone(), moved: moved, held: held, lent: late.lent.clone(), cuts: late_single_cuts(late) }
+    return TierLateFound { arms: arms, args: late.args.clone(), params: late.params.clone(), moved: moved, held: held, lent: lent, cuts: late_single_cuts(late) }
 }
 
 fn late_function(item: ref Item, ask: ref TierAsk, mut late: TierLate) {
@@ -5291,6 +5320,7 @@ fn late_stmt(stmt: ref Stmt, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
                 }
                 late_held_view(ask.names.resolve(names[0]), value, ask, late)
                 late_holding(ask.names.resolve(names[0]), value, ask, late)
+                late_literal_parts(ask.names.resolve(names[0]), value, ask, late)
             }
         }
         Stmt::Comptime { name, value, .. } => {
@@ -5452,6 +5482,7 @@ fn late_expr(expr: ref Expr, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
             }
             late_temporary(expr, ask, late)
             let callee = tier_callee(func, ask) ?? ""
+            late_kept_literals(callee, args, ask, late)
             if late.variants.contains(callee) {
                 let (of, variant) = variant_named(callee)
                 let mut at = 0
@@ -5975,6 +6006,82 @@ fn late_lendable(value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
     }
 }
 
+/// The names a `let`'s literal lends, kept by the binding (#2631).
+fn late_literal_parts(name: ref String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
+    let mut parts: Vec[i64] = []
+    late_literal_nodes(value, ask, late, parts)
+    if parts.is_empty() {
+        return
+    }
+    let key = late_key(name, late) ?? return
+    late.literal_parts.insert(key, parts)
+}
+
+fn late_literal_nodes(value: ref Expr, ask: ref TierAsk, late: ref TierLate, mut out: Vec[i64]) {
+    match value {
+        Expr::StructLit { fields, .. } => {
+            for field in fields {
+                late_literal_node(field.value ?? continue, ask, late, out)
+            }
+        }
+        Expr::ListLit { items, .. } => {
+            for item in items {
+                late_literal_node(item, ask, late, out)
+            }
+        }
+        Expr::Call { func, args, .. } => {
+            let callee = tier_callee(func, ask) ?? return
+            if late.variants.contains(callee) {
+                for arg in args {
+                    late_literal_node(arg, ask, late, out)
+                }
+            }
+        }
+        else => {}
+    }
+}
+
+fn late_literal_node(part: ref Expr, ask: ref TierAsk, late: ref TierLate, mut out: Vec[i64]) {
+    match part {
+        Expr::Variable(_, _) => out.push(node_key(part)),
+        else => late_literal_nodes(part, ask, late, out),
+    }
+}
+
+/// **A binding of a literal handed whole to a `std` parameter that keeps
+/// its text** (`process::run`'s `args: Vec[String]`, #2631) gives up the
+/// names the literal was built of: they are moved into it.
+fn late_kept_literals(callee: ref String, args: ref Vec[Expr], ask: ref TierAsk, mut late: TierLate) {
+    let params = std_params(callee, ask)
+    let mut at = 0
+    for arg in args {
+        let kept = at < params.len() && std_keeps_text_inside(params[at].1)
+        at += 1
+        if !kept {
+            continue
+        }
+        let word = match arg {
+            Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+            else => continue,
+        }
+        let key = late_key(word, late) ?? continue
+        let parts = late.literal_parts[key]?.clone() ?? continue
+        for node in parts {
+            late.kept_parts.insert(node)
+        }
+    }
+}
+
+/// A `std` parameter taken by value that holds text of its own inside:
+/// `Vec[String]`, not `ref Vec[String]`, which only lends.
+fn std_keeps_text_inside(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { view, .. } => !view && std_owns_text_inside(ty),
+        Ty::Tuple(_) => std_owns_text_inside(ty),
+        else => false,
+    }
+}
+
 fn late_lendable_part(part: ref Expr, ask: ref TierAsk, mut late: TierLate) {
     match part {
         Expr::Variable(_, _) => {
@@ -6122,6 +6229,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         }
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk)
+            option_values(config, ask, walk)
             own_method_options(ask.names.resolve(method), config, ask, walk)
             // **A cut at a `text::Pos` or a trim of a local that dies at its
             // push into a parameter's list is given the local's buffer**, as
@@ -6141,11 +6249,13 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let kinds = method_kinds(receiver, ask.names.resolve(method), args, ask, walk)
+            option_values(config, ask, walk)
             own_method_options(ask.names.resolve(method), config, ask, walk)
             kinds
         },
         Expr::Call { func, args, config, .. } => {
             let kinds = call_kinds(func, args, ask, walk)
+            option_values(config, ask, walk)
             std_option_lists(func, config, ask, walk)
             program_option_texts(func, config, ask, walk)
             kinds
@@ -6747,6 +6857,17 @@ fn std_container_args(callee: ref String, args: ref Vec[Expr], ask: ref TierAsk,
 /// list literal a `let` binds, handed whole to one, is declared as it
 /// (`std_whole_list`), and every `String` inside it is text of its own, as
 /// in a list handed whole to a parameter (`std_container_args`).
+/// **A call's options are walked as its arguments are** (#2655): a variant
+/// or a struct written out in an option keeps its parts, so a name bound to
+/// a literal and put there is text of its own, as it is in `E::T(text)`
+/// handed to a parameter; `process::run(..; stdin: process::Input::Text(t))`
+/// left `t` a view the checker then refused (NK1106).
+fn option_values(config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
+    for option in config {
+        tier_expr(option.value, ask, walk)
+    }
+}
+
 fn std_option_lists(func: ref Expr, config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
     if config.len() == 0 {
         return

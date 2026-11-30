@@ -150,6 +150,15 @@ impl CheckState {
                             held = "i64"
                         }
                     }
+                    // **A literal an operation over it meets** is of its type
+                    // too (Part I 2.4, #2628): `x % 2147483648` asks an `i64`.
+                    for put in member.1.written {
+                        for literal in put.1 {
+                            if !integer_fits(literal.1, "i32") {
+                                held = "i64"
+                            }
+                        }
+                    }
                 }
             }
             let mut why: String? = null

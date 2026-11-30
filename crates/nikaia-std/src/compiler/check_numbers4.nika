@@ -185,6 +185,24 @@ impl CheckState {
                 }
                 return (outer.0, outer.1 - 1)
             },
+            // **What a lock hands out is the list it holds** (#2689):
+            // `n.get()` of `n = SharedMut([5, 6])` is that list's number.
+            Expr::MethodCall { receiver, method, args, .. } => {
+                if args.len() != 0 || world.words.resolve(method) != "get" {
+                    return null
+                }
+                let held: String = match receiver {
+                    Expr::Variable(name, _) => {
+                        let local = self.binding(world.words.resolve(name)) ?? return null
+                        a_named_type(local.ty) ?? ""
+                    },
+                    else => return null,
+                }
+                if held != "SharedMut" && held != "Locked" {
+                    return null
+                }
+                return self.open_list_of(world, receiver)
+            },
             else => {
                 return null
             },

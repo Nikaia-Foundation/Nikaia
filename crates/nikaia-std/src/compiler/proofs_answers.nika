@@ -299,7 +299,7 @@ pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref V
         // Nothing is recorded or looked up in a book (#727), but what this
         // thread found is answered again by its normal form (#1590).
         let normal = logic::lg_normal_of(arena, facts, goal)
-        let key = hash::sha256_hex(normal.text().bytes().collect())
+        let key = proofs_key(normal.text())
         let again = proofs_answered(t, normal, key)
         if again != null {
             return again ?? ProofsAsked::Unknown
@@ -315,7 +315,7 @@ pub fn proofs_ask(mut t: ProofsThread, arena: ref logic::TermArena, facts: ref V
         return known
     }
     let normal = logic::lg_normal_of(arena, facts, goal)
-    let key = hash::sha256_hex(normal.text().bytes().collect())
+    let key = proofs_key(normal.text())
     let mut recorded: ProofsEntry? = null
     {
         let mut book = t.book ?? return ProofsAsked::Unknown
@@ -409,7 +409,7 @@ fn proofs_read(normal: ref logic::LgNormal, entry: ref ProofsEntry) -> ProofsAsk
             return ProofsAsked::Proved
         }
         ProofsEntry::Refuted(text) => {
-            let model = logic::lg_model_of(text) ?? return null
+            let model = proofs_model_of(text) ?? return null
             if !logic::lg_verify_model(normal.arena, normal.facts, normal.goal, model) {
                 return null
             }
@@ -422,6 +422,126 @@ fn proofs_read(normal: ref logic::LgNormal, entry: ref ProofsEntry) -> ProofsAsk
             return ProofsAsked::Unknown
         }
     }
+}
+
+/// **The key of a question** (ADR-270 D19 as amended on #2941): the SHA-256
+/// of its normal form's text, in Base85N, at most 40 characters.
+pub fn proofs_key(text: ref String) -> String {
+    return hash::sha256_base85n(text.bytes().collect())
+}
+
+/// The hex digits, by their value.
+fn proofs_hex_digits() -> Vec[String] {
+    return ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+}
+
+/// **A model as the book writes it** (#2939): its values in the order of
+/// the normal form's variables `v0`, `v1`, ..., never their names. Where
+/// every value is 0 or 1 (the walk's usual model), the bits, four to a hex
+/// digit, `v0` the lowest bit of the first: `b5.d1` is `v0=1, v1=0, v2=1,
+/// v3=1, v4=1`. Else the values in decimal, `d3,-2,0`. A model whose names
+/// are not `v0` to `v{n-1}` keeps them, after `n` (`lg_model_text`); one with
+/// no variables is `-`.
+pub fn proofs_model_text(model: ref logic::LgModel) -> String {
+    let n = model.values.len()
+    if n == 0 {
+        return "-"
+    }
+    let mut values: Vec[i64] = []
+    let mut bits = true
+    let mut i = 0
+    while i < n {
+        let value = model.values.get(f"v{i}") ?? return f"n{logic::lg_model_text(model)}"
+        if value != 0 && value != 1 {
+            bits = false
+        }
+        values.push(value)
+        i += 1
+    }
+    if !bits {
+        let mut words: Vec[String] = []
+        for value in values {
+            words.push(f"{value}")
+        }
+        return f"d{words.join(",")}"
+    }
+    let digits = proofs_hex_digits()
+    let mut out = f"b{n}."
+    let mut at = 0
+    while at < n {
+        let mut nibble = 0
+        let mut weight = 1
+        let mut k = at
+        while k < n && k < at + 4 {
+            if values[k] == 1 {
+                nibble += weight
+            }
+            weight *= 2
+            k += 1
+        }
+        out.push_str(digits[nibble])
+        at += 4
+    }
+    return out
+}
+
+/// `proofs_model_text` read back, or nothing for text it did not write.
+pub fn proofs_model_of(text: ref String) -> logic::LgModel? {
+    let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    if text == "-" {
+        return logic::LgModel { values: values }
+    }
+    let named = text.strip_prefix("n")
+    if named != null {
+        return logic::lg_model_of(named ?? "")
+    }
+    let decimal = text.strip_prefix("d")
+    if decimal != null {
+        let mut i = 0
+        for word in (decimal ?? "").split(",") {
+            values.insert(f"v{i}", text::parse_i64(word) ?? return null)
+            i += 1
+        }
+        return logic::LgModel { values: values }
+    }
+    let rest = text.strip_prefix("b") ?? return null
+    let pair = rest.split_once(".") ?? return null
+    let n = text::parse_i64(pair.0) ?? return null
+    if n < 1 {
+        return null
+    }
+    let mut nibbles: Vec[i64] = []
+    for b in pair.1.bytes() {
+        let c = b as i64
+        if c >= 48 && c <= 57 {
+            nibbles.push(c - 48)
+        } else if c >= 97 && c <= 102 {
+            nibbles.push(c - 87)
+        } else {
+            return null
+        }
+    }
+    if nibbles.len() != (n + 3) / 4 {
+        return null
+    }
+    let mut i = 0
+    while i < nibbles.len() * 4 {
+        let mut nibble = nibbles[i / 4]
+        let mut k = 0
+        while k < i % 4 {
+            nibble = nibble / 2
+            k += 1
+        }
+        let bit = nibble % 2
+        if i < n {
+            values.insert(f"v{i}", bit)
+        } else if bit != 0 {
+            // A bit past the last variable: not text this wrote.
+            return null
+        }
+        i += 1
+    }
+    return logic::LgModel { values: values }
 }
 
 /// The variable that names the directory each question is dumped to
@@ -491,7 +611,7 @@ fn proofs_search(normal: ref logic::LgNormal) -> ProofsSearch {
             if !logic::lg_verify_model(normal.arena, normal.facts, normal.goal, model) {
                 return ProofsSearch { asked: ProofsAsked::Unknown, entry: null }
             }
-            return ProofsSearch { asked: ProofsAsked::Refuted(normal.named(model)), entry: ProofsEntry::Refuted(logic::lg_model_text(model)) }
+            return ProofsSearch { asked: ProofsAsked::Refuted(normal.named(model)), entry: ProofsEntry::Refuted(proofs_model_text(model)) }
         }
         logic::LgAnswer::Unknown { .. } => {
             return ProofsSearch { asked: ProofsAsked::Unknown, entry: ProofsEntry::Unknown(PROOFS_SOLVER.clone()) }
@@ -743,12 +863,13 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
     book.root = root.clone()
     let text = fs::read_to_string(root.join(PROOFS_FILE), fs::Root::Anywhere) catch { return book }
     let long = proofs_long_files(root.join(PROOFS_LONG_DIR))
-    for line in pb_read(text, fn(key) { long.get(key)?.clone() }) {
+    // A side file is named by its key in hex (D19 as amended on #2941).
+    for line in pb_read(text, fn(key) { long.get(hash::base85n_hex(key) ?? "")?.clone() }) {
         if line.kind == "invariant" {
             // Under the SHA-256 of its place: a line whose key is not that
             // is missing.
             let pair = line.body.split_once(" ") ?? continue
-            if hash::sha256_hex(pair.0.bytes().collect()) == line.key {
+            if proofs_key(pair.0) == line.key {
                 book.invariants.insert(pair.0.clone(), pair.1.clone())
             }
             continue
@@ -785,7 +906,7 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
     }
     for (place, parts) in book.invariants.iter() {
         if book.used.contains(place) {
-            lines.push(PbLine { key: hash::sha256_hex(place.bytes().collect()), kind: "invariant", body: f"{place} {parts}" })
+            lines.push(PbLine { key: proofs_key(place), kind: "invariant", body: f"{place} {parts}" })
         }
     }
     lines.sort_by_key(fn(line) { line.key.clone() })
@@ -805,8 +926,8 @@ pub fn proofs_book_write(book: ref ProofsBook, root: ref fs::Path, whole: fn(ref
     if rendered.long.len() > 0 {
         fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return f"{error}" }
     }
-    for (key, certificate) in rendered.long.iter() {
-        let failed = whole(dir.join(key), certificate)
+    for (name, certificate) in rendered.long.iter() {
+        let failed = whole(dir.join(name), certificate)
         if failed != null {
             return failed
         }
@@ -839,8 +960,8 @@ pub fn proofs_book_as_recorded(book: ref ProofsBook, root: ref fs::Path) -> bool
     if names.len() != rendered.long.len() {
         return false
     }
-    for (key, certificate) in rendered.long.iter() {
-        let held = fs::read_to_string(dir.join(key), fs::Root::Anywhere) catch { return false }
+    for (name, certificate) in rendered.long.iter() {
+        let held = fs::read_to_string(dir.join(name), fs::Root::Anywhere) catch { return false }
         if held != certificate {
             return false
         }

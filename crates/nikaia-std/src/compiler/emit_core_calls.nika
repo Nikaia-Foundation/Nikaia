@@ -933,7 +933,7 @@ impl EmitState {
         // `Result`.
         let rust_result = self.emit_call_rust_owner_result(world, func)
         let fails_here = flow.can_throw && !flow.caught
-        let wraps_result = rust_result != null && (fails_here || !call_can_fail(world.words, self.own_contracts, world.library, self.described, func))
+        let wraps_result = rust_result != null && (fails_here || !call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func))
         let mut result_open: String = String()
         let mut result_close: String = String()
         if wraps_result {
@@ -993,7 +993,7 @@ impl EmitState {
         // with `Flow::PLAIN`, so a fallible call inside one never takes a `?` from
         // the function around it.
         let code_fails = self.facts.run_code_fails.contains(node_key(func))
-        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, self.own_contracts, world.library, self.described, func)) {
+        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func)) {
             if code_fails {
                 out.push(self.box_into_channel(world, scope))
             }

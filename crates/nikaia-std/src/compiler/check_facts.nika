@@ -413,10 +413,20 @@ pub struct CheckFacts {
     /// group carries to it.
     pub timed_handed_joins: collections::BTreeSet[String],
     /// **The `async e` bindings only other tasks name, two or more of them**
-    /// (ADR-async-v7 D8, a diamond, #986), by the `async` node: they read the
-    /// one value, so the lowering keeps it for all (`task::Read`). One that
-    /// moves it leaves the other's mention refused (`NK2105`).
+    /// (ADR-async-v7 D8, a diamond, #986), or a task and then the main line
+    /// (*Both read*, #2595), or one task alone that may lend it on
+    /// (#2596), by the `async` node: they read the one value, so
+    /// the lowering keeps it for all (`task::Read`). One that moves it leaves
+    /// the other's mention refused (`NK2105`).
     pub async_shared: collections::BTreeSet[i64],
+    /// **Such a binding whose value copies plainly** (a number, `bool`,
+    /// `char`), by the `async` node: the main line's wait copies it out of
+    /// the kept value; any other it views there (#2595).
+    pub async_shared_copies: collections::BTreeSet[i64],
+    /// **The `async e` bindings one task alone names**, by the `async` node:
+    /// kept as `async_shared` where the value does not copy plainly, since
+    /// that task may lend it on past its read (ADR-async-v7 D8, #2596).
+    pub async_lone: collections::BTreeSet[i64],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -593,6 +603,10 @@ pub struct CheckFacts {
     pub fallible_methods: collections::BTreeSet[i64],
     pub future_lambdas: collections::BTreeSet[i64],
     pub run_lambdas: collections::BTreeSet[i64],
+    /// **The locals a lambda in `run_lambdas` captures** (#2669): inside a
+    /// kept lambda that pauses, where tasks run on threads, its closure owns
+    /// a clone of each (`emit_arg_future`).
+    pub run_lambda_captures: collections::BTreeMap[i64, Vec[String]],
     /// A lambda run in place by a parameter whose type says `throws` (#1360):
     /// its body hands back a `Result`, as a kept one's does.
     pub failing_lambdas: collections::BTreeSet[i64],
@@ -1109,6 +1123,8 @@ impl CheckFacts {
             handed_joins: collections::BTreeSet(),
             timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
+            async_shared_copies: collections::BTreeSet(),
+            async_lone: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),
@@ -1168,6 +1184,7 @@ impl CheckFacts {
             fallible_methods: collections::BTreeSet(),
             future_lambdas: collections::BTreeSet(),
             run_lambdas: collections::BTreeSet(),
+            run_lambda_captures: collections::BTreeMap(),
             failing_lambdas: collections::BTreeSet(),
             failing_through_lambdas: collections::BTreeMap(),
             failing_through_calls: collections::BTreeMap(),

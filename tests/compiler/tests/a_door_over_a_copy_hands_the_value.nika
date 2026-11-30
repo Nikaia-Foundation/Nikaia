@@ -1,0 +1,23 @@
+// An `access` door over a value that copies hands its block the value, not a
+// view of it (#2615, NK1257: a `bool` or a number is copied at a read), so
+// the block decides on it and computes with it as on any `bool` or number.
+fn main() throws {
+    let flag = SharedMut(true)
+    let f = flag.access fn(b) { if b { b } else { false } }
+    println(f"{f}")
+    let typed: SharedMut[bool] = SharedMut(false)
+    let g = typed.access fn(b) { if b { 1 } else { 2 } }
+    println(f"{g}")
+    let n: SharedMut[i64] = SharedMut(3)
+    let m = n.access fn(x) { if x > 2 { x + 1 } else { 0 } }
+    println(f"{m}")
+    let letter = SharedMut('q')
+    let l = letter.access fn(ch) { if ch == 'q' { 1 } else { 0 } }
+    println(f"{l}")
+    let pair: SharedMut[(i64, bool)] = SharedMut((5, true))
+    let p = pair.access fn(both) { if both.1 { both.0 } else { 0 } }
+    println(f"{p}")
+    let s = SharedMut("abc")
+    let len = s.access fn(t) { t.len() }
+    println(f"{len}")
+}

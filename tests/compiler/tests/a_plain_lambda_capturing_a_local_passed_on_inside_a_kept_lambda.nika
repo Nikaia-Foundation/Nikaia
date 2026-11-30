@@ -1,0 +1,28 @@
+// A plain lambda that reads what it captures, handed to a pausing function or
+// method inside a kept lambda, runs in both settings (ADR-269 D22, #2669): its
+// closure owns a clone of each capture where tasks run on threads.
+struct R { k: i64 }
+
+impl R {
+    fn run(ref self, h: fn(i64) -> i64) -> i64 { return h(self.k) }
+}
+
+fn high(h: fn(i64) -> i64) -> i64 { return h(3) }
+
+fn make() -> String {
+    let mut s = String()
+    s.push_str("abc")
+    return s
+}
+
+fn main() throws {
+    let n = 2
+    let hi: fn(i64) -> i64 = fn(x) { return high(fn(y) { return y + n + x }) }
+    println(hi(1))
+    let s = make()
+    let texts: fn(i64) -> i64 = fn(x) { return high(fn(y) { return y + s.len() + x }) + s.len() }
+    println(texts(1))
+    let r = R { k: 3 }
+    let method: fn(i64) -> i64 = fn(x) { return r.run(fn(y) { return y + n + x }) }
+    println(method(1))
+}

@@ -129,6 +129,20 @@ impl CheckState {
                 if outer.1 < 2 { return None; }
                 return Some((outer.0, unsafe { nikaia_std::proven::sub::<i64>(outer.1, 1) }));
             },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if !args.is_empty() || world.words.resolve(method) != "get" { return None; }
+                let held: String = match receiver {
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                        nikaia_std::index::or(a_named_type(&local.ty), || "".into())
+                    },
+                    _ => return None,
+                };
+                if held != "SharedMut" && held != "Locked" { return None; }
+                return self.open_list_of(world, receiver);
+            },
             _ => { return None; },
         }
     }

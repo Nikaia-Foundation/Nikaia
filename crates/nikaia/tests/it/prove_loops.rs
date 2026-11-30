@@ -364,7 +364,7 @@ fn an_invariant_is_kept_and_read_back_without_a_search() {
     assert_eq!(lines.len(), 1, "{written}");
     let words: Vec<&str> = lines[0].split(' ').collect();
     assert_eq!(words.len(), 4, "{written}");
-    assert_eq!(words[0].len(), 64, "a SHA-256: {written}");
+    assert_eq!(words[0].len(), 40, "a SHA-256 in Base85N: {written}");
     assert_eq!(words[2], "src/main.nika:3:5", "the loop's place: {written}");
     assert!(
         words[3].contains("closed-forms=") || words[3].contains("intervals="),

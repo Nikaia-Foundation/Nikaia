@@ -262,6 +262,9 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
                     scope.fixed.insert(arg_name.clone())
                 }
                 let ty = words.resolve(arg.ty.name)
+                if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) {
+                    scope.worded.insert(arg_name.clone())
+                }
                 if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
                     scope.ints.insert(arg_name.clone())
                     scope.loose.insert(arg_name.clone())
@@ -853,6 +856,11 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
         if !mutable {
             scope.fixed.insert(n.clone())
         }
+    }
+    // **A `bool` or a fieldless `enum` shows as one of a few words**
+    // (ADR-raw-sinks-1 D2, #2633), a `let mut`'s too: its type is fixed.
+    if names.len() == 1 && prover_let_few_words(walk, ty, span, program, words) {
+        scope.worded.insert(words.resolve(names[0]).clone())
     }
     // **A map's index reads a key** (ADR-prover-refusals-v1 D9), a `let mut`'s too.
     if names.len() == 1 && prover_let_typed(walk, ty, span, words, 3) {
@@ -3123,6 +3131,9 @@ fn raw_sink_carried_root(arg: ref Expr, scope: ref ProverScope, words: ref winno
 /// named as `shown`); read from a parameter of the free function it stands
 /// in, carried to that function's callers in pass 1 (#2354).
 fn raw_sink_part(mut walk: ProverWalk, sink: ref ParamSink, shown: ref String, part: ref Expr, span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) {
+    if raw_sink_worded(part, scope, program, words) {
+        return
+    }
     if raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
         if walk.state.collecting || raw_sink_passes(walk, sink.guard, part, scope, words, ask) {
             return
@@ -3430,6 +3441,93 @@ fn raw_sink_outside(part: ref Expr, scope: ref ProverScope, words: ref winnow_gr
         Expr::Variable(name, _) => !scope.ints.contains(words.resolve(name)),
         else => true,
     }
+}
+
+/// **A part whose text is one of a few fixed words** (ADR-raw-sinks-1 D2,
+/// #2633): a `bool`, a comparison, `!`, `&&` or `||`, or a name or a call
+/// of this program's of a `bool` or an `enum` whose variants carry nothing.
+/// Whatever data from outside chose it, it writes `true`, `false` or a
+/// variant's name, so it proves the part as a whole number does.
+fn raw_sink_worded(part: ref Expr, scope: ref ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    return match part {
+        Expr::Variable(name, _) => scope.worded.contains(words.resolve(name)),
+        Expr::LitBool(_, _) => true,
+        Expr::Unary { op, .. } => match op {
+            UnaryOp::Not => true,
+            else => false,
+        },
+        Expr::Binary { op, .. } => match op {
+            BinaryOp::Eq => true,
+            BinaryOp::Ne => true,
+            BinaryOp::Lt => true,
+            BinaryOp::Le => true,
+            BinaryOp::Gt => true,
+            BinaryOp::Ge => true,
+            BinaryOp::And => true,
+            BinaryOp::Or => true,
+            else => false,
+        },
+        Expr::Call { func, .. } => raw_sink_worded_call(func, program, words),
+        else => false,
+    }
+}
+
+/// Whether `func` names a free function of this program that hands back a
+/// `bool` or an `enum` whose variants carry nothing.
+fn raw_sink_worded_call(func: ref Expr, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    let wanted = match func {
+        Expr::Variable(name, _) => words.resolve(name).clone(),
+        else => return false,
+    }
+    for item in program.items {
+        match item.node {
+            Item::Fn { name, receiver, ret_type, .. } => {
+                if receiver == null && named_as(name, words, wanted) {
+                    let t = ret_type ?? return false
+                    return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words)
+                }
+            },
+            else => {},
+        }
+    }
+    return false
+}
+
+/// Whether a value of the type `ty` shows as one of a few fixed words: a
+/// `bool`, or an `enum` of this program whose variants carry nothing; or as
+/// a number, a float (#2634), which proves a raw sink's part as a whole
+/// number does (ADR-raw-sinks-1 D2).
+fn raw_sink_few_words(ty: ref String, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    if ty == "bool" || ty == "f64" || ty == "f32" {
+        return true
+    }
+    for item in program.items {
+        match item.node {
+            Item::Enum { name, variants, .. } => {
+                if words.resolve(name) == ty {
+                    return variants.iter().all(fn(variant) {
+                        match variant.fields {
+                            VariantFields::Unit => true,
+                            else => false,
+                        }
+                    })
+                }
+            },
+            else => {},
+        }
+    }
+    return false
+}
+
+/// `raw_sink_few_words` of a `let`'s type, the one written or the one the
+/// checker gave it (`whole_lets`).
+fn prover_let_few_words(walk: ref ProverWalk, ty: ref Type?, span: Span, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    if ty != null {
+        let t = ty ?? return false
+        return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words)
+    }
+    let inferred = walk.state.whole_lets.get(span.start as i64) ?? return false
+    return raw_sink_few_words(inferred, program, words)
 }
 
 /// Whether a guard where `part` arrives proves the `std` predicate
