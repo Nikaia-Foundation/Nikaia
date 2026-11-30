@@ -37,8 +37,10 @@ pub enum Seen {
     /// one (`--trust`, ADR-108 D4); and the text of each argument written
     /// as a text literal, which names the resource a touch's parameter
     /// stands for (#1354); and whether it writes the marker `trusted: true`
-    /// (ADR-365 D2), which makes a source's bytes the operator's.
-    Call { name: String, wrote: Wrote?, span: Span, literals: Vec[String?], trusted: bool },
+    /// (ADR-365 D2), which makes a source's bytes the operator's; and the
+    /// binding each argument written as a bare name holds, which names the
+    /// lock a `lock` touch's parameter stands for (ADR-288 D23, #2953).
+    Call { name: String, wrote: Wrote?, span: Span, literals: Vec[String?], bindings: Vec[String?], trusted: bool },
     /// A bare name, where the walk was asked for them.
     Name(String),
     /// A `spawn`: its body runs later and elsewhere, and the walk does not
@@ -468,13 +470,18 @@ fn a_named_call(func: ref Expr, args: ref Vec[Expr], config: ref Vec[ConfigArg],
         wrote = written_root(names, args[at])
     }
     let mut literals: Vec[String?] = []
+    let mut bindings: Vec[String?] = []
     for arg in args {
         literals.push(match arg {
             Expr::LitStr { text, .. } => text.clone(),
             else => null,
         })
+        bindings.push(match arg {
+            Expr::Variable(name, _) => names.resolve(name).clone(),
+            else => null,
+        })
     }
-    found.seen.push(Seen::Call { name: name, wrote: wrote, span: span.clone(), literals: literals, trusted: says_trusted(names, config) })
+    found.seen.push(Seen::Call { name: name, wrote: wrote, span: span.clone(), literals: literals, bindings: bindings, trusted: says_trusted(names, config) })
 }
 
 /// **The entries of the package's own Rust that publish** (ADR-rust-boundary-1

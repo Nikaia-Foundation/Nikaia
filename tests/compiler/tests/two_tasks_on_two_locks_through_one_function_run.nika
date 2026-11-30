@@ -1,0 +1,39 @@
+// #2953: two tasks call one function on two different locks. The function's
+// ledger entry says which lock it writes, `lock(ran) write`, and each call
+// names the lock its argument binds (ADR-288 D23, amended): `first` and `ok`
+// are two locks, so the tasks run beside each other. A helper that hands its
+// own lock parameter on (`outer`), and a `ref` parameter, name it the same way.
+struct Bad { why: String }
+impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+
+fn work(n: i64, ran: SharedMut[bool]) -> i64 throws {
+    ran.set(true)
+    if n > 5 {
+        throw Bad { why: "too big" }
+    }
+    return n
+}
+
+fn outer(n: i64, r: SharedMut[bool]) -> i64 throws {
+    return work(n, r)
+}
+
+fn seen(n: i64, ran: ref SharedMut[bool]) -> i64 {
+    ran.set(true)
+    return n
+}
+
+fn main() throws {
+    let first: SharedMut[bool] = SharedMut(false)
+    let ok: SharedMut[bool] = SharedMut(false)
+    let r = async { async work(9, first); async work(2, ok); 1 } catch { 0 }
+    println(f"{r} {first.get()}")
+    let a: SharedMut[bool] = SharedMut(false)
+    let b: SharedMut[bool] = SharedMut(false)
+    let s = async { async outer(1, a); async outer(2, b); 3 } catch { 0 }
+    println(f"{s} {a.get()} {b.get()}")
+    let c: SharedMut[bool] = SharedMut(false)
+    let d: SharedMut[bool] = SharedMut(false)
+    let t = async { async seen(1, c); async seen(2, d); 4 }
+    println(f"{t} {c.get()} {d.get()}")
+}
