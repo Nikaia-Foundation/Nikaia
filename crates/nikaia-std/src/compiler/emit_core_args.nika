@@ -2780,7 +2780,9 @@ impl EmitState {
         }
         if waits < 0 {
             // Named in another task alone (D8): that task waits for it.
-            walk.async_joining.clear()
+            for each in tasks {
+                walk.async_joining.remove(each.1)
+            }
             if named != "" {
                 walk.async_handles.insert(named, inside[0].clone())
             }
@@ -2788,7 +2790,11 @@ impl EmitState {
         }
         let mut kept = EmitOut::empty()
         self.emit_stmt_written(world, walk, kept, host, node, span, depth, tail, here, scope)
-        walk.async_joining.clear()
+        // Its own joins only: a call around the statement's block keeps its
+        // own (#2967).
+        for each in tasks {
+            walk.async_joining.remove(each.1)
+        }
         // **Both read** (D8, #2595): a task that starts before the main line's
         // wait reads the kept value, as a diamond's tasks do, until that wait
         // binds the name (`emit_async_joins`).
@@ -2796,6 +2802,106 @@ impl EmitState {
             walk.async_handles.insert(named.clone(), inside[0].clone())
         }
         walk.async_pending.push((kept.buf.clone(), named, waits))
+        return true
+    }
+
+    /// **The tasks of one call, operation or tuple start before it is
+    /// computed** (ADR-async-v7 D6, ADR-292 D5, #2967): `{ let __task_N =
+    /// start; … op }`, each part a join of its handle, as a `let` of a tuple
+    /// of tasks writes it. Started and joined where each stands, the first
+    /// failure left before the next task started, and the later failure was
+    /// lost; now a handle the failure leaves unread hands its end to the
+    /// group, which joins it to the first. `false` where `node` holds fewer
+    /// than two tasks waiting before it, or a part is a task with its own
+    /// fallback: those are still started and waited for where they stand.
+    fn emit_async_operands[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        let at = node_key(node)
+        let mut parts: Vec[ref Expr] = []
+        match node {
+            Expr::Call { func, args, .. } => {
+                parts.push(func)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::MethodCall { receiver, args, .. } => {
+                parts.push(receiver)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::SafeMethod { receiver, args, .. } => {
+                parts.push(receiver)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::Binary { lhs, rhs, .. } => {
+                parts.push(lhs)
+                parts.push(rhs)
+            },
+            Expr::Tuple(items, _) => {
+                for item in items {
+                    parts.push(item)
+                }
+            },
+            else => return false,
+        }
+        let mut count = 0
+        for part in parts {
+            match part {
+                Expr::Async(_, id, _, _) => {
+                    let wait = self.facts.async_waits.get(id.get() as i64) ?? return false
+                    match wait.at {
+                        CheckAsyncWaitAt::Before(op) => {
+                            if op != at || walk.async_joining.contains_key(id.get() as i64) {
+                                return false
+                            }
+                        },
+                        else => return false,
+                    }
+                    count += 1
+                },
+                Expr::TryCatch { expr, .. } => match expr {
+                    Expr::Async(_, _, _, _) => return false,
+                    else => {},
+                },
+                else => {},
+            }
+        }
+        if count < 2 {
+            return false
+        }
+        let channel = self.emit_async_tasks_channel(emit_call_tasks_channel(flow, scope))
+        let site = emit_async_site(scope)
+        let mut ids: Vec[i64] = []
+        out.push("{ ")
+        for part in parts {
+            match part {
+                Expr::Async(task, id, within, admission) => {
+                    let handle = f"__task_{id.get()}"
+                    walk.async_within = self.emit_async_deadline(world, walk, host, within, depth, flow, scope)
+                    walk.async_admission = self.emit_async_option(world, walk, host, admission, depth, flow, scope)
+                    let mut started = EmitOut::empty()
+                    self.emit_async_task(world, walk, started, host, task, id.get() as i64, "handle", depth, flow, scope)
+                    let mut joined = emit_async_joined(handle, channel, false, site)
+                    if started.buf.ends_with(".await") {
+                        joined = emit_async_joined_paused(handle, channel, false, emit_async_line(walk.async_gates), site)
+                    }
+                    out.push(f"let {handle} = ")
+                    out.append(started)
+                    out.push("; ")
+                    walk.async_joining.insert(id.get() as i64, joined)
+                    ids.push(id.get() as i64)
+                },
+                else => {},
+            }
+        }
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+        for id in ids {
+            walk.async_joining.remove(id)
+        }
+        out.push(" }")
         return true
     }
 
