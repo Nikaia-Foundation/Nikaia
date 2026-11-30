@@ -263,7 +263,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         wanted
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut left: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match needs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |n| { n.len() as i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let mut ready: Vec<i64> = (nikaia_std::range::span(0, members.len() as i64)).filter(|&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }).collect::<Vec<_>>();
+    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<i64> = vec![];
     while !ready.is_empty() {
         let at = ready.remove(0);
@@ -275,7 +275,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
             }
         }
     }
-    let unplaced: Vec<i64> = (nikaia_std::range::span(0, members.len() as i64)).filter(|&at| { !out.contains(&at) }).collect::<Vec<_>>();
+    let unplaced: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { !out.contains(&at) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     out.extend(unplaced);
     out
 }
