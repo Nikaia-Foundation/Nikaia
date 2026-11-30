@@ -35,10 +35,13 @@ fn main() throws {
 	let first = process::run(nikaia, ["build", "--bounds"]; dir: p.path().to_text(), env: env.clone())
 	println(f"built from no book: {first.code}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
 	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.path().to_text())
-	let second = process::run(nikaia, ["build", "--no-cache", "--bounds"]; dir: p.path().to_text(), env: dumped)
+	let second = process::run(nikaia, ["build", "--no-cache", "--bounds"]; dir: p.path().to_text(), env: env.clone())
 	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
 	println(f"same proofs: {first.stdout == second.stdout}")
-	// Every question the rebuild asked has an entry: none was searched.
+	// Every question a rebuild asked has an entry: none was searched. (Not
+	// under `--bounds`, whose report asks why each check stays, outside the
+	// book.)
+	process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: dumped)
 	println(f"asked no question the book does not answer: {sh(tmp, "[ $(ls q | wc -l) -le $(grep -cvE '^# |^trace ' p/nikaia.proofs) ] && echo yes")}")
 	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
 	println(f"--locked: {locked.code}")

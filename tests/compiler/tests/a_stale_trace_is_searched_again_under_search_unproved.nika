@@ -1,8 +1,8 @@
 // #2991, ADR-270 D19 as amended on 2026-11-30: a walk with the book alone
-// whose trace the book holds is adopted as it is, so a question it asked
-// with no entry stays not proved and is not searched. `--search-unproved`
-// searches each such question again, whatever the trace says, and writes
-// what it proves.
+// whose trace the book holds is adopted as it is, so a question on its kept
+// path with no entry (a check, kept whatever it answers) stays not proved
+// and is not searched. `--search-unproved` searches each such question
+// again, whatever the trace says, and writes what it proves.
 use std::env
 use std::fs
 use std::process
@@ -30,13 +30,15 @@ fn main() throws {
 	fs::write("src/main.nika", p, "fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(4))\n}\n")
 	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	println(f"built: {first.code}, proved: {sh(p, "grep -c ' proved ' nikaia.proofs")}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
-	// The proved entries gone, the trace kept: as if the prover had not
-	// proved them when the trace was written.
-	process::run("sed", ["-i", "/ proved /d", "nikaia.proofs"]; dir: p.path().to_text())
-	let plain = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: env.clone())
-	println(f"build with the trace: {plain.code}, proved: {sh(p, "grep -c ' proved ' nikaia.proofs")}")
+	// One proved entry gone, the trace kept, as if the prover had not
+	// proved it when the trace was written: the first such entry a build
+	// with the trace leaves out (one whose question stays on the kept path
+	// unproved; another changes the path, and the walk is searched).
+	let cache = tmp.join("cache").path().to_text()
+	let drop = f"cp nikaia.proofs first.proofs; for k in $(grep ' proved ' first.proofs | cut -d' ' -f1); do grep -vF \"$k \" first.proofs > nikaia.proofs; NIKAIA_CACHE_DIR={cache} {nikaia} build --no-cache >/dev/null 2>&1; grep -qF \"$k \" nikaia.proofs || {{ echo yes; exit 0; }}; done"
+	println(f"a build with the trace leaves a proved entry out: {sh(p, drop)}")
 	let again = process::run(nikaia, ["build", "--search-unproved"]; dir: p.path().to_text(), env: env.clone())
-	println(f"--search-unproved: {again.code}, proved: {sh(p, "grep -c ' proved ' nikaia.proofs")}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
+	println(f"--search-unproved: {again.code}, the first book again: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
 	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
 	println(f"--locked: {locked.code}")
 }

@@ -99,7 +99,14 @@ pub fn bounds_proven(
 	}
 	// What each call may change, each function's frame among it (ADR-prover-walk-v1
 	// D3, ADR-prover-found-facts-v1 D12): `tools/bounds_frame.nika`.
-	let around = bounds_around(program, beside, ledgers, facts.std_receivers, facts.simd_loads, words)
+	let around = bounds_around(
+		program,
+		beside,
+		ledgers,
+		facts.std_receivers,
+		facts.simd_loads,
+		words,
+	)
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths.clone(),
 		sized: facts.sized_lengths.clone(),
@@ -183,8 +190,21 @@ pub fn bounds_proven(
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
-				let walked = bp_walk_adopted(args, body, bp_names(counters, words), context, program, words, function, at, ask_in, keep)
-				let owned = if owners[k].is_empty() { function.clone() } else { f"{owners[k]}.{function}" }
+				let walked = bp_walk_adopted(
+					args,
+					body,
+					bp_names(counters, words),
+					context,
+					program,
+					words,
+					function,
+					at,
+					ask_in,
+					keep,
+				)
+				let owned = if owners[k].is_empty() { function.clone() } else {
+					f"{owners[k]}.{function}"
+				}
 				bp_work_add(work, owned, walked)
 				// **The rules that hold, found once** (#1581): what a body
 				// found serves the bodies after it, until a derived
@@ -240,7 +260,18 @@ pub fn bounds_proven(
 						inner.classes = found.classes
 						inner.text_lengths = found.text_lengths
 						inner.text_classes = found.text_classes
-						let walked = bp_walk_adopted(none, action, bp_names(nonnegative_locals(action), words), inner, program, words, function, at, ask_in, keep)
+						let walked = bp_walk_adopted(
+							none,
+							action,
+							bp_names(nonnegative_locals(action), words),
+							inner,
+							program,
+							words,
+							function,
+							at,
+							ask_in,
+							keep,
+						)
 						bp_work_add(work, function, walked)
 						bp_add(out, walked)
 					}
@@ -261,13 +292,11 @@ pub fn bounds_proven(
 /// book holds alone, nothing searched, or searching what it does not.
 comptime BP_BOOK_ALONE: i64 = 0
 comptime BP_SEARCH: i64 = 1
-/// What `keep` does with the questions: keeps them where each has an entry
-/// (false where one has none).
-comptime BP_KEEP: i64 = 0
 /// **A walk's trace** (ADR-270 D19 as amended on 2026-11-30), the digest of
-/// the keys of every question it asks, in order: started afresh before a
-/// walk, asked whether it adopts the walk with the book alone, or written
-/// for the walk just done.
+/// the keys of the questions it keeps, in order (its accepted path, no
+/// rejected guess): started afresh before a walk, asked whether it adopts
+/// the walk with the book alone, or written for the walk just done; the
+/// last two keep each of the walk's questions that has an entry.
 comptime BP_TRACE_START: i64 = 5
 comptime BP_TRACE_ADOPT: i64 = 6
 comptime BP_TRACE_WRITE: i64 = 7
@@ -291,10 +320,19 @@ fn bp_pre_walks(
 	let returns = context.returns.clone()
 	context.questions = []
 	keep(whole, 0, [], BP_TRACE_START)
-	bounds_fields(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) })
-	bounds_returns(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) })
-	if keep(whole, 0, [], BP_TRACE_ADOPT) {
-		keep(whole, 0, context.questions, BP_KEEP)
+	bounds_fields(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+	)
+	bounds_returns(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+	)
+	if keep(whole, 0, context.questions, BP_TRACE_ADOPT) {
 		context.questions = []
 		return
 	}
@@ -302,24 +340,33 @@ fn bp_pre_walks(
 	context.returns = returns
 	context.questions = []
 	keep(whole, 0, [], BP_TRACE_START)
-	bounds_fields(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) })
-	bounds_returns(context, program, words, fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) })
-	keep(whole, 0, context.questions, BP_KEEP)
-	keep(whole, 0, [], BP_TRACE_WRITE)
+	bounds_fields(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+	)
+	bounds_returns(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+	)
+	keep(whole, 0, context.questions, BP_TRACE_WRITE)
 	context.questions = []
 }
 
 /// **A body walked as `nikaia.proofs` keeps it** (ADR-270 D19 as amended
 /// on #2977 and on 2026-11-30, ADR-361 D4): first with the book alone,
 /// nothing searched. That walk is adopted where the book holds its trace
-/// (the digest of the keys of every question it asked, in order): then
-/// each question without an entry was searched and not proved, and the
-/// walk that searched took the same path. Else the body is walked
-/// searching. Either walk keeps the questions its proof rests on, every
-/// entry it read or searched (a loop's guess it dropped too) and its
-/// trace: with the same answers the next build's walk with the book alone
-/// takes the same path, so it is adopted without a replay and loses no
-/// proof. Under `--locked`
+/// (the digest of the keys of the questions it keeps, in order): then it
+/// kept the path the searching walk kept, and each kept question without
+/// an entry was searched and not proved. Else the body is walked
+/// searching. Either walk keeps the questions its proof rests on (a
+/// check's whatever it answers) and its trace, nothing of a guess it
+/// rejected: the next build's walk with the book alone rejects that guess
+/// again at its first question without an entry, keeps the same path and
+/// is adopted without a replay. Under `--locked`
 /// the first walk is the only one, and one the book does not hold the
 /// trace of fails the build (D22).
 fn bp_walk_adopted(
@@ -335,17 +382,31 @@ fn bp_walk_adopted(
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 ) -> BoundsProven {
 	keep(function, at, [], BP_TRACE_START)
-	let first = bounds_aggressive(args, body, nonnegative.clone(), context, program, words, fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) })
-	if keep(function, at, [], BP_TRACE_ADOPT) {
-		keep(function, at, first.questions, BP_KEEP)
+	let first = bounds_aggressive(
+		args,
+		body,
+		nonnegative.clone(),
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
+	)
+	if keep(function, at, first.questions, BP_TRACE_ADOPT) {
 		return first
 	}
 	keep(function, at, [], BP_TRACE_START)
-	let mut searched = bounds_aggressive(args, body, nonnegative.clone(), context, program, words, fn(arena, known, goal) { ask_in(function, at, BP_SEARCH, arena, known, goal) })
+	let mut searched = bounds_aggressive(
+		args,
+		body,
+		nonnegative.clone(),
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(function, at, BP_SEARCH, arena, known, goal) },
+	)
 	searched.walks = first.walks + searched.walks
 	searched.asks = first.asks + searched.asks
-	keep(function, at, searched.questions, BP_KEEP)
-	keep(function, at, [], BP_TRACE_WRITE)
+	keep(function, at, searched.questions, BP_TRACE_WRITE)
 	return searched
 }
 
@@ -410,10 +471,13 @@ fn bp_rule_ranges(
 		for rule in def.rules {
 			let name = words.resolve(rule.name).clone()
 			let ty = rule.ret_type ?? continue
-			if out.contains_key(name) || !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty()
+			if out.contains_key(name)
+				|| !rule.generics.is_empty()
+				|| ty.is_nullable
+				|| !ty.generics.is_empty()
 				|| !is_whole_number(words.resolve(ty.name)) {
-				continue
-			}
+					continue
+				}
 			let mut joined: Range? = null
 			let mut every = !rule.alts.is_empty()
 			for alt in rule.alts {
@@ -452,7 +516,10 @@ fn bp_rule_ranges(
 
 /// What an alternative's bindings matched, a binding of a rule with a found
 /// interval (`bp_rule_ranges`) taking that interval.
-fn bp_given(found: ref BmMatched, ranges: ref collections::BTreeMap[String, Range]) -> collections::BTreeMap[String, Range] {
+fn bp_given(
+	found: ref BmMatched,
+	ranges: ref collections::BTreeMap[String, Range],
+) -> collections::BTreeMap[String, Range] {
 	let mut out = found.given.clone()
 	for (bound, rule) in found.rule_binds {
 		let range = ranges.get(rule) ?? continue
@@ -492,7 +559,10 @@ fn bp_name(name: winnow_grammar::Symbol?, words: ref winnow_grammar::InternerCon
 }
 
 /// The names of `symbols`, as the walk reads them.
-fn bp_names(symbols: ref Vec[winnow_grammar::Symbol], words: ref winnow_grammar::InternerContext) -> collections::BTreeSet[String] {
+fn bp_names(
+	symbols: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for symbol in symbols {
 		out.insert(words.resolve(symbol).clone())

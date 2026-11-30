@@ -17,9 +17,10 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-// The entries `nikaia.proofs` holds (its lines that are not comments).
+// The entries `nikaia.proofs` holds (its lines that are not comments or
+// traces).
 fn entries(tmp: ref fs::Root) -> String throws {
-	return process::run("sh", ["-c", "grep -vc '^#' nikaia.proofs"]; dir: tmp.path().to_text()).stdout.trim().clone()
+	return process::run("sh", ["-c", "grep -vcE '^#|^trace ' nikaia.proofs"]; dir: tmp.path().to_text()).stdout.trim().clone()
 }
 
 fn main() throws {
