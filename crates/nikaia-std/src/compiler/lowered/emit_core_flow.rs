@@ -884,9 +884,10 @@ impl EmitState {
         let inside = flow.handling(named);
         let mut boxed_names: Vec<String> = vec![];
         if boxed { boxed_names.push(String::from("error")); }
-        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
+        let caught_full = opened_as != "" && host.block_mentions(handler, "full");
+        let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, caught_full: caught_full, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if caught_full { opening = Some(format!("let error: std::boxed::Box<dyn std::error::Error> = error.into(); let __nikaia_full = nikaia_std::error::Full::full(&error); #[allow(unused_variables)] let error = nikaia_std::error::opened::<{}>(error);", opened_as)); } else if opened_as != "" { opening = Some(format!("let error = nikaia_std::error::opened::<{}>(error.into());", opened_as)); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
             let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
