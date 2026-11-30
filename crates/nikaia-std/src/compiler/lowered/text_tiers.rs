@@ -4582,11 +4582,9 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             walk.read_here = true;
-            let left = tier_expr(lhs, ask, walk);
+            tier_expr(lhs, ask, walk);
             walk.read_here = true;
             tier_expr(rhs, ask, walk);
-            let adds = matches!(op, BinaryOp::Add);
-            if adds && left.still { kept_unseen(lhs, ask, walk); }
             let compares = matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge);
             if compares {
                 compared_whole(lhs, ask, walk);
