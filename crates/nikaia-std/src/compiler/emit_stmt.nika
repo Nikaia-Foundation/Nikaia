@@ -354,6 +354,12 @@ impl EmitState {
                         }
                         out.push(inner_pad)
                         let st = out.mark()
+                        // The `resize` that made the list need its `mut` is
+                        // folded away here, so a list nothing changes later
+                        // must not draw rustc's unused-`mut` warning (#2778).
+                        if (head ?? "").trim_start().starts_with("let mut ") {
+                            out.push("#[allow(unused_mut)] ")
+                        }
                         if plain != null {
                             out.push(f"{head ?? ""}vec![{value.buf}; {count.buf}];")
                         } else {
