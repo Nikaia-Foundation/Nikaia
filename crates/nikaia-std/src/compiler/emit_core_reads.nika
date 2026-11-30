@@ -313,8 +313,12 @@ impl EmitState {
     fn emit_core_hold_viewed_arguments[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **A `catch` over the call holds the same arguments** (#1523):
         // `let d = load(Bytes(b)) catch { [] }`.
+        let mut caught = false
         let call = match value {
-            Expr::TryCatch { expr, .. } => expr,
+            Expr::TryCatch { expr, .. } => {
+                caught = true
+                expr
+            },
             else => value,
         }
         let args = match call {
@@ -344,6 +348,12 @@ impl EmitState {
                 else => false,
             }
             if !made {
+                continue
+            }
+            // **An argument that fails stays inside the `catch`** (#2774):
+            // bound before the statement, its failure left with `?` past the
+            // handler that was to take it.
+            if caught && (self.emit_call_fails(world, arg) || self.emit_catch_nests_a_failure(world, arg)) {
                 continue
             }
             let key = node_key(arg)

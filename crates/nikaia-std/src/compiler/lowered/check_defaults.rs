@@ -217,6 +217,14 @@ pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &
     }
     let a_name = matches!(spec.init, Expr::Variable(..) | Expr::Path(..));
     if a_name && !makes && wholly_known(&built) { state.facts.fold_value_inits.insert(id_of(&spec.init) as i64); }
+    let a_text_view = match acc {
+        Ty::Named { ref name, ref args, view } => view && args.is_empty() && (name == TEXT_VIEW || name == TEXT),
+        _ => false,
+    };
+    if a_text_view {
+        acc = unviewed_type(&acc);
+        state.facts.fold_text_inits.insert(id_of(&spec.init) as i64);
+    }
     let mut owner: String = String::from("fold");
     if spec.merge.is_some() { owner = String::from("par_fold"); }
     check_defaults_fold_part(state, world, host, &spec.step, &vec![acc.clone(), item], "step", &owner, &acc, &promised, span);

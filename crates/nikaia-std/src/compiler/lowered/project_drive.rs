@@ -91,8 +91,8 @@ impl nikaia_std::error::Members for __NikaiaThrows_ProjectDriveRefusal__io_IoErr
     }
     fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
         match *self {
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
         }
     }
 }
@@ -785,7 +785,7 @@ pub(crate) async fn project_drive_cargo_messages<H: ProjectDriveHost>(host: &H, 
     let ran = match '__nikaia_caught_1726: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match process::run(&project_drive_cargo_program(), match project_drive_cargo_args(cargo, verb, true, args, &after) { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }, &nikaia_std::fs::path::display(&(host.where_tools_start())), match project_drive_cargo_vars(cargo, &more) { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }, cargo.unset.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Inherited).await { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }) } {
         Ok(value) => value,
         Err(error) => {
-            let error = nikaia_std::error::opened::<nikaia_std::io::IoError>(error.into());
+            let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error.into()).split();
             return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("running `cargo {}`: {}", verb, error)), &"project_drive_cargo_messages"))
         },
     };
@@ -796,7 +796,7 @@ pub(crate) async fn project_drive_cargo_run<H: ProjectDriveHost>(host: &H, cargo
     let ran = match '__nikaia_caught_1763: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match process::run(&project_drive_cargo_program(), match project_drive_cargo_args(cargo, "run", false, args, &host.program_args()) { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }, &nikaia_std::fs::path::display(&(host.where_tools_start())), match project_drive_cargo_vars(cargo, &host.launch_vars()) { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }, cargo.unset.copy_owned(), false, None, process::Input::Inherited, process::Stream::Inherited, process::Stream::Inherited).await { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }) } {
         Ok(value) => value,
         Err(error) => {
-            let error = nikaia_std::error::opened::<nikaia_std::io::IoError>(error.into());
+            let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error.into()).split();
             return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("running `cargo run`: {}", error)), &"project_drive_cargo_run"))
         },
     };

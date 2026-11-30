@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1572] — 2026-11-30
+
+**Builders' changes (#2988, #2997, #2998, #2999, #3001)**
+- A `catch` over an `async` group whose tasks fail with one error type can call `error.full()`: it prints the first failure with its site and crossings and each failure that joined it under "and then:" (was an internal error).
+- A group's failures of different error types are all kept: a later unread failure of another member of the function's error set now joins the first one instead of being dropped (ADR-async-v7 D21).
+- Fixed: a fatal error that passes a group's plain catch into a typed channel keeps the site it was raised at (it printed "raised below Nikaia; no site recorded").
+- A tuple of tasks read by field (`pair.0`) is accepted when a part is a task whose value is an open number, such as `async fn { 1 }`: the part is typed by its uses, as `let x = async fn { 1 }` is (ADR-async-v7 D6).
+- Fixed: `throw error` in a `catch` over an `async` group whose tasks fail with one error type passes on the original site, crossings and the failures that joined it (it re-raised at the handler and dropped them); `throw error` in a named catch inside a function that also prints no longer stops with an internal error.
+- Fixed: a function with a settle point runs its async group; a fatal error passes a plain catch over a block or an async group to the arm that names it
+
 ## [0.0.1571] — 2026-11-30
 
 **Builders' changes**
