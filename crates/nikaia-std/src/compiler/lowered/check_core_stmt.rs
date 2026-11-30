@@ -1253,6 +1253,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if followed.is_some() { state.flow.followed.insert(id, match followed { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() }); }
     if !part_opens.is_empty() { state.flow.open_parts.insert(id, part_opens); }
+    if ty.is_none() && state.an_open_hull_bound(world, &bound, value) { let marked = state.flow.open_hulls.insert(id); }
     if element_at.is_some() {
         state.flow.open_elements.insert(id, nikaia_std::index::or(element_at, || 0));
         if element_levels > 1 { state.flow.open_levels.insert(id, element_levels); }

@@ -1219,17 +1219,22 @@ impl EmitState {
                     // through the package's `emit_stream_each`, the input lent.
                     let each_body: EmitOut? = match walk.each_body { null => null, held => held.clone() }
                     walk.each_body = null
+                    // **A `String` is handed as text** (#2716): the walk
+                    // takes `Ok` of it, which the engine does not check as
+                    // UTF-8 again, and `Err` of anything else's bytes.
+                    let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(node_key(args[0])))
+                    let side = if seen_as == "str" { "Ok" } else { "Err" }
                     if each_body != null {
-                        out.push(f"{package}{emit_stream_each_name(book, rule)}(::std::convert::AsRef::<[u8]>::as_ref(&*")
+                        out.push(f"{package}{emit_stream_each_name(book, rule)}({side}(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
                         self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-                        out.push(")")
+                        out.push("))")
                     } else {
                         if self.emit_stream_item_views(stream_item) {
                             self.emit_stream_thread_refused(walk, f"{package}{book}::{rule}", stream_item, flow.statement)
                         }
-                        out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}(::std::convert::AsRef::<[u8]>::as_ref(&*")
+                        out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
                         self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-                        out.push(").to_vec()")
+                        out.push(")))")
                     }
                     for i in 1..<args.len() {
                         out.push(", ")
@@ -1277,7 +1282,7 @@ impl EmitState {
                     // two names are not imported here.
                     let options = emit_fold_options(book, rule)
                     let claimed = host.parallelism() != "Parallelism::Off"
-                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how)){question}")
+                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
                     return true
                 }
                 // **The caller's table, where it hands one** (ADR-grammar-input-v1 D10,

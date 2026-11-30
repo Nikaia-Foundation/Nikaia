@@ -217,13 +217,13 @@ fn user_parallelism_chooses_the_parallelism_and_nothing_else() {
 
     assert!(
         parallel.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{parallel}"
     );
     assert!(
         sequential.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{sequential}"
     );
