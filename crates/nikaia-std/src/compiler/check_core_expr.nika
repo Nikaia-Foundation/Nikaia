@@ -364,6 +364,14 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             }
             let read = check_core_expr_variable(state, world, host, expr, name, span)
             check_core_expr_kept_copy(state, world, expr, read)
+            match read {
+                Ty::Seq { parallel, shape, .. } => {
+                    if !parallel && shape.replays {
+                        state.facts.kept_ranges.insert(node_key(expr))
+                    }
+                },
+                else => {},
+            }
             let bound = state.binding(world.words.resolve(name).clone())
             if bound != null && state.flow.made_elements.contains((bound ?? return read).id) {
                 state.flow.made_element_reads.insert(node_key(expr))

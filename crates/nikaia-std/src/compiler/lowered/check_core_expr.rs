@@ -311,6 +311,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if state.run_code.contains(world.words.resolve(name)) { state.a_code_parameter_named(world.words.resolve(name)); }
             let read = check_core_expr_variable(state, world, host, expr, name, span);
             check_core_expr_kept_copy(state, world, expr, &read);
+            match read {
+                Ty::Seq { parallel, shape, .. } => { if !parallel && shape.replays { state.facts.kept_ranges.insert(node_key(expr)); } },
+                _ => { },
+            }
             let bound = state.binding(&nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
             if bound.is_some() && state.flow.made_elements.contains(&match bound { Some(__nikaia_value) => __nikaia_value, None => return read }.id) { state.flow.made_element_reads.insert(node_key(expr)); }
             read

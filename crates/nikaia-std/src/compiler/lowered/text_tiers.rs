@@ -7095,7 +7095,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
                 return;
             }
             let roots = match hb_roots(body, &args, hb_plain_self((receiver).as_ref()), words, &views) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if nullable && (roots.is_empty() || roots.iter().any(|root| { AsRef::<str>::as_ref(&(root)) != AsRef::<str>::as_ref(&("self")) })) { return; }
+            if nullable && (roots.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |root| { AsRef::<str>::as_ref(&(root)) != AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = true; break; } } __nikaia_found } } })) { return; }
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
                 if roots.contains(words.resolve(arg.name)) { sources.push(at as i64); }
