@@ -1,0 +1,38 @@
+// A `catch` over a group whose tasks fail with one error type binds that
+// type, and `error.full()` still prints the whole failure (ADR-async-v7 D21,
+// ADR-292 D8, #2988): the first failure with its site, the one that joined it
+// under "and then:", as the plain call's handler and main's escape do.
+
+enum LoadError { Missing(String) }
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return match self {
+			LoadError::Missing(n) => f"missing {n}",
+		}
+	}
+}
+
+fn load(name: String) -> i64 throws {
+	if name.len() > 0 {
+		throw LoadError::Missing(name)
+	}
+	return 1
+}
+
+fn main() throws {
+	async {
+		async load("a")
+		async load("b")
+	} catch {
+		println(error.full())
+		println(error.message())
+		match error {
+			LoadError::Missing(n) => println(f"first: {n}"),
+		}
+	}
+	let n = load("c") catch {
+		println(error.full())
+		0
+	}
+	println(f"{n}")
+}

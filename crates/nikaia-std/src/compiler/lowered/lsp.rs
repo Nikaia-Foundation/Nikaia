@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_LspRefusal__io_IoError {
         match (self, later) {
             (__NikaiaThrows_LspRefusal__io_IoError::LspRefusal(first), __NikaiaThrows_LspRefusal__io_IoError::LspRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_LspRefusal__io_IoError::io_IoError(first), __NikaiaThrows_LspRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_LspRefusal__io_IoError::LspRefusal(first), __NikaiaThrows_LspRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_LspRefusal__io_IoError::io_IoError(first), __NikaiaThrows_LspRefusal__io_IoError::LspRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }
