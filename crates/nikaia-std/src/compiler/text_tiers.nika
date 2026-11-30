@@ -7139,6 +7139,7 @@ fn method_kinds(receiver: ref Expr, method: ref String, args: ref Vec[Expr], ask
     for arg in args {
         given.push(tier_expr(arg, ask, walk))
     }
+    elements_by_name(receiver, args, ask, walk)
     // **A method this program declares answers for itself**, before any name
     // in the lists below.
     // **On a receiver whose type is known, the method is that type's**
@@ -7284,8 +7285,56 @@ fn method_kinds(receiver: ref Expr, method: ref String, args: ref Vec[Expr], ask
     return owned_kinds()
 }
 
+/// **A function of the program handed by name to a method of a list**
+/// (#2771): `t.sort_by_key(first)` hands it each element by reference. A
+/// parameter whose text sits inside a tuple or a list is lent with
+/// `String` there (`&(i64, String, i64)`), so the list's text is its own,
+/// as `first(t[0])` makes it; a list of literals kept `&'static str`, and
+/// rustc refused the call. A plain `String` parameter is lent as `&str`,
+/// which takes either, and is left as it is.
+fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) {
+    let found = list_walked_by(receiver, ask, walk) ?? return
+    if !a_container(ask.names, found.ty) || a_map(ask.names, found.ty) || found.ty.generics.len() != 1 {
+        return
+    }
+    for arg in args {
+        if !a_variable(arg) {
+            continue
+        }
+        let key = tier_callee(arg, ask) ?? continue
+        if tier_local(key, walk) != null {
+            continue
+        }
+        let function = walk.declared.fns[key]?.clone() ?? continue
+        if function.params.len() != 1 {
+            continue
+        }
+        let param = function.params[0].clone()
+        if plain_string(ask.names, param) || !holds_text(ask.names, param) {
+            continue
+        }
+        demote_inside(found.owner, found.ty, [], ask, walk)
+    }
+}
+
 /// Whether `value` is a call's result, or a view of one taken by methods
 /// that view what they are called on (`a(n).trim()`).
+
+/// The declared list a method walks: the place itself, or the place under
+/// `iter()` and the steps that hand its elements on as they are.
+fn list_walked_by(receiver: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring? {
+    match receiver {
+        Expr::MethodCall { receiver: inner, method, .. } => {
+            let name = ask.names.resolve(method)
+            if name == "iter" || name == "into_iter" || name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" {
+                return list_walked_by(inner, ask, walk)
+            }
+            return null
+        }
+        else => return place_of(receiver, ask, walk),
+    }
+}
+
 fn read_off_a_call(value: ref Expr, ask: ref TierAsk) -> bool {
     return match value {
         Expr::Call { .. } => true,

@@ -1,0 +1,18 @@
+// A list of literals handed element by element to a named function whose
+// tuple parameter holds a `String` builds its text, as a direct call of the
+// function does (#2771): it was `&'static str` there, and rustc refused the
+// lowered `sort_by_key` (NK1343).
+
+fn first(site: (int, String, int)) -> int sync { return site.0 }
+
+fn second(site: (int, String, int)) -> int sync { return site.1.len() as int }
+
+fn main() throws {
+    let mut t: Vec[(int, String, int)] = [(5, "a", 1), (2, "b", 3)]
+    t.sort_by_key(first)
+    let at = t.binary_search_by_key(5, first)
+    println(f"{t.len()} {at ?? -1}")
+    let u: Vec[(int, String, int)] = [(1, "abc", 0), (2, "de", 0)]
+    let lengths: Vec[int] = u.iter().map(second).collect()
+    println(f"{lengths[0]} {lengths[1]}")
+}
