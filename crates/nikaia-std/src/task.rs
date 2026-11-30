@@ -2382,6 +2382,10 @@ impl<E: From<Crashed>> Receiver<E> for Scope<'_, '_, E> {
         self.seen.borrow_mut().crashed = true;
     }
 
+    fn has_crashed(&self) -> bool {
+        self.seen.try_borrow().is_ok_and(|seen| seen.crashed)
+    }
+
     fn unread_crash(&self, at: usize, crash: Crashed) {
         self.seen.borrow_mut().failed.push((at, E::from(crash)));
     }
@@ -2823,6 +2827,10 @@ impl<E: From<Crashed>> Receiver<E> for PausedScope<'_, E> {
 
     fn crashed(&self, _at: usize) {
         locked(&self.seen).crashed = true;
+    }
+
+    fn has_crashed(&self) -> bool {
+        locked(&self.seen).crashed
     }
 
     fn unread_crash(&self, at: usize, crash: Crashed) {

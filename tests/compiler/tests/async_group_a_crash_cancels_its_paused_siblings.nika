@@ -1,0 +1,40 @@
+// ADR-async-v7 D3: a crash cancels the siblings of a child task, the running
+// ones too, each at its next pause, so a sibling that pauses for ever does not
+// hold the group up, and its cleanup runs once. The group throws the crash at
+// its end.
+use std::time
+
+struct Cleaned {
+    name: String,
+}
+
+impl Drop for Cleaned {
+    fn drop(mut self) {
+        println(f"{self.name} cleaned") catch { }
+    }
+}
+
+fn held(name: String) {
+    let _held = Cleaned { name: name }
+    while true {
+        time::sleep(1.millis())
+    }
+}
+
+fn late() {
+    time::sleep(1.millis())
+    panic("after a pause")
+}
+
+fn main() throws {
+    let finished = SharedMut(0)
+    let said = async {
+        async held("first")
+        async held("second")
+        async late()
+        async finished.set(1)
+        "finished"
+    } catch { f"thrown: {error.message}" }
+    println(said)
+    println(f"finished: {finished.get()}")
+}
