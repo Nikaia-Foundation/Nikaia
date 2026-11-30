@@ -28,12 +28,12 @@ pub(crate) fn bp_walked(args: &[FnArg], body: &Block, names: collections::BTreeS
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_walked_kept(args: &[FnArg], body: &Block, names: collections::BTreeSet<String>, context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, so_far: &mut impl FnMut() -> ProofsSoFar, again_from: &mut impl FnMut(&ProofsSoFar), searched: &mut impl FnMut() -> Option<i64>, kept: &collections::BTreeMap<i64, String>) -> BoundsProven {
-    let before_count = match searched() { Some(__nikaia_value) => __nikaia_value, None => return bounds_aggressive(args, body, names.copy_owned(), &context, program, words, &mut *ask) };
+    match searched() { Some(__nikaia_value) => __nikaia_value, None => return bounds_aggressive(args, body, names.copy_owned(), &context, program, words, &mut *ask) };
     let before = so_far();
     context.loops_recorded = kept.copy_owned();
     context.loops_search = false;
     let first = bounds_aggressive(args, body, names.copy_owned(), &context, program, words, &mut *ask);
-    if !first.skipped || nikaia_std::index::or(searched(), || 0) == before_count { return first; }
+    if !first.skipped { return first; }
     let after_first = so_far();
     again_from(&before);
     context.loops_search = true;

@@ -63,8 +63,7 @@ pub struct BoundsAllProven {
 
 /// **A body walked with the invariants `nikaia.proofs` keeps** (ADR-270
 /// D19, D21, ADR-361 D4): first searching nothing, each loop adopting its
-/// kept invariant. Only where a loop wanted one that was not kept, and a
-/// question of that walk was not in the book either, are the loops
+/// kept invariant. Only where a loop wanted one that was not kept, are the loops
 /// searched; what that search found is then walked once more, searching
 /// nothing, and only that last walk's questions stay asked: a guess the
 /// search rejected is never written (D19). Outside a build (`searched`
@@ -102,12 +101,12 @@ fn bp_walked_kept(
 	searched: fn() -> i64? sync,
 	kept: ref collections::BTreeMap[i64, String],
 ) -> BoundsProven {
-	let before_count = searched() ?? return bounds_aggressive(args, body, names.clone(), context, program, words, ask)
+	searched() ?? return bounds_aggressive(args, body, names.clone(), context, program, words, ask)
 	let before = so_far()
 	context.loops_recorded = kept.clone()
 	context.loops_search = false
 	let first = bounds_aggressive(args, body, names.clone(), context, program, words, ask)
-	if !first.skipped || (searched() ?? 0) == before_count {
+	if !first.skipped {
 		return first
 	}
 	let after_first = so_far()
