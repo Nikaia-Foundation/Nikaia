@@ -2613,6 +2613,10 @@ impl EmitState {
         let mut body = EmitOut::empty()
         let mark = emit_async_body_mark()
         walk.async_groups.push(id)
+        // **Its names end with its block**: a task's binding no statement
+        // reads stays in `async_handles`, and would stand for a binding of
+        // the same name in a later function.
+        let handles = walk.async_handles.clone()
         // **Its own block holds the cells of its gated tasks** (#2653): one
         // asked for in a block inside it is declared there.
         let top = walk.async_top
@@ -2629,6 +2633,7 @@ impl EmitState {
             self.emit_call_scope_body(world, walk, body, host, block, depth, flow, scope, outer, owner, walk.async_pausing)
         }
         walk.async_groups.pop()
+        walk.async_handles = handles
         walk.async_top = top
         if deadline != "" {
             walk.async_deadlines.pop()
