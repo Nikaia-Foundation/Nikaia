@@ -1,7 +1,8 @@
 // #1285 item 2, ADR-270 D5, D8, D20: a question Fourier-Motzkin gives up on
 // (twelve numbers, each 1 or -1, never sum to 1: a parity argument) is
 // proved by the new engine (`sv_ask`), and `nikaia.proofs` keeps its proof
-// as the engine's log (`proved sv:...`). A build under `--locked` reads the
+// as the engine's log trimmed back from the empty clause (`proved st:...`,
+// #2939). A build under `--locked` reads the
 // entry and checks it with `sv_check`; an entry changed by one step no
 // longer checks, so the question is searched again and `--locked` refuses.
 use std::env
@@ -32,7 +33,7 @@ fn program() -> String {
 
 // The book's entries that hold a log, inline or in `nikaia.proofs.d`.
 fn logs(tmp: ref fs::Root) -> i64 throws {
-	let out = process::run("sh", ["-c", "grep -c ' proved sv:' nikaia.proofs; grep -l '^sv:' nikaia.proofs.d/* 2>/dev/null | wc -l"]; dir: tmp.path().to_text())
+	let out = process::run("sh", ["-c", "grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l"]; dir: tmp.path().to_text())
 	let mut n = 0
 	for line in out.stdout.lines() {
 		n += text::parse_i64(line.trim()) ?? 0
@@ -51,8 +52,9 @@ fn main() throws {
 	println(f"entries holding a log: {logs(tmp) > 0}")
 	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
 	println(f"--locked with the log as written: {locked.stderr.contains("--locked") == false}")
-	// One step of the inline log changed: `i3` (an input) becomes `i99999`.
-	process::run("sed", ["-i", "-E", "/ proved sv:/ s/,i3,/,i99999,/", "nikaia.proofs"]; dir: tmp.path().to_text())
+	// One step of the inline log changed: `l0/1.6.4.85` becomes `l0/1.6.4.86`
+	// (a trimmed log holds no inputs, so the step changed is a derived one).
+	process::run("sed", ["-i", "-E", "/ proved st:/ s/,l0\\/1\\.6\\.4\\.85,/,l0\\/1.6.4.86,/", "nikaia.proofs"]; dir: tmp.path().to_text())
 	let tampered = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
 	println(f"--locked with one step changed: {tampered.stderr.contains("commit `nikaia.proofs`")}")
 }

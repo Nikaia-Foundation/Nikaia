@@ -407,6 +407,7 @@ pub fn lower_compiler_at(dir: &Path, build: crate::emit::Build) -> Result<Packag
         None,
         &LoweredBefore::none(),
         &mut 0,
+        true,
     )
     .map(|(package, _)| package)
 }
@@ -534,6 +535,7 @@ pub fn lower_compiler_files_on(
         threads,
         &LoweredBefore::none(),
         &mut 0,
+        true,
     )
     .map(|(package, _)| package)
 }
@@ -776,6 +778,13 @@ pub fn bounds_tools(
 /// its ledger absorbed under its name, as a project absorbs one (ADR-286
 /// D15): the package's files `use` it and write `json::parse`. The answer is
 /// the package with its dependencies' files under it, and its own ledger.
+///
+/// **With the package's `nikaia.proofs` open** (#2931, ADR-270 D4): every
+/// question is answered from the book where it holds an answer that checks,
+/// and the book as asked comes back with the package. A dependency's book
+/// is its own (D23): read for its files, and not written, so `writes` is
+/// `false` for it and a file of it the cache answers needs no record of
+/// what it asked.
 fn lower_package(
     paths: &[PathBuf],
     manifest: &ToolsManifest,
@@ -783,6 +792,30 @@ fn lower_package(
     threads: Option<usize>,
     cache: &LoweredBefore,
     reused: &mut usize,
+    writes: bool,
+) -> Result<(Package, crate::contracts::Ledger)> {
+    let Some(root) = manifest.path.as_deref().and_then(Path::parent) else {
+        return lower_package_in_book(paths, manifest, build, threads, cache, reused, false);
+    };
+    let (lowered, book) = crate::proofs::with_book(crate::proofs::Book::read(root), || {
+        lower_package_in_book(paths, manifest, build, threads, cache, reused, writes)
+    });
+    lowered.map(|(package, ledger)| {
+        let proofs = Some(book);
+        (Package { proofs, ..package }, ledger)
+    })
+}
+
+/// [`lower_package`] on the book this thread has open; `writes` where it is the
+/// book `lower-std` writes, whose answers a file the cache answers keeps.
+fn lower_package_in_book(
+    paths: &[PathBuf],
+    manifest: &ToolsManifest,
+    build: crate::emit::Build,
+    threads: Option<usize>,
+    cache: &LoweredBefore,
+    reused: &mut usize,
+    writes: bool,
 ) -> Result<(Package, crate::contracts::Ledger)> {
     let mut theirs: Vec<(String, Vec<(String, String)>)> = Vec::new();
     let mut ledgers: Vec<(String, crate::contracts::Ledger)> = Vec::new();
@@ -796,9 +829,10 @@ fn lower_package(
             ..ToolsManifest::of(root)?
         };
         let (package, ledger) =
-            lower_package(&sources, &theirs_said, build, threads, cache, &mut 0).with_context(
-                || format!("lowering the dependency `{name}` ({})", root.display()),
-            )?;
+            lower_package(&sources, &theirs_said, build, threads, cache, &mut 0, false)
+                .with_context(|| {
+                    format!("lowering the dependency `{name}` ({})", root.display())
+                })?;
         theirs.push((name.clone(), package.files));
         ledgers.push((name.clone(), ledger));
     }
@@ -896,7 +930,17 @@ fn lower_package(
         let (path, unit) = (&paths[at], &parsed[at]);
         let has_tests = nikaia_std::compiler::modules::modules_test_count(&unit.program.items) > 0;
         let key = file_key(at);
-        if let Some(rust) = cache.get(key.as_deref()) {
+        // **What the file asked of the book, kept beside its lowering**
+        // (#2931): taken from the cache it asks nothing, and the book keeps
+        // its answers only where they are still there to keep.
+        let asked_key = key.as_ref().map(|key| format!("{key}-proofs"));
+        let kept = || match writes {
+            true => cache
+                .get(asked_key.as_deref())
+                .is_some_and(|asked| crate::proofs::keep_recorded(&asked)),
+            false => true,
+        };
+        if let Some(rust) = cache.get(key.as_deref()).filter(|_| kept()) {
             return (
                 Ok((rust, true)),
                 started.elapsed(),
@@ -989,6 +1033,9 @@ fn lower_package(
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);
+            if writes {
+                cache.put(asked_key.as_deref(), &crate::proofs::recorded());
+            }
             cache.put(key.as_deref(), &rust);
             (rust, false)
         })
@@ -998,7 +1045,8 @@ fn lower_package(
     // The largest first, so no core is left with a long file at the end.
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
-    let results = in_parallel(&order, threads, lower_one);
+    // On the book's copies, merged after (ADR-270 D4).
+    let results = crate::proofs::in_parallel(&order, threads, lower_one);
     timer.lap("files");
 
     // **Every refused file is said, in file order** (#1508): each was checked
@@ -1044,7 +1092,8 @@ fn lower_package(
         nikaia_std::compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs);
     timer.lap("assemble");
     timer.report();
-    Ok((Package { files }, inferred))
+    let proofs = None;
+    Ok((Package { files, proofs }, inferred))
 }
 
 /// The file at `path` parsed again with its `test` blocks as functions, and
@@ -1113,10 +1162,23 @@ fn with_test_contracts(
 /// generated file per `.nika` under `lowered/`, each as a path below the
 /// package's directory with its text. Sorted by file, so the layout is the
 /// same on every run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// **And the package's `nikaia.proofs`** (#2931, ADR-270 D4): the book its
+/// lowering read and asked, where it opened one; two packages are the same
+/// by their files.
+#[derive(Debug, Clone)]
 pub struct Package {
     files: Vec<(String, String)>,
+    proofs: Option<crate::proofs::Book>,
 }
+
+impl PartialEq for Package {
+    fn eq(&self, other: &Package) -> bool {
+        self.files == other.files
+    }
+}
+
+impl Eq for Package {}
 
 /// The package's files as `sysroot_cache.nika` reads and writes them.
 impl Package {
@@ -1129,6 +1191,7 @@ impl Package {
     pub fn committed(dir: &Path) -> Package {
         Package {
             files: block_on(sysroot_cache::sysroot_committed(dir)),
+            proofs: None,
         }
     }
 
@@ -1143,9 +1206,19 @@ impl Package {
     }
 
     /// The paths below `dir` that differ from what is committed there
-    /// (`sysroot_drift`).
+    /// (`sysroot_drift`), and its book where it does not hold the one this
+    /// lowering would write (`sysroot_proofs_drift`, #2931).
     pub fn drift(&self, dir: &Path) -> Vec<String> {
-        block_on(sysroot_cache::sysroot_drift(&self.files, dir))
+        let mut drifted = block_on(sysroot_cache::sysroot_drift(&self.files, dir));
+        if let Some(book) = &self.proofs {
+            drifted.extend(block_on(sysroot_cache::sysroot_proofs_drift(book, dir)));
+        }
+        drifted
+    }
+
+    /// The book its lowering read and asked, where it opened one (#2931).
+    pub fn proofs(&self) -> Option<&crate::proofs::Book> {
+        self.proofs.as_ref()
     }
 
     fn pack(&self) -> String {
@@ -1153,7 +1226,10 @@ impl Package {
     }
 
     fn unpack(packed: &str) -> Option<Package> {
-        sysroot_cache::sysroot_unpack(packed).map(|files| Package { files })
+        sysroot_cache::sysroot_unpack(packed).map(|files| Package {
+            files,
+            proofs: None,
+        })
     }
 }
 
@@ -1375,7 +1451,12 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                     None,
                     &cache,
                     &mut reused,
+                    true,
                 )?;
+                // **Its book, as this lowering asked it** (#2931, ADR-270
+                // D21): written where it changed; a hit above asked nothing
+                // and writes nothing.
+                crate::project::write_proofs(&package, rust.proofs(), false)?;
                 eprintln!(
                     "lower-std: {}: {reused} of {} files from the cache",
                     package.display(),
@@ -1576,6 +1657,7 @@ mod tests {
                 Some(1),
                 &cache,
                 &mut reused,
+                true,
             )
             .unwrap();
             reused

@@ -24,6 +24,10 @@
 //
 //     i<id>  l<lits>/<hints>  d<id>  f<lits>/<srcs>/<ks>/<k>  c<srcs>/<ks>
 //     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>
+//
+// The book keeps the log trimmed (`sv_trim`, #2939): `st:` and the steps the
+// empty clause reaches, no input and no deletion, its entries numbered after
+// the query's clauses.
 
 use std::collections
 use std::env
@@ -123,11 +127,18 @@ pub fn sv_log_verified(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log
 	return sv_check(cnf.query, log).ok
 }
 
-/// **Whether a book's text is a log** (`sv_log_text`), which it is when it
-/// starts with `SV_LOG_PREFIX`: a package that keeps the logs asks here, as
-/// the prefix itself does not reach it (ADR-287, *open*: a `pub comptime` in
+/// **Whether a book's text is a log** (`sv_trimmed_text`, or `sv_log_text`
+/// of the old format), which it is when it starts with `SV_TRIMMED_PREFIX`
+/// or `SV_LOG_PREFIX`: a package that keeps the logs asks here, as the
+/// prefix itself does not reach it (ADR-287, *open*: a `pub comptime` in
 /// another package's ledger).
 pub fn sv_log_written(text: ref String) -> bool sync {
+	return text.starts_with(SV_TRIMMED_PREFIX) || text.starts_with(SV_LOG_PREFIX)
+}
+
+/// **Whether a book's text is a log written before logs were kept
+/// trimmed** (#2939): read as missing.
+pub fn sv_log_untrimmed(text: ref String) -> bool sync {
 	return text.starts_with(SV_LOG_PREFIX)
 }
 
@@ -299,4 +310,51 @@ fn sv_row_from(word: ref String) -> SvRow? {
 		return null
 	}
 	return SvRow { cols: cols, ks: ks, constant: text::parse_i64(parts[2]) ?? return null }
+}
+
+/// What a trimmed log's text starts with (`sv_trimmed_text`, #2939): its
+/// entries start with the query's clauses, and it is checked by
+/// `sv_check_trimmed`. A book entry of `SV_LOG_PREFIX` is of the old format
+/// and is read as missing.
+pub comptime SV_TRIMMED_PREFIX: ref String = "st:"
+
+/// **The log the book keeps** (ADR-270 D19 as amended, #2939): `log` cut
+/// back from the empty clause to the steps it reaches, renumbered, the
+/// query's clauses not listed; `null` where `log` is no refutation of the
+/// query of `facts` and `goal`'s negation as `sv_cnf` makes it.
+pub fn sv_log_trimmed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> Vec[SvStep]? sync {
+	let mut why = lg_why()
+	let cnf = sv_cnf(arena, facts, goal, why) ?? return null
+	return sv_trim(cnf.query, log)
+}
+
+/// **Whether a trimmed `log` refutes the query of `facts` and `goal`'s
+/// negation**, replayed by `sv_check_trimmed`.
+pub fn sv_trimmed_verified(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> bool sync {
+	let mut why = lg_why()
+	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
+	return sv_check_trimmed(cnf.query, log).ok
+}
+
+/// **A trimmed log as the book writes it**: `SV_TRIMMED_PREFIX` and its
+/// steps, as `sv_log_text` writes them.
+pub fn sv_trimmed_text(log: ref Vec[SvStep]) -> String sync {
+	let mut steps: Vec[String] = []
+	for step in log {
+		steps.push(sv_step_text(step))
+	}
+	return f"{SV_TRIMMED_PREFIX}{steps.join(",")}"
+}
+
+/// **`sv_trimmed_text` read back**, or nothing for text it did not write.
+pub fn sv_trimmed_of(text: String) -> Vec[SvStep]? sync {
+	let body = text.strip_prefix(SV_TRIMMED_PREFIX) ?? return null
+	let mut steps: Vec[SvStep] = []
+	if body.len() == 0 {
+		return steps
+	}
+	for word in body.split(",") {
+		steps.push(sv_step_of(word) ?? return null)
+	}
+	return steps
 }
