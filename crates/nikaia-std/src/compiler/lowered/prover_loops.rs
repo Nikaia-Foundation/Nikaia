@@ -51,7 +51,11 @@ pub(crate) fn loop_after_name(name: &str, start: i64) -> String { format!("{}${}
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn loop_record(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<LoopRecord> {
     let condition = claim_term(cond, words, &mut |name| { ints.contains(name) }, &mut *pinned, &mut arena.nodes);
-    loop_record_of(arena, start, state, facts, ints, &mut *pinned, condition, "", -1, body, words, claims, &mut *throwing, &mut *holes_of)
+    if condition.is_some() { return loop_record_of(arena, start, state, facts, ints, &mut *pinned, std::convert::identity(condition), std::convert::identity(condition), "", -1, body, words, claims, &mut *throwing, &mut *holes_of); }
+    let parts = claim_parts(cond, true, words, &mut |name| { ints.contains(name) }, &mut *pinned, &mut arena.nodes);
+    let mut turn: Option<i64> = None;
+    if parts.len() == 1 { turn = Some(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if parts.len() > 1 { turn = Some(arena.and(parts)); }
+    loop_record_of(arena, start, state, facts, ints, &mut *pinned, turn, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -59,11 +63,11 @@ pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state:
     let here = arena.var(counter);
     let mut condition = arena.lt(here, high);
     if inclusive { condition = arena.le(here, high); }
-    loop_record_of(arena, start, state, facts, ints, &mut *pinned, Some(condition), counter, low, body, words, claims, &mut *throwing, &mut *holes_of)
+    loop_record_of(arena, start, state, facts, ints, &mut *pinned, Some(condition), Some(condition), counter, low, body, words, claims, &mut *throwing, &mut *holes_of)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, condition: Option<i64>, counter: &str, low: i64, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<LoopRecord> {
+pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, condition: Option<i64>, way_out: Option<i64>, counter: &str, low: i64, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<LoopRecord> {
     let mut state = outer.copy_owned();
     if counter != "" { state.push(nikaia_std::block::Text::from(counter.to_string())); }
     let mut before: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -115,7 +119,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
         let here = arena.var(name);
         same.push(arena.equal(primed, here));
     }
-    let c = nikaia_std::index::or(condition, || -1);
+    let c = nikaia_std::index::or(way_out, || -1);
     if c >= 0 {
         let not_c = arena.not(c);
         same.insert(0, not_c);
@@ -446,10 +450,13 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         }
     }
     let c = nikaia_std::index::or(record.problem.condition, || -1);
-    if c >= 0 {
-        for (name, k) in steady.iter() {
-            let k = nikaia_std::num::value(k);
-            let bound = match loop_bound_of(&arena, c, name, &record.problem.state) { Some(__nikaia_value) => __nikaia_value, None => continue };
+    let mut guards: Vec<i64> = vec![];
+    if c >= 0 { loop_atoms(arena, c, false, &mut guards); }
+    for (name, k) in steady.iter() {
+        let k = nikaia_std::num::value(k);
+        for g in guards.iter() {
+            let g = nikaia_std::num::value(g);
+            let bound = match loop_bound_of(&arena, g, name, &record.problem.state) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let op = nikaia_std::block::Text::from(bound.op.to_string());
             let e = bound.value;
             let here = arena.var(name);
@@ -483,7 +490,12 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         let known = match loop_known_value(&arena, &record.problem.fixed, &ghost) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let here = arena.var(name);
         let at_start = arena.int(known);
-        let limit = loop_constant_limit(&arena, c, name);
+        let mut limit: Option<LoopBound> = None;
+        for g in guards.iter() {
+            let g = nikaia_std::num::value(g);
+            limit = loop_constant_limit(&arena, g, name);
+            if limit.is_some() { break; }
+        }
         if up {
             found.push((arena.ge(here, at_start), String::from("intervals")));
             let found_limit = match limit { Some(__nikaia_value) => __nikaia_value, None => continue };

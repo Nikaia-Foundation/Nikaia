@@ -506,7 +506,7 @@ impl SvSat {
                 { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&falsified, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }; unsafe { nikaia_std::proven::write(&mut falsified, (at) as usize, __nikaia_stored) }; }
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             }
-            { let __nikaia_stored = l; nikaia_std::index::set(&mut falsified, nikaia_std::index::at(at), __nikaia_stored); }
+            { let __nikaia_stored = l; unsafe { nikaia_std::proven::write(&mut falsified, (at) as usize, __nikaia_stored) }; }
         }
         let open = ordered.len() as i64;
         ordered.reserve(falsified.iter().size_hint().0); for l in falsified.iter() {

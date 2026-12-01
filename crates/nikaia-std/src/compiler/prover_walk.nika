@@ -1064,7 +1064,10 @@ fn prover_found_facts(mut walk: ProverWalk, name: ref String, found: ref Expr, s
                 k += 1
             }
             for text in contract.ensures {
-                let claim = text.strip_prefix("result == null || ") ?? continue
+                // A claim without the `result == null ||` is said of the
+                // number the option holds, as the bounds walk reads it
+                // (ADR-377 D7): `simd::Mask::first` ensures `result < 64`.
+                let claim = text.strip_prefix("result == null || ") ?? text
                 let term = prover_condition_term(walk.arena, claim, names, condition)
                 if term < 0 {
                     continue
