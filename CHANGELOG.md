@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1577] — 2026-12-01
+
+**Builders' changes (#3032), #3028, #3047)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is now allowed when the task is bound in a block inside its group too (`async { if c { let t = async total(cfg); println(f"{t}"); cfg.count = 3 } }`), which was rustc's NK1343 (ADR-async-v7 D8)
+- Fixed: a lambda whose body is an `async { … }` group (over `par_iter()` or `iter()`) pauses as it should, and a chain over a list whose step pauses and can fail hands its failure on at the first failure; both gave NK1343 Internal compiler error (#3047).
+
 ## [0.0.1576] — 2026-12-01
 
 **Builders' changes**
