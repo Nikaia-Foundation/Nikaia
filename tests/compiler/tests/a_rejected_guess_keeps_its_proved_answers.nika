@@ -1,0 +1,54 @@
+// #2991, ADR-270 D19 as amended on 2026-11-30 (option 1): a walk keeps the
+// proved answer of every question it asked, a guess or round it rejected
+// included. Here the field pre-walk of `W` rejects guesses whose proved
+// questions the kept path depends on: with them in the book, a rebuild's
+// walk with the book alone rejects the same guess at the same question,
+// keeps the same path and is adopted, so one build from no book is the
+// fixpoint and `--locked` passes.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::run(
+		"sh",
+		["-c", script.clone()]; dir: dir.path().to_text(),
+	).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"inc\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"struct W {\n\tout: Vec[scalar],\n\tindents: Vec[i64],\n\tindent: i64,\n\tcolumn: i64,\n}\n\nimpl W {\n\tfn put(ref mut self, c: scalar) sync {\n\t\tself.out.push(c)\n\t\tself.column += 1\n\t}\n\n\tfn increase(ref mut self) sync {\n\t\tself.indents.push(self.indent)\n\t\tif self.indent < 0 {\n\t\t\tself.indent = 0\n\t\t} else {\n\t\t\tself.indent += 2\n\t\t}\n\t}\n\n\tfn decrease(ref mut self) sync {\n\t\tself.indent = self.indents.pop() ?? -1\n\t}\n}\n\nfn main() throws {\n\tlet mut w = W { out: [], indents: [], indent: -1, column: 0 }\n\tw.increase()\n\tw.put('a')\n\tw.decrease()\n\tprintln(w.indent)\n}\n",
+	)
+	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	println(f"built from no book: {first.code}")
+	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.path().to_text())
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env.clone(),
+	)
+	println(f"--locked: {locked.code}")
+	if locked.code != 0 {
+		println(locked.stderr.replace(p.path().to_text(), "p"))
+	}
+	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: env)
+	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
+}

@@ -2,7 +2,14 @@
 # counts every row under callgrind and is red where a row's count exceeds
 # its baseline by more than its tolerance, or where its output's digest
 # changed. `--bless` writes the counts and digests back (after a change that
-# moves them on purpose, and says why in its commit). The format is in the
+# moves them on purpose, and says why in its commit).
+#
+# RAISING A COUNT IN THIS FILE IS FORBIDDEN (owner, 2026-11-30). No agent
+# (builder, QA) and no supervisor raises a count, by hand or by `--bless`, to
+# make the gate pass; a raise that seems needed goes to the owner as a
+# `decision` issue with its measurement. Lowering a count, a new row, a
+# changed digest the change meant, or a toolchain update are blessed as
+# before. The format is in the
 # script's header. Every binary is built with one codegen unit, not
 # incremental (`[profile.perf]` in Cargo.toml, `codegen-units = 1` in the
 # Nikaia projects), so a count moves only with the code.

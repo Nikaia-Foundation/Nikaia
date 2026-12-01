@@ -44,7 +44,7 @@ hashbrown = [
     "0.17.2",
 ]
 hermit-abi = ["0.5.3"]
-http = ["1.5.0"]
+http = ["1.6.0"]
 http-body = ["1.1.0"]
 http-body-util = ["0.1.5"]
 httparse = ["1.10.1"]

@@ -123,6 +123,10 @@ pub struct BoundsContext {
 	/// one: a call `self.m(…)` there is `T::m`, whose result summary the
 	/// walk assumes (ADR-359 D14, #1904).
 	pub owner: String,
+	/// **The questions the walks over fields and returns kept** (ADR-270
+	/// D19 as amended on #2977 and on the gap of #2971), each walk's
+	/// `BoundsProven.questions`, for `bp_pre_walks` to keep in the book.
+	pub questions: Vec[String],
 }
 
 /// **A callee's found postcondition** (ADR-prover-found-facts-v1 D4): the list parameters, by
@@ -243,6 +247,10 @@ pub struct BoundsProven {
 	/// the questions it asked the solver (`BoundsWalk.walks`, `asks`).
 	pub walks: i64,
 	pub asks: i64,
+	/// **The questions its proof rests on** (ADR-270 D19 as amended on
+	/// #2977), each as `proofs_written` writes it, once: what
+	/// `nikaia.proofs` keeps of this walk.
+	pub questions: Vec[String],
 }
 
 /// What holds at one point of a body.
@@ -529,14 +537,32 @@ struct BoundsWalk {
 	/// question, and `ask` answers a question the same each time (a budget
 	/// counted per question, ADR-270 D25): an answer holds for the whole
 	/// body, through every walk past a loop (ADR-361 D10), so neither
-	/// `bounding_mark` nor `bounding_back` keeps or puts it back.
-	answers: collections::HashMap[Vec[i64], bool],
+	/// `bounding_mark` nor `bounding_back` keeps or puts it back. The
+	/// answer is 2 where proved (and kept), 1 where not proved but kept
+	/// (`check`), 0 where neither: a question goes into `kept` once.
+	answers: collections::HashMap[Vec[i64], i64],
 	/// **The work of the walk, counted** (#2897): each `bounding_stmts`
 	/// call and each question handed to `ask`, over every pass and round.
 	/// Never put back by `bounding_back`; `bounds_rounds_settled` hands
 	/// them on in `BoundsProven`.
 	walks: i64,
 	asks: i64,
+	/// **The questions the walk's proof rests on** (ADR-270 D19 as amended
+	/// on #2977): each proved one and each check's own, in the order asked;
+	/// a loop's guesses the walk dropped take theirs back out
+	/// (`bounding_loop_stmt`, `bounding_loop_invariant`).
+	kept: Vec[BoundsKept],
+	/// Whether the walk is inside an operation's own check (`bounding_fits`,
+	/// `bounding_divides`): every question it asks there is the check's own,
+	/// kept whatever it comes to.
+	own_check: bool,
+}
+
+/// **A question the walk keeps** (`BoundsWalk.kept`): its facts and goal,
+/// as handed to `ask`.
+struct BoundsKept {
+	facts: Vec[i64],
+	goal: i64,
 }
 
 /// **A loop's candidate invariant, while its body is walked** (ADR-361 D4):
@@ -599,6 +625,7 @@ fn no_proofs() -> BoundsProven {
 		checked: collections::BTreeMap(),
 		walks: 0,
 		asks: 0,
+		questions: [],
 	}
 }
 
@@ -758,7 +785,42 @@ fn bounds_rounds_settled(
 	walk.proven.checked = found_checked.clone()
 	walk.proven.walks = walk.walks
 	walk.proven.asks = walk.asks
+	walk.proven.questions = bounding_kept_texts(walk, walk.kept)
 	return walk.proven.clone()
+}
+
+/// **The questions `kept` names, as `proofs_written` writes them**, each
+/// once, in the order first asked.
+fn bounding_kept_texts(walk: ref BoundsWalk, kept: ref Vec[BoundsKept]) -> Vec[String] {
+	let mut terms: Vec[String] = Vec(capacity: walk.arena.nodes.len())
+	// A text is compared only with those of its own length: hashing a
+	// kilobyte of text and keeping a copy of it cost more than the walk's
+	// questions are worth.
+	let mut latest: collections::HashMap[i64, i64] = collections::HashMap()
+	// `before[i]`: the question of `out` of the length of `out[i]` that came
+	// before it, or -1.
+	let mut before: Vec[i64] = []
+	let mut out: Vec[String] = []
+	for question in kept {
+		let text = proofs_written_with(walk.arena, question.facts, question.goal, terms)
+		let length = text.len()
+		let last: i64 = latest.get(length) ?? -1
+		let mut at = last
+		let mut again = false
+		while at >= 0 {
+			if out[at] == text {
+				again = true
+				break
+			}
+			at = before[at]
+		}
+		if !again {
+			before.push(last)
+			latest.insert(length, out.len())
+			out.push(text)
+		}
+	}
+	return out
 }
 
 /// **The bounds of the list fields' values, found program-wide** (ADR-prover-found-facts-v1
@@ -836,6 +898,7 @@ fn fields_round(
 		match item.node {
 			Item::Fn { args, body, .. } => {
 				let proven = bounds_aggressive(args, body, collections::BTreeSet(), context, program, words, ask)
+				context.questions.extend(proven.questions.clone())
 				for (of, holding) in proven.held {
 					context.around.held.insert(of.clone(), holding.clone())
 				}
@@ -985,6 +1048,8 @@ fn bounding_new(
 		answers: collections::HashMap(),
 		walks: 0,
 		asks: 0,
+		kept: [],
+		own_check: false,
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -1723,7 +1788,7 @@ fn bounding_proves_goal(
 	goal: i64,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
-	if bounding_proves(walk, facts, goal, ask) {
+	if bounding_proves_as(walk, facts, goal, ask, true) {
 		bounding_traced(walk, facts, goal, true)
 		return true
 	}
@@ -1868,17 +1933,59 @@ fn bounding_proves(
 	goal: i64,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
-	let mut key = bounding_known(walk, facts, goal)
+	return bounding_proves_as(walk, facts, goal, ask, false)
+}
+
+/// [`bounding_proves`], where `check` says the question is a check's own
+/// (`bounding_proves_goal`): kept whatever it comes to, another only where
+/// proved (ADR-270 D19 as amended on #2977).
+fn bounding_proves_as(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	check: bool,
+) -> bool {
+	let key = bounding_known(walk, facts, goal)
+	return bounding_asked(walk, key, goal, ask, check || walk.own_check)
+}
+
+/// **`facts` ⊢ `goal`, asked of `ask` once a body** (`answers`, #2885),
+/// and kept in `kept` where proved or `check` (ADR-270 D19 as amended on
+/// #2977).
+fn bounding_asked(
+	mut walk: BoundsWalk,
+	facts: Vec[i64],
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	check: bool,
+) -> bool {
+	let mut key = facts
 	key.push(goal)
 	let held = walk.answers.get(key)
 	if held != null {
-		return held ?? false
+		let state = held ?? 0
+		if state == 0 && check {
+			walk.answers.insert(key.clone(), 1)
+			key.pop()
+			walk.kept.push(BoundsKept { facts: key, goal: goal })
+		}
+		return state == 2
 	}
 	key.pop()
 	walk.asks += 1
 	let proved = ask(walk.arena, key, goal)
+	let mut state = 0
+	if proved {
+		state = 2
+	} else if check {
+		state = 1
+	}
+	if state > 0 {
+		walk.kept.push(BoundsKept { facts: key.clone(), goal: goal })
+	}
 	key.push(goal)
-	walk.answers.insert(key, proved)
+	walk.answers.insert(key, state)
 	return proved
 }
 
@@ -2697,6 +2804,28 @@ fn bounding_fits(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
+	// **Every question asked here is the operation's own check's** (ADR-270
+	// D19 as amended on #2977): kept whatever it comes to, so a walk the book
+	// proves nothing of is not taken for one that asked nothing.
+	let before = walk.own_check
+	walk.own_check = true
+	let fits = bounding_fits_asked(walk, op, lhs, rhs, ty, facts, context, program, words, ask)
+	walk.own_check = before
+	return fits
+}
+
+fn bounding_fits_asked(
+	mut walk: BoundsWalk,
+	op: ref BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	ty: ref String,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
 	let bounds = Range::of_type(ty) ?? return false
 	let widest_lo = bounds.lo ?? return false
 	let widest_hi = bounds.hi ?? return false
@@ -2990,7 +3119,7 @@ fn bounding_divides(
 		}
 		goal = walk.arena.and([goal, apart])
 	}
-	return bounding_proves(walk, facts, goal, ask)
+	return bounding_proves_as(walk, facts, goal, ask, true)
 }
 
 /// A whole-number literal.
@@ -4186,6 +4315,28 @@ fn bounding_derived_call(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	// **Every question asked here is an obligation's own** (ADR-270 D19 as
+	// amended on #2977): kept whatever it comes to, so a walk whose only
+	// questions are these, none proved by the book, is not taken for one
+	// that asked nothing and adopted without the search.
+	let before = walk.own_check
+	walk.own_check = true
+	bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, ask)
+	walk.own_check = before
+}
+
+fn bounding_derived_asked(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	name: ref String,
+	on: String?,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	if walk.collecting {
 		return
 	}
@@ -4250,8 +4401,12 @@ fn bounding_derived_call(
 			}
 			// Of every value of a list: as the callee knows it (#1483).
 			let goal = bounding_each_guarded(walk, side)
+			// A claim's question is kept whatever it answers, as a check's
+			// own is (ADR-270 D19 as amended on #2977): a walk with the book
+			// alone that finds no entry for it then searches, rather than
+			// dropping the derived precondition the claim proves.
 			if given.is_empty() {
-				if bounding_proves(walk, facts, goal, ask) {
+				if bounding_proves_as(walk, facts, goal, ask, true) {
 					proved.insert(k)
 				}
 			} else {
@@ -4259,7 +4414,7 @@ fn bounding_derived_call(
 				for fact in given {
 					bounding_push(walk, known, fact)
 				}
-				if bounding_proves(walk, known, goal, ask) {
+				if bounding_proves_as(walk, known, goal, ask, true) {
 					proved.insert(k)
 				}
 			}
@@ -6048,6 +6203,10 @@ fn bounding_loop_stmt(
 	let after_written = walk.written.clone()
 	let after_poisoned = walk.poisoned.clone()
 	let after_open = walk.open
+	// What the walk without an invariant kept: a loop whose guesses are
+	// dropped keeps none of their questions (ADR-270 D19 as amended on
+	// #2977).
+	let kept_before = walk.kept.len()
 	let found = bounding_loop_invariant(
 		walk,
 		stmt,
@@ -6100,6 +6259,7 @@ fn bounding_loop_stmt(
 	walk.written = after_written
 	walk.poisoned = after_poisoned
 	walk.open = after_open
+	walk.kept.truncate(kept_before)
 	facts.facts = after.facts.clone()
 	facts.ints = after.ints.clone()
 }
@@ -6158,6 +6318,12 @@ fn bounding_loop_invariant(
 	for ghost in proposals.ghosts {
 		reached.facts.push(ghost)
 	}
+	// **What the guesses kept asked** (ADR-270 D19 as amended on #2977):
+	// each held guess's first query, by the guess, and the questions of the
+	// walk that kept the guesses left; a dropped guess's are taken out.
+	let kept_from = walk.kept.len()
+	let mut initiations: collections::BTreeMap[i64, BoundsKept] = collections::BTreeMap()
+	let mut last_round: Vec[BoundsKept] = []
 	let mut origins: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	let mut guesses: Vec[i64] = []
 	// What held before the loop, over the values it was reached with: true
@@ -6182,6 +6348,8 @@ fn bounding_loop_invariant(
 		if useful && bounding_proves(walk, reached, guess, ask) {
 			guesses.push(guess)
 			origins.insert(guess, origin.clone())
+			let first = walk.kept.last() ?? continue
+			initiations.insert(guess, first.clone())
 		}
 	}
 	let mut asked: Vec[i64] = []
@@ -6210,6 +6378,7 @@ fn bounding_loop_invariant(
 		walk.written = written.clone()
 		walk.poisoned = poisoned.clone()
 		let mut here = reached.clone()
+		let round_from = walk.kept.len()
 		walk.collecting = true
 		walk.turns.push(BoundsTurn {
 			guesses: guesses.clone(),
@@ -6218,6 +6387,10 @@ fn bounding_loop_invariant(
 		})
 		bounding_loop_walk(walk, stmt, here, guesses, context, program, words, ask)
 		walk.collecting = false
+		last_round.clear()
+		for k in round_from..<walk.kept.len() {
+			last_round.push(walk.kept[k].clone())
+		}
 		let frame = walk.turns.pop() ?? break
 		bounding_turn_row(walk, start, f"  loop round {attempt}: {frame.jumps.len()} of {ways} ways out walked, {frame.failed.len()} of {guesses.len()} not kept")
 		// A way out the walk did not reach is one nothing checked.
@@ -6239,6 +6412,14 @@ fn bounding_loop_invariant(
 		if guesses.is_empty() {
 			break
 		}
+	}
+	walk.kept.truncate(kept_from)
+	for guess in guesses {
+		let first = initiations.get(guess) ?? continue
+		walk.kept.push(first.clone())
+	}
+	for question in last_round {
+		walk.kept.push(question.clone())
 	}
 	return BoundsInvariant {
 		guesses: guesses,
@@ -9840,7 +10021,7 @@ fn bounding_assign(
 			let d1 = walk.arena.substitute(d, at_one)
 			let same = walk.arena.equal(d0, d1)
 			let none: Vec[i64] = []
-			if ask(walk.arena, none, same) {
+			if bounding_asked(walk, none, same, ask, false) {
 				by = d0
 			}
 		}
@@ -12307,6 +12488,7 @@ fn bounding_returns_round(
 				}
 				if seen == null {
 					let proven = bounds_rounds_settled(walk, found_held, found_checked, args, body, context, program, words, ask)
+					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {

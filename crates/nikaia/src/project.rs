@@ -2230,7 +2230,18 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
         *self.checking.borrow_mut() = None;
         if !refused.is_empty() {
-            return self.held(Err(diagnostics::refuse(refused.join(", "))));
+            let mut said = refused.join(", ");
+            // **A `--locked` build's missing entries, beside the errors**
+            // (ADR-270 D19 as amended on #2977, D22): it searched nothing,
+            // so what the file lacks is not proved.
+            if let Some(book) = self.book.borrow().as_ref()
+                && let Some(missing) =
+                    project_write::project_write_locked_missing(&self.layout.root, book)
+            {
+                said.push('\n');
+                said.push_str(missing.as_str());
+            }
+            return self.held(Err(diagnostics::refuse(said)));
         }
         Ok(())
     }
@@ -3449,6 +3460,7 @@ impl Project {
         want: Explain,
         allowlist: Option<&Path>,
     ) -> Result<(i32, Option<PathBuf>)> {
+        crate::proofs::set_locked(locked);
         // The steps and every decision between them are
         // `project_drive_drive_to` (`tools/project_drive.nika`); the program,
         // the lowering, the workspace and Cargo stay here, behind the host.
@@ -4615,9 +4627,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         let mut kept = self.kept.borrow_mut();
         let lowered = kept.get_mut(&at).expect("the member is lowered first");
         self.held((|| {
+            // **The proofs first** (ADR-270 D19 as amended on #2977, D22): a
+            // `--locked` build searches nothing, so a contract that moved
+            // where the file lacks an entry is only that.
+            write_proofs(root, lowered.proofs.as_ref(), locked)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
-            write_proofs(root, lowered.proofs.as_ref(), locked)?;
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
                 pending.record(book);
