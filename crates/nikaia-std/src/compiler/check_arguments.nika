@@ -791,7 +791,15 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
                 continue
             }
         }
-        let how = check_widened_slot(state, world, host, found_here, want, given_here, span)
+        // **A view into a `String?` the callee keeps** (ADR-282 D3, D12;
+        // #2821): the option takes text of its own, as a `String` does, so a
+        // name bound to a literal is refused below as it is there, not
+        // wrapped as the view it is into a `Some` rustc refuses.
+        let view_into_option = kept && check_arguments_a_plain_string_option(want) && a_plain_str_view(found_here)
+        let mut how: FactWrap? = null
+        if !view_into_option {
+            how = check_widened_slot(state, world, host, found_here, want, given_here, span)
+        }
         if how != null {
             if given_here != null {
                 let value = given_here ?? continue
@@ -857,7 +865,8 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         let keeper = f"`{key}` keeps its `{name}` after the call returns"
         let mut notes: Vec[String] = [f"It's declared as `{key}{signature.shown(contract.keeps)}`."]
         let mut help: String = way_out_of_a_mismatch(found_here, want)
-        let why = state.a_view_kept(found_here, want, named, keeper)
+        let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() }
+        let why = state.a_view_kept(found_here, kept_into, named, keeper)
         if why != null {
             let kept_why = why ?? continue
             for note in kept_why.notes {
