@@ -2627,7 +2627,7 @@ impl EmitState {
             let named = match places {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
-            };
+            }.copied();
             let mut given = format!("nikaia_std::tether::Rebase::rebase(__nikaia_given_{}, &keeps)", i);
             if named.is_some() {
                 let (buffer, sure) = nikaia_std::index::or(named, || (0, false.into()));
@@ -2638,10 +2638,10 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-            let whole: Option<(i64, bool)> = match (match places {
+            let whole: Option<(i64, bool)> = match match places {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
-            }) {
+            } {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };

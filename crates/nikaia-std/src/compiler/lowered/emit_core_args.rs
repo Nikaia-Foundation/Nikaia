@@ -758,10 +758,10 @@ impl EmitState {
                 keeps.push(self.keep_clone(&walk, &scope.function, b));
             }
             let joined = nikaia_std::block::Text::from(keeps.join(", "));
-            let place: Option<(i64, bool)> = match (match walk.hold_places.as_ref() {
+            let place: Option<(i64, bool)> = match match walk.hold_places.as_ref() {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
-            }) {
+            } {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };

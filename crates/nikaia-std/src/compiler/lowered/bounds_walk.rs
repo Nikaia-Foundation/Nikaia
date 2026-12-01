@@ -7566,17 +7566,17 @@ pub(crate) fn bounding_return_lengths(walk: &mut BoundsWalk, facts: &BoundsFacts
     for (m, asked) in walk.return_wanted.copy_owned() {
         let path = if m.is_empty() { nikaia_std::block::Text::from(base.to_string()) } else { format!("{}.{}", base, m) };
         let len = bounding_length_named(walk, &path, false);
-        let before = match (match walk.return_lengths.as_ref() {
+        let before = match match walk.return_lengths.as_ref() {
             Some(__nikaia_it) => __nikaia_it.get(&m),
             None => None,
-        }) {
+        } {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        let before_reach = match (match walk.return_reaches.as_ref() {
+        let before_reach = match match walk.return_reaches.as_ref() {
             Some(__nikaia_it) => __nikaia_it.get(&m),
             None => None,
-        }) {
+        } {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };

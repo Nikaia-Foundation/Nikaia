@@ -1102,6 +1102,11 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         match on {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
+                if name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner)) {
+                    state.flow.read_a_map = true;
+                    state.facts.map_gets.insert(id_of(expr) as i64);
+                    if check_core_method_a_list(inner) { state.flow.list_gets.insert(id_of(expr) as i64); }
+                }
                 return check_core_a_safe_call(state, world, host, &inner.clone(), receiver, method, args, config, witness, span);
             },
             Ty::Unknown => {

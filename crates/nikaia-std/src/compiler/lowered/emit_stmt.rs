@@ -479,13 +479,10 @@ impl EmitState {
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        match (match plan.places.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) {
+        match plan.places.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) {
             Some(__nikaia_it) => __nikaia_it.get(&0),
             None => None,
-        }) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }
+        }.copied()
     }
     pub(crate) fn emit_stmt_held_keeps(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };

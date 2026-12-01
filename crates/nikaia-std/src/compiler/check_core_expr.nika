@@ -248,6 +248,10 @@ fn check_core_expr_a_map_read(world: ref CheckWorld, expr: ref Expr) -> bool {
     return match expr {
         Expr::Index { .. } => true,
         Expr::MethodCall { method, .. } => world.words.resolve(method) == "get",
+        // **A `get` reached through `?.` is the same read** (#2845):
+        // `v?.get(0)` hands back the view `v.get(0)` does, so a value that
+        // copies is copied out where a `T?` of its own is wanted.
+        Expr::SafeMethod { method, .. } => world.words.resolve(method) == "get",
         else => false,
     }
 }

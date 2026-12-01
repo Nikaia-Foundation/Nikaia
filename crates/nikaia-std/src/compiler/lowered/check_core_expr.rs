@@ -215,6 +215,7 @@ pub(crate) fn check_core_expr_a_map_read(world: &CheckWorld<'_, '_, '_, '_, '_, 
     match expr {
         Expr::Index { .. } => true,
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
         _ => false,
     }
 }

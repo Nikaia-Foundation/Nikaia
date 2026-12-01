@@ -280,10 +280,10 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         }, || collections::BTreeSet::new().into());
-        let fields: Option<collections::BTreeMap<String, (i64, bool)>> = match (match plan.as_ref().map(|__nikaia_it| &__nikaia_it.field_places) {
+        let fields: Option<collections::BTreeMap<String, (i64, bool)>> = match match plan.as_ref().map(|__nikaia_it| &__nikaia_it.field_places) {
             Some(__nikaia_it) => __nikaia_it.get(&node_key(value)),
             None => None,
-        }) {
+        } {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
