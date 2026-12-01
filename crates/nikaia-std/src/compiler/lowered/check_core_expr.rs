@@ -211,6 +211,15 @@ pub(crate) fn check_core_expr_an_open_char_read(state: &mut CheckState, expr: &E
 
 pub(crate) fn check_core_expr_makes_a_value(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::SafeMethod { .. } | Expr::StructLit { .. }) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_a_made_base(state: &mut CheckState, base: &Expr) {
+    if check_core_expr_makes_a_value(check_peeled(base)) {
+        state.discarded.insert(id_of(base) as i64);
+        state.discarded.insert(id_of(check_peeled(base)) as i64);
+    }
+}
+
 pub(crate) fn check_core_expr_a_map_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     match expr {
         Expr::Index { .. } => true,
@@ -354,11 +363,16 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
+            check_core_expr_a_made_base(state, base);
             let read = check_core_field(state, world, host, expr, false, base, name, span);
             check_core_expr_kept_copy(state, world, expr, &read);
             read
         },
-        Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; check_core_field(state, world, host, expr, true, base, name, span) },
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            check_core_expr_a_made_base(state, base);
+            check_core_field(state, world, host, expr, true, base, name, span)
+        },
         Expr::StructLit { name, fields, .. } => { let name = *name; check_core_struct_literal(state, world, host, expr, name, fields, span) },
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); check_core_with(state, world, host, expr, base, fields, span) },
         Expr::Closure { params, mutable, body, .. } => {

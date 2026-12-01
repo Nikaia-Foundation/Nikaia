@@ -477,7 +477,17 @@ fn check_crossings_settle(mut state: CheckState, fails: bool, pauses: bool) sync
 fn check_crossings_a_value_with_a_cleanup_made(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, ty: ref Ty, span: ref Span) sync {
     let held = state.cleanup_of(world, ty) ?? return
     check_crossings_settle(state, held.fails, held.pauses)
-    if !held.pauses || !state.discarded.contains(id_of(expr) as i64) {
+    if state.discarded.contains(id_of(expr) as i64) {
+        check_crossings_a_value_with_a_cleanup_dies_here(state, world, ty, span)
+    }
+}
+
+/// **A value made here dies here** (ADR-297 D3): unused (#2588), lent to a
+/// call (#2589), read through a field or lent as a receiver (#2866). A
+/// cleanup that may pause is refused in a `sync` function and under a lock.
+fn check_crossings_a_value_with_a_cleanup_dies_here(mut state: CheckState, world: ref CheckWorld, ty: ref Ty, span: ref Span) sync {
+    let held = state.cleanup_of(world, ty) ?? return
+    if !held.pauses {
         return
     }
     state.a_cleanup_that_may_pause(held.owner, span)
