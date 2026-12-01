@@ -1,6 +1,7 @@
 // `--tethers` names, per loop over a stream, the places that hold a view of
 // its items across turns and the pool's size: their number, the buffer being
-// read and the one an unfinished line moves into (ADR-stream-buffers-v1 D3).
+// read and the one an unfinished line moves into (ADR-stream-buffers-v1 D3),
+// and the step its views are counted with (D5).
 // A loop that keeps nothing counts nothing and still reads into two buffers.
 use std::env
 use std::fs

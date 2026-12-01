@@ -1,0 +1,35 @@
+// `--tethers` names, per loop over a stream, the cheapest step its views
+// are counted with (ADR-stream-buffers-v1 D5): one cursor where one task
+// receives the lines in order and keeps the last in one name; a plain count
+// per buffer where names in `main` keep lines out of order (a header kept
+// only now and then beside the last line); an atomic count per buffer where
+// the task that receives keeps a line only now and then, out of order.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn show(name: ref String, program: ref String) throws {
+    let tmp = fs::scratch()
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text())
+    println(f"{name}:")
+    for line in out.stdout.lines() {
+        if line.starts_with("    `") && line.contains(" over `") {
+            println(line)
+        }
+    }
+    println(f"exit {out.code}")
+    print(out.stderr)
+}
+
+fn main() throws {
+    show("in order", "use std::channel\nuse std::io\n\nfn main() throws {\n    let (tx, rx) = channel::bounded(8)\n    async(detached) fn {\n        let mut prev: String = \"\"\n        while true {\n            let line = rx.recv() ?? break\n            if line == prev {\n                println(line)\n            }\n            prev = line\n        }\n    }\n    for line in io::lines() {\n        tx.send(line)\n    }\n}\n")
+    show("out of order in one thread", "use std::io\n\nfn main() throws {\n    let mut head: String = \"\"\n    let mut prev: String = \"\"\n    for line in io::lines() {\n        if line.starts_with(\"#\") {\n            head = line\n        }\n        prev = line\n    }\n    println(f\"{head} {prev}\")\n}\n")
+    show("out of order across a task", "use std::channel\nuse std::io\n\nfn main() throws {\n    let (tx, rx) = channel::bounded(8)\n    async(detached) fn {\n        let mut head: String = \"\"\n        while true {\n            let line = rx.recv() ?? break\n            if line.starts_with(\"#\") {\n                head = line\n            }\n        }\n        println(head)\n    }\n    for line in io::lines() {\n        tx.send(line)\n    }\n}\n")
+}

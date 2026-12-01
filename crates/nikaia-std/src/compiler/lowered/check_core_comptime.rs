@@ -32,8 +32,8 @@ pub(crate) fn check_core_comptime_tuple_parts(found: &Ty, evaluated: Option<&Bui
     out.reserve(tys.iter().size_hint().0); for t in tys.iter() {
         let mut one = t.clone();
         if t.is_unknown() {
-            match *unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(&n, false), args: vec![], view: false }; },
+            match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
+                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(n, false), args: vec![], view: false }; },
                 _ => { },
             }
         }

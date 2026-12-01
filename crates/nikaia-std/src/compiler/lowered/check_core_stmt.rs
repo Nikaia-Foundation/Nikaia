@@ -1900,14 +1900,14 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if width > 1 && !stepped_fallibly { let refused = state.a_tuple_pattern_that_does_not_fit(&element_walked(&over.unseen(), 1), width, "A `for`", span); }
     if !shape.is_empty() { elements = state.nested_pattern_parts(world, &elements, shape, bindings.len() as i64, "A `for`", span); }
     if bindings.len() == 1 && elements.len() == 1 {
-        match *unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
-            Ty::Named { ref name, ref args, .. } => { if args.is_empty() && is_whole_number(name) { state.facts.whole_loops.insert(id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
+            Ty::Named { name, args, .. } => { if args.is_empty() && is_whole_number(name) { state.facts.whole_loops.insert(id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }
     if bindings.len() == 1 && elements.len() == 1 {
-        match *unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
-            Ty::Named { ref name, ref args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
+            Ty::Named { name, args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }
@@ -2377,7 +2377,7 @@ pub(crate) fn check_core_stmt_code_parameter(world: &CheckWorld<'_, '_, '_, '_, 
     let resolved: CheckResolved<'_> = match resolve_call(world, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let expected = expected_arguments(resolved.contract);
     if at >= expected.len() as i64 { return None; }
-    match *unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
+    match unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
         Ty::Fn { .. } => Some((*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).clone()),
         _ => None,
     }
@@ -2654,8 +2654,8 @@ pub(crate) fn check_core_a_plain_text(state: &CheckState, name: &str) -> bool {
 pub(crate) fn check_core_a_plain_list(state: &CheckState, name: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     match found.ty {
-        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { view, .. } => !view,
+        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { view, .. } => { let view = *view; !view },
             Ty::Tuple(_) => true,
             Ty::Unknown => state.flow.open_elements.contains_key(&found.id),
             _ => false,
@@ -3244,8 +3244,8 @@ pub(crate) fn check_core_view_list_bound_once(world: &CheckWorld<'_, '_, '_, '_,
 pub(crate) fn check_core_a_list_of_views(state: &CheckState, name: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     match found.ty {
-        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { view, .. } => view,
+        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { view, .. } => { let view = *view; view },
             _ => false,
         },
         _ => false,

@@ -43,17 +43,22 @@ impl EmitState {
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
             match node {
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
+                    out.push(&before);
                     self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0 }, if copied_out { how + 64 } else { how }, false);
+                    out.push(&after);
                     return Ok(());
                 },
                 Expr::Field { .. } => {
                     let mut path = EmitOut::empty();
                     self.emit_expr_as_written(world, walk, &mut path, host, node, depth, flow, scope)?;
+                    out.push(&before);
                     self.emit_expr_narrowed(out, &path, how, true);
+                    out.push(&after);
                     return Ok(());
                 },
                 _ => { },

@@ -1799,8 +1799,8 @@ impl EmitState {
                 last = at - 1;
                 counted = Some((*nikaia_std::index::get(&steps, nikaia_std::index::at(at - 1))).clone());
                 for tail in at..steps.len() as i64 {
-                    match *unsafe { nikaia_std::proven::read(&steps, (tail) as usize) } {
-                        Expr::MethodCall { receiver: ref before, args: ref given, .. } => {
+                    match unsafe { nikaia_std::proven::read(&steps, (tail) as usize) } {
+                        Expr::MethodCall { receiver: before, args: given, .. } => {
                             let before = nikaia_std::boxed::open(before);
                             less.push(((*nikaia_std::index::get(&given, 0)).clone(), match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(before))) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -199,8 +199,8 @@ impl CheckState {
             _ => return false,
         };
         if view || args.len() != 1 || list != "Vec" && list != "Array" { return false; }
-        match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { ref name, args: ref inner, view: element_view } => !element_view && inner.is_empty() && a_type_base(name) == "String",
+        match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { name, args: inner, view: element_view } => { let element_view = *element_view; !element_view && inner.is_empty() && a_type_base(name) == "String" },
             _ => false,
         }
     }

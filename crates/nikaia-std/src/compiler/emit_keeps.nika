@@ -155,6 +155,14 @@ impl EmitState {
             if stream.counted.contains(name) {
                 return true
             }
+            // **And a name the task that receives on its channel keeps a
+            // received item in** (ADR-stream-buffers-v1 D2's third row): the
+            // item came with its handle, which the name holds.
+            for channel in stream.channels {
+                if channel.kept.contains(name) {
+                    return true
+                }
+            }
         }
         return false
     }
@@ -165,6 +173,66 @@ impl EmitState {
         let key = self.keep_plan_key(walk, function) ?? return false
         let plan = self.keep_plans.get(key) ?? return false
         return plan.reads.contains(at)
+    }
+
+    /// **The step the loop over a stream at `at` counts its views with**
+    /// (ADR-stream-buffers-v1 D5), "" where `at` is no such loop.
+    fn stream_counting_at(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String {
+        let key = self.keep_plan_key(walk, function) ?? return ""
+        let plan = self.keep_plans.get(key) ?? return ""
+        for stream in plan.streams {
+            if stream.at == at {
+                return stream.counting.clone()
+            }
+        }
+        return ""
+    }
+
+    /// **One more handle on the keep of the buffer at `b`**, for a view held
+    /// past its turn: the cursor's next turn where the loop over a stream at
+    /// `b` lets its views go in order (D5's second step), a plain count where
+    /// they come free out of order in one thread, else the function's count.
+    fn keep_clone(ref self, walk: ref EmitWalk, function: ref String, b: i64) -> String {
+        let counting = self.stream_counting_at(walk, function, b)
+        if counting == "Cursor" {
+            return f"__keep_{b}.hold()"
+        }
+        if counting == "Plain" {
+            return f"std::rc::Rc::clone(&__keep_{b})"
+        }
+        return f"{self.keep_handle(walk)}::clone(&__keep_{b})"
+    }
+
+    /// **The step the loop that counts `name` counts with** (D5): the loop
+    /// counts the name, or its channel's receiver keeps an item in it.
+    fn stream_counting_of(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
+        let key = self.keep_plan_key(walk, function) ?? return ""
+        let plan = self.keep_plans.get(key) ?? return ""
+        for stream in plan.streams {
+            if stream.counted.contains(name) {
+                return stream.counting.clone()
+            }
+            for channel in stream.channels {
+                if channel.kept.contains(name) {
+                    return stream.counting.clone()
+                }
+            }
+        }
+        return ""
+    }
+
+    /// `Held` as the type of a name a loop over a stream counts, with the
+    /// handle its loop's step holds a line with (D5): a cursor's turn, an
+    /// `Rc`, or the function's.
+    fn stream_held_type(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
+        let counting = self.stream_counting_of(walk, function, name)
+        if counting == "Cursor" {
+            return "nikaia_std::tether::Held<nikaia_std::tether::Turn>"
+        }
+        if counting == "Plain" {
+            return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
+        }
+        return self.held_type(walk)
     }
 
     /// The pool of the loop over a stream at `at`, in the plan of the
@@ -329,10 +397,10 @@ fn emit_tethered_call(world: ref EmitWorld, call: ref Expr) -> Type? {
 /// view is checked against that buffer's place - `Held::in_place` for plainly
 /// a view of it, where a miss is the compiler's fault, `hold_near` where it
 /// may be a literal; elsewhere it is found again among the keeps.
-fn emit_held_around(keeps: ref String, place: (i64, bool)?, handle: ref String) -> (String, String) {
+fn emit_held_around(keeps: ref String, place: (i64, bool)?, kept: ref String) -> (String, String) {
     let named = place ?? return ("{ use nikaia_std::tether::Hold as _; (", f").hold([{keeps}]) }}")
     if named.1 {
-        return (f"nikaia_std::tether::Held::in_place({handle}::clone(&__keep_{named.0}), __place_{named.0}, ", ")")
+        return (f"nikaia_std::tether::Held::in_place({kept}, __place_{named.0}, ", ")")
     }
     return ("{ use nikaia_std::tether::Hold as _; (", f").hold_near([{keeps}], __place_{named.0}) }}")
 }
@@ -389,7 +457,8 @@ impl EmitState {
             self.emit_held_arm(world, walk, out, host, value, keeps, named.0, parts, depth, flow, scope)
             return
         }
-        let (before, after) = emit_held_around(keeps, place, self.keep_handle(walk))
+        let kept = self.keep_clone(walk, function, (place ?? (-1, false)).0)
+        let (before, after) = emit_held_around(keeps, place, kept)
         out.push(before)
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)
         out.push(after)
@@ -445,7 +514,7 @@ impl EmitState {
                 out.push(")")
             }
             else => {
-                let (before, after) = emit_held_around(keeps, (buffer, parts.contains(node_key(value))), self.keep_handle(walk))
+                let (before, after) = emit_held_around(keeps, (buffer, parts.contains(node_key(value))), self.keep_clone(walk, scope.function, buffer))
                 out.push(before)
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)
                 out.push(after)

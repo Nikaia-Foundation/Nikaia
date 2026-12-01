@@ -86,6 +86,16 @@ pub(crate) fn check_core_flow_root(value: &Expr) -> &Expr {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_reads_an_element(value: &Expr) -> bool {
+    match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_reads_an_element(base) },
+        Expr::Index { .. } => true,
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_flow_part(parts: &collections::BTreeMap<String, Ty>, wanted: &str) -> Option<Ty> {
     match parts.get(wanted) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -832,8 +842,8 @@ pub(crate) fn check_core_flow_arm_pattern_parts(state: &CheckState, world: &Chec
     for i in set.iter() {
         let i = nikaia_std::num::value(i);
         if i >= written.len() as i64 { continue; }
-        let name: String = match *nikaia_std::index::get(&written, nikaia_std::index::at(i)) {
-            MatchPattern::Path(ref one) => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&one, 0)).to_string()),
+        let name: String = match nikaia_std::index::get(&written, nikaia_std::index::at(i)) {
+            MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&one, 0)).to_string()),
             _ => continue,
         };
         let ty: Ty = match match parts.get(&name) {
@@ -1209,7 +1219,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let through_a_view = check_core_flow_through_a_view(&state, world, value);
     let text = !typed.is_a_view() && check_core_flow_owned_text(&typed) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
-    if through_a_view && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
+    let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
+    if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64);
         typed = view_of_type(&typed);
     }

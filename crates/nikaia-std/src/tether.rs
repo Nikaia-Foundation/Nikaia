@@ -6,5 +6,6 @@
 //! Generated code reaches it here, under the name it has always had.
 
 pub use ::tether::{
-    At, Dangling, Held, Hold, Holding, Keep, Keeps, Place, Rebase, Spare, Viewed, Views,
+    At, Cursor, Dangling, Held, Hold, Holding, Keep, Keeps, Place, Pooled, Rebase, Ring, Spare,
+    Turn, Viewed, Views,
 };

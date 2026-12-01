@@ -487,8 +487,8 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
     };
     if parts.len() != 2 { return expected; }
     if entry == "or_insert_with" {
-        let wrapped: Ty = match *unsafe { nikaia_std::proven::read(&expected, (0) as usize) } {
-            Ty::Fn { ref params, ref result, is_sync, can_throw, ref spelled } => { let result = nikaia_std::boxed::open(result); if result.is_none() && !(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).is_unknown() { Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(Some((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone())), is_sync, can_throw, spelled: spelled.clone() } } else { (*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).clone() } },
+        let wrapped: Ty = match unsafe { nikaia_std::proven::read(&expected, (0) as usize) } {
+            Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; if result.is_none() && !(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).is_unknown() { Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(Some((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone())), is_sync, can_throw, spelled: spelled.clone() } } else { (*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).clone() } },
             _ => (*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).clone(),
         };
         return vec![wrapped];
@@ -527,8 +527,9 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
             if nikaia_std::index::get(unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }, nikaia_std::index::at(at)).name == bound_name {
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match nikaia_std::index::get(unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }, nikaia_std::index::at(at)).ty {
-                    Ty::Named { ref name, view, .. } => {
+                match &nikaia_std::index::get(unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }, nikaia_std::index::at(at)).ty {
+                    Ty::Named { name, view, .. } => {
+                        let view = *view;
                         new_name = nikaia_std::block::Text::from(name.to_string());
                         new_view = view;
                     },
@@ -802,8 +803,9 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
                 let mut is_named = false;
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match nikaia_std::index::get(unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }, nikaia_std::index::at(at)).ty {
-                    Ty::Named { ref name, view, .. } => {
+                match &nikaia_std::index::get(unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }, nikaia_std::index::at(at)).ty {
+                    Ty::Named { name, view, .. } => {
+                        let view = *view;
                         is_named = true;
                         new_name = nikaia_std::block::Text::from(name.to_string());
                         if view { new_view = true; }
