@@ -1,0 +1,30 @@
+// A task's binding no statement reads ends with its group's block: `nested`'s
+// unused task `c` does not stand for `main`'s `c`, which was emitted as a
+// join of `nested`'s task (`cannot find value __task_N`, #3041).
+fn sum_to(n: i64) -> i64 {
+	let mut s = 0
+	for i in 0..n { s += i }
+	return s
+}
+
+fn nested() -> i64 throws {
+	return async {
+		let a = async sum_to(1000)
+		let c = async sum_to(10)
+		a
+	}
+}
+
+fn other() -> i64 throws {
+	return async {
+		let a = async sum_to(1000)
+		let b = async sum_to(10)
+		a + b
+	}
+}
+
+fn main() throws {
+	println(f"nested {nested()}")
+	let c = other() catch { 0 }
+	println(f"{c}")
+}
