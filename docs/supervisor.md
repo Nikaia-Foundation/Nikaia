@@ -976,7 +976,7 @@ rows and `Cut:` lines in `docs/selfhosting-plan.md`.
 * **yaml lane**: #928, #929, #604 (`wip`).
 * **Owed to the supervisor**: version raise / Changelog lines for s922b
   (`fs::Metadata::modified()`, `links()`, `file_id()`, `time::since_epoch()`,
-  #922, ADR-319, ADR-368), s920, s922, b9, b10, b11, b6-b8, b1046; ADR-384
+  #922, ADR-319, ADR-368), s920, s922, b9, b10, b11, b6-b8, b1046; ADR-collections-v4
   lands with s1082's Part III text. **Waiting on the owner**: #1047, #1042.
 * **In force, in no other file**: `drive.nika`'s `drive_push` runs `git pull
   --rebase --autostash` in the shared checkout. Branch

@@ -1576,7 +1576,7 @@ fn a_method_that_lends(method: ref String, context: ref KeepsBody, own: ref Ledg
     return (ours.any || theirs.any) && !ours.hit && !theirs.hit
 }
 
-// **The parameter an expression is, or is a moving part of** (ADR-293 D32):
+// **The parameter an expression is, or is a moving part of** (ADR-collections-v4 D42):
 // a part handed to what keeps it keeps the whole, a field that copies takes
 // nothing, a deeper part keeps, and `self` is `NK1131`'s.
 fn part_of_a_parameter(expr: ref Expr, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> String? {

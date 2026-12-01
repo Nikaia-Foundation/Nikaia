@@ -5867,7 +5867,7 @@ fn bounding_stmt(
 			return false
 		},
 		// **The value first, and then the write**, in the order the lowering
-		// runs them (ADR-293 D2): a value that shrinks the list is reached
+		// runs them (ADR-collections-v4 D13): a value that shrinks the list is reached
 		// before the index it is written at.
 		Stmt::Assign { target, op, value } => {
 			let at = walk.at

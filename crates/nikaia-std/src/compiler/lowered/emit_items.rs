@@ -101,6 +101,12 @@ pub(crate) fn error_kind(declared: &collections::BTreeSet<String>, library: &Led
     0
 }
 
+pub(crate) fn error_kind_known(declared: &collections::BTreeSet<String>, library: &Ledger, own: &Ledger, name: &str) -> i64 {
+    let kind = error_kind(declared, library, name);
+    if kind == 0 && name.contains("::") && own.types.contains_key(name) { return 1; }
+    kind
+}
+
 pub(crate) fn sum_member_type(kind: i64, name: &str, params: &str, is_std: bool) -> String {
     if kind == 0 { return nikaia_std::block::Text::from(name.to_string()); }
     if kind == 2 { return format!("nikaia_std::error::Thrown<{}{}>", library_error_path(name, is_std), params); }
@@ -112,11 +118,11 @@ pub(crate) fn library_error_path(name: &str, is_std: bool) -> String {
     nikaia_std::block::Text::from(name.to_string())
 }
 
-pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &collections::BTreeSet<String>, library: &Ledger, pattern: &MatchPattern) -> Option<String> {
+pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &collections::BTreeSet<String>, library: &Ledger, own: &Ledger, pattern: &MatchPattern) -> Option<String> {
     let path = match match_path(pattern) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if path.len() == 1 {
         let bare = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        if error_kind(declared, library, &bare) == 1 { return Some(bare); }
+        if error_kind_known(declared, library, own, &bare) == 1 { return Some(bare); }
         return None;
     }
     if path.len() < 2 { return None; }
@@ -126,11 +132,11 @@ pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &coll
         whole.push(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
-    if error_kind(declared, library, &written) != 0 { return Some(written); }
+    if error_kind_known(declared, library, own, &written) != 0 { return Some(written); }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string())); }
     let member = nikaia_std::block::Text::from(parts.join("::"));
-    if error_kind(declared, library, &member) == 0 { return None; }
+    if error_kind_known(declared, library, own, &member) == 0 { return None; }
     Some(member)
 }
 

@@ -1,0 +1,18 @@
+a failed
+  raised at a
+  started at tuple
+  arrived at tuple
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  cleaning up a `Flaky` failed: first would not flush
+    raised at tuple
+tuple 0
+a failed
+  raised at a
+  started at group
+  arrived at group
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  cleaning up a `Flaky` failed: second would not flush
+    raised at group
+group 0

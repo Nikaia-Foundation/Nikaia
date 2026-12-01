@@ -1,6 +1,6 @@
 // Chains over `io::lines()` of different shapes joined by a `match` are an
 // enum of their states, and the walk dispatches on the arm taken
-// (ADR-chain-loop-v1 D7, #2899): a walk of lending chains reads each line in
+// (ADR-chain-loop-v2 D7, #2899): a walk of lending chains reads each line in
 // the stream's pool, and one of mapping chains takes each value.
 use std::cli
 use std::io

@@ -16,9 +16,9 @@ not is `NK1188`),
 [ADR-010](adr-010.md) D10 (a map kept in order asks its key for an order),
 [ADR-295](adr-295.md) D7-D8 (a bound is written `[T: Trait]` and answered from
 the ledger),
-[ADR-384](adr-384.md) (a missing `std` counterpart of a Rust call is added as
+[ADR-collections-v4](adr-collections-v4.md) (a missing `std` counterpart of a Rust call is added as
 that call),
-[ADR-collections-v3](adr-collections-v3.md) (`or_insert_with` runs its lambda
+[ADR-collections-v4](adr-collections-v4.md) (`or_insert_with` runs its lambda
 only where it is needed, and pauses where the lambda does),
 Part I 4.7
 
@@ -164,7 +164,7 @@ rows.sort_by fn (a, b) { b.1.compare(a.1).then(a.0.compare(b.0)) }
 `x.then(y)` is `x` where `x` is not `Equal`, and `y` where it is. `x.then_with(f)`
 is the same with `f()` in place of `y`, and runs `f` only where `x` is `Equal`; it
 pauses and throws where `f` does, as `or_insert_with` does
-(ADR-collections-v3). `x.reverse()` is `Greater` for `Less`, `Less` for `Greater`,
+(ADR-collections-v4). `x.reverse()` is `Greater` for `Less`, `Less` for `Greater`,
 and `Equal` for `Equal`. None of them panics; `then` and `reverse` never pause.
 
 ### D8 — `Ordering` has the six tests `is_eq`, `is_ne`, `is_lt`, `is_gt`, `is_le` and `is_ge`

@@ -643,6 +643,8 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
         Expr::Overlap(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Closure { body, .. } => { thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Spawn { .. } => { },
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in_blocks(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
+        Expr::Tuple(parts, _) => { for part in parts.iter() { thrown_in_blocks(part, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             thrown_in_blocks(func, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
@@ -667,7 +669,11 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            thrown_in_blocks(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            let fallback_of_a_value_task = match expr {
+                Expr::Async(_, _, _, _) => !passes_on(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of),
+                _ => false,
+            };
+            if !fallback_of_a_value_task { thrown_in_blocks(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
             let fallback_of_a_task = match expr {
                 Expr::Spawn { written_async, .. } => { let written_async = *written_async; written_async },
                 _ => false,

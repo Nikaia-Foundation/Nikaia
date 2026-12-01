@@ -668,7 +668,7 @@ fn stream_callee(iter: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -
 
 // The call a `for` reads a stream's lines from as views of its pool
 // (ADR-stream-buffers-v1 D1): the call itself, or a step the runtime walks
-// as views that hands them on as they are (the loop the emitter writes, ADR-chain-loop-v1 D6).
+// as views that hands them on as they are (the loop the emitter writes, ADR-chain-loop-v2 D6).
 fn stream_walked(iter: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> String? {
     return match iter {
         Expr::MethodCall { receiver, method, .. } => match ["filter", "take", "skip", "step_by"].contains(ask.names.resolve(method)) {

@@ -138,7 +138,7 @@ impl Hash for CodeNames {
 }
 
 /// **What a sequence is as a whole**
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D16): the language
+/// ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D27): the language
 /// below's `DoubleEndedIterator`, `ExactSizeIterator` and `Copy`, in this
 /// language's words.
 pub struct Shape {
@@ -163,7 +163,7 @@ pub struct Shape {
     /// failure. Not a word a program writes.
     pub failing_items: bool,
     /// **A kept chain over a stream's lines that lends its items**
-    /// (ADR-chain-loop-v1 D7, #2899): the state the compiler writes for a
+    /// (ADR-chain-loop-v2 D7, #2899): the state the compiler writes for a
     /// chain of `filter`, `then_filter`, `take`, `skip` and `step_by` over
     /// the stream's call hands each line out as a view of its pool for one
     /// turn, so a walk of it copies no line. Two arms meet with it only where
@@ -2216,7 +2216,7 @@ impl Ty {
     /// * what a caller may hand to a boundary type (ADR-c-boundary-v1 D5);
     /// * a lambda that does less fits a type that allows more (ADR-277 D7);
     /// * two sequences when their items do, read as a lambda's words are
-    ///   (ADR-105 D1, ADR-172 D1, ADR-293 D16);
+    ///   (ADR-105 D1, ADR-172 D1, ADR-collections-v4 D27);
     /// * a variable that reaches a comparison was never bound, and fits;
     /// * nullables, and a plain value into a nullable slot;
     /// * two names written the same, with arguments that fit.
@@ -2447,7 +2447,7 @@ fn array_fits(given: ref Array[Ty], expected: ref Ty) -> bool {
 
 // Whether a value of this type lends a **run** of `item` laid out in memory
 // (ADR-c-boundary-v1 D5): a list, an array and - where the item is `u8` - text, which
-// is a run of bytes. A slice is a run already (ADR-293 D23).
+// is a run of bytes. A slice is a run already (ADR-collections-v4 D33).
 fn lends_a_run_of(found: ref Ty, item: ref Ty) -> bool {
     return match found {
         Ty::Unknown => true,
@@ -2491,7 +2491,7 @@ fn results_fit(found: ref Ty?, wanted: ref Ty?) -> bool {
 
 // Two sequences fit when their items do (ADR-105 D1). `pauses` fits as
 // `throws` does and the other way round from `sync` (ADR-172 D1); `Par` fits
-// `Seq` and not back (D3); a demanded shape is met by the word (ADR-293 D16).
+// `Seq` and not back (D3); a demanded shape is met by the word (ADR-collections-v4 D27).
 fn sequence_fits(found: ref Ty, never_pauses: bool, may_pause: bool, fails_found: bool, at_once: bool, has: ref Shape, expected: ref Ty) -> bool {
     return match expected {
         Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => found.fits(item) && (never_pauses || !is_sync) && (!may_pause || pauses) && (!fails_found || fails.len() > 0) && (at_once || !parallel) && has.meets(shape),
@@ -2552,12 +2552,29 @@ fn parameterised_name(name: ref String, args: ref Array[Ty], view: bool, paramet
 /// view flag is not compared, because a signature writes the receiver the way
 /// the method takes it and a caller holds it however it holds it. A sequence
 /// binds through its item (ADR-105 D1) and a lambda through its parameters and
-/// result (ADR-293 D20).
+/// result (ADR-chain-loop-v2 D8).
 pub fn bind(pattern: ref Ty, actual: ref Ty, mut out: collections::BTreeMap[String, Ty]) {
     match pattern {
         Ty::Var { name, .. } => {
-            if !out.contains_key(name) {
+            let before = out.get(name)
+            if before == null {
                 out.insert(name.clone(), actual.clone())
+            } else if bind_only_null(before ?? return) && !actual.is_unknown() && !bind_only_null(actual) {
+                // **A variable `null` bound is what a later argument holds,
+                // nullable** (Part I 2.3, #2789): `first(null, 2)` is `i64?`.
+                let held = match actual {
+                    Ty::Nullable(_) => actual.clone(),
+                    else => Ty::Nullable(actual.clone()),
+                }
+                out.insert(name.clone(), held)
+            } else if bind_only_null(actual) {
+                // The same the other way round: `first(2, null)` is `i64?`.
+                let known = before ?? return
+                let held = match known {
+                    Ty::Nullable(_) => return,
+                    else => Ty::Nullable(known.clone()),
+                }
+                out.insert(name.clone(), held)
             }
         }
         Ty::Named { name, args, .. } => {
@@ -2578,6 +2595,14 @@ pub fn bind(pattern: ref Ty, actual: ref Ty, mut out: collections::BTreeMap[Stri
             }
         }
         else => {}
+    }
+}
+
+// Whether a type is all `null` says: an option of nothing known.
+fn bind_only_null(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Nullable(inner) => inner.is_unknown(),
+        else => false,
     }
 }
 

@@ -104,8 +104,8 @@ fn a_postfix_leaves_a_plain_receiver_alone() {
     let emitted = emit("fn f(xs: Vec[i32]) { let n = xs.len()\nlet m = xs[0].abs() }");
     assert!(emitted.contains("xs.len()"), "{emitted}");
     assert!(!emitted.contains("(xs)"), "{emitted}");
-    // The read is a call now ([ADR-293](../../../docs/specification/adr/adr-293.md)
-    // D6) and the `*` around it is a place, so a postfix still needs no
+    // The read is a call now ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)
+    // D17) and the `*` around it is a place, so a postfix still needs no
     // parentheses of its own beyond the ones the read already has.
     //
     // **And the index is the literal itself**, not `index::at(0)`: `at`'s `I`

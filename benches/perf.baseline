@@ -39,7 +39,7 @@ nikaia kernels benches/solver-kernels.nika
 # minutes under callgrind.
 row check.drive compile 210333539046 2 d9ab128584ac768b {nikaia} check --bounds scripts/drive.nika
 row check.gate compile 5350943716 2 2fde1241626c4a87 {nikaia} check --bounds scripts/gate.nika
-row check.game compile 2796125454 2 22de4877e15a984d {nikaia} check --bounds benches/game/game.nika
+row check.game compile 2852163880 2 22de4877e15a984d {nikaia} check --bounds benches/game/game.nika
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 row brc.nikaia run 49279852 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt

@@ -140,7 +140,7 @@ impl EmitState {
     /// own shape binds looser than a postfix.
     fn emit_core_postfix_base[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **A read through the brackets is a `*`**, which binds looser than a
-        // postfix: `*get(..).len()` is the deref of the length (ADR-293 D33); and
+        // postfix: `*get(..).len()` is the deref of the length (ADR-collections-v4 D43); and
         // so is a `mut` parameter read as its number (`copied_in_place`).
         let mut parenthesise = false
         if !flow.in_a_place {
@@ -886,7 +886,7 @@ impl EmitState {
     /// the position of: the branches are in the same position the `if` is.
     fn emit_core_if_expr[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, condition: ref Expr, then_block: ref Block, else_block: ref Block?, depth: i64, flow: EmitFlow, scope: ref EmitScope, tail: EmitTail) sync throws {
         // **Two chains over a stream joined by `if` are an enum of their
-        // states** (ADR-chain-loop-v1 D7, #2899).
+        // states** (ADR-chain-loop-v2 D7, #2899).
         let then_value = emit_if_only_value(then_block)
         let else_value = match else_block {
             null => null,

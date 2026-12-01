@@ -436,12 +436,19 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
     // text (or a literal), the variable is that `&str`, every text of its own
     // there is lent as a view of it, and the result is read at the call.
     let mut viewed_vars: collections::BTreeSet[String] = collections::BTreeSet()
+    // **A type variable another argument makes nullable** (Part I 2.3,
+    // #2789): `first(null, 2)` binds `T` to `i64?`, so the plain `2` at the
+    // other `T` goes inside its option, as one at a `T?` parameter does.
+    let mut nullable_vars: collections::BTreeSet[String] = collections::BTreeSet()
     if own {
         let mut next = 0
         while next < expanded.len() {
             let argument = expanded[next]
             next += 1
             let var = check_arguments_var_name(wanted[argument.at].1) ?? continue
+            if check_arguments_nullable(argument.found) {
+                nullable_vars.insert(var.clone())
+            }
             let literal = match argument.given {
                 null => false,
                 value => a_text_literal_expr(value),
@@ -476,6 +483,14 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         let mut found_here = argument.found.clone()
         if is_a_view_of_a_string(found_here) {
             found_here = text_view.clone()
+        }
+        let var_here = check_arguments_var_name(declared)
+        if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
+            let var = var_here ?? continue
+            let value = given_here ?? continue
+            if nullable_vars.contains(var) && !ends_in_null(value) {
+                state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
+            }
         }
         // **Text a described Rust function holds inside a container is the
         // build's** (ADR-rust-boundary-1 D24, decision on #2310): a `ref
@@ -544,7 +559,7 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         if own && lent && check_arguments_plain_option(want) {
             want = view_of_type(want)
         }
-        // **What the callee keeps, it is given** (ADR-293 D29): no `&` is
+        // **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
         // written for this position, so a name here moves. **Not across the C
         // boundary** (ADR-c-boundary-v1 D5).
         // **Nor text read out of a field into a list of views** (ADR-views-v4

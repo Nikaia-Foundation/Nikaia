@@ -2,14 +2,14 @@
 //
 // **Views, reads and casts the emitter has to be told about** - moved from the
 // compiler's checker (ADR-294, #125, #558, C-5a): a view compared with a value
-// (ADR-081 D1), a lookup's key lent (0.0.235), a map's read kept (ADR-293 D15),
+// (ADR-081 D1), a lookup's key lent (0.0.235), a map's read kept (ADR-collections-v4 D26),
 // the parts of a `mut` parameter an arm took out (ADR-094 D7), a read of a
 // name, a cast over a lent binding, and a cast's width (ADR-233 D4).
 
 use std::collections
 
 /// Whether a ledger entry takes a count in `usize` as its first argument
-/// (ADR-293 D20): the entry and not the method's name.
+/// (ADR-chain-loop-v2 D8): the entry and not the method's name.
 fn check_counts_first(key: ref String) -> bool {
     return key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by" || key == "Seq::nth" || key == "Vec::get" || key == "Vec::chunks" || key == "Vec::windows" || key == "Vec::insert" || key == "Vec::remove" || key == "Vec::swap_remove" || key == "Vec::truncate" || key == "Vec::resize" || key == "Vec::swap" || key == "Array::swap" || key == "str::splitn" || key == "str::repeat" || key == "String::insert_str"
 }
@@ -85,7 +85,7 @@ fn check_reads_a_cut_beside_bytes(side: ref Expr, other: ref Ty) -> bool {
 }
 
 impl CheckState {
-    /// **A count the language below takes in `usize`** (ADR-293 D20), recorded
+    /// **A count the language below takes in `usize`** (ADR-chain-loop-v2 D8), recorded
     /// for the emitter by the entry the call resolved to - so a method of the
     /// program's own that happens to be called `take` is not converted.
     fn counts_in_usize(ref mut self, key: ref String, args: ref Vec[Expr]) sync {
@@ -97,7 +97,7 @@ impl CheckState {
         }
     }
 
-    /// **A map's read kept where a `T?` of its own is wanted** (ADR-293 D15): the
+    /// **A map's read kept where a `T?` of its own is wanted** (ADR-collections-v4 D26): the
     /// read is a view of what the map keeps, so a value that copies is copied out
     /// and one that does not is refused with the copy to write.
     fn a_map_read_kept(ref mut self, world: ref CheckWorld, found: ref Ty, want: ref Ty, value: ref Expr, span: ref Span) sync {
@@ -167,7 +167,7 @@ impl CheckState {
         self.findings.push(check_refusal("NK1102", span, f"This keeps a `{want.shown()}` of its own, and a map's read is a view of what the map keeps.", ["Nikaia never makes a copy behind your back, so the copy is written where it happens."], "Write `?.clone()` after the read: `m[k]?.clone()`."))
     }
 
-    /// **A map's read a lambda hands back** (ADR-293 D15): the lambda's result
+    /// **A map's read a lambda hands back** (ADR-collections-v4 D26): the lambda's result
     /// is a `T?` of its own, so a value that copies is copied out, as a kept
     /// read is. One that does not copy stays the view it was.
     fn a_map_read_handed_back(ref mut self, world: ref CheckWorld, found: ref Ty, body: ref Block) sync {
@@ -190,7 +190,7 @@ impl CheckState {
     }
 
     /// **A map's read, past a jump, assigned to a place that owns its value**
-    /// (ADR-293 D15, #492): `x = m[k] ?? return …` reads a view of what the map
+    /// (ADR-collections-v4 D26, #492): `x = m[k] ?? return …` reads a view of what the map
     /// keeps, as `let found = m[k] ?? return …` binds one.
     fn a_map_read_assigned(ref mut self, world: ref CheckWorld, into: ref Ty, value: ref Expr, span: ref Span) sync {
         match value {

@@ -1,0 +1,70 @@
+// A map read handed back by a `return` (`return m.get(id)?.clone()`) does
+// not make a later `match` on a list's element a map's read, in the same
+// function or in the next one: the arm binds the parts of a boxed field by
+// reference and the program compiles. Before the fix for #2938 the flag
+// the `return` left set bound them by value (rustc's E0308, NK1343), which
+// is how lower-std dropped `ref` in check_core_index_of (#2781).
+
+use std::collections
+use std::text
+
+enum T {
+	Leaf(String),
+	Node { name: String, args: Vec[T] },
+}
+
+struct Pos {
+	key: String,
+}
+
+fn held(m: ref collections::HashMap[i64, Pos], on: T) -> Pos? {
+	match on {
+		T::Leaf(s) => {
+			let id: i64 = text::parse_i64(s) ?? return null
+			return m.get(id)?.clone()
+		},
+		else => return null,
+	}
+}
+
+fn first_name(on: T) -> String {
+	let args: Vec[T] = match on {
+		T::Node { args: a, .. } => a.clone(),
+		else => return "",
+	}
+	if args.len() > 0 {
+		match args[0] {
+			T::Node { name: item, args: inner, .. } => {
+				return item.clone() + f"{inner.len()}"
+			},
+			T::Leaf(s) => return s.clone(),
+		}
+	}
+	return ""
+}
+
+fn named_after(m: ref collections::HashMap[i64, Pos], id: i64, on: T) -> String? {
+	if id > 5 {
+		return m.get(id)?.key?.clone()
+	}
+	let args: Vec[T] = match on {
+		T::Node { args: a, .. } => a.clone(),
+		else => return null,
+	}
+	match args[0] {
+		T::Node { name: item, args: inner, .. } => {
+			return item.clone() + f"{inner.len()}"
+		},
+		T::Leaf(s) => return s.clone(),
+	}
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, Pos] = collections::HashMap()
+	m.insert(1, Pos { key: "k" })
+	m.insert(7, Pos { key: "seven" })
+	let p = held(m, T::Leaf("1"))
+	let t = T::Node { name: "o", args: [T::Node { name: "n", args: [T::Leaf("x")] }] }
+	println(f"{p?.key ?? "none"} {first_name(t.clone())}")
+	println(f"{named_after(m, 7, t.clone()) ?? "none"} {named_after(m, 1, t) ?? "none"}")
+}

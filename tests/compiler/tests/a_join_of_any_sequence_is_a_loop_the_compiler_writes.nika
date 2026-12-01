@@ -1,0 +1,36 @@
+// The join of a sequence no chain's loop is written for is a loop the
+// compiler writes too (ADR-chain-loop-v2 D6, #2927): a range or a text's
+// view with no step, a step handed a function value, a rev, a chain kept in
+// a name, a join inside a lambda, a separator made in place. No library
+// join is left under it.
+use std::collections
+
+fn dbl(x: i64) -> i64 {
+    return x * 2
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4]
+    let s = "a,b,c"
+    println(xs.iter().map(dbl).join(", "))
+    println((0..<4).join("-"))
+    println((0..3).join("-"))
+    let r = 2..<5
+    println(r.join(":"))
+    println(s.scalars.join("+"))
+    println(s.split(",").join("/"))
+    println("x\ny".lines().join("|"))
+    println(s.bytes().join(" "))
+    let k = xs.iter().map(fn(x) { x * 3 })
+    println(k.join(";"))
+    println(xs.iter().rev().join(","))
+    println("héllo".scalars.rev().join("."))
+    let ys = xs.map(fn(x) { (0..<x).join(".") })
+    println(ys.join(" "))
+    let name = "n"
+    println(s.split(",").join(f"{name}-"))
+    let mut hs: collections::BTreeSet[i64] = collections::BTreeSet()
+    hs.insert(3)
+    hs.insert(1)
+    println(f"[{hs.iter().rev().join(",")}]")
+}

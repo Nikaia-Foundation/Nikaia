@@ -1,5 +1,5 @@
 // A map's read bound by a `let`, proved not `null`, is copied out where a
-// value of its own is wanted (ADR-293 D15, ADR-387 D1, #1291).
+// value of its own is wanted (ADR-collections-v4 D26, ADR-387 D1, #1291).
 use std::collections
 
 fn find(m: collections::BTreeMap[String, u32], name: String) -> u32? {

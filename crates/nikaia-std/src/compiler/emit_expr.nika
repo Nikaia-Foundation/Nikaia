@@ -237,8 +237,8 @@ impl EmitState {
             self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
             return
         }
-        // **A map's read copied out where a `T?` of its own is kept** (ADR-293
-        // D15). A read through the brackets is `*get(…)`, whose `*` would take
+        // **A map's read copied out where a `T?` of its own is kept** (ADR-collections-v4
+        // D26). A read through the brackets is `*get(…)`, whose `*` would take
         // the whole chain, so it is held in parentheses.
         if self.facts.copied_reads.contains(at) {
             let indexed = match node {
@@ -260,7 +260,7 @@ impl EmitState {
     }
 
     /// `emit_expr`'s last step, after a copy out of a map's read: **`get` on a
-    /// map of `T?`** is one `T?`, as the brackets are (ADR-293 D14).
+    /// map of `T?`** is one `T?`, as the brackets are (ADR-collections-v4 D25).
     fn emit_expr_after_the_copy[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let method = match node {
             Expr::MethodCall { .. } => true,
@@ -357,7 +357,7 @@ impl EmitState {
                     out.push(host.char_literal(c))
                 }
             },
-            // **A range is a value** (ADR-293 D18): one that is kept, handed on
+            // **A range is a value** (ADR-collections-v4 D29): one that is kept, handed on
             // or called on is `nikaia_std`'s, and only one written straight
             // into a `for` or into brackets is Rust's (`bare_range`).
             Expr::Range { start, end, inclusive, .. } => {

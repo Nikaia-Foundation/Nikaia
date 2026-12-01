@@ -344,7 +344,7 @@ pub struct CheckFacts {
     /// through `?.`, the receiver is a reference to the text, which may itself
     /// be a view (ADR-282 D29), and only `to_string` copies both.
     pub text_copies: collections::BTreeSet[i64],
-    /// **A copy of a tuple with view parts is owned** (ADR-293 D24, #1184),
+    /// **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34, #1184),
     /// by the receiver's id: each part's copy, `to_string` for text,
     /// `to_owned` for another view and `clone` for an owned part.
     pub tuple_copies: collections::BTreeMap[i64, Vec[String]],
@@ -361,8 +361,8 @@ pub struct CheckFacts {
     /// the text is what lends the place: `&mut ` for a local or a field, and
     /// nothing for a `mut` parameter, which already is the `&mut`.
     pub mut_view_reads: collections::BTreeMap[i64, String],
-    /// The same view written `let mut x = m.get(k) ?? <jump>` (#952, ADR-293
-    /// D1: the bracket says what `get` says), by the receiver's id: the call
+    /// The same view written `let mut x = m.get(k) ?? <jump>` (#952, ADR-collections-v4
+    /// D12: the bracket says what `get` says), by the receiver's id: the call
     /// is lowered to `get_mut`.
     pub mut_view_gets: collections::BTreeSet[i64],
     pub view_coalesces: collections::BTreeSet[i64],
@@ -524,7 +524,7 @@ pub struct CheckFacts {
     pub text_slot_collects: collections::BTreeSet[i64],
     /// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
     /// items are `&(A, B)` below, which builds no list, set or map, so each
-    /// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-384 D2).
+    /// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-collections-v4 D11).
     pub tuple_collects: collections::BTreeSet[i64],
     /// **A sequence's `sum`, by the receiver: the number type it hands
     /// back** (#1007). The language below infers no result type for `sum`
@@ -532,24 +532,24 @@ pub struct CheckFacts {
     pub summed: collections::BTreeMap[i64, String],
     pub copied_walks: collections::BTreeSet[i64],
     /// **A name read whose value is a range**, by the read (a `Seq` that
-    /// replays, ADR-293 D16): a chain over it is one loop over the kept
-    /// range itself (ADR-chain-loop-v1 D6 rule 3, #2927).
+    /// replays, ADR-collections-v4 D27): a chain over it is one loop over the kept
+    /// range itself (ADR-chain-loop-v2 D6 rule 3, #2927).
     pub kept_ranges: collections::BTreeSet[i64],
     /// **The receivers of a step on a sequence that pauses and fails**
-    /// (ADR-chain-loop-v1 D7, #2927): `s` of `s.map(f)` where `s` holds a
+    /// (ADR-chain-loop-v2 D7, #2927): `s` of `s.map(f)` where `s` holds a
     /// chain over a stream or the stream itself; the emitter writes the step
     /// as a state over it (`emit_chain_over_kept`).
     pub kept_stream_steps: collections::BTreeSet[i64],
     /// **The receivers of a step on a sequence that pauses and does not
-    /// fail** (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): `s` of `s.map(f)`
+    /// fail** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): `s` of `s.map(f)`
     /// where `s` holds a chain whose step pauses over a plain sequence; the
     /// emitter writes the step as a state over it (`emit_chain_over_kept`).
     pub kept_paused_steps: collections::BTreeSet[i64],
     /// **A `cloned()` over elements already owned below**, by the call
-    /// (ADR-384 D2): nothing else holds them, so the lowering writes nothing.
+    /// (ADR-collections-v4 D11): nothing else holds them, so the lowering writes nothing.
     pub owned_clones: collections::BTreeSet[i64],
     /// **An `or_default()` whose value is a struct of defaults**, by the call:
-    /// the struct's name (ADR-384 D1). The language below has no `Default`
+    /// the struct's name (ADR-collections-v4 D10). The language below has no `Default`
     /// for it, so the lowering writes `or_insert_with` and the literal.
     pub defaulted_entries: collections::BTreeMap[i64, String],
     pub filter_patterns: collections::BTreeSet[i64],
@@ -587,11 +587,11 @@ pub struct CheckFacts {
     /// a view** (#676), by the key: built into text of its own, as `insert`'s
     /// is.
     pub owned_entry_keys: collections::BTreeSet[i64],
-    /// **`xs.clone()` of a list or a set**, by the call's id (ADR-collections-v3
+    /// **`xs.clone()` of a list or a set**, by the call's id (ADR-collections-v4
     /// D4): as the argument of `extend` it is written `xs.iter().cloned()`,
     /// no list in between.
     pub collection_clones: collections::BTreeSet[i64],
-    /// **`m.clone()` of a map**, by the call's id (ADR-collections-v3 D6, D4):
+    /// **`m.clone()` of a map**, by the call's id (ADR-collections-v4 D6, D4):
     /// as the argument of `extend` it is written
     /// `m.iter().map(|(k, v)| (k.clone(), v.clone()))`, no map in between.
     pub map_clones: collections::BTreeSet[i64],
@@ -643,7 +643,7 @@ pub struct CheckFacts {
     /// element's `Result`; with what the walk fails with, read off its type
     /// (#2742), for a `catch` around the walk to open.
     pub failing_item_receivers: collections::BTreeMap[i64, Vec[String]],
-    /// **A walk of a kept chain that lends its lines** (ADR-chain-loop-v1
+    /// **A walk of a kept chain that lends its lines** (ADR-chain-loop-v2
     /// D7, #2899), by its receiver's node: `count`, `join`, `fold`, `any` or
     /// `all` reads each line where the chain's state lends it, copying none.
     pub lent_walks: collections::BTreeSet[i64],
@@ -707,7 +707,7 @@ pub struct CheckFacts {
     pub generic_fn_slots: collections::BTreeMap[i64, Vec[bool]],
     pub pausing_lambdas: collections::BTreeMap[i64, FactPausing],
     /// **The list `map`s that may run element by element with the step their
-    /// result goes into** (ADR-chain-loop-v1 D1), by the call's id: the receiver is a
+    /// result goes into** (ADR-chain-loop-v2 D1), by the call's id: the receiver is a
     /// list and the lambda touches nothing and changes no name outside it.
     pub fused_maps: collections::BTreeSet[i64],
     pub paused_scopes: collections::BTreeSet[i64],
@@ -1025,7 +1025,7 @@ pub struct CheckFacts {
     pub view_fallbacks: collections::BTreeSet[i64],
     /// **A map read that jumps where it finds nothing** (`m[k] ?? return`),
     /// by the `??`: of a value that moves, the answer is a view of the map
-    /// (ADR-293 D28), which `view_changes` watches (#739).
+    /// (ADR-collections-v4 D38), which `view_changes` watches (#739).
     pub map_read_views: collections::BTreeSet[i64],
     /// **The keep plans the check made against `std` alone** (#727): the
     /// emitter's own, where it reads this check's facts.

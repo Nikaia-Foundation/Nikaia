@@ -132,7 +132,7 @@ fn coalescing_still_parses() {
 fn main() { let p = cli::args().nth(1) ?? "x" }"#,
     );
     // **`index::or` and not `unwrap_or_else`** since
-    // [ADR-293](../../../docs/specification/adr/adr-293.md) D5: the left of a
+    // [ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D16: the left of a
     // `??` may be a view into a container, so the two sides do not have the
     // same type and the language below is what joins them.
     assert!(rust.contains("nikaia_std::index::or("), "{rust}");

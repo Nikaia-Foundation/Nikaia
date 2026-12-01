@@ -1,5 +1,5 @@
 // `cloned` over a walk of a list of tuples hands the tuples themselves, not
-// views of them (#1303, ADR-384 D2): a tuple of numbers and one with text.
+// views of them (#1303, ADR-collections-v4 D11): a tuple of numbers and one with text.
 fn kept(out: Vec[(i64, i64)], other: Vec[i64]) -> Vec[(i64, i64)] {
 	return out.iter().filter(fn(found) { !other.contains(found.0) }).cloned().collect()
 }

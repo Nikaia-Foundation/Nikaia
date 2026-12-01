@@ -1,5 +1,5 @@
 // Steps on `io::lines()` kept in a name are a state over the stream's own
-// `next` (ADR-chain-loop-v1 D7, #2927); `cloned` copies each line it is
+// `next` (ADR-chain-loop-v2 D7, #2927); `cloned` copies each line it is
 // handed.
 use std::io
 

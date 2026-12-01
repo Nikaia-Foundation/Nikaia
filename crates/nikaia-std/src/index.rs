@@ -178,7 +178,7 @@ pub fn part_through<I: At<Out = std::ops::RangeInclusive<usize>>>(
 }
 
 /// **A read through the brackets answers what the container can promise**
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D4).
+/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D15).
 ///
 /// One trait with an **output type per container**, which is the same
 /// arrangement [`Set`] has and for the same reason: this emitter does not know
@@ -477,8 +477,8 @@ where
 }
 
 /// What a **map** read answers, before the `*` the emitter writes around every
-/// read takes it apart ([ADR-293](../../../docs/specification/adr/adr-293.md)
-/// D6).
+/// read takes it apart ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md)
+/// D17).
 ///
 /// A sequence read has to be a **value** — `return xs[at]` on a `-> i64` is the
 /// shape that says so — and a map read has to be an **option**. One trait
@@ -708,7 +708,7 @@ where
 }
 
 /// What `??` does, once the left of it may be a **view into a container**
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D4).
+/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D15).
 ///
 /// A map read answers `Option<&V>`, because the value reached is the map's and
 /// copying it is never something a compiler does on its own
@@ -776,7 +776,7 @@ impl<'a, T> Or<&'a [T]> for &'a Option<Vec<T>> {
 }
 
 /// **A map's text, read, with a literal after `??`**
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D28): the map hands
+/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D38): the map hands
 /// out its `String` by reference and the literal is a `&str`, so what the two
 /// can both be is a view of text - with nothing copied and nothing allocated.
 impl<'a> Or<&'a str> for Option<&'a String> {
@@ -788,7 +788,7 @@ impl<'a> Or<&'a str> for Option<&'a String> {
 /// **A map of held text views, read, with a literal after `??`**
 /// (ADR-tether-v1 D12): a map or list of views that drops entries holds each
 /// view as a `Held`, which reads as text, so what it and the literal can both
-/// be is a view of text, as a map's `String` is (ADR-293 D28).
+/// be is a view of text, as a map's `String` is (ADR-collections-v4 D38).
 impl<'a> Or<&'a str> for Option<&'a crate::tether::Held> {
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
         self.map(|held| &**held).unwrap_or_else(fallback)
@@ -798,7 +798,7 @@ impl<'a> Or<&'a str> for Option<&'a crate::tether::Held> {
 /// **A list's optional text, read, with a literal after `??`** (#342,
 /// ADR-279 D12): the list keeps its `String`, so the read is lent -
 /// `get(&ys, 1)` - and what it and the literal can both be is a view of text,
-/// as a map's is (ADR-293 D28).
+/// as a map's is (ADR-collections-v4 D38).
 impl<'a> Or<&'a str> for &'a Option<String> {
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
         self.as_deref().unwrap_or_else(fallback)
@@ -836,7 +836,7 @@ impl<'a, T> Or<&'a [T]> for &'a Option<crate::block::List<T>> {
 /// (#846, #848): `let (s, n) = m.get(k) ?? ("", 0)` over a map of
 /// `(String, i64)`. The map keeps the tuple, so the read is lent, and what the
 /// tuple and the literal tuple can both be is a tuple of views of text and the
-/// copy values, as for a lone text (ADR-293 D28). Nothing is copied. One impl
+/// copy values, as for a lone text (ADR-collections-v4 D38). Nothing is copied. One impl
 /// per arity (2, 3) and text position; a position is `String` (a view) or a
 /// `Copy` parameter (copied).
 macro_rules! or_tuple {
@@ -885,7 +885,7 @@ where
 }
 
 /// **A read of a map whose values are `T?` is one `T?`**
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D14): the map answers
+/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D25): the map answers
 /// `Option<&Option<T>>`, and a stored `None` and an absent key are both
 /// `None` here. Still a view of what the map keeps: nothing is copied.
 pub fn flat<T>(read: Option<&Option<T>>) -> Option<&T> {

@@ -317,12 +317,14 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
     let own = world.own.functions.contains_key(key);
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
     let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let mut nullable_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     if own {
         let mut next: i64 = 0;
         while ((next) as usize) < expanded.len() {
             let argument = unsafe { nikaia_std::proven::read(&expanded, (next) as usize) };
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             let var = match check_arguments_var_name(&nikaia_std::index::get(&wanted, nikaia_std::index::at(argument.at)).1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if check_arguments_nullable(&argument.found) { nullable_vars.insert(nikaia_std::block::Text::from(var.to_string())); }
             let literal = match argument.given {
                 None => false,
                 Some(value) => a_text_literal_expr(value),
@@ -346,6 +348,12 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut want = declared.clone();
         let mut found_here = argument.found.clone();
         if is_a_view_of_a_string(&found_here) { found_here = text_view.clone(); }
+        let var_here = check_arguments_var_name(&declared);
+        if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
+            let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if nullable_vars.contains(&var) && !ends_in_null(value) { state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor); }
+        }
         if contract.described && !own && check_arguments_holds_text_inside(&declared, 0) && !state.check_arguments_a_comptime(world, given_here) {
             state.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).", key, name), vec![format!("It's declared as `{}{}`; a value built at run time lives only as long as its function.", key, signature.shown(&contract.keeps))], Some(nikaia_std::block::Text::from("Declare the value as `comptime` and pass it by name."))));
             continue;

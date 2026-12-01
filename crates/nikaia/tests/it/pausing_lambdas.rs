@@ -62,7 +62,7 @@ fn program(body: &str) -> String {
 }
 
 /// **D1: `map` and `filter` hand back a sequence whose step pauses**, a loop
-/// the compiler writes (ADR-chain-loop-v1 D6, #2927): each pausing lambda is
+/// the compiler writes (ADR-chain-loop-v2 D6, #2927): each pausing lambda is
 /// awaited in its body, a second one after the first.
 #[test]
 fn map_and_filter_with_a_pausing_lambda_lower_to_a_pausing_sequence() {
@@ -143,7 +143,7 @@ fn a_lambda_that_does_not_pause_keeps_the_plain_closure() {
         Build::default(),
     );
     assert!(!rust.contains("nikaia_std::seq::"), "{rust}");
-    // The chain is one loop (ADR-chain-loop-v1 D6); its lambda stays the
+    // The chain is one loop (ADR-chain-loop-v2 D6); its lambda stays the
     // plain closure.
     assert!(rust.contains("|x| { x * 2 }"), "{rust}");
 }

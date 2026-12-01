@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1572 (Draft)
-**Date:** 2026-11-30
+**Version:** 0.0.1573 (Draft)
+**Date:** 2026-12-01
 
 ---
 
@@ -1946,7 +1946,7 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
-    **A chain runs element by element** ([ADR-chain-loop-v1](adr/adr-chain-loop-v1.md)). A list's
+    **A chain runs element by element** ([ADR-chain-loop-v2](adr/adr-chain-loop-v2.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
     them, as none is between the steps of `xs.iter().map(…).filter(…)`. This
@@ -1999,7 +1999,7 @@ The standard library provides types for groups of values.
     is absent and a key that holds `null` both answer `null`, and
     `m.contains_key(k)` tells them apart. `m[k] = null` **stores** `null` - the
     key is there afterwards - and `m.remove(k)` removes it
-    ([ADR-293](adr/adr-293.md)). A map whose keys it
+    ([ADR-collections-v4](adr/adr-collections-v4.md)). A map whose keys it
     **owns** — a `HashMap[String, V]`, a `HashMap[i64, V]` — takes a key
     written into it as its own and is lent one it is read with; `m[k] ?? "-"`
     over a map of text is a view of text.
@@ -2064,7 +2064,7 @@ length does not match `N` is refused with `NK1157` naming both numbers.
 `[v; n]` (4.5) is such a literal too: `let buf: Array[u8, 4096] = [0; 4096]`,
 where `n` is a number the build knows and equal to `N`.
 
-**An array is walked as a list is** ([ADR-collections-v3](adr/adr-collections-v3.md)):
+**An array is walked as a list is** ([ADR-collections-v4](adr/adr-collections-v4.md)):
 `for x in a` lends it (3.3), and `a.iter()`, on an array and on a run of one,
 is the sequence a list's `iter()` is, so `a.iter().zip(b.iter())`, `map`,
 `filter` and `enumerate` follow. Nothing is copied.

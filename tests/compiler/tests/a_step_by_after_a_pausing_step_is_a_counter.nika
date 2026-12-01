@@ -1,5 +1,5 @@
 // A `step_by` after a step whose lambda pauses, over a list, is a counter
-// down to the next item it hands out (ADR-chain-loop-v1 D6 rule 4, #2927):
+// down to the next item it hands out (ADR-chain-loop-v2 D6 rule 4, #2927):
 // in the loop a consumer ends, in a `for` over the chain, and in a chain
 // kept in a name, with the step there or on the kept chain.
 use std::time

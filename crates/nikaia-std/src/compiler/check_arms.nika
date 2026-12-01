@@ -105,7 +105,7 @@ fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
             Ty::Nullable(inner)
         },
         // **Two kept chains meet as a lending one only where both lend**
-        // (ADR-chain-loop-v1 D7, #2899): the enum of their states lends
+        // (ADR-chain-loop-v2 D7, #2899): the enum of their states lends
         // where each state does.
         (Ty::Seq { item, is_sync, pauses, fails, parallel, shape }, Ty::Seq { shape: other, .. }) => {
             let plain = Ty::Seq { item: item.clone(), is_sync: is_sync, pauses: pauses, fails: fails.clone(), parallel: parallel, shape: shape.clone() with { lends: false } }
@@ -235,7 +235,7 @@ impl CheckState {
         return Ty::Nullable(plain ?? Ty::Unknown)
     }
 
-    /// **A map's read beside an arm of its own is copied out** (ADR-293 D15,
+    /// **A map's read beside an arm of its own is copied out** (ADR-collections-v4 D26,
     /// ADR-387 D1, #2170): `match lit { true => 3, else => m[k] }` is an `i64?`
     /// of its own, since one owned arm decides it, so the read arm is copied
     /// out as `a_map_read_kept` copies one where a `T?` is wanted. Arms that

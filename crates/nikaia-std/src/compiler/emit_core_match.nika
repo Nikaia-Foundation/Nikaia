@@ -899,7 +899,7 @@ impl EmitState {
         let mut catch_all = 0
         for arm in arms {
             let mut at = -1
-            let member = member_of(world.words, self.declared_errors, world.library, arm.pattern)
+            let member = member_of(world.words, self.declared_errors, world.library, self.own_contracts, arm.pattern)
             if member != null {
                 let named = member ?? return
                 let mut k = 0
@@ -951,7 +951,7 @@ impl EmitState {
                 for arm in arms {
                     let at = home[k]
                     k += 1
-                    let foreign = member_of(world.words, self.declared_errors, world.library, arm.pattern)
+                    let foreign = member_of(world.words, self.declared_errors, world.library, self.own_contracts, arm.pattern)
                     if at >= 0 || foreign == null || arm.guard != null {
                         continue
                     }
@@ -985,7 +985,7 @@ impl EmitState {
                         continue
                     }
                     // An arm naming a type outside the set cannot match here.
-                    if pass == 1 && arm.guard == null && member_of(world.words, self.declared_errors, world.library, arm.pattern) != null {
+                    if pass == 1 && arm.guard == null && member_of(world.words, self.declared_errors, world.library, self.own_contracts, arm.pattern) != null {
                         continue
                     }
                     out.push(inner)
@@ -1032,7 +1032,7 @@ impl EmitState {
         let mut catch_all = 0
         for arm in arms {
             let mut at = -1
-            let member = member_of(world.words, self.declared_errors, world.library, arm.pattern)
+            let member = member_of(world.words, self.declared_errors, world.library, self.own_contracts, arm.pattern)
             if member != null {
                 let named = member ?? return
                 let mut k = 0
@@ -1141,7 +1141,7 @@ impl EmitState {
     /// travels in a sum, taken apart by member (ADR-280 D17).
     fn emit_core_match[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, arms: ref Vec[MatchArm], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **Chains over a stream joined by a `match` are an enum of their
-        // states** (ADR-chain-loop-v1 D7, #2899): each arm writes its
+        // states** (ADR-chain-loop-v2 D7, #2899): each arm writes its
         // state into its variant.
         let mut chains: Vec[Expr] = []
         for arm in arms {

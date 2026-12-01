@@ -1,4 +1,4 @@
-// `a ?? m.get(k)` with an owned `a: T?` (#995, ADR-293 D15): a number or a
+// `a ?? m.get(k)` with an owned `a: T?` (#995, ADR-collections-v4 D26): a number or a
 // value that copies is copied out of the map; text and a struct are copied
 // where the program writes `?.clone()` (ADR-282 D7).
 use std::collections

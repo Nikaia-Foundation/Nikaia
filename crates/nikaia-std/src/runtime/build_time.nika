@@ -11,7 +11,7 @@ pub fn shown_path(path: ref Array[String]) -> String sync {
     if path.len() <= 12 {
         return path.iter().join(" > ")
     }
-    // The ends are copied (ADR-collections-v3 D4): a list keeps what it is
+    // The ends are copied (ADR-collections-v4 D4): a list keeps what it is
     // given, and a part of `path` is only lent.
     let mut shown: Vec[String] = path[..<6].clone()
     shown.push("…")

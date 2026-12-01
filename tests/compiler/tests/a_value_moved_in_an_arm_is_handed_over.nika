@@ -1,5 +1,5 @@
 // A value handed over in an arm of an `if` or a `match` is gone after it
-// (#892, ADR-293 D29): bound by a `let`, passed to a function that keeps it
+// (#892, ADR-collections-v4 D39): bound by a `let`, passed to a function that keeps it
 // or stored in a field, each is NK2105, as `let s: P = t` is.
 struct P { name: String }
 struct H { p: P }

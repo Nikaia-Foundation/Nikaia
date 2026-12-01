@@ -354,6 +354,12 @@ impl EmitState {
                         }
                         out.push(inner_pad)
                         let st = out.mark()
+                        // The `resize` that made the list need its `mut` is
+                        // folded away here, so a list nothing changes later
+                        // must not draw rustc's unused-`mut` warning (#2778).
+                        if (head ?? "").trim_start().starts_with("let mut ") {
+                            out.push("#[allow(unused_mut)] ")
+                        }
                         if plain != null {
                             out.push(f"{head ?? ""}vec![{value.buf}; {count.buf}];")
                         } else {
@@ -1202,7 +1208,7 @@ impl EmitState {
     /// `m[k] = v`: **a write through the brackets is not an index** (ADR-080
     /// D2). `index::set` is `insert` for a map and an indexed assignment for a
     /// sequence, chosen by the language below on the container's type. The
-    /// value first, and then the write (ADR-293 D2): a read in the value ends
+    /// value first, and then the write (ADR-collections-v4 D13): a read in the value ends
     /// before the write begins.
     fn emit_stmt_assign_index[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, base: ref Expr, index: ref Expr, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let at = span.start as i64
@@ -1264,7 +1270,7 @@ impl EmitState {
         // **The container written into is a place** (0.0.238): `d[i][j] = v`
         // writes into the list `d[i]`, which the language below lends mutably.
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
-        // **A key the map keeps goes in as it is** (ADR-293 D27): it is not a
+        // **A key the map keeps goes in as it is** (ADR-collections-v4 D37): it is not a
         // position, and `at` is for positions.
         let form = self.map_key(index, true)
         if form != null {
@@ -1303,7 +1309,7 @@ impl EmitState {
     /// keeps its handle and nothing is copied (ADR-stream-buffers-v1 D1), and
     /// the handle no field points into any more is dropped; a struct with one
     /// view field is held by the new keeps alone. The value first,
-    /// then the position, as a plain write runs them (ADR-293 D2). False,
+    /// then the position, as a plain write runs them (ADR-collections-v4 D13). False,
     /// writing nothing, where the plan holds no value there.
     fn emit_stmt_assign_rehold[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, keeper: ref Expr, index: ref Expr, field: winnow_grammar::Symbol, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let at = span.start as i64
@@ -1408,8 +1414,8 @@ impl EmitState {
 
     /// `xs[i] += d` at a position proved inside (#387): the slot is a number,
     /// so it is read once and written back, neither without its check - the
-    /// value first, then the position, as the plain write runs them (ADR-293
-    /// D2). Where the operation is proved too it is the operation alone.
+    /// value first, then the position, as the plain write runs them (ADR-collections-v4
+    /// D13). Where the operation is proved too it is the operation alone.
     fn emit_stmt_assign_slot[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, target: ref Expr, op: ref BinaryOp?, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let at = span.start as i64
         let given = op ?? return false
@@ -1657,7 +1663,7 @@ impl EmitState {
             let pad = "    ".repeat(depth)
             let inner = "    ".repeat(depth + 1)
             // **The steps between the stream and the loop are the loop's**
-            // (ADR-chain-loop-v1 D6, #2899): `filter`, `take`, `skip` and
+            // (ADR-chain-loop-v2 D6, #2899): `filter`, `take`, `skip` and
             // `step_by` are conditions and counters before the body, over
             // the pool's cursor, and no library walks them.
             let mut steps: Vec[Expr] = []
@@ -1671,7 +1677,7 @@ impl EmitState {
                 }
             }
             // **A `for` over lines a step turns into values is the loop's
-            // too** (ADR-chain-loop-v1 D6, #2899): `map` and a pausing
+            // too** (ADR-chain-loop-v2 D6, #2899): `map` and a pausing
             // `map` compute the value in the body, over the pool's cursor,
             // and the name is bound to it.
             if pool == null && self.facts.fallible_loops.contains(at) {
@@ -1700,7 +1706,7 @@ impl EmitState {
                 }
             }
             // **A `for` over a chain whose step pauses over a plain sequence
-            // is one loop too** (ADR-233 D1, ADR-chain-loop-v1 D6, #2927):
+            // is one loop too** (ADR-233 D1, ADR-chain-loop-v2 D6, #2927):
             // the sequence's cursor, the steps at the head of the body with
             // each pausing lambda awaited there, and the name bound to what
             // they hand out.
@@ -1761,7 +1767,7 @@ impl EmitState {
             return
         }
         // **A `for` over a chain of a list's elements is one loop**
-        // (ADR-chain-loop-v1 D6, #2927): the steps open the body.
+        // (ADR-chain-loop-v2 D6, #2927): the steps open the body.
         if !viewed && !self.facts.fallible_loops.contains(at) && !self.facts.timed_loops.contains(at) && !self.facts.lent_stream_loops.contains(at) {
             let copied = self.emit_stmt_loop_copies(world, bindings, at)
             if self.emit_list_for(world, walk, out, host, iter, bound, allowed, copied, body, depth, flow, scope) {
@@ -1791,7 +1797,7 @@ impl EmitState {
         }
         // **A `for` lends** (ADR-094 D4), a place and not a call, a range or a
         // literal; **a name holding a sequence is not a place that lends**
-        // (ADR-293 D19): the checker says which loops walk by value.
+        // (ADR-collections-v4 D30): the checker says which loops walk by value.
         let lends = is_a_place(iter) && !self.facts.owned_loops.contains(at) && !timed
         let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body)
         self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)
@@ -2033,7 +2039,7 @@ impl EmitState {
     fn emit_stmt_for_iter[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, iter: ref Expr, lends: bool, indexed: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match iter {
             // **A range written into the `for` stays the language below's own**
-            // (ADR-293 D18): it is walked once, where it stands.
+            // (ADR-collections-v4 D29): it is walked once, where it stands.
             Expr::Range { .. } => {
                 self.emit_core_bare_range(world, walk, out, host, iter, depth, flow, scope)
                 return
@@ -2072,7 +2078,7 @@ impl EmitState {
             self.emit_core_postfix_base(world, walk, out, host, iter, depth, flow, scope)
         } else {
             // **A list's `map` walked by a `for` runs element by element with
-            // its body** (ADR-chain-loop-v1 D1): no list is built to be walked.
+            // its body** (ADR-chain-loop-v2 D1): no list is built to be walked.
             if self.facts.fused_maps.contains(node_key(iter)) {
                 walk.fused.insert(node_key(iter))
             }

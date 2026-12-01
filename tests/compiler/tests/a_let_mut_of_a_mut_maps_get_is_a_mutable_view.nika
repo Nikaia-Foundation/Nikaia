@@ -1,5 +1,5 @@
 // #952: `let mut x = m.get(k) ?? <jump>` over a `mut` map or list is the same
-// mutable view of the entry as `m[k]` (#816, ADR-293 D1): `get_mut` below.
+// mutable view of the entry as `m[k]` (#816, ADR-collections-v4 D12): `get_mut` below.
 use std::collections
 
 struct C { pub ensures: Vec[String] }
