@@ -1597,6 +1597,27 @@ fn emit_async_taken(walk: ref EmitWalk, takes: ref Vec[String]?, id: i64, line: 
     return (f"{{ let __taken_{id} = std::cell::Cell::new(({tuple})); ", f"let ({tuple}) = __taken_{id}.into_inner(); ", " }")
 }
 
+/// **A bound task's body, the lifetime of what it borrows erased**
+/// (ADR-async-v7 D8, ADR-218 D4, #3032): its rest lives in a cell of its
+/// block, which safe Rust makes borrow up to the block's end, so a main-line
+/// change after its join would be refused. The cell is declared after every
+/// binding the task names, `nikaia-std` drops the task at its join or the
+/// cell's drain, and the checker refuses every main-line change or move of a
+/// binding the task names before that (NK2104): the one operation that proof
+/// licenses, inside `unsafe`, the body bound outside it. **A gated cell in a
+/// block below its group's is declared in the group's block** (#2653),
+/// before the bindings of that inner block, which the task is handed rather
+/// than lent (`emit_async_taken`): there the body keeps its lifetime, and
+/// rustc still checks that hand-over. The statement that starts the task
+/// counts itself in `statements_open` while it is written, which
+/// `emit_stmt_declare_rests` reads after.
+fn emit_async_erased(walk: ref EmitWalk, line: ref String, body: ref String) -> String {
+    if line != "" && walk.async_top >= 0 && walk.statements_open - 1 > walk.async_top {
+        return body.clone()
+    }
+    return f"{{ let __body = {body}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}"
+}
+
 /// **A pause of a gated group's main line** (D37): the group's running tasks
 /// are polled meanwhile, and those waiting for a place start as places free,
 /// as where it waits for one of them. Inside a task's body no gate is in the
@@ -2324,7 +2345,8 @@ impl EmitState {
             if line != "" {
                 walk.async_gated.insert(cell)
             }
-            let mut made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            let made_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+            let mut made_text = f"{name}.{made}{emit_async_erased(walk, line, made_body)})"
             // **Its fallback waits for its handle's word too** (D22, #2940).
             if hold != "" {
                 made_text = emit_async_holding(hold, made_text)
@@ -2347,7 +2369,8 @@ impl EmitState {
                 if admission != "" {
                     kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                 }
-                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}).await); }}", mark, body)
+                let kept_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{emit_async_erased(walk, line, kept_body)}).await); }}", mark, body)
                 walk.async_kept.push(cell.clone())
                 walk.async_gated.insert(cell)
                 return
@@ -2392,7 +2415,8 @@ impl EmitState {
                         kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                     }
                 }
-                held = f"{name}.{kept}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}).await"
+                let kept_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+                held = f"{name}.{kept}{emit_async_erased(walk, line, kept_body)}).await"
                 walk.async_kept.push(cell.clone())
                 if line != "" {
                     walk.async_gated.insert(cell)

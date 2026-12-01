@@ -215,7 +215,12 @@ its window:
   not for `b`. The value lives in `a`'s block and outlives both.
 * **The window changes it:** a `mut` method, an assignment or a `mut` argument
   on `a` in the window of a task that names `a` is `NK2104`, naming `a`. After
-  the main line has waited for that task, it is allowed.
+  the main line has waited for that task, it is allowed. That proof is what
+  lets the generated Rust write it: a bound task's rest lives in a cell of
+  its block (Part I 8.2), which safe Rust would make borrow `a` up to the
+  block's end, so its body is started through the `joined-borrow` crate
+  ([ADR-218](adr-218.md) D4), which erases the lifetime of what it borrows;
+  `nikaia-std` drops the task at its join or the cell's drain (#3032).
 * **The task moves it:** `b`'s task takes `a` by value. `a` is handed to `b`'s
   task where `b` starts; a later mention of `a`, on the main line or in another
   task, is a use after the hand-over (`NK2105`), and the main line never waits

@@ -95,6 +95,13 @@ mod tls;
 /// ([ADR-284](../../../docs/specification/adr/adr-284.md) D5-D7): the wrapper
 /// the compiler writes calls into here for every raw pointer it is handed.
 pub use c_boundary;
+/// **A bound task's body with the lifetime of what it borrows erased**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D8,
+/// ADR-218 D4): the generated code calls `joined::erase` inside `unsafe` at
+/// the start of a task whose rest a [`task::Rest`] keeps, where the checker's
+/// D8 window refuses every main-line change or move of what the task names
+/// until its join, and nowhere else.
+pub use joined_borrow as joined;
 /// **An index the compiler proved inside**, read and written without its
 /// check: `--optimization=remove-bounds-checks`
 /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
