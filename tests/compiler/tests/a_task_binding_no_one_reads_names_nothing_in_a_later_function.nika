@@ -3,7 +3,7 @@
 // join of `nested`'s task (`cannot find value __task_N`, #3041).
 fn sum_to(n: i64) -> i64 {
 	let mut s = 0
-	for i in 0..n { s += i }
+	for i in 0..<n + 1 { s += i }
 	return s
 }
 
