@@ -4153,10 +4153,14 @@ task's own fallback takes is handled there and cancels no sibling (D36). A task 
 `task::OverBudget` (Part II, Chapter 12) and fails only itself.
 
 **A body that holds an `async` form pauses**, so it is not `sync`, whatever
-its tasks do (Part II, 12.1). A task that never pauses runs on the pool
-where tasks run in parallel; at `no`, it runs when the main line next
-pauses or waits, so that the pausing tasks written before that point are
-started first. A child task that pauses is run by its group, on the group's
+its tasks do (Part II, 12.1). Where tasks run in parallel, a task that
+never pauses runs on the pool beside the main line: from its start where
+its captured values can be copied, moved or shared with it for its run, or
+where the main line does not pause before its value is first needed;
+otherwise from the start of the part of the main line that needs its value.
+Where its value is first needed, the group's thread waits for it. At `no`,
+it runs when the main line next pauses or waits, so that the pausing tasks
+written before that point are started first. A child task that pauses is run by its group, on the group's
 thread, and is never handed to the runtime. An `async` form inside an open lock
 is refused (`NK2203`).
 
