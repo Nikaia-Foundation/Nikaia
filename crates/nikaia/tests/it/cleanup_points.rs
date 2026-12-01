@@ -568,37 +568,39 @@ const BRANCHES: &str = "use std::time\n\
     }\n\
     \n\
     fn both() -> i64 throws {\n\
-    \x20   let pair = overlap {\n\
-    \x20       {\n\
+    \x20   let (x, y) = async {\n\
+    \x20       let first = async fn {\n\
     \x20           let f = Flaky { name: f\"first\" }\n\
     \x20           refuse(f\"the first branch\")\n\
     \x20       }\n\
-    \x20       {\n\
+    \x20       let second = async fn {\n\
     \x20           let g = Flaky { name: f\"second\" }\n\
     \x20           2\n\
     \x20       }\n\
+    \x20       (first, second)\n\
     \x20   }\n\
-    \x20   return pair.0 + pair.1\n\
+    \x20   return x + y\n\
     }\n\
     \n\
-    fn quiet() -> i64 {\n\
-    \x20   let pair = overlap {\n\
-    \x20       {\n\
+    fn quiet() -> i64 throws {\n\
+    \x20   let (x, y) = async {\n\
+    \x20       let left = async fn {\n\
     \x20           let a = Noted { name: f\"a\" }\n\
     \x20           time::sleep(20.millis())\n\
     \x20           println(\"a done\")\n\
     \x20           1\n\
     \x20       }\n\
-    \x20       {\n\
+    \x20       let right = async fn {\n\
     \x20           let b = Noted { name: f\"b\" }\n\
     \x20           println(\"b done\")\n\
     \x20           2\n\
     \x20       }\n\
+    \x20       (left, right)\n\
     \x20   }\n\
-    \x20   return pair.0 + pair.1\n\
+    \x20   return x + y\n\
     }\n\
     \n\
-    fn main() {\n\
+    fn main() throws {\n\
     \x20   println(f\"quiet {quiet()}\")\n\
     \x20   let n = both() catch {\n\
     \x20       println(f\"{error.full()}\")\n\
@@ -607,15 +609,15 @@ const BRANCHES: &str = "use std::time\n\
     \x20   println(f\"both {n}\")\n\
     }\n";
 
-/// **Each `overlap` branch settles what it parks** (D3, ADR-292 D10): the
-/// branches run at once in one task, and each has a queue of its own, so a
-/// branch's values are cleaned up at its own end. A cleanup that fails while
-/// its branch is failing joins **that branch's** error, and a later branch's
-/// failure joins the winner's list after it - also where the first error
-/// arrived in the box from a callee's typed channel, which has no envelope of
-/// its own to hold a list.
+/// **Each task of a group settles what it parks** (D3, ADR-292 D10): the
+/// tasks run at once, and each has a queue of its own, so a task's values are
+/// cleaned up at its own end. A cleanup that fails while its task is failing
+/// joins **that task's** error, and a later task's failure joins the first
+/// one's list after it (ADR-async-v7 D21) - also where the first error arrived
+/// in the box from a callee's typed channel, which has no envelope of its own
+/// to hold a list.
 #[test]
-fn an_overlap_branch_settles_its_own_and_joins_its_own_error() {
+fn a_group_task_settles_its_own_and_joins_its_own_error() {
     for how in [Build::default(), Build::parallel()] {
         let (out, err, ok) = ran("branches", BRANCHES, how);
         assert!(ok, "{err}");

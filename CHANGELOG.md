@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1573] — 2026-12-01
+
+**Builders' changes (#990)**
+- Tests: the cleanup branch and scope-join `it` programs now use `async { }` groups with value tasks (ADR-async-v7).
+- A value task (`async fn { … }`, in a tuple or a group) whose body holds a value with a failing cleanup no longer loses its other errors from the function's set (`error.full()` in the caller's `catch` was NK1245), and each pausing task of a group settles what it parks, so its cleanup failure joins its own error as its own entry.
+
 ## [0.0.1572] — 2026-11-30
 
 **Builders' changes (#2988, #2997, #2998, #2999, #3001)**

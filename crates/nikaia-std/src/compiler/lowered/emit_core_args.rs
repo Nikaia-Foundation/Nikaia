@@ -1397,6 +1397,12 @@ impl EmitState {
             body.push_around(&format!("{}.bound(async {{ let __nikaia_value = {}; Ok::<_, {}>(__nikaia_value) }}).await?", deadline, mark, own), &mark, &inner);
         }
         let site = emit_async_site(scope);
+        if !fallback && walk.async_pausing && own == boxed && nikaia_std::index::or(self.facts.settle_fns.get(&scope.function), || false) {
+            let kind = emit_settle_kind(host.overlaps_user_code());
+            let inner = body;
+            body = EmitOut::empty();
+            body.push_around(&format!("nikaia_std::cleanup::branch_after::<{}, _, _, _>(async {{ let __nikaia_value = {}; Ok::<_, {}>(__nikaia_value) }}, {}).await?", kind, mark, own, site), &mark, &inner);
+        }
         if raised && !fallback {
             let inner = body;
             body = EmitOut::empty();
