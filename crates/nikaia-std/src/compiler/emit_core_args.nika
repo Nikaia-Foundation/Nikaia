@@ -2225,6 +2225,16 @@ impl EmitState {
         if !body.buf.contains(f"let __hold = {hold};") {
             hold = ""
         }
+        // **A task that never pauses runs on the pool beside the main line**
+        // (ADR-async-v7 D20, #3011): its words are copied in, and the group
+        // waits for its value where it is needed, as for a pausing task. A
+        // body that throws (`?`) stays, its failure is the group's; a panic
+        // comes back to the group as a crash.
+        if host.overlaps_user_code() && walk.async_pausing && self.facts.async_pooled.contains(id) && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self") {
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
+        }
         // **A task bound by a deadline** (D16) is cancelled where it pauses
         // once the deadline has passed, and ends with `task::TimedOut`; one
         // that never pauses runs to its end before any wait could see it.

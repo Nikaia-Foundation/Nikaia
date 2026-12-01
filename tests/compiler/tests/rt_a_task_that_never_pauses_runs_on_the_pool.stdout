@@ -1,0 +1,12 @@
+no, exit 0:
+runs beside the main line: false
+sums 1501501
+row 1, row 2
+crashed: boom
+task stopped: true
+yes, exit 0:
+runs beside the main line: true
+sums 1501501
+row 1, row 2
+crashed: boom
+task stopped: true

@@ -812,6 +812,14 @@ pub fn budget_running(bytes: usize) {
     }
 }
 
+/// **The running task's budget in bytes** (D15), where a block is in place:
+/// what a part of the task run on another thread is given there, in a block
+/// of its own (ADR-async-v7 D20).
+pub fn budget_of_running() -> Option<usize> {
+    // SAFETY: as in `budget_running`; only read.
+    current().map(|block| unsafe { (*block.chain.get()).budget } * BLOCK)
+}
+
 /// **Count `bytes` held outside against the running block** (D9, D10):
 /// what [`Counting`] calls on every allocation and free; nothing where no
 /// block is in place.
