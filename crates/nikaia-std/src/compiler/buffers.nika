@@ -1342,7 +1342,7 @@ fn let_statement(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, holes_of: f
             // a view of its text field does (`lent_origins`); the
             // struct moved or a field of another type taken is no view of it.
             if names.len() == 1 {
-                let held = struct_made_by(value, ask, unaliased)
+                let held = struct_made_by(value, ask, unaliased) ?? struct_made_here(value, ask)
                 if held != null {
                     let no_callee: String = ""
                     let id = (at, no_callee)
@@ -1586,6 +1586,31 @@ fn struct_made_by(value: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String)
         else => return null,
     }
     let found = ask.own.types[name] ?? ask.library.types[name] ?? return null
+    for field in found.fields {
+        let text = match field.ty {
+            Ty::Named { name, .. } => a_viewed_buffer(name),
+            else => false,
+        }
+        if text {
+            return name
+        }
+    }
+    return null
+}
+
+// **A struct literal of the program's own that holds text of its own**
+// (ADR-views-v4 D9, D32, #2815): `N { raw: make() }` of a struct that holds
+// no view owns its text as one a call hands back does (`struct_made_by`).
+fn struct_made_here(value: ref Expr, ask: ref BufferAsk) -> String? {
+    let name = match value {
+        Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
+        else => return null,
+    }
+    let result = Ty::Named { name: name.clone(), args: [], view: false }
+    if a_struct_of_views(result, ask) {
+        return null
+    }
+    let found = ask.own.types[name] ?? return null
     for field in found.fields {
         let text = match field.ty {
             Ty::Named { name, .. } => a_viewed_buffer(name),
@@ -2554,6 +2579,23 @@ fn lent_origins(expr: ref Expr, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Ve
     return out
 }
 
+// **A struct of its own handed whole** to a callee whose result, or whose
+// `mut` parameter, its contract says views it (ADR-views-v4 D9, D32, #2815):
+// `first(n)`, `walk(n, out)` point into `n`, as `first(n.raw)` does. Only
+// where the contract names the parameter: a callee whose borrows are unknown
+// is no reason to put a struct in the keep.
+fn held_whole(arg: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> (i64, String)? {
+    let local = match arg {
+        Expr::Variable(name, _) => local_of(ask.names.resolve(name), walk) ?? return null,
+        else => return null,
+    }
+    if !walk.holders.contains_key(local.at) {
+        return null
+    }
+    let no_callee: String = ""
+    return (local.at, no_callee)
+}
+
 // **The origins of an expression's value**: where its views may point.
 fn origins_of(expr: ref Expr, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, mut walk: BufferWalk) -> collections::BTreeSet[(i64, String)] {
     let none: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
@@ -2832,8 +2874,18 @@ fn call_origins(func: ref Expr, args: ref Vec[Expr], ask: ref BufferAsk, holes_o
         return out
     }
     let mut position = 0
+    let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
     for arg in args {
-        let of = lent_origins(arg, ask, holes_of, unaliased, walk)
+        let mut of = lent_origins(arg, ask, holes_of, unaliased, walk)
+        let whole = held_whole(arg, ask, walk)
+        let mut stored = of.clone()
+        if whole != null {
+            stored.insert(whole?.clone() ?? (0, ""))
+            if borrowed.contains(position) {
+                of.insert(whole?.clone() ?? (0, ""))
+            }
+        }
+        each.push(stored)
         // **Only what the result borrows from is a source** (#735): a
         // parameter used as a map key or only compared hands nothing back.
         let lent = borrowed.is_empty() || borrowed.contains(position)
@@ -2852,11 +2904,11 @@ fn call_origins(func: ref Expr, args: ref Vec[Expr], ask: ref BufferAsk, holes_o
             if a_static_view_result(contract) {
                 return out
             }
-            made_arguments(contract, named, args, ask, unaliased, out, walk)
+            made_arguments(contract, named, args, each, ask, unaliased, out, walk)
         } else if ask.library.functions.contains_key(named) {
             let contract = ask.library.functions[named] ?? return by_args
             owned = answered_by(contract, named, args, ask, out, walk)
-            made_arguments(contract, named, args, ask, unaliased, out, walk)
+            made_arguments(contract, named, args, each, ask, unaliased, out, walk)
         }
         if owned {
             return out
@@ -2972,8 +3024,8 @@ fn holds_a_struct_of_views(ty: ref Ty, ask: ref BufferAsk) -> bool {
 // where the view leaves through its result. A callee that takes a keep of its
 // own puts only what it makes in it: an argument made in the call that its
 // result views is still the caller's to keep, `parse(parts.join("\n"))`.
-fn made_arguments(contract: ref FnContract, named: ref String, args: ref Vec[Expr], ask: ref BufferAsk, unaliased: fn(ref String) -> String sync, mut out: collections::BTreeSet[(i64, String)], mut walk: BufferWalk) {
-    stored_arguments(contract, named, args, ask, unaliased, walk)
+fn made_arguments(contract: ref FnContract, named: ref String, args: ref Vec[Expr], each: ref Vec[collections::BTreeSet[(i64, String)]], ask: ref BufferAsk, unaliased: fn(ref String) -> String sync, mut out: collections::BTreeSet[(i64, String)], mut walk: BufferWalk) {
+    stored_arguments(contract, named, args, each, ask, unaliased, walk)
     let signature = contract.signature ?? return
     let result = signature.result ?? return
     if !a_result_of_views(result, ask) {
@@ -3008,8 +3060,11 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 
 // **An argument made in the call whose view the callee keeps in another
 // argument's place** (ADR-tether-v1 D27): `words(f"a b {1}", v)` - a source that
-// flows into `v`, so it lives in the keep of the frame that keeps `v`.
-fn stored_arguments(contract: ref FnContract, named: ref String, args: ref Vec[Expr], ask: ref BufferAsk, unaliased: fn(ref String) -> String sync, mut walk: BufferWalk) {
+// flows into `v`, so it lives in the keep of the frame that keeps `v`. **An
+// argument the caller made before** flows its own origins into `v` (ADR-views-v4
+// D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
+// puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
+fn stored_arguments(contract: ref FnContract, named: ref String, args: ref Vec[Expr], each: ref Vec[collections::BTreeSet[(i64, String)]], ask: ref BufferAsk, unaliased: fn(ref String) -> String sync, mut walk: BufferWalk) {
     let copying: Vec[ref Ledger] = [ask.own, ask.library]
     for entry in contract.stores {
         let parts = entry.split(":").collect()
@@ -3021,7 +3076,17 @@ fn stored_arguments(contract: ref FnContract, named: ref String, args: ref Vec[E
         if place < 0 || k < 0 || place >= args.len() || k >= args.len() {
             continue
         }
-        if !made_in_the_call(args[k]) || !lends_in(contract, k, copying) || buffers_view_call(args[k], ask, unaliased) {
+        if !lends_in(contract, k, copying) {
+            continue
+        }
+        if !made_in_the_call(args[k]) {
+            if k < each.len() {
+                let root = root_of(ask.names, args[place]) ?? continue
+                flow_into(root, each[k].clone(), walk)
+            }
+            continue
+        }
+        if buffers_view_call(args[k], ask, unaliased) {
             continue
         }
         let root = root_of(ask.names, args[place]) ?? continue
