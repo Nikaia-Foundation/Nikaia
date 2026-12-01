@@ -918,7 +918,7 @@ fn check_core_ops_a_word(ty: ref Ty) -> bool {
     }
 }
 
-/// **`a ?? b`** (Part I 3.5, ADR-279, ADR-293): the first that has a value.
+/// **`a ?? b`** (Part I 3.5, ADR-279, ADR-collections-v4): the first that has a value.
 /// **A boxed field of a value of its own, taken by `??`, leaves its box**
 /// (ADR-327 D16, #2406): `read.code ?? return …` moves the field, which the
 /// box's `open` does (`boxed_moves`); a field read off a view, or one that
@@ -967,7 +967,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         return left
     }
     let from_a_map = check_core_ops_from_a_map(state, world, value, read_now)
-    // **A fallback that jumps takes its takings with it** (ADR-293 D30).
+    // **A fallback that jumps takes its takings with it** (ADR-collections-v4 D40).
     let from = state.taken_so_far()
     state.flow.lending_let = lending
     // **A vector made for the fallback is of the type the left side holds**
@@ -999,7 +999,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         let shown = arith_shown(written_expression(world.words, value))
         state.findings.push(check_refusal("NK1342", span, f"The compiler can't tell what type `{shown}` holds, so it can't tell what the fallback of this `??` becomes.", ["What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7)."], "Write the type down where the value is made, such as `let x: T? = …`."))
     }
-    // **A map read past a jump is a view of the map** (ADR-293 D28, #739),
+    // **A map read past a jump is a view of the map** (ADR-collections-v4 D38, #739),
     // unless it holds a word by its kind (ADR-279 D8, #1842).
     let a_word_held = state.a_word_by_its_kind(world, unviewed_type(inner))
     if from_a_map && nullable && moves(inner) && !a_word_held && state.jumps(world, fallback) {
@@ -1078,7 +1078,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         if inner == check_core_ops_view("str") {
             state.facts.view_fallbacks.insert(id_of(fallback) as i64)
         }
-        // **A map's text, read, is a view of it** (ADR-293 D28).
+        // **A map's text, read, is a view of it** (ADR-collections-v4 D38).
         if inner == check_core_ops_named("String") && from_a_map {
             state.facts.view_fallbacks.insert(id_of(fallback) as i64)
             return check_core_ops_view("str")
@@ -1132,7 +1132,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         return view_of_type(other)
     }
     // **And a name of text of its own beside the text a map holds** (ADR-279
-    // D7, ADR-293 D28, #1324): the name is viewed where it stands, so
+    // D7, ADR-collections-v4 D38, #1324): the name is viewed where it stands, so
     // `m[k] ?? k` is a view of text, as `m[k] ?? "z"` is, and `k` is not
     // taken. Never `k.into()`, which left the type to the language below.
     // Text both sides hold, or a view of text both sides are (a map and a
@@ -1185,7 +1185,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         return inner
     }
     // **Text made here beside the text a map holds** (#1322): what a map
-    // holds, read, is a view of it (ADR-293 D28), so the answer is a view of
+    // holds, read, is a view of it (ADR-collections-v4 D38), so the answer is a view of
     // text and the fallback goes into a slot, as above. Never left to the
     // language below: `index::or(m.get(k), || made.into())` asks it a type
     // it cannot tell.
@@ -1274,7 +1274,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
     if nullable && check_core_ops_nullable(other) {
         state.facts.optional_fallbacks.insert(id_of(expr) as i64)
         // **A map's read as that fallback is kept beside a `T?` of its own**
-        // (ADR-293 D15, #995): copied out where `T` copies, else refused
+        // (ADR-collections-v4 D26, #995): copied out where `T` copies, else refused
         // with the `?.clone()` to write (ADR-282 D7).
         state.a_map_read_kept(world, other, left, fallback, span)
         // **Beside `null` it is the left side's type** (#1340): a `ref T?`

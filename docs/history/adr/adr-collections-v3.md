@@ -7,14 +7,14 @@
 map has `extend` (#1605); whether `Array[T, N]` gets `iter()` and the sequence
 surface of `Vec::iter()`, which was `NK1171` (#955); whether `BTreeSet` and
 `HashSet` get it too (#1006)
-**History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
+**History:** the records this one replaces are archived in [`docs/history/adr`](README.md); read them only for how the decision was reached
 **Supersedes / Related:** takes every decision on collections from the two
 records now in the history: the `entry` and `extend` decisions keep their
 numbers D1-D6, the `iter()` decisions on arrays and sets are D7-D9;
-[ADR-288](adr-288.md) D11 (what `std` offers is decided by the coherence of its types; stands, applied here);
-[ADR-253](adr-253.md) D2 (`a.extend(b)` joins a list to another): changed by D3 to the argument every `extend` takes;
+[ADR-288](../../specification/adr/adr-288.md) D11 (what `std` offers is decided by the coherence of its types; stands, applied here);
+[ADR-253](../../specification/adr/adr-253.md) D2 (`a.extend(b)` joins a list to another): changed by D3 to the argument every `extend` takes;
 [ADR-293](adr-293.md) section 6 (an `entry` door of the language's own stays open);
-[ADR-282](adr-282.md) D7, D9 (a copy is the one the program writes; the compiler writes the one below);
+[ADR-282](../../specification/adr/adr-282.md) D7, D9 (a copy is the one the program writes; the compiler writes the one below);
 Part I 3.3 (a `for` lends its list), 4.5 (`Array[T, N]`)
 
 ## 1. Question

@@ -249,8 +249,8 @@ where
     }
 }
 
-/// **The same for pairs going into a map** ([ADR-293](../../../docs/specification/adr/adr-293.md)
-/// D2): the key, the value or both handed over as either kind, whichever of the
+/// **The same for pairs going into a map** ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md)
+/// D13): the key, the value or both handed over as either kind, whichever of the
 /// map's two is text both kinds flow into.
 #[allow(clippy::type_complexity)]
 pub trait EitherPairs<K, V>: Iterator<Item = (K, V)> + Sized {

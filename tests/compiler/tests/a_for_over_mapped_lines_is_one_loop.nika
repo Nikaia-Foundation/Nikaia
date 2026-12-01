@@ -1,6 +1,6 @@
 // A `for` over `io::lines()` through `map`, a pausing `map`, `filter` and
 // `take` is one loop the compiler writes over the stream's pool, the value
-// computed in its body (ADR-chain-loop-v1 D6, #2899).
+// computed in its body (ADR-chain-loop-v2 D6, #2899).
 use std::io
 use std::time
 

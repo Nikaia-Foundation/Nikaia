@@ -1,5 +1,5 @@
 // A list's `map` whose result goes straight into the next step runs element
-// by element with it, where every lambda touches nothing (ADR-chain-loop-v1 D1): the
+// by element with it, where every lambda touches nothing (ADR-chain-loop-v2 D1): the
 // output is today's, a chain whose lambda prints runs as written, and a `for`
 // over such a `map` builds no list first, which a step that stops the task
 // shows: the body has run for the elements before it (D2).

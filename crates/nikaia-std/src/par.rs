@@ -8,8 +8,8 @@
 //! `Iterator::count` does, and what the lambda may do - not change a name
 //! outside it (`NK2107`), and for `fold`'s, not pause (`NK2209`) - is asked
 //! by the checker at both. A `map`, `filter` or `for_each` whose lambda
-//! pauses runs one task per element instead, `seq::fan_map` and its
-//! siblings over the walk made here ([`Fanned`], ADR-async-v7 D25).
+//! pauses runs one task per element instead, a state the compiler writes
+//! over the walk made here and [`fanned`] ([`Fanned`], ADR-async-v7 D25).
 //!
 //! **What rayon has only for a walk whose length is known** - `take`, `skip`,
 //! `step_by`, `rev`, `zip` - goes through a list here, so it works after a
@@ -342,6 +342,63 @@ impl<'a, T> Fanned for std::slice::Iter<'a, T> {}
 impl<'a, T: 'a + Copy, I: Iterator<Item = &'a T>> Fanned for std::iter::Copied<I> {}
 
 impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<I> {}
+
+/// **The tasks of a `par_iter` step whose lambda pauses, run to their ends**
+/// (ADR-async-v7 D24, D25, D26; ADR-platform-layer-v1): one task per
+/// element, at most `limit` at once, polled on the thread that awaits the
+/// call until each has ended, and their results in input order, whatever
+/// order they end in. The call is their group (D4): it returns when every
+/// one has ended, and `user_parallelism` changes the duration only (D25).
+///
+/// The platform part of such a step, and the whole of it here: polling
+/// futures is the language below's, and this is the one call that does it.
+/// What the results are for (a `map`'s values, a `filter`'s choice, the
+/// steps and the walk after them) is the state the compiler writes around
+/// it (ADR-chain-loop-v2 D7, `emit_call_fan_entry`).
+pub async fn fanned<T, U>(
+    items: impl Iterator<Item = T>,
+    limit: Option<usize>,
+    f: &impl AsyncFn(T) -> U,
+) -> std::collections::VecDeque<U> {
+    let cap = limit.unwrap_or(usize::MAX).max(1);
+    let mut items = items;
+    let mut more = true;
+    let mut out: Vec<Option<U>> = Vec::new();
+    let mut running = Vec::new();
+    std::future::poll_fn(|cx| {
+        loop {
+            while more && running.len() < cap {
+                match items.next() {
+                    Some(item) => {
+                        running.push((out.len(), Box::pin(f(item))));
+                        out.push(None);
+                    }
+                    None => more = false,
+                }
+            }
+            let before = running.len();
+            let mut at = 0;
+            while at < running.len() {
+                let (slot, task) = &mut running[at];
+                if let std::task::Poll::Ready(value) = task.as_mut().poll(cx) {
+                    out[*slot] = Some(value);
+                    drop(running.swap_remove(at));
+                } else {
+                    at += 1;
+                }
+            }
+            if running.is_empty() && !more {
+                return std::task::Poll::Ready(());
+            }
+            // A task that ended makes room: start the next ones at once.
+            if running.len() == before || !more {
+                return std::task::Poll::Pending;
+            }
+        }
+    })
+    .await;
+    out.into_iter().flatten().collect()
+}
 
 impl<I> InOrder<I> {
     /// Whether an element may still start; the first that may not says so
@@ -692,7 +749,7 @@ impl<I: ParallelIterator> Par<I> {
     }
 
     /// Everything the walk produces, in the list's order, as what the place it
-    /// goes declares - a list where nothing does (ADR-293 D25).
+    /// goes declares - a list where nothing does (ADR-collections-v4 D35).
     pub fn collect<C: FromParallelIterator<I::Item> + Send>(self) -> C {
         let Par(walk, run) = self;
         run.end(move || walk.collect())

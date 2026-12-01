@@ -1,6 +1,6 @@
 use std::collections
 
-// `or_default` needs a value made with no arguments (ADR-384 D1).
+// `or_default` needs a value made with no arguments (ADR-collections-v4 D10).
 struct Point {
     x: i64,
     y: i64 = 0,

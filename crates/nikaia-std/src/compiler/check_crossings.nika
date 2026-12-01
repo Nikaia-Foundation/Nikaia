@@ -619,8 +619,9 @@ fn check_crossings_a_scope_that_pauses(mut state: CheckState, args: ref Vec[Expr
     state.a_call_that_may_pause("task::scope", true, false, span)
 }
 
-/// Which counterpart in `nikaia_std::seq` a pausing lambda handed to `key`
-/// is lowered to, where there is one.
+/// Which pausing form a lambda handed to `key` is lowered to, where there is
+/// one: a step of the state the compiler writes, or the function it declares
+/// for an eager entry (ADR-233 D2).
 fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) -> FactPausing? sync {
     if key == "Seq::map" {
         if chained {
@@ -661,7 +662,7 @@ fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) 
     return null
 }
 
-/// The counterpart in `nikaia_std::seq` that runs a `par_iter` step's
+/// The state the compiler writes that runs a `par_iter` step's
 /// pausing lambda as one task per element (ADR-async-v7 D25), where `key` is
 /// one of the three steps whose lambda may pause (D24).
 fn check_crossings_fanned(key: ref String) -> String? sync {

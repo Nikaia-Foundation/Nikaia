@@ -1,5 +1,5 @@
 // A chain over a range written in place is one loop over the language
-// below's own range (ADR-chain-loop-v1 D6, #2927): map, filter, take,
+// below's own range (ADR-chain-loop-v2 D6, #2927): map, filter, take,
 // skip, enumerate and zip steps, ended by sum, count, fold, any, all,
 // find, collect or join, and a for over one; an inclusive range and a
 // step_by right after a range stay the adapters', and print the same.

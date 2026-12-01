@@ -868,7 +868,7 @@ sync = "sync(f)"
 throws = "throws(f)"
 touches = []
 # The list goes in by value and a new one comes out, which is what the language
-# below's trait does; `U` is what the lambda comes to (ADR-293 D20).
+# below's trait does; `U` is what the lambda comes to (ADR-chain-loop-v2 D8).
 signature = "[T, U](self: Vec[T], f: fn(T) -> U) -> Vec[U]"
 
 # --- Written by hand: the collections and text the language below provides ---
@@ -3286,12 +3286,12 @@ touches = []
 returns = "ref(self)"
 signature = "[K, V](self: ref collections::HashMap[K, V], key: ?) -> V?"
 
-# **Written into, by name** ([ADR-293](../../docs/specification/adr/adr-293.md)
-# D1): `m[k] = v` is this language's form, and this is the same write under the
+# **Written into, by name** ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md)
+# D31): `m[k] = v` is this language's form, and this is the same write under the
 # name the language below gives it, for a program that wants the value it
-# replaced. The map keeps both, so both are handed over (ADR-293 D29).
+# replaced. The map keeps both, so both are handed over (ADR-collections-v4 D39).
 # Put every pair of another map, a list of `(K, V)` or a sequence of owned pairs
-# in the map, as `insert` would one by one (ADR-collections-v3 D6, D3): a later
+# in the map, as `insert` would one by one (ADR-collections-v4 D6, D3): a later
 # pair with a key already there replaces its value.
 #
 # The map keeps them, so `pairs` is given away rather than lent.
@@ -3408,7 +3408,7 @@ touches = []
 signature = "() -> collections::HashSet[?]"
 
 # Put every element of a list, a set or a sequence in the set, as `insert` would
-# one by one (ADR-collections-v3 D2, D3).
+# one by one (ADR-collections-v4 D2, D3).
 #
 # The set keeps them, so `items` is given away rather than lent.
 [fn."collections::HashSet::extend"]
@@ -3471,7 +3471,7 @@ touches = []
 signature = "(self: ref collections::HashSet[?]) -> bool"
 
 # The elements, one at a time, lent; a set has no order of its own, so a program
-# that prints them says which order it means (ADR-collections-v3 D9).
+# that prints them says which order it means (ADR-collections-v4 D9).
 [fn."collections::HashSet::iter"]
 pub = true
 panics = false
@@ -3488,7 +3488,7 @@ touches = []
 signature = "() -> collections::BTreeSet[?]"
 
 # Put every element of a list, a set or a sequence in the set, as `insert` would
-# one by one (ADR-collections-v3 D2, D3).
+# one by one (ADR-collections-v4 D2, D3).
 #
 # The set keeps them, so `items` is given away rather than lent.
 [fn."collections::BTreeSet::extend"]
@@ -3552,7 +3552,7 @@ sync = true
 touches = []
 signature = "(self: ref collections::BTreeSet[?]) -> bool"
 
-# The elements, one at a time, lent, smallest first (ADR-collections-v3 D9).
+# The elements, one at a time, lent, smallest first (ADR-collections-v4 D9).
 [fn."collections::BTreeSet::iter"]
 pub = true
 panics = false
@@ -3570,7 +3570,7 @@ touches = []
 signature = "() -> collections::BTreeMap[?, ?]"
 
 # Put every pair of another map, a list of `(K, V)` or a sequence of owned pairs
-# in the map, as `insert` would one by one (ADR-collections-v3 D6, D3): a later
+# in the map, as `insert` would one by one (ADR-collections-v4 D6, D3): a later
 # pair with a key already there replaces its value.
 #
 # The map keeps them, so `pairs` is given away rather than lent.
@@ -3596,7 +3596,7 @@ signature = "[K, V](mut self: ref collections::BTreeMap[K, V], key: K, value: V)
 
 # The place in the map this key names, whether or not anything is there yet.
 #
-# The same contract as `collections::HashMap::entry` (ADR-collections-v3 D1): the
+# The same contract as `collections::HashMap::entry` (ADR-collections-v4 D1): the
 # map **keeps** the key, and `Entry[V]` is one type for both maps.
 [fn."collections::BTreeMap::entry"]
 pub = true
@@ -3828,7 +3828,7 @@ sync = "sync(f)"
 signature = "[V](self: Entry[V], f: fn() -> V) -> ref V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
-# first the one `V()` makes where there is none ([ADR-384](../../docs/specification/adr/adr-384.md) D1).
+# first the one `V()` makes where there is none ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D10).
 #
 # Offered where `V` is made with no arguments: a collection, `String`, a
 # number, `bool`, or a struct every field of which has a default. Another `V`
@@ -3947,7 +3947,7 @@ touches = []
 signature = "(ref mut self) -> scalar?"
 
 # **Putting text in at a byte position** (#1180), the position counted in
-# `i64` as `find` gives it and converted as `Vec::insert`'s is (ADR-293 D20).
+# `i64` as `find` gives it and converted as `Vec::insert`'s is (ADR-chain-loop-v2 D8).
 # A position before the start, past the end or off a scalar's start aborts,
 # as `split_at`'s does.
 [fn."String::insert_str"]
@@ -3975,7 +3975,7 @@ touches = []
 returns = "ref(self)"
 signature = "[T](self: ref Vec[T]) -> T?"
 
-# The element at a position, or nothing past the end (ADR-293 D20: a negative
+# The element at a position, or nothing past the end (ADR-chain-loop-v2 D8: a negative
 # position is a count that cannot be one, and stops the program as `nth`'s).
 [fn."Vec::get"]
 pub = true
@@ -4135,7 +4135,7 @@ sync = true
 touches = []
 signature = "(self: ref Array[?, ?], value: ?) -> bool"
 
-# **The elements, one at a time, lent** (ADR-collections-v3 D7): what
+# **The elements, one at a time, lent** (ADR-collections-v4 D7): what
 # `Vec::iter` gives, on an array and on a run, so `zip`, `map`, `filter`,
 # `enumerate` and `rev` follow.
 [fn."Array::iter"]
@@ -4217,7 +4217,7 @@ signature = "(; capacity: i64 = 0) -> Vec[?]"
 # **`drain` takes the elements away** (ADR-094 D4). A `for` lends, so the body
 # that hands an element to something which keeps it says so here - and below it
 # is `into_iter`, because what D4 writes is *removing a name from scope*.
-# A copy of the list ([ADR-293](../../docs/specification/adr/adr-293.md) D24):
+# A copy of the list ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D34):
 # written `to_owned` below, which copies a view of a list as well as a list.
 # A copy of the list, owned by whoever asked for it.
 [fn."Vec::clone"]
@@ -4296,7 +4296,7 @@ signature = "[T](self: collections::BTreeSet[T]) -> Seq[T] sync ends sized"
 # gives the 35 unanswered method calls of ADR-105 §1 somewhere to resolve.
 #
 # **And three words about the sequence as a whole**
-# ([ADR-293](../../docs/specification/adr/adr-293.md) D16): `ends` - it can be
+# ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D27): `ends` - it can be
 # walked from the back; `sized` - its length is known before it is walked;
 # `replays` - walking it does not use it up, which only a range does. In a
 # receiver's position they are a **demand** (`rev` writes `Seq[T] ends`); on a
@@ -4364,7 +4364,7 @@ signature = "[T](self: Seq[T], sep: ref String) -> String"
 # D3). The **result's** step words are left off for the same reason, one level
 # down: a step of this may pause exactly when the lambda may, and the type
 # language has no way to say *whatever the lambda says*. What its elements
-# **are** it does say since ADR-293 D20: `U` is what the lambda comes to.
+# **are** it does say since ADR-chain-loop-v2 D8: `U` is what the lambda comes to.
 # `throws = "throws(f)"` is the failing half, `sync(f)`'s twin (#2692): a
 # lambda that fails makes the result's step fail, `Seq[U] throws`.
 # Each element through a function.
@@ -4379,7 +4379,7 @@ throws = "throws(f)"
 touches = []
 signature = "[T, U](self: Seq[T], f: fn(T) -> U) -> Seq[U] ends sized"
 
-# A copy of each element, the program's own ([ADR-384](../../docs/specification/adr/adr-384.md) D2):
+# A copy of each element, the program's own ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D11):
 # `map fn(x) { x.clone() }` said once for the whole sequence.
 #
 # Over views it is the language below's `cloned`; over elements already owned
@@ -4541,7 +4541,7 @@ sync = true
 touches = []
 signature = "[T](self: Seq[T]) -> T"
 
-# --- The rest of a pipeline ([ADR-293](../../docs/specification/adr/adr-293.md) D20)
+# --- The rest of a pipeline ([ADR-chain-loop-v2](../../docs/specification/adr/adr-chain-loop-v2.md) D8)
 #
 # None of these allocates: each is the language below's own adapter, walked one
 # element at a time, and a chain of them is one loop. `step_by`, `take`, `skip`
@@ -4776,7 +4776,7 @@ signature = "(self: ref Vec[String], sep: ref String) -> String"
 # **Putting a value in at a position** (0.0.355). Nothing described it, so
 # `out.insert(at, n)` with an `i64` position reached `rustc` as *expected
 # `usize`, found `i64`* about a generated file; the position is converted as
-# `chunks`' count is (ADR-293 D20).
+# `chunks`' count is (ADR-chain-loop-v2 D8).
 # Put a value in at a position, moving everything from there on one further.
 #
 # The list **keeps** the value, so what is handed over is given away rather
@@ -4792,7 +4792,7 @@ signature = "[T](mut self: ref Vec[T], at: i64, value: T)"
 # **Taking an element out at a position** (#465). Nothing described it, so a
 # call was one no ledger knew - a function that took an element out was taken
 # to pause and lowered `async` - and an `i64` position reached `rustc` as
-# *expected `usize`*; the position is converted as `insert`'s is (ADR-293 D20).
+# *expected `usize`*; the position is converted as `insert`'s is (ADR-chain-loop-v2 D8).
 # Take the element at a position out, moving everything after it one back.
 [fn."Vec::remove"]
 pub = true
@@ -4802,7 +4802,7 @@ touches = []
 signature = "[T](mut self: ref Vec[T], at: i64) -> T"
 
 # **Taking an element out without moving the rest** (#465): the last one takes
-# its place. The position is converted as `insert`'s is (ADR-293 D20).
+# its place. The position is converted as `insert`'s is (ADR-chain-loop-v2 D8).
 # Take the element at a position out, putting the last one in its place.
 [fn."Vec::swap_remove"]
 pub = true
@@ -4812,7 +4812,7 @@ touches = []
 signature = "[T](mut self: ref Vec[T], at: i64) -> T"
 
 # **Cutting a list short** (#465). The length is converted as `insert`'s
-# position is (ADR-293 D20).
+# position is (ADR-chain-loop-v2 D8).
 # Keep the first `length` elements and drop the rest.
 [fn."Vec::truncate"]
 pub = true
@@ -4825,7 +4825,7 @@ signature = "[T](mut self: ref Vec[T], length: i64)"
 # D8 step 1): without it a list of `n` zeros was `n` pushes, which cost the
 # solver's big-integer kernel 4 % and its watch lists 8 % against the same
 # loop in Rust (`docs/solver-workload.md` §8). The length is converted as
-# `insert`'s position is (ADR-293 D20).
+# `insert`'s position is (ADR-chain-loop-v2 D8).
 # Make the list `length` long: cut it there, or add `value` at the end until
 # it is.
 #
@@ -4845,7 +4845,7 @@ signature = "[T](mut self: ref Vec[T], length: i64, value: T)"
 # Add every element of another list to the end of this one, in order.
 #
 # The list **keeps** them, so the other list is given away rather than lent.
-# `items` is a list, a set or a sequence of owned `T` (ADR-collections-v3 D3),
+# `items` is a list, a set or a sequence of owned `T` (ADR-collections-v4 D3),
 # which one parameter type cannot say, so it is `?`.
 [fn."Vec::extend"]
 pub = true
@@ -4884,7 +4884,7 @@ signature = "[T](mut self: ref Vec[T], f: fn(ref T) -> bool)"
 # Exchange the elements at two positions, in place.
 #
 # A position past the end aborts, as an index does. The positions are `i64`s
-# here and `usize`s below (ADR-293 D20).
+# here and `usize`s below (ADR-chain-loop-v2 D8).
 [fn."Vec::swap"]
 pub = true
 panics = true

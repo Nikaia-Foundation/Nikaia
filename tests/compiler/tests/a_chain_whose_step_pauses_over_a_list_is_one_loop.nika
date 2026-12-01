@@ -1,5 +1,5 @@
 // A chain whose step pauses over a list, a map, a range or a text is one
-// loop the compiler writes (ADR-233 D1, ADR-chain-loop-v1 D6, #2927): each
+// loop the compiler writes (ADR-233 D1, ADR-chain-loop-v2 D6, #2927): each
 // pausing lambda is awaited in the body, `count`, `collect`, `join` and
 // `nth` an accumulator or an early end, a `for` over it the loop itself.
 use std::time

@@ -7,7 +7,7 @@
 use std::collections
 
 /// Whether `expr` is a call that never comes back: `panic(..)`, which is
-/// ADR-293 D1's written way out for a key the program knows is present.
+/// ADR-collections-v4 D12's written way out for a key the program knows is present.
 fn emit_never_returns(world: ref EmitWorld, expr: ref Expr) -> bool {
     return match expr {
         Expr::Call { func, .. } => match func {

@@ -64,7 +64,7 @@ impl From<&'static [Site]> for Places {
 /// not a testing helper either, whatever `assert` turns out to be.
 ///
 /// It hands back **never**, so it stands where a value is wanted: the right of
-/// a `??` is the shape [ADR-293](../../../docs/specification/adr/adr-293.md) D1
+/// a `??` is the shape [ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D12
 /// writes it in, where a program that knows a key is present says so.
 ///
 /// The message reaches the hook `report_in_nikaia_terms` installed, so what a

@@ -1,5 +1,5 @@
 //! Owned keys, literals where text is kept, and data used after it was handed
-//! over ([ADR-293](../../../docs/specification/adr/adr-293.md)).
+//! over ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)).
 //!
 //! Each was `rustc`'s words about a file nobody wrote: a map keyed by an owned
 //! `String` could not be written at all, a map keyed by an `i64` had its key
@@ -168,10 +168,10 @@ fn what_is_not_given_away_is_not_refused() {
     assert_eq!(codes_of(&found), Vec::<&str>::new(), "{found:#?}");
 }
 
-// --- ADR-293: within one statement, parts of a value, and no stray warning ---
+// --- ADR-collections-v4: within one statement, parts of a value, and no stray warning ---
 
 /// **Two hand-overs in one statement** are one after the other: the second
-/// argument is read after the first was given away (ADR-293 D31).
+/// argument is read after the first was given away (ADR-collections-v4 D41).
 #[test]
 fn a_statement_that_hands_over_twice_is_refused() {
     one_refusal(
@@ -190,7 +190,7 @@ fn a_statement_that_hands_over_twice_is_refused() {
 }
 
 /// **A part of an owned value is handed over**: `p.name` is not there after it
-/// went, and neither is `p` as a whole (ADR-293 D32). That the rest stays is
+/// went, and neither is `p` as a whole (ADR-collections-v4 D42). That the rest stays is
 /// `tests/language/src/handed_over.nika`.
 #[test]
 fn a_part_handed_over_is_gone() {
@@ -285,7 +285,7 @@ fn a_part_handed_to_std_is_named_once() {
 
 /// **A read through the brackets carries no parentheses of its own**: they
 /// stood around every read, and `m[k] ?? 0` and `let x = xs[1]` were
-/// `rustc`'s *unnecessary parentheses* about a file nobody wrote (ADR-293 D33).
+/// `rustc`'s *unnecessary parentheses* about a file nobody wrote (ADR-collections-v4 D43).
 /// Where a postfix follows, they are still there, because there they are
 /// needed.
 #[test]
@@ -326,7 +326,7 @@ fn a_read_through_the_brackets_warns_about_nothing() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-// --- ADR-293: the rest of ADR-293 --------------------------------------------
+// --- ADR-collections-v4: the rest of ADR-collections-v4 --------------------------------------------
 
 /// **`insert` keeps its key**, as the brackets do: what it writes and hands back
 /// is `tests/language/src/handed_over.nika`.

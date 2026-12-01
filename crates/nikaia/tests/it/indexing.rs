@@ -52,10 +52,10 @@ fn lowered(purpose: &str, source: &str) -> String {
 
 /// D2: the write is an `insert`, which takes the key **by value** and is what
 /// pins it. The **read** is a call of its own now
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D4): it answers what
+/// ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D15): it answers what
 /// the container can promise, and the `*` around it is what lets the same three
 /// tokens serve a map and a sequence
-/// ([ADR-293](../../../docs/specification/adr/adr-293.md) D9).
+/// ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D20).
 #[test]
 fn the_write_is_a_set_and_the_read_is_a_get() {
     let rust = lowered(
@@ -94,7 +94,7 @@ fn main() throws {
     );
     // **And it is no longer an index.** Rust's `Index` for a map panics on an
     // absent key, which is the abort
-    // [ADR-293](../../../docs/specification/adr/adr-293.md) took away.
+    // [ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) took away.
     assert!(
         !rust.contains("scores[nikaia_std::index::at(\"Player1\")]"),
         "the read is not an index any more:\n{rust}"

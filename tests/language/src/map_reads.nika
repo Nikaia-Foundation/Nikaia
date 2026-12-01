@@ -1,4 +1,4 @@
-// Reading a map through the brackets is a `T?` (ADR-293), and a list's read is
+// Reading a map through the brackets is a `T?` (ADR-collections-v4), and a list's read is
 // a `T` (D3): what each read answers while the program runs. What is refused,
 // what is lowered and the `panic` way out are `crates/nikaia/tests/map_reads.rs`.
 
@@ -89,7 +89,7 @@ test "a map keyed by numbers is read" {
     assert(fifth == "true true 0")
 }
 
-// **A map of `T?` reads one `T?`** (ADR-293 D1): a stored `null` and an absent
+// **A map of `T?` reads one `T?`** (ADR-collections-v4 D12): a stored `null` and an absent
 // key both answer `null`, through the brackets and through `get`, and
 // `contains_key` tells them apart. **`m[k] = null` stores** (D2): the key is
 // there afterwards and `len` counts it.

@@ -1,7 +1,7 @@
 //! **A list changed in place, and a number held between bounds**: `retain`,
 //! `swap`, `reverse` and `dedup` on `Vec`, and `clamp` on the integers. Each
 //! is run with `nikaia run` and its output compared, `swap` with `i64`
-//! positions (ADR-293 D20) and each with its empty case where it has one.
+//! positions (ADR-chain-loop-v2 D8) and each with its empty case where it has one.
 
 use crate::common;
 #[allow(unused_imports)]

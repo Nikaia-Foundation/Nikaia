@@ -79,7 +79,6 @@ pub mod range;
 pub mod regex;
 pub mod rt;
 pub mod search;
-pub mod seq;
 pub mod simd;
 /// `std::supervisor`: the runtime in Rust, `supervision.rs`, which includes
 /// `src/supervisor.nika` lowered to `src/supervisor.rs` - the policy's trait
@@ -210,7 +209,7 @@ pub mod meta {
 /// unchecked body that starts with `();` (`hash.nika`'s `sha256_be32`, #2957).
 /// `match_single_binding`, as in `compiler` below: a chain over a list is a
 /// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
-/// made lives as long as the loop (ADR-chain-loop-v1 D6, #2927).
+/// made lives as long as the loop (ADR-chain-loop-v2 D6, #2927).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,
@@ -493,11 +492,6 @@ pub mod compiler {
     #[allow(unused_imports)]
     use crate::abort::{ShownByDebug as _, ShownByNothing as _};
 
-    /// `seq.join(", ")`, a sequence's elements as one text: a program gets
-    /// `Join` from its prelude, a tool has none.
-    #[allow(unused_imports)]
-    use crate::seq::Join as _;
-
     // --- ast.nika ---
 
     /// The longest source the compiler reads: a `Span` holds a byte offset
@@ -644,7 +638,6 @@ pub mod prelude {
     // `either_items`) into the program, and a method needs its trait in scope.
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};
     pub use crate::error::Full;
-    pub use crate::seq::Join as _;
     // **The C boundary's one `std` type**
     // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D8): a program
     // that declares `fn getenv(name: &[u8]) -> CStr` has to be able to name

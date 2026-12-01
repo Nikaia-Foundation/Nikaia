@@ -1,4 +1,4 @@
-// A copy of a tuple whose parts are views is a tuple of its own (ADR-293 D24,
+// A copy of a tuple whose parts are views is a tuple of its own (ADR-collections-v4 D34,
 // #1184): a map filled with literals only holds static text (ADR-282 D29), and
 // `clone` of a part read from it hands back owned parts.
 use std::collections

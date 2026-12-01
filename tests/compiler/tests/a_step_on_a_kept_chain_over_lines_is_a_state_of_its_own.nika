@@ -1,5 +1,5 @@
 // A step on a chain over `io::lines()` kept in a name is a state of its own
-// over the kept chain's `next` (ADR-chain-loop-v1 D7, #2927): its lambdas
+// over the kept chain's `next` (ADR-chain-loop-v2 D7, #2927): its lambdas
 // are handed the lines as values, and a `fold` walks it.
 use std::io
 

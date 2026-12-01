@@ -1,5 +1,5 @@
 // A chain over a list ended by count, sum, fold, any, all or find is one
-// loop the compiler writes (ADR-chain-loop-v1 D6, #2927): filter, map, take
+// loop the compiler writes (ADR-chain-loop-v2 D6, #2927): filter, map, take
 // and skip in its body, a skip right after the list the cursor's own nth,
 // and a count after a last filter adds the condition.
 struct P { name: String, n: i64 }
