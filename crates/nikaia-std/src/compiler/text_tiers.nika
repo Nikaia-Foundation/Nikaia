@@ -2102,6 +2102,10 @@ fn walked_part(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
             local.walked
         }
         Expr::Field { base, .. } => walked_part(base, ask, walk),
+        // An element read in place out of a list a name holds, `ns[0]`, is
+        // the element as a `for` binding over it is, where nothing walked
+        // leaves the body (ADR-views-v4 D5, #2814).
+        Expr::Index { base, index, .. } => walk.local_walks && !a_range(index) && a_walked_place(base),
         else => false,
     }
 }

@@ -1,0 +1,53 @@
+// #2810, ADR-raw-sinks-1 D18 item 1: a call of a function of the program
+// starts as the values it hands back. One whose every value starts with a
+// literal piece or a part not from outside (a root's path under a clean
+// directory, D18 item 4) passes the start of an argument of `process::run`,
+// whatever its arguments are; one whose values start with a parameter starts
+// as the argument there; one whose value starts otherwise stays `NK1308`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+    return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn said(nikaia: String, label: String, manifest: String, body: String, rest: String, verb: Vec[String]) throws {
+    let root = fs::scratch()
+    let tmp = f"{root.path().display()}"
+    fs::create_dir("src", root)
+    fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
+    fs::write("src/main.nika", root, f"use std::fs\nuse std::io\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n{rest}")
+    let mut args = verb.clone()
+    args.push("src/main.nika")
+    let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    println(f"-- {label}")
+    println(f"exit {out.code}")
+    let mut listing = false
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("raw sinks allowed") {
+            listing = true
+        } else if !line.starts_with("    ") {
+            listing = false
+        }
+        if listing || line.contains("NK1308") || line.contains("= help") || line.contains(" --> ") {
+            println(line.replace(tmp, "TMP").trim())
+        }
+    }
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let check: Vec[String] = ["check"]
+    let abs = "\nfn abs(given: String) -> String throws {\n    let cwd = fs::canonical(\".\", fs::Root::Dir(\".\")).display()\n    return fs::Root::Dir(cwd).join(given).path().to_text()\n}\n\nfn waiter(sha: String, kind: String) -> String throws {\n    return abs(\"target/x\") + f\"/wait-{sha}.{kind}\"\n}\n"
+    let tag = "\nfn tag(s: String) -> String {\n    return \"./\" + s\n}\n"
+    let ext = "\nfn ext(s: String) -> String {\n    return s + \".txt\"\n}\n"
+    said(nikaia, "a root path under a clean directory", "", "    process::run(\"rm\", [\"-f\", waiter(name.clone(), \"pid\")])\n", abs, check)
+    said(nikaia, "a literal piece first", "", "    process::run(\"rm\", [tag(name)])\n", tag, check)
+    said(nikaia, "bound to a name first", "", "    let file = tag(name)\n    process::run(\"rm\", [file])\n", tag, check)
+    said(nikaia, "the parameter first", "", "    process::run(\"rm\", [ext(name)])\n", ext, check)
+    said(nikaia, "the parameter first, given a literal piece first", "", "    process::run(\"rm\", [ext(\"./\" + name)])\n", ext, check)
+    said(nikaia, "a value from outside first", "", "    process::run(\"rm\", [line() + \".txt\"])\n", "\nfn line() -> String throws {\n    return io::read_line() ?? \"\"\n}\n", check)
+    said(nikaia, "the parameter first in one value", "", "    process::run(\"rm\", [pick(name, true)])\n", "\nfn pick(s: String, plain: bool) -> String {\n    if plain {\n        return \"./x\"\n    }\n    return s\n}\n", check)
+}
