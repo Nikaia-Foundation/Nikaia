@@ -2,6 +2,12 @@
 // Edit emit_program.nika in the directory above, not this file.
 
 impl EmitState {
+    pub(crate) fn emit_program_instanced(&self, world: &EmitWorld<'_, '_, '_, '_>, item: &Item) -> bool {
+        match item {
+            Item::Fn { name, receiver, .. } => { let name = *name; receiver.is_none() && name.is_some() && self.instancing.instances.contains(&emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return false })) },
+            _ => false,
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn emit_program<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, whole: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -40,6 +46,14 @@ impl EmitState {
             self.emit_item(world, walk, out, host, item)?;
             out.record(&item.span, st);
             out.push("\n");
+            if self.emit_program_instanced(world, &item.node) {
+                walk.instance = true;
+                let again = out.mark();
+                self.emit_item(world, walk, out, host, item)?;
+                walk.instance = false;
+                out.record(&item.span, again);
+                out.push("\n");
+            }
         }
         self.emit_program_tether_wrappers(world, &walk, out);
         self.emit_program_entry_point(world, out, host);

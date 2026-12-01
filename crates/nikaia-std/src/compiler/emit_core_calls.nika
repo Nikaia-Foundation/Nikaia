@@ -1455,7 +1455,7 @@ impl EmitState {
                 walk.boxed_placed = self.facts.placed_in_block.contains(node_key(func))
                 let mut counts: Vec[Count] = []
                 for at in 0..<args.len() {
-                    counts.push(self.count_at(host.crossings_are_possible(), "<field>", variant_slot(owner, variant, at)))
+                    counts.push(self.count_at(host.crossings_are_possible(), "<field>", variant_slot(owner, variant, at), false))
                 }
                 walk.variant_counts = counts
                 let mut names: Vec[String] = []

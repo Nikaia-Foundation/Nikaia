@@ -164,17 +164,27 @@ pub struct Runtime {
     /// (`park_in_ring`): whoever lets the ring go tells them.
     #[cfg(all(target_os = "linux", feature = "async-io"))]
     parkers: std::sync::atomic::AtomicUsize,
-    /// The executor for user tasks, at `user_parallelism = yes` and not
-    /// otherwise.
+    /// The executor for user tasks, at `user_parallelism = yes` with more
+    /// than one worker, and not otherwise
+    /// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
+    /// D2, D6).
     ///
-    /// `None` at `Sequential` is not an optimisation. It is ADR-037 D2 as a
+    /// **Started at the first spawn that needs it** ([`Runtime::pool_for_tasks`]),
+    /// so a program that never spawns starts no worker. At one worker it never
+    /// starts: the program's own thread is the executor, and a task goes on its
+    /// queue in the order a run at `no` gives it.
+    ///
+    /// Empty at `Sequential` is not an optimisation. It is ADR-037 D2 as a
     /// thread count: there is no vehicle, so nothing the user wrote *can* run
     /// concurrently, whatever a later mistake in the emitter asks for.
     ///
     /// **Not `rayon`'s pool**, which is what stood here while the vehicle was a
     /// closure pair: a pool of closures cannot hold a future that pauses
     /// ([`pool`] says why at length). The worker count is the same one.
-    user_pool: Option<std::sync::Arc<pool::Pool>>,
+    user_pool: OnceLock<std::sync::Arc<pool::Pool>>,
+    /// How many workers run user code (`pool_size` in `run_config.nika`): the
+    /// size the pool starts at, and one where it never starts.
+    pool_size: usize,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -285,15 +295,45 @@ pub fn on_demand(user_code: UserCode) -> Started {
 pub fn user_cores() -> usize {
     static ASKED: OnceLock<usize> = OnceLock::new();
     if let Some(runtime) = RUNTIME.get() {
-        return runtime.user_pool().map_or(1, |pool| pool.threads().max(1));
+        return runtime.cores();
     }
-    *ASKED.get_or_init(|| match ON_DEMAND.get().copied().unwrap_or_default() {
-        UserCode::Sequential => 1,
-        UserCode::Concurrent => match config::load().unwrap_or_else(report).user_pool {
-            0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
-            n => n as usize,
-        },
+    *ASKED.get_or_init(|| {
+        let user_code = ON_DEMAND.get().copied().unwrap_or_default();
+        match user_code {
+            UserCode::Sequential => 1,
+            UserCode::Concurrent => pool_size(user_code, &config::load().unwrap_or_else(report)),
+        }
     })
+}
+
+/// Whether this target runs threads at all: a bare-metal target and
+/// `wasm32-unknown` do not, and there `user-pool` is one
+/// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md) D7).
+const THREADS: bool = !cfg!(any(
+    target_os = "none",
+    all(target_arch = "wasm32", target_os = "unknown")
+));
+
+/// The pool's size for `config`, chosen by `pool_size` in `run_config.nika`;
+/// what is left here touches the machine: the threads the process may run on
+/// (`available_parallelism` counts its CPU affinity and quota), and whether
+/// the target has threads.
+fn pool_size(user_code: UserCode, config: &Config) -> usize {
+    let concurrent = user_code == UserCode::Concurrent;
+    // Asked only where `0` asks for it: the count reads the affinity mask and
+    // the cgroup quota.
+    let may_run_on = if concurrent && THREADS && config.user_pool == 0 {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    } else {
+        1
+    };
+    let size = crate::runtime::run_config::pool_size(
+        config.user_pool,
+        concurrent,
+        THREADS,
+        i64::try_from(may_run_on).unwrap_or(i64::MAX),
+    );
+    usize::try_from(size).unwrap_or(1).max(1)
 }
 
 /// A configuration file that does not parse is the operator's to fix, and a
@@ -479,10 +519,7 @@ impl Runtime {
         #[cfg(not(all(target_os = "linux", feature = "async-io")))]
         let files = Files::Blocking;
 
-        let user_pool = match user_code {
-            UserCode::Sequential => None,
-            UserCode::Concurrent => Some(pool::Pool::start(config.user_pool as usize)),
-        };
+        let pool_size = pool_size(user_code, &config);
 
         // Read out of the ring before the lock closes over it: a `write` may
         // not wait for a park (D1), so the number lives beside the lock.
@@ -504,7 +541,8 @@ impl Runtime {
             wanting: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             parkers: std::sync::atomic::AtomicUsize::new(0),
-            user_pool,
+            user_pool: OnceLock::new(),
+            pool_size,
         }
     }
 
@@ -523,10 +561,34 @@ impl Runtime {
         self.user_code
     }
 
-    /// The executor for user tasks, which exists only at
-    /// `user_parallelism = yes`.
+    /// The executor for user tasks **where it has started**: asking does not
+    /// start it. What the drain, the park and the idle read ask, since a pool
+    /// that has not started holds no task.
     pub fn user_pool(&self) -> Option<&std::sync::Arc<pool::Pool>> {
-        self.user_pool.as_ref()
+        self.user_pool.get()
+    }
+
+    /// The executor a spawn puts its task on, started here the first time
+    /// one needs it (ADR-threads-v1 D2): at `user_parallelism = yes` with more
+    /// than one worker. `None` is the program's own thread (D6).
+    pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
+        if self.user_code != UserCode::Concurrent || self.pool_size <= 1 {
+            return None;
+        }
+        Some(
+            self.user_pool
+                .get_or_init(|| pool::Pool::start(self.pool_size)),
+        )
+    }
+
+    /// How many threads run user code (ADR-372 D1, ADR-threads-v1 D2): the
+    /// pool's where it started, which may have got fewer threads than it asked
+    /// for, else the size it starts at. At least one.
+    pub fn cores(&self) -> usize {
+        match self.user_pool() {
+            Some(pool) => pool.threads().max(1),
+            None => self.pool_size,
+        }
     }
 
     /// How many I/O operations are queued and unanswered.
@@ -547,9 +609,10 @@ impl Runtime {
             self.config.io_workers,
             crate::runtime::run_config::method_spelled(&self.config.io_method),
             self.files.as_str(),
-            match self.user_pool.as_ref() {
-                Some(pool) => pool.threads().to_string(),
-                None => "none".to_string(),
+            match (self.user_pool(), self.pool_size) {
+                (Some(pool), _) => pool.threads().to_string(),
+                (None, 1) => "none".to_string(),
+                (None, size) => format!("{size} (not started)"),
             },
             self.config.cleanup_deadline,
             match self.user_code {

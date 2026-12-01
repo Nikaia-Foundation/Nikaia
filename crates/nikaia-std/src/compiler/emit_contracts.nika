@@ -63,8 +63,9 @@ pub trait EmitContractsHost {
     /// What the prover proves of `facts`' sites against `published` and
     /// `std`'s ledger (`bounds::proven`); the host keeps the rest.
     fn proven(ref self, facts: ref CheckFacts, published: ref Ledger) -> EmitContractsProven sync
-    /// Which count each `Shared` value gets (`sharing::analyse_program`).
-    fn shared(ref self, own: ref Ledger) -> collections::BTreeMap[String, Count] sync
+    /// Which count each `Shared` value gets, and the functions written once
+    /// per representation (`sharing::analyse_program`, ADR-threads-v1 D4).
+    fn shared(ref self, own: ref Ledger) -> Sharing sync
     /// Whether a body may hold type parameters (`Seeds::is_empty`, negated).
     fn has_seeds(ref self) -> bool sync
     fn seeded_calls(ref self) -> collections::BTreeMap[String, (i64, i64)] sync
@@ -208,7 +209,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](host: ref H,
         proven_calls: proven.calls,
         facts: propagation,
         cleaned_types: own_contracts.implementations.get("Cleanup")?.clone() ?? collections::BTreeSet(),
-        shared: shared,
+        shared: shared.counts.clone(),
+        instancing: shared.instancing.clone(),
         built_at_build_time: emit_holes_built_at_build_time(parsed, words, items),
         pausing_reach: made_graphs.pausing_reach,
         code_cycle_graph: made_graphs.code_cycle_graph,

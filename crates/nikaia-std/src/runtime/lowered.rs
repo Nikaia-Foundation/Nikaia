@@ -303,7 +303,7 @@ pub mod raw_sinks {
 pub mod restart_policy {}
 pub mod run_config {
     #[allow(unused_imports)]
-    pub use super::{Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, config_read};
+    pub use super::{Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, pool_size, config_read};
 }
 pub mod text_float {
     #[allow(unused_imports)]
@@ -373,4 +373,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "cca6c53e89ef20cd165dffa88f761de061b625a554a1ddee705e1fffba680f18";
+pub const LOWERED_DIGEST: &str = "446cfe356c1bc3d41bb3b290e45db868918ed5581322269b1f57e55676020955";
