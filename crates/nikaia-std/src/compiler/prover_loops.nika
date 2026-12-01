@@ -100,7 +100,21 @@ fn loop_after_name(name: ref String, start: i64) -> String {
 /// does not follow - a way out it does not know, more paths than it counts.
 fn loop_record(mut arena: logic::TermArena, start: i64, state: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, cond: ref Expr, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> LoopRecord? {
     let condition = claim_term(cond, words, fn(name) { ints.contains(name) }, pinned, arena.nodes)
-    return loop_record_of(arena, start, state, facts, ints, pinned, condition, "", -1, body, words, claims, throwing, holes_of)
+    if condition != null {
+        return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, "", -1, body, words, claims, throwing, holes_of)
+    }
+    // **A condition the prover cannot read whole** still holds through a
+    // turn in each part of an `&&` it reads: `cut > 0 && b[cut - 1] != 10`
+    // gives a turn `cut > 0` (#2817). Its way out says nothing, as `cut <= 0`
+    // is not why it ends.
+    let parts = claim_parts(cond, true, words, fn(name) { ints.contains(name) }, pinned, arena.nodes)
+    let mut turn: i64? = null
+    if parts.len() == 1 {
+        turn = parts[0]
+    } else if parts.len() > 1 {
+        turn = arena.and(parts)
+    }
+    return loop_record_of(arena, start, state, facts, ints, pinned, turn, null, "", -1, body, words, claims, throwing, holes_of)
 }
 
 /// **A `for` over a range as the `while` it means** (ADR-361 D1): its
@@ -114,12 +128,12 @@ fn loop_record_range(mut arena: logic::TermArena, start: i64, state: ref Vec[Str
     if inclusive {
         condition = arena.le(here, high)
     }
-    return loop_record_of(arena, start, state, facts, ints, pinned, condition, counter, low, body, words, claims, throwing, holes_of)
+    return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, counter, low, body, words, claims, throwing, holes_of)
 }
 
 /// The loop problem of a `while` (`counter` empty) or of a `for` over a
 /// range: `condition` the term that keeps it turning, if the prover reads it.
-fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, condition: i64?, counter: ref String, low: i64, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> LoopRecord? {
+fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, condition: i64?, way_out: i64?, counter: ref String, low: i64, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> LoopRecord? {
     let mut state = outer.clone()
     if counter != "" {
         state.push(counter.clone())
@@ -176,7 +190,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
         let here = arena.var(name)
         same.push(arena.equal(primed, here))
     }
-    let c = condition ?? -1
+    let c = way_out ?? -1
     if c >= 0 {
         let not_c = arena.not(c)
         same.insert(0, not_c)
@@ -640,11 +654,16 @@ fn loop_candidates(mut arena: logic::TermArena, record: ref LoopRecord, proved: 
         }
     }
     // A counter against its bound: it ends within one step past it, or
-    // never moved.
+    // never moved. The bound is the condition or one of its conjuncts,
+    // `cut > 0 && b[cut - 1] != 10`: each holds where the condition does.
     let c = record.problem.condition ?? -1
+    let mut guards: Vec[i64] = []
     if c >= 0 {
-        for (name, k) in steady {
-            let bound = loop_bound_of(arena, c, name, record.problem.state) ?? continue
+        loop_atoms(arena, c, false, guards)
+    }
+    for (name, k) in steady {
+        for g in guards {
+            let bound = loop_bound_of(arena, g, name, record.problem.state) ?? continue
             let op = bound.op.clone()
             let e = bound.value
             let here = arena.var(name)
@@ -699,7 +718,13 @@ fn loop_candidates(mut arena: logic::TermArena, record: ref LoopRecord, proved: 
         let known = loop_known_value(arena, record.problem.fixed, ghost) ?? continue
         let here = arena.var(name)
         let at_start = arena.int(known)
-        let limit = loop_constant_limit(arena, c, name)
+        let mut limit: LoopBound? = null
+        for g in guards {
+            limit = loop_constant_limit(arena, g, name)
+            if limit != null {
+                break
+            }
+        }
         if up {
             found.push((arena.ge(here, at_start), "intervals"))
             let found_limit = limit ?? continue

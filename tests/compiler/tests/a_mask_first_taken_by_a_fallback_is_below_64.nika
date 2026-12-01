@@ -1,0 +1,23 @@
+use std::simd
+
+// `simd::Mask::first` ensures `0 <= result < 64` of the lane it holds
+// (ADR-377 D7): `??` takes it, whether the fallback leaves or is a number
+// (#2817).
+fn lane(bytes: ref Bytes) -> i64 {
+    let semis: simd::Fixed[u8, 32] = simd::splat(';')
+    let block: simd::Fixed[u8, 32] = simd::load(bytes, 0)
+    let hit = block.eq(semis).first() ?? -1
+    if hit >= 0 {
+        assert(hit < 64)
+        return hit
+    }
+    let at = block.eq(semis).first() ?? return -1
+    assert(at >= 0 && at < 64)
+    return at
+}
+
+fn main() throws {
+    let mut v: Vec[u8] = []
+    for i in 0..<32 { v.push(if i == 5 { ';' } else { 'a' }) }
+    println(lane(Bytes(v)))
+}

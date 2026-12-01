@@ -768,7 +768,7 @@ pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }
             for text in contract.ensures.iter() {
-                let claim = match text.strip_prefix("result == null || ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let claim = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
                 let term = prover_condition_term(&mut walk.arena, claim, &names, &mut *condition);
                 if term < 0 { continue; }
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();

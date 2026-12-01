@@ -1,0 +1,27 @@
+// A loop guard `cut > 0 && b[cut - 1] != 10` bounds `cut` by its first
+// conjunct: the loop ends with `cut >= 0`, as it does under `cut > 0`
+// alone (ADR-361 D5, #2817).
+fn last_line_start(b: ref Vec[u8]) -> i64 {
+    let mut cut = b.len()
+    while cut > 0 && b[cut - 1] != 10 {
+        cut -= 1
+    }
+    assert(cut >= 0 && cut <= b.len())
+    return cut
+}
+
+fn first_zero_from(b: ref Vec[u8], from: i64) -> i64 {
+    if from < 0 || from > b.len() { return 0 }
+    let mut at = from
+    while at < b.len() && b[at] != 0 {
+        at += 1
+    }
+    assert(at >= 0 && at <= b.len())
+    return at
+}
+
+fn main() throws {
+    let b: Vec[u8] = [65, 10, 66, 67]
+    println(last_line_start(b))
+    println(first_zero_from(b, 1))
+}
