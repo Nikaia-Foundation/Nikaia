@@ -1000,8 +1000,8 @@ pub(crate) fn emit_async_taken(walk: &EmitWalk, takes: Option<&Vec<String>>, id:
     (format!("{{ let __taken_{} = std::cell::Cell::new(({})); ", id, tuple), format!("let ({}) = __taken_{}.into_inner(); ", tuple, id), String::from(" }"))
 }
 
-pub(crate) fn emit_async_erased(walk: &EmitWalk, line: &str, body: &str) -> String {
-    if line != "" && walk.async_top >= 0 && walk.statements_open - 1 > walk.async_top { return nikaia_std::block::Text::from(body.to_string()); }
+pub(crate) fn emit_async_erased(walk: &EmitWalk, line: &str, takes_inner: bool, body: &str) -> String {
+    if takes_inner && line != "" && walk.async_top >= 0 && walk.statements_open - 1 > walk.async_top { return nikaia_std::block::Text::from(body.to_string()); }
     format!("{{ let __body = {}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}", body)
 }
 
@@ -1428,6 +1428,7 @@ impl EmitState {
         let gated = line != "" && walk.async_pausing;
         let paused = body.buf.contains(".await") || gated;
         let (open, unpack, close) = emit_async_taken(&walk, self.facts.task_takes.get(&id), id, &line);
+        let takes_inner = self.facts.task_takes.contains_key(&id);
         if deferred && (kind != "handle" || paused && !walk.async_keeps) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
         if paused && deferred {
             let cell = format!("__rest_{}", id);
@@ -1439,7 +1440,7 @@ impl EmitState {
             walk.async_kept.push(nikaia_std::block::Text::from(cell.to_string()));
             if line != "" { walk.async_gated.insert(cell); }
             let made_body = format!("{}async || -> {}<_, {}> {{ {}let __value = {}; Ok(__value) }}{}", open, self.rust_result(), channel, unpack, mark, close);
-            let mut made_text = format!("{}.{}{})", name, made, emit_async_erased(&walk, &line, &made_body));
+            let mut made_text = format!("{}.{}{})", name, made, emit_async_erased(&walk, &line, takes_inner, &made_body));
             if hold != "" { made_text = emit_async_holding(&hold, &made_text); }
             if line != "" { out.push_around(&format!("{}.keep({})", line, made_text), &mark, &body); } else { out.push_around(&made_text, &mark, &body); }
             return Ok(());
@@ -1450,7 +1451,7 @@ impl EmitState {
                 let mut kept = format!("start_kept_gated(&{}, &{}, ", cell, line);
                 if admission != "" { kept = format!("start_kept_admitted(&{}, &{}, nikaia_std::task::admitted({}), ", cell, line, admission); }
                 let kept_body = format!("{}async || -> {}<(), {}> {{ {}let _ = {}; Ok(()) }}{}", open, self.rust_result(), channel, unpack, mark, close);
-                out.push_around(&format!("{{ let _ = {}.keep({}.{}{}).await); }}", line, name, kept, emit_async_erased(&walk, &line, &kept_body)), &mark, &body);
+                out.push_around(&format!("{{ let _ = {}.keep({}.{}{}).await); }}", line, name, kept, emit_async_erased(&walk, &line, takes_inner, &kept_body)), &mark, &body);
                 walk.async_kept.push(nikaia_std::block::Text::from(cell.to_string()));
                 walk.async_gated.insert(cell);
                 return Ok(());
@@ -1476,7 +1477,7 @@ impl EmitState {
                     if admission != "" { kept = format!("start_kept_admitted(&{}, &{}, nikaia_std::task::admitted({}), ", cell, line, admission); }
                 }
                 let kept_body = format!("{}async || -> {}<_, {}> {{ {}let __value = {}; Ok(__value) }}{}", open, self.rust_result(), channel, unpack, mark, close);
-                held = format!("{}.{}{}).await", name, kept, emit_async_erased(&walk, &line, &kept_body));
+                held = format!("{}.{}{}).await", name, kept, emit_async_erased(&walk, &line, takes_inner, &kept_body));
                 walk.async_kept.push(nikaia_std::block::Text::from(cell.to_string()));
                 if line != "" { walk.async_gated.insert(cell); }
             }
