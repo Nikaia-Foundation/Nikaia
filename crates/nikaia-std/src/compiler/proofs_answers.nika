@@ -207,14 +207,19 @@ pub fn proofs_thread() -> ProofsThread {
 fn proofs_here(t: ref ProofsThread) -> (String?, i64?, String?) {
 	let mut line: i64? = null
 	if t.at.file != null && t.function != null {
+		// The breaks before `at`, found by halving: `breaks` ascends.
 		let at = t.function_at.min(t.at.source.len())
-		let mut before = 0
-		for b in t.at.breaks {
-			if b < at {
-				before += 1
+		let mut low = 0
+		let mut high = t.at.breaks.len()
+		while low < high {
+			let middle = (low + high) / 2
+			if t.at.breaks[middle] < at {
+				low = middle + 1
+			} else {
+				high = middle
 			}
 		}
-		line = before + 1
+		line = low + 1
 	}
 	return (t.at.file?.text_of(), line, t.function?.clone())
 }
@@ -258,6 +263,44 @@ pub fn proofs_written(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i6
 	out.push_str("|")
 	proofs_write_term(arena, goal, out)
 	return out
+}
+
+/// [`proofs_written`], each fact and the goal written once for all the
+/// questions written with one `terms`: a walk's kept questions share most
+/// of their facts (`bounding_kept_texts`), and the text is the same.
+pub fn proofs_written_with(
+	arena: ref logic::TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	mut terms: Vec[String],
+) -> String {
+	let mut out = String(capacity: 128 * (facts.len() + 1))
+	for fact in facts {
+		proofs_write_held(arena, fact, terms, out)
+		out.push_str(";")
+	}
+	out.push_str("|")
+	proofs_write_held(arena, goal, terms, out)
+	return out
+}
+
+/// The term `id` onto `out`, as `terms` holds it written at its number,
+/// else written and held there. No term is written empty, so an empty
+/// text is one not written yet.
+fn proofs_write_held(arena: ref logic::TermArena, id: i64, mut terms: Vec[String], mut out: String) {
+	if id < 0 || id >= arena.nodes.len() {
+		proofs_write_term(arena, id, out)
+		return
+	}
+	while terms.len() <= id {
+		terms.push(String())
+	}
+	if terms[id].is_empty() {
+		let mut text = String()
+		proofs_write_term(arena, id, text)
+		terms[id] = text
+	}
+	out.push_str(terms[id])
 }
 
 fn proofs_write_term(arena: ref logic::TermArena, id: i64, mut out: String) {
@@ -455,7 +498,6 @@ fn proofs_trace_of(t: ref ProofsThread, texts: ref Vec[String]) -> String? {
 fn proofs_trace_adopted(mut t: ProofsThread, texts: ref Vec[String]) -> bool {
 	let trace = proofs_trace_of(t, texts)
 	let missing = t.missing
-	let place = proofs_here(t)
 	let mut adopted = false
 	{
 		let mut book = t.book ?? return true
@@ -468,10 +510,14 @@ fn proofs_trace_adopted(mut t: ProofsThread, texts: ref Vec[String]) -> bool {
 		if trace != null && (adopted || held) {
 			book.traced.insert(trace ?? "")
 		}
-		if !adopted {
-			book.searched += 1
-			book.searched_at.insert(place)
-		}
+	}
+	if !adopted {
+		// Where, only for a walk counted in `searched`: the line is counted
+		// through the file's breaks.
+		let place = proofs_here(t)
+		let mut book = t.book ?? return true
+		book.searched += 1
+		book.searched_at.insert(place)
 	}
 	proofs_keep_written(t, texts)
 	proofs_trail_proved(t)

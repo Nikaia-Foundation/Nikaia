@@ -532,8 +532,10 @@ struct BoundsWalk {
 	/// question, and `ask` answers a question the same each time (a budget
 	/// counted per question, ADR-270 D25): an answer holds for the whole
 	/// body, through every walk past a loop (ADR-361 D10), so neither
-	/// `bounding_mark` nor `bounding_back` keeps or puts it back.
-	answers: collections::HashMap[Vec[i64], bool],
+	/// `bounding_mark` nor `bounding_back` keeps or puts it back. The
+	/// answer is 2 where proved (and kept), 1 where not proved but kept
+	/// (`check`), 0 where neither: a question goes into `kept` once.
+	answers: collections::HashMap[Vec[i64], i64],
 	/// **The work of the walk, counted** (#2897): each `bounding_stmts`
 	/// call and each question handed to `ask`, over every pass and round.
 	/// Never put back by `bounding_back`; `bounds_rounds_settled` hands
@@ -785,10 +787,11 @@ fn bounds_rounds_settled(
 /// **The questions `kept` names, as `proofs_written` writes them**, each
 /// once, in the order first asked.
 fn bounding_kept_texts(walk: ref BoundsWalk, kept: ref Vec[BoundsKept]) -> Vec[String] {
+	let mut terms: Vec[String] = Vec(capacity: walk.arena.nodes.len())
 	let mut seen: collections::HashSet[String] = collections::HashSet()
 	let mut out: Vec[String] = []
 	for question in kept {
-		let text = proofs_written(walk.arena, question.facts, question.goal)
+		let text = proofs_written_with(walk.arena, question.facts, question.goal, terms)
 		if seen.insert(text.clone()) {
 			out.push(text)
 		}
@@ -1933,21 +1936,29 @@ fn bounding_asked(
 	let mut key = facts
 	key.push(goal)
 	let held = walk.answers.get(key)
-	let mut proved = false
 	if held != null {
-		proved = held ?? false
-		key.pop()
-	} else {
-		key.pop()
-		walk.asks += 1
-		proved = ask(walk.arena, key, goal)
-		let mut asked = key.clone()
-		asked.push(goal)
-		walk.answers.insert(asked, proved)
+		let state = held ?? 0
+		if state == 0 && check {
+			walk.answers.insert(key.clone(), 1)
+			key.pop()
+			walk.kept.push(BoundsKept { facts: key, goal: goal })
+		}
+		return state == 2
 	}
-	if proved || check {
-		walk.kept.push(BoundsKept { facts: key, goal: goal })
+	key.pop()
+	walk.asks += 1
+	let proved = ask(walk.arena, key, goal)
+	let mut state = 0
+	if proved {
+		state = 2
+	} else if check {
+		state = 1
 	}
+	if state > 0 {
+		walk.kept.push(BoundsKept { facts: key.clone(), goal: goal })
+	}
+	key.push(goal)
+	walk.answers.insert(key, state)
 	return proved
 }
 

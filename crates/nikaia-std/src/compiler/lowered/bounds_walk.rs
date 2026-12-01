@@ -194,7 +194,7 @@ pub(crate) struct BoundsWalk {
     pub(crate) trace: Vec<i64>,
     pub(crate) defining: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) turn_rows: Vec<String>,
-    pub(crate) answers: collections::HashMap<Vec<i64>, bool>,
+    pub(crate) answers: collections::HashMap<Vec<i64>, i64>,
     pub(crate) walks: i64,
     pub(crate) asks: i64,
     pub(crate) kept: Vec<BoundsKept>,
@@ -314,10 +314,11 @@ pub(crate) fn bounds_rounds_settled(walk: &mut BoundsWalk, found_held: &collecti
 }
 
 pub(crate) fn bounding_kept_texts(walk: &BoundsWalk, kept: &[BoundsKept]) -> Vec<String> {
-    let mut seen: collections::HashSet<String> = collections::HashSet::new();
-    let mut out: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut terms: Vec<String> = Vec::with_capacity(nikaia_std::count::of(walk.arena.nodes.len() as i64));
+    let mut seen: collections::HashSet<String> = collections::HashSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
+    let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
     for question in kept.iter() {
-        let text = proofs_written(&walk.arena, &question.facts, question.goal);
+        let text = proofs_written_with(&walk.arena, &question.facts, question.goal, &mut terms);
         if seen.insert(nikaia_std::block::Text::from(text.to_string())) { out.push(text); }
     }
     out
@@ -963,19 +964,23 @@ pub(crate) fn bounding_asked(walk: &mut BoundsWalk, facts: Vec<i64>, goal: i64, 
     let mut key = facts;
     key.push(goal);
     let held = walk.answers.get(&key);
-    let mut proved = false;
     if held.is_some() {
-        proved = nikaia_std::index::or(held, || false);
-        key.pop();
-    } else {
-        key.pop();
-        walk.asks += 1;
-        proved = ask(&walk.arena, &key, goal);
-        let mut asked = key.copy_owned();
-        asked.push(goal);
-        walk.answers.insert(asked, proved);
+        let state = nikaia_std::index::or(held, || 0);
+        if state == 0 && check {
+            walk.answers.insert(key.copy_owned(), 1);
+            key.pop();
+            walk.kept.push(BoundsKept { facts: key, goal });
+        }
+        return state == 2;
     }
-    if proved || check { walk.kept.push(BoundsKept { facts: key, goal }); }
+    key.pop();
+    walk.asks += 1;
+    let proved = ask(&walk.arena, &key, goal);
+    let mut state: i64 = 0;
+    if proved { state = 2; } else if check { state = 1; }
+    if state > 0 { walk.kept.push(BoundsKept { facts: key.copy_owned(), goal }); }
+    key.push(goal);
+    walk.answers.insert(key, state);
     proved
 }
 

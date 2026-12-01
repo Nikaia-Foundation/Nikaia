@@ -98,12 +98,13 @@ pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Opt
     let mut line: Option<i64> = None;
     if t.at.file.is_some() && t.function.is_some() {
         let at = t.function_at.min(t.at.source.len() as i64);
-        let mut before = 0;
-        for b in t.at.breaks.iter() {
-            let b = nikaia_std::num::value(b);
-            if b < at { before += 1; }
+        let mut low: i64 = 0;
+        let mut high = t.at.breaks.len() as i64;
+        while low < high {
+            let middle = (unsafe { nikaia_std::proven::add::<i64>(low, high) }) / 2;
+            if *unsafe { nikaia_std::proven::read(&t.at.breaks, (middle) as usize) } < at { low = unsafe { nikaia_std::proven::add::<i64>(middle, 1) }; } else { high = middle; }
         }
-        line = Some(before + 1);
+        line = Some(low + 1);
     }
     (match t.at.file.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
@@ -149,6 +150,32 @@ pub fn proofs_written(arena: &logic::TermArena, facts: &[i64], goal: i64) -> Str
     out.push_str("|");
     proofs_write_term(arena, goal, &mut out);
     out
+}
+
+pub fn proofs_written_with(arena: &logic::TermArena, facts: &[i64], goal: i64, terms: &mut Vec<String>) -> String {
+    let mut out = String::with_capacity(nikaia_std::count::of(128 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
+    for fact in facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        proofs_write_held(arena, fact, terms, &mut out);
+        out.push_str(";");
+    }
+    out.push_str("|");
+    proofs_write_held(arena, goal, terms, &mut out);
+    out
+}
+
+pub(crate) fn proofs_write_held(arena: &logic::TermArena, id: i64, terms: &mut Vec<String>, out: &mut String) {
+    if id < 0 || id >= arena.nodes.len() as i64 {
+        proofs_write_term(arena, id, out);
+        return;
+    }
+    while (terms.len() as i64) <= id { terms.push(String::new()); }
+    if (*unsafe { nikaia_std::proven::read(&terms, (id) as usize) }).is_empty() {
+        let mut text = String::new();
+        proofs_write_term(arena, id, &mut text);
+        { let __nikaia_stored = text; unsafe { nikaia_std::proven::write(&mut *terms, (id) as usize, __nikaia_stored) }; }
+    }
+    out.push_str(unsafe { nikaia_std::proven::read(&terms, (id) as usize) });
 }
 
 pub(crate) fn proofs_write_term(arena: &logic::TermArena, id: i64, out: &mut String) {
@@ -274,7 +301,6 @@ pub(crate) fn proofs_trace_of(t: &ProofsThread, texts: &[String]) -> Option<Stri
 pub(crate) fn proofs_trace_adopted(t: &mut ProofsThread, texts: &[String]) -> bool {
     let trace = proofs_trace_of(&t, texts);
     let missing = t.missing;
-    let place = proofs_here(&t);
     let mut adopted = false;
     {
         let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -282,10 +308,12 @@ pub(crate) fn proofs_trace_adopted(t: &mut ProofsThread, texts: &[String]) -> bo
         adopted = trace.is_none() || held && (!book.search_unproved || missing == 0);
         if !adopted && !book.locked { return false; }
         if trace.is_some() && (adopted || held) { book.traced.insert(nikaia_std::index::or(trace, || "".into())); }
-        if !adopted {
-            book.searched += 1;
-            book.searched_at.insert(place);
-        }
+    }
+    if !adopted {
+        let place = proofs_here(&t);
+        let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        book.searched += 1;
+        book.searched_at.insert(place);
     }
     proofs_keep_written(t, texts);
     proofs_trail_proved(t);
