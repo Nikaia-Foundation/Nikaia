@@ -1,0 +1,38 @@
+// **A `get` past a block that ends in a jump binds a view** (D30): `let e
+// = m.get(k) ?? { n += 1; continue }` lowers to the same `match` as `??
+// continue`, so comparing `e` with an owned value derefs it, as the plain
+// jump does (the fix found under #2971).
+use std::collections
+
+struct Entry { n: i64 }
+struct Held { key: String, entry: Entry }
+
+fn differing(entries: ref collections::HashMap[String, Entry], known: ref collections::HashMap[String, Held], texts: ref Vec[String]) -> i64 {
+    let mut missing = 0
+    for text in texts {
+        let held = known.get(text) ?? {
+            missing += 1
+            continue
+        }
+        let entry = entries.get(held.key) ?? {
+            missing += 1
+            continue
+        }
+        if entry != held.entry {
+            missing += 1
+        }
+    }
+    return missing
+}
+
+fn main() throws {
+    let mut entries: collections::HashMap[String, Entry] = collections::HashMap()
+    entries.insert("a", Entry { n: 1 })
+    entries.insert("b", Entry { n: 2 })
+    let mut known: collections::HashMap[String, Held] = collections::HashMap()
+    known.insert("a", Held { key: "a", entry: Entry { n: 1 } })
+    known.insert("b", Held { key: "b", entry: Entry { n: 3 } })
+    known.insert("c", Held { key: "c", entry: Entry { n: 1 } })
+    let texts: Vec[String] = ["a", "b", "c", "d"]
+    println(f"missing: {differing(entries, known, texts)}")
+}

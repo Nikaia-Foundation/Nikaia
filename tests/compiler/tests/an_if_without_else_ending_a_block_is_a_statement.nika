@@ -1,0 +1,18 @@
+// An `if` without `else` that ends a bare block is a statement: its
+// branch's last call (a `bool` the `insert` returns) is not the block's
+// value, so the lowered Rust compiles (#2991, `emit_core_if_expr`).
+use std::collections
+
+fn f(mut s: collections::BTreeSet[i64], b: bool) -> bool {
+    {
+        if b {
+            s.insert(1)
+        }
+    }
+    return true
+}
+
+fn main() throws {
+    let mut s: collections::BTreeSet[i64] = collections::BTreeSet()
+    println(f"{f(s, true)} {s.len()}")
+}

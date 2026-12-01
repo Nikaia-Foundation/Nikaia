@@ -162,6 +162,18 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub no_cache: bool,
 
+    /// Search again every bounds question `nikaia.proofs` holds no entry for
+    /// that checks, whatever its traces say (ADR-270 D19 as amended on
+    /// 2026-11-30).
+    ///
+    /// A trace says that a function's questions without an entry were
+    /// searched and not proved, so a build adopts its walk without the
+    /// solver. After a change of the prover that can prove what it could
+    /// not, run this once and commit the entries it writes. Lowers from
+    /// scratch, as `--no-cache` does.
+    #[arg(long, global = true)]
+    pub search_unproved: bool,
+
     /// Print which adjacent statements run together and why the rest do not
     /// (ADR-292 D2).
     ///
@@ -1294,7 +1306,11 @@ fn run() -> Result<()> {
         std::process::exit(code);
     }
 
-    let args = Cli::parse();
+    let mut args = Cli::parse();
+    // A walk taken from the cache searches nothing (ADR-270 D19 as amended
+    // on 2026-11-30).
+    args.no_cache |= args.search_unproved;
+    nikaia::proofs::set_search_unproved(args.search_unproved);
     if let Some(asked) = &args.bounds_trace {
         nikaia::bounds_report::trace_at(asked.clone());
     }

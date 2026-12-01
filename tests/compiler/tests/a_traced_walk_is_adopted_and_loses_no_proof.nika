@@ -1,0 +1,49 @@
+// #2991, ADR-270 D19 as amended on 2026-11-30: `nikaia.proofs` holds, per
+// walked function, the trace of the questions its searching walk asked. A
+// rebuild from the book walks each function once with the book alone and
+// adopts it where the book holds its trace: it searches nothing, proves
+// what the first build proved (a call's precondition the search proved
+// stays proved, one it did not stays not proved) and writes the same book,
+// so one build from an empty book is the fixpoint and `--locked` passes.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	let mut dumped = env.clone()
+	dumped.push(("NIKAIA_DUMP_QUERIES", tmp.join("q").path().to_text()))
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/q"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"traced\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn at(xs: ref Vec[i64], i: i64) -> i64 sync {\n\treturn xs[i]\n}\n\nfn find(xs: ref Vec[i64], t: i64) -> i64 sync {\n\tlet mut lo: i64 = 0\n\tlet mut hi = xs.len()\n\twhile lo < hi {\n\t\tlet mid = lo + (hi - lo) / 2\n\t\tif at(xs, mid) < t {\n\t\t\tlo = mid + 1\n\t\t} else {\n\t\t\thi = mid\n\t\t}\n\t}\n\treturn lo\n}\n\nfn last(xs: ref Vec[i64], k: i64) -> i64 sync {\n\treturn at(xs, xs.len() - k)\n}\n\nfn main() throws {\n\tlet xs: Vec[i64] = [1, 3, 4, 7, 9]\n\tprintln(f\"{find(xs, 5)} {last(xs, 1)}\")\n}\n")
+	let first = process::run(nikaia, ["build", "--bounds"]; dir: p.path().to_text(), env: env.clone())
+	println(f"built from no book: {first.code}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
+	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.path().to_text())
+	let second = process::run(nikaia, ["build", "--no-cache", "--bounds"]; dir: p.path().to_text(), env: env.clone())
+	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
+	println(f"same proofs: {first.stdout == second.stdout}")
+	// Every question a rebuild asked has an entry: none was searched. (Not
+	// under `--bounds`, whose report asks why each check stays, outside the
+	// book.)
+	process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: dumped)
+	println(f"asked no question the book does not answer: {sh(tmp, "[ $(ls q | wc -l) -le $(grep -cvE '^# |^trace ' p/nikaia.proofs) ] && echo yes")}")
+	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
+	println(f"--locked: {locked.code}")
+	println(first.stdout.replace(p.path().to_text(), "p"))
+}
