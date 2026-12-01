@@ -384,7 +384,8 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             let mut records: Vec<LoopRecord> = vec![];
             if !state.is_empty() {
                 let at_loop = scope.with_history();
-                let record = loop_record(&mut walk.arena, span.start as i64, &state, &at_loop, &scope.ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, cond, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of);
+                let leaving = ProverLeaving::of(program, own, words).within(&vec![], body, words);
+                let record = loop_record(&mut walk.arena, span.start as i64, &state, &at_loop, &scope.ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, cond, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, &mut |e| { prover_never_back(e, &leaving, &scope.locals, words) });
                 if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return false }); }
             }
             let kept_bits = prover_loop_bits(walk, &scope, &changed, body, words);
@@ -1185,7 +1186,8 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
                 if fits {
                     let mut ints = scope.ints.copy_owned();
                     ints.insert(nikaia_std::block::Text::from(counter.to_string()));
-                    let record = loop_record_range(&mut walk.arena, span.start as i64, &state, &scope.facts, &ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &counter, nikaia_std::index::or(low, || 0), nikaia_std::index::or(high, || 0), inclusive, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of);
+                    let leaving = ProverLeaving::of(program, own, words).within(&vec![], body, words);
+                    let record = loop_record_range(&mut walk.arena, span.start as i64, &state, &scope.facts, &ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &counter, nikaia_std::index::or(low, || 0), nikaia_std::index::or(high, || 0), inclusive, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, &mut |e| { prover_never_back(e, &leaving, &scope.locals, words) });
                     if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return }); }
                 }
             },
@@ -1203,7 +1205,8 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
                         let mut facts = scope.facts.copy_owned();
                         let zero = walk.arena.int(0);
                         facts.push(walk.arena.le(zero, high));
-                        let record = loop_record_range(&mut walk.arena, span.start as i64, &state, &facts, &ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &turn, zero, high, false, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of);
+                        let leaving = ProverLeaving::of(program, own, words).within(&vec![], body, words);
+                        let record = loop_record_range(&mut walk.arena, span.start as i64, &state, &facts, &ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &turn, zero, high, false, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, &mut |e| { prover_never_back(e, &leaving, &scope.locals, words) });
                         if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return }); }
                     } else { state = vec![]; }
                 }

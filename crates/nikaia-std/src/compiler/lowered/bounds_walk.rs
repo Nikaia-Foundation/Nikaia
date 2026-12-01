@@ -4189,7 +4189,7 @@ pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: 
     if state.is_empty() { return out; }
     let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     let claims: collections::BTreeSet<(i64, i64)> = collections::BTreeSet::new();
-    let record = match loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let record = match loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }) { Some(__nikaia_value) => __nikaia_value, None => return out };
     for name in state.iter() {
         let here = walk.arena.var(name);
         let before = walk.arena.var(&loop_before_name(name, start));

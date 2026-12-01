@@ -7156,6 +7156,7 @@ fn bounding_while_proposals(
 		claims,
 		fn(e) { bounding_no_throw(e) },
 		fn(e) { bounding_no_holes(e) },
+		fn(e) { bounding_no_throw(e) },
 	)
 		?? return out
 	for name in state {
