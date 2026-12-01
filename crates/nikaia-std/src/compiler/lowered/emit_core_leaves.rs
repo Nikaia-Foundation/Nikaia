@@ -649,6 +649,16 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_block<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let group = self.emit_async_body_group(block);
+        if group != 0 && !walk.async_groups.contains(&group) {
+            out.push("{ ");
+            self.emit_async_group(world, walk, out, host, block, group, None, None, None, depth, flow, scope)?;
+            out.push(match tail {
+                EmitTail::Statement => "; }",
+                _ => " }",
+            });
+            return Ok(());
+        }
         self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, flow, scope, &tail, None)?;
         Ok(())
     }
