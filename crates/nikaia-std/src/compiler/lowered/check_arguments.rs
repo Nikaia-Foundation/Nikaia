@@ -59,6 +59,15 @@ pub(crate) fn check_arguments_bytes(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.is_empty(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_made_a_path(wrap: &FactWrap) -> bool { matches!(wrap, FactWrap::Path) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -498,6 +507,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.facts.printed_bytes.insert(id_of(value) as i64);
                 continue;
             }
+            if check_arguments_text(&found_here) { state.facts.printed_text.insert(id_of(value) as i64); }
         }
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

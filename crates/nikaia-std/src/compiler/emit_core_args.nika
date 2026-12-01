@@ -2613,6 +2613,10 @@ impl EmitState {
         let mut body = EmitOut::empty()
         let mark = emit_async_body_mark()
         walk.async_groups.push(id)
+        // **Its names end with its block**: a task's binding no statement
+        // reads stays in `async_handles`, and would stand for a binding of
+        // the same name in a later function.
+        let handles = walk.async_handles.clone()
         // **Its own block holds the cells of its gated tasks** (#2653): one
         // asked for in a block inside it is declared there.
         let top = walk.async_top
@@ -2629,6 +2633,7 @@ impl EmitState {
             self.emit_call_scope_body(world, walk, body, host, block, depth, flow, scope, outer, owner, walk.async_pausing)
         }
         walk.async_groups.pop()
+        walk.async_handles = handles
         walk.async_top = top
         if deadline != "" {
             walk.async_deadlines.pop()
@@ -3489,6 +3494,19 @@ impl EmitState {
                     return
                 },
                 else => {},
+            }
+            // **Text is written as its bytes** (#3018): what `{}` of it
+            // writes, with no formatter between it and the stream. A
+            // literal and an `f".."` are format strings already, above, and
+            // a value a log sink writes escaped (ADR-398 D3) goes through
+            // its escape, below.
+            if fails && self.facts.printed_text.contains(key) && !self.escaped_wholes.contains(key) {
+                let to_err = text.starts_with("e")
+                let newline = text.ends_with("ln")
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+                out.push(f"))), {to_err}, {newline})")
+                return
             }
         }
         out.push(f"{callee}(\"{{}}\", ")

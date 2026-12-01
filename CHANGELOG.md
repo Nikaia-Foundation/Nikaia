@@ -8,6 +8,25 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1578] — 2026-12-01
+
+**Builders' changes (#2931)**
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without its inputs, and lower-std keeps a book for the compiler and runtime packages (ADR-270)
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without the inputs (st:), and checks each one when it reads it
+- lower-std keeps a proofs book for the compiler and runtime packages (crates/nikaia-std/src/compiler/nikaia.proofs, runtime/nikaia.proofs), and check of their files answers from it (ADR-270)
+
+## [0.0.1577] — 2026-12-01
+
+**Builders' changes (#3032), #3028, #3047)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is now allowed when the task is bound in a block inside its group too (`async { if c { let t = async total(cfg); println(f"{t}"); cfg.count = 3 } }`), which was rustc's NK1343 (ADR-async-v7 D8)
+- Fixed: a lambda whose body is an `async { … }` group (over `par_iter()` or `iter()`) pauses as it should, and a chain over a list whose step pauses and can fail hands its failure on at the first failure; both gave NK1343 Internal compiler error (#3047).
+
+## [0.0.1576] — 2026-12-01
+
+**Builders' changes**
+- nikaia.proofs keeps only results: the bounds walk writes the questions its kept facts and checks rest on, adopts a check's own entry whatever it answers, and a dropped loop guess leaves no entry, so `nikaia build --locked` passes right after a build from the committed book.
+- bounds: nikaia.proofs keeps a loop's found invariant and no rejected guess; a second build adopts it and asks the solver nothing new
+
 ## [0.0.1575] — 2026-12-01
 
 **Builders' changes (#3032, #3034, #3035, #3037)**

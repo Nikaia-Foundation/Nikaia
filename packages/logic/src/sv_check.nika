@@ -59,6 +59,18 @@ struct SvSum {
 
 /// Replays `log` against `query`.
 fn sv_check(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
+	return sv_check_from(query, log, false)
+}
+
+/// Replays a trimmed log (`sv_trim`) against `query`: its entries start
+/// with the query's clauses, entry `c` its clause `c`, which the log does
+/// not list (ADR-270 D19 as amended, #2939).
+fn sv_check_trimmed(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
+	return sv_check_from(query, log, true)
+}
+
+/// [`sv_check`], and [`sv_check_trimmed`] where `inputs` are the query's.
+fn sv_check_from(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVerdict {
 	let mut replay = SvReplay {
 		atoms: query.atoms.clone(),
 		entries: [],
@@ -72,6 +84,21 @@ fn sv_check(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
 		let why = replay.row_known(atom.row)
 		if why != "" {
 			return SvVerdict { ok: false, step: -1, reason: f"a query atom: {why}" }
+		}
+	}
+	if inputs {
+		// Made by no step of the log: a lemma's walk that reaches one
+		// finds no bound step there.
+		let none = log.len().checked_u32() ?? return SvVerdict { ok: false, step: -1, reason: "overflow" }
+		let mut c = 0
+		while c < query.clauses.len() {
+			let why = replay.lits_known(query.clauses[c])
+			if why != "" {
+				return SvVerdict { ok: false, step: -1, reason: f"query clause {c}: {why}" }
+			}
+			replay.add_clause(query.clauses[c].clone())
+			replay.walk.made(none, 1)
+			c += 1
 		}
 	}
 	let mut at = 0

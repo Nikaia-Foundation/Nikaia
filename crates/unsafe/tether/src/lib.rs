@@ -1651,13 +1651,38 @@ impl Drop for Turn {
     /// **One more turn let go**: the cursor's step, the ring broken where
     /// this is not the next turn in order, both in one atomic step; the
     /// ring freed where it is closed and this was its last turn.
+    ///
+    /// **The turn in order is one compare-and-swap and nothing more**: the
+    /// cursor is expected at the turn before this one, the ring neither
+    /// closed nor broken, which is every turn of a proof that holds; any
+    /// other state is the loop of [`Turn::let_go`].
     #[inline]
     fn drop(&mut self) {
         let ring = unsafe { self.slot.as_ref() }.ring;
         // SAFETY: the shared part lives until the last turn is let go, which
-        // is at the earliest this one, below.
+        // is at the earliest this one.
         let shared = unsafe { ring.as_ref() };
-        let mut old = shared.state.load(Ordering::Relaxed);
+        if let Err(now) = shared.state.compare_exchange(
+            self.index - 1,
+            self.index,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        ) {
+            self.let_go(ring, now);
+        }
+    }
+}
+
+impl Turn {
+    /// The drop of a turn not the next in order, or of a ring closed or
+    /// broken: the cursor's step and the broken mark in one atomic step, and
+    /// the ring freed where it is closed and this was its last turn. `old` is
+    /// the state the first try found.
+    #[cold]
+    #[inline(never)]
+    fn let_go(&self, ring: NonNull<RingShared>, mut old: u64) {
+        // SAFETY: as in `drop`.
+        let shared = unsafe { ring.as_ref() };
         loop {
             let count = (old & COUNT) + 1;
             let mut new = (old & !COUNT) | count;

@@ -471,7 +471,134 @@ fn plan_of(item: ref Item, target: String?, ask: ref BufferAsk, holes_of: fn(ref
     late_puts(walk, plan)
     places(walk, plan)
     keeps_count(item, owner, walk, plan, ask, holes_of)
+    task_stream_plans(body, plan, ask, holes_of, unaliased)
     return plan
+}
+
+// **A loop over a stream inside a task the function starts**
+// (ADR-stream-buffers-v1 D1, D9, #3016) reads into a pool and its items view
+// it, as one in the function's own body does: the task's lambda walked as a
+// body of its own - what it names of the function is moved into it, so no
+// view of the function's reaches it - and the answers about its loops' items
+// added to the function's plan, which the lambda is written with. Only the
+// item's own buffer is planned there: a task's other views stay as a task
+// that reads no stream has them. A task inside a task is walked as its own.
+fn task_stream_plans(body: ref Block, mut plan: BufferPlan, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) {
+    let mut tasks: Vec[Block] = []
+    task_bodies(body, holes_of, tasks)
+    let no_args: Vec[FnArg] = []
+    let no_receiver: Receiver? = null
+    for task in tasks {
+        let mut walk = walked_body(no_receiver, no_args, task, null, false, false, ask, holes_of, unaliased) ?? continue
+        // A loop the function's own walk or an earlier task's already
+        // planned is not planned twice.
+        let mut fresh = false
+        for (at, _, _) in walk.stream_loops {
+            let mut known = false
+            for stream in plan.streams {
+                known = known || stream.at == at
+            }
+            fresh = fresh || !known
+        }
+        if !fresh {
+            continue
+        }
+        let mut items: collections::BTreeMap[(i64, String), Sourced] = collections::BTreeMap()
+        for (id, found) in walk.sources {
+            if id.1 == STREAM {
+                items.insert(id.clone(), found.clone())
+            }
+        }
+        walk.sources = items
+        let mut found = decide(plan.key.clone(), task, walk, ask)
+        for (callee, span) in walk.stream_gathers {
+            found.refusals.push(stream_gather_refusal(callee, span))
+        }
+        let streamed = walked_body(no_receiver, no_args, task, null, false, true, ask, holes_of, unaliased) ?? continue
+        stream_plan(streamed, found, task, false, ask, holes_of, unaliased)
+        late_puts(walk, found)
+        places(walk, found)
+        joined_plan(found, plan)
+    }
+}
+
+// The bodies of the tasks `block` starts, in its statements and the blocks
+// they hold, and of the tasks those start in turn.
+fn task_bodies(block: ref Block, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut out: Vec[Block]) {
+    let mut spawned: Vec[Expr] = []
+    block_spawns(block, holes_of, spawned)
+    let mut groups: Vec[Block] = []
+    group_blocks(block, groups)
+    for group in groups {
+        task_bodies(group, holes_of, out)
+    }
+    for task in spawned {
+        match task {
+            Expr::Closure { body, .. } => {
+                out.push(body.clone())
+                task_bodies(body, holes_of, out)
+            }
+            else => {}
+        }
+    }
+}
+
+// The blocks of the `async { }` groups and overlaps among `block`'s
+// statements and the blocks they hold, not those inside a group: the
+// `spawn`s `block_spawns` does not look into.
+fn group_blocks(block: ref Block, mut out: Vec[Block]) {
+    for stmt in block.stmts {
+        match stmt.node {
+            Stmt::Expr(value) => match value {
+                Expr::AsyncGroup(inner, _, _, _, _) => out.push(inner.clone()),
+                Expr::Overlap(inner, _) => out.push(inner.clone()),
+                Expr::If { then_branch, else_branch, .. } => {
+                    group_blocks(then_branch, out)
+                    group_blocks(else_branch ?? continue, out)
+                }
+                Expr::Block(inner, _) => group_blocks(inner, out),
+                else => {}
+            },
+            Stmt::For { body, .. } => group_blocks(body, out),
+            Stmt::While { body, .. } => group_blocks(body, out),
+            else => {}
+        }
+    }
+}
+
+// What a task's plan (`task_stream_plans`) adds to its function's: every
+// place it names is the task's own statement or name.
+fn joined_plan(found: BufferPlan, mut plan: BufferPlan) {
+    plan.local_keeps.extend(found.local_keeps)
+    plan.puts.extend(found.puts)
+    plan.calls.extend(found.calls)
+    plan.tethered.extend(found.tethered)
+    plan.element_keepers.extend(found.element_keepers)
+    plan.struct_keepers.extend(found.struct_keepers)
+    plan.widths.extend(found.widths)
+    plan.keeper_structs.extend(found.keeper_structs)
+    plan.held_locals.extend(found.held_locals)
+    plan.holds.extend(found.holds)
+    plan.escapes.extend(found.escapes)
+    plan.refusals.extend(found.refusals)
+    plan.reputs.extend(found.reputs)
+    plan.opaque_puts.extend(found.opaque_puts)
+    plan.late_puts.extend(found.late_puts)
+    plan.places.extend(found.places)
+    plan.placed.extend(found.placed)
+    plan.plain_parts.extend(found.plain_parts)
+    plan.field_places.extend(found.field_places)
+    plan.reput_places.extend(found.reput_places)
+    for stream in found.streams {
+        let mut known = false
+        for one in plan.streams {
+            known = known || one.at == stream.at
+        }
+        if !known {
+            plan.streams.push(stream.clone())
+        }
+    }
+    plan.reads.extend(found.reads)
 }
 
 /// **The statements of a keep that carries a count** (ADR-tether-v1 D28): a
@@ -1521,10 +1648,15 @@ fn note_stream_send(sender: ref String, value: ref Expr, ask: ref BufferAsk, hol
 // The body walked twice (see `plan_of`), its parameters and its subject in
 // the outermost scope; with `streams`, a stream's items followed too.
 fn walked(item: ref Item, target: String?, carries: bool, streams: bool, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) -> BufferWalk? {
-    let (receiver, args, body) = match item {
-        Item::Fn { receiver, args, body, .. } => (receiver, args, body),
-        else => return null,
+    return match item {
+        Item::Fn { receiver, args, body, .. } => walked_body(receiver, args, body, target, carries, streams, ask, holes_of, unaliased),
+        else => null,
     }
+}
+
+// `walked` of a body, with the parameters and the subject it is given: a
+// function's, or none for a task's lambda (`task_stream_plans`).
+fn walked_body(receiver: ref Receiver?, args: ref Vec[FnArg], body: ref Block, target: String?, carries: bool, streams: bool, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) -> BufferWalk? {
     let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), field_widths: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], stream_sends: [], reads: collections::BTreeSet() }
     open_scope(walk)
     for arg in args {

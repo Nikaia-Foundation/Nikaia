@@ -434,7 +434,7 @@ pub(crate) fn project_tests_explain_bounds(outcome: &ProjectTestsOutcome) -> Res
     for (name, want, got) in outcome.bounds.iter() {
         if want != got {
             nikaia_std::io::println(format_args!("tests/{} (- expected, + reported):", name))?;
-            nikaia_std::io::print(format_args!("{}", project_tests_difference(want, got)))?;
+            nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(want, got)))), false, false)?;
         }
     }
     Ok(())
@@ -989,7 +989,7 @@ pub(crate) async fn project_tests_bless_program(program: &ProgramTest, outcomes:
 pub(crate) fn project_tests_explain_said(want: &[u8], written: &[u8]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     if want != written {
         nikaia_std::io::println(format_args!("standard error (- expected, + written):"))?;
-        nikaia_std::io::print(format_args!("{}", project_tests_difference(want, written)))?;
+        nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(want, written)))), false, false)?;
     }
     Ok(())
 }
@@ -1004,7 +1004,7 @@ pub(crate) fn project_tests_explain_output(output: &OutputTest, outcome: &Projec
         Some(want) => {
             if *want != outcome.stdout {
                 nikaia_std::io::println(format_args!("standard output (- expected, + printed):"))?;
-                nikaia_std::io::print(format_args!("{}", project_tests_difference(want, &outcome.stdout)))?;
+                nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(want, &outcome.stdout)))), false, false)?;
             }
         },
     }
@@ -1025,7 +1025,7 @@ pub(crate) fn project_tests_explain_output(output: &OutputTest, outcome: &Projec
             Some(ref got) => {
                 if got != want {
                     nikaia_std::io::println(format_args!("{} (- expected, + written):", relative))?;
-                    nikaia_std::io::print(format_args!("{}", project_tests_difference(want, got)))?;
+                    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(want, got)))), false, false)?;
                 }
             },
         }
@@ -1092,12 +1092,12 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
             if !agree { nikaia_std::io::println(format_args!("at user-parallelism = {}:", setting))?; }
             match &one.output {
                 None => {
-                    nikaia_std::io::print(format_args!("{}", outcome.stdout.text_lossy()))?;
+                    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.stdout.text_lossy()))), false, false)?;
                     project_tests_explain_bounds(outcome)?;
                 },
                 Some(output) => { project_tests_explain_output(output, outcome)?; },
             }
-            for line in outcome.stderr.lines() { nikaia_std::io::eprintln(format_args!("{}", text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))?; }
+            for line in outcome.stderr.lines() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), true, true)?; }
         }
         if !agree { project_tests_explain_settings(&one.outcomes)?; }
     }
@@ -1120,22 +1120,22 @@ pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOu
         }
         if outcome.stdout != base.stdout {
             nikaia_std::io::println(format_args!("standard output:"))?;
-            nikaia_std::io::print(format_args!("{}", project_tests_difference(&base.stdout, &outcome.stdout)))?;
+            nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(&base.stdout, &outcome.stdout)))), false, false)?;
         }
         if outcome.stderr != base.stderr {
             nikaia_std::io::println(format_args!("standard error:"))?;
-            for line in differing_lines(&base.stderr, &outcome.stderr).lines() { nikaia_std::io::println(format_args!("{}", text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))?; }
+            for line in differing_lines(&base.stderr, &outcome.stderr).lines() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), false, true)?; }
         }
         for (want, got) in base.files.iter().zip(outcome.files.iter()) {
             if want.1 != got.1 {
                 nikaia_std::io::println(format_args!("{}:", want.0))?;
-                nikaia_std::io::print(format_args!("{}", project_tests_difference(&project_tests_or_none((want.1).as_deref()), &project_tests_or_none((got.1).as_deref()))))?;
+                nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(&project_tests_or_none((want.1).as_deref()), &project_tests_or_none((got.1).as_deref()))))), false, false)?;
             }
         }
         for (want, got) in base.bounds.iter().zip(outcome.bounds.iter()) {
             if want.2 != got.2 {
                 nikaia_std::io::println(format_args!("tests/{}:", want.0))?;
-                nikaia_std::io::print(format_args!("{}", project_tests_difference(&want.2, &got.2)))?;
+                nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(&want.2, &got.2)))), false, false)?;
             }
         }
     }

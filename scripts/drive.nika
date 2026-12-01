@@ -5249,7 +5249,13 @@ fn drive_queue_prune(dir: String) throws {
 			} else if waits.len() > 0 && drive_field(text, "Result").to_lowercase().starts_with("blocked") {
 				// Every issue it waited for is closed or fixed: the brief runs
 				// again instead of a CUT on the stale report (#2585 was cut
-				// after each restart once its #2753 was closed).
+				// after each restart once its #2753 was closed), unless its own
+				// issue was closed meanwhile (#3040 was merged into #3042 and
+				// closed, then run again once its #3045 was closed).
+				if !drive_issue_open(n.clone()) {
+					closed.push(tag)
+					continue
+				}
 				drive_report_aside(dir.clone(), f"{name}.md", [])
 			}
 			continue

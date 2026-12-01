@@ -7326,7 +7326,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
         for way in hb_ways_out(body) {
             for arm in hb_text_arms(way) {
                 match arm {
-                    Expr::StructLit { name, .. } => { let name = *name; if words.resolve(name) == result { literals.push(arm) }; },
+                    Expr::StructLit { name, .. } => { let name = *name; if words.resolve(name) == result { literals.push(arm); }; },
                     _ => { },
                 }
             }

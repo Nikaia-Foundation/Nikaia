@@ -608,6 +608,15 @@ the suite. Red short checks, or a red run of its own push, write
   The supervisor checks every QA commit for such a change before it pushes
   it (7786ce8c raised the compiler shards to 900 s for `pre_push_generated`
   and was reverted; the test is #2901).
+* **A baseline is raised only by the owner's decision** (owner,
+  2026-11-30), as a time limit. No builder, QA or supervisor raises a line
+  of `benches/work.baseline` or `benches/perf.baseline`, by hand or with
+  `--bless`, to make the work or perf gate pass: more work is a regression,
+  fixed in the code. A raise that seems needed goes to the owner as a
+  `decision` issue with its measurement. Lowering is always allowed. The
+  supervisor checks every QA commit for a raised line before it pushes it
+  (3e2ff06b7 raised `grammar_at_build_time.nika` 4644 to 6966 walks and was
+  dropped before its push).
 
 ## Lanes
 

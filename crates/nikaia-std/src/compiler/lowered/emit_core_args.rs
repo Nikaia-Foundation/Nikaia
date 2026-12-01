@@ -1595,6 +1595,7 @@ impl EmitState {
         let mut body = EmitOut::empty();
         let mark = emit_async_body_mark();
         walk.async_groups.push(id);
+        let handles = walk.async_handles.copy_owned();
         let top = walk.async_top;
         if options != "" { walk.async_top = walk.statements_open; }
         if channel == "nikaia_std::task::Crashed" && !plain { self.emit_core_block(world, walk, &mut body, host, block, depth, flow, scope, &EmitTail::Value)?; } else {
@@ -1603,6 +1604,7 @@ impl EmitState {
             self.emit_call_scope_body(world, walk, &mut body, host, block, depth, &flow, scope, &outer, &owner, walk.async_pausing)?;
         }
         walk.async_groups.pop();
+        walk.async_handles = handles;
         walk.async_top = top;
         if deadline != "" { walk.async_deadlines.pop(); }
         if options != "" {
@@ -2245,6 +2247,14 @@ impl EmitState {
                     return Ok(());
                 },
                 _ => { },
+            }
+            if fails && self.facts.printed_text.contains(&key) && !self.escaped_wholes.contains(&key) {
+                let to_err = text.starts_with('e');
+                let newline = text.ends_with("ln");
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(");
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)?;
+                out.push(&format!("))), {}, {})", to_err, newline));
+                return Ok(());
             }
         }
         out.push(&format!("{}(\"{{}}\", ", callee));
