@@ -2142,7 +2142,7 @@ pub(crate) fn check_core_stmt_return<H: CheckHost>(state: &mut CheckState, world
         let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.narrowed_reads_given_back(returned);
         state.place_clones_handed_back(world, returned);
-        state.a_pausing_cleanup_returned(world, returned);
+        state.a_held_cleanup_returned(world, returned);
     }
     state.a_way_out("return", "", span);
     Ty::Unknown
@@ -2436,7 +2436,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_crossings_a_deferred_handle_starts(state, world, block);
     if count > 0 {
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
-            Stmt::Expr(value) => { state.a_pausing_cleanup_returned(world, value); },
+            Stmt::Expr(value) => { state.a_held_cleanup_returned(world, value); },
             _ => { },
         }
     }

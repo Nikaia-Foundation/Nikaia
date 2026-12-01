@@ -48,11 +48,12 @@ impl CheckState {
         self.cleanups_pending.push(CheckPendingCleanup { name: name.clone(), binding: null, depth: self.scope.len(), choices: self.branch.clone(), loops: self.flow.loops, from: span.end as i64, leaves: [], finding: finding, handed_on: true })
     }
 
-    /// **`return r`, or `r` as its block's value, hands a held `NK2202`'s
-    /// value on** (#1323): on the path the `let` stands on, it dies there,
-    /// not here. A `return` takes
-    /// nothing in `handed`, since nothing after it reads.
-    fn a_pausing_cleanup_returned(ref mut self, world: ref CheckWorld, value: ref Expr) {
+    /// **`return r`, or `r` as its block's value, hands a held value on**
+    /// (#1323, #2877): on the path the `let` (or the kept parameter) stands
+    /// on, it dies in the caller, not here, so neither its held `NK2202` nor
+    /// its held `NK2605` is this function's. A `return` takes nothing in
+    /// `handed`, since nothing after it reads.
+    fn a_held_cleanup_returned(ref mut self, world: ref CheckWorld, value: ref Expr) {
         let name = match value {
             Expr::Variable(name, _) => world.words.resolve(name).clone(),
             else => return,
@@ -60,7 +61,7 @@ impl CheckState {
         let binding = self.binding_id(name)
         let mut kept: Vec[CheckPendingCleanup] = []
         for held in self.cleanups_pending {
-            if !held.handed_on || held.name != name || held.binding != binding || held.choices != self.branch || held.leaves.len() > 0 {
+            if held.name != name || held.binding != binding || held.choices != self.branch || held.leaves.len() > 0 {
                 kept.push(held.clone())
             }
         }
@@ -105,10 +106,15 @@ impl CheckState {
         self.cleanups_pending = kept
     }
 
-    /// Where the function ends, a held `NK2605` no block settled is said.
+    /// Where the function ends, a held `NK2605` no block settled is said
+    /// (a kept parameter's, #2877), except of a value closed by hand on every
+    /// path to here.
     fn failing_cleanups_said(ref mut self) {
-        for held in self.cleanups_pending {
-            self.findings.push(held.finding.clone())
+        let pending = self.cleanups_pending.clone()
+        for held in pending {
+            if !self.closed_by_hand(held) {
+                self.findings.push(held.finding.clone())
+            }
         }
         self.cleanups_pending = []
     }
