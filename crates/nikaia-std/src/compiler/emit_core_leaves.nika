@@ -879,6 +879,20 @@ impl EmitState {
 
     /// A block: its statements with nothing written before them.
     fn emit_core_block[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, block: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope, tail: EmitTail) sync throws {
+        // **A block that is the group of its own `async e`** (ADR-async-v7
+        // D9, D20, #3052): a lambda's body, a branch with no `async { … }`
+        // around it, runs as that `async { … }` would; the function's body
+        // is its group already (`emit_function_grouped`).
+        let group = self.emit_async_body_group(block)
+        if group != 0 && !walk.async_groups.contains(group) {
+            out.push("{ ")
+            self.emit_async_group(world, walk, out, host, block, group, null, null, null, depth, flow, scope)
+            out.push(match tail {
+                EmitTail::Statement => "; }",
+                else => " }",
+            })
+            return
+        }
         self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, flow, scope, tail, null)
     }
 
