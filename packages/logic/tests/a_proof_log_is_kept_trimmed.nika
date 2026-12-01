@@ -1,0 +1,37 @@
+// #2939, ADR-270 D19 as amended, D20: the book keeps the new engine's log
+// trimmed - cut back from the empty clause to the steps it reaches,
+// renumbered, the query's clauses not listed - and checks it when read
+// against the query's clauses as entries 0 to n - 1. The log below of
+// `x > 3` and `x < 2` makes a combination, an extension and a deletion the
+// empty clause never reaches; the trimmed log keeps the lemma and the
+// learned empty clause, its hints renumbered.
+use logic
+
+fn main() throws {
+    let source = "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 3))\n(assert (< x 2))\n(check-sat)\n"
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => {
+            println("not read")
+            return
+        }
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    let facts = script.assertions
+    let full = logic::sv_log_of("sv:i0,i1,cl1/1,x0:1:0/2/1,d2,f0.3/l1.l2/1.1/1,l/0.1.5") ?? []
+    println(f"untrimmed: {full.len()} steps, checked: {logic::sv_log_verified(arena, facts, goal, full)}")
+    let trimmed = logic::sv_log_trimmed(arena, facts, goal, full) ?? []
+    let text = logic::sv_trimmed_text(trimmed)
+    println(f"trimmed: {text}")
+    let read = logic::sv_trimmed_of(text) ?? []
+    println(f"read back: {read.len()} steps, checked: {logic::sv_trimmed_verified(arena, facts, goal, read)}")
+    // A hint taken away: the learned clause no longer follows.
+    let short = logic::sv_trimmed_of("st:f0.3/l1.l2/1.1/1,l/0.2") ?? []
+    println(f"a hint taken away, checked: {logic::sv_trimmed_verified(arena, facts, goal, short)}")
+    // The old format is no trimmed log.
+    println(f"the untrimmed text read as trimmed: {logic::sv_trimmed_of(logic::sv_log_text(full)) == null}")
+    // A log without the empty clause is not trimmed.
+    let open = logic::sv_log_of("sv:i0,i1") ?? []
+    println(f"no empty clause, trimmed: {logic::sv_log_trimmed(arena, facts, goal, open) != null}")
+}
