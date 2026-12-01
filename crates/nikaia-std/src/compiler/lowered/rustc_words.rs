@@ -70,7 +70,7 @@ pub(crate) fn shared_names(message: &str) -> String {
                     out.push_str(&shared_names(&slice(&c, at + h.len() as i64, close)));
                     out.push(']');
                     last = ']';
-                    at = close + 1;
+                    at = unsafe { nikaia_std::proven::add::<i64>(close, 1) };
                     taken = true;
                 }
             }

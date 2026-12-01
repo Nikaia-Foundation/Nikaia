@@ -134,13 +134,13 @@ pub(crate) fn sysroot_words(text: &str) -> Vec<String> {
     let n = text.as_bytes().len() as i64;
     let mut at: i64 = 0;
     while at < n {
-        let b = *nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64;
+        let b = *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64;
         if sysroot_package_word_byte(b) && !(b >= 48 && b <= 57) {
             let start: i64 = at;
-            while at < n && sysroot_package_word_byte(*nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64) { at += 1; }
+            while at < n && sysroot_package_word_byte(*unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
             let word = nikaia_std::block::Text::from(sysroot_package_slice(text, start, at).to_string());
             if seen.insert(nikaia_std::block::Text::from(word.to_string())) { out.push(word); }
-        } else if b >= 48 && b <= 57 { while at < n && sysroot_package_word_byte(*nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64) { at += 1; } } else { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        } else if b >= 48 && b <= 57 { while at < n && sysroot_package_word_byte(*unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; } } else { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     }
     out
 }

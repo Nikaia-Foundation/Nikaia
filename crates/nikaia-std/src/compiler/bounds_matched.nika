@@ -375,6 +375,35 @@ fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[St
     return out
 }
 
+/// **The free functions the ledgers describe that a call names by one
+/// word** (`println`), each with its parameters, `true` where one is `mut`:
+/// only such a parameter changes what it is handed (ADR-094 D3), so a field
+/// handed to another is no write (ADR-369 D4, #2796). A function under a
+/// path (`hash::…`) is not named so and is left out.
+fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {
+    let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+    for ledger in ledgers {
+        for (key, contract) in ledger.functions {
+            if key.contains("::") {
+                continue
+            }
+            let signature = contract.signature ?? continue
+            let mut params: Vec[bool] = []
+            let mut method = false
+            for (name, _) in signature.params {
+                if name == "self" {
+                    method = true
+                }
+                params.push(signature.mutable.contains(name))
+            }
+            if !method {
+                out.insert(key.clone(), params)
+            }
+        }
+    }
+    return out
+}
+
 /// Whether a parameter's type is a `char`.
 fn bm_char(ty: ref Ty) -> bool {
     return match ty {

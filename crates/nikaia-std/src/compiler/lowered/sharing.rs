@@ -792,7 +792,7 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
             let mut at: i64 = 0;
             for (name, ty) in written.params.iter() {
                 if name != "self" && (ty.is_a_view() || lends_in_own(known, at, &copying)) { viewed.push(format!("`{}`", name)); }
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if nikaia_std::index::or(match written.result.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),

@@ -124,13 +124,13 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let mut all: Vec<CxEntry> = found.copy_owned();
     let mut index: i64 = 0;
     while ((index) as usize) < handles.len() {
-        if !*nikaia_std::index::get(&held, (index) as usize) {
+        if !*unsafe { nikaia_std::proven::read(&held, (index) as usize) } {
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
         }
         let handle = unsafe { nikaia_std::proven::read(&handles, (index) as usize) };
         all.reserve(handle.fields.iter().size_hint().0); for (field, ty) in handle.fields.iter() { all.push(CxEntry { owner: Some(nikaia_std::block::Text::from(handle.name.to_string())), name: nikaia_std::block::Text::from(field.to_string()), receiver: Some(CxHold::Shared), exclusive: false, arg_names: vec![], arg_types: vec![], ret_type: Some(ty.clone()), getter: true, of_variant: None, kind_of: None }); }
-        let kind = *nikaia_std::index::get(&kinds, (index) as usize);
+        let kind = *unsafe { nikaia_std::proven::read(&kinds, (index) as usize) };
         if kind.is_none() {
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
@@ -180,7 +180,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let mut build = CxBuild { rust, declarations: String::from(""), crossing, symbols, any_pause: false, python: CxPython::empty(), node: CxNode::empty(), java: CxJava::empty() };
     let mut at: i64 = 0;
     while at < handles.len() as i64 {
-        if *nikaia_std::index::get(&held, nikaia_std::index::at(at)) {
+        if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
             let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name.to_string());
             let symbol = format!("{}_{}_free", prefix, ty);
             cx_claim(&mut build.symbols, &symbol, &ty)?;
@@ -199,7 +199,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     if build.any_pause { { use ::core::fmt::Write as _; let _ = types.write_fmt(format_args!("typedef struct {}_op {}_op;\n\n", prefix, prefix)); }; }
     at = 0;
     while at < handles.len() as i64 {
-        if *nikaia_std::index::get(&held, nikaia_std::index::at(at)) {
+        if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
             let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name.to_string());
             { use ::core::fmt::Write as _; let _ = types.write_fmt(format_args!("typedef struct {}_{} {}_{};\n\n", prefix, name, prefix, name)); };
         }

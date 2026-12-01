@@ -462,7 +462,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     let mut sat = sv_sat_book(vars, book);
     let mut i: i64 = 0;
     while ((i) as usize) < cnf.query.clauses.len() {
-        sat.add_input(unsafe { nikaia_std::proven::read(&cnf.query.clauses, (i) as usize) }, *nikaia_std::index::get(&ids, (i) as usize));
+        sat.add_input(unsafe { nikaia_std::proven::read(&cnf.query.clauses, (i) as usize) }, *unsafe { nikaia_std::proven::read(&ids, (i) as usize) });
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     i = 0;

@@ -610,7 +610,7 @@ impl EmitState {
     }
     pub(crate) fn emit_read_ordinal(&self, at: i64) -> String {
         let all: Vec<&'static str> = vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-        nikaia_std::block::Text::from((*nikaia_std::index::get(&all, nikaia_std::index::at(at))).to_string())
+        nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&all, (at) as usize) }).to_string())
     }
     pub(crate) fn emit_read_joined_channel(&self, world: &EmitWorld<'_, '_, '_, '_>, branches: &[&Expr]) -> String {
         let joined = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, branches);

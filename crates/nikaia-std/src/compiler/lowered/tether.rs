@@ -341,7 +341,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
             let mut at: i64 = 0;
             for (name, ty) in signature.params.iter() {
                 if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push(format!("`{}`", name)); }
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
         lines.reserve(contract.views.iter().size_hint().0); for held in contract.views.iter() {

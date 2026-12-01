@@ -2412,13 +2412,13 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_crossings_a_bound_handle_is_taken(state, world, block);
     check_crossings_a_deferred_handle_starts(state, world, block);
     if count > 0 {
-        match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })).node {
+        match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => { state.a_pausing_cleanup_returned(world, value); },
             _ => { },
         }
     }
     state.failing_cleanups_settled();
-    if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })).span.end as i64); }
+    if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
     if ends_group.is_some() { state.tasks_meet_on_nothing(world, block, nikaia_std::index::or(ends_group, || 0)); }
     check_core_view_lists_end(state, world, block);
     check_core_place_in_block(state, world, block);
@@ -3278,7 +3278,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             _ => { },
         }
     }
-    let mut group = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::index::get(&block.stmts, 0).span.start as i64) };
+    let mut group = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) };
     let mut ends_group = true;
     if own.is_some() { group = nikaia_std::index::or(own, || group); } else if state.flow.async_group.is_some() {
         group = nikaia_std::index::or(state.flow.async_group, || group);
@@ -3292,7 +3292,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             let wait = nikaia_std::num::value(wait);
             if wait > at { beside = unsafe { nikaia_std::proven::add::<i64>(beside, 1) }; }
         }
-        let last = ends_group && at == count - 1;
+        let last = ends_group && at == unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 match value {
