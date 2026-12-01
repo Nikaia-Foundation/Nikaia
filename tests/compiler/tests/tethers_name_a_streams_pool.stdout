@@ -1,5 +1,5 @@
 count (stream):
-    `line` over `io::lines()` counts nothing: a pool of 2 buffers
+    `line` over `io::lines()` counts nothing: a pool of 2 buffers, no count
 main (stream):
-    `line` over `io::lines()` counts `prev`, `before`: a pool of 4 buffers
+    `line` over `io::lines()` counts `prev`, `before`: a pool of 4 buffers, an atomic count per buffer
 exit 0

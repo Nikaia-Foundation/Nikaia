@@ -411,16 +411,22 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         lines.push(format!("{} (stream):\n", plan.key));
         lines.reserve(plan.streams.iter().size_hint().0); for one in plan.streams.iter() {
             let mut counts: String = String::from("counts nothing");
-            if !one.counted.is_empty() {
-                let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
-                counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", ")));
-            }
-            lines.push(format!("    `{}` over `{}()` {}: a pool of {} buffers\n", one.binding, one.callee, counts, one.pool));
+            let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
+            named.reserve(one.channels.iter().size_hint().0); for channel in one.channels.iter() { named.push(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held)); }
+            if !named.is_empty() { counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", "))); }
+            lines.push(format!("    `{}` over `{}()` {}: a pool of {} buffers, {}\n", one.binding, one.callee, counts, one.pool, counting_words(&one.counting)));
         }
     }
     if lines.is_empty() { return String::from("no view in a signature here, so there is no state to solve.\n"); }
     nikaia_std::block::Text::from(lines.join(""))
+}
+
+pub(crate) fn counting_words(counting: &str) -> &'static str {
+    if counting == "Cursor" { return "one cursor"; }
+    if counting == "Plain" { return "a plain count per buffer"; }
+    if counting == "Shared" { return "an atomic count per buffer"; }
+    "no count"
 }
 
 pub(crate) fn tether_test_fn(words: &winnow_grammar::InternerContext, name: &str, param: &str, viewed: bool, result: bool, callee: Option<&str>) -> Spanned<Item> {

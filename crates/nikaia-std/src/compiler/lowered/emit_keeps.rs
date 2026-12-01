@@ -83,7 +83,10 @@ impl EmitState {
     pub(crate) fn stream_counted(&self, walk: &EmitWalk, function: &str, name: &str) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for stream in plan.streams.iter() { if nikaia_std::list::contains(&stream.counted, &name) { return true; } }
+        for stream in plan.streams.iter() {
+            if nikaia_std::list::contains(&stream.counted, &name) { return true; }
+            for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return true; } }
+        }
         false
     }
     pub(crate) fn reads_into_spare(&self, walk: &EmitWalk, function: &str, at: i64) -> bool {

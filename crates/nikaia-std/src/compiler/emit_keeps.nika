@@ -155,6 +155,14 @@ impl EmitState {
             if stream.counted.contains(name) {
                 return true
             }
+            // **And a name the task that receives on its channel keeps a
+            // received item in** (ADR-stream-buffers-v1 D2's third row): the
+            // item came with its handle, which the name holds.
+            for channel in stream.channels {
+                if channel.kept.contains(name) {
+                    return true
+                }
+            }
         }
         return false
     }

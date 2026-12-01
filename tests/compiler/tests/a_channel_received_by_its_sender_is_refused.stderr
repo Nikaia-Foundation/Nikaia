@@ -1,0 +1,9 @@
+error[NK2308]: `line`, a view of a buffer `io::lines()` reads into, is sent on a channel the compiler cannot count: `rx` receives on the channel `tx` sends on, in the same task, so what is sent waits for a receive that only this task can make: a list in disguise.
+   --> tests/a_channel_received_by_its_sender_is_refused.nika:12:9
+    |
+ 12 |         tx.send(line)
+    |         ^^^^^^^^^^^^^
+    |
+    = note: A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a bounded channel counts by its capacity and what the task that receives holds, which the compiler must see.
+    = help: Send a copy with `line.clone()`, receive in a task of its own that keeps what it receives in a fixed number of names, or make the channel here with `channel::bounded(N)`.
+1 view of a stream kept in a place that grows
