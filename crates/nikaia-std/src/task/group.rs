@@ -465,6 +465,8 @@ pub trait Polled {
     fn poll_rest(&self, cx: &mut std::task::Context<'_>);
     /// Drop the rest: the task stops at its pause.
     fn cancel_rest(&self);
+    /// Drop what is left of a task that ended, at its join (#3032).
+    fn drop_ended(&self) {}
     /// The cell of the rest, for a gate to poll (D15, D18).
     fn pollable(&self) -> std::rc::Weak<dyn super::Pollable + '_>;
     /// **The [`super::Hold`] of its task's fallback** (D22, #2808), which
@@ -536,6 +538,16 @@ impl<'b> Rested<'b> {
         false
     }
 
+    /// **What is left of a task that ended**, dropped where it is joined
+    /// (ADR-async-v7 D8, #3032). One polled further up the same poll is the
+    /// poller's to drop.
+    fn drop_ended(&self) {
+        self.queued.set(false);
+        if let Ok(mut held) = self.task.try_borrow_mut() {
+            *held = None;
+        }
+    }
+
     /// Whether it waits for a place.
     pub(super) fn is_queued(&self) -> bool {
         self.queued.get() && self.task.try_borrow().is_ok_and(|held| held.is_some())
@@ -593,6 +605,10 @@ impl Polled for Rest<'_> {
 
     fn cancel_rest(&self) {
         drop(self.held.take());
+    }
+
+    fn drop_ended(&self) {
+        self.held.drop_ended();
     }
 
     fn pollable(&self) -> std::rc::Weak<dyn super::Pollable + '_> {
@@ -916,7 +932,19 @@ impl<T, E: From<Crashed>> ChildHandle<'_, T, E> {
         }
         let mut held = locked(&self.slot);
         match held.ended.take() {
-            Some(end) => std::task::Poll::Ready(end),
+            Some(end) => {
+                drop(held);
+                // **Nothing of an ended task outlives its join** (ADR-async-v7
+                // D8, #3032): its end is its body's last act, so the poll that
+                // saw it end dropped it already; emptying its cell here keeps
+                // that local, since `joined::erase` let the task borrow past
+                // what Rust sees.
+                self.held.drop_ended();
+                if let Some(kept) = self.kept {
+                    kept.drop_ended();
+                }
+                std::task::Poll::Ready(end)
+            }
             None => {
                 held.joiner = Some(cx.waker().clone());
                 std::task::Poll::Pending
