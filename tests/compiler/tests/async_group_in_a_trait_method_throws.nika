@@ -1,0 +1,37 @@
+// A trait method whose group's parts throw builds at user-parallelism yes
+// and its caller catches the error at both settings (#2819; the build at
+// `yes` was NK1343 "future cannot be sent between threads safely" until
+// trait methods stopped promising Send, ADR-async-v7 D20).
+enum Failed { Missing }
+
+impl Error for Failed {
+    fn message(ref self) -> String {
+        return "missing"
+    }
+}
+
+fn load() -> String throws {
+    throw Failed::Missing
+}
+
+fn both() -> String throws {
+    let (a, b) = (async load(), async load())
+    return f"{a}{b}"
+}
+
+trait Listed {
+    fn listed(ref self) -> String throws
+}
+
+struct Disk {}
+
+impl Listed for Disk {
+    fn listed(ref self) -> String throws {
+        return both()
+    }
+}
+
+fn main() throws {
+    let x = Disk {}.listed() catch { "caught" }
+    println(x)
+}
