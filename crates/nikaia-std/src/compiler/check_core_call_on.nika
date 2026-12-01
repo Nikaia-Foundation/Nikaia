@@ -976,6 +976,21 @@ fn check_core_call_on_listed_texts(mut state: CheckState, world: ref CheckWorld,
     }
 }
 
+/// **The item type the first `send` with a known type gives a channel made
+/// without one** (ADR-135 D2's rule, ADR-149 D1, #3051): what a task
+/// received on it before is asked about once the body is walked.
+fn check_core_call_on_sent(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, key: ref String, found: ref Vec[Ty]) sync {
+    if key != "channel::Sender::send" || found.len() != 1 || found[0].is_unknown() {
+        return
+    }
+    let name: String = check_core_method_receiver_name(world, receiver) ?? return
+    let local: CheckLocal = state.binding(name) ?? return
+    let pair: i64 = state.flow.channel_ends.get(local.id)?.clone() ?? return
+    if !state.flow.channel_items.contains_key(pair) {
+        state.flow.channel_items.insert(pair, found[0].clone())
+    }
+}
+
 /// **The element type an empty list's first `push` gives it** (#523), and an
 /// open number's elements (ADR-285 D34).
 fn check_core_call_on_pushed(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, entry: ref String, args: ref Vec[Expr], found: ref Vec[Ty], span: ref Span) sync {
@@ -1775,6 +1790,7 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     }
     check_core_call_on_pushed(state, world, receiver, entry, args, found, span)
     check_core_call_on_listed_texts(state, world, receiver, entry, found)
+    check_core_call_on_sent(state, world, receiver, key, found)
     expected = check_core_call_on_now_expected(state, world, receiver, entry, expected)
     let paused_here: Vec[i64] = state.flow.paused_args.clone()
     state.flow.paused_args = outer_paused

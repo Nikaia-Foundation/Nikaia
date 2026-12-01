@@ -1146,6 +1146,14 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     let tail_span = check_function_last_span(body)
     let outer_lists = state.flow.empty_lists.clone()
     state.flow.empty_lists.clear()
+    let outer_ends = state.flow.channel_ends.clone()
+    state.flow.channel_ends.clear()
+    let outer_items = state.flow.channel_items.clone()
+    state.flow.channel_items.clear()
+    let outer_received = state.flow.received_items.clone()
+    state.flow.received_items.clear()
+    let outer_prints = state.flow.received_prints.clone()
+    state.flow.received_prints.clear()
     let outer_numbers = state.flow.open_numbers.clone()
     state.flow.open_numbers.clear()
     let outer_chars = state.flow.open_chars.clone()
@@ -1181,6 +1189,14 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     for (_, held) in lists {
         state.an_empty_list_with_no_element_type(held.0, held.1)
     }
+    // A received item, once the body is walked: the `send` that gives a
+    // channel made without its item type one stands after the task that
+    // receives (ADR-135 D2's rule, #3051).
+    check_function_received_prints(state)
+    state.flow.channel_ends = outer_ends
+    state.flow.channel_items = outer_items
+    state.flow.received_items = outer_received
+    state.flow.received_prints = outer_prints
 
     // The last expression of a body is what the function hands back, so it
     // answers to the declared type exactly as a `return` does - unless the
@@ -1234,4 +1250,17 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.current = outer_current
     state.inside_a_sync_function = outer_sync
     state.run_code = outer_run_code
+}
+
+/// **A print of an item received on a channel made without its item type**
+/// (#3051), once the body is walked: where the first `send` gave the item
+/// text, it is written as its bytes (`printed_text`), as a print of text
+/// typed at the call is.
+fn check_function_received_prints(mut state: CheckState) sync {
+    for (node, pair) in state.flow.received_prints {
+        let item: ref Ty = state.flow.channel_items.get(pair) ?? continue
+        if check_arguments_text(item) {
+            state.facts.printed_text.insert(node)
+        }
+    }
 }
