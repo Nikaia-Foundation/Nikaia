@@ -232,7 +232,8 @@ impl EmitState {
     /// `rx.recv()`, alone or before a `??`, and `rx` that channel's
     /// receiver; the item is `Held` with the handle its loop's step sends
     /// it with (D5), whatever type the `let` writes, as a view's type is
-    /// inferred and never written (ADR-views-v4 D5). `null` for any other
+    /// inferred and never written (ADR-views-v4 D5); `recv()` alone hands
+    /// back the item or nothing, an `Option` of it. `null` for any other
     /// value.
     fn received_held_type(ref self, world: ref EmitWorld, walk: ref EmitWalk, function: ref String, value: ref Expr) -> String? {
         let receiver = emit_keeps_received_on(world, value) ?? return null
@@ -241,7 +242,11 @@ impl EmitState {
         for stream in plan.streams {
             for channel in stream.channels {
                 if channel.receiver == receiver {
-                    return self.held_type_counted(walk, stream.counting)
+                    let held = self.held_type_counted(walk, stream.counting)
+                    return match value {
+                        Expr::Coalesce { .. } => held,
+                        else => f"Option<{held}>",
+                    }
                 }
             }
         }

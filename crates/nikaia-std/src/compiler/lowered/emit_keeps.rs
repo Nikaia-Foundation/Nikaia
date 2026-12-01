@@ -120,7 +120,17 @@ impl EmitState {
         let receiver = match emit_keeps_received_on(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        for stream in plan.streams.iter() { for channel in stream.channels.iter() { if channel.receiver == receiver { return Some(self.held_type_counted(walk, &stream.counting)); } } }
+        for stream in plan.streams.iter() {
+            for channel in stream.channels.iter() {
+                if channel.receiver == receiver {
+                    let held = self.held_type_counted(walk, &stream.counting);
+                    return Some(match value {
+                        Expr::Coalesce { .. } => held,
+                        _ => format!("Option<{}>", held),
+                    });
+                }
+            }
+        }
         None
     }
     pub(crate) fn held_type_counted(&self, walk: &EmitWalk, counting: &str) -> String {
