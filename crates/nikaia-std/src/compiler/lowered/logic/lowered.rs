@@ -332,6 +332,17 @@ mod sv_theory_lowered {
 pub use sv_theory_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_trim_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_trim.rs");
+}
+#[allow(unused_imports)]
+pub use sv_trim_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -455,6 +466,7 @@ pub mod sv_theory {
     #[allow(unused_imports)]
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
 }
+pub mod sv_trim {}
 pub mod sv_walk {
     #[allow(unused_imports)]
     pub use super::{SvWalkParams, SvRandom, SvWalkRun};
@@ -522,4 +534,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "32f6f72e1ad89a9d12f6c7cf5d50a3ea85e31026716ab1ca72b6d7cd254369d7";
+pub const LOWERED_DIGEST: &str = "147a44c8ae4c3bd497e158c19576bfcf7649c63d37a671e788a6831f02d450e2";
