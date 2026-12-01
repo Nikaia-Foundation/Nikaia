@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1572 (Draft)
-**Date:** 2026-11-30
+**Version:** 0.0.1573 (Draft)
+**Date:** 2026-12-01
 
 ---
 
