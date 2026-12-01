@@ -142,6 +142,17 @@ fn error_kind(declared: ref collections::BTreeSet[String], library: ref Ledger, 
     return 0
 }
 
+/// **As `error_kind`, with the errors a dependency declares** (#2775): one is
+/// in the unit's ledger under the name a caller writes (`lib::Fault`), and its
+/// envelope is opened as a unit's own is, so it is 1.
+fn error_kind_known(declared: ref collections::BTreeSet[String], library: ref Ledger, own: ref Ledger, name: ref String) -> i64 {
+    let kind = error_kind(declared, library, name)
+    if kind == 0 && name.contains("::") && own.types.contains_key(name) {
+        return 1
+    }
+    return kind
+}
+
 /// The type a member of a generated error sum is held as: in the envelope
 /// where it is a name (`kind` as `error_kind` gives it, or 1 for an error a
 /// dependency declares, #1418), as it is written where not.
@@ -172,11 +183,14 @@ fn library_error_path(name: ref String, is_std: bool) -> String {
 ///
 /// **A bare name of an error type the program declares** is that type
 /// (ADR-357 D1, #673): `Bad =>` over a `match error` takes the `Bad`s.
-fn member_of(words: ref winnow_grammar::InternerContext, declared: ref collections::BTreeSet[String], library: ref Ledger, pattern: ref MatchPattern) -> String? {
+///
+/// **A dependency's error is a member too** (#2775): `lib::Fault { .. }` over
+/// a box takes the `lib::Fault`s, and is not written into every member's arm.
+fn member_of(words: ref winnow_grammar::InternerContext, declared: ref collections::BTreeSet[String], library: ref Ledger, own: ref Ledger, pattern: ref MatchPattern) -> String? {
     let path = match_path(pattern) ?? return null
     if path.len() == 1 {
         let bare = words.resolve(path[0]).clone()
-        if error_kind(declared, library, bare) == 1 {
+        if error_kind_known(declared, library, own, bare) == 1 {
             return bare
         }
         return null
@@ -190,7 +204,7 @@ fn member_of(words: ref winnow_grammar::InternerContext, declared: ref collectio
         whole.push(words.resolve(symbol).clone())
     }
     let written = whole.join("::")
-    if error_kind(declared, library, written) != 0 {
+    if error_kind_known(declared, library, own, written) != 0 {
         return written
     }
     let mut parts: Vec[String] = []
@@ -198,7 +212,7 @@ fn member_of(words: ref winnow_grammar::InternerContext, declared: ref collectio
         parts.push(words.resolve(path[at]).clone())
     }
     let member = parts.join("::")
-    if error_kind(declared, library, member) == 0 {
+    if error_kind_known(declared, library, own, member) == 0 {
         return null
     }
     return member

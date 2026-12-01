@@ -246,6 +246,7 @@ impl EmitState {
                         }
                         out.push(&inner_pad);
                         let st = out.mark();
+                        if nikaia_std::index::or(head, || "").trim_start().starts_with("let mut ") { out.push("#[allow(unused_mut)] "); }
                         if plain.is_some() { out.push(&format!("{}vec![{}; {}];", nikaia_std::index::or(head, || ""), value.buf, count.buf)); } else { out.push(&format!("{}nikaia_std::block::List::from_elem_in({}, {}, nikaia_std::block::Place::Block);", nikaia_std::index::or(head, || ""), value.buf, count.buf)); }
                         out.record(&unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, st);
                         out.push(&self.emit_stmt_late_puts(walk, &scope.function, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }.span.start as i64));

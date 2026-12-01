@@ -1146,7 +1146,17 @@ fn check_core_call_named_call[H: CheckHost](mut state: CheckState, world: ref Ch
     // no view of its own), read as the `i64?` it views.
     match made {
         Ty::Nullable(held) => {
-            if check_core_call_hands_back_a_variable(contract) && copies_as_a_view(view_of_type(held)) {
+            // An open number beside a `null`, `first(null, 2)`, is the
+            // copied word too (#2789), whose type its uses decide (#497).
+            let mut open_held = false
+            if held.is_unknown() {
+                for a in args {
+                    if state.number_shaped(world, a) {
+                        open_held = true
+                    }
+                }
+            }
+            if check_core_call_hands_back_a_variable(contract) && (copies_as_a_view(view_of_type(held)) || open_held) {
                 state.facts.copied_results.insert(id_of(func) as i64)
                 return Ty::Nullable(unviewed_type(held))
             }

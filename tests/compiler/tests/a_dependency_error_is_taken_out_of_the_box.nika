@@ -1,0 +1,32 @@
+// #2775: a `match error` arm naming a dependency's error type, in a `catch`
+// whose error arrives in the box (the set holds `?`, here from a trait method
+// the program implements), opens the box as that type (ADR-280 D17): the
+// arm read `lib::NotIdentifier { part }` straight off the box, and rustc
+// refused it (NK1343, expected `Box<dyn Error>`, found `NotIdentifier`).
+// Another error in the box goes to `else`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+    fs::write("lib/src/main.nika", tmp, "pub struct NotIdentifier {\n\tpub part: String,\n}\n\nimpl Error for NotIdentifier {\n\tfn message(self) -> String {\n\t\treturn f\"not an identifier: {self.part}\"\n\t}\n}\n\npub trait Runner {\n\tfn go(mut self, text: String) throws\n}\n\npub fn check[C: Runner](mut runner: C, part: String) throws {\n\tif part.contains(\" \") {\n\t\tthrow NotIdentifier { part: part }\n\t}\n\trunner.go(part)\n}\n")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use lib\n\nstruct Refused {\n\tcode: i64,\n}\n\nimpl Error for Refused {\n\tfn message(self) -> String {\n\t\treturn f\"refused {self.code}\"\n\t}\n}\n\nstruct Strict {\n\tn: i64,\n}\n\nimpl lib::Runner for Strict {\n\tfn go(mut self, text: String) throws {\n\t\tself.n = self.n + text.len()\n\t\tthrow Refused { code: self.n }\n\t}\n}\n\nfn main() throws {\n\tfor name in [\"x y\", \"users\"] {\n\t\tlet mut s = Strict { n: 0 }\n\t\tlib::check(s, f\"{name}\") catch {\n\t\t\tmatch error {\n\t\t\t\tlib::NotIdentifier { part } => println(f\"not an identifier: {part}\"),\n\t\t\t\telse => println(\"other\"),\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\t\tprintln(\"ok\")\n\t}\n}\n")
+    let out = process::run(toolchain(), ["run"]; dir: f"{tmp.path().to_text()}/app")
+    println(out.stdout.trim())
+    for line in out.stderr.lines() {
+        if line.contains("NK1") {
+            println(line)
+        }
+    }
+    println(f"exit {out.code}")
+}
