@@ -494,8 +494,8 @@ impl SvSmtReader {
         };
         let mut at: i64 = 2;
         while at + 1 < items.len() as i64 {
-            if lg_atom_at(items, at) == ":named" && lg_is_atom(items, at + 1) { self.defined.insert(lg_unquoted(&lg_atom_at(items, at + 1)), value.clone()); }
-            at += 2;
+            if lg_atom_at(items, at) == ":named" && lg_is_atom(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { self.defined.insert(lg_unquoted(&lg_atom_at(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) })), value.clone()); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
         }
         SvGot::Val(value)
     }
@@ -800,7 +800,7 @@ impl SvSmtReader {
     pub(crate) fn define(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
         if items.len() != 5 || !lg_is_atom(items, 1) { return Some(SvReadWhy::Unsupported(lg_show(command))); }
         let name = lg_unquoted(&lg_atom_at(items, 1));
-        let params = match (*nikaia_std::index::get(&items, 2)).clone() {
+        let params = match (*unsafe { nikaia_std::proven::read(&items, (2) as usize) }).clone() {
             LgSexp::List(inside) => inside,
             LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(lg_show(command))); },
         };
@@ -814,14 +814,14 @@ impl SvSmtReader {
             names.push(lg_unquoted(&lg_atom_at(&pair, 0)));
         }
         if !names.is_empty() {
-            self.funs.insert(name, SvFun { params: names, body: (*nikaia_std::index::get(&items, 4)).clone() });
+            self.funs.insert(name, SvFun { params: names, body: (*unsafe { nikaia_std::proven::read(&items, (4) as usize) }).clone() });
             return None;
         }
         let outer_names = self.bound_names.copy_owned();
         let outer_values = self.bound_values.copy_owned();
         self.bound_names = vec![];
         self.bound_values = vec![];
-        let got = self.term(nikaia_std::index::get(&items, 4));
+        let got = self.term(unsafe { nikaia_std::proven::read(&items, (4) as usize) });
         self.bound_names = outer_names;
         self.bound_values = outer_values;
         match got {
@@ -908,7 +908,7 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
         if n == 2 && head == "assert" {
             asserted += 1;
-            match reader.formula(nikaia_std::index::get(&items, 1)) {
+            match reader.formula(unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
                 SvGot::Val(SvVal::Formula(id)) => {
                     let last = unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, 1) };
                     stack[nikaia_std::index::at(last)].push(id);

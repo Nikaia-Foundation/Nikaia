@@ -121,7 +121,7 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
                 let one: Option<BuildValue> = Some(part.clone());
                 let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 each.push(held);
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return Some(tuple_spelled(&each));
         },

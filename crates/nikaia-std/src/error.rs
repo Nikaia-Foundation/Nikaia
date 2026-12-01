@@ -1224,24 +1224,53 @@ pub fn opened<E: Error + 'static>(error: Box<dyn Error>) -> E {
     }
 }
 
-/// Where the error in the box was raised, if it went in with a site.
-pub(crate) fn raised_origin(error: &(dyn Error + 'static)) -> Option<&'static str> {
-    error
-        .downcast_ref::<Raised>()
-        .map(|raised| raised.tail.origin())
+/// **What crosses a thread with an error from the box** (ADR-async-v7 D23,
+/// #2803): where it was raised, its trace, and where it crossed the boundary
+/// of a task so far - every part of its envelope that can be sent. The
+/// failures that joined it are not `Send` and stay behind.
+pub(crate) struct CarriedSite {
+    origin: &'static str,
+    trace: Option<Backtrace>,
+    crossings: Vec<Crossing>,
 }
 
-/// The box again with the site it was raised at, after a thread crossing that
-/// carried only the error.
-pub(crate) fn raised_at(inner: Box<dyn Error>, origin: &'static str) -> Box<dyn Error> {
+impl std::fmt::Debug for CarriedSite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CarriedSite")
+            .field("origin", &self.origin)
+            .field("crossings", &self.crossings.len())
+            .finish()
+    }
+}
+
+/// The [`CarriedSite`] of the error in the box, if it went in with one: taken out
+/// of the envelope, which the crossing drops.
+pub(crate) fn raised_site(error: &mut (dyn Error + 'static)) -> Option<CarriedSite> {
+    let raised = error.downcast_mut::<Raised>()?;
+    let origin = raised.tail.origin();
+    let (trace, crossings) = match raised.tail.word.boxed_mut() {
+        Some(cold) => (cold.trace.take(), std::mem::take(&mut cold.crossings)),
+        None => (None, Vec::new()),
+    };
+    Some(CarriedSite {
+        origin,
+        trace,
+        crossings,
+    })
+}
+
+/// The box again with the [`CarriedSite`] it carried, after a thread crossing that
+/// carried the error apart from its envelope: raised where it was, with the
+/// crossings it made so far, so that the join records its arrival (D23).
+pub(crate) fn raised_at(inner: Box<dyn Error>, site: CarriedSite) -> Box<dyn Error> {
     Box::new(Raised {
         inner,
         tail: Tail::cold(Cold {
-            origin,
-            trace: None,
+            origin: site.origin,
+            trace: site.trace,
             secondary: Vec::new(),
             others: Vec::new(),
-            crossings: Vec::new(),
+            crossings: site.crossings,
         }),
     })
 }

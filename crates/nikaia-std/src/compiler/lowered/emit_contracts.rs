@@ -95,7 +95,7 @@ pub fn emit_contracts_state__unchecked<H: EmitContractsHost, P: EmitHolesHost>(h
     state.template_holes = holes.holes;
     state.template_errors = holes.errors;
     state.kept_calls = holes.kept_calls;
-    let world = EmitWorld { words, aliases: nikaia_std::index::get(&units, 0).aliases, items, library };
+    let world = EmitWorld { words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, library };
     let mut sums = state.error_sums(&world);
     if units.len() <= 2 || emit_contracts_declares_main(words, items) {
         state.lambda_sums(&world, &mut sums);
@@ -105,7 +105,7 @@ pub fn emit_contracts_state__unchecked<H: EmitContractsHost, P: EmitHolesHost>(h
     state.sums_written = emit_sums_written(&state.sums, units, &state.sums_used_here(&world));
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
-    let ask = VcAsk { names: words, items, own: &state.own_contracts, library, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: nikaia_std::index::get(&units, 0).viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, cut_gives: &state.facts.cut_gives };
+    let ask = VcAsk { names: words, items, own: &state.own_contracts, library, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, cut_gives: &state.facts.cut_gives };
     EmitContractsMade { give_ups: vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) }).give_ups, state, order_proofs }
 }
 #[allow(dead_code)]

@@ -1155,8 +1155,9 @@ pub struct Carried {
     /// The error itself, when its type is one of the program's that can
     /// cross threads ([`crossing`]): a typed `catch` at the join takes it.
     itself: Option<Box<dyn std::error::Error + Send>>,
-    /// Where it was raised, so that it is raised there again on this side.
-    site: Option<&'static str>,
+    /// Where it was raised and the task boundaries it crossed, so that it is
+    /// raised there again on this side with them (ADR-async-v7 D23, #2803).
+    site: Option<crate::error::CarriedSite>,
 }
 
 type Crosser = fn(
@@ -1252,12 +1253,12 @@ impl crate::process::Ending for Carried {
 }
 
 impl Carried {
-    fn from_box(error: Box<dyn std::error::Error>) -> Self {
+    fn from_box(mut error: Box<dyn std::error::Error>) -> Self {
         use crate::process::Ending;
         let message = error.to_string();
         let exit = error.exit_code();
         let fatal = error.fatal_code();
-        let site = crate::error::raised_origin(&*error);
+        let site = crate::error::raised_site(&mut *error);
         Carried {
             message,
             exit,
@@ -1270,7 +1271,7 @@ impl Carried {
     fn into_box(self) -> Box<dyn std::error::Error> {
         if let Some(itself) = self.itself {
             return match self.site {
-                Some(origin) => crate::error::raised_at(itself, origin),
+                Some(site) => crate::error::raised_at(itself, site),
                 None => itself,
             };
         }
