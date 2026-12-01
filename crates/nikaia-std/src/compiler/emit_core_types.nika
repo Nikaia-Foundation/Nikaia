@@ -420,9 +420,15 @@ impl EmitState {
             out.push_str(f"<{params.join(", ")}>")
         }
         // A type with a cleanup that can pause is its value in a `Cleaned`
-        // (ADR-297 D1).
+        // (ADR-297 D1). **A view of one views the `Cleaned`** (#2867): the
+        // value lives in its wrapper, so `ref Res` is `&Cleaned<Res>`.
         if self.cleaned_types.contains(name) {
             let wrapper = emit_cleaned(overlaps)
+            if ty.is_view {
+                let reference = lifetimes.reference()
+                let held = out.strip_prefix(reference) ?? ""
+                return f"{reference}{wrapper}<{held}>"
+            }
             return f"{wrapper}<{out}>"
         }
         return out
