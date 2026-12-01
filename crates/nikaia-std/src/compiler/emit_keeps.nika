@@ -227,11 +227,30 @@ impl EmitState {
         return ""
     }
 
-    /// `Held` as the type of a name a loop over a stream counts, with the
-    /// handle its loop's step holds a line with (D5): a cursor's turn, an
-    /// `Rc`, or the function's.
-    fn stream_held_type(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
-        let counting = self.stream_counting_of(walk, function, name)
+    /// **The type of an item received on a channel a stream's lines are
+    /// sent on** (ADR-stream-buffers-v1 D2's third row, #3050): `value` is
+    /// `rx.recv()`, alone or before a `??`, and `rx` that channel's
+    /// receiver; the item is `Held` with the handle its loop's step sends
+    /// it with (D5), whatever type the `let` writes, as a view's type is
+    /// inferred and never written (ADR-views-v4 D5). `null` for any other
+    /// value.
+    fn received_held_type(ref self, world: ref EmitWorld, walk: ref EmitWalk, function: ref String, value: ref Expr) -> String? {
+        let receiver = emit_keeps_received_on(world, value) ?? return null
+        let key = self.keep_plan_key(walk, function) ?? return null
+        let plan = self.keep_plans.get(key) ?? return null
+        for stream in plan.streams {
+            for channel in stream.channels {
+                if channel.receiver == receiver {
+                    return self.held_type_counted(walk, stream.counting)
+                }
+            }
+        }
+        return null
+    }
+
+    /// `Held` with the handle a loop's step holds a line with (D5): a
+    /// cursor's turn, an `Rc`, an `Arc`, or the function's.
+    fn held_type_counted(ref self, walk: ref EmitWalk, counting: ref String) -> String {
         if counting == "Cursor" {
             return "nikaia_std::tether::Held<nikaia_std::tether::Turn>"
         }
@@ -242,6 +261,13 @@ impl EmitState {
             return "nikaia_std::tether::Held"
         }
         return self.held_type(walk)
+    }
+
+    /// `Held` as the type of a name a loop over a stream counts, with the
+    /// handle its loop's step holds a line with (D5): a cursor's turn, an
+    /// `Rc`, or the function's.
+    fn stream_held_type(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
+        return self.held_type_counted(walk, self.stream_counting_of(walk, function, name))
     }
 
     /// The pool of the loop over a stream at `at`, in the plan of the
@@ -663,5 +689,22 @@ impl EmitState {
         }
         let joined = at.join(", ")
         return f"[{joined}]"
+    }
+}
+
+/// The receiver `value` receives on: `rx.recv()`, alone or before a `??`.
+fn emit_keeps_received_on(world: ref EmitWorld, value: ref Expr) -> String? {
+    match value {
+        Expr::Coalesce { value, .. } => return emit_keeps_received_on(world, value),
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if emit_text(world, method) != "recv" || args.len() != 0 {
+                return null
+            }
+            return match receiver {
+                Expr::Variable(name, _) => emit_text(world, name).clone(),
+                else => null,
+            }
+        },
+        else => return null,
     }
 }
