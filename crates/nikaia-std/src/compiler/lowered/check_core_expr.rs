@@ -492,6 +492,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.flow.async_group_frame = state.scope.len() as i64;
             let ty = check_core_block(state, world, host, block);
             state.flow.async_group_frame = frame;
+            state.a_pause(&CheckPause { what: String::from("`async { … }`"), unpromised: None, before_walk: String::from("Start the group before the walk and pass its value in, or walk with `iter()`, whose lambda may pause."), before_door: String::from("Start the group before taking the lock and pass its value in.") }, span);
             state.inside_a_door = held;
             if state.flow.async_started == 0 { state.a_group_with_no_task(span); }
             if a_child_handle(&ty) { state.a_child_handle_leaving_its_group(span, "it is the value of this `async { … }`, which ends its group"); }
