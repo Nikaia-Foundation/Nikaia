@@ -3183,6 +3183,14 @@ touches = []
 views = ["query: borrowed", "log: borrowed"]
 signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep]) -> logic::SvVerdict"
 
+[fn."logic::sv_check_from"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["query: borrowed", "log: borrowed"]
+signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep], inputs: bool) -> logic::SvVerdict"
+
 [fn."logic::sv_check_test_bounds"]
 sync = "inferred"
 panics = true
@@ -3323,6 +3331,14 @@ keeps = ["atoms"]
 panics = true
 touches = []
 signature = "(atoms: Vec[logic::SvAtom], columns: u32) -> logic::SvQuery"
+
+[fn."logic::sv_check_trimmed"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["query: borrowed", "log: borrowed"]
+signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep]) -> logic::SvVerdict"
 
 [fn."logic::sv_cnf"]
 sync = "inferred"
@@ -3996,6 +4012,22 @@ places = true
 touches = []
 views = ["log: borrowed"]
 signature = "(log: ref Vec[logic::SvStep]) -> String"
+
+[fn."logic::sv_log_trimmed"]
+pub = true
+sync = true
+panics = true
+places = true
+views = ["arena: borrowed", "facts: borrowed", "log: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[logic::SvStep]) -> Vec[logic::SvStep]?"
+
+[fn."logic::sv_log_untrimmed"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> bool"
 
 [fn."logic::sv_log_verified"]
 pub = true
@@ -5459,6 +5491,102 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
+
+[fn."logic::sv_trim"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["query: borrowed", "log: borrowed"]
+signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep]) -> Vec[logic::SvStep]?"
+
+[fn."logic::sv_trim_lits"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["lits: borrowed", "atom_of: borrowed"]
+signature = "(lits: ref Vec[u32], atom_of: ref Vec[u32]) -> Vec[u32]"
+
+[fn."logic::sv_trim_made"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["step: borrowed"]
+signature = "(step: ref logic::SvStep) -> i64"
+
+[fn."logic::sv_trim_mark"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["step: borrowed"]
+signature = "(step: ref logic::SvStep, mut need: Vec[bool], mut atom_need: Vec[bool], mut column_need: Vec[bool], made: i64) -> bool"
+
+[fn."logic::sv_trim_mark_lits"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["lits: borrowed"]
+signature = "(lits: ref Vec[u32], mut atom_need: Vec[bool]) -> bool"
+
+[fn."logic::sv_trim_mark_row"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["row: borrowed"]
+signature = "(row: ref logic::SvRow, mut column_need: Vec[bool]) -> bool"
+
+[fn."logic::sv_trim_mark_srcs"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["srcs: borrowed"]
+signature = "(srcs: ref Vec[logic::SvSrc], mut need: Vec[bool], mut atom_need: Vec[bool], made: i64) -> bool"
+
+[fn."logic::sv_trim_renamed"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["step: borrowed", "entry_of: borrowed", "atom_of: borrowed", "column_of: borrowed"]
+signature = "(step: ref logic::SvStep, entry_of: ref Vec[u32], atom_of: ref Vec[u32], column_of: ref Vec[u32], column: u32) -> logic::SvStep"
+
+[fn."logic::sv_trim_row"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["row: borrowed", "column_of: borrowed"]
+signature = "(row: ref logic::SvRow, column_of: ref Vec[u32]) -> logic::SvRow"
+
+[fn."logic::sv_trim_srcs"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["srcs: borrowed", "entry_of: borrowed", "atom_of: borrowed"]
+signature = "(srcs: ref Vec[logic::SvSrc], entry_of: ref Vec[u32], atom_of: ref Vec[u32]) -> Vec[logic::SvSrc]"
+
+[fn."logic::sv_trimmed_of"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[logic::SvStep]?"
+
+[fn."logic::sv_trimmed_text"]
+pub = true
+sync = true
+panics = false
+places = true
+touches = []
+views = ["log: borrowed"]
+signature = "(log: ref Vec[logic::SvStep]) -> String"
+
+[fn."logic::sv_trimmed_verified"]
+pub = true
+sync = true
+panics = true
+places = true
+views = ["arena: borrowed", "facts: borrowed", "log: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[logic::SvStep]) -> bool"
 
 [fn."logic::sv_u32_of"]
 sync = "inferred"
