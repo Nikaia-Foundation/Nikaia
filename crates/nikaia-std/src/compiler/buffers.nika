@@ -161,6 +161,9 @@ pub struct StreamChannel {
     /// each holding the item's handle on its buffer as a name the loop
     /// counts does (`Held`).
     pub kept: Vec[String],
+    /// **What it receives is let go in the order it came** (D5's second
+    /// step, `received_in_order`): one cursor counts it.
+    pub in_order: bool,
 }
 
 // Where a view of a stream's item is kept past the turn that read it: the
@@ -445,8 +448,9 @@ fn plan_of(item: ref Item, target: String?, ask: ref BufferAsk, holes_of: fn(ref
             Item::Fn { ret_type, .. } => ret_type != null,
             else => false,
         }
+        let in_main = owner == "" && plan.key == "main"
         let streamed = walked(item, target, carries || any_result, true, ask, holes_of, unaliased) ?? return plan
-        stream_plan(streamed, plan, body, ask, holes_of, unaliased)
+        stream_plan(streamed, plan, body, in_main, ask, holes_of, unaliased)
     }
     match item {
         Item::Fn { ret_type, .. } => {
@@ -619,7 +623,7 @@ fn expression_outside_tasks(expr: ref Expr, mut out: collections::BTreeSet[i64])
 // holds, and the pool is their sum and two more; anything else that keeps
 // one past the turn - a list, a map, an element, the caller, a task, a
 // channel whose receiver the loop cannot count - is `NK2308`, once per place.
-fn stream_plan(walk: ref BufferWalk, mut plan: BufferPlan, body: ref Block, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) {
+fn stream_plan(walk: ref BufferWalk, mut plan: BufferPlan, body: ref Block, in_main: bool, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) {
     for (at, binding, callee) in walk.stream_loops {
         let mut counted: Vec[String] = []
         let mut channels: Vec[StreamChannel] = []
@@ -697,21 +701,378 @@ fn stream_plan(walk: ref BufferWalk, mut plan: BufferPlan, body: ref Block, ask:
             places.insert(0, (at.clone(), true))
             plan.places.insert((statement.clone(), sender.clone()), places)
         }
-        let counting = stream_counting(counted, channels)
+        let counting = stream_counting(counted, channels, at, binding, body, in_main, ask, holes_of)
         plan.streams.push(StreamLoop { at: at.clone(), binding: binding.clone(), callee: callee.clone(), counted: counted, channels: channels, pool: pool, counting: counting })
     }
 }
 
 // **The step a loop's views are counted with** (ADR-stream-buffers-v1 D5),
-// as the pool counts them today: no count where every view is used in the
-// body; a count per buffer, atomic, where a name or a channel holds one
-// (`std`'s pool counts its keeps atomically, and a channel's item crosses a
-// task, ADR-async-v7 D2).
-fn stream_counting(counted: ref Vec[String], channels: ref Vec[StreamChannel]) -> String {
+// the cheapest that holds: no count where every view is used in the body;
+// one cursor where the views held past their turn come free in the order
+// they were read (`names_in_order`, `StreamChannel.in_order`); a plain count
+// per buffer where they come free out of order in `main`'s own thread; an
+// atomic count per buffer where a view crosses a task out of order. A wrong
+// "in order" costs the pool memory, never a reused buffer's view: the
+// cursor's ring breaks at the first turn let go out of order and frees
+// nothing more (tether's `Ring`).
+fn stream_counting(counted: ref Vec[String], channels: ref Vec[StreamChannel], at: i64, binding: ref String, body: ref Block, in_main: bool, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> String {
     if counted.len() == 0 && channels.len() == 0 {
         return "None"
     }
+    if channels.len() == 0 {
+        let looped = stream_for_body(body, at) ?? return "Shared"
+        if names_in_order(counted, binding, looped, body, ask) {
+            return "Cursor"
+        }
+        // **Out of order, in one thread** (D5's third step): `main`'s own
+        // statements, none of its counted names taken by a task it starts.
+        if !in_main {
+            return "Shared"
+        }
+        let mut tasks: Vec[Expr] = []
+        block_spawns(body, holes_of, tasks)
+        for task in tasks {
+            for name in task_names(task, ask, holes_of) {
+                if counted.contains(name) {
+                    return "Shared"
+                }
+            }
+        }
+        return "Plain"
+    }
+    if counted.len() == 0 && channels.len() == 1 && channels[0].in_order {
+        return "Cursor"
+    }
     return "Shared"
+}
+
+// The body of the `for` at `at`, in `block` or a block it holds.
+fn stream_for_body(block: ref Block, at: i64) -> Block? {
+    for stmt in block.stmts {
+        match stmt.node {
+            Stmt::For { body, .. } => {
+                if stmt.span.start as i64 == at {
+                    return body.clone()
+                }
+                let inner = stream_for_body(body, at)
+                if inner != null {
+                    return inner
+                }
+            }
+            Stmt::While { body, .. } => {
+                let inner = stream_for_body(body, at)
+                if inner != null {
+                    return inner
+                }
+            }
+            Stmt::Expr(value) => {
+                let inner = stream_for_body_in(value, at)
+                if inner != null {
+                    return inner
+                }
+            }
+            else => {}
+        }
+    }
+    return null
+}
+
+fn stream_for_body_in(value: ref Expr, at: i64) -> Block? {
+    match value {
+        Expr::Block(inner, _) => return stream_for_body(inner, at),
+        Expr::If { then_branch, else_branch, .. } => {
+            let found = stream_for_body(then_branch, at)
+            if found != null {
+                return found
+            }
+            return stream_for_body(else_branch ?? return null, at)
+        }
+        else => return null,
+    }
+}
+
+// **Whether the names a loop counts let go of its lines in the order they
+// were read** (D5's second step): each a plain name whose `let` gives it a
+// literal; one name, which holds one line at a time; or names that shift,
+// `c3 = c2; c2 = c1; c1 = line` written one after the other in the loop's
+// own statements, each assigned there alone - the oldest line is the one
+// let go.
+fn names_in_order(counted: ref Vec[String], binding: ref String, looped: ref Block, body: ref Block, ask: ref BufferAsk) -> bool {
+    for name in counted {
+        if name.contains(".") || !let_of_literal(body, name, ask) {
+            return false
+        }
+    }
+    if counted.len() == 1 {
+        return true
+    }
+    let mut last = -1
+    let mut at = 0
+    for stmt in looped.stmts {
+        if assigned_from(stmt.node, ask) == binding {
+            last = at
+        }
+        at += 1
+    }
+    if last < 0 {
+        return false
+    }
+    let mut shifted: Vec[String] = []
+    let mut from = binding.clone()
+    let mut step = last
+    while step >= 0 && shifted.len() < counted.len() {
+        let target = assigned_name(looped.stmts[step].node, ask) ?? return false
+        if assigned_from(looped.stmts[step].node, ask) != from || !counted.contains(target) || shifted.contains(target) {
+            return false
+        }
+        shifted.push(target.clone())
+        from = target
+        step -= 1
+    }
+    if shifted.len() != counted.len() {
+        return false
+    }
+    for name in counted {
+        if assignments_to(looped, name, ask) != 1 {
+            return false
+        }
+    }
+    return true
+}
+
+// The name a plain assignment `name = value` writes, where `stmt` is one.
+fn assigned_name(stmt: ref Stmt, ask: ref BufferAsk) -> String? {
+    match stmt {
+        Stmt::Assign { target, op, .. } => {
+            if op != null {
+                return null
+            }
+            match target {
+                Expr::Variable(name, _) => return ask.names.resolve(name).clone(),
+                else => return null,
+            }
+        }
+        else => return null,
+    }
+}
+
+// The name a plain assignment `x = name` reads, else "".
+fn assigned_from(stmt: ref Stmt, ask: ref BufferAsk) -> String {
+    match stmt {
+        Stmt::Assign { value, op, .. } => {
+            if op != null {
+                return ""
+            }
+            match value {
+                Expr::Variable(name, _) => return ask.names.resolve(name).clone(),
+                else => return "",
+            }
+        }
+        else => return "",
+    }
+}
+
+// How often `block` and the blocks in it assign `name`.
+fn assignments_to(block: ref Block, name: ref String, ask: ref BufferAsk) -> i64 {
+    let mut n = 0
+    for stmt in block.stmts {
+        if (assigned_name(stmt.node, ask) ?? "") == name {
+            n += 1
+        }
+        match stmt.node {
+            Stmt::For { body, .. } => {
+                n += assignments_to(body, name, ask)
+            }
+            Stmt::While { body, .. } => {
+                n += assignments_to(body, name, ask)
+            }
+            Stmt::Expr(value) => {
+                n += assignments_in(value, name, ask)
+            }
+            else => {}
+        }
+    }
+    return n
+}
+
+fn assignments_in(value: ref Expr, name: ref String, ask: ref BufferAsk) -> i64 {
+    match value {
+        Expr::Block(inner, _) => return assignments_to(inner, name, ask),
+        Expr::If { then_branch, else_branch, .. } => {
+            let first = assignments_to(then_branch, name, ask)
+            return first + assignments_to(else_branch ?? return first, name, ask)
+        }
+        Expr::Match { arms, .. } => {
+            let mut n = 0
+            for arm in arms {
+                n += assignments_in(arm.body, name, ask)
+            }
+            return n
+        }
+        else => return 0,
+    }
+}
+
+// Whether `name` is bound in `block` by a `let` that gives it a literal
+// text, the first value a held name takes with no keep.
+fn let_of_literal(block: ref Block, name: ref String, ask: ref BufferAsk) -> bool {
+    for stmt in block.stmts {
+        match stmt.node {
+            Stmt::Let { names, value, .. } => {
+                if names.len() == 1 && ask.names.resolve(names[0]) == name {
+                    return match value {
+                        Expr::LitStr { .. } => true,
+                        else => false,
+                    }
+                }
+            }
+            else => {}
+        }
+    }
+    return false
+}
+
+// **Whether the task receiving on `receiver` lets go of what it receives in
+// the order it came** (D5's second step): it receives in one place, the
+// first statement of a `while` among its own statements, and keeps at most
+// one item past the turn, in a name its `let` gives a literal, assigned once
+// in the task, in that loop's own statements, from the received name, with
+// no `break`, `continue` or `return` between the receive and that.
+fn received_in_order(receiver: ref String, task_body: ref Block, kept: ref collections::BTreeSet[String], ask: ref BufferAsk) -> bool {
+    if kept.len() > 1 {
+        return false
+    }
+    let mut receiving: Block? = null
+    for stmt in task_body.stmts {
+        match stmt.node {
+            Stmt::While { body, .. } => {
+                if receives_in(receiver, body, ask) > 0 {
+                    if receiving != null {
+                        return false
+                    }
+                    receiving = body.clone()
+                }
+            }
+            else => {
+                if receives_in_statement(receiver, stmt.node, ask) > 0 {
+                    return false
+                }
+            }
+        }
+    }
+    let looped = receiving ?? return false
+    if receives_in(receiver, looped, ask) != 1 || looped.stmts.len() == 0 {
+        return false
+    }
+    let item = match looped.stmts[0].node {
+        Stmt::Let { names, value, .. } => {
+            if names.len() != 1 || !receives_on(receiver, value, ask) {
+                return false
+            }
+            ask.names.resolve(names[0]).clone()
+        }
+        else => return false,
+    }
+    if kept.len() == 0 {
+        return true
+    }
+    let mut name: String = ""
+    for one in kept {
+        name = one.clone()
+    }
+    if name.contains(".") || !let_of_literal(task_body, name, ask) || assignments_to(task_body, name, ask) != 1 {
+        return false
+    }
+    let mut at = 1
+    while at < looped.stmts.len() {
+        let stmt = looped.stmts[at].node
+        if (assigned_name(stmt, ask) ?? "") == name {
+            return assigned_from(stmt, ask) == item
+        }
+        if exits_in(stmt) {
+            return false
+        }
+        at += 1
+    }
+    return false
+}
+
+// How many `let`s in `block` and the blocks in it receive on `receiver`,
+// a receive anywhere else counted twice.
+fn receives_in(receiver: ref String, block: ref Block, ask: ref BufferAsk) -> i64 {
+    let mut n = 0
+    for stmt in block.stmts {
+        n += receives_in_statement(receiver, stmt.node, ask)
+    }
+    return n
+}
+
+fn receives_in_statement(receiver: ref String, stmt: ref Stmt, ask: ref BufferAsk) -> i64 {
+    match stmt {
+        Stmt::Let { value, .. } => return if receives_on(receiver, value, ask) { 1 } else { 0 },
+        Stmt::Assign { value, .. } => return if receives_on(receiver, value, ask) { 2 } else { 0 },
+        Stmt::For { body, .. } => return receives_in(receiver, body, ask),
+        Stmt::While { body, .. } => return receives_in(receiver, body, ask),
+        Stmt::Expr(value) => {
+            let mut n = if receives_on(receiver, value, ask) { 2 } else { 0 }
+            match value {
+                Expr::Block(inner, _) => {
+                    n += receives_in(receiver, inner, ask)
+                }
+                Expr::If { then_branch, else_branch, .. } => {
+                    n += receives_in(receiver, then_branch, ask)
+                    n += receives_in(receiver, else_branch ?? return n, ask)
+                }
+                else => {}
+            }
+            return n
+        }
+        else => return 0,
+    }
+}
+
+// Whether `stmt` may leave the turn it stands in: a `break`, `continue` or
+// `return`, in it or in a branch of it.
+fn exits_in(stmt: ref Stmt) -> bool {
+    return match stmt {
+        Stmt::Break => true,
+        Stmt::Continue => true,
+        Stmt::Return(_) => true,
+        Stmt::Let { value, .. } => exits_in_expression(value),
+        Stmt::Assign { value, .. } => exits_in_expression(value),
+        Stmt::Expr(value) => exits_in_expression(value),
+        Stmt::For { body, .. } => exits_in_block(body),
+        Stmt::While { body, .. } => exits_in_block(body),
+        else => true,
+    }
+}
+
+fn exits_in_block(block: ref Block) -> bool {
+    for stmt in block.stmts {
+        if exits_in(stmt.node) {
+            return true
+        }
+    }
+    return false
+}
+
+fn exits_in_expression(value: ref Expr) -> bool {
+    return match value {
+        Expr::Break(_) => true,
+        Expr::Continue(_) => true,
+        Expr::Return(_, _) => true,
+        Expr::Block(inner, _) => exits_in_block(inner),
+        Expr::If { then_branch, else_branch, .. } => exits_in_block(then_branch) || exits_in_block(else_branch ?? return false),
+        Expr::Match { arms, .. } => {
+            let mut any = false
+            for arm in arms {
+                any = any || exits_in_expression(arm.body)
+            }
+            any
+        }
+        Expr::Coalesce { value, fallback, .. } => exits_in_expression(value) || exits_in_expression(fallback),
+        else => false,
+    }
 }
 
 // **The channel `sender` sends a stream's items on, counted**
@@ -776,7 +1137,8 @@ fn stream_channel(sender: ref String, body: ref Block, callee: ref String, ask: 
     for one in kept {
         names.push(one.clone())
     }
-    return (StreamChannel { sender: sender.clone(), receiver: receiver.clone(), capacity: capacity, held: 1 + kept.len() as i64, kept: names }, null)
+    let in_order = received_in_order(receiver, task_body, kept, ask)
+    return (StreamChannel { sender: sender.clone(), receiver: receiver.clone(), capacity: capacity, held: 1 + kept.len() as i64, kept: names, in_order: in_order }, null)
 }
 
 // The receiving end and the capacity of `let (sender, receiver) =
