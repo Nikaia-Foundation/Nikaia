@@ -1386,6 +1386,7 @@ pub(crate) fn walked_part(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
             local.walked
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); walked_part(base, ask, walk) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); walk.local_walks && !a_range(index) && a_walked_place(base) },
         _ => false,
     }
 }

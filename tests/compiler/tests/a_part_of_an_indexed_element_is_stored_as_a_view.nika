@@ -1,0 +1,59 @@
+// A field of an element read in place, `ns[0].raw`, goes into a struct field
+// or a list as a view, as a part of a `for` binding does (ADR-views-v4 D5,
+// #2814): it was lowered as a move out of the list, a rustc error (NK1343).
+
+struct N { raw: String }
+
+struct E { v: String }
+
+fn make(word: String) -> String {
+    let mut text = String()
+    text.push_str(word)
+    return text
+}
+
+fn pushed_in_a_struct() throws {
+    let ns = [N { raw: make("abc") }, N { raw: make("def") }]
+    let mut es: Vec[E] = []
+    es.push(E { v: ns[0].raw })
+    es.push(E { v: ns[1].raw })
+    println(f"{es[0].v} {es[1].v}")
+}
+
+fn pushed_into_text() throws {
+    let ns = [N { raw: make("abc") }]
+    let mut es: Vec[String] = []
+    es.push(ns[0].raw)
+    println(es[0])
+}
+
+fn bound_in_a_struct() throws {
+    let ns = [N { raw: make("abc") }]
+    let e = E { v: ns[0].raw }
+    println(e.v)
+}
+
+fn at_a_name() throws {
+    let ns = [N { raw: make("abc") }, N { raw: make("def") }]
+    let mut es: Vec[E] = []
+    let i = 1
+    es.push(E { v: ns[i].raw })
+    println(es[0].v)
+}
+
+struct W { ns: Vec[N] }
+
+fn through_a_field() throws {
+    let w = W { ns: [N { raw: make("abc") }] }
+    let mut es: Vec[E] = []
+    es.push(E { v: w.ns[0].raw })
+    println(es[0].v)
+}
+
+fn main() throws {
+    pushed_in_a_struct()
+    pushed_into_text()
+    bound_in_a_struct()
+    at_a_name()
+    through_a_field()
+}
