@@ -662,6 +662,26 @@ impl EmitState {
         self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, flow, scope, &tail, None)?;
         Ok(())
     }
+    pub(crate) fn note_owned_either_tails(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, then_block: &Block, else_block: Option<&Block>, tail: &EmitTail) {
+        let is_value = matches!(tail, EmitTail::Value);
+        let otherwise = match else_block { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !is_value { return; }
+        let mut leaves: Vec<&Expr> = vec![];
+        emit_if_tail_leaves(then_block, &mut leaves);
+        emit_if_tail_leaves(otherwise, &mut leaves);
+        let mut either: Vec<i64> = vec![];
+        let mut owned = false;
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(&node_key(leaf)) { continue; }
+            match leaf {
+                Expr::LitNull(_) => { continue; },
+                _ => { },
+            }
+            if self.either_result(world, leaf) { either.push(node_key(leaf)); } else { owned = true; }
+        }
+        if owned { walk.owned_either_tails.extend(either); }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -676,6 +696,7 @@ impl EmitState {
             let b = match else_value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if self.emit_stream_states(world, walk, out, host, condition, &a, &b, depth, flow, scope)? { return Ok(()); }
         }
+        self.note_owned_either_tails(world, walk, then_block, else_block, &tail);
         out.push("if ");
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" ");
@@ -703,6 +724,23 @@ impl EmitState {
         }
         self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &tail)?;
         Ok(())
+    }
+}
+
+pub(crate) fn emit_if_tail_leaves<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
+    let value = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return };
+    emit_if_value_leaves(value, out);
+}
+
+pub(crate) fn emit_if_value_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            emit_if_tail_leaves(then_branch, out);
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            emit_if_tail_leaves(otherwise, out);
+        },
+        Expr::Block(block, _) => { emit_if_tail_leaves(block, out); },
+        _ => { out.push(value); },
     }
 }
 

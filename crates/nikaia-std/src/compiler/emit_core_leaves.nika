@@ -896,6 +896,43 @@ impl EmitState {
         self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, flow, scope, tail, null)
     }
 
+    /// **A value `if` whose arms are a call of both kinds of text and owned
+    /// text**: the call's `EitherText` is made owned in its arm, as
+    /// a return of one is (#1993), since the other arm is a `String`. An
+    /// `if` whose arms are mixed (#562) or in a return keeps its own rules.
+    fn note_owned_either_tails(ref self, world: ref EmitWorld, mut walk: EmitWalk, then_block: ref Block, else_block: ref Block?, tail: EmitTail) {
+        let is_value = match tail {
+            EmitTail::Value => true,
+            else => false,
+        }
+        let otherwise = else_block ?? return
+        if !is_value {
+            return
+        }
+        let mut leaves: Vec[ref Expr] = []
+        emit_if_tail_leaves(then_block, leaves)
+        emit_if_tail_leaves(otherwise, leaves)
+        let mut either: Vec[i64] = []
+        let mut owned = false
+        for leaf in leaves {
+            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(node_key(leaf)) {
+                continue
+            }
+            match leaf {
+                Expr::LitNull(_) => continue,
+                else => {},
+            }
+            if self.either_result(world, leaf) {
+                either.push(node_key(leaf))
+            } else {
+                owned = true
+            }
+        }
+        if owned {
+            walk.owned_either_tails.extend(either)
+        }
+    }
+
     /// `if c { ... } else { ... }`, where `tail` says what the whole thing is in
     /// the position of: the branches are in the same position the `if` is.
     fn emit_core_if_expr[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, condition: ref Expr, then_block: ref Block, else_block: ref Block?, depth: i64, flow: EmitFlow, scope: ref EmitScope, tail: EmitTail) sync throws {
@@ -913,6 +950,7 @@ impl EmitState {
                 return
             }
         }
+        self.note_owned_either_tails(world, walk, then_block, else_block, tail)
         out.push("if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
         out.push(" ")
@@ -948,6 +986,25 @@ impl EmitState {
             }
         }
         self.emit_core_block(world, walk, out, host, block, depth, flow, scope, tail)
+    }
+}
+
+/// The values the arms of a value `if` end in, through the `if`s and
+/// blocks they end in.
+fn emit_if_tail_leaves(block: ref Block, mut out: Vec[ref Expr]) {
+    let value = tail_value_of(block) ?? return
+    emit_if_value_leaves(value, out)
+}
+
+fn emit_if_value_leaves(value: ref Expr, mut out: Vec[ref Expr]) {
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            emit_if_tail_leaves(then_branch, out)
+            let otherwise = else_branch ?? return
+            emit_if_tail_leaves(otherwise, out)
+        },
+        Expr::Block(block, _) => emit_if_tail_leaves(block, out),
+        else => out.push(value),
     }
 }
 
