@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1573 (Draft)
+**Version:** 0.0.1575 (Draft)
 **Date:** 2026-12-01
 
 ---
@@ -607,7 +607,7 @@ let totals = Measurements::file(data)
 
 `par_fold` takes the options of `Par::fold` after a `;`: `order:`, `limit:`, and `piece:` in bytes (12.6). `par_fold(MEASUREMENT, Summary, fn(acc, m) { acc.record(m) }, Summary::merge; order: par::Order::Any)` keeps one accumulator per worker.
 
-At `user_parallelism = no`, `par_fold` runs as an ordinary sequential `fold`: same accumulator, same merge, same result, no threads. A grammar written this way compiles unchanged for `wasm32`.
+At one worker (`user-pool = 1`, and on a target without threads), `par_fold` runs as an ordinary sequential `fold`: same accumulator, same merge, same result, no threads. A grammar written this way compiles unchanged for `wasm32`.
 
 **What the declared format buys.** The generated parser may scan for a separator or a frame boundary a machine word at a time, on every target and with no `unsafe`. A terminator with up to three alternatives, such as `until(";" | frame_end)`, is one scan.
 
@@ -808,16 +808,16 @@ to use.
 
 ## Chapter 11: Running Your Code at Once
 
-The build option `user_parallelism = yes` (1.2) turns the same source into a program that uses more than one core. Nothing in the source changes.
+Every program may use more than one core: there is one build, and `user-pool` in the runtime configuration (Part I 1.2, Part III 13.3b) sets at run time how many threads run the user's code, one included. Nothing in the source changes. *Note (2026-12-01): the build option `user_parallelism` that chose between one thread and several is removed by [ADR-threads-v1](adr/adr-threads-v1.md).*
 
 ### 11.1. Implicit Pausing and the Scheduler
-The syntax is identical at both values of the option. A function definition carries no `async` keyword.
-* **At `no`:** functions yield on I/O events, cooperatively, on one thread.
-* **At `yes`:** the runtime runs tasks on a pool of worker threads; `user-pool` in the runtime configuration sets their number.
+The syntax is identical at every number of workers. A function definition carries no `async` keyword.
+* **At one worker:** functions yield on I/O events, cooperatively, on the program's own thread; no worker thread starts.
+* **At more than one:** the runtime runs tasks on a pool of worker threads; `user-pool` in the runtime configuration sets their number, and the pool starts at the first spawn that needs it.
 
 User code is written in direct style: nothing marks where it pauses. The compiler places the suspension points. `await` is not a word of the language, and `async` never marks a function: it starts a task (Part I 8.1.2).
 
-**`task::yield()`** gives the thread up once without waiting for anything. It is a suspension point: the calling task goes behind the tasks that are ready and goes on when it is polled again. It takes no time and says nothing about which task runs in between. At `no` the other ready tasks of the thread run first; at `yes` it hands its worker only to the tasks ready on that worker, and a task on another worker runs at the same time anyway.
+**`task::yield()`** gives the thread up once without waiting for anything. It is a suspension point: the calling task goes behind the tasks that are ready and goes on when it is polled again. It takes no time and says nothing about which task runs in between. At one worker the other ready tasks of the thread run first; at more than one it hands its worker only to the tasks ready on that worker, and a task on another worker runs at the same time anyway.
 
 ### 11.2. Parallelism via `async`
 Calling a function runs it now. A task that runs concurrently or in parallel is started with `async` (Part I 8.1.2). This section is about the free task, `async(detached)` (Part I 8.2), which may outlive the function that starts it; a child task borrows and is waited for by its group, so the crossing rules below ask only what it hands back (Part III C.5).
@@ -830,16 +830,16 @@ Calling a function runs it now. A task that runs concurrently or in parallel is 
 A move is refused only where the type is **known** and a move takes the value away. A number, a `bool`, a `scalar` and a view are *copied*, so the parent keeps them: `let message = "Hello"` is not this case, and `let message: String = "Hello"` is. A value whose type nothing describes is not refused (Part III C.4). An assignment between the start and the later use clears the refusal.
 
 #### What a task may take with it
-At `yes` a task runs on a thread of its own, so **everything it uses must be able to cross a thread**. The compiler checks that structurally, with no syntax to write. A type built out of plain data may cross, and so may a struct or collection of those. A value that counts its owners may cross when **what it holds** may cross; which count it gets follows that answer. **A lock may cross** into a task of the program's own. A `SharedMut[T]` may therefore be used by a task, and a struct holding one is no worse than the field. A lock may **not** go to code nothing written down describes (Part III 15.2): there the caller opens the lock and hands over the value inside it, so the called code sees an ordinary value and no lock.
+A task may run on a thread of its own, so **everything it uses must be able to cross a thread**. The compiler checks that structurally, with no syntax to write. A type built out of plain data may cross, and so may a struct or collection of those. A value that counts its owners may cross when **what it holds** may cross; which count it gets follows that answer. **A lock may cross** into a task of the program's own. A `SharedMut[T]` may therefore be used by a task, and a struct holding one is no worse than the field. A lock may **not** go to code nothing written down describes (Part III 15.2): there the caller opens the lock and hands over the value inside it, so the called code sees an ordinary value and no lock.
 
-The answer is **the same at both values of the option**. The question is asked of a value **and a destination**, and each destination gets one answer that does not depend on the option. The option changes only whether the build performs the crossing: at `no` nothing in user code runs concurrently, and the refusal is a lint rather than an error. The diagnostic is `NK2501` (Part III C.5). At the foreign destination a lock is refused with `NK2503` (Part III C.6) and a `Shared[T]` with `NK2502`.
+The answer is **the same at every number of workers**. The question is asked of a value **and a destination**, and each destination gets one answer that does not depend on how many threads run. The diagnostic is `NK2501` (Part III C.5). At the foreign destination a lock is refused with `NK2503` (Part III C.6) and a `Shared[T]` with `NK2502`.
 
 **The nesting rule does not reach into a free task.** An `async(detached)` body runs later and elsewhere, not during the call. The rule that refuses a lock taken while a lock is held (12.3) does not reach into it. A child task is the other case, because its group waits for it (12.7).
 
-**A lock may be handed to a free task.** A `SharedMut[T]` may be captured by an `async(detached)` at both values of the option, and the counter of 12.2 is a program user code can write. Two handles are two places at one lock. A task may also build a lock of its own, which shares nothing.
+**A lock may be handed to a free task.** A `SharedMut[T]` may be captured by an `async(detached)` at every number of workers, and the counter of 12.2 is a program user code can write. Two handles are two places at one lock. A task may also build a lock of its own, which shares nothing.
 
 #### Return Values & Handles
-`async(detached)` hands back a `TaskHandle`. At `yes` it represents a running thread; at `no` a scheduled event. `.join()` on it behaves identically at both, which is what the *uniform API* below means.
+`async(detached)` hands back a `TaskHandle`. At more than one worker it represents a task running on the pool; at one a scheduled event. `.join()` on it behaves identically at both, which is what the *uniform API* below means.
 
 **`.join()` is the one spelling, and there is no `.await`.** A Nikaia program contains the word `await` nowhere (Part I 8.1). `.join()` is where two **tasks** meet again, and it is a suspension point. The compiler writes the `.await` in the emitted Rust.
 
@@ -856,7 +856,7 @@ fn main() {
     // Compiler Error: img_path is gone.
     // println("Processing: " + img_path) 
 
-    // Uniform API: the same at either `user_parallelism`
+    // Uniform API: the same at every number of workers
     let result = handle.join()
 }
 ```
@@ -867,7 +867,7 @@ fn main() {
 
 ## Chapter 12: Thread Safety and Synchronization
 
-At `user_parallelism = yes` user code runs on several CPU cores at once. The rules of this chapter keep shared data intact.
+User code may run on several CPU cores at once, in every program (Part I 1.2). The rules of this chapter keep shared data intact.
 
 
 **A task has a memory budget** ([ADR-327](adr/adr-327.md)). What a task allocates comes from a block of its own, and what a door of a `SharedMut` or the construction of a `Shared` allocates comes from that value's block. The budget counts what the task holds: memory it frees, it can allocate again. A value that can outlive the task - sent on a channel, stored into a shared value outside its door, handed to Rust to own, the task's result - is not in the block: it is counted against the task while the task holds it, and the block is emptied whole when the task ends. From the hand-over it counts against its receiver - the task that takes it from a channel or joins the task that produced it, the shared value it is stored into - and a receiver it does not fit is a full block. A shared value whose block is full is poisoned (Part I 6.3). How large a block is, a strategy of the runtime decides; a package may provide another. Memory a Rust crate or a C library allocates and keeps for itself is in no block.
@@ -989,17 +989,17 @@ checker has proved is enough, and a caller that can awaits it.
 ### 12.2. The Dual Nature of the Lock
 To share data that changes, a program uses **`SharedMut[T]`**: several owners, one value, and the lock inside the type (Part I 6.2). A program makes one by calling it: `let counter = SharedMut(0)`. `Shared[Locked[T]]` is refused, and the message names `SharedMut[T]`. `Locked[T]` is the same lock on its own, for individually locked fields inside a shared structure. Everything in this section is about the lock and holds for both.
 
-**The name says what the program gets, not what is underneath.** `SharedMut[T]` means *several own it and any of them may change it*. Which shapes carry that is the compiler's decision, made per value as the owner count is. Below, it is a count around a lock. At `user_parallelism = no` the pair is always the cheap one; at `yes` it is decided per value.
+**The name says what the program gets, not what is underneath.** `SharedMut[T]` means *several own it and any of them may change it*. Which shapes carry that is the compiler's decision, made per value as the owner count is. Below, it is a count around a lock, and the pair is decided per value by what may cross a thread with it, never by how many threads run ([ADR-threads-v1](adr/adr-threads-v1.md) D3).
 
-**The counter below may go into a task of the program's own, and not into foreign code.** The answer is about the **lock**, not the owner count (Part I 6.2), and it depends on where the value goes. Into a task of the program's own: yes, at both values of the option. Into code nothing written down describes: no, at both values of the option (Part III C.5).
+**The counter below may go into a task of the program's own, and not into foreign code.** The answer is about the **lock**, not the owner count (Part I 6.2), and it depends on where the value goes. Into a task of the program's own: yes. Into code nothing written down describes: no (Part III C.5).
 
-**At `user_parallelism = no`:**
+**Where nothing crosses a thread with the value (`Local`):**
 * **Implementation:** a cell like a `RefCell`, with a re-entrancy check. No OS primitive is used.
 * **Cost:** an integer increment.
 * **Purpose:** the check catches a **logical deadlock**: task A locks data and waits for the network, task B tries to lock the same data. 12.3 refuses that nesting when the program is compiled, so the check is self-control of the refusal rather than error handling (below).
 
-**At `user_parallelism = yes`:**
-* **Implementation:** decided per value: an OS-level **mutex** where something may cross a thread with the value, an atomic word for a number, `bool` or `scalar` that crosses and no door over several locks names, and the cell above where nothing crosses.
+**Where something may cross a thread with the value (`Crossing`):**
+* **Implementation:** an OS-level **mutex**, or an atomic word for a number, `bool` or `scalar` that crosses and no door over several locks names. A value the program text lets cross keeps this shape even when the program runs at one worker.
 * **Cost:** atomic operations.
 * **Purpose:** it protects against **memory corruption**. Two threads cannot write to the same memory address at the same time.
 
@@ -1045,7 +1045,7 @@ A retry is a loop and a `catch`. `Overtaken` carries nothing. A caller that want
 **The `sync` Rule (No Pausing While Holding a Lock)**
 A program may not pause while it holds a lock. Nikaia rules it out **at compile time**:
 
-> **`update`, `access`, `access_all` and `update_all` require a lambda that is `sync` and touches no lock, at both values of `user_parallelism`.**
+> **`update`, `access`, `access_all` and `update_all` require a lambda that is `sync` and touches no lock, at every number of workers.**
 
 A `sync` lambda (12.1) never pauses. A lambda that touches no lock cannot take a second one (12.3). **These are two conditions and not one**: `sync` answers the first, and `touches`, the fourth derived column (13.5), answers the second. A `println` inside a door fails the second and not the first: it takes standard output's own lock while the door's lock is open. **`get` and `set` need no condition: while the lock is open in either of them, no user code runs.** Inside a door, a call that pauses is refused with `NK2202`, a call that takes a lock, directly or through a chain of calls, with `NK2203`, and I/O that does neither with `NK2201`:
 
@@ -1084,7 +1084,7 @@ in the ledger (13.5). A type that records nothing is claimed nothing about; here
 the compiler does not read silence fail-closed
 ([Part III C.4](30-nikaia-tooling.md)).
 
-Re-entering the *same* lock through a chain of calls is refused by 12.3 when the program is compiled, at both values of the option. The runtime check described above is **self-control of that refusal rather than error handling**. No input can make it fire. It is a build option a program may decline (Part I 1.2), and poisoning on several threads is left as it is.
+Re-entering the *same* lock through a chain of calls is refused by 12.3 when the program is compiled, at every number of workers. The runtime check described above is **self-control of that refusal rather than error handling**. No input can make it fire. It is a build option a program may decline (Part I 1.2), and poisoning on several threads is left as it is.
 
 **A lock is a resource, so two doors onto the same lock keep their order where both of them write.** Two operations whose touch sets are disjoint have no order between them *where one is a task an `async` form starts and the other runs beside it* (Part I 8.1.2), and a touch set can name a lock. **`get` and `access` are reads; `set` and `update` are writes.** Two reads of one resource are unordered, so two `get`s, or two `access`es, on one lock may run in either order. Any two of the writing forms are ordered by the rule that orders two `println`s. Two doors onto *different* locks need not wait for each other.
 
@@ -1236,13 +1236,13 @@ let table = b.par_pieces(b'\n').fold(Table, fn(t, piece) { scan(t, piece) }, Tab
                                      order: par::Order::Any)
 ```
 
-**`task::cores()`** is the number of workers parallel work uses: at `user_parallelism = yes` the size of the user pool (`user-pool`, Part III 13.3b), where `0` means the threads the process may run on, its affinity and quota counted; at `no`, `1`. It is at least `1`.
+**`task::cores()`** is the number of workers parallel work uses: the size of the user pool (`user-pool`, Part III 13.3b), where `0` means the threads the process may run on, its affinity and quota counted; `1` on a target without threads. It is at least `1`.
 
-At `user_parallelism = no`, `fold` is one sequential fold: one accumulator, every element in order, `merge` never called. The options are read and do nothing.
+At one worker, `fold` is one sequential fold: one accumulator, every element in order, `merge` never called. The options are read and do nothing.
 
 ### 12.7. Work That Borrows: `async`
 
-Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool; a task that may pause is run by its group. Where tasks run in parallel, the pausing tasks of one group take turns on one thread: they run at the same time as each other, but not on separate cores, so a pausing task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
+Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool beside the main line at more than one worker: from its start where its captured values can be copied, moved or shared with it for its run, or where the main line does not pause before its value is first needed; otherwise from the start of the part of the main line that needs its value, and the group's thread waits for it where its value is first needed ([ADR-async-v7](adr/adr-async-v7.md) D20). A task that may pause is run by its group. At more than one worker, the pausing tasks of one group take turns on one thread: they run at the same time as each other, but not on separate cores, so a pausing task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
 
 ### 12.8. Supervision Trees
 A **supervisor** runs tasks and restarts them when they end ([ADR-328](adr/adr-328.md)).

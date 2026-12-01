@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1575] — 2026-12-01
+
+**Builders' changes (#3032, #3034, #3035, #3037)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is allowed (ADR-async-v7 D8): `let t = async total(cfg); println(f"{t}"); cfg.count = 3` was rustc's NK1343; the one unsafe this needs lives in the new audited crate crates/unsafe/joined-borrow (ADR-218 D4)
+- Specification: there is one build; the switch user-parallelism is gone from Parts I-III, user-pool sets how many threads run the user's code, NK2501 is always an error, and std's Nikaia half may hold Shared/Locked over a representation parameter (ADR-threads-v1)
+- Sharing: a function called with both a crossing and a non-crossing `Shared` is written twice, plain and atomic (`F__atomic`), and each call goes to the instance its argument needs; a list of handles is now one sharing class (ADR-threads-v1 D4).
+- Runtime: at `user-pool = 1` a program's tasks run on its own thread in the single-threaded order, the user pool starts only at the first task that needs it, and `task::cores()` is the pool's size (ADR-threads-v1 D2, D6, D7).
+
+## [0.0.1574] — 2026-12-01
+
+**check: NK2104 for a main-line change or move of a binding a running task names (ADR-async-v7 D8) (#3026)**
+- NK2104 now refuses a main-line assignment, `mut` method, `mut` argument or move of a binding a running task names, in the task's window (ADR-async-v7 D8), where rustc's borrow error (NK1343) stood before.
+
 ## [0.0.1573] — 2026-12-01
 
 **Builders' changes (#990)**

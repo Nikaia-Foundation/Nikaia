@@ -9,6 +9,15 @@
 // not write, which names the item's tree.
 
 impl EmitState {
+    /// Whether a free function is written once per representation
+    /// (ADR-threads-v1 D4), so an atomic instance follows the plain one.
+    fn emit_program_instanced(ref self, world: ref EmitWorld, item: ref Item) -> bool {
+        return match item {
+            Item::Fn { name, receiver, .. } => receiver == null && name != null && self.instancing.instances.contains(emit_text(world, name ?? return false)),
+            else => false,
+        }
+    }
+
     /// The unit: with `whole`, a program with its preamble; without, a
     /// module's items and nothing else - no preamble, no `mod` header.
     pub fn emit_program[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, whole: bool) sync throws {
@@ -59,6 +68,16 @@ impl EmitState {
             self.emit_item(world, walk, out, host, item)
             out.record(item.span, st)
             out.push("\n")
+            // **The atomic instance beside the plain one** (ADR-threads-v1
+            // D4): a function a crossing value and a staying one both reach.
+            if self.emit_program_instanced(world, item.node) {
+                walk.instance = true
+                let again = out.mark()
+                self.emit_item(world, walk, out, host, item)
+                walk.instance = false
+                out.record(item.span, again)
+                out.push("\n")
+            }
         }
         self.emit_program_tether_wrappers(world, walk, out)
         self.emit_program_entry_point(world, out, host)

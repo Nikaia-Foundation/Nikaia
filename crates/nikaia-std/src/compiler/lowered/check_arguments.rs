@@ -511,7 +511,9 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
         }
-        let how = check_widened_slot(state, world, host, &found_here, &want, given_here, span);
+        let view_into_option = kept && check_arguments_a_plain_string_option(&want) && a_plain_str_view(&found_here);
+        let mut how: Option<FactWrap> = None;
+        if !view_into_option { how = check_widened_slot(state, world, host, &found_here, &want, given_here, span); }
         if how.is_some() {
             if given_here.is_some() {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -559,7 +561,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&contract.keeps))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        let why = state.a_view_kept(&found_here, &want, (named).as_deref(), &keeper);
+        let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() };
+        let why = state.a_view_kept(&found_here, &kept_into, (named).as_deref(), &keeper);
         if why.is_some() {
             let kept_why = match why { Some(__nikaia_value) => __nikaia_value, None => continue };
             notes.reserve(kept_why.notes.iter().size_hint().0); for note in kept_why.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }

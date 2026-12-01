@@ -2981,6 +2981,100 @@ pub async fn scope_paused_on_pool<'scope, T, E: Crosses + From<Crashed> + crate:
     ended(value, failed)
 }
 
+/// **A child task that never pauses, on the pool from its start**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
+/// #3011): at `user_parallelism = yes` the lowering hands it here where what
+/// it captures is copied into it, so it is owned and may run beside the main
+/// line, across the main line's pauses. Its value arrives as a future the
+/// group polls where the task is waited for, so the group's thread polls its
+/// other tasks meanwhile instead of blocking. A panic in the body is raised
+/// again there, where the group takes it as the task's crash.
+///
+/// On a thread of the pool itself (a group inside a `par_iter` lambda) the
+/// body runs where it is started: a job queued there would sit in that
+/// thread's own deque while the thread waits for it.
+pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> OnPool<T> {
+    let landing = std::sync::Arc::new(std::sync::Mutex::new(Landing {
+        value: None,
+        waker: None,
+    }));
+    if rayon::current_thread_index().is_some() {
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        locked(&landing).value = Some(value);
+        return OnPool { landing };
+    }
+    let budget = task_block::budget_of_running();
+    let theirs = landing.clone();
+    rayon::spawn(move || {
+        let value = pooled(budget, body);
+        let waker = {
+            let mut held = locked(&theirs);
+            held.value = Some(value);
+            held.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    });
+    OnPool { landing }
+}
+
+/// A task's crash and the site the hook named for it on the thread it ran.
+type PoolCrash = (Box<dyn std::any::Any + Send>, String);
+
+/// Runs a body of [`on_pool`] as a task's ([`in_a_task`]), in a block of
+/// the task's `budget` where it had one (ADR-327 D13, D15): a full block
+/// unwinds it as `task::OverBudget`. Its value comes with what it still holds
+/// outside (D9), which the task's block takes over where it is waited for; a
+/// panic in it is caught with the site the hook named.
+fn pooled<T>(budget: Option<usize>, body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
+    let block = budget.map(crate::block::Block::with_budget);
+    let _block = block.as_ref().map(crate::block::enter);
+    let _task = InATask::enter();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+        .map(|value| (value, crate::block::leftover()))
+        .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())))
+}
+
+/// Where a task of [`on_pool`] leaves its value, and who to wake for it.
+struct Landing<T> {
+    value: Option<Result<(T, usize), PoolCrash>>,
+    waker: Option<std::task::Waker>,
+}
+
+/// The value of a task of [`on_pool`], once it has ended.
+pub struct OnPool<T> {
+    landing: std::sync::Arc<std::sync::Mutex<Landing<T>>>,
+}
+
+impl<T> std::future::Future for OnPool<T> {
+    type Output = T;
+
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<T> {
+        let mut held = locked(&self.landing);
+        match held.value.take() {
+            Some(Ok((value, held_outside))) => {
+                drop(held);
+                if !crate::block::take_over(held_outside) {
+                    crate::block::full()
+                }
+                std::task::Poll::Ready(value)
+            }
+            Some(Err((crash, site))) => {
+                drop(held);
+                panicked_at(site);
+                std::panic::resume_unwind(crash)
+            }
+            None => {
+                held.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+
 /// A scope's lock: a task that panicked holding it changed nothing it guards.
 fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())

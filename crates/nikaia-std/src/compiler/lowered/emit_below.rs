@@ -185,9 +185,10 @@ impl EmitState {
         let name = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.lambda_decides(&unaliased_in(world.aliases, &name))
     }
-    pub(crate) fn count_at(&self, crossings: bool, function: &str, value: &str) -> Count {
+    pub(crate) fn count_at(&self, crossings: bool, function: &str, value: &str, instance: bool) -> Count {
         if !crossings { return Count::Plain; }
         let key = format!("{}::{}", function, value);
+        if instance && self.instancing.values.contains(&key) { return Count::Atomic; }
         let found = match self.shared.get(&key).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
         found.clone()
     }

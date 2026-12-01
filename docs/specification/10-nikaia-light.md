@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1573 (Draft)
+**Version:** 0.0.1575 (Draft)
 **Date:** 2026-12-01
 
 ---
@@ -30,10 +30,10 @@ decides **how** a program is built, never **what** it computes.
 > A build decides how, never what.
 
 The build options are named below. Each lives under `[build]` in
-`nikaia.toml`; `--target` and `--user-parallelism` override the first two for a
-single build. The specification does not state their number. Statements run in
-the order they are written; a program that wants work to run beside the code
-after it writes `async` (8.1.2).
+`nikaia.toml`; `--target` overrides the first for a single build. The
+specification does not state their number. Statements run in the order they
+are written; a program that wants work to run beside the code after it writes
+`async` (8.1.2).
 
 #### `target` — the machine
 `target` names the machine a program is built for. The target decides what the
@@ -45,20 +45,29 @@ machine traps (Part III, Appendix A). The targets are `x86_64-linux`,
 Rust writes it; the default is the machine the compiler runs on. A target
 without an operating system (a `-none` or `-uefi` triple) is refused.
 
-#### `user_parallelism` — whether user code may run concurrently
-`user_parallelism` is a permission, not a thread count.
+#### One build, and how many threads run the user's code
+There is one build for every program: no build option says whether the user's
+code may run concurrently. The user's code may always run on more than one
+thread, and the compiler enforces the rules of Part II chapter 12 that keep
+shared data intact in every program. How many threads run it is `user-pool`
+in `nikaia-runtime.toml` (Part III 13.3b), read when the program starts:
+`0`, the default, is the threads the process may run on, and `1` runs every
+task on the program's own thread, in one deterministic order. A target
+without threads runs one ([ADR-threads-v1](adr/adr-threads-v1.md) D2, D6, D7).
 
-* `no` (the default): no two pieces of user code are ever in flight at the
-  same time. A data race in user code is impossible under this option.
-* `yes`: user code may run concurrently. The compiler enforces the rules of
-  Part II chapter 12 that keep shared data intact.
+Each value gets the representation the compiler proves for it: a cheaper
+owner count and lock where nothing it holds can reach a second thread, and the
+safe ones where something may (6.2, Part II 12.2). The number of threads
+changes no verdict and no byte of what the program prints.
 
-The option applies to user code only. The compiler and the runtime may use
-additional threads for internal work, provided that no user code executes
-concurrently on them. Such work does not change a byte of what the program
-prints. How many threads serve a `yes` is the runtime's decision.
+The compiler and the runtime may use additional threads for internal work,
+provided that no user code executes on them. Such work does not change a
+byte of what the program prints.
 
 > The compiler may be concurrent even when the program is not.
+
+*Note (2026-12-01): the build option `user_parallelism` is removed by [ADR-threads-v1](adr/adr-threads-v1.md);
+a manifest that still names it is refused with a message that names `user-pool`.*
 
 #### The re-entrancy check — whether a broken rule is noticed
 Taking a lock while a lock is held is refused with `NK2203` when the program is
@@ -399,8 +408,8 @@ keeps it in bounds is written where the value arrives.
 **An integer that does not fit aborts, at every build.** An `i32` holds what an
 `i32` holds. An arithmetic result that does not fit is an inconsistent program
 state, like an index past the end of a list or a division by zero (Part III,
-A.2), and the program stops. The rule is the same at both values of
-`user_parallelism` and in every build (1.2).
+A.2), and the program stops. The rule is the same at every number of threads
+and in every build (1.2).
 
 Three cases abort although the code looks harmless:
 
@@ -2416,8 +2425,8 @@ and by nothing else; `fn(info) sync { … }` is not one construct (7.2).
 
 ### 5.4. Contextual Capture (The Lifecycle Rule)
 Whether a lambda borrows or moves the variables it uses is inferred from the
-context the lambda is used in. The rule is the same at both values of
-`user_parallelism`.
+context the lambda is used in. The rule is the same at every number of
+threads.
 
 #### A. Immediate Context (`@immediate`)
 A function that runs the callback to completion before it returns is an
@@ -2687,18 +2696,19 @@ Three shared types carry a value that has more than one owner.
 decides **which owner count each value gets**: one a second thread may safely
 touch where the value may reach one, and a cheaper one where it may not.
 Whether a `Shared` may be handed to a task (Part II, 11.2) is decided from the
-type and from where it is going, at both values of `user_parallelism`. The
-count follows that answer.
+type and from where it is going, whatever number of threads runs the program.
+The count follows that answer.
 
 **Where the compiler proves that a value never leaves the thread that made it,
 it uses the cheaper count.** This never changes meaning. **Where nothing proves
 it, the value gets the safe count**, and there is no way to ask for the other
 one.
 
-**At `user_parallelism = no` every count is the cheap one.** User code runs on
-one thread, the runtime's own threads run no user code, and a `Shared` may not
-be handed to code nothing written down describes. What a program passes out of
-itself is what is **inside** the `Shared`, a view or a copy; a foreign library
+**The number of threads does not change a count.** A value that the program
+text lets cross keeps the safe count even when the program runs at one worker,
+and a value that nothing lets cross keeps the cheaper one at every number
+([ADR-threads-v1](adr/adr-threads-v1.md) D3). A `Shared` may not be handed to
+code nothing written down describes. What a program passes out of itself is what is **inside** the `Shared`, a view or a copy; a foreign library
 that keeps a value puts it in a hull of its own.
 `nikaia lower x.nika --sharing` prints which count each value got, why, and
 what would have changed it. It changes no decision.
@@ -3900,8 +3910,8 @@ on the lambda; a lambda carries no promise of its own (5.3).
 
 ## Chapter 8: Concurrency (Doing things at the same time)
 
-A program performs several tasks concurrently at both values of
-`user_parallelism`, such as waiting for a download while answering input. The
+A program performs several tasks concurrently at every number of workers,
+such as waiting for a download while answering input. The
 mechanism is the **pause** (8.1).
 
 ### 8.1. Pausing Without Marking Functions
@@ -4153,18 +4163,22 @@ task's own fallback takes is handled there and cancels no sibling (D36). A task 
 `task::OverBudget` (Part II, Chapter 12) and fails only itself.
 
 **A body that holds an `async` form pauses**, so it is not `sync`, whatever
-its tasks do (Part II, 12.1). A task that never pauses runs on the pool
-where tasks run in parallel; at `no`, it runs when the main line next
-pauses or waits, so that the pausing tasks written before that point are
-started first. A child task that pauses is run by its group, on the group's
+its tasks do (Part II, 12.1). At more than one worker (`user-pool`, 1.2), a task that
+never pauses runs on the pool beside the main line: from its start where
+its captured values can be copied, moved or shared with it for its run, or
+where the main line does not pause before its value is first needed;
+otherwise from the start of the part of the main line that needs its value.
+Where its value is first needed, the group's thread waits for it. At one
+worker, it runs when the main line next pauses or waits, so that the pausing tasks
+written before that point are started first. A child task that pauses is run by its group, on the group's
 thread, and is never handed to the runtime. An `async` form inside an open lock
 is refused (`NK2203`).
 
-**The meaning is the same at both values of `user_parallelism`; the duration
-differs.** At `no`, a task that computes still overlaps with another task's
-*waiting*, because the waiting is not user code. Computation beside I/O
-overlaps under both values; computation beside computation overlaps only under
-`yes` (1.2).
+**The meaning is the same at every number of workers; the duration
+differs.** At one worker, a task that computes still overlaps with another
+task's *waiting*, because the waiting is not user code. Computation beside I/O
+overlaps at every number; computation beside computation overlaps only at more
+than one worker (1.2).
 
 ### 8.2. Free Tasks: `async(detached)`
 `async(detached)` starts a **free task**: its group is the process, so it may
@@ -4261,14 +4275,15 @@ is. An **assignment** between the task and the later use clears it. The form
 above is the one spelling of a free task, the trailing lambda of 5.3. A lambda
 that **names** an argument is refused with `NK2103`: a task is handed nothing.
 
-**A task means the same thing at both values of `user_parallelism`.** At `yes`
+**A task means the same thing at every number of workers.** At more than one
 a task goes to a pool of futures over the `user-pool` worker count and runs on
-a thread of its own, and its future must be `Send`. At `no` every task
-interleaves on the one thread (Part II 11.2).
+a thread of its own; at one every task interleaves on the program's own thread
+(Part II 11.2). Its future must be able to cross a thread either way, since
+the check does not read the number.
 
 ### 8.4. The Runtime Sidecar Model
-At `user_parallelism = no`, user code runs on one thread. The runtime uses a
-**hidden sidecar** to carry out heavy I/O without blocking that thread.
+At one worker (`user-pool = 1`), user code runs on one thread. The runtime
+uses a **hidden sidecar** to carry out heavy I/O without blocking that thread.
 
 * **Separation of concerns:** user code runs exclusively on the main thread
   (the event loop). A heavy operation, such as an SQLite query, is offloaded to
@@ -4281,7 +4296,8 @@ At `user_parallelism = no`, user code runs on one thread. The runtime uses a
   stalls waiting for disk I/O.
 
 **The runtime starts before the first statement of user code**, with one I/O
-thread always and a pool for user code only at `user_parallelism = yes`. What
+thread always; the pool for user code starts at the first spawn that needs it,
+and never at one worker. What
 runs on the I/O thread is `std`'s own code and nothing else: the boundary is a
 closed list of operations, not a queue of closures. A file read is handed to
 the **kernel** where the machine can complete it. A file operation is a

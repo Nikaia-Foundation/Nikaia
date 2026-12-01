@@ -9,8 +9,9 @@ mod cases;
 fn a_file_operation_takes_the_calling_thread_exactly_when_main_is_alone() {
     let _runtime = nikaia_std::rt::start(nikaia_std::rt::UserCode::Concurrent);
     assert!(
-        nikaia_std::rt::handle().user_pool().is_some(),
-        "the pool is part of what D2 asks"
+        nikaia_std::rt::handle().cores() == 1
+            || nikaia_std::rt::handle().pool_for_tasks().is_some(),
+        "the pool, started at the first spawn (ADR-threads-v1 D2), is part of what D2 asks"
     );
     cases::run("yes", true);
 }

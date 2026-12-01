@@ -38,6 +38,7 @@ pub(crate) struct CheckWalksTask {
     pub(crate) span: Span,
     pub(crate) until: i64,
     pub(crate) operations: Option<Vec<Operation>>,
+    pub(crate) names: Vec<(String, i64)>,
 }
 
 pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, group: i64, out: &mut Vec<&'a Expr>) {
@@ -151,7 +152,11 @@ pub(crate) fn check_walks_task(state: &CheckState, world: &CheckWorld<'_, '_, '_
         CheckAsyncWaitAt::BeforeStatement(start) => start,
         CheckAsyncWaitAt::Before(operation) => nikaia_std::index::or(world.here.spans.get(&(u32::try_from(operation).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))).map(|__nikaia_it| __nikaia_it.end), || at.end.into()) as i64,
     };
-    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking) })
+    let names = nikaia_std::index::or(match state.flow.task_names.get(&(id as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), names })
 }
 
 pub(crate) fn check_walks_task_operations(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
@@ -293,6 +298,41 @@ pub(crate) fn check_walks_statement_operations(state: &CheckState, stmt: &Stmt, 
     check_walks_values_operations(state, &mut vec![value], words, walking)
 }
 
+pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names: &[(String, i64)]) -> Option<(String, bool)> {
+    if names.is_empty() { return None; }
+    let (end, from, to) = nikaia_std::index::or(match state.flow.statement_changes.get(&(span.start as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || (-1, 0, 0));
+    if end == span.end as i64 {
+        let mut at = from;
+        while at < to {
+            let (_, bound) = (*nikaia_std::index::get(&state.flow.changes_bound, nikaia_std::index::at(at))).clone();
+            at += 1;
+            for (name, named) in names.iter() {
+                let named = nikaia_std::num::value(named);
+                if named == bound { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
+            }
+        }
+    }
+    for taken in state.handed.iter() {
+        if taken.from < span.start as i64 || taken.at > span.end as i64 { continue; }
+        let bound = match taken.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (name, named) in names.iter() {
+            let named = nikaia_std::num::value(named);
+            if named == bound { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
+        }
+    }
+    None
+}
+
+pub(crate) fn check_walks_a_lock(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, view, .. } => { let view = *view; !view && name == "Locked" },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, walking: &Walking<'_, '_>, block: &Block, group: i64, tasks: &[CheckWalksTask], out: &mut Vec<CheckFinding>) {
     for stmt in block.stmts.iter() {
         let mut holds = false;
@@ -308,6 +348,15 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
         let mut main: Vec<Operation> = vec![];
         for task in tasks.iter() {
             if stmt.span.start < task.span.end || (stmt.span.start as i64) >= task.until { continue; }
+            let changed = check_walks_changes_a_name(state, &stmt.span, &task.names);
+            if changed.is_some() {
+                let (name, moved) = nikaia_std::index::or(changed, || ("".into(), false.into()));
+                let what = if moved { "moves" } else { "changes" };
+                let here = CheckLabel { span: stmt.span.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: if moved { String::from("moved here") } else { String::from("changed here") }, main: true };
+                let there = CheckLabel { span: task.span.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: String::from("the task reads it"), main: false };
+                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: format!("This statement {} `{}`, which a task before it reads.", what, name), notes: vec![format!("The task reads `{}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.", name)], help: Some(format!("Change `{}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.", name)), labels: vec![there, here], edit: None });
+                break;
+            }
             let operations = match task.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !read {
                 main = match check_walks_statement_operations(state, &stmt.node, world.words, walking) { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -325,6 +374,57 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
 }
 
 impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_task_names_noted(&mut self, node: i64, from: i64, floor: i64) {
+        let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        let mut names: Vec<(String, i64)> = vec![];
+        let mut at = from;
+        while at < self.reads_on_paths.len() as i64 {
+            let bound = nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).binding, || -1);
+            let name = a_root_segment(&unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.path);
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            if bound < 0 || bound > floor || seen.contains(&bound) { continue; }
+            seen.insert(bound);
+            let ty: Ty = nikaia_std::index::or(self.binding_type_if(&name, bound), || Ty::Unknown);
+            if is_a_handle(&ty) || check_walks_a_lock(&ty) { continue; }
+            names.push((name, bound));
+        }
+        if !names.is_empty() { self.flow.task_names.insert(node, names); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn pool_moves_decided(&mut self) {
+        let pending = self.flow.pool_moves.copy_owned();
+        self.flow.pool_moves = vec![];
+        for one in pending.iter() {
+            let (task, from, moved) = one; let task = nikaia_std::num::value(task); let from = nikaia_std::num::value(from);
+            let mut again = false;
+            let mut at = from;
+            while at < self.reads_on_paths.len() as i64 {
+                if moved.contains(&nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).binding, || -1)) { again = true; }
+                at += 1;
+            }
+            let mut each: i64 = 0;
+            while ((each) as usize) < self.flow.changes_seen.len() && ((each) as usize) < self.flow.changes_bound.len() {
+                if unsafe { nikaia_std::proven::read(&self.flow.changes_seen, (each) as usize) }.1 >= from && moved.contains(&unsafe { nikaia_std::proven::read(&self.flow.changes_bound, (each) as usize) }.1) { again = true; }
+                each = unsafe { nikaia_std::proven::add::<i64>(each, 1) };
+            }
+            for (other, names) in self.flow.task_names.iter() {
+                let other = nikaia_std::num::value(other);
+                if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
+            }
+            if !again { self.facts.async_pooled.insert(task); }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn binding_type_if(&self, name: &str, bound: i64) -> Option<Ty> {
+        let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if local.id != bound { return None; }
+        Some(local.ty.clone())
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn branches_meet_on_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, changed_by: &[collections::BTreeSet<String>]) {
@@ -397,7 +497,11 @@ impl CheckState {
                 Expr::Spawn { body, .. } => {
                     let body = nikaia_std::boxed::open(body);
                     let window = match check_walks_child_window(world, block, id_of(each)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking) });
+                    let names = nikaia_std::index::or(match self.flow.task_names.get(&(id_of(each) as i64)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking), names });
                 },
                 _ => { },
             }

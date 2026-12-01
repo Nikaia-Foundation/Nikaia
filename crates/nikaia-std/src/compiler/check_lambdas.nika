@@ -192,16 +192,20 @@ impl CheckState {
     /// one bound in a block inside the group, which ends before the task
     /// does; a later mention is `NK2105`. Numbers, views and handles are
     /// copied. Every such name but a handle is recorded for the lowering
-    /// (`task_takes`), which moves it into the task (#2653).
+    /// (`task_takes`), which moves it into the task (#2653); a task that names
+    /// only a handle there gets an empty entry, which tells the lowering that
+    /// its body still borrows from that block (#3028).
     fn a_task_takes_inner_names(ref mut self, world: ref CheckWorld, body: ref Expr, id: i64, span: ref Span) sync {
         let mut named: collections::BTreeSet[String] = collections::BTreeSet()
         names_in(body, world.words, named)
         let mut inner: Vec[String] = []
+        let mut names_inner = false
         for name in named {
             if self.frame_of(name) <= self.flow.async_group_frame {
                 continue
             }
             let local = self.binding(name) ?? continue
+            names_inner = true
             if is_a_handle(local.ty) {
                 continue
             }
@@ -212,7 +216,7 @@ impl CheckState {
             let taken = self.taken(name.clone(), local.ty.clone(), self.read_seq, "taken by a task, which runs on to its group's end, past the block that declared it", span)
             self.handed.push(taken)
         }
-        if inner.len() > 0 {
+        if names_inner {
             self.facts.task_takes.insert(id, inner)
         }
     }

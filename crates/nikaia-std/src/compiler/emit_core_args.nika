@@ -1597,6 +1597,30 @@ fn emit_async_taken(walk: ref EmitWalk, takes: ref Vec[String]?, id: i64, line: 
     return (f"{{ let __taken_{id} = std::cell::Cell::new(({tuple})); ", f"let ({tuple}) = __taken_{id}.into_inner(); ", " }")
 }
 
+/// **A bound task's body, the lifetime of what it borrows erased**
+/// (ADR-async-v7 D8, ADR-218 D4, #3032): its rest lives in a cell of its
+/// block, which safe Rust makes borrow up to the block's end, so a main-line
+/// change after its join would be refused. The cell is declared after every
+/// binding the task names, `nikaia-std` drops the task at its join or the
+/// cell's drain, and the checker refuses every main-line change or move of a
+/// binding the task names before that (NK2104): the one operation that proof
+/// licenses, inside `unsafe`, the body bound outside it. **A gated cell in a
+/// block below its group's is declared in the group's block** (#2653),
+/// before the bindings of that inner block, which the task is handed rather
+/// than lent (`emit_async_taken`): there the body keeps its lifetime, and
+/// rustc still checks that hand-over, wherever it names a binding of that
+/// inner block (`takes_inner`, a handle included). One that names none
+/// borrows only what is declared before the cell, as at the group's own
+/// level, and is erased the same (#3028). The statement that starts the task
+/// counts itself in `statements_open` while it is written, which
+/// `emit_stmt_declare_rests` reads after.
+fn emit_async_erased(walk: ref EmitWalk, line: ref String, takes_inner: bool, body: ref String) -> String {
+    if takes_inner && line != "" && walk.async_top >= 0 && walk.statements_open - 1 > walk.async_top {
+        return body.clone()
+    }
+    return f"{{ let __body = {body}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}"
+}
+
 /// **A pause of a gated group's main line** (D37): the group's running tasks
 /// are polled meanwhile, and those waiting for a place start as places free,
 /// as where it waits for one of them. Inside a task's body no gate is in the
@@ -1848,6 +1872,15 @@ impl EmitState {
                 }
             },
             else => {},
+        }
+        // **A call goes to the instance its argument's class needs**
+        // (ADR-threads-v1 D4): the atomic one, or the one of the function
+        // it is written in.
+        let routed = self.instancing.routes[node_key(func)]
+        if routed != null {
+            if !(routed ?? false) || walk.instance {
+                out.push("__atomic")
+            }
         }
         if unchecked {
             out.push("__unchecked")
@@ -2225,6 +2258,16 @@ impl EmitState {
         if !body.buf.contains(f"let __hold = {hold};") {
             hold = ""
         }
+        // **A task that never pauses runs on the pool beside the main line**
+        // (ADR-async-v7 D20, #3011): its words are copied in, and the group
+        // waits for its value where it is needed, as for a pausing task. A
+        // body that throws (`?`) stays, its failure is the group's; a panic
+        // comes back to the group as a crash.
+        if host.overlaps_user_code() && walk.async_pausing && self.facts.async_pooled.contains(id) && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self") {
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
+        }
         // **A task bound by a deadline** (D16) is cancelled where it pauses
         // once the deadline has passed, and ends with `task::TimedOut`; one
         // that never pauses runs to its end before any wait could see it.
@@ -2292,6 +2335,7 @@ impl EmitState {
         let gated = line != "" && walk.async_pausing
         let paused = body.buf.contains(".await") || gated
         let (open, unpack, close) = emit_async_taken(walk, self.facts.task_takes.get(id), id, line)
+        let takes_inner = self.facts.task_takes.contains_key(id)
         if deferred && (kind != "handle" || (paused && !walk.async_keeps)) {
             throw EmitRefused { message: "The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement.", at: emit_async_at(flow.statement) }
         }
@@ -2314,7 +2358,8 @@ impl EmitState {
             if line != "" {
                 walk.async_gated.insert(cell)
             }
-            let mut made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            let made_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+            let mut made_text = f"{name}.{made}{emit_async_erased(walk, line, takes_inner, made_body)})"
             // **Its fallback waits for its handle's word too** (D22, #2940).
             if hold != "" {
                 made_text = emit_async_holding(hold, made_text)
@@ -2337,7 +2382,8 @@ impl EmitState {
                 if admission != "" {
                     kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                 }
-                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}).await); }}", mark, body)
+                let kept_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await); }}", mark, body)
                 walk.async_kept.push(cell.clone())
                 walk.async_gated.insert(cell)
                 return
@@ -2382,7 +2428,8 @@ impl EmitState {
                         kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                     }
                 }
-                held = f"{name}.{kept}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}).await"
+                let kept_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+                held = f"{name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await"
                 walk.async_kept.push(cell.clone())
                 if line != "" {
                     walk.async_gated.insert(cell)
@@ -3248,9 +3295,9 @@ impl EmitState {
         walk.hull_count = null
         let made = made_slot(node_key(value))
         if given == null && self.shared.contains_key(f"{scope.function}::{made}") {
-            return self.count_at(host.crossings_are_possible(), scope.function, made)
+            return self.count_at(host.crossings_are_possible(), scope.function, made, walk.instance)
         }
-        return given ?? self.count_at(host.crossings_are_possible(), scope.function, scope.bound)
+        return given ?? self.count_at(host.crossings_are_possible(), scope.function, scope.bound, walk.instance)
     }
 
     /// `SharedMut.supervised(build; policy: ..)`.

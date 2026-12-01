@@ -471,6 +471,8 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.flow.async_started += 1
             state.flow.starts_async = true
             let changed_from = state.changed.len()
+            let reads_from = state.reads_on_paths.len() as i64
+            let floor = state.next_binding
             let mut run = false
             match inner {
                 Expr::Closure { params, .. } => {
@@ -509,6 +511,9 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             if state.flow.async_group != null {
                 state.a_task_takes_inner_names(world, inner, id_of(expr) as i64, span)
             }
+            // **What it names from outside it** (D8, #3026): the main line
+            // may not change it while the task runs.
+            state.a_task_names_noted(id_of(expr) as i64, reads_from, floor)
             // **A task changes no name bound outside it** (D7, #1229): it
             // runs beside everything after its start, whatever else does.
             let mut at = changed_from
@@ -540,6 +545,23 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             // that copies plainly out of the one kept for every reader.
             if state.facts.async_shared.contains(id_of(expr) as i64) && copies_plainly(value) {
                 state.facts.async_shared_copies.insert(id_of(expr) as i64)
+            }
+            // **A task that is not small runs on the pool** (ADR-async-v7
+            // D20, #3011): where all it names from outside is copied words,
+            // or owned values it can take at their last use (#3039), and its
+            // value crosses threads as it is. Whether a moved one is used
+            // again is known where the body ends (`pool_moves_decided`).
+            if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
+                match check_core_task_moves_in(state, world, reads_from, floor) {
+                    null => {},
+                    moved => {
+                        if moved.len() == 0 {
+                            state.facts.async_pooled.insert(id_of(expr) as i64)
+                        } else {
+                            state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved))
+                        }
+                    },
+                }
             }
             value
         },
@@ -654,7 +676,12 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             // failure, and what they throw goes into the handle's type.
             let held = check_core_expr_hold_a_task(state)
             check_core_async_within(state, world, host, within, span)
+            let reads_from = state.reads_on_paths.len() as i64
+            let floor = state.next_binding
             let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span)
+            if child {
+                state.a_task_names_noted(id_of(expr) as i64, reads_from, floor)
+            }
             check_core_async_crash(state, world, host, body, span)
             let raw = check_core_expr_task_held(state, held)
             let carrying = check_core_expr_carrying(ty, raw)
@@ -1115,6 +1142,83 @@ fn check_core_async_one_at_a_time(limit: ref Expr?) -> bool sync {
     let n = limit ?? return false
     return match n {
         Expr::LitInt { value, negative, .. } => value == 1 && !negative,
+        else => false,
+    }
+}
+
+/// **A small task stays in place** (ADR-async-v7 D20): a value, a name, a
+/// field or an operator on them is cheaper to compute than to hand over.
+fn check_core_task_small(task: ref Expr) -> bool {
+    return match task {
+        Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
+        Expr::Unary { expr: inner, .. } => check_core_task_small(inner),
+        Expr::Cast { expr: inner, .. } => check_core_task_small(inner),
+        Expr::Binary { lhs, rhs, .. } => check_core_task_small(lhs) && check_core_task_small(rhs),
+        Expr::Tuple(parts, _) => parts.iter().all(fn(part) { check_core_task_small(part) }),
+        else => false,
+    }
+}
+
+/// **A task's outer names are copied or moved in** (ADR-async-v7 D20,
+/// #3039): each read its walk recorded since `from` resolves to a binding
+/// made in the task (after `floor`), to one before it that holds a word, or
+/// to an owned local the task may take (`check_core_task_may_take`). The
+/// bindings it would take, each once; `null` where a name can go neither way.
+fn check_core_task_moves_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> Vec[i64]? {
+    let mut moved: Vec[i64] = []
+    let mut at = from
+    while at < state.reads_on_paths.len() as i64 {
+        let read = state.reads_on_paths[at].clone()
+        at += 1
+        let bound = read.binding ?? return null
+        if bound > floor {
+            continue
+        }
+        let name = a_root_segment(read.path)
+        let ty: Ty = state.binding_type_if(name, bound) ?? return null
+        if state.a_word_by_its_kind(world, ty) {
+            continue
+        }
+        if !check_core_task_may_take(state, world, name, ty) {
+            return null
+        }
+        if !moved.contains(bound) {
+            moved.push(bound)
+        }
+    }
+    return moved
+}
+
+/// **An outer binding a pool task may take at its last use** (ADR-async-v7
+/// D20, #3039): a `let` of the function (not a parameter, a pattern's name,
+/// a `for` binding or a view the emitter lent), bound outside no loop or
+/// lambda the task stands in, whose value crosses threads as it is.
+fn check_core_task_may_take(state: ref CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty) -> bool {
+    let local = state.binding(name) ?? return false
+    if local.lent || local.changing || local.view_of != "" {
+        return false
+    }
+    let a_let = match local.without_mut {
+        null => local.written_mut,
+        held => match held.kind {
+            CheckKind::Let => true,
+            else => false,
+        },
+    }
+    if !a_let || !check_core_crosses_freely(state, world, ty) {
+        return false
+    }
+    let count = state.repeats.len()
+    return count == 0 || state.repeats[count - 1].frame <= state.frame_holding(name)
+}
+
+/// **A value that crosses threads as it is** (ADR-async-v7 D20): a word,
+/// owned text, and a list, a tuple or a nullable of them.
+fn check_core_crosses_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, args, view } => !view && (name == "()" || name == "String" && args.len() == 0 || state.a_word_by_its_kind(world, ty) || name == "Vec" && args.len() == 1 && check_core_crosses_freely(state, world, args[0])),
+        Ty::Tuple(parts) => parts.iter().all(fn(part) { check_core_crosses_freely(state, world, part) }),
+        Ty::Nullable(inner) => check_core_crosses_freely(state, world, inner),
         else => false,
     }
 }

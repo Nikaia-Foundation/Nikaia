@@ -2402,7 +2402,9 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             }
         }
         state.flow.let_lambda_use = check_core_stmt_lambda_by_use(world, host, &stmt.node, block, at);
+        let changes_from = state.flow.changes_bound.len() as i64;
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();
         if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).span); }
