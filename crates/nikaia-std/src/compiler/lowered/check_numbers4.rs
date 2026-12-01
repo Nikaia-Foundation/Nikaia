@@ -782,8 +782,8 @@ impl CheckState {
         let mut at: i64 = 0;
         for arg in args.iter() {
             if at < arguments.len() as i64 {
-                match unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1 {
-                    Ty::Fn { params: ref types, .. } => {
+                match &unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1 {
+                    Ty::Fn { params: types, .. } => {
                         match arg {
                             Expr::Closure { params, .. } => {
                                 let mut index: i64 = 0;

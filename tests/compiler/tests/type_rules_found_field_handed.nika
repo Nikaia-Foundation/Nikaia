@@ -1,0 +1,30 @@
+// A field handed by value to a function that takes it without `mut`
+// (`println(c.at)`) is no write (ADR-094 D3), so the rule found over it,
+// `0 <= at <= c.len()`, stays (ADR-369 D4, #2796) and the index in
+// `peek` is proved, as with `let at = c.at; println(at)`.
+struct Cursor {
+	c: Vec[i64],
+	at: i64,
+}
+
+impl Cursor {
+	fn peek(self) -> i64 {
+		if self.at == self.c.len() {
+			return 0
+		}
+		return self.c[self.at]
+	}
+
+	fn step(mut self) {
+		if self.at < self.c.len() {
+			self.at += 1
+		}
+	}
+}
+
+fn main() throws {
+	let mut c = Cursor { c: [4, 5], at: 0 }
+	c.step()
+	println(c.peek())
+	println(c.at)
+}

@@ -647,7 +647,7 @@ impl CheckState {
         let mut any = false;
         for at in 0..params.len() as i64 {
             if (*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_a_view() && view_of_type(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).fits(unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }) && lends_in_own(contract, at, &vec![world.library]) {
-                eased.push((*nikaia_std::index::get(&wanted, nikaia_std::index::at(at))).clone());
+                eased.push((*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).clone());
                 any = true;
             } else { eased.push((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone()); }
         }

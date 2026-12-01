@@ -1,0 +1,80 @@
+// A `match` on an element of a list the function owns binds the parts that
+// do not copy as views of the element, which the list keeps (#3015,
+// NK1131): read where they are bound or past the match, and copied with
+// `.clone()` where they are kept. A part that copies is copied out.
+
+enum Shape {
+    Named { text: String, n: i64 },
+    Other,
+}
+
+struct Holder {
+    shape: Shape,
+}
+
+fn size(t: String) -> i64 {
+    return t.len()
+}
+
+fn picked_from(all: ref Vec[Shape]) -> Vec[Shape] {
+    let mut picked: Vec[Shape] = []
+    for one in all {
+        picked.push(one.clone())
+    }
+    return picked
+}
+
+fn read_past_the_match(all: ref Vec[Shape]) -> i64 {
+    let picked = picked_from(all)
+    let text = match picked[0] {
+        Shape::Named { text, .. } => text,
+        else => return -1,
+    }
+    return size(text)
+}
+
+fn read_in_the_arm(all: ref Vec[Shape]) -> i64 {
+    let picked = picked_from(all)
+    return match picked[0] {
+        Shape::Named { text, n } => size(text) + n,
+        else => -1,
+    }
+}
+
+fn kept(all: ref Vec[Shape]) -> Vec[String] {
+    let picked = picked_from(all)
+    let mut out: Vec[String] = []
+    for i in 0..<picked.len() {
+        match picked[i] {
+            Shape::Named { text, .. } => out.push(text.clone()),
+            else => out.push("other"),
+        }
+    }
+    return out
+}
+
+fn kept_past_the_match(all: ref Vec[Shape]) -> String {
+    let picked = picked_from(all)
+    let text = match picked[0] {
+        Shape::Named { text, .. } => text,
+        else => return "",
+    }
+    return text.clone()
+}
+
+fn field_of_an_element(all: ref Vec[Shape]) -> i64 {
+    let held = [Holder { shape: all[0].clone() }]
+    return match held[0].shape {
+        Shape::Named { text, n } => size(text) * n,
+        else => 0,
+    }
+}
+
+fn main() throws {
+    let all: Vec[Shape] = [Shape::Named { text: "abc", n: 1 }, Shape::Other]
+    println(read_past_the_match(all))
+    println(read_in_the_arm(all))
+    println(kept(all).join(","))
+    println(kept_past_the_match(all))
+    println(field_of_an_element(all))
+}

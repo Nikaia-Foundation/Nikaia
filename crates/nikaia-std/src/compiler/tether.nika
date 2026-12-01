@@ -618,14 +618,17 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
         lines.push(f"{plan.key} (stream):\n")
         for one in plan.streams {
             let mut counts: String = "counts nothing"
-            if one.counted.len() > 0 {
-                let mut named: Vec[String] = []
-                for place in one.counted {
-                    named.push(f"`{place}`")
-                }
+            let mut named: Vec[String] = []
+            for place in one.counted {
+                named.push(f"`{place}`")
+            }
+            for channel in one.channels {
+                named.push(f"the channel `{channel.sender}` sends on, {channel.capacity} on it and {channel.held} its receiver holds")
+            }
+            if named.len() > 0 {
                 counts = f"counts {named.join(", ")}"
             }
-            lines.push(f"    `{one.binding}` over `{one.callee}()` {counts}: a pool of {one.pool} buffers\n")
+            lines.push(f"    `{one.binding}` over `{one.callee}()` {counts}: a pool of {one.pool} buffers, {counting_words(one.counting)}\n")
         }
     }
     // "here" and not "in this program", for the reason `sharing`'s report
@@ -634,6 +637,21 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
         return "no view in a signature here, so there is no state to solve.\n"
     }
     return lines.join("")
+}
+
+/// **The step a loop's views are counted with, in words**
+/// (ADR-stream-buffers-v1 D5), by the engine's `Counting` names.
+fn counting_words(counting: ref String) -> String {
+    if counting == "Cursor" {
+        return "one cursor"
+    }
+    if counting == "Plain" {
+        return "a plain count per buffer"
+    }
+    if counting == "Shared" {
+        return "an atomic count per buffer"
+    }
+    return "no count"
 }
 
 /// One function of a test package: `name(param: String or ref String) ->

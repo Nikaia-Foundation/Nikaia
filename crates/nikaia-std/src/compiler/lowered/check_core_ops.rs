@@ -845,8 +845,8 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
         _ => vec![],
     };
     if handed.len() != 1 { return; }
-    let parts = match *unsafe { nikaia_std::proven::read(&handed, (0) as usize) } {
-        Ty::Tuple(ref items) => items.len() as i64,
+    let parts = match unsafe { nikaia_std::proven::read(&handed, (0) as usize) } {
+        Ty::Tuple(items) => items.len() as i64,
         _ => 0,
     };
     if parts != params.len() as i64 { return; }

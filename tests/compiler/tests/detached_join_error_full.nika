@@ -1,0 +1,36 @@
+// A detached task joined with h.join() keeps the task lines of error.full()
+// at both settings of user parallelism (Part I 7.1, ADR-async-v7 D23; #2803).
+struct Broke {}
+
+impl Error for Broke {
+    fn message(self) -> String {
+        "the task broke"
+    }
+}
+
+fn work() -> i64 throws {
+    throw Broke {}
+}
+
+fn waited() -> i64 throws {
+    let h = async(detached) fn { work() }
+    return h.join()
+}
+
+fn waited_within() -> i64 throws {
+    let h = async(detached) fn { work() }
+    return h.join(within: 1000.millis(), on_timeout: task::OnTimeout::Cancel)
+}
+
+fn main() throws {
+    let v = waited() catch {
+        println(error.full())
+        -1
+    }
+    println(f"{v}")
+    let w = waited_within() catch {
+        println(error.full())
+        -2
+    }
+    println(f"{w}")
+}

@@ -114,7 +114,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
             }
         }
     }
-    if has_found && found_word == "/" && last_line_to(c, at).trim().is_empty() && !(at + 1 < c.len() as i64 && *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })) == '/') { return Some(reading_at(at, "/", "A single `/` is division, and nothing stands before it to divide.", "A comment starts with `//`.")); }
+    if has_found && found_word == "/" && last_line_to(c, at).trim().is_empty() && !(unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })) == '/') { return Some(reading_at(at, "/", "A single `/` is division, and nothing stands before it to divide.", "A comment starts with `//`.")); }
     if has_found {
         let quote = nikaia_std::block::Text::from(found_word.to_string());
         if quote == "“" || quote == "”" || quote == "‘" || quote == "’" || quote == "„" { return Some(reading_at(at, &quote, &format!("`{}` isn't a quote the language reads.", quote), "Text is written between straight quotes: `\"hi\"`.")); }
@@ -143,8 +143,8 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let line = nikaia_std::index::or(last_line_of(c, at), || "".into());
         let l = line.trim_start();
         if l.starts_with("if ") || l.starts_with("while ") || l.contains(" if ") {
-            let compared = format!("{}=={}", upto(c, at), slice(c, at + 1, c.len() as i64));
-            if parses_further(&compared, at + 2, &mut *stops_at) { return Some(reading_at(at, "=", "`=` gives a name a value; a condition compares with `==`.", "Write `==` here.")); }
+            let compared = format!("{}=={}", upto(c, at), slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, c.len() as i64));
+            if parses_further(&compared, unsafe { nikaia_std::proven::add::<i64>(at, 2) }, &mut *stops_at) { return Some(reading_at(at, "=", "`=` gives a name a value; a condition compares with `==`.", "Write `==` here.")); }
         }
     }
     let closer_wanted = lists(&error.expected, "`}`") || lists(&error.expected, "`)`") || lists(&error.expected, "`]`");
@@ -155,7 +155,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
             let first = *nikaia_std::index::get(&letters, 0);
             if first.is_alphabetic() || first == '_' {
                 let separated = format!("{},{}", upto(c, prev_end), slice(c, prev_end, c.len() as i64));
-                if parses_further(&separated, at + 1, &mut *stops_at) { return Some(reading_at(prev_end, "", &format!("A `,` is missing before `{}`.", word), &format!("Separate `{}` and `{}` with a comma.", prev, word))); }
+                if parses_further(&separated, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &mut *stops_at) { return Some(reading_at(prev_end, "", &format!("A `,` is missing before `{}`.", word), &format!("Separate `{}` and `{}` with a comma.", prev, word))); }
             }
         }
     }

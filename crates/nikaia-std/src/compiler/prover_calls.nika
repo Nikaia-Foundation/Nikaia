@@ -687,17 +687,23 @@ fn untrusted(library: ref Ledger, name: ref String) -> bool {
 /// result is not outside, whatever its arguments are. `leads` holds, by
 /// function, the parameters (by position) such a join starts with: the
 /// clean part only where the call's argument there is not outside.
+/// `starts` holds, by function, where every value it hands back starts
+/// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not outside,
+/// a parameter's position where it may start as the argument there does;
+/// `unstarted` the functions one value of which starts otherwise.
 pub struct ProverOutside {
     pub results: collections::BTreeMap[String, String],
     pub fields: collections::BTreeMap[String, String],
     pub returning: collections::BTreeSet[String],
     pub valued: collections::BTreeSet[String],
     pub leads: collections::BTreeMap[String, collections::BTreeSet[i64]],
+    pub starts: collections::BTreeMap[String, i64],
+    pub unstarted: collections::BTreeSet[String],
 }
 
 impl ProverOutside {
     pub fn nothing() -> ProverOutside {
-        return ProverOutside { results: collections::BTreeMap(), fields: collections::BTreeMap(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap() }
+        return ProverOutside { results: collections::BTreeMap(), fields: collections::BTreeMap(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
     }
 
     /// Whether every value the function `key` hands back is proved: a
@@ -705,6 +711,47 @@ impl ProverOutside {
     /// D10, D14).
     fn proved_result(ref self, key: ref String) -> bool {
         return self.returning.contains(key) && !self.valued.contains(key)
+    }
+
+    /// Where every value the function `key` hands back starts
+    /// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not
+    /// outside, a parameter's position, null where that is not known.
+    pub fn start_of(ref self, key: ref String) -> i64? {
+        if !self.returning.contains(key) || self.unstarted.contains(key) {
+            return null
+        }
+        return self.starts.get(key)
+    }
+
+    /// One value the function `key` hands back starts at `start`: a second
+    /// parameter, or a start not known, leaves the function unstarted; a
+    /// clean start beside a parameter's is that parameter's, which the
+    /// caller's argument there decides.
+    fn started(mut self, key: ref String, start: i64?) {
+        if self.unstarted.contains(key) {
+            return
+        }
+        if start == null {
+            self.unstarted.insert(key.clone())
+            self.starts.remove(key)
+            return
+        }
+        let at = start ?? -1
+        let known = self.starts.get(key)
+        if known == null {
+            self.starts.insert(key.clone(), at)
+            return
+        }
+        let was = known ?? -1
+        if was == at || at < 0 {
+            return
+        }
+        if was < 0 {
+            self.starts.insert(key.clone(), at)
+            return
+        }
+        self.unstarted.insert(key.clone())
+        self.starts.remove(key)
     }
 }
 
@@ -714,7 +761,7 @@ impl ProverOutside {
 /// they are written, without branches told apart: a value that may come
 /// from outside is taken as coming from outside.
 fn prover_outside(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> ProverOutside {
-    let mut found = ProverOutside { results: state.outside.results.clone(), fields: state.outside.fields.clone(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap() }
+    let mut found = ProverOutside { results: state.outside.results.clone(), fields: state.outside.fields.clone(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
     let leaving = ProverLeaving::of(program, own, words)
     for item in program.items {
         match item.node {
@@ -866,6 +913,7 @@ fn prover_outside_tail(mut found: ProverOutside, expr: ref Expr, key: ref String
 /// D14): a literal, or a guarded name joined to a clean part, the
 /// parameters it reads unguarded kept in `leads`.
 fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref String, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
+    found.started(key, prover_start(value, tainted, proof, words, library, state, holes_of))
     let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
     if !proof.proved(value, words, holes_of, leads) {
         found.valued.insert(key.clone())
@@ -884,6 +932,170 @@ fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref Str
     }
     let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? key.clone()
     found.results.insert(key.clone(), source)
+}
+
+/// **Where a value a function hands back starts** (ADR-raw-sinks-1 D18
+/// item 1, #2810), as the walk reads the start of an argument of
+/// `process::run`: -1 for a literal piece or a part that is not outside and
+/// reads no parameter (`clean`), the position of a parameter it starts
+/// with, the start of a root's own directory for a path under the root
+/// (D18 item 4), and through a call of the package by the callee's start;
+/// null for anything else. An `if`, a `match` or a block is read by the
+/// values it ends in.
+fn prover_start(value: ref Expr, tainted: ref collections::BTreeSet[String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> i64? {
+    if literal_only(value) {
+        return -1
+    }
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            let other = else_branch ?? return null
+            return prover_start_joined(prover_start_tail(then_branch, tainted, proof, words, library, state, holes_of), prover_start_tail(other, tainted, proof, words, library, state, holes_of))
+        },
+        Expr::Block(block, _) => return prover_start_tail(block, tainted, proof, words, library, state, holes_of),
+        Expr::Match { arms, .. } => {
+            let mut start: i64? = -1
+            for arm in arms {
+                start = prover_start_joined(start, prover_start(arm.body, tainted, proof, words, library, state, holes_of))
+            }
+            return start
+        },
+        else => {},
+    }
+    let first = prover_first_part(value) ?? return -1
+    let name = raw_sink_name(first, words) ?? ""
+    if proof.params.contains_key(name) {
+        return proof.params.get(name)
+    }
+    match first {
+        Expr::Call { func, args, config, .. } => {
+            let called = outside_source_named(func, words) ?? ""
+            if !called.is_empty() && config.is_empty() {
+                let lead = state.outside.start_of(called)
+                if lead != null {
+                    let at = lead ?? -1
+                    if at < 0 {
+                        return -1
+                    }
+                    return if at < args.len() { prover_start(args[at], tainted, proof, words, library, state, holes_of) } else { null }
+                }
+            }
+        },
+        else => {},
+    }
+    let mut path = first.clone()
+    match first {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let said = words.resolve(method)
+            if args.is_empty() && (said == "to_text" || said == "display") {
+                path = receiver.clone()
+            }
+        },
+        else => {},
+    }
+    match path {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if args.is_empty() && words.resolve(method) == "path" {
+                let base = prover_root_base(receiver)
+                if raw_sink_scratch(base, words) {
+                    return -1
+                }
+                match base {
+                    Expr::Path(segments, _) => {
+                        if path_text(segments, words).ends_with("Root::Anywhere") {
+                            return -1
+                        }
+                    },
+                    else => {},
+                }
+                match raw_sink_dir(base, words) {
+                    null => {},
+                    dir => return prover_start(dir, tainted, proof, words, library, state, holes_of),
+                }
+            }
+        },
+        else => {},
+    }
+    if proof.reads_clean(first, state.outside.returning, words, holes_of) && !from_outside(first, tainted, words, library, state, holes_of) {
+        return -1
+    }
+    return null
+}
+
+/// The start of the value `block` ends in, where the block is that value
+/// alone (`OutsideProof::proved_tail`).
+fn prover_start_tail(block: ref Block, tainted: ref collections::BTreeSet[String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> i64? {
+    if block.stmts.len() != 1 {
+        return null
+    }
+    let tail = tail_value_of(block) ?? return null
+    return prover_start(tail, tainted, proof, words, library, state, holes_of)
+}
+
+/// Two starts of one value, as `ProverOutside::started` joins them.
+fn prover_start_joined(one: i64?, other: i64?) -> i64? {
+    if one == null || other == null {
+        return null
+    }
+    let a = one ?? -1
+    let b = other ?? -1
+    if a < 0 {
+        return b
+    }
+    if b < 0 || a == b {
+        return a
+    }
+    return null
+}
+
+/// The part a text starts with, as `raw_sink_first_part` reads it: the
+/// first hole of an f-string or the left operand of `+`, through an empty
+/// literal; null where it starts with a literal piece.
+fn prover_first_part(expr: ref Expr) -> Expr? {
+    match expr {
+        Expr::LitInterpolated { parts, .. } => {
+            for part in parts {
+                match part {
+                    FPart::Text(text) => {
+                        if !text.is_empty() {
+                            return null
+                        }
+                    },
+                    FPart::Hole { expr, .. } => return prover_first_part(expr),
+                }
+            }
+            return null
+        },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            if op != BinaryOp::Add {
+                return expr.clone()
+            }
+            match lhs {
+                Expr::LitStr { text, .. } => {
+                    if text.is_empty() {
+                        return prover_first_part(rhs)
+                    }
+                },
+                else => {},
+            }
+            return prover_first_part(lhs)
+        },
+        Expr::LitStr { .. } => return null,
+        else => return expr.clone(),
+    }
+}
+
+/// The root a `root.join(part)` chain is joined under (D11): the
+/// receiver of the first `join`.
+fn prover_root_base(arg: ref Expr) -> Expr {
+    match arg {
+        Expr::MethodCall { receiver, args, .. } => {
+            if args.len() == 1 {
+                return prover_root_base(receiver)
+            }
+        },
+        else => {},
+    }
+    return arg.clone()
 }
 
 /// Whether `value` is a literal without holes, or an `if`, a `match` or a
@@ -1014,6 +1226,18 @@ impl OutsideProof {
                 }
                 true
             },
+            Expr::MethodCall { receiver, args, config, .. } => {
+                if !config.is_empty() || !self.reads_clean(receiver, functions, words, holes_of) {
+                    return false
+                }
+                for arg in args {
+                    if !self.reads_clean(arg, functions, words, holes_of) {
+                        return false
+                    }
+                }
+                true
+            },
+            Expr::Path(_, _) => true,
             else => false,
         }
     }

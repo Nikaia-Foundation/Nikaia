@@ -161,7 +161,7 @@ impl EmitState {
                                 let member = boxed_member(&owner, i, "");
                                 let lowered = self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i));
                                 parts.push(self.boxed_ty(&enum_name, &member, lowered));
-                                i += 1;
+                                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                             }
                             out.push(&format!("    {}({}),\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
                         },

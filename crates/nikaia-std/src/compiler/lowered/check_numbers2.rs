@@ -206,8 +206,9 @@ impl CheckState {
         let mut has_count = false;
         let mut count: i64 = 0;
         if name == "Array" && wanted.len() == 2 {
-            match *unsafe { nikaia_std::proven::read(&wanted, (1) as usize) } {
+            match unsafe { nikaia_std::proven::read(&wanted, (1) as usize) } {
                 Ty::Count(n) => {
+                    let n = *n;
                     has_count = true;
                     count = n;
                 },
@@ -262,8 +263,8 @@ impl CheckState {
         let mut into = want.clone();
         let mut optional = false;
         match want {
-            Ty::Nullable(whole) => { let whole = nikaia_std::boxed::open(whole); match *unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
-                Ty::Nullable(ref each) => {
+            Ty::Nullable(whole) => { let whole = nikaia_std::boxed::open(whole); match unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
+                Ty::Nullable(each) => {
                     let each = nikaia_std::boxed::open(each);
                     item = each.clone();
                     into = whole.clone();

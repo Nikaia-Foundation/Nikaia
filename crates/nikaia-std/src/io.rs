@@ -437,13 +437,19 @@ async fn refill() -> Result<(), IoError> {
 /// sequence lowers to: its item is the line or the failure. A chain over the
 /// lines, a `zip` included, is the loop or the state the compiler writes
 /// (ADR-chain-loop-v2 D6, D7, #2927), no step here.
-pub struct Lines {
+///
+/// **`K` is how the pool counts the views of its buffers**
+/// (ADR-stream-buffers-v1 D5): an atomic count per buffer (`Arc`, the
+/// default, [`Lines::in_pool`]) or one cursor for views that come free in the
+/// order they were made ([`tether::Cursor`](crate::tether::Cursor),
+/// [`Lines::in_ring`]), as the compiler proved.
+pub struct Lines<K: crate::tether::Pooled = std::sync::Arc<crate::tether::Keep>> {
     /// The buffer is the process's ([`HELD`]), shared with [`read_line`] and
     /// [`read_exact`]; a `Lines` is only the handle a `for` walks.
     _shared: (),
     /// **The pool a `for` over the lines reads into** ([`Lines::in_pool`]),
     /// where its lines are views; none where the lines are walked as values.
-    pool: Option<Pool>,
+    pool: Option<Pool<K>>,
 }
 
 /// **A fixed pool of stream buffers** (ADR-stream-buffers-v1 D1, D3, D5): at
@@ -451,11 +457,15 @@ pub struct Lines {
 /// lines of a `for` view. A chunk no line is held in any more (its keep's
 /// count is down to the pool's own) is the next read's buffer, so a loop in
 /// its steady state allocates nothing, per chunk or per line.
-struct Pool {
+struct Pool<K: crate::tether::Pooled> {
     /// The size the compiler counted: the names that hold a line across turns,
     /// the chunk being read and the one a cut line moves into (D3).
     size: usize,
-    chunks: Vec<Chunk>,
+    chunks: Vec<Chunk<K>>,
+    /// What the keeps are counted with beside them: nothing, or the ring
+    /// whose cursor says which buffers are free (D5's second step). Declared
+    /// after `chunks`, so the ring is closed once its cursors are gone.
+    counts: K::Pool,
     /// The chunk the lines are cut from now.
     current: usize,
     /// How far into it the lines already handed out reach.
@@ -473,8 +483,8 @@ struct Pool {
 
 /// One buffer of a [`Pool`]: its keep, which the lines' holders count, and
 /// its bytes, shared with that keep while the keep holds them.
-struct Chunk {
-    keep: std::sync::Arc<crate::tether::Keep>,
+struct Chunk<K> {
+    keep: K,
     bytes: std::sync::Arc<Vec<u8>>,
     place: crate::tether::Place,
 }
@@ -495,15 +505,15 @@ impl crate::tether::Viewed for ChunkBytes {
 /// cut from, the keep that chunk lives in and its place there, which a name
 /// that holds the line across turns takes a count on
 /// (`tether::Held::in_place`, ADR-stream-buffers-v1 D2).
-pub struct Line<'a> {
+pub struct Line<'a, K = std::sync::Arc<crate::tether::Keep>> {
     text: &'a str,
-    keep: &'a std::sync::Arc<crate::tether::Keep>,
+    keep: &'a K,
     place: crate::tether::Place,
     /// The pool ran over under `nikaia test` (D9).
     over: Option<usize>,
 }
 
-impl<'a> Line<'a> {
+impl<'a, K> Line<'a, K> {
     /// The text, its keep and its place, as the loop binds them.
     ///
     /// **More buffers held than the compiler counted is the compiler's
@@ -512,13 +522,7 @@ impl<'a> Line<'a> {
     /// panics here, at the loop's line.
     #[track_caller]
     #[inline]
-    pub fn parts(
-        self,
-    ) -> (
-        &'a str,
-        &'a std::sync::Arc<crate::tether::Keep>,
-        crate::tether::Place,
-    ) {
+    pub fn parts(self) -> (&'a str, &'a K, crate::tether::Place) {
         if let Some(size) = self.over {
             over_the_pool(size);
         }
@@ -571,7 +575,31 @@ impl Lines {
     /// standard input has brought and not handed out yet is the first
     /// buffer's start, and what the loop leaves unread goes back there when
     /// it ends, so [`read_line`] after it finds the next line.
-    pub fn in_pool(mut self, size: i64) -> Lines {
+    pub fn in_pool(self, size: i64) -> Lines {
+        self.pooled(size)
+    }
+
+    /// **[`Lines::in_pool`], its buffers counted with one cursor**
+    /// (ADR-stream-buffers-v1 D5's second step): where the compiler proved
+    /// that the lines held past their turn come free in the order they were
+    /// read - a fixed number of names that shift, one task receiving them in
+    /// order - a held line takes its place in that order
+    /// ([`tether::Cursor::hold`](crate::tether::Cursor::hold)) instead of a
+    /// count on its buffer.
+    pub fn in_ring(self, size: i64) -> Lines<crate::tether::Cursor> {
+        self.pooled(size)
+    }
+
+    /// **[`Lines::in_pool`], its buffers counted plainly**
+    /// (ADR-stream-buffers-v1 D5's third step): where the compiler proved
+    /// that the lines held past their turn stay on the thread that reads
+    /// them, a held line takes a plain count on its buffer.
+    pub fn in_pool_plain(self, size: i64) -> Lines<std::rc::Rc<crate::tether::Keep>> {
+        self.pooled(size)
+    }
+
+    /// The lines read into a pool whose keeps are `K`.
+    fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K> {
         let size = usize::try_from(size).unwrap_or(2).max(2);
         let (held, ended) = with_held(|held| {
             let rest = held.held.split_off(held.at);
@@ -583,6 +611,7 @@ impl Lines {
         let mut pool = Pool {
             size,
             chunks: Vec::with_capacity(size),
+            counts: K::pool(size),
             current: 0,
             at: 0,
             ended,
@@ -590,18 +619,23 @@ impl Lines {
             reply,
             answer,
         };
-        let mut first = Pool::buffer();
+        let mut first = Pool::<K>::buffer();
         first.extend_from_slice(&held);
-        pool.chunks.push(Pool::chunk(first));
-        self.pool = Some(pool);
-        self
+        let chunk = pool.chunk(first);
+        pool.chunks.push(chunk);
+        Lines {
+            _shared: (),
+            pool: Some(pool),
+        }
     }
+}
 
+impl<K: crate::tether::Pooled> Lines<K> {
     /// **The next line of the pool, as a view** of the chunk it was cut from
     /// ([`Lines::in_pool`]), pausing while the stream has nothing to give.
     /// A line that is not UTF-8 is the step's [`IoError`], as in
     /// [`Lines::next`]; the line endings are the same.
-    pub async fn next_line(&mut self) -> Option<Result<Line<'_>, IoError>> {
+    pub async fn next_line(&mut self) -> Option<Result<Line<'_, K>, IoError>> {
         let pool = self.pool.as_mut()?;
         let (from, to) = loop {
             if let Some(found) = pool.cut() {
@@ -761,16 +795,16 @@ impl Held {
     }
 }
 
-impl Pool {
+impl<K: crate::tether::Pooled> Pool<K> {
     /// An empty buffer of a chunk's size and room for a cut line.
     fn buffer() -> Vec<u8> {
         Vec::with_capacity(CHUNK + CHUNK / 4)
     }
 
     /// `bytes` put into a keep of their own.
-    fn chunk(bytes: Vec<u8>) -> Chunk {
+    fn chunk(&mut self, bytes: Vec<u8>) -> Chunk<K> {
         let bytes = std::sync::Arc::new(bytes);
-        let keep = std::sync::Arc::new(crate::tether::Keep::new());
+        let keep = K::fresh(&mut self.counts);
         let (_, place) = keep.put_viewed_at(ChunkBytes(std::sync::Arc::clone(&bytes)));
         Chunk { keep, bytes, place }
     }
@@ -800,7 +834,8 @@ impl Pool {
     /// the pool is not full. More than that is the compiler's fault (D9): one
     /// more buffer, and under `nikaia test` the next line says so.
     fn free(&mut self) -> usize {
-        let unheld = |chunk: &Chunk| std::sync::Arc::strong_count(&chunk.keep) == 1;
+        let counts = &self.counts;
+        let unheld = |chunk: &Chunk<K>| chunk.keep.unheld(counts);
         if unheld(&self.chunks[self.current]) {
             return self.current;
         }
@@ -810,7 +845,8 @@ impl Pool {
         if self.chunks.len() >= self.size && under_test() {
             self.over = true;
         }
-        self.chunks.push(Pool::chunk(Pool::buffer()));
+        let chunk = self.chunk(Pool::<K>::buffer());
+        self.chunks.push(chunk);
         self.chunks.len() - 1
     }
 
@@ -833,7 +869,7 @@ impl Pool {
                 let (low, high) = self.chunks.split_at_mut(into);
                 (Some(&low[self.current]), &mut high[0])
             };
-            if let Some(keep) = std::sync::Arc::get_mut(&mut chunk.keep) {
+            if let Some(keep) = chunk.keep.renew(&self.counts) {
                 *keep = crate::tether::Keep::new();
             }
             let mut bytes = std::mem::take(
@@ -869,7 +905,9 @@ impl Pool {
         let chunk = &mut self.chunks[into];
         *std::sync::Arc::get_mut(&mut chunk.bytes)
             .expect("a free chunk's bytes are the pool's alone") = back;
-        let keep = std::sync::Arc::get_mut(&mut chunk.keep)
+        let keep = chunk
+            .keep
+            .renew(&self.counts)
             .expect("a free chunk's keep is the pool's alone");
         let (_, place) = keep.put_viewed_at(ChunkBytes(std::sync::Arc::clone(&chunk.bytes)));
         chunk.place = place;
@@ -879,7 +917,7 @@ impl Pool {
     }
 }
 
-impl Drop for Lines {
+impl<K: crate::tether::Pooled> Drop for Lines<K> {
     /// **What the loop left unread goes back to standard input's buffer**, so
     /// that a [`read_line`] or a second `io::lines()` after it starts where
     /// this one stopped.

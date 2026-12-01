@@ -278,6 +278,25 @@ pub(crate) fn bm_changing_methods(ledgers: &[&Ledger]) -> collections::BTreeSet<
     out
 }
 
+pub(crate) fn bm_free_functions(ledgers: &[&Ledger]) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut out: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for ledger in ledgers.iter() {
+        let ledger = *ledger;
+        for (key, contract) in ledger.functions.iter() {
+            if key.contains("::") { continue; }
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut params: Vec<bool> = vec![];
+            let mut method = false;
+            params.reserve(signature.params.iter().size_hint().0); for (name, _) in signature.params.iter() {
+                if name == "self" { method = true; }
+                params.push(nikaia_std::list::contains(&signature.mutable, &name));
+            }
+            if !method { out.insert(nikaia_std::block::Text::from(key.to_string()), params); }
+        }
+    }
+    out
+}
+
 pub(crate) fn bm_char(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, .. } => name == "char" || name == "scalar",

@@ -83,13 +83,43 @@ impl EmitState {
     pub(crate) fn stream_counted(&self, walk: &EmitWalk, function: &str, name: &str) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for stream in plan.streams.iter() { if nikaia_std::list::contains(&stream.counted, &name) { return true; } }
+        for stream in plan.streams.iter() {
+            if nikaia_std::list::contains(&stream.counted, &name) { return true; }
+            for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return true; } }
+        }
         false
     }
     pub(crate) fn reads_into_spare(&self, walk: &EmitWalk, function: &str, at: i64) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
         plan.reads.contains(&at)
+    }
+    pub(crate) fn stream_counting_at(&self, walk: &EmitWalk, function: &str, at: i64) -> String {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        for stream in plan.streams.iter() { if stream.at == at { return nikaia_std::block::Text::from(stream.counting.to_string()); } }
+        String::from("")
+    }
+    pub(crate) fn keep_clone(&self, walk: &EmitWalk, function: &str, b: i64) -> String {
+        let counting = self.stream_counting_at(walk, function, b);
+        if counting == "Cursor" { return format!("__keep_{}.hold()", b); }
+        if counting == "Plain" { return format!("std::rc::Rc::clone(&__keep_{})", b); }
+        format!("{}::clone(&__keep_{})", self.keep_handle(walk), b)
+    }
+    pub(crate) fn stream_counting_of(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        for stream in plan.streams.iter() {
+            if nikaia_std::list::contains(&stream.counted, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); }
+            for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); } }
+        }
+        String::from("")
+    }
+    pub(crate) fn stream_held_type(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
+        let counting = self.stream_counting_of(walk, function, name);
+        if counting == "Cursor" { return String::from("nikaia_std::tether::Held<nikaia_std::tether::Turn>"); }
+        if counting == "Plain" { return String::from("nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"); }
+        self.held_type(walk)
     }
     pub(crate) fn stream_pool(&self, walk: &EmitWalk, function: &str, at: i64) -> Option<i64> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -214,9 +244,9 @@ pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_>, call: &Expr)
     None
 }
 
-pub(crate) fn emit_held_around(keeps: &str, place: Option<(i64, bool)>, handle: &str) -> (String, String) {
+pub(crate) fn emit_held_around(keeps: &str, place: Option<(i64, bool)>, kept: &str) -> (String, String) {
     let named = match place { Some(__nikaia_value) => __nikaia_value, None => return (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold([{}]) }}", keeps)) };
-    if named.1 { return (format!("nikaia_std::tether::Held::in_place({}::clone(&__keep_{}), __place_{}, ", handle, named.0, named.0), String::from(")")); }
+    if named.1 { return (format!("nikaia_std::tether::Held::in_place({}, __place_{}, ", kept, named.0), String::from(")")); }
     (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold_near([{}], __place_{}) }}", keeps, named.0))
 }
 
@@ -269,7 +299,8 @@ impl EmitState {
             self.emit_held_arm(world, walk, out, host, value, keeps, named.0, &parts, depth, flow, scope)?;
             return Ok(());
         }
-        let (before, after) = emit_held_around(keeps, place, &self.keep_handle(&walk));
+        let kept = self.keep_clone(&walk, function, nikaia_std::index::or(place, || (-1, false.into())).0);
+        let (before, after) = emit_held_around(keeps, place, &kept);
         out.push(&before);
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         out.push(&after);
@@ -323,7 +354,7 @@ impl EmitState {
                 out.push(")");
             },
             _ => {
-                let (before, after) = emit_held_around(keeps, Some((buffer, parts.contains(&node_key(value)))), &self.keep_handle(&walk));
+                let (before, after) = emit_held_around(keeps, Some((buffer, parts.contains(&node_key(value)))), &self.keep_clone(&walk, &scope.function, buffer));
                 out.push(&before);
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
                 out.push(&after);

@@ -1,0 +1,3 @@
+bounds in tests/type_rules_found_field_handed.nika: 1 indexes, 1 proved; 1 operations, 1 proved
+    15  self.c[self.at]  proved
+    20  self.at += 1     proved

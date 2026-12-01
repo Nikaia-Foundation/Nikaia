@@ -59,10 +59,10 @@ pub(crate) fn bounds_send(text: &str) -> bool {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut start: i64 = 0;
     for at in 0..unsafe { nikaia_std::proven::add::<i64>(c.len() as i64, 1) } {
-        let ends = at == c.len() as i64 || !((*nikaia_std::index::get(&c, nikaia_std::index::at(at))).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_');
+        let ends = at == c.len() as i64 || !((*unsafe { nikaia_std::proven::read(&c, (at) as usize) }).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_');
         if ends {
             if slice(&c, start, at) == "Send" { return true; }
-            start = at + 1;
+            start = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
     false

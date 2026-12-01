@@ -505,7 +505,7 @@ impl CheckState {
         for (param, _) in signature.params.iter() {
             if param == "self" { continue; }
             if *param == name { return either_param(&world.here, key, at); }
-            at += 1;
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         false
     }

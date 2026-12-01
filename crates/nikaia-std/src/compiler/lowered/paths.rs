@@ -75,7 +75,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let mut name = nikaia_std::block::Text::from(path.to_string());
     if cut >= 0 {
         prefix = slice(&p, 0, cut);
-        let rest = slice(&p, cut + 2, p.len() as i64);
+        let rest = slice(&p, unsafe { nikaia_std::proven::add::<i64>(cut, 2) }, p.len() as i64);
         name = nikaia_std::block::Text::from(rest.trim().to_string());
     }
     let offered = nikaia_std::index::or(alias, || nikaia_std::block::Text::from(name.to_string()).into());

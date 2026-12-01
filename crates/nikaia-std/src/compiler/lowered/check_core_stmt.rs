@@ -1900,14 +1900,14 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if width > 1 && !stepped_fallibly { let refused = state.a_tuple_pattern_that_does_not_fit(&element_walked(&over.unseen(), 1), width, "A `for`", span); }
     if !shape.is_empty() { elements = state.nested_pattern_parts(world, &elements, shape, bindings.len() as i64, "A `for`", span); }
     if bindings.len() == 1 && elements.len() == 1 {
-        match *unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
-            Ty::Named { ref name, ref args, .. } => { if args.is_empty() && is_whole_number(name) { state.facts.whole_loops.insert(id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
+            Ty::Named { name, args, .. } => { if args.is_empty() && is_whole_number(name) { state.facts.whole_loops.insert(id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }
     if bindings.len() == 1 && elements.len() == 1 {
-        match *unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
-            Ty::Named { ref name, ref args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
+            Ty::Named { name, args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }
@@ -2377,7 +2377,7 @@ pub(crate) fn check_core_stmt_code_parameter(world: &CheckWorld<'_, '_, '_, '_, 
     let resolved: CheckResolved<'_> = match resolve_call(world, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let expected = expected_arguments(resolved.contract);
     if at >= expected.len() as i64 { return None; }
-    match *unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
+    match unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
         Ty::Fn { .. } => Some((*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).clone()),
         _ => None,
     }
@@ -2412,13 +2412,13 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_crossings_a_bound_handle_is_taken(state, world, block);
     check_crossings_a_deferred_handle_starts(state, world, block);
     if count > 0 {
-        match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })).node {
+        match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => { state.a_pausing_cleanup_returned(world, value); },
             _ => { },
         }
     }
     state.failing_cleanups_settled();
-    if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })).span.end as i64); }
+    if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
     if ends_group.is_some() { state.tasks_meet_on_nothing(world, block, nikaia_std::index::or(ends_group, || 0)); }
     check_core_view_lists_end(state, world, block);
     check_core_place_in_block(state, world, block);
@@ -2654,8 +2654,8 @@ pub(crate) fn check_core_a_plain_text(state: &CheckState, name: &str) -> bool {
 pub(crate) fn check_core_a_plain_list(state: &CheckState, name: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     match found.ty {
-        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { view, .. } => !view,
+        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { view, .. } => { let view = *view; !view },
             Ty::Tuple(_) => true,
             Ty::Unknown => state.flow.open_elements.contains_key(&found.id),
             _ => false,
@@ -3244,8 +3244,8 @@ pub(crate) fn check_core_view_list_bound_once(world: &CheckWorld<'_, '_, '_, '_,
 pub(crate) fn check_core_a_list_of_views(state: &CheckState, name: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     match found.ty {
-        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { view, .. } => view,
+        Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { view, .. } => { let view = *view; view },
             _ => false,
         },
         _ => false,
@@ -3278,7 +3278,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             _ => { },
         }
     }
-    let mut group = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::index::get(&block.stmts, 0).span.start as i64) };
+    let mut group = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) };
     let mut ends_group = true;
     if own.is_some() { group = nikaia_std::index::or(own, || group); } else if state.flow.async_group.is_some() {
         group = nikaia_std::index::or(state.flow.async_group, || group);
@@ -3292,7 +3292,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             let wait = nikaia_std::num::value(wait);
             if wait > at { beside = unsafe { nikaia_std::proven::add::<i64>(beside, 1) }; }
         }
-        let last = ends_group && at == count - 1;
+        let last = ends_group && at == unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 match value {

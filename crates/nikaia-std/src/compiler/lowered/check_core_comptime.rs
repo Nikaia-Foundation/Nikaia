@@ -32,8 +32,8 @@ pub(crate) fn check_core_comptime_tuple_parts(found: &Ty, evaluated: Option<&Bui
     out.reserve(tys.iter().size_hint().0); for t in tys.iter() {
         let mut one = t.clone();
         if t.is_unknown() {
-            match *unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(&n, false), args: vec![], view: false }; },
+            match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
+                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(n, false), args: vec![], view: false }; },
                 _ => { },
             }
         }
@@ -121,7 +121,7 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
                 let one: Option<BuildValue> = Some(part.clone());
                 let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 each.push(held);
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return Some(tuple_spelled(&each));
         },

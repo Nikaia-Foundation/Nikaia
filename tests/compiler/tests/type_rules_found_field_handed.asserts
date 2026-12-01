@@ -1,0 +1,3 @@
+asserts in tests/type_rules_found_field_handed.nika: 0 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0); type rules 2 (written 0, found 2, not found 0)
+  tests/type_rules_found_field_handed.nika  found  `Cursor`: 0 <= at - every literal builds it so, and every body that may write its fields keeps it: `step`, `main`
+  tests/type_rules_found_field_handed.nika  found  `Cursor`: at <= c.len() - a statement of its methods names `at` beside `c`, and every literal builds it within, and every body that may write its fields keeps it: `step`, `main`
