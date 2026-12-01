@@ -935,6 +935,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => { },
     }
     state.a_sequence_was_walked_twice();
+    state.pool_moves_decided();
     state.failing_cleanups_said();
     state.a_part_left_out();
     state.concatenated_names_read_again();

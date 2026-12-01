@@ -564,6 +564,11 @@ pub struct CheckFlow {
     /// D8, #3026), by the task's node: the name and the binding, each once.
     /// The main line may not change one in the task's window.
     pub task_names: collections::BTreeMap[i64, Vec[(String, i64)]],
+    /// **A task that goes to the pool if what it moves is not used again**
+    /// (ADR-async-v7 D20, #3039), by the task's node: the length of
+    /// `reads_on_paths` where its walk ended, and the outer bindings it would
+    /// move. Decided where the body ends (`pool_moves_decided`).
+    pub pool_moves: Vec[(i64, i64, Vec[i64])],
     /// **The changes each statement of the body made** (#3026), by the byte
     /// the statement starts at: where it ends, and the range of
     /// `changes_bound` its walk added. An outer statement replaces one nested
@@ -763,6 +768,7 @@ impl CheckFlow {
             changes_bound: [],
             lambda_outer_changes: collections::BTreeMap(),
             task_names: collections::BTreeMap(),
+            pool_moves: [],
             statement_changes: collections::BTreeMap(),
         }
     }
