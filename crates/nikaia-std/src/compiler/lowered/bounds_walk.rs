@@ -315,11 +315,27 @@ pub(crate) fn bounds_rounds_settled(walk: &mut BoundsWalk, found_held: &collecti
 
 pub(crate) fn bounding_kept_texts(walk: &BoundsWalk, kept: &[BoundsKept]) -> Vec<String> {
     #[allow(unused_mut)] let mut terms: Vec<String> = Vec::with_capacity(nikaia_std::count::of(walk.arena.nodes.len() as i64));
-    let mut seen: collections::HashSet<String> = collections::HashSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
+    let mut latest: collections::HashMap<i64, i64> = collections::HashMap::<_, _>::default();
+    let mut before: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
     for question in kept.iter() {
         let text = proofs_written_with(&walk.arena, &question.facts, question.goal, &mut terms);
-        if seen.insert(nikaia_std::block::Text::from(text.to_string())) { out.push(text); }
+        let length = text.len() as i64;
+        let last: i64 = nikaia_std::index::or(latest.get(&length), || -1);
+        let mut at = last;
+        let mut again = false;
+        while at >= 0 {
+            if *nikaia_std::index::get(&out, nikaia_std::index::at(at)) == text {
+                again = true;
+                break;
+            }
+            at = *unsafe { nikaia_std::proven::read(&before, (at) as usize) };
+        }
+        if !again {
+            before.push(last);
+            latest.insert(length, out.len() as i64);
+            out.push(text);
+        }
     }
     out
 }

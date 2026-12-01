@@ -788,11 +788,30 @@ fn bounds_rounds_settled(
 /// once, in the order first asked.
 fn bounding_kept_texts(walk: ref BoundsWalk, kept: ref Vec[BoundsKept]) -> Vec[String] {
 	let mut terms: Vec[String] = Vec(capacity: walk.arena.nodes.len())
-	let mut seen: collections::HashSet[String] = collections::HashSet()
+	// A text is compared only with those of its own length: hashing a
+	// kilobyte of text and keeping a copy of it cost more than the walk's
+	// questions are worth.
+	let mut latest: collections::HashMap[i64, i64] = collections::HashMap()
+	// `before[i]`: the question of `out` of the length of `out[i]` that came
+	// before it, or -1.
+	let mut before: Vec[i64] = []
 	let mut out: Vec[String] = []
 	for question in kept {
 		let text = proofs_written_with(walk.arena, question.facts, question.goal, terms)
-		if seen.insert(text.clone()) {
+		let length = text.len()
+		let last: i64 = latest.get(length) ?? -1
+		let mut at = last
+		let mut again = false
+		while at >= 0 {
+			if out[at] == text {
+				again = true
+				break
+			}
+			at = before[at]
+		}
+		if !again {
+			before.push(last)
+			latest.insert(length, out.len())
 			out.push(text)
 		}
 	}

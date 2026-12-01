@@ -245,13 +245,13 @@ pub(crate) fn proofs_write_all(tag: &str, arena: &logic::TermArena, parts: &[i64
     }
 }
 
-pub(crate) fn proofs_known(t: &mut ProofsThread, written: &str, mark: bool) -> Option<ProofsAsked> {
+pub(crate) fn proofs_known(t: &mut ProofsThread, written: &str, mark: bool) -> Option<(ProofsAsked, String)> {
     let held = match t.known.get(written) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let entry = match book.entries.get(&held.key) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if *entry != held.entry { return None; }
     if mark { book.asked.insert(nikaia_std::block::Text::from(held.key.to_string())); }
-    Some(held.asked.clone())
+    Some((held.asked.clone(), nikaia_std::block::Text::from(held.key.to_string())))
 }
 
 pub fn proofs_ask(t: &mut ProofsThread, arena: &logic::TermArena, facts: &[i64], goal: i64) -> ProofsAsked { proofs_ask_as(t, arena, facts, goal, false, true) }
@@ -387,14 +387,9 @@ pub(crate) fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena, fact
     let written = proofs_written(arena, facts, goal);
     let known = proofs_known(t, &written, !walk);
     if known.is_some() {
-        if walk {
-            let held = nikaia_std::index::or(match t.known.get(&written).map(|__nikaia_it| __nikaia_it.key.as_str()) {
-                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-                None => None,
-            }, || "".into());
-            t.trail.insert(written, held);
-        }
-        return known.unwrap();
+        let (asked, held) = nikaia_std::index::or(known, || (ProofsAsked::Unknown.into(), "".into()));
+        if walk { t.trail.insert(written, held); }
+        return asked;
     }
     let normal = logic::lg_normal_of(arena, facts, goal);
     let key = proofs_key(&normal.text());

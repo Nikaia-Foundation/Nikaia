@@ -373,7 +373,7 @@ fn proofs_write_all(
 /// What a question written so came to, if the open book still holds the
 /// entry it came from; the key is marked asked, as a lookup would. Read in
 /// place: only the answer is copied out (#2696).
-fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> ProofsAsked? {
+fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> (ProofsAsked, String)? {
 	let held = t.known.get(written) ?? return null
 	let mut book = t.book ?? return null
 	let entry = book.entries.get(held.key) ?? return null
@@ -383,7 +383,7 @@ fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> ProofsA
 	if mark {
 		book.asked.insert(held.key.clone())
 	}
-	return held.asked.clone()
+	return (held.asked.clone(), held.key.clone())
 }
 
 /// **Whether the facts imply the goal**, and if not, why not. Under
@@ -624,11 +624,11 @@ fn proofs_ask_as(
 	let written = proofs_written(arena, facts, goal)
 	let known = proofs_known(t, written, !walk)
 	if known != null {
+		let (asked, held) = known ?? (ProofsAsked::Unknown, "")
 		if walk {
-			let held = t.known.get(written)?.key?.clone() ?? ""
 			t.trail.insert(written, held)
 		}
-		return known
+		return asked
 	}
 	let normal = logic::lg_normal_of(arena, facts, goal)
 	let key = proofs_key(normal.text())
