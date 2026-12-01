@@ -421,8 +421,9 @@ impl EmitState {
             return Ok(());
         }
         if has_trait && (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash") && !emit_item_declares_trait(world, &trait_text) {
+            let public = emit_item_public_type(world, &target_name);
             out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, None)?; }
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?; }
             out.push("}\n");
             let me = format!("{}{}", target_name, applied);
             if trait_text == "Eq" { out.push(&format!("impl{} PartialEq for {} {{\n    fn eq(&self, other: &Self) -> bool {{ {}::eq(self, other) }}\n}}\nimpl{} Eq for {} {{}}\n", declares, me, target_name, declares, me)); } else if trait_text == "Hash" { out.push(&format!("impl{} std::hash::Hash for {} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {}::hash(self, state) }}\n}}\n", declares, me, target_name)); } else { out.push(&format!("impl{} PartialOrd for {} {{\n    fn partial_cmp(&self, other: &Self) -> {}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{} Ord for {} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {}::compare(self, other) }}\n}}\n", declares, me, self.rust_option(), declares, me, target_name)); }

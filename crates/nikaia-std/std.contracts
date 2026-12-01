@@ -8945,7 +8945,8 @@ signature = "(ref self) -> i64"
 sync = true
 panics = true
 touches = []
-signature = "(ref self, other: bigint::BigInt) -> Ordering"
+views = ["other: borrowed"]
+signature = "(ref self, other: ref bigint::BigInt) -> Ordering"
 
 [fn."bigint::BigInt::div_rem"]
 pub = true
