@@ -1,0 +1,19 @@
+error[NK2202]: `eaten` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_lent_to_a_method_in_a_sync_function_is_nk2202.nika:33:5
+    |
+ 33 |     t.eat(Res { name: "a" })
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `eaten`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `eaten`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `eaten` and pass it in.
+error[NK2202]: `viewed` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_lent_to_a_method_in_a_sync_function_is_nk2202.nika:38:5
+    |
+ 38 |     t.look(Res { name: "b" })
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `viewed`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `viewed`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `viewed` and pass it in.
+2 calls a `sync` function may not make

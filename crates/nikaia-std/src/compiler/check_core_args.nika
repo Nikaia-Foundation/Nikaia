@@ -86,6 +86,18 @@ fn check_core_args_lent(world: ref CheckWorld, callee: ref FnContract?, at: i64)
     return lends_in(contract, at, [world.library])
 }
 
+/// Whether a method lends the argument at `at`, counted past its receiver,
+/// as the emitter writes the call (`emit_core_args`): an own method's
+/// parameter it does not keep, a library method's view (ADR-views-v4 D1).
+fn check_core_args_lent_past_a_receiver(world: ref CheckWorld, callee: ref FnContract?, at: i64, own: bool) -> bool {
+    let contract = callee ?? return false
+    let signature = contract.signature ?? return false
+    if !signature.takes_a_receiver() {
+        return false
+    }
+    return if own { lends_in_own(contract, at + 1, [world.library]) } else { lends_in(contract, at + 1, [world.library]) }
+}
+
 /// Whether `arg` is a field of `mut self` that a keeper takes out, to be
 /// given back: one whose type has an empty value or a stand-in
 /// (ADR-views-v4 D20, #1208).
@@ -382,8 +394,9 @@ fn check_core_args_other[H: CheckHost](mut state: CheckState, world: ref CheckWo
     state.flow.lending_let = !wants_fn
     // **A value made in an argument the callee lends dies in this function**,
     // where the call's statement ends (ADR-297 D3, #2589): its cleanup is
-    // settled here, as an unused value's is (#2588).
-    if lends && check_core_expr_makes_a_value(check_peeled(arg)) {
+    // settled here, as an unused value's is (#2588); so does one a method
+    // lends past its receiver (`b.eat(Res { .. })`, #2867).
+    if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here)) && check_core_expr_makes_a_value(check_peeled(arg)) {
         state.discarded.insert(id_of(arg) as i64)
         state.discarded.insert(id_of(check_peeled(arg)) as i64)
     }

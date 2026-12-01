@@ -57,6 +57,13 @@ pub(crate) fn check_core_args_lent(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     lends_in(contract, at, &vec![world.library])
 }
 
+pub(crate) fn check_core_args_lent_past_a_receiver(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, callee: Option<&FnContract>, at: i64, own: bool) -> bool {
+    let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !signature.takes_a_receiver() { return false; }
+    if own { lends_in_own(contract, at + 1, &vec![world.library]) } else { lends_in(contract, at + 1, &vec![world.library]) }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_taken_from_self<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, span: &Span) -> bool {
@@ -273,7 +280,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_unknown() && !check_core_args_changes(callee, at) { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
     state.flow.lending_let = !wants_fn;
-    if lends && check_core_expr_makes_a_value(check_peeled(arg)) {
+    if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here)) && check_core_expr_makes_a_value(check_peeled(arg)) {
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
