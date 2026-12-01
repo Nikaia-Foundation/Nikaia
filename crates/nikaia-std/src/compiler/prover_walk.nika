@@ -2167,6 +2167,10 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
     before.extend(scope.facts.clone())
     before.extend(scope.history.clone())
     let outer = scope.ints.clone()
+    let mut outer_loops: collections::BTreeSet[i64] = collections::BTreeSet()
+    for record in scope.loops {
+        outer_loops.insert(record.start)
+    }
     for n in dropped {
         scope.rebind(walk.arena, n)
     }
@@ -2176,10 +2180,40 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
         scope.renamed(walk.arena, n, old)
         earlier.insert(n.clone(), old)
     }
+    // **The loops a side passed** (ADR-361 D9, #2887): carried past the
+    // join, each said under its side's tag where more than one side goes on.
+    let mut carried: Vec[Vec[LoopRecord]] = []
+    let mut any_carried = false
+    let mut going = 0
+    for side in sides {
+        if !side.leaves {
+            let records = prover_carried_loops(walk.arena, side.scope, outer_loops, side.own, outer, dropped)
+            any_carried = any_carried || !records.is_empty()
+            carried.push(records)
+            going += 1
+        }
+    }
+    let path = walk.arena.var(f"path#{span.start}")
     let mut terms: Vec[i64] = []
     for side in sides {
         if !side.leaves {
-            terms.push(prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag))
+            let mut term = prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag)
+            if !followed.is_empty() {
+                let index = terms.len()
+                if any_carried && going > 1 {
+                    let number = walk.arena.int(index)
+                    let tag = walk.arena.equal(path, number)
+                    term = walk.arena.and([term, tag])
+                    for record in carried[index] {
+                        let mut guarded = record.clone()
+                        guarded.guard.push(tag)
+                        scope.loops.push(guarded)
+                    }
+                } else {
+                    scope.loops.extend(carried[index].clone())
+                }
+            }
+            terms.push(term)
         }
     }
     if !followed.is_empty() && !terms.is_empty() {
@@ -2487,6 +2521,51 @@ fn prover_side(mut arena: logic::TermArena, side: ref ProverScope, own: ref coll
         return arena.boolean(true)
     }
     return arena.and(parts)
+}
+
+/// **The loops a side passed that may stand past the join** (ADR-361 D9,
+/// #2887): those not known before the branch whose every name the join
+/// keeps as it is - none bound in the side's own block, none dropped, none
+/// first known on the side.
+fn prover_carried_loops(arena: ref logic::TermArena, side: ref ProverScope, outer_loops: ref collections::BTreeSet[i64], own: ref collections::BTreeSet[String], outer: ref collections::BTreeSet[String], dropped: ref collections::BTreeSet[String]) -> Vec[LoopRecord] sync {
+    let mut kept: Vec[LoopRecord] = []
+    for record in side.loops {
+        if outer_loops.contains(record.start) {
+            continue
+        }
+        let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+        for name in record.problem.state {
+            read.insert(name.clone())
+        }
+        for fact in record.problem.fixed {
+            arena.variables(fact, read)
+        }
+        for fact in record.problem.entry {
+            arena.variables(fact, read)
+        }
+        arena.variables(record.problem.step, read)
+        if record.problem.condition != null {
+            arena.variables(record.problem.condition ?? 0, read)
+        }
+        for exit in record.problem.exits {
+            arena.variables(exit.relation, read)
+        }
+        let mut stays = true
+        for name in read {
+            // The loop's own names: its values before it, at a head, after
+            // a turn.
+            if name.contains("#") || name.contains("@") || name.contains("^") || name.contains("'") || name.contains("~") {
+                continue
+            }
+            if dropped.contains(name) || own.contains(name) || !outer.contains(name) {
+                stays = false
+            }
+        }
+        if stays {
+            kept.push(record.clone())
+        }
+    }
+    return kept
 }
 
 /// Every name an `else` branch assigns, if there is one.

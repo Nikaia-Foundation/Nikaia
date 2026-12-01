@@ -120,7 +120,13 @@ impl ProverState {
         let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            facts.extend(loop_facts(arena, record, &held));
+            let past = loop_facts(arena, record, &held);
+            if record.guard.is_empty() { facts.extend(past); } else {
+                let on = arena.and(record.guard.copy_owned());
+                let off = arena.not(on);
+                let all = arena.and(past);
+                facts.push(arena.or(vec![off, all]));
+            }
             texts.push(loop_found_text(arena, record, &held));
         }
         if !scope.around.is_empty() {

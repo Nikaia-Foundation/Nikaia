@@ -40,6 +40,11 @@ pub struct LoopRecord {
     /// each read over the head of the turn on the path that reaches it:
     /// candidates of their own (ADR-361 D3, D5.4).
     pub asserts: Vec[i64],
+    /// **The path it was passed on, where a branch joined after it**
+    /// (ADR-361 D9, #2887): each join's tag of the side the loop stood in,
+    /// which what holds past it is said under. Empty where it stands on
+    /// every path.
+    pub guard: Vec[i64],
 }
 
 /// One path through a turn that reaches the next head: the conditions it
@@ -264,7 +269,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
         }
     }
     let problem = logic::LgLoop { state: state.clone(), fixed: fixed, entry: entry, condition: condition, step: step, exits: exits, goals: [] }
-    return LoopRecord { start: start, problem: problem, steps: steps, counter: counter.clone(), turns: kept_turns, asserts: asserts }
+    return LoopRecord { start: start, problem: problem, steps: steps, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [] }
 }
 
 /// What a turn adds to `name` where `value` is it plus a constant: the same

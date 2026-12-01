@@ -13,6 +13,7 @@ pub struct LoopRecord {
     pub counter: String,
     pub turns: Vec<LoopTurn>,
     pub asserts: Vec<i64>,
+    pub guard: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -177,7 +178,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
         }
     }
     let problem = logic::LgLoop { state: state.copy_owned(), fixed, entry, condition, step, exits, goals: vec![] };
-    Some(LoopRecord { start, problem, steps, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts })
+    Some(LoopRecord { start, problem, steps, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![] })
 }
 
 pub(crate) fn loop_constant_step(arena: &mut logic::TermArena, name: &str, value: i64) -> Option<i64> {

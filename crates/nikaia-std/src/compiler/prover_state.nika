@@ -311,7 +311,17 @@ impl ProverState {
         let mut texts: Vec[String] = []
         for record in scope.loops {
             let held = self.loop_invariant(arena, record, ask) ?? continue
-            facts.extend(loop_facts(arena, record, held))
+            let past = loop_facts(arena, record, held)
+            if record.guard.is_empty() {
+                facts.extend(past)
+            } else {
+                // A loop on one side of a branch: what holds past it holds
+                // on that side's path (ADR-361 D9, #2887).
+                let on = arena.and(record.guard.clone())
+                let off = arena.not(on)
+                let all = arena.and(past)
+                facts.push(arena.or([off, all]))
+            }
             texts.push(loop_found_text(arena, record, held))
         }
         if !scope.around.is_empty() {

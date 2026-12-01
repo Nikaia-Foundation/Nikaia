@@ -1571,16 +1571,48 @@ pub(crate) fn prover_join_arms(walk: &mut ProverWalk, scope: &mut ProverScope, s
     let mut before: collections::BTreeSet<i64> = collections::BTreeSet::new();
     before.extend(scope.facts.iter().cloned());
     before.extend(scope.history.iter().cloned());
-    let outer = scope.ints.copy_owned();
+    let outer = scope.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
+    let mut outer_loops: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for record in scope.loops.iter() { outer_loops.insert(record.start); }
     for n in dropped.iter() { scope.rebind(&walk.arena, n); }
-    let mut earlier: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut earlier: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
     for n in followed.iter() {
         let old = format!("{}#{}", n, span.start);
         scope.renamed(&mut walk.arena, n, &old);
         earlier.insert(nikaia_std::block::Text::from(n.to_string()), old);
     }
+    let mut carried: Vec<Vec<LoopRecord>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut any_carried = false;
+    let mut going = 0;
+    for side in sides.iter() {
+        if !side.leaves {
+            let records = prover_carried_loops(&walk.arena, &side.scope, &outer_loops, &side.own, &outer, &dropped);
+            any_carried = any_carried || !records.is_empty();
+            carried.push(records);
+            going += 1;
+        }
+    }
+    let path = walk.arena.var(&format!("path#{}", span.start));
     let mut terms: Vec<i64> = vec![];
-    for side in sides.iter() { if !side.leaves { terms.push(prover_side(&mut walk.arena, &side.scope, &side.own, &before, &outer, &dropped, &earlier, &side.assigns, &side.tag)); } }
+    for side in sides.iter() {
+        if !side.leaves {
+            let mut term = prover_side(&mut walk.arena, &side.scope, &side.own, &before, &outer, &dropped, &earlier, &side.assigns, &side.tag);
+            if !followed.is_empty() {
+                let index = terms.len() as i64;
+                if any_carried && going > 1 {
+                    let number = walk.arena.int(index);
+                    let tag = walk.arena.equal(path, number);
+                    term = { let __nikaia_value = walk.arena.and(vec![term, tag]); __nikaia_value };
+                    for record in (*nikaia_std::index::get(&carried, nikaia_std::index::at(index))).iter() {
+                        let mut guarded = record.clone();
+                        guarded.guard.push(tag);
+                        scope.loops.push(guarded);
+                    }
+                } else { scope.loops.extend((*nikaia_std::index::get(&carried, nikaia_std::index::at(index))).iter().cloned()); }
+            }
+            terms.push(term);
+        }
+    }
     if !followed.is_empty() && !terms.is_empty() { if terms.len() == 1 { scope.history.push(*unsafe { nikaia_std::proven::read(&terms, (0) as usize) }); } else { scope.history.push(walk.arena.or(terms)); } }
     for n in followed.iter() {
         scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -1802,6 +1834,35 @@ pub(crate) fn prover_side(arena: &mut logic::TermArena, side: &ProverScope, own:
     }
     if parts.is_empty() { return arena.boolean(true); }
     arena.and(parts)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &collections::BTreeSet<i64>, own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
+    let mut kept: Vec<LoopRecord> = vec![];
+    for record in side.loops.iter() {
+        if outer_loops.contains(&record.start) { continue; }
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for name in record.problem.state.iter() { read.insert(nikaia_std::block::Text::from(name.to_string())); }
+        for fact in record.problem.fixed.iter() {
+            let fact = nikaia_std::num::value(fact);
+            arena.variables(fact, &mut read);
+        }
+        for fact in record.problem.entry.iter() {
+            let fact = nikaia_std::num::value(fact);
+            arena.variables(fact, &mut read);
+        }
+        arena.variables(record.problem.step, &mut read);
+        if record.problem.condition.is_some() { arena.variables(nikaia_std::index::or(record.problem.condition, || 0), &mut read); }
+        for exit in record.problem.exits.iter() { arena.variables(exit.relation, &mut read); }
+        let mut stays = true;
+        for name in read.iter() {
+            if name.contains('#') || name.contains('@') || name.contains('^') || name.contains('\'') || name.contains('~') { continue; }
+            if dropped.contains(name) || own.contains(name) || !outer.contains(name) { stays = false; }
+        }
+        if stays { kept.push(record.clone()); }
+    }
+    kept
 }
 
 pub(crate) fn prover_else_assigns(else_branch: Option<&Block>, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {

@@ -1,0 +1,4 @@
+asserts in tests/prove_loop_past_a_join.nika: 2 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 2 (proved 2, through a loop 2, preconditions proved at every call 0); derived from the callers 1
+  tests/prove_loop_past_a_join.nika:14  assert(cut >= 0)  proved through the loop that changes `cut`, with the invariant `cut <= n - 256 && cut > -1`, found by closed forms and checked by three queries
+  tests/prove_loop_past_a_join.nika:29  assert(cut >= 0)  proved through the loop that changes `cut`, with the invariant `cut <= n - 256 && cut > -1`, found by closed forms and checked by three queries
+  tests/prove_loop_past_a_join.nika  derived  either: 0 <= n, proved at the calls on lines 39, 39
