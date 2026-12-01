@@ -3910,7 +3910,7 @@ fn drive_builder(exe: String, dry: bool, dir: String, brief: String) throws {
 	}
 	drive_say(
 		dry,
-		"git fetch origin develop; new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART)",
+		"git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>",
 	)
 	if !dry { drive_pull_or_restart(exe.clone(), "before the next issue") }
 	// The merge may have taken minutes: the builder must still fit (#2022).
