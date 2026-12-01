@@ -184,6 +184,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let __keep_frame = nikaia_std::tether::Keep::new();
         #[allow(unused_mut)] let mut names: Vec<String> = vec![];
         names.reserve(params.iter().size_hint().0); for p in params.iter() {
             let p = *p;
@@ -263,12 +264,15 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
+            let mut failing_scope = inside_scope.clone();
             if through.is_some() {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
-                out.push(&format!("-> {}<_, {}> ", self.rust_result(), self.channel_of(world, &thrown, true, "'_", "'static", false)));
+                let channel = __keep_frame.put(self.channel_of(world, &thrown, true, "'_", "'static", false));
+                out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
+                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
             }
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
-            self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &inside_scope, &value_tail)?;
+            self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
             if blocked { out.push(")"); }
             if a_task { out.push(")"); }
