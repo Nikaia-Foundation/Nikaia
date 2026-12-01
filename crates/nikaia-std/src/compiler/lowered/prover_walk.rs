@@ -388,6 +388,8 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                 if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return false }); }
             }
             let kept_bits = prover_loop_bits(walk, &scope, &changed, body, words);
+            let chained = prover_chained_loops(&scope, &changed, &records, span.start as i64);
+            let chained_history = prover_chained_history(&mut walk.arena, &scope, &changed, &chained, span.start as i64);
             let mut inner = scope.clone();
             for n in changed.iter() {
                 if prover_loop_keeps(n, &changed, body, &scope, words) { continue; }
@@ -408,6 +410,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                 scope.bounded_bits(&mut walk.arena, n, &bits);
             }
             if !changed.is_empty() { scope.exact = false; }
+            prover_rechain(scope, &chained, &chained_history);
             prover_turn_ties(walk, &mut inner, &records);
             scope.loops.extend(records);
             inner.path = None;
@@ -1186,10 +1189,30 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
                     if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return }); }
                 }
             },
-            _ => { },
+            _ => {
+                let length = prover_walked_length(walk, iter, &scope, words);
+                if length.is_some() {
+                    for n in changed.iter() { if scope.mutables.contains(n) && scope.ints.contains(n) && prover_length_follows(n, iter, body, &walk.state.readers, words) { state.push(nikaia_std::block::Text::from(n.to_string())); } }
+                    let high = nikaia_std::index::or(length, || 0);
+                    let turn = format!("turn@{}", span.start);
+                    let mut fits = !state.is_empty() && !scope.ints.contains(&turn);
+                    for n in changed.iter() { if walk.arena.mentions(high, n) { fits = false; } }
+                    if fits {
+                        let mut ints = scope.ints.copy_owned();
+                        ints.insert(nikaia_std::block::Text::from(turn.to_string()));
+                        let mut facts = scope.facts.copy_owned();
+                        let zero = walk.arena.int(0);
+                        facts.push(walk.arena.le(zero, high));
+                        let record = loop_record_range(&mut walk.arena, span.start as i64, &state, &facts, &ints, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &turn, zero, high, false, body, words, &walk.claims, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of);
+                        if record.is_some() { records.push(match record { Some(__nikaia_value) => __nikaia_value, None => return }); }
+                    } else { state = vec![]; }
+                }
+            },
         }
     }
     let kept_bits = prover_loop_bits(walk, &scope, &changed, body, words);
+    let chained = prover_chained_loops(&scope, &changed, &records, span.start as i64);
+    let chained_history = prover_chained_history(&mut walk.arena, &scope, &changed, &chained, span.start as i64);
     let mut inner = scope.clone();
     for n in changed.iter() {
         if prover_loop_keeps(n, &changed, body, &scope, words) { continue; }
@@ -1209,6 +1232,7 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
         inner.bounded_bits(&mut walk.arena, n, &bits);
         scope.bounded_bits(&mut walk.arena, n, &bits);
     }
+    prover_rechain(scope, &chained, &chained_history);
     scope.loops.extend(records.iter().cloned());
     if !changed.is_empty() { scope.exact = false; }
     let carried = carried_param(iter, &scope, words, library, &walk.state, &mut &mut *holes_of);
@@ -4241,6 +4265,70 @@ pub(crate) fn prover_lengths_changed(changed: &mut collections::BTreeSet<String>
 pub(crate) fn prover_else_lengths_changed(changed: &mut collections::BTreeSet<String>, else_branch: Option<&Block>, scope: &ProverScope, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
     let block = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
     prover_lengths_changed(changed, block, scope, readers, words);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_chained_loops(scope: &ProverScope, changed: &collections::BTreeSet<String>, records: &[LoopRecord], start: i64) -> Vec<LoopRecord> {
+    let mut chained: Vec<LoopRecord> = vec![];
+    if records.is_empty() { return chained; }
+    chained.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
+        let mut touched = false;
+        for name in record.problem.state.iter() { if changed.contains(name) { touched = true; } }
+        if !touched { continue; }
+        let mut carried = record.clone();
+        for n in changed.iter() { if !carried.past.contains_key(n) { carried.past.insert(nikaia_std::block::Text::from(n.to_string()), loop_before_name(n, start)); } }
+        chained.push(carried);
+    }
+    chained
+}
+
+pub(crate) fn prover_chained_history(arena: &mut logic::TermArena, scope: &ProverScope, changed: &collections::BTreeSet<String>, chained: &[LoopRecord], start: i64) -> Vec<i64> {
+    let mut carried: Vec<i64> = vec![];
+    if chained.is_empty() { return carried; }
+    let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for n in changed.iter() { given.insert(nikaia_std::block::Text::from(n.to_string()), arena.var(&loop_before_name(n, start))); }
+    for fact in scope.history.iter() {
+        let fact = nikaia_std::num::value(fact);
+        let mut read = false;
+        for n in changed.iter() { if arena.mentions(fact, n) { read = true; } }
+        if read { carried.push(arena.substitute(fact, &given)); }
+    }
+    carried
+}
+
+pub(crate) fn prover_rechain(scope: &mut ProverScope, chained: &[LoopRecord], history: &[i64]) {
+    scope.history.extend(history.iter().cloned());
+    for record in chained.iter() {
+        let mut standing = false;
+        for other in scope.loops.iter() { if other.start == record.start { standing = true; } }
+        if !standing { scope.loops.push(record.clone()); }
+    }
+}
+
+pub(crate) fn prover_walked_length(walk: &mut ProverWalk, iter: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    match iter {
+        Expr::Index { index, .. } => {
+            let index = nikaia_std::boxed::open(index);
+            match index {
+                Expr::Range { start, end, inclusive, .. } => {
+                    let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
+                    let low = match lin_term(start, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let high = match lin_term(end, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let span = walk.arena.sub(high, low);
+                    if inclusive {
+                        let one = walk.arena.int(1);
+                        return Some(walk.arena.add(span, one));
+                    }
+                    return Some(span);
+                },
+                _ => { return None; },
+            }
+        },
+        _ => { },
+    }
+    let length = match length_path(iter, words, &mut |name| { scope.ints.contains(name) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(walk.arena.var(&length))
 }
 
 pub(crate) fn prover_length_follows(n: &str, cond: &Expr, body: &Block, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {

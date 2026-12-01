@@ -45,6 +45,11 @@ pub struct LoopRecord {
     /// which what holds past it is said under. Empty where it stands on
     /// every path.
     pub guard: Vec[i64],
+    /// **The names a later loop bound again** (ADR-361 D2, #2888), each to
+    /// its value where that loop is reached (`loop_before_name`): what holds
+    /// past this loop is said of those values, so a claim past both is asked
+    /// through each. Empty until a later loop changes one of its names.
+    pub past: collections::BTreeMap[String, String],
 }
 
 /// One path through a turn that reaches the next head: the conditions it
@@ -269,7 +274,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
         }
     }
     let problem = logic::LgLoop { state: state.clone(), fixed: fixed, entry: entry, condition: condition, step: step, exits: exits, goals: [] }
-    return LoopRecord { start: start, problem: problem, steps: steps, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [] }
+    return LoopRecord { start: start, problem: problem, steps: steps, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [], past: collections::BTreeMap() }
 }
 
 /// What a turn adds to `name` where `value` is it plus a constant: the same
