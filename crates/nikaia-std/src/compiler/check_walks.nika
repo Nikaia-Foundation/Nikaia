@@ -73,11 +73,14 @@ fn check_walks_shared(changed_by: ref Vec[collections::BTreeSet[String]], mentio
 /// between the tasks of the group: where it stands, the position it runs
 /// until (where it is waited for), and the operations it performs, `null`
 /// where it cannot be accounted for (it is then not refused, Part III C.4).
-/// A name it changes is refused on its own (`a_task_changes_an_outer_name`).
+/// A name it changes is refused on its own (`a_task_changes_an_outer_name`);
+/// `names` are the bindings from outside it that it names, which the main
+/// line may not change in its window (D8, #3026).
 struct CheckWalksTask {
     span: Span,
     until: i64,
     operations: Vec[Operation]?,
+    names: Vec[(String, i64)],
 }
 
 /// The `async` nodes of `group` started in `block`, lent from it: in its own
@@ -234,7 +237,8 @@ fn check_walks_task(state: ref CheckState, world: ref CheckWorld, walking: ref W
         CheckAsyncWaitAt::BeforeStatement(start) => start,
         CheckAsyncWaitAt::Before(operation) => (world.here.spans.get(operation as u32)?.end ?? at.end) as i64,
     }
-    return CheckWalksTask { span: Span { start: at.start, end: at.end }, until: until, operations: check_walks_task_operations(state, inner, world.words, walking) }
+    let names = state.flow.task_names.get(id as i64)?.clone() ?? []
+    return CheckWalksTask { span: Span { start: at.start, end: at.end }, until: until, operations: check_walks_task_operations(state, inner, world.words, walking), names: names }
 }
 
 /// What a task performs, one operation per statement of a run lambda or the
@@ -429,6 +433,50 @@ fn check_walks_statement_operations(state: ref CheckState, stmt: ref Stmt, words
     return check_walks_values_operations(state, [value], words, walking)
 }
 
+/// **A binding a task names that a main-line statement changes or moves**
+/// (ADR-async-v7 D8, Part I 8.1.2, #3026): an assignment to it or to any
+/// part of it, a `mut` method on it, a `mut` argument, or a move of it,
+/// each matched by the binding and not only the name. `(name, moved)`,
+/// `null` for none. The check is per binding, not per field path.
+fn check_walks_changes_a_name(state: ref CheckState, span: ref Span, names: ref Vec[(String, i64)]) -> (String, bool)? {
+    if names.len() == 0 {
+        return null
+    }
+    let (end, from, to) = state.flow.statement_changes.get(span.start as i64)?.clone() ?? (-1, 0, 0)
+    if end == span.end as i64 {
+        let mut at = from
+        while at < to {
+            let (_, bound) = state.flow.changes_bound[at].clone()
+            at += 1
+            for (name, named) in names {
+                if named == bound {
+                    return (name.clone(), false)
+                }
+            }
+        }
+    }
+    for taken in state.handed {
+        if taken.from < span.start as i64 || taken.at > span.end as i64 {
+            continue
+        }
+        let bound = taken.binding ?? continue
+        for (name, named) in names {
+            if named == bound {
+                return (name.clone(), true)
+            }
+        }
+    }
+    return null
+}
+
+/// Whether `ty` is a `Locked[T]`, which is changed under its lock.
+fn check_walks_a_lock(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, view, .. } => !view && name == "Locked",
+        else => false,
+    }
+}
+
 /// **The main-line statements in a task's window** (Part I 8.1.2, #1259):
 /// each statement of `block` that starts after a task and before the point
 /// where the task meets the main line again (`until`: the group's end, the
@@ -470,6 +518,15 @@ fn check_walks_window(state: ref CheckState, world: ref CheckWorld, walking: ref
             if stmt.span.start < task.span.end || stmt.span.start as i64 >= task.until {
                 continue
             }
+            let changed = check_walks_changes_a_name(state, stmt.span, task.names)
+            if changed != null {
+                let (name, moved) = changed ?? ("", false)
+                let what = if moved { "moves" } else { "changes" }
+                let here = CheckLabel { span: stmt.span.clone(), word: name.clone(), text: if moved { "moved here" } else { "changed here" }, main: true }
+                let there = CheckLabel { span: task.span.clone(), word: name.clone(), text: "the task reads it", main: false }
+                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: "NK2104", message: f"This statement {what} `{name}`, which a task before it reads.", notes: [f"The task reads `{name}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read."], help: f"Change `{name}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.", labels: [there, here], edit: null })
+                break
+            }
             let operations = task.operations ?? continue
             if !read {
                 main = check_walks_statement_operations(state, stmt.node, world.words, walking) ?? break
@@ -487,6 +544,43 @@ fn check_walks_window(state: ref CheckState, world: ref CheckWorld, walking: ref
 }
 
 impl CheckState {
+    /// **The bindings from outside a task that its body names** (D8,
+    /// #3026): each read the walk of the body recorded since `from` of a
+    /// binding made before the task, `floor` being the last such, once.
+    fn a_task_names_noted(ref mut self, node: i64, from: i64, floor: i64) sync {
+        let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+        let mut names: Vec[(String, i64)] = []
+        let mut at = from
+        while at < self.reads_on_paths.len() as i64 {
+            let bound = self.reads_on_paths[at].binding ?? -1
+            let name = a_root_segment(self.reads_on_paths[at].path)
+            at += 1
+            if bound < 0 || bound > floor || seen.contains(bound) {
+                continue
+            }
+            seen.insert(bound)
+            // **A handle or a lock is changed through, under its lock**
+            // (Part II 12.2): its doors are the operations' to compare.
+            let ty: Ty = self.binding_type_if(name, bound) ?? Ty::Unknown
+            if is_a_handle(ty) || check_walks_a_lock(ty) {
+                continue
+            }
+            names.push((name, bound))
+        }
+        if names.len() > 0 {
+            self.flow.task_names.insert(node, names)
+        }
+    }
+
+    /// The type of the binding `name` resolves to, where it is `bound`.
+    fn binding_type_if(ref self, name: ref String, bound: i64) -> Ty? sync {
+        let local = self.binding(name) ?? return null
+        if local.id != bound {
+            return null
+        }
+        return local.ty.clone()
+    }
+
     /// **The branches of an `overlap` meet on nothing** (`NK2104`, ADR-292 D2):
     /// a branch that binds is refused on its own, and two that depend on each
     /// other are refused at the later one - one finding per branch.
@@ -574,7 +668,8 @@ impl CheckState {
                 },
                 Expr::Spawn { body, .. } => {
                     let window = check_walks_child_window(world, block, id_of(each)) ?? continue
-                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, walking) })
+                    let names = self.flow.task_names.get(id_of(each) as i64)?.clone() ?? []
+                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, walking), names: names })
                 },
                 else => {},
             }

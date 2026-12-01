@@ -471,6 +471,8 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.flow.async_started += 1
             state.flow.starts_async = true
             let changed_from = state.changed.len()
+            let reads_from = state.reads_on_paths.len() as i64
+            let floor = state.next_binding
             let mut run = false
             match inner {
                 Expr::Closure { params, .. } => {
@@ -509,6 +511,9 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             if state.flow.async_group != null {
                 state.a_task_takes_inner_names(world, inner, id_of(expr) as i64, span)
             }
+            // **What it names from outside it** (D8, #3026): the main line
+            // may not change it while the task runs.
+            state.a_task_names_noted(id_of(expr) as i64, reads_from, floor)
             // **A task changes no name bound outside it** (D7, #1229): it
             // runs beside everything after its start, whatever else does.
             let mut at = changed_from
@@ -654,7 +659,12 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             // failure, and what they throw goes into the handle's type.
             let held = check_core_expr_hold_a_task(state)
             check_core_async_within(state, world, host, within, span)
+            let reads_from = state.reads_on_paths.len() as i64
+            let floor = state.next_binding
             let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span)
+            if child {
+                state.a_task_names_noted(id_of(expr) as i64, reads_from, floor)
+            }
             check_core_async_crash(state, world, host, body, span)
             let raw = check_core_expr_task_held(state, held)
             let carrying = check_core_expr_carrying(ty, raw)

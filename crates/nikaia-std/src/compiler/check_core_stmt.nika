@@ -3375,7 +3375,10 @@ fn check_core_block[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
             }
         }
         state.flow.let_lambda_use = check_core_stmt_lambda_by_use(world, host, stmt.node, block, at)
+        let changes_from = state.flow.changes_bound.len() as i64
         let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+        // **What the statement changed**, for a task's window (D8, #3026).
+        state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64))
         state.coalesces_not_lent_are_taken(world)
         state.failing_cleanups_bound()
         // **`break i` is two statements, and that is the point**: asked of the
