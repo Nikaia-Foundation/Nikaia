@@ -5495,7 +5495,6 @@ signature = "(h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
 [fn."logic::sv_trim"]
 sync = "inferred"
 panics = true
-places = true
 touches = []
 views = ["query: borrowed", "log: borrowed"]
 signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep]) -> Vec[logic::SvStep]?"
@@ -5542,6 +5541,13 @@ touches = []
 views = ["srcs: borrowed"]
 signature = "(srcs: ref Vec[logic::SvSrc], mut need: Vec[bool], mut atom_need: Vec[bool], made: i64) -> bool"
 
+[fn."logic::sv_trim_reach"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["log: borrowed", "scan: borrowed"]
+signature = "(log: ref Vec[logic::SvStep], scan: ref logic::SvTrimScan) -> Vec[bool]?"
+
 [fn."logic::sv_trim_renamed"]
 sync = "inferred"
 panics = true
@@ -5549,12 +5555,26 @@ touches = []
 views = ["step: borrowed", "entry_of: borrowed", "atom_of: borrowed", "column_of: borrowed"]
 signature = "(step: ref logic::SvStep, entry_of: ref Vec[u32], atom_of: ref Vec[u32], column_of: ref Vec[u32], column: u32) -> logic::SvStep"
 
+[fn."logic::sv_trim_renumber"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["query: borrowed", "log: borrowed", "keep: borrowed"]
+signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep], keep: ref Vec[bool], end: i64) -> Vec[logic::SvStep]?"
+
 [fn."logic::sv_trim_row"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["row: borrowed", "column_of: borrowed"]
 signature = "(row: ref logic::SvRow, column_of: ref Vec[u32]) -> logic::SvRow"
+
+[fn."logic::sv_trim_scan"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["query: borrowed", "log: borrowed"]
+signature = "(query: ref logic::SvQuery, log: ref Vec[logic::SvStep]) -> logic::SvTrimScan?"
 
 [fn."logic::sv_trim_srcs"]
 sync = "inferred"
@@ -6684,6 +6704,12 @@ copies = true
 [type."logic::SvTheory"]
 pub = true
 fields = ["pub names: Vec[String]", "pub trail: Vec[u32]", "pub levels: Vec[i64]", "pub implied: Vec[u32]", "pub implied_by: Vec[u32]", "pub values: collections::BTreeMap[String, i64]", "pub facts: Vec[u32]", "pub exact: bool"]
+compares = true
+equates = true
+hashes = true
+
+[type."logic::SvTrimScan"]
+fields = ["first: Vec[i64]", "first_atom: Vec[i64]", "entries: i64", "atoms: i64", "columns: i64", "end: i64"]
 compares = true
 equates = true
 hashes = true
