@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1576] — 2026-12-01
+
+**Builders' changes**
+- nikaia.proofs keeps only results: the bounds walk writes the questions its kept facts and checks rest on, adopts a check's own entry whatever it answers, and a dropped loop guess leaves no entry, so `nikaia build --locked` passes right after a build from the committed book.
+- bounds: nikaia.proofs keeps a loop's found invariant and no rejected guess; a second build adopts it and asks the solver nothing new
+
 ## [0.0.1575] — 2026-12-01
 
 **Builders' changes (#3032, #3034, #3035, #3037)**
