@@ -253,6 +253,32 @@ impl EmitState {
         return null
     }
 
+    /// **The item type written after the callee that makes a channel
+    /// without one** (ADR-135 D2's rule, ADR-149 D1): the type the checker
+    /// read off its first `send` once the body was walked
+    /// (`channel_items`), or `Held` with the handle its loop's step sends a
+    /// stream's line with where it carries them (ADR-stream-buffers-v1 D2's
+    /// third row, D5). Told where the channel is made, Rust knows the type
+    /// at every receive, before the `send` too. "" for any other callee, and
+    /// for an item type with no written form.
+    fn made_channel_types[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, host: ref H, function: ref String, callee: ref Expr) -> String {
+        let at = node_key(callee)
+        let item: ref Ty = self.facts.channel_items.get(at) ?? return ""
+        let key = self.keep_plan_key(walk, function)
+        if key != null {
+            let plan = self.keep_plans.get(key ?? "") ?? return ""
+            for stream in plan.streams {
+                for channel in stream.channels {
+                    if channel.made == at {
+                        return f"::<{self.held_type_counted(walk, stream.counting)}>"
+                    }
+                }
+            }
+        }
+        let written = tier_written_type(item, world.words) ?? return ""
+        return f"::<{self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), written, EmitLifetimes::Elided)}>"
+    }
+
     /// `Held` with the handle a loop's step holds a line with (D5): a
     /// cursor's turn, an `Rc`, an `Arc`, or the function's.
     fn held_type_counted(ref self, walk: ref EmitWalk, counting: ref String) -> String {

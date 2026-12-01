@@ -383,10 +383,14 @@ pub struct CheckFlow {
     pub listed_texts: collections::BTreeMap[i64, Vec[(i64, i64)]],
     /// **A channel made without its item type takes it from its first
     /// `send`** (ADR-135 D2's rule for a channel, ADR-149 D1, #3051): each
-    /// end's binding and the pair it belongs to, by the `let`'s start.
+    /// end's binding and the pair it belongs to, by the node of the callee
+    /// that makes it.
     pub channel_ends: collections::BTreeMap[i64, i64],
     /// The item type the first `send` with a known type gave each pair.
     pub channel_items: collections::BTreeMap[i64, Ty],
+    /// The number whose uses decide its type (ADR-285) a pair's first
+    /// `send` gave it where none gave a known type, by its entry.
+    pub channel_numbers: collections::BTreeMap[i64, i64],
     /// The names bound to an item received on such a pair, by binding.
     pub received_items: collections::BTreeMap[i64, i64],
     /// A print of a received item, asked once the body is walked, as the
@@ -723,6 +727,7 @@ impl CheckFlow {
             listed_texts: collections::BTreeMap(),
             channel_ends: collections::BTreeMap(),
             channel_items: collections::BTreeMap(),
+            channel_numbers: collections::BTreeMap(),
             received_items: collections::BTreeMap(),
             received_prints: [],
             open_levels: collections::BTreeMap(),

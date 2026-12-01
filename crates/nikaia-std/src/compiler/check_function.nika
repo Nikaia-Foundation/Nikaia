@@ -1150,6 +1150,8 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.flow.channel_ends.clear()
     let outer_items = state.flow.channel_items.clone()
     state.flow.channel_items.clear()
+    let outer_channel_numbers = state.flow.channel_numbers.clone()
+    state.flow.channel_numbers.clear()
     let outer_received = state.flow.received_items.clone()
     state.flow.received_items.clear()
     let outer_prints = state.flow.received_prints.clone()
@@ -1189,12 +1191,13 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     for (_, held) in lists {
         state.an_empty_list_with_no_element_type(held.0, held.1)
     }
-    // A received item, once the body is walked: the `send` that gives a
-    // channel made without its item type one stands after the task that
-    // receives (ADR-135 D2's rule, #3051).
-    check_function_received_prints(state)
+    // A channel made without its item type, once the body is walked: the
+    // `send` that gives it one stands after the task that receives (ADR-135
+    // D2's rule, #3051).
+    check_function_channel_items(state)
     state.flow.channel_ends = outer_ends
     state.flow.channel_items = outer_items
+    state.flow.channel_numbers = outer_channel_numbers
     state.flow.received_items = outer_received
     state.flow.received_prints = outer_prints
 
@@ -1252,11 +1255,24 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.run_code = outer_run_code
 }
 
-/// **A print of an item received on a channel made without its item type**
-/// (#3051), once the body is walked: where the first `send` gave the item
-/// text, it is written as its bytes (`printed_text`), as a print of text
-/// typed at the call is.
-fn check_function_received_prints(mut state: CheckState) sync {
+/// **The item type of each channel made without one**, once the body is
+/// walked (ADR-135 D2's rule, ADR-149 D1): filed for the emitter, which
+/// writes it where the channel is made, so every receive is typed below
+/// (`channel_items`); and a print of an item received on it (#3051), where
+/// the first `send` gave the item text, is written as its bytes
+/// (`printed_text`), as a print of text typed at the call is.
+fn check_function_channel_items(mut state: CheckState) sync {
+    // A number whose uses decided its type gives it to the channel it was
+    // sent on (ADR-285 D4: the type is written).
+    for (pair, number) in state.flow.channel_numbers {
+        let decided: String = state.facts.number_lets.get(number)?.clone() ?? continue
+        if !state.flow.channel_items.contains_key(pair) {
+            state.flow.channel_items.insert(pair, Ty::Named { name: decided, args: [], view: false })
+        }
+    }
+    for (pair, item) in state.flow.channel_items {
+        state.facts.channel_items.insert(pair, item.clone())
+    }
     for (node, pair) in state.flow.received_prints {
         let item: ref Ty = state.flow.channel_items.get(pair) ?? continue
         if check_arguments_text(item) {

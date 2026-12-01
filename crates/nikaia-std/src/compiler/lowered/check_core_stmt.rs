@@ -1000,7 +1000,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if names.len() >= 2 || !shape.is_empty() {
         let tupled = state.tuple_let(world, names, shape, mutable, mut_names, ty.is_some(), &found, value, span);
-        check_core_stmt_channel_made(state, world, names, shape, &found, span);
+        check_core_stmt_channel_made(state, world, names, shape, &found, value);
         return tupled;
     }
     let name: String = format!("{}", world.words.resolve(*nikaia_std::index::get(&names, 0)));
@@ -3948,14 +3948,17 @@ pub(crate) fn check_core_stmt_listed_texts(value: &Expr) -> Vec<(i64, i64)> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_channel_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], found: &Ty, span: &Span) {
+pub(crate) fn check_core_stmt_channel_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], found: &Ty, value: &Expr) {
     if names.len() != 2 || !shape.is_empty() { return; }
+    let pair = match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); id_of(func) as i64 },
+        _ => return,
+    };
     let open = match found {
         Ty::Tuple(parts) => parts.len() == 2 && check_core_stmt_open_end(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, "channel::Sender") && check_core_stmt_open_end(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, "channel::Receiver"),
         _ => false,
     };
     if !open { return; }
-    let pair = span.start as i64;
     for each in names.iter() {
         let each = *each;
         let local: CheckLocal = match state.binding(world.words.resolve(each)) { Some(__nikaia_value) => __nikaia_value, None => continue };

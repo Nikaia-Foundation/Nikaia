@@ -1330,7 +1330,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // **A tuple of names takes the value apart** (ADR-291).
     if names.len() >= 2 || shape.len() > 0 {
         let tupled = state.tuple_let(world, names, shape, mutable, mut_names, ty != null, found, value, span)
-        check_core_stmt_channel_made(state, world, names, shape, found, span)
+        check_core_stmt_channel_made(state, world, names, shape, found, value)
         return tupled
     }
     let name: String = f"{world.words.resolve(names[0])}"
@@ -5365,10 +5365,15 @@ fn check_core_stmt_listed_texts(value: ref Expr) -> Vec[(i64, i64)] sync {
 /// **A channel made without its item type** (ADR-149 D1, #3051): `let (tx,
 /// rx) = channel::bounded(8)` binds a pair whose item the first `send` with
 /// a known type says (ADR-135 D2's rule, `check_core_call_on_sent`), so each
-/// end is filed under the `let`'s start.
-fn check_core_stmt_channel_made(mut state: CheckState, world: ref CheckWorld, names: ref Vec[winnow_grammar::Symbol], shape: ref Vec[i64], found: ref Ty, span: ref Span) sync {
+/// end is filed under the node of the call's callee, where the emitter
+/// writes the item type once the body is walked (`channel_items`).
+fn check_core_stmt_channel_made(mut state: CheckState, world: ref CheckWorld, names: ref Vec[winnow_grammar::Symbol], shape: ref Vec[i64], found: ref Ty, value: ref Expr) sync {
     if names.len() != 2 || shape.len() != 0 {
         return
+    }
+    let pair = match value {
+        Expr::Call { func, .. } => id_of(func) as i64,
+        else => return,
     }
     let open = match found {
         Ty::Tuple(parts) => parts.len() == 2 && check_core_stmt_open_end(parts[0], "channel::Sender") && check_core_stmt_open_end(parts[1], "channel::Receiver"),
@@ -5377,7 +5382,6 @@ fn check_core_stmt_channel_made(mut state: CheckState, world: ref CheckWorld, na
     if !open {
         return
     }
-    let pair = span.start as i64
     for each in names {
         let local: CheckLocal = state.binding(world.words.resolve(each)) ?? continue
         state.flow.channel_ends.insert(local.id, pair)

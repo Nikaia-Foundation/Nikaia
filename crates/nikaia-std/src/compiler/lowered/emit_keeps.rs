@@ -133,6 +133,17 @@ impl EmitState {
         }
         None
     }
+    pub(crate) fn made_channel_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, function: &str, callee: &Expr) -> String {
+        let at = node_key(callee);
+        let item: &Ty = match self.facts.channel_items.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let key = self.keep_plan_key(&walk, function);
+        if key.is_some() {
+            let plan = match self.keep_plans.get(nikaia_std::index::or(key.as_deref(), || "")) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            for stream in plan.streams.iter() { for channel in stream.channels.iter() { if channel.made == at { return format!("::<{}>", self.held_type_counted(&walk, &stream.counting)); } } }
+        }
+        let written = match tier_written_type(item, world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        format!("::<{}>", self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &written, &EmitLifetimes::Elided))
+    }
     pub(crate) fn held_type_counted(&self, walk: &EmitWalk, counting: &str) -> String {
         if counting == "Cursor" { return String::from("nikaia_std::tether::Held<nikaia_std::tether::Turn>"); }
         if counting == "Plain" { return String::from("nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"); }

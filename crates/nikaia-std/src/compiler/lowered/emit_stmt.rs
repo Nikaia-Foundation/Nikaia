@@ -632,10 +632,12 @@ impl EmitState {
         walk.holding = kept.holding;
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() || kept.packed);
         walk.holding = None;
-        let received = self.received_held_type(world, &walk, &scope.function, value);
-        if received.is_some() {
-            let held: String = nikaia_std::index::or(received, || "".into());
-            annotation = format!(": {}", held);
+        if ty.is_some() {
+            let received = self.received_held_type(world, &walk, &scope.function, value);
+            if received.is_some() {
+                let held: String = nikaia_std::index::or(received, || "".into());
+                annotation = format!(": {}", held);
+            }
         }
         let streamed = names.len() == 1 && ty.is_some() && self.stream_counted(&walk, &scope.function, &bound);
         if streamed {

@@ -79,7 +79,7 @@ fn check_arguments_text(ty: ref Ty) -> bool sync {
 /// **A received item printed before the `send` that types it** (#3051):
 /// a task that prints what it receives stands above the loop that sends,
 /// so the print is asked about once the body is walked
-/// (`check_function_received_prints`).
+/// (`check_function_channel_items`).
 fn check_arguments_received_printed(mut state: CheckState, world: ref CheckWorld, value: ref Expr) sync {
     let name: String = check_core_method_receiver_name(world, value) ?? return
     let local: CheckLocal = state.binding(name) ?? return
