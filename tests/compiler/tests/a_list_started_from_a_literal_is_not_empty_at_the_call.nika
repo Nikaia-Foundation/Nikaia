@@ -1,0 +1,63 @@
+/// A list a callee starts from a literal and only pushes to is not empty at
+/// the call (#2826, ADR-prover-found-facts-v1 D6, D11's `xs.len() >= 1`): the
+/// caller's `[0]` read of the returned list, or of the list field of a
+/// returned struct, is proved, with or without the loop that grows it, and
+/// whatever the count argument. A callee that may hand back an empty list
+/// leaves the read checked.
+pub struct S { pub xs: Vec[i64] }
+
+fn in_struct(a: i64) -> S {
+	let mut xs: Vec[i64] = [0]
+	for k in 0..<a {
+		xs.push(k)
+	}
+	return S { xs: xs }
+}
+
+fn grown(a: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = [0]
+	for k in 0..<a {
+		xs.push(k)
+	}
+	return xs
+}
+
+fn pushed(a: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = [0]
+	xs.push(a)
+	return xs
+}
+
+fn maybe(a: i64) -> Vec[i64] {
+	if a > 3 {
+		return []
+	}
+	return [a]
+}
+
+fn first_of_struct(a: i64) -> i64 {
+	let s = in_struct(a)
+	return s.xs[0]
+}
+
+fn first_grown(a: i64) -> i64 {
+	let s = grown(a)
+	return s[0]
+}
+
+fn first_pushed(a: i64) -> i64 {
+	let s = pushed(a)
+	return s[0]
+}
+
+fn first_maybe(a: i64) -> i64 {
+	let s = maybe(a)
+	return s[0]
+}
+
+fn main() throws {
+	println(first_of_struct(2))
+	println(first_grown(-1))
+	println(first_pushed(5))
+	println(first_maybe(1))
+}
