@@ -593,7 +593,18 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
         // is** (ADR-tether-v1 D28, #2892).
         for at in counted_keeps(plan) {
             let name = buffer_named(plan, at) ?? "a buffer"
-            if plan.count == Count::Plain {
+            // **A stream's buffer is counted by its pool** (ADR-stream-buffers-v1
+            // D5), whatever the function's own keeps are counted with: its loop
+            // may stand in a task the function starts (#3016).
+            let mut pooled: String? = null
+            for stream in plan.streams {
+                if stream.at == at {
+                    pooled = f"`{stream.binding}` over `{stream.callee}()` is held in `std`'s pool, whose keeps `std` counts atomically"
+                }
+            }
+            if pooled != null {
+                said.push(f"    the keep of {name} counts atomically: {pooled ?? ""}\n")
+            } else if plan.count == Count::Plain {
                 said.push(f"    the keep of {name} counts plainly: no view of it and no handle on it reaches another thread\n")
             } else {
                 said.push(f"    the keep of {name} counts atomically: {plan.count_why ?? "nothing proved it stays on its thread"}\n")
