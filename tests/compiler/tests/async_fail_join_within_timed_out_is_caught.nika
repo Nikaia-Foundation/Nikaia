@@ -1,6 +1,8 @@
 // A `join(within:)` that runs out throws `task::TimedOut`, which a `catch`
 // around the join takes; with `on_timeout: task::OnTimeout::Cancel` the task
-// is cancelled, which runs no fallback (ADR-async-v7 D17, D22, #2809).
+// is cancelled, which runs no fallback (ADR-async-v7 D17, D22, #2809). The
+// first join, a detached task whose fallback covers its body, was refused
+// with NK1343 (`From<task::TimedOut>` missing) before task::fell (#2794).
 use std::time
 
 struct Bad {}
