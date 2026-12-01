@@ -175,12 +175,14 @@ pub fn start(future: impl Future<Output = ()> + 'static) {
 /// shape — at one user thread a `Shared` is a plain count, and it could not be
 /// if every task had to be `Send`).
 ///
-/// **A program built at `yes` that reaches here with no pool** is a program
-/// whose runtime was started as `Sequential`, which a generated `main` cannot
-/// do — the same switch writes both lines. A test harness can, so the task runs
-/// on this thread rather than being dropped.
+/// **With no pool the task runs on this thread**: at `user-pool = 1` the
+/// program's own thread is the executor, and the task goes on its queue in the
+/// order a run at `no` gives it
+/// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
+/// D6); a runtime a test harness started as `Sequential` is the same. Where
+/// there is to be a pool, the first task to get here starts it (D2).
 pub fn start_on_pool(future: impl Future<Output = ()> + Send + 'static) {
-    match crate::rt::handle().user_pool() {
+    match crate::rt::handle().pool_for_tasks() {
         Some(pool) => pool.start_task(future),
         None => start(future),
     }
@@ -194,7 +196,7 @@ pub fn start_on_pool(future: impl Future<Output = ()> + Send + 'static) {
 pub fn start_on_pool_pinned<F: Future<Output = ()> + 'static>(
     make: impl FnOnce() -> F + Send + 'static,
 ) {
-    match crate::rt::handle().user_pool() {
+    match crate::rt::handle().pool_for_tasks() {
         Some(pool) => pool.start_on_pool_pinned(make),
         None => start(make()),
     }
