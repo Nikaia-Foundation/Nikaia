@@ -560,6 +560,15 @@ pub struct CheckFlow {
     /// **The first binding from outside a lambda that its body changed**,
     /// by the lambda's node, until a use keeps the lambda (#2047).
     pub lambda_outer_changes: collections::BTreeMap[i64, String],
+    /// **The bindings from outside a task that its body names** (ADR-async-v7
+    /// D8, #3026), by the task's node: the name and the binding, each once.
+    /// The main line may not change one in the task's window.
+    pub task_names: collections::BTreeMap[i64, Vec[(String, i64)]],
+    /// **The changes each statement of the body made** (#3026), by the byte
+    /// the statement starts at: where it ends, and the range of
+    /// `changes_bound` its walk added. An outer statement replaces one nested
+    /// in it that starts at the same byte.
+    pub statement_changes: collections::BTreeMap[i64, (i64, i64, i64)],
 }
 
 /// **A `let` bound to a clone of a field or an element** (`NK1350`, #1988):
@@ -753,6 +762,8 @@ impl CheckFlow {
             changes_seen: [],
             changes_bound: [],
             lambda_outer_changes: collections::BTreeMap(),
+            task_names: collections::BTreeMap(),
+            statement_changes: collections::BTreeMap(),
         }
     }
 }

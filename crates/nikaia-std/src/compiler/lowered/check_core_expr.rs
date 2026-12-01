@@ -397,6 +397,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.flow.async_started += 1;
             state.flow.starts_async = true;
             let changed_from = state.changed.len() as i64;
+            let reads_from = state.reads_on_paths.len() as i64;
+            let floor = state.next_binding;
             let mut run = false;
             match inner {
                 Expr::Closure { params, .. } => {
@@ -436,6 +438,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because the task started here waits for a pending value another task waits for too.", "Where that value fails, the task that waits for it first receives the failure; this one is cancelled where it waits, and reading it throws `task::Abandoned` (ADR-async-v7 D41).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
             }
             if state.flow.async_group.is_some() { state.a_task_takes_inner_names(world, inner, id_of(expr) as i64, span); }
+            state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
             let mut at = changed_from;
             while at < state.changed.len() as i64 {
                 let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.changed, nikaia_std::index::at(at))).to_string());
@@ -537,7 +540,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             let held = check_core_expr_hold_a_task(state);
             check_core_async_within(state, world, host, (within).as_ref(), span);
+            let reads_from = state.reads_on_paths.len() as i64;
+            let floor = state.next_binding;
             let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span);
+            if child { state.a_task_names_noted(id_of(expr) as i64, reads_from, floor); }
             check_core_async_crash(state, world, host, body, span);
             let raw = check_core_expr_task_held(state, held);
             let carrying = check_core_expr_carrying(&ty, &raw);
