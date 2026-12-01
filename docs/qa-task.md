@@ -1,7 +1,8 @@
 # QA: the suite is red
 
-The driver ran the complete suite after the batch's builders committed, and it
-is red. You are the QA agent (`.claude/agents/qa.md`): find which unpushed
+The driver's short checks of the batch's commits, or the CI run of the lane's
+push of them to `develop`, are red. A red `develop` from this lane's push holds
+up every other lane until your fix is green (owner, 2026-12-01). You are the QA agent (`.claude/agents/qa.md`): find which unpushed
 commit broke what, fix it forward as its own commits, and report. This file is
 the template (`scripts/drive.nika`, `drive_qa_copy`); the driver runs QA on the
 lane's copy, with the two paths below made the lane's own.
@@ -11,9 +12,9 @@ lane's copy, with the two paths below made the lane's own.
   reports behind them. Read the failing lines first, then only the brief and
   report of the commit that touched the failing area.
 * `gate-error` with no step lines means the driver could not read the CI
-  result: look at the CI run on the lane's `ci/<lane>` branch
-  (`gh api repos/Nikaia-Foundation/Nikaia/actions/runs?branch=ci/<lane>`) and
-  its failed job's log before anything else.
+  result: look at the CI run of `develop`'s head
+  (`gh api "repos/Nikaia-Foundation/Nikaia/actions/runs?branch=develop&per_page=5"`)
+  and its failed job's log before anything else.
 * Fix forward, never skip or loosen a test; cheap checks only (the failing
   tests, the tests your fix touches, `cargo fmt --all`, clippy when Rust changed,
   `nikaia run scripts/pre-push.nika`). The driver runs the suite again after you.
