@@ -3304,7 +3304,7 @@ pub(crate) fn kept_beside(receiver: &Expr, method: &str, args: &[Expr], ask: &Ti
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
             } else if args.len() == 1 {
-                match *unsafe { nikaia_std::proven::read(&inner, (0) as usize) } {
+                match unsafe { nikaia_std::proven::read(&inner, (0) as usize) } {
                     Ty::Tuple(_) => { kept_beside_parts(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&inner, (0) as usize) }, ask, walk); },
                     _ => { },
                 }

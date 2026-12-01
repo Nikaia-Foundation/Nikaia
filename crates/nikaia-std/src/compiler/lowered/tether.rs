@@ -464,8 +464,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in [4i64, 3i64, 2i64, 1i64, 0i64] {
-        let key = nikaia_std::block::Text::from(words.resolve(match nikaia_std::index::get(&items, nikaia_std::index::at(at)).node {
-            Item::Fn { name, .. } => match name { Some(__nikaia_value) => __nikaia_value, None => continue },
+        let key = nikaia_std::block::Text::from(words.resolve(match &nikaia_std::index::get(&items, nikaia_std::index::at(at)).node {
+            Item::Fn { name, .. } => { let name = *name; match name { Some(__nikaia_value) => __nikaia_value, None => continue } },
             _ => continue,
         }).to_string());
         let alone = tether_of_function(&nikaia_std::index::get(&items, nikaia_std::index::at(at)).node, None, &key, &words, &borrowing, &own, &Ledger::blank());

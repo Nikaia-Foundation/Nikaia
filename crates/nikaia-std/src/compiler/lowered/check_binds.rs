@@ -267,8 +267,11 @@ pub(crate) fn binds_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
             for p in params.iter() {
                 let p = *p;
                 if at < types.len() as i64 {
-                    match *unsafe { nikaia_std::proven::read(&types, (at) as usize) } {
-                        Ty::Var { ref name, view } => { if name == held { out.push((nikaia_std::block::Text::from(world.words.resolve(p).to_string()), view)); } },
+                    match unsafe { nikaia_std::proven::read(&types, (at) as usize) } {
+                        Ty::Var { name, view } => {
+                            let view = *view;
+                            if name == held { out.push((nikaia_std::block::Text::from(world.words.resolve(p).to_string()), view)); }
+                        },
                         _ => { },
                     }
                 }

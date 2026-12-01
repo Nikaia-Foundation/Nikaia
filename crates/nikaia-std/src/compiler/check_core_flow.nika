@@ -109,6 +109,15 @@ fn check_core_flow_root(value: ref Expr) -> ref Expr sync {
     }
 }
 
+/// **A place read out of an element of a list**: `xs[i]`, `xs[i].field`.
+fn check_core_flow_reads_an_element(value: ref Expr) -> bool sync {
+    return match value {
+        Expr::Field { base, .. } => check_core_flow_reads_an_element(base),
+        Expr::Index { .. } => true,
+        else => false,
+    }
+}
+
 /// The type a name is bound to in `parts`, where it is bound.
 fn check_core_flow_part(parts: ref collections::BTreeMap[String, Ty], wanted: ref String) -> Ty? {
     return parts.get(wanted)?.clone()
@@ -1577,7 +1586,13 @@ fn check_core_flow_match[H: CheckHost](mut state: CheckState, world: ref CheckWo
     // A struct that copies is lent too (ADR-279 D8): with a `null` arm the
     // name bound is the element read, a view of it (#1107).
     let a_lent_copy = null_arm && !state.takes_away(world, typed) && check_core_flow_a_struct(state, world, typed)
-    if through_a_view && !typed.is_a_view() && (state.takes_away(world, typed) || a_lent_copy) {
+    // **An element of a list is lent to the `match` too** (#3015, NK1131):
+    // the list keeps it, so a part an arm binds is a view of it, as through
+    // a view, and an arm that keeps one copies it where the source says so.
+    // A `mut` parameter's element is taken out in place instead (#576), and
+    // a map's read is a view by itself.
+    let an_element = mut_subject == null && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(id_of(value) as i64)
+    if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64)
         typed = view_of_type(typed)
     }
