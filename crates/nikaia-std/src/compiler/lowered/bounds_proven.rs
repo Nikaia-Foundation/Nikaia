@@ -123,17 +123,21 @@ pub(crate) const BP_TRACE_ADOPT: i64 = 6;
 
 pub(crate) const BP_TRACE_WRITE: i64 = 7;
 
+pub(crate) const BP_NOTHING_HELD: i64 = 8;
+
 pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) {
     let whole = "";
     let around = context.around.clone();
     let returns = context.returns.copy_owned();
     context.questions = vec![];
-    keep(whole, 0, &vec![], BP_TRACE_START);
-    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-    if keep(whole, 0, &context.questions, BP_TRACE_ADOPT) {
-        context.questions = vec![];
-        return;
+    if !keep(whole, 0, &vec![], BP_NOTHING_HELD) {
+        keep(whole, 0, &vec![], BP_TRACE_START);
+        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
+        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
+        if keep(whole, 0, &context.questions, BP_TRACE_ADOPT) {
+            context.questions = vec![];
+            return;
+        }
     }
     context.around = around;
     context.returns = returns;
@@ -147,13 +151,19 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, function: &str, at: i64, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) -> BoundsProven {
-    keep(function, at, &vec![], BP_TRACE_START);
-    let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
-    if keep(function, at, &first.questions, BP_TRACE_ADOPT) { return first; }
+    let mut walks: i64 = 0;
+    let mut asks: i64 = 0;
+    if !keep(function, at, &vec![], BP_NOTHING_HELD) {
+        keep(function, at, &vec![], BP_TRACE_START);
+        let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
+        if keep(function, at, &first.questions, BP_TRACE_ADOPT) { return first; }
+        walks = first.walks;
+        asks = first.asks;
+    }
     keep(function, at, &vec![], BP_TRACE_START);
     let mut searched = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_SEARCH, arena, known, goal) });
-    searched.walks = first.walks + searched.walks;
-    searched.asks = first.asks + searched.asks;
+    searched.walks = walks + searched.walks;
+    searched.asks = asks + searched.asks;
     keep(function, at, &searched.questions, BP_TRACE_WRITE);
     searched
 }

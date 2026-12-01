@@ -246,10 +246,8 @@ pub struct BoundsProven {
 	pub asks: i64,
 	/// **The questions its proof rests on** (ADR-270 D19 as amended on
 	/// #2977), each as `proofs_written` writes it, once: what
-	/// `nikaia.proofs` keeps of this walk. `questions_all` holds every
-	/// question proved and every check's own, a dropped guess's too.
+	/// `nikaia.proofs` keeps of this walk.
 	pub questions: Vec[String],
-	pub questions_all: Vec[String],
 }
 
 /// What holds at one point of a body.
@@ -547,9 +545,6 @@ struct BoundsWalk {
 	/// a loop's guesses the walk dropped take theirs back out
 	/// (`bounding_loop_stmt`, `bounding_loop_invariant`).
 	kept: Vec[BoundsKept],
-	/// Every question proved and every check's own, none taken out: what a
-	/// walk that repeats this one exactly reads.
-	kept_all: Vec[BoundsKept],
 	/// Whether the walk is inside an operation's own check (`bounding_fits`,
 	/// `bounding_divides`): every question it asks there is the check's own,
 	/// kept whatever it comes to.
@@ -624,7 +619,6 @@ fn no_proofs() -> BoundsProven {
 		walks: 0,
 		asks: 0,
 		questions: [],
-		questions_all: [],
 	}
 }
 
@@ -785,7 +779,6 @@ fn bounds_rounds_settled(
 	walk.proven.walks = walk.walks
 	walk.proven.asks = walk.asks
 	walk.proven.questions = bounding_kept_texts(walk, walk.kept)
-	walk.proven.questions_all = bounding_kept_texts(walk, walk.kept_all)
 	return walk.proven.clone()
 }
 
@@ -1027,7 +1020,6 @@ fn bounding_new(
 		walks: 0,
 		asks: 0,
 		kept: [],
-		kept_all: [],
 		own_check: false,
 	}
 	for arg in args {
@@ -1942,7 +1934,6 @@ fn bounding_asked(
 	key.push(goal)
 	let held = walk.answers.get(key)
 	let mut proved = false
-	let mut first = false
 	if held != null {
 		proved = held ?? false
 		key.pop()
@@ -1953,12 +1944,8 @@ fn bounding_asked(
 		let mut asked = key.clone()
 		asked.push(goal)
 		walk.answers.insert(asked, proved)
-		first = true
 	}
 	if proved || check {
-		if first {
-			walk.kept_all.push(BoundsKept { facts: key.clone(), goal: goal })
-		}
 		walk.kept.push(BoundsKept { facts: key, goal: goal })
 	}
 	return proved

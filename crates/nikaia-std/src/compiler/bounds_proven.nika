@@ -300,6 +300,9 @@ comptime BP_SEARCH: i64 = 1
 comptime BP_TRACE_START: i64 = 5
 comptime BP_TRACE_ADOPT: i64 = 6
 comptime BP_TRACE_WRITE: i64 = 7
+/// Asked of `keep`: whether no walk with the book alone can be adopted, so
+/// the first walk is skipped.
+comptime BP_NOTHING_HELD: i64 = 8
 
 /// **The walks over fields and returns, as `nikaia.proofs` keeps them**
 /// (ADR-270 D19 as amended on #2977, on the gap of #2971 and on
@@ -319,22 +322,24 @@ fn bp_pre_walks(
 	let around = context.around.clone()
 	let returns = context.returns.clone()
 	context.questions = []
-	keep(whole, 0, [], BP_TRACE_START)
-	bounds_fields(
-		context,
-		program,
-		words,
-		fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
-	)
-	bounds_returns(
-		context,
-		program,
-		words,
-		fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
-	)
-	if keep(whole, 0, context.questions, BP_TRACE_ADOPT) {
-		context.questions = []
-		return
+	if !keep(whole, 0, [], BP_NOTHING_HELD) {
+		keep(whole, 0, [], BP_TRACE_START)
+		bounds_fields(
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		bounds_returns(
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		if keep(whole, 0, context.questions, BP_TRACE_ADOPT) {
+			context.questions = []
+			return
+		}
 	}
 	context.around = around
 	context.returns = returns
@@ -381,18 +386,25 @@ fn bp_walk_adopted(
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 ) -> BoundsProven {
-	keep(function, at, [], BP_TRACE_START)
-	let first = bounds_aggressive(
-		args,
-		body,
-		nonnegative.clone(),
-		context,
-		program,
-		words,
-		fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
-	)
-	if keep(function, at, first.questions, BP_TRACE_ADOPT) {
-		return first
+	// A book that holds no trace adopts no walk: the first walk is skipped.
+	let mut walks = 0
+	let mut asks = 0
+	if !keep(function, at, [], BP_NOTHING_HELD) {
+		keep(function, at, [], BP_TRACE_START)
+		let first = bounds_aggressive(
+			args,
+			body,
+			nonnegative.clone(),
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		if keep(function, at, first.questions, BP_TRACE_ADOPT) {
+			return first
+		}
+		walks = first.walks
+		asks = first.asks
 	}
 	keep(function, at, [], BP_TRACE_START)
 	let mut searched = bounds_aggressive(
@@ -404,8 +416,8 @@ fn bp_walk_adopted(
 		words,
 		fn(arena, known, goal) { ask_in(function, at, BP_SEARCH, arena, known, goal) },
 	)
-	searched.walks = first.walks + searched.walks
-	searched.asks = first.asks + searched.asks
+	searched.walks = walks + searched.walks
+	searched.asks = asks + searched.asks
 	keep(function, at, searched.questions, BP_TRACE_WRITE)
 	return searched
 }

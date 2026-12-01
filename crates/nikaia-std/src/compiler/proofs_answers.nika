@@ -377,7 +377,8 @@ pub fn proofs_ask_walk(
 /// `how`: 0 keeps those with an entry ([`proofs_keep_written`]); 5 starts
 /// a walk's trace ([`proofs_trace_start`]), 6 says whether the walk that
 /// keeps `texts` is adopted by it ([`proofs_trace_adopted`]) and 7 writes
-/// the trace of the walk that keeps `texts` ([`proofs_trace_write`]).
+/// the trace of the walk that keeps `texts` ([`proofs_trace_write`]); 8
+/// says whether no walk can be adopted ([`proofs_nothing_held`]).
 pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> bool {
 	if how == 5 {
 		proofs_trace_start(t)
@@ -390,7 +391,21 @@ pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> b
 		proofs_trace_write(t, texts)
 		return true
 	}
+	if how == 8 {
+		return proofs_nothing_held(t)
+	}
 	return proofs_keep_written(t, texts)
+}
+
+/// **Whether no walk can be adopted** (D19 as amended on 2026-11-30): a
+/// book is open, it is not `--locked` and the file held no trace, so a
+/// walk with the book alone is adopted only where it kept and asked
+/// nothing, and the searching walk then finds the same: the first walk is
+/// skipped (it costs a walk of every body of a build from no book). Where
+/// no book is open the first walk is the only one.
+fn proofs_nothing_held(t: ref ProofsThread) -> bool {
+	let book = t.book ?? return false
+	return !book.locked && book.traces.is_empty()
 }
 
 /// **A walk's trace starts afresh** (D19 as amended on 2026-11-30).

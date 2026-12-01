@@ -241,7 +241,13 @@ pub fn proofs_walked(t: &mut ProofsThread, texts: &[String], how: i64) -> bool {
         proofs_trace_write(t, texts);
         return true;
     }
+    if how == 8 { return proofs_nothing_held(&t); }
     proofs_keep_written(t, texts)
+}
+
+pub(crate) fn proofs_nothing_held(t: &ProofsThread) -> bool {
+    let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !book.locked && book.traces.is_empty()
 }
 
 pub(crate) fn proofs_trace_start(t: &mut ProofsThread) {
