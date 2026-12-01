@@ -200,6 +200,12 @@ impl EmitState {
         if counting == "Plain" {
             return f"std::rc::Rc::clone(&__keep_{b})"
         }
+        // An atomic count per buffer is the pool's `Arc` whatever the
+        // function's own keeps are counted with: the loop may stand in a
+        // task the function starts (#3016).
+        if counting == "Shared" {
+            return f"std::sync::Arc::clone(&__keep_{b})"
+        }
         return f"{self.keep_handle(walk)}::clone(&__keep_{b})"
     }
 
@@ -231,6 +237,9 @@ impl EmitState {
         }
         if counting == "Plain" {
             return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
+        }
+        if counting == "Shared" {
+            return "nikaia_std::tether::Held"
         }
         return self.held_type(walk)
     }

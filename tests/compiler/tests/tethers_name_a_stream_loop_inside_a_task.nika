@@ -1,0 +1,39 @@
+// `--tethers` names a loop over a stream inside a task's lambda with its pool
+// and the step its views are counted with, as for one in `main`'s own body
+// (ADR-stream-buffers-v1 D1, D3, D5, #3016): no count where the task uses
+// each line in the turn, one cursor where it keeps the last in one name, the
+// channel to a task it starts; a list it grows is refused (D2, `NK2308`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn show(name: ref String, program: ref String) throws {
+    let tmp = fs::scratch()
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text())
+    println(f"{name}:")
+    for line in out.stdout.lines() {
+        if line.ends_with("(stream):") || (line.starts_with("    `") && line.contains(" over `")) {
+            println(line)
+        }
+    }
+    println(f"exit {out.code}")
+    for line in out.stderr.lines() {
+        if line.starts_with("error") {
+            println(line)
+        }
+    }
+}
+
+fn main() throws {
+    show("no count in a task", "use std::io\n\nfn main() throws {\n    async(detached) fn {\n        for line in io::lines() {\n            println(line)\n        }\n    }\n}\n")
+    show("one name in a task", "use std::io\n\nfn main() throws {\n    async(detached) fn {\n        let mut prev: String = \"\"\n        for line in io::lines() {\n            if line == prev {\n                println(line)\n            }\n            prev = line\n        }\n    }\n}\n")
+    show("a channel from a task to a task", "use std::channel\nuse std::io\n\nfn main() throws {\n    async(detached) fn {\n        let (tx, rx) = channel::bounded(4)\n        async(detached) fn {\n            while true {\n                let line = rx.recv() ?? break\n                println(line)\n            }\n        }\n        for line in io::lines() {\n            tx.send(line)\n        }\n    }\n}\n")
+    show("a list in a task", "use std::io\n\nfn main() throws {\n    async(detached) fn {\n        let mut all: Vec[String] = []\n        for line in io::lines() {\n            all.push(line)\n        }\n        println(all.len())\n    }\n}\n")
+}

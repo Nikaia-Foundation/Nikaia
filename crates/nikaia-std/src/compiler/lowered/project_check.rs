@@ -267,11 +267,11 @@ pub trait ProjectCheckExplainHost {
 
 pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_asked: bool, kinds: &[String]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     if !comptime_asked && kinds.is_empty() { return Ok(()); }
-    if comptime_asked { nikaia_std::io::print(format_args!("{}", host.unrolling_report()))?; }
+    if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.unrolling_report()))), false, false)?; }
     let units = host.units();
     for at in 0..units {
         if units > 1 { nikaia_std::io::println(format_args!("--- {}", host.unit_path(at)))?; }
-        for kind in kinds.iter() { nikaia_std::io::print(format_args!("{}", host.explain_report(kind, at)))?; }
+        for kind in kinds.iter() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.explain_report(kind, at)))), false, false)?; }
     }
     Ok(())
 }

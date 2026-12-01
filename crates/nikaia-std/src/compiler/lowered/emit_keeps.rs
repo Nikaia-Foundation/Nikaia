@@ -104,6 +104,7 @@ impl EmitState {
         let counting = self.stream_counting_at(walk, function, b);
         if counting == "Cursor" { return format!("__keep_{}.hold()", b); }
         if counting == "Plain" { return format!("std::rc::Rc::clone(&__keep_{})", b); }
+        if counting == "Shared" { return format!("std::sync::Arc::clone(&__keep_{})", b); }
         format!("{}::clone(&__keep_{})", self.keep_handle(walk), b)
     }
     pub(crate) fn stream_counting_of(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
@@ -119,6 +120,7 @@ impl EmitState {
         let counting = self.stream_counting_of(walk, function, name);
         if counting == "Cursor" { return String::from("nikaia_std::tether::Held<nikaia_std::tether::Turn>"); }
         if counting == "Plain" { return String::from("nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"); }
+        if counting == "Shared" { return String::from("nikaia_std::tether::Held"); }
         self.held_type(walk)
     }
     pub(crate) fn stream_pool(&self, walk: &EmitWalk, function: &str, at: i64) -> Option<i64> {
