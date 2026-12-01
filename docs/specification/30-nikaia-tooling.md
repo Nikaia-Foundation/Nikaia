@@ -1118,6 +1118,15 @@ a module. A write that fails (the reader closed the pipe, the disk is full) thro
 `io::IoError`; none of the four panics, so a function that prints says `throws` or catches
 ([ADR-392](adr/adr-392.md)).
 
+**Standard output is buffered** ([ADR-output-buffering-v1](adr/adr-output-buffering-v1.md)):
+by line when it is a terminal, by block otherwise, and in every mode emptied before the program
+waits: when a runtime thread parks, before a blocking read, before standard error is written,
+before a child process starts and at every end of the program. `io::stdout().buffering(mode)`
+chooses `io::Buffering::Auto` (the default), `Line` or `Block`, and `io::stdout().flush()`
+empties it now; both throw `io::IoError`. A write that fails while the buffer is emptied at a
+point the program did not call is thrown by its next `print`, `println` or `flush`. Standard
+error is not buffered.
+
 The argument is an ordinary interpolated string (Part I, 2.5), so a hole is written where the
 value goes and `{{` is a literal brace:
 
