@@ -593,7 +593,7 @@ impl EmitState {
         let mut catch_all = 0;
         home.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
             let mut at: i64 = -1;
-            let member = member_of(world.words, &self.declared_errors, world.library, &arm.pattern);
+            let member = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let mut k: i64 = 0;
@@ -622,7 +622,7 @@ impl EmitState {
                 for arm in arms.iter() {
                     let at = *unsafe { nikaia_std::proven::read(&home, (k) as usize) };
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                    let foreign = member_of(world.words, &self.declared_errors, world.library, &arm.pattern);
+                    let foreign = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
                     if at >= 0 || foreign.is_none() || arm.guard.is_some() { continue; }
                     let ty = nikaia_std::block::Text::from(nikaia_std::index::or(foreign.as_deref(), || "").to_string());
                     if ty.contains("::") { continue; }
@@ -644,7 +644,7 @@ impl EmitState {
                     let mine = if pass == 0 { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } == m } else { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } < 0 };
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                     if !mine { continue; }
-                    if pass == 1 && arm.guard.is_none() && member_of(world.words, &self.declared_errors, world.library, &arm.pattern).is_some() { continue; }
+                    if pass == 1 && arm.guard.is_none() && member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern).is_some() { continue; }
                     out.push(&inner);
                     if pass == 1 { out.push("#[allow(unreachable_patterns)] "); }
                     self.emit_core_pattern_written(world, walk, out, host, &arm.pattern, false, node_key(&arm.body), false, 0, depth + 2, inside, &inside_scope)?;
@@ -674,7 +674,7 @@ impl EmitState {
         let mut catch_all = 0;
         home.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
             let mut at: i64 = -1;
-            let member = member_of(world.words, &self.declared_errors, world.library, &arm.pattern);
+            let member = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let mut k: i64 = 0;

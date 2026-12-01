@@ -2248,10 +2248,21 @@ impl EmitState {
             body = EmitOut::empty()
             body.push_around(f"{deadline}.bound(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}).await?", mark, inner)
         }
+        let site = emit_async_site(scope)
+        // **Each task settles what it parks** (ADR-297 D3, ADR-292 D10, as an
+        // `overlap` branch did): the tasks of a group run in one task, so a
+        // pausing one has queues of its own, settled at its end; a cleanup
+        // that fails while it is failing joins **its** error, also where a
+        // `?` left its body before the block's own settle point.
+        if !fallback && walk.async_pausing && own == boxed && (self.facts.settle_fns.get(scope.function) ?? false) {
+            let kind = emit_settle_kind(host.overlaps_user_code())
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?", mark, inner)
+        }
         // **Its failure leaves it with where it was started** (D23,
         // `error::started`): the body's own result, so the success path
         // costs nothing; a fallback takes the failure inside the task.
-        let site = emit_async_site(scope)
         if raised && !fallback {
             let inner = body
             body = EmitOut::empty()

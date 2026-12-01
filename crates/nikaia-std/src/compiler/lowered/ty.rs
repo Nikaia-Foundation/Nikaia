@@ -1460,7 +1460,23 @@ pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters
 
 pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
     match pattern {
-        Ty::Var { name, .. } => { if !out.contains_key(name) { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } },
+        Ty::Var { name, .. } => {
+            let before = out.get(name);
+            if before.is_none() { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } else if bind_only_null(match before { Some(__nikaia_value) => __nikaia_value, None => return }) && !actual.is_unknown() && !bind_only_null(actual) {
+                let held = match actual {
+                    Ty::Nullable(_) => actual.clone(),
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(actual.clone())),
+                };
+                out.insert(nikaia_std::block::Text::from(name.to_string()), held);
+            } else if bind_only_null(actual) {
+                let known = match before { Some(__nikaia_value) => __nikaia_value, None => return };
+                let held = match known {
+                    Ty::Nullable(_) => return,
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(known.clone())),
+                };
+                out.insert(nikaia_std::block::Text::from(name.to_string()), held);
+            }
+        },
         Ty::Named { name, args, .. } => { bind_named(name, args, actual, out); },
         Ty::Seq { item, .. } => {
             let item = nikaia_std::boxed::open(item);
@@ -1478,6 +1494,13 @@ pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, T
             }
         },
         _ => { },
+    }
+}
+
+pub(crate) fn bind_only_null(ty: &Ty) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() },
+        _ => false,
     }
 }
 
