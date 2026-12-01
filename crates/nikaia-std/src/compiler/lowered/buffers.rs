@@ -303,7 +303,105 @@ pub(crate) fn plan_of(item: &Item, target: Option<String>, ask: &BufferAsk<'_, '
     late_puts(&walk, &mut plan);
     places(&walk, &mut plan);
     keeps_count(item, &owner, &walk, &mut plan, ask, &mut *holes_of);
+    task_stream_plans(body, &mut plan, ask, &mut *holes_of, &mut *unaliased);
     Some(plan)
+}
+
+pub(crate) fn task_stream_plans(body: &Block, plan: &mut BufferPlan, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) {
+    let mut tasks: Vec<Block> = vec![];
+    task_bodies(body, &mut *holes_of, &mut tasks);
+    let no_args: Vec<FnArg> = vec![];
+    let no_receiver: Option<Receiver> = None;
+    for task in tasks.iter() {
+        #[allow(unused_mut)] let mut walk = match walked_body((no_receiver).as_ref(), &no_args, task, None, false, false, ask, &mut *holes_of, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut fresh = false;
+        for (at, _, _) in walk.stream_loops.iter() {
+            let at = nikaia_std::num::value(at);
+            let mut known = false;
+            for stream in plan.streams.iter() { known = known || stream.at == at; }
+            fresh = fresh || !known;
+        }
+        if !fresh { continue; }
+        let mut items: collections::BTreeMap<(i64, String), Sourced> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
+        for (id, found) in walk.sources.iter() { if id.1 == STREAM { items.insert(id.clone(), found.clone()); } }
+        walk.sources = items;
+        let mut found = decide(nikaia_std::block::Text::from(plan.key.to_string()), task, &walk, ask);
+        for (callee, span) in walk.stream_gathers.iter() {
+            let span = *span;
+            found.refusals.push(stream_gather_refusal(callee, &span));
+        }
+        let streamed = match walked_body((no_receiver).as_ref(), &no_args, task, None, false, true, ask, &mut *holes_of, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        stream_plan(&streamed, &mut found, task, false, ask, &mut *holes_of, &mut *unaliased);
+        late_puts(&walk, &mut found);
+        places(&walk, &mut found);
+        joined_plan(found, plan);
+    }
+}
+
+pub(crate) fn task_bodies(block: &Block, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<Block>) {
+    let mut spawned: Vec<Expr> = vec![];
+    block_spawns(block, &mut &mut *holes_of, &mut spawned);
+    let mut groups: Vec<Block> = vec![];
+    group_blocks(block, &mut groups);
+    for group in groups.iter() { task_bodies(group, &mut &mut *holes_of, out); }
+    for task in spawned.iter() {
+        match task {
+            Expr::Closure { body, .. } => {
+                out.push(body.clone());
+                task_bodies(body, &mut &mut *holes_of, out);
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn group_blocks(block: &Block, out: &mut Vec<Block>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Expr(value) => { match value {
+                Expr::AsyncGroup(inner, _, _, _, _) => { out.push(inner.clone()); },
+                Expr::Overlap(inner, _) => { out.push(inner.clone()); },
+                Expr::If { then_branch, else_branch, .. } => {
+                    group_blocks(then_branch, out);
+                    group_blocks(match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue }, out);
+                },
+                Expr::Block(inner, _) => { group_blocks(inner, out); },
+                _ => { },
+            }; },
+            Stmt::For { body, .. } => { group_blocks(body, out); },
+            Stmt::While { body, .. } => { group_blocks(body, out); },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn joined_plan(found: BufferPlan, plan: &mut BufferPlan) {
+    plan.local_keeps.extend(found.local_keeps);
+    plan.puts.extend(found.puts);
+    plan.calls.extend(found.calls);
+    plan.tethered.extend(found.tethered);
+    plan.element_keepers.extend(found.element_keepers);
+    plan.struct_keepers.extend(found.struct_keepers);
+    plan.widths.extend(found.widths);
+    plan.keeper_structs.extend(found.keeper_structs);
+    plan.held_locals.extend(found.held_locals);
+    plan.holds.extend(found.holds);
+    plan.escapes.extend(found.escapes);
+    plan.refusals.extend(found.refusals);
+    plan.reputs.extend(found.reputs);
+    plan.opaque_puts.extend(found.opaque_puts);
+    plan.late_puts.extend(found.late_puts);
+    plan.places.extend(found.places);
+    plan.placed.extend(found.placed);
+    plan.plain_parts.extend(found.plain_parts);
+    plan.field_places.extend(found.field_places);
+    plan.reput_places.extend(found.reput_places);
+    for stream in found.streams.iter() {
+        let mut known = false;
+        for one in plan.streams.iter() { known = known || one.at == stream.at; }
+        if !known { plan.streams.push(stream.clone()); }
+    }
+    plan.reads.extend(found.reads);
 }
 
 pub fn counted_keeps(plan: &BufferPlan) -> collections::BTreeSet<i64> {
@@ -1045,10 +1143,14 @@ pub(crate) fn note_stream_send(sender: &str, value: &Expr, ask: &BufferAsk<'_, '
 }
 
 pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferWalk> {
-    let (receiver, args, body) = match item {
-        Item::Fn { receiver, args, body, .. } => (receiver, args, body),
-        _ => return None,
-    };
+    match item {
+        Item::Fn { receiver, args, body, .. } => walked_body((receiver).as_ref(), args, body, target, carries, streams, ask, &mut *holes_of, &mut *unaliased),
+        _ => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferWalk> {
     let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new() };
     open_scope(&mut walk);
     for arg in args.iter() {

@@ -201,10 +201,13 @@ fn written(
     newline: bool,
     what: &str,
 ) -> Result<(), IoError> {
-    let wrote = match newline {
-        true => to.write_fmt(format_args!("{args}\n")),
-        false => to.write_fmt(args),
-    };
+    // **The text, then the line end, each written once**: the line end is
+    // not a second format around the first, which walked every argument
+    // through two formatters.
+    let mut wrote = to.write_fmt(args);
+    if newline && wrote.is_ok() {
+        wrote = to.write_all(b"\n");
+    }
     wrote.map_err(|error| print_error(error, what))
 }
 

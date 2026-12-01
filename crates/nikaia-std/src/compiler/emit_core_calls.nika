@@ -3617,6 +3617,11 @@ impl EmitState {
         if over != 0 {
             error = "::core::convert::Infallible"
         }
+        // **A step whose lambda pauses and fails hands its failure on**
+        // (ADR-loop-failure-v1 D1, ADR-233 D1, #3047): from the first such
+        // step, the state's items are results in that lambda's channel, and
+        // its consumers end the walk at the first failure, as a stream's do.
+        let mut failing = false
         // **A line zipped before any step reads it is the stream's own
         // value** (D6 rule 4, #2927): the pair keeps it past the turn, and
         // the stream's `next` hands it out owned at fewer mispredicted
@@ -3710,6 +3715,22 @@ impl EmitState {
                 if filters {
                     bounds.push(f"F{k}: {calling}({seen}) -> bool")
                     body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
+                } else if over != 0 && pausing && self.facts.failing_lambdas.contains(node_key(args[0])) {
+                    let lifted = if failing { "Err(__nikaia_error)" } else { "match __nikaia_error {}" }
+                    if !failing {
+                        generics.push("EF")
+                        fields.push("__nikaia_failed: ::core::marker::PhantomData<fn() -> EF>")
+                        phantoms.push("__nikaia_failed")
+                        error = "EF"
+                        failing = true
+                    }
+                    generics.push(f"U{k}")
+                    bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF>")
+                    fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+                    phantoms.push(f"__nikaia_out_{k}")
+                    body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
+                    still = false
+                    item = f"U{k}"
                 } else {
                     generics.push(f"U{k}")
                     bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
@@ -3733,7 +3754,7 @@ impl EmitState {
         let handed = if still { "__nikaia_item.map(nikaia_std::block::Text::from)" } else { "__nikaia_item" }
         let pulled = if over == 1 { "match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" }
         out.push(f"{{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
-        let given = if over != 0 { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { handed }
+        let given = if over != 0 && !failing { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { handed }
         let next = f"loop {{ {heads}let __nikaia_item = {pulled}; {body}return Some({given}); }} None"
         let heads_lent = heads.replace("break;", "return None;")
         let body_lent = body.replace("continue;", "return Some(None);")
@@ -3748,7 +3769,7 @@ impl EmitState {
                 out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
             }
         } else {
-            let handing = if over != 0 { item.clone() } else { f"Result<{item}, {error}>" }
+            let handing = if over != 0 && !failing { item.clone() } else { f"Result<{item}, {error}>" }
             out.push(f"#[allow(dead_code)] impl{shape} __NikaiaChain{shape}{clauses} {{ async fn next(&mut self) -> Option<{handing}> {{ {next} }} ")
             // **A chain that hands the lines on as they are lends them**
             // (#2899): a walk the checker found lending (`emit_kept_walk`)
@@ -3758,7 +3779,7 @@ impl EmitState {
             if still {
                 out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} ")
             }
-            out.push(if over != 0 { emit_paused_consumers(item) } else { emit_stream_consumers(item, error) })
+            out.push(if over != 0 && !failing { emit_paused_consumers(item) } else { emit_stream_consumers(item, error) })
             out.push("} ")
         }
         out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")

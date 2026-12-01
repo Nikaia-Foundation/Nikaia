@@ -3495,6 +3495,19 @@ impl EmitState {
                 },
                 else => {},
             }
+            // **Text is written as its bytes** (#3018): what `{}` of it
+            // writes, with no formatter between it and the stream. A
+            // literal and an `f".."` are format strings already, above, and
+            // a value a log sink writes escaped (ADR-398 D3) goes through
+            // its escape, below.
+            if fails && self.facts.printed_text.contains(key) && !self.escaped_wholes.contains(key) {
+                let to_err = text.starts_with("e")
+                let newline = text.ends_with("ln")
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+                out.push(f"))), {to_err}, {newline})")
+                return
+            }
         }
         out.push(f"{callee}(\"{{}}\", ")
         self.emit_core_args(world, walk, out, host, text, args, [], depth, flow, scope)
