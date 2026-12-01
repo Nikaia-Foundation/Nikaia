@@ -473,7 +473,12 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             } else { ty };
             if state.facts.async_lone.contains(&(id_of(expr) as i64)) && !copies_plainly(&value) { state.facts.async_shared.insert(id_of(expr) as i64); }
             if state.facts.async_shared.contains(&(id_of(expr) as i64)) && copies_plainly(&value) { state.facts.async_shared_copies.insert(id_of(expr) as i64); }
-            if !check_core_task_small(inner) && check_core_task_copies_in(&state, world, reads_from, floor) && check_core_crosses_freely(&state, world, &value) { state.facts.async_pooled.insert(id_of(expr) as i64); }
+            if !check_core_task_small(inner) && check_core_crosses_freely(&state, world, &value) {
+                match check_core_task_moves_in(&state, world, reads_from, floor) {
+                    None => { },
+                    Some(moved) => { if moved.is_empty() { state.facts.async_pooled.insert(id_of(expr) as i64); } else { state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved)); } },
+                }
+            }
             value
         },
         Expr::AsyncGroup(block, _, within, limit, admission) => {
@@ -912,17 +917,33 @@ pub(crate) fn check_core_task_small(task: &Expr) -> bool {
     }
 }
 
-pub(crate) fn check_core_task_copies_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> bool {
+pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> Option<Vec<i64>> {
+    let mut moved: Vec<i64> = vec![];
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
         let read = (*nikaia_std::index::get(&state.reads_on_paths, nikaia_std::index::at(at))).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
-        let ty: Ty = match state.binding_type_if(&a_root_segment(&read.path), bound) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !state.a_word_by_its_kind(world, &ty) { return false; }
+        let name = a_root_segment(&read.path);
+        let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if state.a_word_by_its_kind(world, &ty) { continue; }
+        if !check_core_task_may_take(state, world, &name, &ty) { return None; }
+        if !moved.contains(&bound) { moved.push(bound); }
     }
-    true
+    Some(moved)
+}
+
+pub(crate) fn check_core_task_may_take(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty) -> bool {
+    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if local.lent || local.changing || local.view_of != "" { return false; }
+    let a_let = match local.without_mut {
+        None => local.written_mut,
+        Some(ref held) => matches!(held.kind, CheckKind::Let),
+    };
+    if !a_let || !check_core_crosses_freely(state, world, ty) { return false; }
+    let count = state.repeats.len() as i64;
+    count == 0 || unsafe { nikaia_std::proven::read(&state.repeats, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.frame <= state.frame_holding(name)
 }
 
 pub(crate) fn check_core_crosses_freely(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {

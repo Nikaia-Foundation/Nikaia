@@ -565,10 +565,21 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
                 state.facts.async_shared_copies.insert(id_of(expr) as i64)
             }
             // **A task that is not small runs on the pool** (ADR-async-v7
-            // D20, #3011): where all it names from outside is copied words
-            // and its value crosses threads as it is.
-            if !check_core_task_small(inner) && check_core_task_copies_in(state, world, reads_from, floor) && check_core_crosses_freely(state, world, value) {
-                state.facts.async_pooled.insert(id_of(expr) as i64)
+            // D20, #3011): where all it names from outside is copied words,
+            // or owned values it can take at their last use (#3039), and its
+            // value crosses threads as it is. Whether a moved one is used
+            // again is known where the body ends (`pool_moves_decided`).
+            if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
+                match check_core_task_moves_in(state, world, reads_from, floor) {
+                    null => {},
+                    moved => {
+                        if moved.len() == 0 {
+                            state.facts.async_pooled.insert(id_of(expr) as i64)
+                        } else {
+                            state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved))
+                        }
+                    },
+                }
             }
             value
         },
@@ -1166,24 +1177,57 @@ fn check_core_task_small(task: ref Expr) -> bool {
     }
 }
 
-/// **A task's outer names are copied in** (ADR-async-v7 D20): each read its
-/// walk recorded since `from` resolves to a binding made in the task (after
-/// `floor`) or to one before it that holds a word.
-fn check_core_task_copies_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> bool {
+/// **A task's outer names are copied or moved in** (ADR-async-v7 D20,
+/// #3039): each read its walk recorded since `from` resolves to a binding
+/// made in the task (after `floor`), to one before it that holds a word, or
+/// to an owned local the task may take (`check_core_task_may_take`). The
+/// bindings it would take, each once; `null` where a name can go neither way.
+fn check_core_task_moves_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> Vec[i64]? {
+    let mut moved: Vec[i64] = []
     let mut at = from
     while at < state.reads_on_paths.len() as i64 {
         let read = state.reads_on_paths[at].clone()
         at += 1
-        let bound = read.binding ?? return false
+        let bound = read.binding ?? return null
         if bound > floor {
             continue
         }
-        let ty: Ty = state.binding_type_if(a_root_segment(read.path), bound) ?? return false
-        if !state.a_word_by_its_kind(world, ty) {
-            return false
+        let name = a_root_segment(read.path)
+        let ty: Ty = state.binding_type_if(name, bound) ?? return null
+        if state.a_word_by_its_kind(world, ty) {
+            continue
+        }
+        if !check_core_task_may_take(state, world, name, ty) {
+            return null
+        }
+        if !moved.contains(bound) {
+            moved.push(bound)
         }
     }
-    return true
+    return moved
+}
+
+/// **An outer binding a pool task may take at its last use** (ADR-async-v7
+/// D20, #3039): a `let` of the function (not a parameter, a pattern's name,
+/// a `for` binding or a view the emitter lent), bound outside no loop or
+/// lambda the task stands in, whose value crosses threads as it is.
+fn check_core_task_may_take(state: ref CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty) -> bool {
+    let local = state.binding(name) ?? return false
+    if local.lent || local.changing || local.view_of != "" {
+        return false
+    }
+    let a_let = match local.without_mut {
+        null => local.written_mut,
+        held => match held.kind {
+            CheckKind::Let => true,
+            else => false,
+        },
+    }
+    if !a_let || !check_core_crosses_freely(state, world, ty) {
+        return false
+    }
+    let count = state.repeats.len()
+    return count == 0 || state.repeats[count - 1].frame <= state.frame_holding(name)
 }
 
 /// **A value that crosses threads as it is** (ADR-async-v7 D20): a word,

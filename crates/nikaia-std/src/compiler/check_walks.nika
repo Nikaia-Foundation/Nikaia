@@ -572,6 +572,44 @@ impl CheckState {
         }
     }
 
+    /// **A pool task takes what the main line does not use again**
+    /// (ADR-async-v7 D20, #3039), said where the body ends: a task of
+    /// `pool_moves` goes to the pool where no read after its walk, no change
+    /// after it and no other task reaches a binding it would take.
+    @inline(never)
+    fn pool_moves_decided(ref mut self) sync {
+        let pending = self.flow.pool_moves.clone()
+        self.flow.pool_moves = []
+        for one in pending {
+            let (task, from, moved) = one
+            let mut again = false
+            let mut at = from
+            while at < self.reads_on_paths.len() as i64 {
+                if moved.contains(self.reads_on_paths[at].binding ?? -1) {
+                    again = true
+                }
+                at += 1
+            }
+            let mut each = 0
+            while each < self.flow.changes_seen.len() && each < self.flow.changes_bound.len() {
+                if self.flow.changes_seen[each].1 >= from && moved.contains(self.flow.changes_bound[each].1) {
+                    again = true
+                }
+                each += 1
+            }
+            // **Another task that names it may still read it** (D8): it
+            // is lent to that one, so it is not taken.
+            for (other, names) in self.flow.task_names {
+                if other != task && names.iter().any(fn(named) { moved.contains(named.1) }) {
+                    again = true
+                }
+            }
+            if !again {
+                self.facts.async_pooled.insert(task)
+            }
+        }
+    }
+
     /// The type of the binding `name` resolves to, where it is `bound`.
     fn binding_type_if(ref self, name: ref String, bound: i64) -> Ty? sync {
         let local = self.binding(name) ?? return null

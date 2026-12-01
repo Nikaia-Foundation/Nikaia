@@ -1,0 +1,14 @@
+no, exit 0:
+moved text: false
+moved list: false
+read again: false 5 1
+two tasks: false false 1
+changed after: false other 1
+
+yes, exit 0:
+moved text: true
+moved list: true
+read again: false 5 1
+two tasks: false false 1
+changed after: false other 1
+

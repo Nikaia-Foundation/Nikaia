@@ -394,6 +394,32 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn pool_moves_decided(&mut self) {
+        let pending = self.flow.pool_moves.copy_owned();
+        self.flow.pool_moves = vec![];
+        for one in pending.iter() {
+            let (task, from, moved) = one; let task = nikaia_std::num::value(task); let from = nikaia_std::num::value(from);
+            let mut again = false;
+            let mut at = from;
+            while at < self.reads_on_paths.len() as i64 {
+                if moved.contains(&nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).binding, || -1)) { again = true; }
+                at += 1;
+            }
+            let mut each: i64 = 0;
+            while ((each) as usize) < self.flow.changes_seen.len() && ((each) as usize) < self.flow.changes_bound.len() {
+                if unsafe { nikaia_std::proven::read(&self.flow.changes_seen, (each) as usize) }.1 >= from && moved.contains(&unsafe { nikaia_std::proven::read(&self.flow.changes_bound, (each) as usize) }.1) { again = true; }
+                each = unsafe { nikaia_std::proven::add::<i64>(each, 1) };
+            }
+            for (other, names) in self.flow.task_names.iter() {
+                let other = nikaia_std::num::value(other);
+                if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
+            }
+            if !again { self.facts.async_pooled.insert(task); }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn binding_type_if(&self, name: &str, bound: i64) -> Option<Ty> {
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if local.id != bound { return None; }
