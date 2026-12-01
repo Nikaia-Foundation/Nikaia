@@ -2556,8 +2556,25 @@ fn parameterised_name(name: ref String, args: ref Array[Ty], view: bool, paramet
 pub fn bind(pattern: ref Ty, actual: ref Ty, mut out: collections::BTreeMap[String, Ty]) {
     match pattern {
         Ty::Var { name, .. } => {
-            if !out.contains_key(name) {
+            let before = out.get(name)
+            if before == null {
                 out.insert(name.clone(), actual.clone())
+            } else if bind_only_null(before ?? return) && !actual.is_unknown() && !bind_only_null(actual) {
+                // **A variable `null` bound is what a later argument holds,
+                // nullable** (Part I 2.3, #2789): `first(null, 2)` is `i64?`.
+                let held = match actual {
+                    Ty::Nullable(_) => actual.clone(),
+                    else => Ty::Nullable(actual.clone()),
+                }
+                out.insert(name.clone(), held)
+            } else if bind_only_null(actual) {
+                // The same the other way round: `first(2, null)` is `i64?`.
+                let known = before ?? return
+                let held = match known {
+                    Ty::Nullable(_) => return,
+                    else => Ty::Nullable(known.clone()),
+                }
+                out.insert(name.clone(), held)
             }
         }
         Ty::Named { name, args, .. } => {
@@ -2578,6 +2595,14 @@ pub fn bind(pattern: ref Ty, actual: ref Ty, mut out: collections::BTreeMap[Stri
             }
         }
         else => {}
+    }
+}
+
+// Whether a type is all `null` says: an option of nothing known.
+fn bind_only_null(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Nullable(inner) => inner.is_unknown(),
+        else => false,
     }
 }
 

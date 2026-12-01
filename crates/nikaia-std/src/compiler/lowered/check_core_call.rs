@@ -873,7 +873,9 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     match made {
         Ty::Nullable(ref held) => {
             let held = nikaia_std::boxed::open(held);
-            if check_core_call_hands_back_a_variable(&contract) && copies_as_a_view(&view_of_type(held)) {
+            let mut open_held = false;
+            if held.is_unknown() { for a in args.iter() { if state.number_shaped(world, a) { open_held = true; } } }
+            if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&view_of_type(held)) || open_held) {
                 state.facts.copied_results.insert(id_of(func) as i64);
                 return Ty::Nullable(nikaia_std::block::Boxed::new(unviewed_type(held)));
             }
