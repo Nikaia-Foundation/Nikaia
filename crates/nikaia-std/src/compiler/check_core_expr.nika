@@ -546,6 +546,12 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             if state.facts.async_shared.contains(id_of(expr) as i64) && copies_plainly(value) {
                 state.facts.async_shared_copies.insert(id_of(expr) as i64)
             }
+            // **A task that is not small runs on the pool** (ADR-async-v7
+            // D20, #3011): where all it names from outside is copied words
+            // and its value crosses threads as it is.
+            if !check_core_task_small(inner) && check_core_task_copies_in(state, world, reads_from, floor) && check_core_crosses_freely(state, world, value) {
+                state.facts.async_pooled.insert(id_of(expr) as i64)
+            }
             value
         },
         // **`async { … }`, the group** (D9): its value is its block's, and it
@@ -1125,6 +1131,50 @@ fn check_core_async_one_at_a_time(limit: ref Expr?) -> bool sync {
     let n = limit ?? return false
     return match n {
         Expr::LitInt { value, negative, .. } => value == 1 && !negative,
+        else => false,
+    }
+}
+
+/// **A small task stays in place** (ADR-async-v7 D20): a value, a name, a
+/// field or an operator on them is cheaper to compute than to hand over.
+fn check_core_task_small(task: ref Expr) -> bool {
+    return match task {
+        Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
+        Expr::Unary { expr: inner, .. } => check_core_task_small(inner),
+        Expr::Cast { expr: inner, .. } => check_core_task_small(inner),
+        Expr::Binary { lhs, rhs, .. } => check_core_task_small(lhs) && check_core_task_small(rhs),
+        Expr::Tuple(parts, _) => parts.iter().all(fn(part) { check_core_task_small(part) }),
+        else => false,
+    }
+}
+
+/// **A task's outer names are copied in** (ADR-async-v7 D20): each read its
+/// walk recorded since `from` resolves to a binding made in the task (after
+/// `floor`) or to one before it that holds a word.
+fn check_core_task_copies_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> bool {
+    let mut at = from
+    while at < state.reads_on_paths.len() as i64 {
+        let read = state.reads_on_paths[at].clone()
+        at += 1
+        let bound = read.binding ?? return false
+        if bound > floor {
+            continue
+        }
+        let ty: Ty = state.binding_type_if(a_root_segment(read.path), bound) ?? return false
+        if !state.a_word_by_its_kind(world, ty) {
+            return false
+        }
+    }
+    return true
+}
+
+/// **A value that crosses threads as it is** (ADR-async-v7 D20): a word,
+/// owned text, and a list, a tuple or a nullable of them.
+fn check_core_crosses_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, args, view } => !view && (name == "()" || name == "String" && args.len() == 0 || state.a_word_by_its_kind(world, ty) || name == "Vec" && args.len() == 1 && check_core_crosses_freely(state, world, args[0])),
+        Ty::Tuple(parts) => parts.iter().all(fn(part) { check_core_crosses_freely(state, world, part) }),
+        Ty::Nullable(inner) => check_core_crosses_freely(state, world, inner),
         else => false,
     }
 }

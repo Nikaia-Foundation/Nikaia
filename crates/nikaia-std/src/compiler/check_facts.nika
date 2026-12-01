@@ -432,6 +432,12 @@ pub struct CheckFacts {
     /// kept as `async_shared` where the value does not copy plainly, since
     /// that task may lend it on past its read (ADR-async-v7 D8, #2596).
     pub async_lone: collections::BTreeSet[i64],
+    /// **The `async e` tasks that may run on the pool from their start**
+    /// (ADR-async-v7 D20, #3011), by the `async` node: each value from
+    /// outside the task that it reads is copied into it, its value crosses
+    /// threads, it cannot fail, and it is no small task. Where its body never
+    /// pauses, the lowering at `user_parallelism = yes` runs it there.
+    pub async_pooled: collections::BTreeSet[i64],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -1160,6 +1166,7 @@ impl CheckFacts {
             async_shared: collections::BTreeSet(),
             async_shared_copies: collections::BTreeSet(),
             async_lone: collections::BTreeSet(),
+            async_pooled: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),

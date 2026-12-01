@@ -461,11 +461,20 @@ of room would turn one refusal into many.
 
 ### D20 - How a group runs is ADR-292 D6 and Part II 12.7.
 
-* A child task that never pauses (`sync`, Part II 12.1) runs on the pool where
-  tasks run in parallel; at `user_parallelism = no` it runs when the main line
-  next pauses or waits, so that every pausing task written before that point is
-  started first (ADR-292 D6). The setting changes the duration, not the
-  meaning, because D7 has shown the pair meets on nothing.
+* Where tasks run in parallel, a child task that never pauses (`sync`, Part II
+  12.1) runs on the pool beside the main line. It runs from its start where its
+  captured values can be copied, moved or shared with it for its run, or where
+  the main line does not pause before its value is first needed; otherwise it
+  runs from the start of the part of the main line that needs its value. Where
+  its value is first needed, the group's thread waits for it. The setting and
+  the group change the duration, not the meaning, because D7 and D8 have shown
+  the pair meets on nothing (owner, 2026-12-01, option (b+) of "Decision: D20
+  pool placement", #3012, built by #3011). A small task (a body with no loop,
+  no recursion and no call that is not inlined) and one alone with nothing to
+  overlap stay where they start.
+* At `user_parallelism = no` a child task that never pauses runs when the main
+  line next pauses or waits, so that every pausing task written before that
+  point is started first (ADR-292 D6).
 * A child task that may pause is polled by its group, on the group's thread,
   and never handed to the runtime (ADR-328 D10), so it cannot outlive what it
   borrows.
