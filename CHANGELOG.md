@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1574] — 2026-12-01
+
+**check: NK2104 for a main-line change or move of a binding a running task names (ADR-async-v7 D8) (#3026)**
+- NK2104 now refuses a main-line assignment, `mut` method, `mut` argument or move of a binding a running task names, in the task's window (ADR-async-v7 D8), where rustc's borrow error (NK1343) stood before.
+
 ## [0.0.1573] — 2026-12-01
 
 **Builders' changes (#990)**
