@@ -163,12 +163,14 @@ fn check_core_stmt_a_map_index(state: ref CheckState, read: ref Expr) -> bool sy
     }
 }
 
-/// **A value `get` hands back past a jump** (D30), or one of a chain of
-/// `get`s the last of which jumps: `a.get(k) ?? b.get(k) ?? return` binds
-/// the reference either hands back, as one `get` does.
+/// **A value `get` hands back past a jump** (D30), or past a block that
+/// ends in one, or one of a chain of `get`s the last of which jumps: `a.get(k)
+/// ?? b.get(k) ?? return` binds the reference either hands back, as one `get`
+/// does, and so does `m.get(k) ?? { n += 1; continue }`, which lowers to the
+/// same `match`.
 fn check_core_stmt_got(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
     return match value {
-        Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_a_lending_read(world, read) && (state.jumps(world, fallback) || check_core_stmt_got(state, world, fallback)),
+        Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_a_lending_read(world, read) && (state.leaves(world, fallback) || check_core_stmt_got(state, world, fallback)),
         else => false,
     }
 }
@@ -188,7 +190,7 @@ fn check_core_stmt_got_compared(state: ref CheckState, world: ref CheckWorld, si
             let local = state.binding(world.words.resolve(name)) ?? return false
             local.view_of != ""
         }
-        Expr::Coalesce { value: read, fallback, .. } => state.flow.std_gets.contains(id_of(read) as i64) && state.jumps(world, fallback),
+        Expr::Coalesce { value: read, fallback, .. } => state.flow.std_gets.contains(id_of(read) as i64) && state.leaves(world, fallback),
         else => false,
     }
 }
@@ -247,7 +249,7 @@ fn check_core_stmt_read_through_a_jump(state: ref CheckState, world: ref CheckWo
 /// A list's `get`, `first` or `last` of a tuple, whose fallback jumps.
 fn check_core_stmt_a_lent_list_read(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
     return match value {
-        Expr::Coalesce { value: read, fallback, .. } => state.flow.lent_list_reads.contains(id_of(read) as i64) && state.jumps(world, fallback),
+        Expr::Coalesce { value: read, fallback, .. } => state.flow.lent_list_reads.contains(id_of(read) as i64) && state.leaves(world, fallback),
         else => false,
     }
 }
@@ -255,7 +257,7 @@ fn check_core_stmt_a_lent_list_read(state: ref CheckState, world: ref CheckWorld
 /// An option field read whose fallback jumps: `c.field ?? return`.
 fn check_core_stmt_a_field_jump(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
     return match value {
-        Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_a_field(read) && state.jumps(world, fallback),
+        Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_a_field(read) && state.leaves(world, fallback),
         else => false,
     }
 }
@@ -954,13 +956,14 @@ fn check_core_stmt_key_shown(world: ref CheckWorld, key: ref Expr) -> String syn
 }
 
 /// **An element a list or a map keeps, read past a jump** (#1044):
-/// `path.last() ?? return`, `path.get(i) ?? continue`, `m[k] ?? break`. The
+/// `path.last() ?? return`, `path.get(i) ?? continue`, `m[k] ?? break`, or past
+/// a block that ends in one (`m.get(k) ?? { n += 1; continue }`). The
 /// read as written (`path.last()`), which is what the name is a view of;
 /// `null` for any other value.
 fn check_core_stmt_element_read(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> String? sync {
     return match value {
         Expr::Coalesce { value: read, fallback, .. } => {
-            if !state.jumps(world, fallback) {
+            if !state.leaves(world, fallback) {
                 return null
             }
             match read {
@@ -995,7 +998,7 @@ fn check_core_stmt_element_read(state: ref CheckState, world: ref CheckWorld, va
 /// What the element is (a view of it or a copy) is the caller's question.
 fn check_core_stmt_an_element_past_a_jump(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
     return match value {
-        Expr::Coalesce { value: read, fallback, .. } => state.jumps(world, fallback) && check_core_stmt_an_element_read(state, world, read),
+        Expr::Coalesce { value: read, fallback, .. } => state.leaves(world, fallback) && check_core_stmt_an_element_read(state, world, read),
         else => false,
     }
 }

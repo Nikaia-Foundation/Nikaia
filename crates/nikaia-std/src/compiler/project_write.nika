@@ -61,17 +61,35 @@ pub fn project_write_proofs(root: ref fs::Path, book: ref ProofsBook, locked: bo
         throw ProjectWriteRefusal::Failed(f"writing {root.join(PROOFS_FILE).display()}: {failed}")
     }
     if book.searched > 0 || !proofs_book_as_recorded(book, root) {
-        let mut places: String = book.searched_at.iter().take(PROJECT_WRITE_SHOWN).map(fn(place) { f"\n  asked at {proofs_shown(place, root)}" }).collect()
-        if book.searched_at.len() > PROJECT_WRITE_SHOWN {
-            places.push_str(f"\n  and at {book.searched_at.len() - PROJECT_WRITE_SHOWN} other places")
-        }
-        let why = match book.searched {
-            0 => "it holds entries no question asked",
-            1 => "1 question was searched",
-            n => f"{n} questions were searched",
-        }
-        throw ProjectWriteRefusal::Failed(project_check_locked_proofs(root.join(PROOFS_FILE).display(), why, places, PROOFS_FILE))
+        throw ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book))
     }
+}
+
+/// **What a `--locked` build says of the questions its book holds no entry
+/// for** (D19 as amended on #2977, D22), or nothing where it holds one for
+/// each. A `--locked` build searches nothing, so such a question is not
+/// proved: a check it refuses names this beside its errors, which may be
+/// only that.
+pub fn project_write_locked_missing(root: ref fs::Path, book: ref ProofsBook) -> String? {
+    if !book.locked || book.searched == 0 {
+        return null
+    }
+    return project_write_locked_refusal(root, book)
+}
+
+/// The `--locked` refusal of `nikaia.proofs` (D22): why, and where the
+/// questions without an entry were asked.
+fn project_write_locked_refusal(root: ref fs::Path, book: ref ProofsBook) -> String {
+    let mut places: String = book.searched_at.iter().take(PROJECT_WRITE_SHOWN).map(fn(place) { f"\n  asked at {proofs_shown(place, root)}" }).collect()
+    if book.searched_at.len() > PROJECT_WRITE_SHOWN {
+        places.push_str(f"\n  and at {book.searched_at.len() - PROJECT_WRITE_SHOWN} other places")
+    }
+    let why = match book.searched {
+        0 => "it holds entries no question asked",
+        1 => "1 question has no entry that checks",
+        n => f"{n} questions have no entry that checks",
+    }
+    return project_check_locked_proofs(root.join(PROOFS_FILE).display(), why, places, PROOFS_FILE)
 }
 
 // **Where the questions were asked** (D22), the first few: the file

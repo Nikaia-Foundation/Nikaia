@@ -128,9 +128,10 @@ fn a_loop_that_leaves_its_table_keeps_its_check_and_stops_there() {
     assert!(with.1.contains("the index is 16384"), "{}", with.1);
 }
 
-/// D4, D7: the invariant that carried the checks is kept in `nikaia.proofs`
-/// under the loop's place, with the strategy that found it; a second build
-/// under `--locked` asks nothing the file does not answer.
+/// D4, D7, ADR-270 D19 as amended on #2977: what carried the checks through
+/// the loop is kept in `nikaia.proofs` as the questions it rests on, no line
+/// by the loop's place; a second build under `--locked` asks nothing the
+/// file does not answer.
 #[test]
 fn the_invariant_through_a_loop_is_kept_in_nikaia_proofs() {
     let dir = common::scratch_dir("through-loops-proofs");
@@ -150,12 +151,8 @@ fn the_invariant_through_a_loop_is_kept_in_nikaia_proofs() {
         String::from_utf8_lossy(&first.stderr)
     );
     let written = std::fs::read_to_string(dir.join("nikaia.proofs")).expect("written");
-    let line = written
-        .lines()
-        .find(|l| l.contains(" invariant src/main.nika:4:5/bounds "))
-        .unwrap_or_else(|| panic!("{written}"));
-    assert!(line.contains("guess-and-check=ge(at,0)"), "{line}");
-    assert!(line.contains("guess-and-check=le(at,16383)"), "{line}");
+    assert!(!written.contains(" invariant "), "{written}");
+    assert!(written.lines().any(|l| l.contains(" proved ")), "{written}");
     let locked = nikaia(&dir, &["build", "--no-cache", "--locked"]);
     let again = std::fs::read_to_string(dir.join("nikaia.proofs")).expect("still there");
     let _ = std::fs::remove_dir_all(&dir);

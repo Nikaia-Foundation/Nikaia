@@ -17,9 +17,10 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-// The entries `nikaia.proofs` holds (its lines that are not comments).
+// The entries `nikaia.proofs` holds (its lines that are not comments or
+// traces).
 fn entries(tmp: ref fs::Root) -> String throws {
-	return process::run("sh", ["-c", "grep -vc '^#' nikaia.proofs"]; dir: tmp.path().to_text()).stdout.trim().clone()
+	return process::run("sh", ["-c", "grep -vcE '^#|^trace ' nikaia.proofs"]; dir: tmp.path().to_text()).stdout.trim().clone()
 }
 
 fn main() throws {
@@ -35,9 +36,9 @@ fn main() throws {
 	// One entry dropped: the file holds no answer for its question.
 	process::run("sed", ["-i", "$d", "nikaia.proofs"]; dir: p.path().to_text())
 	let locked = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
-	println(f"--locked without one entry: {locked.code}, refused: {locked.stderr.contains("1 question was searched")}")
+	println(f"--locked without one entry: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
 	let again = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
-	println(f"--locked again, warm cache: {again.code}, refused: {again.stderr.contains("1 question was searched")}")
+	println(f"--locked again, warm cache: {again.code}, refused: {again.stderr.contains("have no entry that checks")}")
 	let plain = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
 	println(f"build, warm cache: {plain.code}, entries: {entries(p)}")
 	let settled = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])

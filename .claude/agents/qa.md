@@ -26,6 +26,11 @@ you too where this file says nothing else.
 * **Never raise a time limit** (owner, 2026-11-28; `docs/supervisor.md`,
   *Driver, suite and QA*): a test or step past its limit is made cheaper, or
   `Result: blocked` with its measurement and `Needs: owner decision`.
+* **Never raise a baseline** (owner, 2026-11-30; `docs/supervisor.md`,
+  *Driver, suite and QA*): a figure of `benches/work.baseline` or
+  `benches/perf.baseline` over its line is a regression, fixed in the code,
+  never blessed or edited upward; or `Result: blocked` with its measurement
+  and `Needs: owner decision`.
 * **A raw-sink warning (NK1308) is fixed by proof, never by `trusted:`**
   (owner, 2026-11-20, ADR-397): check the name where it arrives with
   `path::is_below`, open it under `fs::Root::Dir(".")` or a root joined to

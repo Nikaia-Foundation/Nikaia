@@ -1,0 +1,13 @@
+built from no book: 0, traces: 5
+rebuilt from the book: 0, same book: yes
+same proofs: true
+asked no question the book does not answer: yes
+--locked: 0
+bounds in p/src/main.nika: 1 indexes, 0 proved; 4 operations, 3 proved - written without their check: indexes on, operations on
+     2  xs[i]               checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     9  lo + (hi - lo) / 2  proved
+     9  hi - lo             proved
+    11  mid + 1             proved
+    20  xs.len() - k        checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+  derived  find: 0 <= t, proved at the calls on lines 25
+

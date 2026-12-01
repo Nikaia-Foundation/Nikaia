@@ -325,12 +325,14 @@ pub fn proven_asked(
         &mut |arena, known, goal| {
             crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
         },
-        &mut |function, at, arena, known, goal| {
+        &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
             })
         },
-        &mut |used| crate::proofs::record_bound_invariants(used),
+        &mut |function, at, texts, how| {
+            crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
+        },
         &mut |body, symbols| {
             counters.borrow_mut().insert(
                 std::ptr::from_ref(body) as usize,
