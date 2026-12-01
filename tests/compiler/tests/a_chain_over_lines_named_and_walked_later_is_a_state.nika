@@ -1,5 +1,5 @@
 // A chain over `io::lines()` named and walked later by a `for` is a state
-// the compiler writes, stepped by the loop (ADR-chain-loop-v1 D7, #2899).
+// the compiler writes, stepped by the loop (ADR-chain-loop-v2 D7, #2899).
 use std::io
 
 fn main() throws {

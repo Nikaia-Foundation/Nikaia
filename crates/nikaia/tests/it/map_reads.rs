@@ -1,5 +1,5 @@
 //! Reading a map through the brackets is a `T?`
-//! ([ADR-293](../../../docs/specification/adr/adr-293.md)).
+//! ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)).
 //!
 //! A map has a value only where the key is, and *there is nothing there* is
 //! data about the world rather than a bug in the program. So the bracket says
@@ -241,11 +241,11 @@ fn a_read_of_a_map_whose_values_are_unknown_names_no_operator() {
 }
 
 // ---------------------------------------------------------------------------
-// ADR-293: a map of `T?` values
+// ADR-collections-v4: a map of `T?` values
 // ---------------------------------------------------------------------------
 
-/// **A map of `T?` reads one `T?`** ([ADR-293](../../../docs/specification/adr/adr-293.md)
-/// D1): a stored `null` and an absent key both answer `null`, through the
+/// **A map of `T?` reads one `T?`** ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)
+/// D12): a stored `null` and an absent key both answer `null`, through the
 /// brackets and through `get`, and `contains_key` tells them apart. **`m[k] =
 /// null` stores** (D2): the key is there afterwards and `len` counts it.
 #[test]

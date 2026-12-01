@@ -1,0 +1,16 @@
+take 3 6
+element -2 is negative
+  raised at sf
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  element -4 is negative
+    raised at sf
+take with failures: 0 values
+filter 3 3
+element -2 is negative
+  raised at sf
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  element -4 is negative
+    raised at sf
+filter with failures: 0 values

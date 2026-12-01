@@ -1,5 +1,5 @@
 // A `match` whose arms are all a map's read is the view a lone read is
-// (ADR-293 D15, #2170): handed back as an `i64?` of its own, it is refused
+// (ADR-collections-v4 D26, #2170): handed back as an `i64?` of its own, it is refused
 // as `let n = m[k]; return n` is, not left to rustc.
 
 use std::collections

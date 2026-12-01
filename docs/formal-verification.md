@@ -210,7 +210,7 @@ With 7.1's completeness check none of this passes silently.
 
 Kani reads Rust before LLVM, so what LLVM vectorises is invisible to it and no
 problem. A loop the emitter writes that is not in the source is: a chain
-written as one loop or two levels ([ADR-chain-loop-v1](specification/adr/adr-chain-loop-v1.md)),
+written as one loop or two levels ([ADR-chain-loop-v2](specification/adr/adr-chain-loop-v2.md)),
 or a vectorisation Nikaia would do itself while lowering (not decided or built
 today; ADR-270 leaves vectorising to the backend). The prover's invariant
 speaks of the source loop, which is no longer in the Rust. The way that fits:

@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_takes.nika
 //
 // **What was taken, what was read after, and what a loop or a lambda takes
-// again** (ADR-293, ADR-094 D7; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
+// again** (ADR-collections-v4, ADR-094 D7; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
 // from the compiler's checker (ADR-294, #125, #558). A walk records each taking
 // and each read with the statement it stands in and the choices it is under; a
 // pass at the end of the body asks which reads come after which takings.
@@ -136,7 +136,7 @@ impl CheckState {
     }
 
     /// **A branch that leaves the function takes its takings with it**
-    /// (ADR-293 D30). What was taken inside such a branch is asked about reads up
+    /// (ADR-collections-v4 D40). What was taken inside such a branch is asked about reads up
     /// to the end of the statement the branch is in, and no further.
     fn a_branch_that_leaves(ref mut self, from: (i64, i64), exits: bool, span: ref Span) sync {
         if !exits {
@@ -335,8 +335,8 @@ impl CheckState {
         }
     }
 
-    /// **The first read after a taking, on a path that passes both** (ADR-293 D19,
-    /// D30, D31): in a later statement, or later in the same one; not in another
+    /// **The first read after a taking, on a path that passes both** (ADR-collections-v4 D30,
+    /// D40, D41): in a later statement, or later in the same one; not in another
     /// arm of a choice the taking stood in; not past a branch that left the
     /// function; and touching what was taken. Nothing where an assignment gave it
     /// back first - in the same statement too, since `name = f(name)` writes after
@@ -852,7 +852,7 @@ impl CheckState {
             let used = self.first_read_after(taken) ?? continue
             let name = taken.path.clone()
             // The part read where the whole was taken, or the whole where a part
-            // was: the sentence says which (ADR-293 D32).
+            // was: the sentence says which (ADR-collections-v4 D42).
             let mut message: String = f"You're using `{used.path}`, but `{name}` was {taken.to}."
             if used.path == name {
                 message = f"You're using `{name}` again, but it was {taken.to}."

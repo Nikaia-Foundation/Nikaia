@@ -88,7 +88,7 @@ They are deliberately different shapes.
   which is why `throws` is on the signature and why the compiler puts it there
   (`NK2701`).
 * **`trend.nika`** is the one that walks a pipeline **from its back end**
-  ([ADR-293](../docs/specification/adr/adr-293.md)). Every answer is the newest few of
+  ([ADR-collections-v4](../docs/specification/adr/adr-collections-v4.md)). Every answer is the newest few of
   something - averages over a window, day-over-day changes, every third day - and none of them
   reverses a copy: `windows` hands out views, `map` computes one value at a time, and `rev`
   walks the result backwards, which the compiler allows because it knows the list has a back

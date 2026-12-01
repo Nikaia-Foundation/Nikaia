@@ -14,7 +14,7 @@ finds about data and across calls),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) (what a build refuses) ·
 [ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D9-D10 (what the prover reads),
 [ADR-270](adr-270.md) D1 (Fourier-Motzkin in the logic layer), D5 (a check is dropped only on a certificate its checker accepts), D19-D23 (`nikaia.proofs`),
-[ADR-293](adr-293.md) D2 (an assignment's value is computed before the place it writes),
+[ADR-collections-v4](adr-collections-v4.md) D13 (an assignment's value is computed before the place it writes),
 [ADR-314](adr-314.md) (`ensures`), [ADR-375](adr-375.md) D5
 (`ensures_each`; "other searches take the same entry when a program needs
 it"), [ADR-361](adr-361.md) D13 (a `for` counts its turns),
@@ -76,7 +76,7 @@ number, wherever the program goes on.
 
 **The walk follows the order the lowering runs things in.** An assignment's
 value is walked before the index it writes at, because the value is computed
-first (ADR-293 D2): in `xs[2] = xs.pop() ?? 0` the list is shorter by the
+first (ADR-collections-v4 D13): in `xs[2] = xs.pop() ?? 0` the list is shorter by the
 time the write happens. A call's receiver comes before its arguments, and its
 effect after both.
 

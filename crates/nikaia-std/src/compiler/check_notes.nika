@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_notes.nika
 //
 // **Small refusals and warnings that call nothing else the checker has not
-// moved** (ADR-293 D17, ADR-297 D12, ADR-308 D3, ADR-094 D3), moved from the
+// moved** (ADR-collections-v4 D28, ADR-297 D12, ADR-308 D3, ADR-094 D3), moved from the
 // compiler's checker (ADR-294, #125, #558, C-5e): `NK2703` for a sequence asked
 // for something it is not, `NK2402` and `NK2403` for what a changed contract
 // brings in, `NK1118` for a division by zero, the lambda parameter's binding
@@ -48,7 +48,7 @@ fn note_a_division(op: BinaryOp) -> bool {
 }
 
 impl CheckState {
-    /// **`NK2703`: a sequence asked for something it is not** (ADR-293 D17).
+    /// **`NK2703`: a sequence asked for something it is not** (ADR-collections-v4 D28).
     ///
     /// `rev` writes its receiver `Seq[$T] ends`, and in a receiver's position
     /// the word is a demand: `io::lines().rev()` is refused here, in the

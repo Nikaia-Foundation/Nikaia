@@ -559,7 +559,7 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         if own && lent && check_arguments_plain_option(want) {
             want = view_of_type(want)
         }
-        // **What the callee keeps, it is given** (ADR-293 D29): no `&` is
+        // **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
         // written for this position, so a name here moves. **Not across the C
         // boundary** (ADR-c-boundary-v1 D5).
         // **Nor text read out of a field into a list of views** (ADR-views-v4

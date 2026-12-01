@@ -1,5 +1,5 @@
 // A chain whose step pauses over a list, kept in a name, is a state the
-// compiler writes (ADR-233 D1, ADR-chain-loop-v1 D7, #2927): its own `next`,
+// compiler writes (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): its own `next`,
 // `collect`, `count`, `nth` and `join`, and a step on it a state over it.
 use std::time
 

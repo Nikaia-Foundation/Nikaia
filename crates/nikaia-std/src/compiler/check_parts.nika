@@ -1,15 +1,15 @@
 // crates/nikaia-std/src/compiler/check_parts.nika
 //
 // **Four small questions about a part of a value** - moved from the compiler's
-// checker (ADR-294, #125, #558, C-5b): a read extended by a field (ADR-293
-// D32), a name in a fold that may pause, the function type of a field that
+// checker (ADR-294, #125, #558, C-5b): a read extended by a field (ADR-collections-v4
+// D42), a name in a fold that may pause, the function type of a field that
 // holds code, and the integer type a call on a number's receiver takes (#417).
 
 use std::collections
 
 impl CheckState {
     /// `p.name` extends the read of `p` it stands on: what is read is the part
-    /// (ADR-293 D32).
+    /// (ADR-collections-v4 D42).
     fn a_read_of_a_part(ref mut self, base: ref Expr, expr: ref Expr, field: ref String, span: ref Span) sync {
         // Once per expression, as the read it extends: an argument walked a
         // second time would otherwise read `self.path.path`.

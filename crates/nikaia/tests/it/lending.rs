@@ -190,7 +190,7 @@ fn a_let_over_a_place_is_a_view() {
     );
     // The read is `index::get`, which hands back a **view** of the element —
     // which is what this test is about, one spelling on
-    // ([ADR-293](../../../docs/specification/adr/adr-293.md) D9). Since 0.0.250
+    // ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D20). Since 0.0.250
     // without the `&*` around it, which cancelled out.
     assert!(
         rust.contains("let row = nikaia_std::index::get(&store.rows,"),

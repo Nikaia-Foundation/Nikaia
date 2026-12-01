@@ -69,7 +69,7 @@ fn walks_by_value(contract: ref FnContract) -> bool {
     }
 }
 
-/// **What a sequence a call hands back is as a whole** (ADR-293 D16): it
+/// **What a sequence a call hands back is as a whole** (ADR-collections-v4 D27): it
 /// ends from the back and knows its length only where every sequence it was
 /// made from does, and - for a callee that ends by length - only where they
 /// are all sized.
@@ -141,7 +141,7 @@ fn shape_failing_items(ty: ref Ty) -> bool {
 }
 
 /// Whether a walk is a kept chain over a stream's lines that lends them
-/// (ADR-chain-loop-v1 D7, #2899).
+/// (ADR-chain-loop-v2 D7, #2899).
 fn shape_lends(ty: ref Ty) -> bool {
     return match ty {
         Ty::Seq { shape, .. } => shape.lends,
@@ -150,7 +150,7 @@ fn shape_lends(ty: ref Ty) -> bool {
 }
 
 /// Whether the step `key` hands a stream's lines on as they are: what a
-/// lending chain is made of (ADR-chain-loop-v1 D7).
+/// lending chain is made of (ADR-chain-loop-v2 D7).
 fn check_core_call_on_hands_on_lines(key: ref String) -> bool {
     return key == "Seq::filter" || key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by"
 }

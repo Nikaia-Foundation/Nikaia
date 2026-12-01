@@ -504,15 +504,15 @@ impl CheckState {
         }
     }
 
-    /// **A value handed to something that keeps it** (ADR-293 D29): a name or
+    /// **A value handed to something that keeps it** (ADR-collections-v4 D39): a name or
     /// a field path read here is handed over; `name.to_string()` is `name`
     /// (ADR-282 D8).
     fn hands_over(ref mut self, world: ref CheckWorld, value: ref Expr, ty: ref Ty, to: ref String, span: ref Span) sync {
         self.hands_over_read_at(world, value, ty, to, span, span.start as i64)
     }
 
-    /// **Each end of a value that chooses is handed over** (#892, ADR-293
-    /// D29): the tail of either side of an `if` with an `else`, of a block,
+    /// **Each end of a value that chooses is handed over** (#892, ADR-collections-v4
+    /// D39): the tail of either side of an `if` with an `else`, of a block,
     /// of each arm of a `match`, as `narrowed_reads_given_back` walks them.
     /// The read is looked up at the statement it was read in (`read_at`);
     /// the taking stands where the whole value is handed over (`span`), so
@@ -812,7 +812,7 @@ impl CheckState {
     /// a call's result, not written out part by part, refused as a function
     /// of this program that keeps such a tuple refuses it (`NK1102`); a part
     /// that copies is read out of its view and is no matter here. Its copy
-    /// has parts of its own (ADR-293 D24).
+    /// has parts of its own (ADR-collections-v4 D34).
     fn a_tuple_of_views_kept(ref mut self, world: ref CheckWorld, key: ref String, name: ref String, found: ref Ty, want: ref Ty, span: ref Span) -> bool sync {
         let found_parts: Vec[Ty] = match found {
             Ty::Tuple(parts) => parts.clone(),

@@ -581,7 +581,7 @@ fn check_core_holes[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
 
 /// **A lambda whose parameters have types, because the callee said so**: the
 /// names are bound in order to what the signature hands the lambda. What it
-/// comes to is what its body comes to (ADR-293 D5), beside whether it paused
+/// comes to is what its body comes to (ADR-collections-v4 D16), beside whether it paused
 /// (ADR-233 D1).
 fn check_core_lambda[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, params: ref Vec[winnow_grammar::Symbol], mutable: ref Vec[winnow_grammar::Symbol], body: ref Block, given: ref Vec[Ty], promised: ref CheckPromises, span: ref Span) -> (Ty, bool) sync {
     let mut frame: Vec[CheckLocal] = []
@@ -633,7 +633,7 @@ fn check_core_lambda[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
 }
 
 /// **`NK1131`: a lambda's last value hands back as its `return` does**
-/// ([ADR-293](../../docs/specification/adr/adr-293.md) D32, #1872): it is
+/// ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D42, #1872): it is
 /// the lambda's own result, so `fn(row) { row.name }` over a lent `row` takes
 /// the field out of a value the lambda does not own, as `return row.name`
 /// there does; the language below said *cannot move out of `row.name` which
@@ -715,7 +715,7 @@ fn check_core_lambda_leave(mut state: CheckState, outer: ref Ty?, tail: ref Ty, 
 }
 
 /// **A lambda that hands back `null` somewhere hands back `T?` at each end**
-/// (Part I 2.3, ADR-293 D3), as a named function declared `-> T?` does: a
+/// (Part I 2.3, ADR-collections-v4 D14), as a named function declared `-> T?` does: a
 /// plain last value or `return v` beside a `return null` is `Some`, so
 /// `filter_map(fn(x) { let v = x ?? return null; f"{v}!" })` comes to
 /// `String?`, not a bare `String`.

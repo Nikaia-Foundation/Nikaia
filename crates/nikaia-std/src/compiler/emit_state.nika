@@ -215,7 +215,7 @@ pub struct EmitWalk {
     /// is, not made a block's text first. `-1` for none.
     pub compared_receiver: i64,
     /// **The list `map`s written as steps of the walk their consumer makes**
-    /// (ADR-chain-loop-v1 D1), by node: `into_iter().map(f)`, with no list between.
+    /// (ADR-chain-loop-v2 D1), by node: `into_iter().map(f)`, with no list between.
     pub fused: collections::BTreeSet[i64],
     /// The receiver of the `map` in `fused` being written now, which the
     /// call's arm hands its body (keyed by the receiver). `-1` for none.
@@ -330,7 +330,7 @@ pub struct EmitWalk {
     /// clone it again; `-1` for none.
     pub uncopied: i64,
     /// **The variant of the enum of states a kept chain is written into**
-    /// (ADR-chain-loop-v1 D7, #2899), by the node of the chain's last
+    /// (ADR-chain-loop-v2 D7, #2899), by the node of the chain's last
     /// receiver: the arms of a `match` and the elements of a list literal
     /// that are each a chain over a stream.
     pub stream_variants: collections::BTreeMap[i64, i64],
@@ -434,7 +434,7 @@ pub struct EmitWalk {
     /// `let`'s start: written where that `for` stands (`emit_stmt_for`).
     pub deferred_streams: collections::BTreeMap[i64, Expr],
     /// **The parameter types of a lambda a chain over a stream calls in its
-    /// loop** (ADR-chain-loop-v1 D6, #2899), by the lambda: the line is a
+    /// loop** (ADR-chain-loop-v2 D6, #2899), by the lambda: the line is a
     /// `&str` there, which no library signature says any more. `_` leaves
     /// one to the language below.
     pub closure_types: collections::BTreeMap[i64, Vec[String]],

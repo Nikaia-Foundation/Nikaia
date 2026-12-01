@@ -1,4 +1,4 @@
-// What a sequence is as a whole (ADR-293): what a program that names, takes
+// What a sequence is as a whole (ADR-collections-v4): what a program that names, takes
 // and walks sequences computes, at both settings. The words, the refusals and
 // the lowering are `crates/nikaia/tests/sequence_shapes.rs`.
 
@@ -97,7 +97,7 @@ fn sequence_shapes_total(xs: Array[i64]) -> i64 {
     return t
 }
 
-// A slice has a type (ADR-293 D23): a run of the list, `ref Array[T]`, which
+// A slice has a type (ADR-collections-v4 D33): a run of the list, `ref Array[T]`, which
 // is what a function writes to take one - and what `windows` hands out. Sliced
 // through a range written in the brackets or kept in a name, literal ends
 // included.

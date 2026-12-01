@@ -1,5 +1,5 @@
 // A lambda's result is its own: a part of a lent item handed back is taken
-// out of a value the lambda does not own (ADR-293 D32, #1872), and
+// out of a value the lambda does not own (ADR-collections-v4 D42, #1872), and
 // `sort_by_key`'s key may not point into its item (ADR-282 D8). Each was an
 // internal compiler error.
 

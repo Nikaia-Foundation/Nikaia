@@ -1,5 +1,5 @@
 //! What a sequence is **as a whole**
-//! ([ADR-293](../../../docs/specification/adr/adr-293.md)).
+//! ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)).
 //!
 //! Three walls a program met in `rustc` rather than here, each a Part III C.1
 //! defect, and the pipeline that was not there:
@@ -301,7 +301,7 @@ fn the_arms_of_one_choice_do_not_take_from_each_other() {
     );
 }
 
-/// **Two walks in one statement** are one after the other (ADR-293 D31).
+/// **Two walks in one statement** are one after the other (ADR-collections-v4 D41).
 #[test]
 fn two_walks_in_one_statement_are_refused() {
     assert_eq!(
@@ -317,7 +317,7 @@ fn two_walks_in_one_statement_are_refused() {
 }
 
 /// **A slice handed to a list is refused here, naming the type that takes
-/// both** (ADR-293 D23): before, it was `rustc`'s *expected `&Vec<i64>`, found
+/// both** (ADR-collections-v4 D33): before, it was `rustc`'s *expected `&Vec<i64>`, found
 /// `&&[_]`*.
 #[test]
 fn a_slice_handed_to_a_list_says_what_to_declare() {

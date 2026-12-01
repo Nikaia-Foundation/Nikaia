@@ -515,7 +515,7 @@ fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: 
         }
     }
     let key: String = last ?? return
-    // **A copy of `std`'s is a copy whatever the receiver is** (ADR-293 D24).
+    // **A copy of `std`'s is a copy whatever the receiver is** (ADR-collections-v4 D34).
     let library = key.ends_with("::clone") && world.library.functions.contains_key(key) && !world.own.functions.contains_key(key)
     if library && args.len() == 0 {
         state.facts.owned_copies.insert(id_of(receiver) as i64)
@@ -694,7 +694,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     if text && views_what_it_is_called_on(name) {
         state.facts.receiver_views.insert(id_of(expr) as i64)
     }
-    // **A copy of a list or a set** (ADR-collections-v3 D4): `extend` takes its
+    // **A copy of a list or a set** (ADR-collections-v4 D4): `extend` takes its
     // elements one by one.
     let collection = match on {
         Ty::Named { name, args, .. } => args.len() == 1 && (name == "Vec" || name == "List" || name == "HashSet" || name == "BTreeSet" || name == "Set" || name == "collections::HashSet" || name == "collections::BTreeSet"),
@@ -703,7 +703,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     if collection && name == "clone" && args.len() == 0 {
         state.facts.collection_clones.insert(id_of(expr) as i64)
     }
-    // **And of a map** (ADR-collections-v3 D6): `extend` takes its pairs one
+    // **And of a map** (ADR-collections-v4 D6): `extend` takes its pairs one
     // by one.
     let map = match on {
         Ty::Named { name, args, .. } => args.len() == 2 && (name == "HashMap" || name == "BTreeMap" || name == "Map" || name == "collections::HashMap" || name == "collections::BTreeMap"),
@@ -898,7 +898,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     // **A `collect` of tuples a walk lends copies each out** (#2601): the
     // language below builds no list, set or map from `&(A, B)`, and the
     // tuple's type says no view, the walk does (`lent_walks`, #1303).
-    // A walk already `cloned()` hands owned tuples (ADR-384 D2).
+    // A walk already `cloned()` hands owned tuples (ADR-collections-v4 D11).
     let copied_already = match receiver {
         Expr::MethodCall { method, .. } => world.words.resolve(method) == "cloned" || world.words.resolve(method) == "copied",
         else => false,
@@ -976,7 +976,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
                 // **A kept chain's step hands its lambda lines as values**
                 // (#2927): a step on a chain or a stream kept as a value is a
                 // state over that value's `next`, whose lines are text of
-                // their own, not views of the pool (ADR-chain-loop-v1 D7).
+                // their own, not views of the pool (ADR-chain-loop-v2 D7).
                 let kept = pauses && fails.len() > 0 && !check_core_method_from_a_call(receiver)
                 match args[0] {
                     Expr::Closure { params, .. } => {
@@ -1076,7 +1076,7 @@ fn check_core_method_restamped(ty: Ty, restamp: bool) -> Ty sync {
     return ty
 }
 
-/// **What `or_default` puts in is `V()`** (ADR-384 D1): a collection,
+/// **What `or_default` puts in is `V()`** (ADR-collections-v4 D10): a collection,
 /// `String`, a number or `bool` has it below as `Default`; a struct every field
 /// of which has a default is built from them (`defaulted_entries`); any other
 /// `V` is refused, since nothing makes one from no arguments.
@@ -1103,10 +1103,10 @@ fn check_core_method_or_default(mut state: CheckState, world: ref CheckWorld, ex
         return
     }
     let shown = value.text()
-    state.findings.push(check_refusal("NK1102", span, f"`or_default` puts in the value `{shown}()` makes, but `{shown}` cannot be made with no arguments.", ["`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-384 D1)."], f"Say what goes in: `or_insert_with(fn {{ {shown}(...) }})`, or `or_insert(value)`.".clone()))
+    state.findings.push(check_refusal("NK1102", span, f"`or_default` puts in the value `{shown}()` makes, but `{shown}` cannot be made with no arguments.", ["`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-collections-v4 D10)."], f"Say what goes in: `or_insert_with(fn {{ {shown}(...) }})`, or `or_insert(value)`.".clone()))
 }
 
-/// **What `cloned` hands on is owned** (ADR-384 D2): over views it is the
+/// **What `cloned` hands on is owned** (ADR-collections-v4 D11): over views it is the
 /// language below's `cloned`; over elements that are already owned there, it
 /// is nothing (`owned_clones`), and over views of values that copy it is the
 /// `copied` the walk is given anyway.
@@ -1192,7 +1192,7 @@ fn check_core_method[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     for arg in args {
         check_core_method_code_lent(state, world, arg)
     }
-    // **A list's `map` whose lambda touches nothing** (ADR-chain-loop-v1 D1): the
+    // **A list's `map` whose lambda touches nothing** (ADR-chain-loop-v2 D1): the
     // methods its walk reaches go to a frame of their own, which the lambda is
     // asked about.
     let mapped = name == "map" && args.len() == 1 && match args[0] {
@@ -1373,7 +1373,7 @@ fn check_core_method_stream_walked(world: ref CheckWorld, receiver: ref Expr, me
 }
 
 /// Whether a method on a stream's lines walks them as views of its pool
-/// (ADR-stream-buffers-v1 D1): the loop or the state the emitter writes (ADR-chain-loop-v1 D6, D7).
+/// (ADR-stream-buffers-v1 D1): the loop or the state the emitter writes (ADR-chain-loop-v2 D6, D7).
 fn check_core_a_view_step(method: ref String) -> bool sync {
     return ["map", "filter", "take", "skip", "step_by", "count", "join", "fold", "any", "all", "cloned"].contains(method)
 }
@@ -1389,7 +1389,7 @@ fn check_core_a_stream_walk(world: ref CheckWorld, expr: ref Expr) -> bool sync 
 }
 
 /// Whether the walk of `receiver` sees each line in the stream's pool: a
-/// stream walk, or a kept chain that lends its lines (ADR-chain-loop-v1 D7,
+/// stream walk, or a kept chain that lends its lines (ADR-chain-loop-v2 D7,
 /// #2899), whose walk the checker noted by its node.
 fn check_core_a_lent_walk(state: ref CheckState, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
     return check_core_a_stream_walk(world, receiver) || state.facts.lent_walks.contains(id_of(receiver) as i64)

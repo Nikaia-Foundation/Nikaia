@@ -307,7 +307,7 @@ fn an_argument_for_a_mut_parameter_is_its_type() {
 }
 
 /// **A branch that ends in `continue` takes its takings with it** (#125), as
-/// one that ends in `return` does (ADR-293 D30): `kept.push(name)` then
+/// one that ends in `return` does (ADR-collections-v4 D40): `kept.push(name)` then
 /// `continue` was refused with `NK2105` for the `println(name)` after the
 /// `if`, which no path that pushed reaches. A name from outside the loop is
 /// still refused, by the loop's own rule.

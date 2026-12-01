@@ -227,9 +227,11 @@ buffers, held as ADR-stream-buffers-v1 says.
   parse could still undo is refused with a code of its own; the compiler does
   not buffer items to hide a backtrack. The fixed-path body (`NK1349`) stays
   the plain form; an entry whose items are all emitted states no repetition of
-  its own. The engine holds an emitted item with a counted handle on its buffer
-  until the attempt that emitted it is taken, so an emitted item views its input
-  on every path.
+  its own. The engine holds an emitted item until the step that emitted it is
+  taken; on the parser's `each` the item borrows its buffer or the in-memory
+  input for that turn, with no count (ADR-stream-buffers-v1 D2, D5), and only
+  on a walk whose parse runs in a thread of its own does the step's buffer go
+  with a counted handle. So an emitted item views its input on every path.
 
 Why the item views the input: a Nikaia entry reads a `String` or `Bytes`
 held in memory, so a view of it is as good as the in-memory walk's. One item
