@@ -626,7 +626,7 @@ impl EmitState {
             return Ok(());
         }
         let bound = emit_text(world, *nikaia_std::index::get(&names, 0));
-        let count = self.count_at(host.crossings_are_possible(), &scope.function, &bound);
+        let count = self.count_at(host.crossings_are_possible(), &scope.function, &bound, walk.instance);
         let inner = EmitScope { bound: nikaia_std::block::Text::from(bound.to_string()), ..scope.clone() };
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
         walk.holding = kept.holding;

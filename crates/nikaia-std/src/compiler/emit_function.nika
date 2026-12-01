@@ -368,7 +368,7 @@ impl EmitState {
     /// the hidden map parameters in.
     fn emit_fn_ty[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, host: ref H, ty: ref Type, lifetimes: EmitLifetimes, key: ref String, value: ref String) -> String sync {
         let crossings = host.crossings_are_possible()
-        let count = self.count_at(crossings, key, value)
+        let count = self.count_at(crossings, key, value, walk.instance)
         let written = self.emit_core_ty_counted(world, walk, crossings, host.overlaps_user_code(), ty, lifetimes, count)
         return emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)
     }
@@ -1260,6 +1260,11 @@ impl EmitState {
                     },
                     null => {},
                 }
+                // **The atomic instance of a function both kinds reach**
+                // (ADR-threads-v1 D4).
+                if walk.instance {
+                    emitted = f"{emitted}__atomic"
+                }
                 if emitted == "__nikaia_main" {
                     host.set_main_params(params)
                 }
@@ -1284,7 +1289,7 @@ impl EmitState {
                     out.push(pad)
                 }
                 // **A name this compiler chose is not one the program wrote.**
-                if walk.specialising != null {
+                if walk.specialising != null || walk.instance {
                     out.push("#[allow(non_snake_case)]\n")
                     out.push(pad)
                 }

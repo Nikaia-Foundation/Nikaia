@@ -861,7 +861,7 @@ impl EmitState {
             return
         }
         let bound = emit_text(world, names[0])
-        let count = self.count_at(host.crossings_are_possible(), scope.function, bound)
+        let count = self.count_at(host.crossings_are_possible(), scope.function, bound, walk.instance)
         // A hull written by a call inside this value looks its count up by the
         // name being bound (ADR-281 D2), and an expression has none of its own.
         let inner = scope.clone() with { bound: bound.clone() }

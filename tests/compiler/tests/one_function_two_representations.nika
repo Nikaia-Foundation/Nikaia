@@ -1,0 +1,44 @@
+// **One instance per representation** (ADR-threads-v1 D4, #3035): `total` is
+// called with a `Shared` a task crosses with and with one that stays on its
+// thread, so it is written twice - plain under its own name, atomic as
+// `total__atomic` - and each call goes to the one its argument needs; the
+// staying value keeps its plain count. The program built that way runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+comptime PROGRAM: ref String = "fn total(s: Shared[Vec[i64]]) -> i64 {
+    let mut t = 0
+    for x in s { t += x }
+    return t
+}
+
+fn main() throws {
+    let local = Shared([1, 2, 3])
+    let a = total(local)
+    let crossing = Shared([4, 5])
+    let c = crossing
+    let h = spawn fn() { c.len() }
+    let n = h.join()
+    let b = total(crossing)
+    println(f\"{a} {b} {n}\")
+}
+"
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    fs::write("main.nika", tmp, PROGRAM)
+    let file = f"{tmp.path().to_text()}/main.nika"
+    let checked = process::run(nikaia, ["check", "--user-parallelism", "yes", "--sharing", file.clone()]; env: [("RUST_BACKTRACE", "0")])
+    println(f"check exit {checked.code}")
+    println(checked.stdout.trim().replace(tmp.path().to_text(), "TMP"))
+    let ran = process::run(nikaia, ["run", "--user-parallelism", "yes", file]; env: [("RUST_BACKTRACE", "0")])
+    println(f"run exit {ran.code}: {ran.stdout.trim()}")
+}

@@ -1152,6 +1152,8 @@ impl EmitState {
             },
             _ => { },
         }
+        let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
+        if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
         if unchecked { out.push("__unchecked"); }
         out.push(&path_types);
         let callee_name = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
@@ -2108,8 +2110,8 @@ impl EmitState {
         let given = walk.hull_count;
         walk.hull_count = None;
         let made = made_slot(node_key(value));
-        if given.is_none() && self.shared.contains_key(&format!("{}::{}", scope.function, made)) { return self.count_at(host.crossings_are_possible(), &scope.function, &made); }
-        nikaia_std::index::or(given, || self.count_at(host.crossings_are_possible(), &scope.function, &scope.bound))
+        if given.is_none() && self.shared.contains_key(&format!("{}::{}", scope.function, made)) { return self.count_at(host.crossings_are_possible(), &scope.function, &made, walk.instance); }
+        nikaia_std::index::or(given, || self.count_at(host.crossings_are_possible(), &scope.function, &scope.bound, walk.instance))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

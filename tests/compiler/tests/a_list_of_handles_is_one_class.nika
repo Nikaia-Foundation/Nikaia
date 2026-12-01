@@ -1,0 +1,35 @@
+// **A list of handles is one class** (ADR-threads-v1 D4, #3035): `local`
+// never crosses itself, but the list `v` holding it is used by a task, so
+// the list and every handle listed in it take the crossing count. Before the
+// fix the list literal joined nothing, `local` stayed plain, and the program
+// shared an `Rc` with a thread. The program built that way runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+comptime PROGRAM: ref String = "fn main() throws {
+    let local = Shared([1])
+    let v = [local]
+    let h = spawn fn() { v.len() }
+    let n = h.join()
+    println(f\"{n}\")
+}
+"
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    fs::write("main.nika", tmp, PROGRAM)
+    let file = f"{tmp.path().to_text()}/main.nika"
+    let checked = process::run(nikaia, ["check", "--user-parallelism", "yes", "--sharing", file.clone()]; env: [("RUST_BACKTRACE", "0")])
+    println(f"check exit {checked.code}")
+    println(checked.stdout.trim().replace(tmp.path().to_text(), "TMP"))
+    let ran = process::run(nikaia, ["run", "--user-parallelism", "yes", file]; env: [("RUST_BACKTRACE", "0")])
+    println(f"run exit {ran.code}: {ran.stdout.trim()}")
+}
