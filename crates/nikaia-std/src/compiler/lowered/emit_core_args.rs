@@ -2246,6 +2246,14 @@ impl EmitState {
                 },
                 _ => { },
             }
+            if fails && self.facts.printed_text.contains(&key) && !self.escaped_wholes.contains(&key) {
+                let to_err = text.starts_with('e');
+                let newline = text.ends_with("ln");
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(");
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)?;
+                out.push(&format!("))), {}, {})", to_err, newline));
+                return Ok(());
+            }
         }
         out.push(&format!("{}(\"{{}}\", ", callee));
         self.emit_core_args(world, walk, out, host, text, args, &vec![], depth, flow, scope)?;

@@ -40,10 +40,10 @@ pub async fn fix_run<H: LspHost>(host: &H, named: &[String], dry_run: bool, only
         }, || vec![].into());
         let plan = fix_planned(file, &source, &here, only);
         if plan.left { code = 1; }
-        for line in plan.said.iter() { nikaia_std::io::println(format_args!("{}", line))?; }
+        for line in plan.said.iter() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(line))), false, true)?; }
         if plan.text == source { continue; }
         if dry_run {
-            nikaia_std::io::print(format_args!("{}", fix_diff(file, &source, &plan.text)))?;
+            nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(fix_diff(file, &source, &plan.text)))), false, false)?;
             continue;
         }
         match fs::write(std::path::Path::new(&(file)), &fs::Root::Anywhere, plan.text, false, true).await {

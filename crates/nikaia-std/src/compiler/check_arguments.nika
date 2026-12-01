@@ -68,6 +68,14 @@ fn check_arguments_bytes(ty: ref Ty) -> bool sync {
     }
 }
 
+/// Whether a printed value is text, a view of text included (#3018).
+fn check_arguments_text(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.len() == 0,
+        else => false,
+    }
+}
+
 /// Whether a wrap makes text a `PathBuf` (`FactWrap::Path`, ADR-319 D2).
 fn check_arguments_made_a_path(wrap: ref FactWrap) -> bool sync {
     return match wrap {
@@ -774,6 +782,11 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
             if check_arguments_bytes(found_here) {
                 state.facts.printed_bytes.insert(id_of(value) as i64)
                 continue
+            }
+            // **Text is printed as its bytes** (#3018): `{}` of text writes
+            // it unchanged, so no formatter runs for it.
+            if check_arguments_text(found_here) {
+                state.facts.printed_text.insert(id_of(value) as i64)
             }
         }
         if given_here != null {
