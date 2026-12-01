@@ -1,0 +1,18 @@
+// A `String` parameter built into a `let`-bound list that a `std` parameter
+// keeps (`process::run`'s `args: Vec[String]`) is moved into the list, so
+// reading it again is NK2105 (ADR-views-v4 D5, #2818), not a list lowered
+// as `EitherText` and refused by rustc (NK1343). The fix came with #2631
+// ("A name built into a let-bound list a std keeper takes is moved into
+// it"); this pins the parameter's shape beside that test's local.
+use std::process
+
+fn gate(work: String) throws {
+    let args: Vec[String] = ["hi", work]
+    let out = process::run("echo", args)
+    print(out.stdout)
+    println(work)
+}
+
+fn main() throws {
+    gate("w")
+}
