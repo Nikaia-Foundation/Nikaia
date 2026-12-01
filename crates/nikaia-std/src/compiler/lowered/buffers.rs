@@ -1168,7 +1168,7 @@ pub(crate) fn placeable(buffer: i64, arg: i64, held: Option<&collections::BTreeM
     let keep = match plan.puts.get(&buffer) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     let fits = match keep {
         KeepAt::Task => packed,
-        KeepAt::Element(own) => own.clone() == buffer && if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) },
+        KeepAt::Element(own) => { let own = *own; own == buffer && if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) } },
         _ => false,
     };
     if !fits { return 0; }

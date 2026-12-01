@@ -1672,7 +1672,7 @@ fn placeable(buffer: i64, arg: i64, held: ref collections::BTreeMap[i64, collect
     let keep = plan.puts.get(buffer) ?? return 0
     let fits = match keep {
         KeepAt::Task => packed,
-        KeepAt::Element(own) => own.clone() == buffer && (if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) }),
+        KeepAt::Element(own) => own == buffer && (if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) }),
         else => false,
     }
     if !fits {

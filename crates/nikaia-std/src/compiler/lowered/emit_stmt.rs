@@ -113,6 +113,7 @@ impl EmitState {
         let found = match self.facts.declared.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         match found {
             CheckDeclared::Binding(id) => {
+                let id = *id;
                 let (span, _) = match self.facts.bound_at.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return true };
                 (span.start as i64) == at
             },

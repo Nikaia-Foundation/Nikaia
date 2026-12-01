@@ -263,7 +263,10 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
             Expr::Variable(_, _) => {
                 let named = match state.facts.declared.get(&node_key(value)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 match named {
-                    CheckDeclared::Binding(id) => { if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); } },
+                    CheckDeclared::Binding(id) => {
+                        let id = *id;
+                        if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); }
+                    },
                     _ => { },
                 }
             },
