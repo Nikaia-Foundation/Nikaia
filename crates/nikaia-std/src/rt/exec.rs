@@ -299,11 +299,15 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
 
         // **Every task that says it is ready, once round.** Taking the queue
         // rather than iterating it is what lets a task start another one
-        // without this loop seeing its own tail.
-        let ready: Vec<Queued> = STARTED.with(|started| started.borrow_mut().drain(..).collect());
+        // without this loop seeing its own tail. **The queue taken is the one
+        // put back**: each task is taken off its front and a pending one
+        // goes to its back, so a round allocates nothing.
+        let mut again = STARTED.with(|started| std::mem::take(&mut *started.borrow_mut()));
         let mut progressed = false;
-        let mut again = VecDeque::new();
-        for mut queued in ready {
+        for _ in 0..again.len() {
+            let Some(mut queued) = again.pop_front() else {
+                break;
+            };
             if !queued.alarm.take() {
                 again.push_back(queued);
                 continue;
