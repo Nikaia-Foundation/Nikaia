@@ -826,7 +826,7 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
         if raw_sink_first_part(value, written_of) == null {
             has_start = true
         } else {
-            has_start = raw_sink_name(first, words) != null
+            has_start = raw_sink_name(first, words) != null || raw_sink_call_start(first, walk.state, words) != null
             start_name = raw_sink_name(first, words) ?? ""
         }
     }
@@ -3035,7 +3035,7 @@ fn raw_sink_through(mut walk: ProverWalk, callee: ref String, args: ref Vec[Expr
             continue
         }
         if sink.kind == "option" {
-            let first = raw_sink_option_start(all[sink.index], scope, words, written_of) ?? continue
+            let first = raw_sink_option_start(all[sink.index], scope, walk.state, words, written_of) ?? continue
             raw_sink_part(walk, sink, shown, first, span, scope, at, program, words, library, holes_of, ask, written_of)
             continue
         }
@@ -3266,7 +3266,7 @@ fn raw_sink_options(mut walk: ProverWalk, list: ref Expr, through: ref String, s
             let sink = ParamSink { index: -1, kind: "option", sink: "the start of an argument of `process::run`, which the program may read as an option", operation: "", root_part: false, guard: "process::is_operand" }
             let shown = f"{sink.sink}{through}"
             for item in items {
-                let first = raw_sink_option_start(item, scope, words, written_of) ?? continue
+                let first = raw_sink_option_start(item, scope, walk.state, words, written_of) ?? continue
                 raw_sink_part(walk, sink, shown, first, span, scope, at, program, words, library, holes_of, ask, written_of)
             }
         },
@@ -3323,13 +3323,31 @@ fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) 
 /// `.to_text()` or `.display()`), the part the root's own directory starts
 /// with instead, since the joined parts follow it: none for `Anywhere` or
 /// `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`.
-fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> Expr? {
+fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, state: ref ProverState, words: ref winnow_grammar::InternerContext, written_of: fn(ref Expr) -> String sync) -> Expr? {
     let first = raw_sink_first_part(item, written_of) ?? return null
     // A name bound to a text starts as its value does (#2722).
     let bound = raw_sink_name(first, words) ?? ""
     if scope.starts.contains_key(bound) {
         let value = scope.starts[bound]?.clone() ?? first.clone()
-        return raw_sink_option_start(value, scope, words, written_of)
+        return raw_sink_option_start(value, scope, state, words, written_of)
+    }
+    // A call of the program starts as the value it hands back (#2810).
+    match first {
+        Expr::Call { args, config, .. } => {
+            match raw_sink_call_start(first, state, words) {
+                null => {},
+                lead => {
+                    let at = lead ?? -1
+                    if at < 0 {
+                        return null
+                    }
+                    if at < args.len() && config.is_empty() {
+                        return raw_sink_option_start(args[at], scope, state, words, written_of)
+                    }
+                },
+            }
+        },
+        else => {},
     }
     let mut path = first.clone()
     match first {
@@ -3355,6 +3373,24 @@ fn raw_sink_option_start(item: ref Expr, scope: ref ProverScope, words: ref winn
             return raw_sink_first_part(dir, written_of)
         },
         else => return first,
+    }
+}
+
+/// **Where the value a call of the program hands back starts**
+/// (ADR-raw-sinks-1 D18 item 1, #2810): -1 where every value the callee
+/// hands back starts with a literal piece or a part not from outside, the
+/// position of the parameter each starts with, else null
+/// (`ProverOutside::start_of`).
+fn raw_sink_call_start(call: ref Expr, state: ref ProverState, words: ref winnow_grammar::InternerContext) -> i64? {
+    return match call {
+        Expr::Call { func, config, .. } => {
+            if !config.is_empty() {
+                return null
+            }
+            let called = outside_source_named(func, words) ?? return null
+            state.outside.start_of(called)
+        },
+        else => null,
     }
 }
 
@@ -3424,7 +3460,7 @@ fn raw_sink_option_list(mut walk: ProverWalk, stmt: ref Stmt, scope: ref ProverS
 /// 2 for a value from outside whose start is not proved
 /// `process::is_operand`, else 0.
 fn raw_sink_option_pushed(mut walk: ProverWalk, item: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) -> i64 {
-    let first = raw_sink_option_start(item, scope, words, written_of) ?? return 0
+    let first = raw_sink_option_start(item, scope, walk.state, words, written_of) ?? return 0
     if raw_sink_outside(first, scope, words, library, walk.state, holes_of) && !raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
         return 2
     }

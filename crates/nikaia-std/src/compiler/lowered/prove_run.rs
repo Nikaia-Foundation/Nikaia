@@ -206,10 +206,12 @@ pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext,
     state.outside.returning = first.returning;
     state.outside.valued = first.valued;
     state.outside.leads = first.leads;
+    state.outside.starts = first.starts;
+    state.outside.unstarted = first.unstarted;
     let bound = unsafe { nikaia_std::proven::add::<i64>(program.items.len() as i64, 2) };
     for _ in 0..bound {
         let found = prover_outside(program, words, own, library, &state, &mut *holes_of);
-        let settled = (found.results.len() as i64) == state.outside.results.len() as i64 && (found.fields.len() as i64) == state.outside.fields.len() as i64;
+        let settled = (found.results.len() as i64) == state.outside.results.len() as i64 && (found.fields.len() as i64) == state.outside.fields.len() as i64 && found.starts == state.outside.starts && found.unstarted == state.outside.unstarted;
         state.outside = found;
         if settled { break; }
     }
