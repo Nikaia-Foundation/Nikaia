@@ -1320,10 +1320,10 @@ impl EmitState {
         let group = self.emit_async_group_of(id);
         let deferred = walk.async_deferred;
         walk.async_deferred = false;
-        if !walk.async_groups.contains(&group) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its group is a block inside the function (#988): put it in `async { … }` or in the function's own body."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
+        if !walk.async_groups.contains(&group) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its group's block is not lowered as a group: put it in `async { … }`."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
         let outer = emit_call_tasks_channel(&flow, scope);
         let channel = self.emit_async_tasks_channel(&outer);
-        if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` under a `catch` yet (#988)."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
+        if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` under a `catch` yet."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
         let raised = emit_async_or_crash(&channel);
         let mut owner: String = String::from("");
         if channel == scope.channel || raised && outer == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
@@ -1570,7 +1570,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_async_group<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, id: i64, within: Option<&Expr>, limit: Option<&Expr>, admission: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` under a `catch` yet (#988)."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
+        if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` under a `catch` yet."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
         let outer = emit_call_tasks_channel(&flow, scope);
         let channel = self.emit_async_tasks_channel(&outer);
         let mut lead: &'static str = "";
@@ -1616,7 +1616,7 @@ impl EmitState {
             if outer != "" { waiting = format!("nikaia_std::task::Waiting::nested(&{}, &{}_gate)", outer, name); }
             body.push_around(&format!("{{ let {}_gate = nikaia_std::task::Gate::new({}_limit, {}_admission); let {}_waiting = {}; #[allow(unused_braces)] let __grouped = {}; __grouped }}", name, name, name, name, waiting, mark), &mark, &inner);
         }
-        if body.buf.contains("return ") || body.buf.contains(".await") && !walk.async_pausing { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` yet where it holds a `return` or a pause (#988)."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
+        if body.buf.contains("return ") || body.buf.contains(".await") && !walk.async_pausing { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` yet where it holds a `return` or a pause."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
         if walk.async_pausing {
             if plain {
                 out.push_around(&format!("{{ {}let {} = &nikaia_std::task::Scope::new(); {}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({}, (async || -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }})()).await, {}){} }}", opened, name, lead, name, self.rust_result(), outer, mark, emit_async_site(scope), leave), &mark, &body);
@@ -1709,7 +1709,7 @@ impl EmitState {
             if kind != "handle" && kind != "spawn" { return Ok(false); }
             if kind == "handle" { waits = self.emit_async_waits_before(each.1); }
         }
-        if !whole { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate a tuple of `async e` and other parts yet (#988): bind each part with a `let` of its own."), at: Some(span.start as i64) }, &"emit_async_binding")); }
+        if !whole { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate a tuple of `async e` and other parts yet: bind each part with a `let` of its own."), at: Some(span.start as i64) }, &"emit_async_binding")); }
         let channel = self.emit_async_tasks_channel(&emit_call_tasks_channel(&flow, scope)); #[allow(unused_mut, clippy::redundant_locals)] let mut deadlines = deadlines; #[allow(unused_mut, clippy::redundant_locals)] let mut admissions = admissions;
         let here = flow.at(span.start as i64);
         let mut first = true;
@@ -2247,6 +2247,14 @@ impl EmitState {
                     return Ok(());
                 },
                 _ => { },
+            }
+            if fails && self.facts.printed_text.contains(&key) && !self.escaped_wholes.contains(&key) {
+                let to_err = text.starts_with('e');
+                let newline = text.ends_with("ln");
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(");
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)?;
+                out.push(&format!("))), {}, {})", to_err, newline));
+                return Ok(());
             }
         }
         out.push(&format!("{}(\"{{}}\", ", callee));

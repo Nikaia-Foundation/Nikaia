@@ -1,0 +1,354 @@
+// packages/logic/src/sv_trim.nika
+//
+// **The trimmed proof log** (#2939): `sv_trim` keeps of a new-engine log only
+// the steps the empty clause reaches, numbered again after the query's
+// clauses, so the proofs book holds no inputs. `sv_ask` writes and reads it.
+
+/// How many entries `step` makes.
+fn sv_trim_made(step: ref SvStep) -> i64 {
+	return match step {
+		SvStep::Delete(_) => 0,
+		SvStep::Extend(_, _, _) => 2,
+		else => 1,
+	}
+}
+
+/// **`log` trimmed against `query`**: the steps up to the one that makes
+/// the empty clause, of them only those it reaches - through a learned
+/// clause's hints, a combination's, a lemma's and a rounding's entries, and
+/// the split that made an atom or the extension that made a column a kept
+/// step names - and no deletion. The query's clauses are entries `0` to
+/// `n - 1`, so an input is not listed; the other entries, the splits' atoms
+/// and the extensions' columns are numbered again in their order. `null`
+/// where `log` names what it never made or ends without the empty clause.
+fn sv_trim(query: ref SvQuery, log: ref Vec[SvStep]) -> Vec[SvStep]? {
+	let scan = sv_trim_scan(query, log) ?? return null
+	let keep = sv_trim_reach(log, scan) ?? return null
+	return sv_trim_renumber(query, log, keep, scan.end)
+}
+
+/// What `sv_trim` reads of the log going forward: per step its first entry
+/// and (a split's) first atom, the entries, atoms and columns made, and the
+/// step that makes the empty clause.
+struct SvTrimScan {
+	first: Vec[i64],
+	first_atom: Vec[i64],
+	entries: i64,
+	atoms: i64,
+	columns: i64,
+	end: i64,
+}
+
+/// The forward pass of `sv_trim`; `null` where `log` names what it never
+/// made or ends without the empty clause.
+fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
+	let atoms0 = query.atoms.len()
+	let columns0 = query.columns as i64
+	let mut first: Vec[i64] = []
+	let mut first_atom: Vec[i64] = []
+	let mut entries = 0
+	let mut atoms = atoms0
+	let mut columns = columns0
+	let mut end = -1
+	let mut at = 0
+	while at < log.len() {
+		first.push(entries)
+		first_atom.push(atoms)
+		let empty = match log[at] {
+			SvStep::Input(c) => {
+				let k = c as i64
+				if k >= query.clauses.len() {
+					return null
+				}
+				query.clauses[k].len() == 0
+			},
+			SvStep::Learn(lits, _) => lits.len() == 0,
+			SvStep::Farkas(lits, _, _, _) => lits.len() == 0,
+			SvStep::Split(_, _) => {
+				atoms += 2
+				false
+			},
+			SvStep::Extend(_, _, q) => {
+				if q as i64 != columns {
+					return null
+				}
+				columns += 1
+				false
+			},
+			else => false,
+		}
+		entries += sv_trim_made(log[at])
+		if empty {
+			end = at
+			break
+		}
+		at += 1
+	}
+	if end < 0 {
+		return null
+	}
+	return SvTrimScan { first: first, first_atom: first_atom, entries: entries, atoms: atoms, columns: columns, end: end }
+}
+
+/// The backward pass of `sv_trim`: per step up to the end whether the empty
+/// clause reaches it; `null` where a kept step names what was not made
+/// before it.
+fn sv_trim_reach(log: ref Vec[SvStep], scan: ref SvTrimScan) -> Vec[bool]? {
+	let end = scan.end
+		let mut need: Vec[bool] = []
+	while need.len() < scan.entries {
+		need.push(false)
+	}
+	let mut atom_need: Vec[bool] = []
+	while atom_need.len() < scan.atoms {
+		atom_need.push(false)
+	}
+	let mut column_need: Vec[bool] = []
+	while column_need.len() < scan.columns {
+		column_need.push(false)
+	}
+	let mut keep: Vec[bool] = []
+	while keep.len() <= end {
+		keep.push(false)
+	}
+	let mut at = end
+	while at >= 0 {
+		let step = log[at]
+		let mut kept = at == end
+		let mut k = 0
+		while k < sv_trim_made(step) {
+			kept = kept || need[scan.first[at] + k]
+			k += 1
+		}
+		match step {
+			SvStep::Delete(_) => { kept = false },
+			SvStep::Split(_, _) => {
+				let a = scan.first_atom[at]
+				kept = kept || atom_need[a] || atom_need[a + 1]
+			},
+			SvStep::Extend(_, _, q) => { kept = kept || column_need[q as i64] },
+			else => {},
+		}
+		if kept {
+			keep[at] = true
+			let named = sv_trim_mark(step, need, atom_need, column_need, scan.first[at])
+			if !named {
+				return null
+			}
+		}
+		at -= 1
+	}
+	return keep
+}
+
+/// The last pass of `sv_trim`: the kept steps up to `end`, renumbered.
+fn sv_trim_renumber(query: ref SvQuery, log: ref Vec[SvStep], keep: ref Vec[bool], end: i64) -> Vec[SvStep]? {
+	let atoms0 = query.atoms.len()
+	let columns0 = query.columns as i64
+	let mut at = 0
+	let mut entry_of: Vec[u32] = []
+	let mut atom_of: Vec[u32] = []
+	let mut column_of: Vec[u32] = []
+	let mut a: u32 = 0
+	while (a as i64) < atoms0 {
+		atom_of.push(a)
+		a += 1
+	}
+	let mut c: u32 = 0
+	while (c as i64) < columns0 {
+		column_of.push(c)
+		c += 1
+	}
+	let mut next_entry = query.clauses.len().checked_u32() ?? return null
+	let mut next_atom = atoms0.checked_u32() ?? return null
+	let mut next_column = query.columns
+	let mut out: Vec[SvStep] = []
+	at = 0
+	while at <= end {
+		let step = log[at]
+		let made = sv_trim_made(step)
+		if !keep[at] {
+			// Never named by a kept step; numbered so the indices hold.
+			let mut k = 0
+			while k < made {
+				entry_of.push(0)
+				k += 1
+			}
+			match step {
+				SvStep::Split(_, _) => {
+					atom_of.push(0)
+					atom_of.push(0)
+				},
+				SvStep::Extend(_, _, _) => column_of.push(0),
+				else => {},
+			}
+			at += 1
+			continue
+		}
+		match step {
+			SvStep::Input(id) => {
+				entry_of.push(id)
+				at += 1
+				continue
+			},
+			else => {},
+		}
+		let renamed = sv_trim_renamed(step, entry_of, atom_of, column_of, next_column)
+		match step {
+			SvStep::Split(_, _) => {
+				atom_of.push(next_atom)
+				atom_of.push(next_atom + 1)
+				next_atom += 2
+			},
+			SvStep::Extend(_, _, _) => {
+				column_of.push(next_column)
+				next_column += 1
+			},
+			else => {},
+		}
+		let mut k = 0
+		while k < made {
+			entry_of.push(next_entry)
+			next_entry += 1
+			k += 1
+		}
+		out.push(renamed)
+		at += 1
+	}
+	return out
+}
+
+/// Marks what `step` names: the entries, the atoms past the query's and the
+/// columns; `false` where it names one not made before it (`made` is its
+/// first entry).
+fn sv_trim_mark(
+	step: ref SvStep,
+	mut need: Vec[bool],
+	mut atom_need: Vec[bool],
+	mut column_need: Vec[bool],
+	made: i64,
+) -> bool {
+	match step {
+		SvStep::Learn(lits, hints) => {
+			if !sv_trim_mark_lits(lits, atom_need) {
+				return false
+			}
+			for h in hints {
+				if h as i64 >= made {
+					return false
+				}
+				need[h as i64] = true
+			}
+		},
+		SvStep::Farkas(lits, srcs, _, _) => {
+			if !sv_trim_mark_lits(lits, atom_need) {
+				return false
+			}
+			return sv_trim_mark_srcs(srcs, need, atom_need, made)
+		},
+		SvStep::Combine(srcs, _) => return sv_trim_mark_srcs(srcs, need, atom_need, made),
+		SvStep::Round(id, _) => {
+			if id as i64 >= made {
+				return false
+			}
+			need[id as i64] = true
+		},
+		SvStep::Split(le, ge) => {
+			return sv_trim_mark_row(le, column_need) && sv_trim_mark_row(ge, column_need)
+		},
+		SvStep::Extend(l, _, _) => return sv_trim_mark_row(l, column_need),
+		else => {},
+	}
+	return true
+}
+
+fn sv_trim_mark_lits(lits: ref Vec[u32], mut atom_need: Vec[bool]) -> bool {
+	for l in lits {
+		let a = (l / 2) as i64
+		if a >= atom_need.len() {
+			return false
+		}
+		atom_need[a] = true
+	}
+	return true
+}
+
+fn sv_trim_mark_srcs(srcs: ref Vec[SvSrc], mut need: Vec[bool], mut atom_need: Vec[bool], made: i64) -> bool {
+	for src in srcs {
+		match src {
+			SvSrc::Lit(l) => {
+				let a = (l / 2) as i64
+				if a >= atom_need.len() {
+					return false
+				}
+				atom_need[a] = true
+			},
+			SvSrc::Fact(id) => {
+				if id as i64 >= made {
+					return false
+				}
+				need[id as i64] = true
+			},
+		}
+	}
+	return true
+}
+
+fn sv_trim_mark_row(row: ref SvRow, mut column_need: Vec[bool]) -> bool {
+	for c in row.cols {
+		if c as i64 >= column_need.len() {
+			return false
+		}
+		column_need[c as i64] = true
+	}
+	return true
+}
+
+/// `step` with its entries, atoms and columns renamed; an extension's
+/// column is `column`, the next.
+fn sv_trim_renamed(
+	step: ref SvStep,
+	entry_of: ref Vec[u32],
+	atom_of: ref Vec[u32],
+	column_of: ref Vec[u32],
+	column: u32,
+) -> SvStep {
+	return match step {
+		SvStep::Learn(lits, hints) => SvStep::Learn(
+			sv_trim_lits(lits, atom_of),
+			hints.iter().map(fn(h) { entry_of[h as i64] }).collect(),
+		),
+		SvStep::Farkas(lits, srcs, ks, den) => SvStep::Farkas(
+			sv_trim_lits(lits, atom_of),
+			sv_trim_srcs(srcs, entry_of, atom_of),
+			ks.clone(),
+			den,
+		),
+		SvStep::Combine(srcs, ks) => SvStep::Combine(sv_trim_srcs(srcs, entry_of, atom_of), ks.clone()),
+		SvStep::Round(id, d) => SvStep::Round(entry_of[id as i64], d),
+		SvStep::Split(le, ge) => SvStep::Split(sv_trim_row(le, column_of), sv_trim_row(ge, column_of)),
+		SvStep::Extend(l, m, _) => SvStep::Extend(sv_trim_row(l, column_of), m, column),
+		else => step.clone(),
+	}
+}
+
+fn sv_trim_lits(lits: ref Vec[u32], atom_of: ref Vec[u32]) -> Vec[u32] {
+	return lits.iter().map(fn(l) { 2 * atom_of[(l / 2) as i64] + l % 2 }).collect()
+}
+
+fn sv_trim_srcs(srcs: ref Vec[SvSrc], entry_of: ref Vec[u32], atom_of: ref Vec[u32]) -> Vec[SvSrc] {
+	return srcs.iter().map(fn(src) {
+		match src {
+			SvSrc::Lit(l) => SvSrc::Lit(2 * atom_of[(l / 2) as i64] + l % 2),
+			SvSrc::Fact(id) => SvSrc::Fact(entry_of[id as i64]),
+		}
+	}).collect()
+}
+
+fn sv_trim_row(row: ref SvRow, column_of: ref Vec[u32]) -> SvRow {
+	return SvRow {
+		cols: row.cols.iter().map(fn(c) { column_of[c as i64] }).collect(),
+		ks: row.ks.clone(),
+		constant: row.constant,
+	}
+}

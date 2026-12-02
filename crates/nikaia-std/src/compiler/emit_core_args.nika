@@ -2143,12 +2143,12 @@ impl EmitState {
         let deferred = walk.async_deferred
         walk.async_deferred = false
         if !walk.async_groups.contains(group) {
-            throw EmitRefused { message: "The compiler can't translate `async e` yet where its group is a block inside the function (#988): put it in `async { … }` or in the function's own body.", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async e` yet where its group's block is not lowered as a group: put it in `async { … }`.", at: emit_async_at(flow.statement) }
         }
         let outer = emit_call_tasks_channel(flow, scope)
         let channel = self.emit_async_tasks_channel(outer)
         if flow.handled_here {
-            throw EmitRefused { message: "The compiler can't translate `async e` under a `catch` yet (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async e` under a `catch` yet.", at: emit_async_at(flow.statement) }
         }
         // **A task that fails in the function's channel** (D35, #1355): its
         // body fails there, and the task in `task::OrCrash` of it.
@@ -2577,7 +2577,7 @@ impl EmitState {
     /// unread ones.
     fn emit_async_group[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, block: ref Block, id: i64, within: ref Expr?, limit: ref Expr?, admission: ref Expr?, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         if flow.handled_here {
-            throw EmitRefused { message: "The compiler can't translate `async { … }` under a `catch` yet (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async { … }` under a `catch` yet.", at: emit_async_at(flow.statement) }
         }
         let outer = emit_call_tasks_channel(flow, scope)
         let channel = self.emit_async_tasks_channel(outer)
@@ -2654,7 +2654,7 @@ impl EmitState {
             body.push_around(f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; #[allow(unused_braces)] let __grouped = {mark}; __grouped }}", mark, inner)
         }
         if body.buf.contains("return ") || (body.buf.contains(".await") && !walk.async_pausing) {
-            throw EmitRefused { message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause.", at: emit_async_at(flow.statement) }
         }
         // **A group in a function that pauses** (D20, #1226): its function is
         // a future over the group, which its tasks borrow.
@@ -2774,7 +2774,7 @@ impl EmitState {
             }
         }
         if !whole {
-            throw EmitRefused { message: "The compiler can't translate a tuple of `async e` and other parts yet (#988): bind each part with a `let` of its own.", at: span.start as i64 }
+            throw EmitRefused { message: "The compiler can't translate a tuple of `async e` and other parts yet: bind each part with a `let` of its own.", at: span.start as i64 }
         }
         let channel = self.emit_async_tasks_channel(emit_call_tasks_channel(flow, scope))
         // The task's refusals stand at the `let` (#1226): the walk of a
@@ -3494,6 +3494,19 @@ impl EmitState {
                     return
                 },
                 else => {},
+            }
+            // **Text is written as its bytes** (#3018): what `{}` of it
+            // writes, with no formatter between it and the stream. A
+            // literal and an `f".."` are format strings already, above, and
+            // a value a log sink writes escaped (ADR-398 D3) goes through
+            // its escape, below.
+            if fails && self.facts.printed_text.contains(key) && !self.escaped_wholes.contains(key) {
+                let to_err = text.starts_with("e")
+                let newline = text.ends_with("ln")
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+                out.push(f"))), {to_err}, {newline})")
+                return
             }
         }
         out.push(f"{callee}(\"{{}}\", ")

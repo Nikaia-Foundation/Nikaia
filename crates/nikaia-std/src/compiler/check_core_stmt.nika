@@ -3433,6 +3433,13 @@ fn check_core_block[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
     // is a touch of that lock, named by its binding (#985).
     if ends_group != null {
         state.tasks_meet_on_nothing(world, block, ends_group ?? 0)
+        // **A lambda's block that is its tasks' group waits for them**
+        // (ADR-async-v7 D9, D20, #3052): a pause, as an `async { … }` is,
+        // so the lambda is written as one that pauses.
+        let own = -1 - block.stmts[0].span.start as i64
+        if (ends_group ?? 0) == own && (state.flow.barrier?.clone() ?? "") == "lambda" && state.facts.async_waits.values().any(fn(wait) { wait.group == own }) {
+            state.a_pause(CheckPause { what: "a block whose `async` tasks it waits for", unpromised: null, before_walk: "Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause.", before_door: "Start the tasks before taking the lock and pass their values in." }, block.stmts[0].span)
+        }
     }
     check_core_view_lists_end(state, world, block)
     check_core_place_in_block(state, world, block)

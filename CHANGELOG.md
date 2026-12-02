@@ -8,6 +8,24 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1579] — 2026-12-01
+
+**A block that is the group of its own async e runs as an async { } group (#3052)**
+- Fixed: a bare `async e` in a lambda's body or a branch with no `async { … }` around it runs with that block as its group, which waits for its tasks at its end; it was refused with "can't translate `async e` yet where its group is a block inside the function" (#3052).
+
+## [0.0.1578] — 2026-12-01
+
+**Builders' changes (#2931)**
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without its inputs, and lower-std keeps a book for the compiler and runtime packages (ADR-270)
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without the inputs (st:), and checks each one when it reads it
+- lower-std keeps a proofs book for the compiler and runtime packages (crates/nikaia-std/src/compiler/nikaia.proofs, runtime/nikaia.proofs), and check of their files answers from it (ADR-270)
+
+## [0.0.1577] — 2026-12-01
+
+**Builders' changes (#3032), #3028, #3047)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is now allowed when the task is bound in a block inside its group too (`async { if c { let t = async total(cfg); println(f"{t}"); cfg.count = 3 } }`), which was rustc's NK1343 (ADR-async-v7 D8)
+- Fixed: a lambda whose body is an `async { … }` group (over `par_iter()` or `iter()`) pauses as it should, and a chain over a list whose step pauses and can fail hands its failure on at the first failure; both gave NK1343 Internal compiler error (#3047).
+
 ## [0.0.1576] — 2026-12-01
 
 **Builders' changes**

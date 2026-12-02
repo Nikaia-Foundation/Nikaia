@@ -479,8 +479,8 @@ pub(crate) fn proofs_read(normal: &logic::LgNormal, entry: &ProofsEntry) -> Opti
             return Some(ProofsAsked::Proved);
         },
         ProofsEntry::ProvedLog(text) => {
-            let log = match logic::sv_log_of(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if !logic::sv_log_verified(&normal.arena, &normal.facts, normal.goal, &log) { return None; }
+            let log = match logic::sv_trimmed_of(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !logic::sv_trimmed_verified(&normal.arena, &normal.facts, normal.goal, &log) { return None; }
             return Some(ProofsAsked::Proved);
         },
         ProofsEntry::Refuted(text) => {
@@ -631,9 +631,10 @@ pub(crate) fn proofs_search(normal: &logic::LgNormal) -> ProofsSearch {
     let answer = match logic::sv_ask(&normal.arena, &normal.facts, normal.goal, &logic::lg_budget()) {
         logic::SvDriven::Answer(answer) => answer,
         logic::SvDriven::Proved(_, ref steps) => {
-            let text = logic::sv_log_text(steps);
-            let log = match logic::sv_log_of(&text) { Some(__nikaia_value) => __nikaia_value, None => return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not read back, which is a fault of the compiler")), entry: None } };
-            if !logic::sv_log_verified(&normal.arena, &normal.facts, normal.goal, &log) { return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not check, which is a fault of the compiler")), entry: None }; }
+            let trimmed = match logic::sv_log_trimmed(&normal.arena, &normal.facts, normal.goal, steps) { Some(__nikaia_value) => __nikaia_value, None => return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not trim, which is a fault of the compiler")), entry: None } };
+            let text = logic::sv_trimmed_text(&trimmed);
+            let log = match logic::sv_trimmed_of(&text) { Some(__nikaia_value) => __nikaia_value, None => return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not read back, which is a fault of the compiler")), entry: None } };
+            if !logic::sv_trimmed_verified(&normal.arena, &normal.facts, normal.goal, &log) { return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not check, which is a fault of the compiler")), entry: None }; }
             return ProofsSearch { asked: ProofsAsked::Proved, entry: Some(ProofsEntry::ProvedLog(text)) };
         },
         logic::SvDriven::RealModel(_) => logic::LgAnswer::Unknown { why: logic::LgUnknown::NoContradiction },
@@ -838,6 +839,7 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
         Err(_error) => { return book; },
     };
     let long = proofs_long_files(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_LONG_DIR)))).await;
+    let mut untrimmed = false;
     for line in pb_read(&text, &mut |key| {
         match long.get(&nikaia_std::index::or((hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into())) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -853,8 +855,9 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
             book.traces.insert(nikaia_std::block::Text::from(line.key.to_string()));
             continue;
         }
-        if line.kind == "proved" && logic::sv_log_written(&line.body) { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::ProvedLog(nikaia_std::block::Text::from(line.body.to_string()))); } else if line.kind == "proved" { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Proved(nikaia_std::block::Text::from(line.body.to_string()))); } else if line.kind == "refuted" { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Refuted(nikaia_std::block::Text::from(line.body.to_string()))); } else { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Unknown(nikaia_std::block::Text::from(line.body.to_string()))); }
+        if line.kind == "proved" && logic::sv_log_untrimmed(&line.body) { untrimmed = true; } else if line.kind == "proved" && logic::sv_log_written(&line.body) { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::ProvedLog(nikaia_std::block::Text::from(line.body.to_string()))); } else if line.kind == "proved" { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Proved(nikaia_std::block::Text::from(line.body.to_string()))); } else if line.kind == "refuted" { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Refuted(nikaia_std::block::Text::from(line.body.to_string()))); } else { book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), ProofsEntry::Unknown(nikaia_std::block::Text::from(line.body.to_string()))); }
     }
+    if untrimmed { book.traces = collections::BTreeSet::new(); }
     book
 }
 

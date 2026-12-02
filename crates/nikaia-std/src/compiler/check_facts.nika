@@ -742,6 +742,9 @@ pub struct CheckFacts {
     pub compared_formats: collections::BTreeSet[i64],
     /// A print call's argument that is `Bytes`, written as it is (ADR-019 D7).
     pub printed_bytes: collections::BTreeSet[i64],
+    /// **A print call's argument that is text and no literal** (#3018):
+    /// written as its bytes, with no formatter between it and the stream.
+    pub printed_text: collections::BTreeSet[i64],
     pub flattened_reaches: collections::BTreeSet[i64],
     pub copied_reaches: collections::BTreeSet[i64],
     pub viewed_reaches: collections::BTreeMap[i64, FactViewed],
@@ -1265,6 +1268,7 @@ impl CheckFacts {
             text_formats: collections::BTreeSet(),
             compared_formats: collections::BTreeSet(),
             printed_bytes: collections::BTreeSet(),
+            printed_text: collections::BTreeSet(),
             flattened_reaches: collections::BTreeSet(),
             copied_reaches: collections::BTreeSet(),
             viewed_reaches: collections::BTreeMap(),

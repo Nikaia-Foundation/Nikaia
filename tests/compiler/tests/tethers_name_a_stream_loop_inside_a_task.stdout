@@ -1,0 +1,17 @@
+no count in a task:
+main (stream):
+    `line` over `io::lines()` counts nothing: a pool of 2 buffers, no count
+exit 0
+one name in a task:
+main (stream):
+    `line` over `io::lines()` counts `prev`: a pool of 3 buffers, one cursor
+exit 0
+a channel from a task to a task:
+main (stream):
+    `line` over `io::lines()` counts the channel `tx` sends on, 4 on it and 1 its receiver holds: a pool of 7 buffers, one cursor
+exit 0
+a list in a task:
+main (stream):
+    `line` over `io::lines()` counts nothing: a pool of 2 buffers, no count
+exit 1
+error[NK2308]: `all` keeps `line`, a view of a buffer `io::lines()` reads into, and grows with every turn of the loop.

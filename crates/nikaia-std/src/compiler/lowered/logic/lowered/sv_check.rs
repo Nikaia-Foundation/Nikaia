@@ -38,11 +38,26 @@ pub(crate) struct SvSum {
     pub(crate) why: String,
 }
 
-pub(crate) fn sv_check(query: &SvQuery, log: &[SvStep]) -> SvVerdict {
+pub(crate) fn sv_check(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_from(query, log, false) }
+
+pub(crate) fn sv_check_trimmed(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_from(query, log, true) }
+
+pub(crate) fn sv_check_from(query: &SvQuery, log: &[SvStep], inputs: bool) -> SvVerdict {
     let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes() };
     for atom in query.atoms.iter() {
         let why = replay.row_known(&atom.row);
         if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("a query atom: {}", why) }; }
+    }
+    if inputs {
+        let none = match u32::try_from(log.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return SvVerdict { ok: false, step: -1, reason: String::from("overflow") } };
+        let mut c: i64 = 0;
+        while ((c) as usize) < query.clauses.len() {
+            let why = replay.lits_known(unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) });
+            if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("query clause {}: {}", c, why) }; }
+            replay.add_clause((*unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) }).copy_owned());
+            replay.walk.made(none, 1u32);
+            c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
+        }
     }
     let mut at: i64 = 0;
     for step in log.iter() {

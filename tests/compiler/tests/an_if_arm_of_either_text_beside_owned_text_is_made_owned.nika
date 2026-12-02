@@ -1,0 +1,20 @@
+// A value `if` with one arm a call that lowers to both kinds of text and
+// one arm of owned text: the call is made owned in its arm.
+use std::cli
+fn short(sha: String) -> String throws {
+	if sha.len() <= 8 { return sha }
+	return sha.bytes[0..<8].text().clone()
+}
+fn said(state: String) -> String throws {
+	let words = state.split(" ").collect()
+	let sha = if words.len() > 1 { short(words[1].clone()) } else { "" }
+	return f"{words[0]} at {sha}"
+}
+fn keep(s: String) throws { println(s) }
+fn main() throws {
+	let mut p = "abcdef1234567"
+	if cli::args().len() > 5 { p = "zz" + p }
+	println(f"PUSHED {short(p)}, x")
+	keep(p)
+	println(said("green abcdef1234"))
+}

@@ -615,6 +615,10 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.flow.async_group_frame = state.scope.len() as i64
             let ty = check_core_block(state, world, host, block)
             state.flow.async_group_frame = frame
+            // **A group waits for its tasks, which is a pause** (ADR-async-v7
+            // D20, #3047): a lambda that holds one pauses, and is written as
+            // one that does. A lock held around it is `NK2203`'s, above.
+            state.a_pause(CheckPause { what: "`async { … }`", unpromised: null, before_walk: "Start the group before the walk and pass its value in, or walk with `iter()`, whose lambda may pause.", before_door: "Start the group before taking the lock and pass its value in." }, span)
             state.inside_a_door = held
             if state.flow.async_started == 0 {
                 state.a_group_with_no_task(span)

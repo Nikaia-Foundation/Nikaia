@@ -1,0 +1,49 @@
+// **A step whose lambda pauses and fails hands its failure on**
+// (ADR-loop-failure-v1 D1, ADR-233 D1, #3047): a pausing chain over a list
+// fails where the lambda fails, and the walk stops at the first failure,
+// as it does where the lambda does not pause. Rust refused the state, its
+// `collect` handing back a list of results to a `?`.
+struct Bad { why: String }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+fn sum_to(n: i64) -> i64 {
+	let mut s = 0
+	let mut i = 0
+	while i < n {
+		s += i
+		i += 1
+	}
+	return s
+}
+
+fn may(n: i64) -> i64 throws {
+	if n < 0 {
+		throw Bad { why: f"negative {n}" }
+	}
+	let a = async sum_to(n)
+	let b = async sum_to(n + 1)
+	return a + b
+}
+
+fn total(xs: Vec[i64]) -> i64 throws {
+	let ys: Vec[i64] = xs.iter().map(fn(x) { may(x) }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn main() throws {
+	println(f"total {total([1, 2, 3])}")
+	let failed = total([1, -2, 3]) catch {
+		println(f"stopped: {error.message()}")
+		-1
+	}
+	println(f"failed {failed}")
+}

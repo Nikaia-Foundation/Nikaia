@@ -398,12 +398,17 @@ impl EmitState {
             // **A lambda a `std` step fails through names its `Result`**
             // (#2736): the walk below takes any, so nothing else says which.
             let through: Vec[String]? = self.facts.failing_through_lambdas.get(node_key(node))?.clone()
+            let mut failing_scope = inside_scope.clone()
             if through != null {
                 let thrown: Vec[String] = through ?? []
-                out.push(f"-> {self.rust_result()}<_, {self.channel_of(world, thrown, true, "'_", "'static", false)}> ")
+                let channel = self.channel_of(world, thrown, true, "'_", "'static", false)
+                out.push(f"-> {self.rust_result()}<_, {channel}> ")
+                // **A group in it fails in that channel** (ADR-async-v7 D20,
+                // #3047), as a function's group fails in the function's.
+                failing_scope = inside_scope with { channel: channel.clone() }
             }
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
-            self.emit_core_block(world, walk, out, host, body, depth, inside with { can_throw: true }, inside_scope, value_tail)
+            self.emit_core_block(world, walk, out, host, body, depth, inside with { can_throw: true }, failing_scope, value_tail)
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
             if blocked {
                 out.push(")")

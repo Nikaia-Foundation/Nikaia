@@ -73,7 +73,11 @@ pub fn sv_log_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvSte
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_log_written(text: &str) -> bool { text.starts_with(AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
+pub fn sv_log_written(text: &str) -> bool { text.starts_with(AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) || text.starts_with(AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_log_untrimmed(text: &str) -> bool { text.starts_with(AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -200,5 +204,41 @@ pub(crate) fn sv_row_from(word: &str) -> Option<SvRow> {
     let ks = match sv_i64s_of(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if (cols.len() as i64) != ks.len() as i64 { return None; }
     Some(SvRow { cols, ks, constant: match text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None } })
+}
+
+pub const SV_TRIMMED_PREFIX: &str = "st:";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_log_trimmed(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvStep]) -> Option<Vec<SvStep>> {
+    let mut why = lg_why();
+    let cnf = match sv_cnf(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    sv_trim(&cnf.query, log)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_trimmed_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvStep]) -> bool {
+    let mut why = lg_why();
+    let cnf = match sv_cnf(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    sv_check_trimmed(&cnf.query, log).ok
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_trimmed_text(log: &[SvStep]) -> String {
+    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    steps.reserve(log.iter().size_hint().0); for step in log.iter() { steps.push(sv_step_text(step)); }
+    format!("{}{}", SV_TRIMMED_PREFIX, nikaia_std::block::Text::from(steps.join(",")))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_trimmed_of(text: &str) -> Option<Vec<SvStep>> {
+    let body = match text.strip_prefix(AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut steps: Vec<SvStep> = vec![];
+    if body.is_empty() { return Some(steps); }
+    for word in body.split(',') { steps.push(match sv_step_of(word) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(steps)
 }
 

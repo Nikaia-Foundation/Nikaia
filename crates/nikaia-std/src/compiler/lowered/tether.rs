@@ -400,7 +400,9 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         }
         for at in counted_keeps(plan) {
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
-            if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
+            let mut pooled: Option<String> = None;
+            for stream in plan.streams.iter() { if stream.at == at { pooled = Some(format!("`{}` over `{}()` is held in `std`'s pool, whose keeps `std` counts atomically", stream.binding, stream.callee)); } }
+            if pooled.is_some() { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(pooled.as_deref(), || ""))); } else if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
         }
         if said.is_empty() { continue; }
         lines.push(format!("{} (keeps):\n", plan.key));

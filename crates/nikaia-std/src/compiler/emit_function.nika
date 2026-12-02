@@ -234,7 +234,7 @@ impl EmitState {
             walk.async_pending = []
             walk.async_handles.clear()
             if pausing == "" && inner.buf.contains(".await") {
-                throw EmitRefused { message: "The compiler can't translate `async e` yet in a function that pauses (#988).", at: body.stmts[0].span.start }
+                throw EmitRefused { message: "The compiler can't translate `async e` yet in a function that pauses.", at: body.stmts[0].span.start }
             }
             let name = emit_async_group_name(group)
             // **A channel that cannot carry a crash** (ADR-328

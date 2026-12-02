@@ -62,9 +62,10 @@ pub enum ProofsAsked {
 pub enum ProofsEntry {
 	/// Fourier-Motzkin's certificate (`lg_certificate_text`).
 	Proved(String),
-	/// The new engine's log (`sv_log_text`, `SV_LOG_PREFIX` and its steps,
-	/// known by `sv_log_written`), checked by `sv_check` when read (ADR-270
-	/// D20, #1285).
+	/// The new engine's log, trimmed (`sv_trimmed_text`, `SV_TRIMMED_PREFIX`
+	/// and its steps, known by `sv_log_written`), checked by
+	/// `sv_check_trimmed` when read (ADR-270 D19 as amended, D20, #1285,
+	/// #2939); an untrimmed one of the old format reads as missing.
 	ProvedLog(String),
 	Refuted(String),
 	Unknown(String),
@@ -754,8 +755,8 @@ fn proofs_read(normal: ref logic::LgNormal, entry: ref ProofsEntry) -> ProofsAsk
 			return ProofsAsked::Proved
 		}
 		ProofsEntry::ProvedLog(text) => {
-			let log = logic::sv_log_of(text) ?? return null
-			if !logic::sv_log_verified(normal.arena, normal.facts, normal.goal, log) {
+			let log = logic::sv_trimmed_of(text) ?? return null
+			if !logic::sv_trimmed_verified(normal.arena, normal.facts, normal.goal, log) {
 				return null
 			}
 			return ProofsAsked::Proved
@@ -943,19 +944,25 @@ pub struct ProofsSearch {
 
 /// The solvers' answer to the normal form (`sv_ask`: Fourier-Motzkin, then
 /// the new engine where it gives up), and what to record of it. A proof that
-/// does not check is not recorded; the new engine's log is checked through
+/// does not check is not recorded; the new engine's log is trimmed back
+/// from the empty clause (ADR-270 D19 as amended, #2939) and checked through
 /// its text, as a later build reads it.
 fn proofs_search(normal: ref logic::LgNormal) -> ProofsSearch {
 	let answer = match logic::sv_ask(normal.arena, normal.facts, normal.goal, logic::lg_budget()) {
 		logic::SvDriven::Answer(answer) => answer,
 		logic::SvDriven::Proved(_, steps) => {
-			let text = logic::sv_log_text(steps)
-			let log = logic::sv_log_of(text)
+			let trimmed = logic::sv_log_trimmed(normal.arena, normal.facts, normal.goal, steps)
+				?? return ProofsSearch {
+					asked: ProofsAsked::Rejected("the solver's proof did not trim, which is a fault of the compiler"),
+					entry: null,
+				}
+			let text = logic::sv_trimmed_text(trimmed)
+			let log = logic::sv_trimmed_of(text)
 				?? return ProofsSearch {
 					asked: ProofsAsked::Rejected("the solver's proof did not read back, which is a fault of the compiler"),
 					entry: null,
 				}
-			if !logic::sv_log_verified(normal.arena, normal.facts, normal.goal, log) {
+			if !logic::sv_trimmed_verified(normal.arena, normal.facts, normal.goal, log) {
 				return ProofsSearch {
 					asked: ProofsAsked::Rejected("the solver's proof did not check, which is a fault of the compiler"),
 					entry: null,
@@ -1280,6 +1287,11 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 	book.root = root.clone()
 	let text = fs::read_to_string(root.join(PROOFS_FILE), fs::Root::Anywhere) catch { return book }
 	let long = proofs_long_files(root.join(PROOFS_LONG_DIR))
+	// A log written before it was kept trimmed (#2939) is missing: and the
+	// walks the file's traces stand for asked it, so a walk with the book
+	// alone would read its proof as lost. A file that holds one keeps no
+	// trace, and its walks are searched again.
+	let mut untrimmed = false
 	// A side file is named by its key in hex (D19 as amended on #2941).
 	for line in pb_read(text, fn(key) { long.get(hash::base85n_hex(key) ?? "")?.clone() }) {
 		if line.kind == "invariant" {
@@ -1295,7 +1307,9 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 			book.traces.insert(line.key.clone())
 			continue
 		}
-		if line.kind == "proved" && logic::sv_log_written(line.body) {
+		if line.kind == "proved" && logic::sv_log_untrimmed(line.body) {
+			untrimmed = true
+		} else if line.kind == "proved" && logic::sv_log_written(line.body) {
 			book.entries.insert(line.key.clone(), ProofsEntry::ProvedLog(line.body.clone()))
 		} else if line.kind == "proved" {
 			book.entries.insert(line.key.clone(), ProofsEntry::Proved(line.body.clone()))
@@ -1304,6 +1318,9 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 		} else {
 			book.entries.insert(line.key.clone(), ProofsEntry::Unknown(line.body.clone()))
 		}
+	}
+	if untrimmed {
+		book.traces = collections::BTreeSet()
 	}
 	return book
 }
