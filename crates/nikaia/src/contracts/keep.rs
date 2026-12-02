@@ -125,14 +125,19 @@ pub enum Source {
         index: usize,
         span: Span,
     },
+    /// A copy of a struct of views, `e.clone()` (owner, 2026-12-02,
+    /// ADR-grammar-typed-read-v2 D7): a buffer of its own, found as a call's
+    /// keep by `clone@` and the receiver's node.
+    Copy { at: usize, node: i64, span: Span },
 }
 
 impl Source {
     pub fn at(&self) -> usize {
         match self {
-            Source::Buffer { at, .. } | Source::Call { at, .. } | Source::Argument { at, .. } => {
-                *at
-            }
+            Source::Buffer { at, .. }
+            | Source::Call { at, .. }
+            | Source::Argument { at, .. }
+            | Source::Copy { at, .. } => *at,
         }
     }
 
@@ -144,6 +149,7 @@ impl Source {
             Source::Argument { callee, index, .. } => {
                 format!("the argument {} made in the call to `{callee}`", index + 1)
             }
+            Source::Copy { .. } => format!("the copy `.clone()` makes"),
         }
     }
 }
@@ -420,6 +426,11 @@ fn source_from(source: nikaia_std::compiler::buffers::Source) -> Source {
             at: place(at),
             callee,
             index: place(index),
+            span,
+        },
+        Nika::Copy { at, node, span } => Source::Copy {
+            at: place(at),
+            node,
             span,
         },
     }

@@ -39,6 +39,13 @@ pub enum Source {
     /// An argument made in the call, lent to a callee that hands back a view
     /// (ADR-tether-v1 D24): the view may point into it.
     Argument { at: i64, callee: String, index: i64, span: Span },
+    /// **A copy of a struct of views** (owner, 2026-12-02,
+    /// ADR-grammar-typed-read-v2 D7): `e.clone()` at the statement `at`, by
+    /// the receiver's node. The copy is a buffer of its own, as a copy of
+    /// text is (ADR-282 D9): it views nothing the receiver does, and where it
+    /// is kept past its scope its text is copied into the keep of whatever
+    /// keeps it (D9-D11, D24), found as a call's by `clone@<node>`.
+    Copy { at: i64, node: i64, span: Span },
 }
 
 /// Who owns the keep a buffer, or a call's buffers, go into: the keep this
@@ -310,6 +317,10 @@ struct BufferWalk {
     /// The locals, by their `let` and name, that are plainly a view of a
     /// buffer and never anything else (`plain_view`, #2842).
     plain: collections::BTreeSet[(i64, String)],
+    /// The locals, by their `let` and name, that hold a struct of views:
+    /// the item of a `for` over a call whose items are one, or a name whose
+    /// written type is one; `.clone()` of one is a `Source::Copy`.
+    struct_items: collections::BTreeSet[(i64, String)],
     /// The fields of each struct literal put into a keeper, by its node
     /// (`note_parts`, #2848).
     field_puts: collections::BTreeMap[i64, collections::BTreeMap[String, FieldPut]],
@@ -1660,7 +1671,7 @@ fn walked(item: ref Item, target: String?, carries: bool, streams: bool, ask: re
 // `walked` of a body, with the parameters and the subject it is given: a
 // function's, or none for a task's lambda (`task_stream_plans`).
 fn walked_body(receiver: ref Receiver?, args: ref Vec[FnArg], body: ref Block, target: String?, carries: bool, streams: bool, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync) -> BufferWalk? {
-    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), field_widths: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], stream_sends: [], reads: collections::BTreeSet() }
+    let mut walk = BufferWalk { target: target, locals: collections::BTreeMap(), frames: [], path: [], sources: collections::BTreeMap(), escapes: [], sheds: collections::BTreeMap(), puts_into: collections::BTreeMap(), struct_puts: collections::BTreeMap(), field_widths: collections::BTreeMap(), taken: collections::BTreeMap(), reassigned: collections::BTreeMap(), handed: collections::BTreeMap(), captured: collections::BTreeMap(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap(), holders: collections::BTreeMap(), hoisted: collections::BTreeMap(), mutated: collections::BTreeMap(), value_tail: -1, wholes: collections::BTreeMap(), plain: collections::BTreeSet(), struct_items: collections::BTreeSet(), field_puts: collections::BTreeMap(), streams: streams, stream_loops: [], stream_how: "", stream_span: Span { start: 0, end: 0 }, stream_keeps: [], stream_gathers: [], stream_sends: [], reads: collections::BTreeSet() }
     open_scope(walk)
     for arg in args {
         let parameter = Local { at: 0, path: [], origins: collections::BTreeSet(), ty: arg.ty.clone(), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, arg.ty), buffer: false, text: false, number: false, parts: [] }
@@ -2107,7 +2118,11 @@ fn walked_statement(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, holes_of
             let plain = !mutable && bindings.len() == 1 && plain_pieces(iter, ask, walk)
             // It is text too, so `name.clone()` of it is a copy that views
             // nothing (#2858).
+            let structs = bindings.len() == 1 && items_of_views(iter, ask, unaliased)
             for name in bindings {
+                if structs {
+                    walk.struct_items.insert((at, ask.names.resolve(name).clone()))
+                }
                 bind_local(ask.names.resolve(name).clone(), a_local(at, walk.path, origins.clone(), null, false, a_stream || plain), walk)
                 if plain {
                     walk.plain.insert((at, ask.names.resolve(name).clone()))
@@ -3665,6 +3680,21 @@ fn method_origins(call: ref Expr, ask: ref BufferAsk, holes_of: fn(ref Expr) -> 
         Expr::Variable(name, _) => ask.names.resolve(name) == "self",
         else => false,
     }
+    // **A copy of a struct of views is a buffer of its own** (owner,
+    // 2026-12-02, ADR-grammar-typed-read-v2 D7): it views nothing the
+    // receiver does, so an item of a walk copied this way may outlive the
+    // input and its turn; its text lives in the keep of what keeps it.
+    if method == "clone" && args.len() == 0 && copies_a_struct_of_views(receiver, ask, walk) {
+        origins_of(receiver, ask, holes_of, unaliased, walk)
+        let node = node_key(receiver)
+        let id = (walk.statement, f"clone@{node}")
+        if !walk.sources.contains_key(id) {
+            let source = Source::Copy { at: walk.statement, node: node, span: Span { start: walk.statement as u32, end: walk.statement as u32 } }
+            walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
+        }
+        out.insert(id)
+        return out
+    }
     let keeping = keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
     if keeping != null {
         add_all(call_source(keeping ?? "", walk), out)
@@ -4039,6 +4069,52 @@ fn a_struct_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
     }
 }
 
+/// **A `for` over a call whose items are structs of views** (owner,
+/// 2026-12-02): the call's result is a sequence or a list of one, as a
+/// `@stream` entry's `Seq[Item]` is.
+fn items_of_views(iter: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> bool {
+    let func = match iter {
+        Expr::Call { func, .. } => func,
+        else => return false,
+    }
+    let named = written_callee(ask.names, func, unaliased) ?? return false
+    let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return false
+    let signature = contract.signature ?? return false
+    let result = signature.result ?? return false
+    return match result {
+        Ty::Named { name, args, .. } => args.len() == 1 && (name == "Seq" || name == "Vec") && a_declared_struct_of_views(args[0], ask),
+        Ty::Seq { item, .. } => a_declared_struct_of_views(item, ask),
+        else => false,
+    }
+}
+
+/// A struct of views, not an enum: `__copied` is written for a struct.
+fn a_declared_struct_of_views(ty: ref Ty, ask: ref BufferAsk) -> bool {
+    let name = match ty {
+        Ty::Named { name, .. } => name.clone(),
+        else => return false,
+    }
+    let declared = ask.context.structs.contains_key(name) || ask.context.structs.contains_key(last_segment(name)) || a_library_struct(name, ask)
+    return declared && a_struct_of_views(ty, ask)
+}
+
+/// A struct the library's ledger lists with its fields.
+fn a_library_struct(name: ref String, ask: ref BufferAsk) -> bool {
+    let entry = ask.library.types[name] ?? return false
+    return entry.fields.len() > 0
+}
+
+/// Whether `receiver` of a `.clone()` is a local that holds a struct of
+/// views (`struct_items`): the copy is then a `Source::Copy`.
+fn copies_a_struct_of_views(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+    let name = match receiver {
+        Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+        else => return false,
+    }
+    let local = local_of(name, walk) ?? return false
+    return walk.struct_items.contains((local.at, name))
+}
+
 fn a_library_struct_of_views(name: ref String, ask: ref BufferAsk) -> bool {
     if !name.contains("::") {
         return false
@@ -4385,6 +4461,9 @@ fn decide_source(id: (i64, String), source: ref Source, path: ref Vec[(i64, bool
                 keep = KeepAt::Local(held)
                 plan.local_keeps.insert(held)
             }
+            // A copy nothing keeps past its scope copies nothing: it stays
+            // the view it is (`.clone()` of the struct).
+            Source::Copy { .. } => return,
         }
     }
     match source {
@@ -4399,6 +4478,9 @@ fn decide_source(id: (i64, String), source: ref Source, path: ref Vec[(i64, bool
         }
         Source::Argument { at, callee, index, .. } => {
             plan.calls.insert((at.clone(), f"{callee}#{index}"), keep.clone())
+        }
+        Source::Copy { at, node, .. } => {
+            plan.calls.insert((at.clone(), f"clone@{node}"), keep.clone())
         }
     }
     if task {
@@ -4442,6 +4524,7 @@ fn source_at(source: ref Source) -> i64 {
         Source::Buffer { at, .. } => at.clone(),
         Source::Call { at, .. } => at.clone(),
         Source::Argument { at, .. } => at.clone(),
+        Source::Copy { at, .. } => at.clone(),
     }
 }
 
@@ -4494,6 +4577,7 @@ fn source_named(source: ref Source) -> String {
         Source::Buffer { name, ty, .. } => f"`{name}` (a `{ty}` this body reads)",
         Source::Call { callee, .. } => f"what `{callee}` returns",
         Source::Argument { callee, index, .. } => f"the argument {index + 1} made in the call to `{callee}`",
+        Source::Copy { .. } => "the copy `.clone()` makes",
     }
 }
 
@@ -4502,6 +4586,7 @@ fn source_refusal(source: ref Source, what: ref String, why: ref String, help: r
         Source::Buffer { span, .. } => span.clone(),
         Source::Call { span, .. } => span.clone(),
         Source::Argument { span, .. } => span.clone(),
+        Source::Copy { span, .. } => span.clone(),
     }
     let named = capitalised(source_named(source))
     return refusal("NK2304", span, f"{named} {what}", [why.clone()], help.clone())
