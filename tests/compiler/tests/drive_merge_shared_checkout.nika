@@ -2,7 +2,9 @@
 // with another driver and a builder (#1916), in a temp repository with a bare
 // remote. A merge waits while another live driver holds `target/merge.lock`,
 // and while `.git/index.lock` is there, then merges; an `index.lock` that
-// stays past NIKAIA_DRIVE_MERGE_WAIT escalates before any merge starts. The
+// stays past NIKAIA_DRIVE_MERGE_WAIT escalates before any merge starts. No
+// clock: the driver's wait step is NIKAIA_DRIVE_MERGE_STEP, here what the
+// other side does next (it removes its lock), so each case waits one step. The
 // regeneration lowers the merged tree in the tree worktree, so a source a
 // builder writes in the checkout while the merge runs (here the stub BUILD
 // writes it) stays out of the merge's lowered file.
@@ -63,15 +65,16 @@ fn setup(tmp: ref fs::Root, name: String) -> String throws {
     return work
 }
 
-// BEFORE runs in `work` first (a lock to wait for); WAIT is
+// BEFORE runs in `work` first (a lock to wait for); STEP is what the other
+// side does while the driver waits (NIKAIA_DRIVE_MERGE_STEP); WAIT is
 // NIKAIA_DRIVE_MERGE_WAIT; BUILD the stub build.
-fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, before: String, wait: String, build: String) throws {
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, before: String, step: String, wait: String, build: String) throws {
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""))
     if before != "" { sh(work.clone(), before) }
     let low = "crates/nikaia-std/src/compiler/lowered"
     let lower = f"cat crates/src/*.nika > {low}/a.rs"
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", wait)])
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", wait), ("NIKAIA_DRIVE_MERGE_STEP", step)])
     let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     let pid = sh(work.clone(), "cat pid.txt 2>/dev/null || true")
@@ -87,15 +90,14 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    // Another live driver holds the merge lock for 45 seconds, longer than a slow start of the driver.
-    let held = "mkdir -p target/merge.lock; sleep 45 >/dev/null 2>&1 & echo \"$! other lane\" > target/merge.lock/owner; echo $! > pid.txt; (sleep 45; rm -rf target/merge.lock) >/dev/null 2>&1 &"
-    case(nikaia.clone(), repo.clone(), tmp, "another driver merges", held, "180", "true")
-    // Another git command holds the index for some seconds, much longer than a slow start of the driver (a CI start took over 10).
-    let index = "touch .git/index.lock; (sleep 90; rm -f .git/index.lock) >/dev/null 2>&1 &"
-    case(nikaia.clone(), repo.clone(), tmp, "the index is locked", index, "180", "true")
+    // Another live driver (this test program, the parent of the shell) holds the merge lock and gives it up while the driver waits.
+    let held = "mkdir -p target/merge.lock; echo \"$PPID other lane\" > target/merge.lock/owner; echo $PPID > pid.txt"
+    case(nikaia.clone(), repo.clone(), tmp, "another driver merges", held, "rm -rf target/merge.lock", "180", "true")
+    // Another git command holds the index and finishes while the driver waits.
+    case(nikaia.clone(), repo.clone(), tmp, "the index is locked", "touch .git/index.lock", "rm -f .git/index.lock", "180", "true")
     // An index lock nobody removes.
-    case(nikaia.clone(), repo.clone(), tmp, "the index stays locked", "touch .git/index.lock", "2", "true")
+    case(nikaia.clone(), repo.clone(), tmp, "the index stays locked", "touch .git/index.lock", "true", "0", "true")
     // A builder writes a source in the checkout while the merge builds.
     let foreign = "w=$(git rev-parse --path-format=absolute --git-common-dir)/..; echo half-done > \"$w/crates/src/a.nika\""
-    case(nikaia, repo, tmp, "a builder writes a source meanwhile", "", "60", foreign)
+    case(nikaia, repo, tmp, "a builder writes a source meanwhile", "", "", "60", foreign)
 }
