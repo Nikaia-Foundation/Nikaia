@@ -162,6 +162,12 @@ impl EmitState {
         let keep = match plan.calls.get(&(statement, format!("{}#{}", callee, i))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
+    pub(crate) fn copy_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, format!("clone@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(emit_keep_expr(&keep, true))
+    }
     pub(crate) fn keep_handed(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };

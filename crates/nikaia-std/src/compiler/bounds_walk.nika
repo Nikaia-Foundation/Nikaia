@@ -1973,6 +1973,13 @@ fn bounding_asked(
 		return state == 2
 	}
 	key.pop()
+	if bounding_obvious(walk.arena, key, goal) {
+		// Not a question of the book (#3089): no entry is read or written
+		// for it, and the walk's proof does not rest on one.
+		key.push(goal)
+		walk.answers.insert(key, 2)
+		return true
+	}
 	walk.asks += 1
 	let proved = ask(walk.arena, key, goal)
 	let mut state = 0
@@ -1987,6 +1994,125 @@ fn bounding_asked(
 	key.push(goal)
 	walk.answers.insert(key, state)
 	return proved
+}
+
+/// **Whether `facts` ⊢ `goal` holds before any question** (#3089, under
+/// ADR-270 D19 as amended on #2977): `goal` is one of `facts`, a
+/// conjunction whose parts each are one, or a comparison of two integer
+/// constants that holds. Nothing that needs arithmetic beyond that: each is
+/// one the solver proves by its own rules, and the solver stays the one who
+/// proves the rest. The arena makes a node for each constant it is handed,
+/// so one term is told by its nodes (`bounding_same`), not by its place.
+fn bounding_obvious(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> bool {
+	if bounding_among(arena, facts, goal) {
+		return true
+	}
+	return match arena.nodes[goal] {
+		logic::SolverTerm::And(parts) => parts.iter().all(fn(part) { bounding_among(arena, facts, part) }),
+		logic::SolverTerm::Le(a, b) => bounding_constants_hold(arena, a, b, 0),
+		logic::SolverTerm::Lt(a, b) => bounding_constants_hold(arena, a, b, 1),
+		logic::SolverTerm::Ge(a, b) => bounding_constants_hold(arena, a, b, 2),
+		logic::SolverTerm::Gt(a, b) => bounding_constants_hold(arena, a, b, 3),
+		logic::SolverTerm::Eq(a, b) => bounding_constants_hold(arena, a, b, 4),
+		logic::SolverTerm::Ne(a, b) => bounding_constants_hold(arena, a, b, 5),
+		else => false,
+	}
+}
+
+/// Whether `term` is one of `facts`, node for node.
+fn bounding_among(arena: ref logic::TermArena, facts: ref Vec[i64], term: i64) -> bool {
+	return facts.iter().any(fn(fact) { bounding_same(arena, fact, term) })
+}
+
+/// **Whether the terms at `a` and `b` are one term**: the same node, or
+/// nodes of one kind with the same value and the same terms as children.
+fn bounding_same(arena: ref logic::TermArena, a: i64, b: i64) -> bool {
+	if a == b {
+		return true
+	}
+	let (kind, a1, a2) = bounding_two_children(arena, a)
+	if kind != 0 {
+		let (other, b1, b2) = bounding_two_children(arena, b)
+		return kind == other && bounding_same(arena, a1, b1) && bounding_same(arena, a2, b2)
+	}
+	return match arena.nodes[a] {
+		logic::SolverTerm::Int(x) => match arena.nodes[b] {
+			logic::SolverTerm::Int(y) => x == y,
+			else => false,
+		},
+		logic::SolverTerm::Bool(x) => match arena.nodes[b] {
+			logic::SolverTerm::Bool(y) => x == y,
+			else => false,
+		},
+		logic::SolverTerm::Var(x) => match arena.nodes[b] {
+			logic::SolverTerm::Var(y) => x == y,
+			else => false,
+		},
+		logic::SolverTerm::Neg(x) => match arena.nodes[b] {
+			logic::SolverTerm::Neg(y) => bounding_same(arena, x, y),
+			else => false,
+		},
+		logic::SolverTerm::Not(x) => match arena.nodes[b] {
+			logic::SolverTerm::Not(y) => bounding_same(arena, x, y),
+			else => false,
+		},
+		logic::SolverTerm::Quot(x, d) => match arena.nodes[b] {
+			logic::SolverTerm::Quot(y, e) => d == e && bounding_same(arena, x, y),
+			else => false,
+		},
+		logic::SolverTerm::And(xs) => match arena.nodes[b] {
+			logic::SolverTerm::And(ys) => bounding_same_parts(arena, xs, ys),
+			else => false,
+		},
+		logic::SolverTerm::Or(xs) => match arena.nodes[b] {
+			logic::SolverTerm::Or(ys) => bounding_same_parts(arena, xs, ys),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether `xs` and `ys` are the same terms in the same order.
+fn bounding_same_parts(arena: ref logic::TermArena, xs: ref Vec[i64], ys: ref Vec[i64]) -> bool {
+	return xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(fn(pair) { bounding_same(arena, pair.0, pair.1) })
+}
+
+/// A node of two children: its kind (1 to 9) and the children; kind 0 for
+/// any other node.
+fn bounding_two_children(arena: ref logic::TermArena, id: i64) -> (i64, i64, i64) {
+	return match arena.nodes[id] {
+		logic::SolverTerm::Add(x, y) => (1, x, y),
+		logic::SolverTerm::Sub(x, y) => (2, x, y),
+		logic::SolverTerm::Mul(x, y) => (3, x, y),
+		logic::SolverTerm::Le(x, y) => (4, x, y),
+		logic::SolverTerm::Lt(x, y) => (5, x, y),
+		logic::SolverTerm::Ge(x, y) => (6, x, y),
+		logic::SolverTerm::Gt(x, y) => (7, x, y),
+		logic::SolverTerm::Eq(x, y) => (8, x, y),
+		logic::SolverTerm::Ne(x, y) => (9, x, y),
+		else => (0, 0, 0),
+	}
+}
+
+/// Whether `a` and `b` are integer constants and their comparison `how`
+/// (0 `<=`, 1 `<`, 2 `>=`, 3 `>`, 4 `==`, else `!=`) holds.
+fn bounding_constants_hold(arena: ref logic::TermArena, a: i64, b: i64, how: i64) -> bool {
+	let x = match arena.nodes[a] {
+		logic::SolverTerm::Int(v) => v,
+		else => return false,
+	}
+	let y = match arena.nodes[b] {
+		logic::SolverTerm::Int(v) => v,
+		else => return false,
+	}
+	return match how {
+		0 => x <= y,
+		1 => x < y,
+		2 => x >= y,
+		3 => x > y,
+		4 => x == y,
+		else => x != y,
+	}
 }
 
 /// **Which facts held a question about `asked` takes** (ADR-prover-walk-v1 D7), by

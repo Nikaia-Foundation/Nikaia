@@ -1,0 +1,36 @@
+// A file outside any project, run again unchanged under a `NIKAIA_` variable
+// no part of the compiler reads (a script's own `NIKAIA_DRIVE_...`), runs
+// from the record the last run left, as a program cannot read the
+// environment while it is built (#2421). A variable the compiler reads,
+// `NIKAIA_OPTIMIZATION`, builds it again. The kept project's copy of the
+// file, which every run that reads the file writes again, shows which.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn read_again(tmp: ref fs::Root) -> bool throws {
+    let found = process::run("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f", tmp.path().to_text()]).stdout.trim().clone()
+    process::run("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f -delete", tmp.path().to_text()])
+    return found.len() > 0
+}
+
+fn run(nikaia: String, tmp: ref fs::Root, vars: String) throws {
+    let out = process::run("sh", ["-c", "cd \"$2\" && env $1 NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run main.nika", nikaia, vars.clone(), tmp.path().to_text()])
+    println(f"{vars}: {out.stdout.trim()}, read again: {read_again(tmp)}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::run("sh", ["-c", "printf 'fn main() throws {\\n    println(\"ran\")\\n}\\n' > \"$0/main.nika\"", tmp.path().to_text()])
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=1")
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=2")
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_OTHER=3")
+    run(nikaia.clone(), tmp, "NIKAIA_OPTIMIZATION=skip-free-at-exit:on")
+}

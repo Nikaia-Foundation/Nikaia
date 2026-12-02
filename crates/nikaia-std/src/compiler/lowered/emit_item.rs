@@ -222,7 +222,8 @@ impl EmitState {
                 let vis = if is_public || self.every_item_public || self.named_by_main(world, &text) { "pub " } else { "" };
                 let mut body = EmitOut::empty();
                 let slots = self.emit_item_slots(&text);
-                for field in fields.iter() {
+                let mut lowered_fields: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
+                lowered_fields.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     let field_text = emit_text(world, field.name);
                     let slot = format!("{}.{}", text, field_text);
                     let outer = walk.trusting;
@@ -242,7 +243,9 @@ impl EmitState {
                         position += 1;
                     }
                     let field_vis = if field.is_public || is_extern || self.every_item_public { "pub " } else { "" };
-                    body.push(&format!("    {}{}: {},\n", field_vis, escaped_name(&field_text), self.boxed_ty(&text, &field_text, lowered)));
+                    let written = self.boxed_ty(&text, &field_text, lowered);
+                    lowered_fields.push((escaped_name(&field_text), nikaia_std::block::Text::from(written.to_string())));
+                    body.push(&format!("    {}{}: {},\n", field_vis, escaped_name(&field_text), written));
                 }
                 let mut hidden: i64 = 0;
                 if seeded { hidden = emit_seeds_finish(&mut walk.place, 0); }
@@ -260,6 +263,8 @@ impl EmitState {
                 out.push(&format!("{}struct {}{} {{\n", vis, escaped_name(&text), emit_angled(&parts)));
                 out.append(&body);
                 out.push("}\n");
+                let copied_by = is_public || !self.facts.struct_copies.is_empty();
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { out.push(&emit_item_copied(&escaped_name(&text), slots.len() as i64, &lowered_fields, vis, &emit_item_copied_structs(world, &self.borrowing))); }
                 if by_hand {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
                     let applied = emit_angled(&emit_seeds_applied(0, hidden));
@@ -645,5 +650,68 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
         }
     }
     names.iter().cloned().collect::<Vec<_>>()
+}
+
+pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
+    let count = if lifetimes > 0 { lifetimes } else { 1 };
+    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut kept: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut k: i64 = 0;
+    while k < count {
+        own.push(if k == 0 { String::from("'a") } else { format!("'a{}", k) });
+        kept.push("'k");
+        k += 1;
+    }
+    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    parts.reserve(fields.iter().size_hint().0); for (field, ty) in fields.iter() {
+        let mut plain = nikaia_std::block::Text::from(ty.to_string());
+        let mut n: i64 = 1;
+        while n < count {
+            plain = emit_renamed_lifetime(&plain, &format!("'a{}", n), "'a");
+            n += 1;
+        }
+        let copied = match emit_item_copied_field(&format!("self.{}", field), &plain, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        parts.push(format!("{}: {}", field, copied));
+    }
+    let a = nikaia_std::block::Text::from(own.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+    let target = nikaia_std::block::Text::from(kept.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+    format!("impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    {}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {}<{}> {{\n        {} {{ {} }}\n    }}\n}}\n", a, name, a, vis, name, target, name, nikaia_std::block::Text::from(parts.join(", ")))
+}
+
+pub(crate) fn emit_item_copied_field(at: &str, ty: &str, borrowing: &collections::BTreeSet<String>) -> Option<String> {
+    if !ty.contains("'a") { return Some(format!("{}.clone()", at)); }
+    if ty == "&'a str" { return Some(format!("keep.copied({})", at)); }
+    let either = "nikaia_std::either_text::EitherText<'a>";
+    if ty == either { return Some(format!("nikaia_std::either_text::EitherText::from(keep.copied(&{}))", at)); }
+    let inner = nikaia_std::index::or(emit_item_copied_inner(ty, "Option<"), || nikaia_std::index::or(emit_item_copied_inner(ty, "Vec<"), || "".into()).into());
+    if !inner.is_empty() {
+        let element = match emit_item_copied_field("(*__nikaia_one)", &inner, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" };
+        let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" };
+        return Some(format!("{}.{}().map(|__nikaia_one| {}){}", at, walked, element, collected));
+    }
+    let named = match ty.strip_suffix("<'a>") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if borrowing.contains(nikaia_std::index::as_text(&named)) { return Some(format!("{}.__copied(keep)", at)); }
+    None
+}
+
+pub(crate) fn emit_item_copied_inner(ty: &str, open: &str) -> Option<String> {
+    let rest = match ty.strip_prefix(AsRef::<str>::as_ref(open)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(nikaia_std::block::Text::from(match rest.strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
+}
+
+pub(crate) fn emit_item_copied_structs(world: &EmitWorld<'_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, is_extern, .. } => {
+                let is_extern = *is_extern; let name = *name;
+                let text = emit_text(world, name);
+                if borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern { out.insert(text); }
+            },
+            _ => { },
+        }
+    }
+    out
 }
 

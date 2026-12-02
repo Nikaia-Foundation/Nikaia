@@ -425,6 +425,11 @@ fn lives_in_a_local_keep(keep: ref KeepAt) -> bool {
 /// How `--tethers` names an argument made in a call (ADR-tether-v1 D24), from the
 /// key the keep plan files it under: `e#0` is *the argument made for `e`*.
 fn an_argument(key: ref String) -> String {
+    // **A copy of a struct of views** (owner, 2026-12-02,
+    // ADR-grammar-typed-read-v2 D7): where the copy is made is named.
+    if key.starts_with("clone@") {
+        return "the copy `.clone()` makes of a struct of views"
+    }
     let parts: Vec[ref String] = key.split("#").collect()
     if parts.len() < 2 {
         return f"what `{key}` reads"
@@ -541,7 +546,7 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
         // **An argument it made in a call** (D24) is there too.
         for (id, keep) in plan.calls {
             let (_, callee) = id
-            if callee.contains("#") && goes_in_the_callers_keep(keep) {
+            if (callee.contains("#") || callee.starts_with("clone@")) && goes_in_the_callers_keep(keep) {
                 names.push(an_argument(callee))
             }
         }
@@ -555,7 +560,7 @@ pub fn tethers_report(texts: ref Vec[String], ledger: ref Ledger, here: ref coll
         }
         for (id, keep) in plan.calls {
             let (_, callee) = id
-            if callee.contains("#") {
+            if callee.contains("#") || callee.starts_with("clone@") {
                 said.push(f"    {an_argument(callee)} lives {keep_words(keep)}\n")
                 continue
             }

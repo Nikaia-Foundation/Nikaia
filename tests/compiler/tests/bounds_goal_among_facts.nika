@@ -1,0 +1,43 @@
+// #3089: the bounds walk answers a question whose goal is one of its facts,
+// a conjunction of such, or a comparison of two integer constants (`1 >= 0`,
+// the loop's `k >= 0` at its entry) itself, without handing it to the proofs
+// layer (ADR-270 D19 as amended on #2977). The `--bounds` rows stay the same;
+// the questions asked (`NIKAIA_WORK_LOG`'s `asks`) are the others alone.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"among\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn pick(a: ref Vec[i64], i: i64) -> i64 {\n\tif i >= 0 && i < a.len() {\n\t\tlet x = a[i]\n\t\tlet y = a[i]\n\t\treturn x + y\n\t}\n\treturn 0\n}\n\nfn total(a: ref Vec[i64]) -> i64 {\n\tlet mut s = 0\n\tlet mut k = 1\n\twhile k < a.len() {\n\t\ts = a[k]\n\t\tk += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tprintln(pick([1, 2], 1) + total([1, 2, 3]))\n}\n",
+	)
+	let checked = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: dir, env: [("NIKAIA_WORK_LOG", f"{dir}/work.log")])
+	for line in checked.stdout.lines() {
+		if !line.starts_with("Checked") {
+			println(line)
+		}
+	}
+	let log = fs::read_to_string("work.log", tmp)
+	for line in log.lines() {
+		let words: Vec[String] = line.split(" ").collect()
+		if words.len() >= 6 {
+			println(f"walks {words[3]} asks {words[5]}")
+		}
+	}
+}

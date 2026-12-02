@@ -2064,6 +2064,22 @@ impl EmitState {
             out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
             return
         }
+        // **A copy of a struct of views kept past its scope is a buffer of
+        // its own** (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): its
+        // text is copied into the keep the plan names (ADR-tether-v1 D9-D11,
+        // D24), by the `__copied` the struct's declaration wrote.
+        if name == "clone" && args.len() == 0 && receiver != null {
+            let on = receiver ?? return
+            if self.facts.struct_copies.contains_key(node_key(on)) {
+                let keep = self.copy_keep(walk, scope.function, flow.statement, node_key(on))
+                if keep != null {
+                    out.push("(")
+                    self.emit_core_postfix_base(world, walk, out, host, on, depth, flow, scope)
+                    out.push(f").__copied({keep ?? ""})")
+                    return
+                }
+            }
+        }
         // **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34,
         // #1184): each part copied by its own word, as the checker said.
         if name == "clone" && args.len() == 0 && receiver != null {
