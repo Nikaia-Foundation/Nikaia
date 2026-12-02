@@ -84,7 +84,7 @@ word.
 * Whether `error` in an arm that names a type is narrowed to that type, so
   that what only that type has is reached without a pattern that binds it.
   It would hold for `match error` alike and is a question of its own.
-* A `catch` with arms over a joining block (`overlap`, ADR-308): the same rule
+* A `catch` with arms over a joining block (`async { … }`, ADR-308): the same rule
   is expected to hold, and the record that builds this checks it.
 
 ## 5. Consequences

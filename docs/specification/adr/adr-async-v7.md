@@ -127,7 +127,7 @@ a child task.
 | :--- | :--- | :--- |
 | `async` (Part I 8.1.2) | the enclosing `async { }` or block | wait for all, keep every failure |
 | `par_iter` (Part II 12.6) | the call | per element: results in input order, every failure kept (D26) |
-| `select` (Part II 12.4) | the block | the first wins, the rest are cancelled |
+| `async(race)` (Part II 12.4; `select` until D44 is built) | the block | the first to end wins, or the first value with `task::Race::FirstOk`; the rest are cancelled (D44) |
 | `supervisor::run` (Part II 12.8) | the call | restart by strategy and policy |
 | `serve` (ADR-326) | the server | one per connection, by admission |
 | `async(detached)` (Part I 8.2) | the process | nobody waits but `main`'s drain; a bound handle is the receiver |
@@ -136,7 +136,7 @@ Part I 8.1.2 states the model - group, capture, block, four ends, receiver -
 and every other section that starts tasks (8.2, Part II 12.4, 12.6, 12.8, the
 `serve` text) states its policy and refers to it. `async` and `select` are the
 pair of ADR-292 D15: both start every task; `async` keeps every result,
-`select` the first.
+`select` the first. D44 makes the race a policy of `async`: `async(race)`.
 
 ### Starting a task and waiting for it
 
@@ -545,7 +545,7 @@ let n = h.join() catch { [] }                               // a catch where it 
    detached task nobody joins, standard error (ADR-346 D6).
 
 A cancellation the program asks for (`h.cancel()`, the losing arm of a
-`select`, a join's `on_timeout: task::OnTimeout::Cancel`) is not a failure: it
+`select` (`async(race)`, D44), a join's `on_timeout: task::OnTimeout::Cancel`) is not a failure: it
 runs no fallback. `task::OverBudget` (D19) and a deadline's `task::TimedOut`
 (D16) are failures and run it. A handle a `join` took is used up, and a later
 use of it is `NK2105`; `NK2118`, which refused a mention after a `catch` had
@@ -757,7 +757,7 @@ Tasks": a `select` arm is a task (D1). Part II 12.7 keeps "Work That Borrows:
 
 ## 6. What this does not decide
 
-* A pending value or a handle as a `select` arm.
+* A pending value or a handle as a task of `async(race)` (D44).
 * Cancelling the other tasks of a group at the first failure (ADR-292 §6
   stands, as an option, if it comes).
 * Naming any group other than the enclosing one and the process; `detached`
@@ -937,3 +937,38 @@ has a receiver and none is dropped without a trace, and a program that ends with
 no word about why breaks that. A read of `a` after a mention that can receive its
 failure therefore throws `task::Abandoned`, and the checker counts it at that read
 like any thrown error.
+
+### D44 - A race is a policy of `async`: `async(race)` replaces `select` (owner, 2026-12-02, by D4 and D14; #1237).
+
+A race starts every task like `async { … }` and differs only in its group's
+policy (D4), so it is written as one: `async(race) { … }`, each statement of the
+block one task, as in the group. Two policies are kept; the default needs no word:
+
+* `async(race) { … }`: the first task that ends wins, whether it gives a value or
+  fails. Its failure is the block's failure and leaves from it like any failure
+  that arrives (D22); the others are cancelled.
+* `async(race: task::Race::FirstOk) { … }`: the first task that gives a value
+  wins; a failure of the others waits. Only where every task fails does the block
+  fail, with all the failures together as one error, `task::AllFailed`, which
+  keeps each in the order the tasks are written. The policy is a qualified `std`
+  value like `task::OnTimeout::Cancel`, not a bare word.
+
+The losers are cancelled through their group, as a block's end cancels what is
+left of it; that is not a failure (D22) and runs no fallback. There is no
+`cancel_on:`: only a handle cancels a task (D14), and a race's policy is the one
+place the block says when its others stop.
+
+The block has a value only where every task gives the same type: `let x =
+async(race) { fetch_a()  fetch_b() }`. Where the types differ the block gives
+nothing and each statement works for itself, as in `async { … }`: `async(race) {
+x = fetch_a()  timer::after(1s) }`. `within:` and `limit:` keep their meaning on
+it (D15, D16).
+
+`select` goes the way of `spawn`, `overlap` and `task::scope` (D39): the checker
+warns at each `select` with the edit that writes `async(race) { … }` where its
+arms are calls whose value the block gives or drops, and without an edit where an
+arm binds its value for a body of its own; `nikaia fix` makes the edits. The move
+that removes `select` retires the warning's code with it. Until `async(race)` is
+built, Part II 12.4 counts an arm that fails as an arm that ended first, the
+default policy here, so a program written today keeps its meaning across the
+change.
