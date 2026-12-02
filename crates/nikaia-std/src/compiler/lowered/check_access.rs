@@ -21,7 +21,7 @@ impl CheckState {
         let shown = ty.trim_start_matches('&');
         let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let package = nikaia_std::block::Text::from(shown.before(at.start).to_string());
-        if !self.modules.contains(&package) { return; }
+        if !self.modules.contains(nikaia_std::index::as_text(&package)) { return; }
         let name = nikaia_std::block::Text::from(field.name.to_string());
         self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string()));
         self.findings.push(check_refusal("NK1110", span, format!("You can't reach `{}.{}` from here: it's private to `{}`.", ty, name, package), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package))));
@@ -32,10 +32,10 @@ impl CheckState {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
         let item = nikaia_std::block::Text::from(name.after(at.end).to_string());
-        let helper = of_std && self.std_modules.contains(&module) && !self.modules.contains(&module);
-        if !(self.modules.contains(&module) || helper) || contract.public { return; }
+        let helper = of_std && self.std_modules.contains(nikaia_std::index::as_text(&module)) && !self.modules.contains(nikaia_std::index::as_text(&module));
+        if !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) || contract.public { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }
-        let help: String = if self.modules.contains(&module) { format!("Write `pub fn {}` in `{}`, or use something it makes public.", item, module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
+        let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write `pub fn {}` in `{}`, or use something it makes public.", item, module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
         self.findings.push(check_refusal("NK1110", span, format!("You can't use `{}` from here: it's private to `{}`.", item, module), vec![String::from("Everything is private to its package unless it's declared `pub`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -61,7 +61,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_struct_nothing_declares(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
-        let is_a_function = world.own.functions.contains_key(name) || world.library.functions.contains_key(name) || world.own.functions.contains_key(&format!("{}::new", name));
+        let is_a_function = world.own.functions.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", name))));
         let mut note: String = String::from("Braces after a name build a struct, and no struct of that name is declared here or in a package you use.");
         let mut help: String = String::from("Declare the `struct`, or fix the name.");
         if is_a_function {
@@ -90,8 +90,8 @@ impl CheckState {
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                        for name in first.iter() { if !names.contains(name) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
-                        for name in names.iter() { if !first.contains(name) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
+                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
+                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
                         missing.sort();
                         self.findings.push(check_refusal("NK1155", span, format!("The alternatives of this pattern don't all bind the same names: `{}`.", nikaia_std::block::Text::from(missing.join("`, `"))), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
                         break;
@@ -167,7 +167,7 @@ pub fn check_access_inside_std(findings: &[CheckFinding], reached: &collections:
 pub fn check_access_in_own_tests(findings: &[CheckFinding], reached: &collections::BTreeMap<i64, String>, tested: &collections::BTreeSet<String>) -> Vec<CheckFinding> {
     let mut kept: Vec<CheckFinding> = vec![];
     kept.reserve(findings.iter().size_hint().0); for f in findings.iter() {
-        if f.code == "NK1110" && tested.contains(nikaia_std::index::or(reached.get(&(f.span.start as i64)), || "")) { continue; }
+        if f.code == "NK1110" && tested.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(reached.get(&(f.span.start as i64)), || "")))) { continue; }
         kept.push(f.clone());
     }
     kept

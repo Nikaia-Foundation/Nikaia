@@ -84,7 +84,7 @@ pub(crate) fn same_resource(kind: &str, named: Option<&str>, unnameable: bool) -
 
 pub fn verdict(earlier: &Operation, later: &Operation) -> Verdict {
     let bound = written_or_nothing((earlier.binds).as_deref());
-    if earlier.binds.is_some() && later.mentions.contains(&bound) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
+    if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
     if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(nikaia_std::block::Text::from(bound.to_string())); }
     for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) { return conflict(a, b); } } }
     Verdict::Overlap

@@ -34,7 +34,7 @@ pub(crate) fn result_from_as_written(names: &winnow_grammar::InternerContext, it
     }
     if written.is_empty() { return; }
     for source in sources.iter_mut() {
-        let named = match written.remove(&(*source).key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let named = match written.remove(nikaia_std::index::as_text(&(*source).key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         (*source).borrows = named;
         (*source).returns = String::from("");
     }

@@ -36,7 +36,7 @@ impl CheckState {
                 return;
             },
         }
-        if self.structs.contains_key(name) { self.declared_use(func, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) { self.declared_use(func, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

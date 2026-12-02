@@ -189,8 +189,8 @@ impl CheckState {
         let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
         if changes { local.changing = true; }
         if asked { local.without_mut = Some(CheckImmutable { at: span.clone(), kind: CheckKind::Parameter, over: String::from("") }); }
-        let opened = self.flow.open_params.remove(&local.name);
-        if self.flow.lent_params.remove(&local.name) {
+        let opened = self.flow.open_params.remove(nikaia_std::index::as_text(&local.name));
+        if self.flow.lent_params.remove(nikaia_std::index::as_text(&local.name)) {
             if a_tuple(&local.ty) { local.lent = true; }
             if check_owned_text(&local.ty) { self.flow.lent_text_params.insert(local.id); }
         }

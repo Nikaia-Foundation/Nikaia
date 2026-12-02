@@ -130,7 +130,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
         keys.reserve(ledger.functions.iter().size_hint().0); for (key, _) in ledger.functions.iter() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
         for key in keys.iter() {
             let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            contract.stores = nikaia_std::index::or(fresh.remove(key), || vec![].into());
+            contract.stores = nikaia_std::index::or(fresh.remove(nikaia_std::index::as_text(&key)), || vec![].into());
         }
     }
 }

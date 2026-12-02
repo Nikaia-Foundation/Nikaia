@@ -1367,6 +1367,13 @@ fn length_given(mut arena: logic::TermArena, words: ref winnow_grammar::Interner
                 else => return null,
             }
         },
+        // A copy is as long as what it copies (#2890).
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if !args.is_empty() || words.resolve(method) != "clone" {
+                return null
+            }
+            return length_given(arena, words, receiver, scope, pinned)
+        },
         Expr::Call { func, args, .. } => {
             if args.len() != 1 {
                 return null

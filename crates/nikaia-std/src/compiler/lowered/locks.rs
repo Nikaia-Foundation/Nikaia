@@ -77,7 +77,7 @@ pub fn locks_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     let answer = locking_callees_first(&graph, &declared, library, &ledger);
     for (name, holds) in answer.functions.iter() {
         let holds = *holds;
-        let contract = match ledger.functions.get_mut(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.touches_a_lock = holds;
     }
     ledger.code_locks.extend(answer.fields);
@@ -228,7 +228,7 @@ pub(crate) fn settled(touches: &collections::BTreeMap<String, Lock>, own: &Ledge
             let field = slice(&c, 6, c.len() as i64);
             let settled = if published(own, &field) { holds.clone().or(&Lock::Undecided) } else { holds.clone() };
             answer.fields.insert(field, settled);
-        } else if own.functions.contains_key(name) { answer.functions.insert(nikaia_std::block::Text::from(name.to_string()), holds.clone()); }
+        } else if own.functions.contains_key(nikaia_std::index::as_text(&name)) { answer.functions.insert(nikaia_std::block::Text::from(name.to_string()), holds.clone()); }
     }
     answer
 }
@@ -291,10 +291,10 @@ pub(crate) fn locking_callees_first(graph: &collections::BTreeMap<String, Reache
 }
 
 pub(crate) fn edge_of(graph: &collections::BTreeMap<String, Reaches>, library: &Ledger, callee: &str) -> Option<String> {
-    if graph.contains_key(callee) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
-    if library.functions.contains_key(callee) { return None; }
+    if graph.contains_key(nikaia_std::index::as_text(&callee)) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
+    if library.functions.contains_key(nikaia_std::index::as_text(&callee)) { return None; }
     let constructed = format!("{}::new", callee);
-    if graph.contains_key(&constructed) { return Some(constructed); }
+    if graph.contains_key(nikaia_std::index::as_text(&constructed)) { return Some(constructed); }
     None
 }
 
@@ -310,7 +310,7 @@ pub(crate) struct Components {
 
 pub(crate) fn callees_first(graph: &collections::BTreeMap<String, Reaches>, library: &Ledger) -> Vec<Vec<String>> {
     let mut walk = Components { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
-    for (name, _) in graph.iter() { if !walk.index.contains_key(name) { connect(graph, library, name, &mut walk); } }
+    for (name, _) in graph.iter() { if !walk.index.contains_key(nikaia_std::index::as_text(&name)) { connect(graph, library, name, &mut walk); } }
     walk.units
 }
 
@@ -324,10 +324,10 @@ pub(crate) fn connect(graph: &collections::BTreeMap<String, Reaches>, library: &
     for callee in reaches.callees.iter() {
         let to = match edge_of(graph, library, callee) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut reached: i64 = -1;
-        if !walk.index.contains_key(&to) {
+        if !walk.index.contains_key(nikaia_std::index::as_text(&to)) {
             connect(graph, library, &to, walk);
             reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, &to), || -1);
-        } else if walk.open.contains(&to) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, &to), || -1); }
+        } else if walk.open.contains(nikaia_std::index::as_text(&to)) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, &to), || -1); }
         let mine = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, name), || 0);
         if reached >= 0 && reached < mine { walk.low.insert(nikaia_std::block::Text::from(name.to_string()), reached); }
     }
@@ -335,7 +335,7 @@ pub(crate) fn connect(graph: &collections::BTreeMap<String, Reaches>, library: &
     let mut unit: Vec<String> = vec![];
     loop {
         let top = match walk.stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        walk.open.remove(&top);
+        walk.open.remove(nikaia_std::index::as_text(&top));
         let last = top == name;
         unit.push(top);
         if last { break; }
@@ -352,7 +352,7 @@ pub(crate) fn is_a_variant(declared: &collections::BTreeSet<String>, callee: &st
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for part in callee.split("::") { parts.push(nikaia_std::block::Text::from(part.to_string())); }
     if parts.len() < 2 || *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) } == "new" { return false; }
-    declared.contains(&struct_type(callee))
+    declared.contains(nikaia_std::index::as_text(&(struct_type(callee))))
 }
 
 pub(crate) fn published(own: &Ledger, field: &str) -> bool {

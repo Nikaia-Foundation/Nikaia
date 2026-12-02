@@ -52,14 +52,14 @@ pub(crate) fn check_core_call_on_reached(state: &mut CheckState, key: Option<&st
         None => None,
     }, || "".into());
     let inside_a_task = !state.task_bindings.is_empty();
-    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(&current), || CheckMethodCalls::empty());
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     if have {
-        let fresh = !calls.resolved.contains(&written);
+        let fresh = !calls.resolved.contains(nikaia_std::index::as_text(&written));
         let named: Option<collections::BTreeSet<String>> = match state.flow.swallowed.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if named.is_none() { calls.swallowed.remove(&written); } else if fresh || calls.swallowed.contains_key(&written) {
+        if named.is_none() { calls.swallowed.remove(nikaia_std::index::as_text(&written)); } else if fresh || calls.swallowed.contains_key(nikaia_std::index::as_text(&written)) {
             let here: collections::BTreeSet<String> = nikaia_std::index::or(named, || collections::BTreeSet::new().into());
             let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
             if fresh { kept = here.copy_owned(); } else {
@@ -67,7 +67,7 @@ pub(crate) fn check_core_call_on_reached(state: &mut CheckState, key: Option<&st
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || collections::BTreeSet::new().into());
-                for error in before.iter() { if here.contains(error) { kept.insert(nikaia_std::block::Text::from(error.to_string())); } }
+                for error in before.iter() { if here.contains(nikaia_std::index::as_text(&error)) { kept.insert(nikaia_std::block::Text::from(error.to_string())); } }
             }
             calls.swallowed.insert(nikaia_std::block::Text::from(written.to_string()), kept);
         }
@@ -181,7 +181,7 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
             }
             if args.is_empty() {
                 for (trait_name, types) in world.library.implementations.iter() {
-                    if types.contains(name) {
+                    if types.contains(nikaia_std::index::as_text(&name)) {
                         let found = resolve_method(world, &format!("{}::{}", trait_name, entry));
                         if found.is_some() { return std::convert::identity(found); }
                     }
@@ -198,12 +198,12 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
 pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
-            if args.is_empty() && state.type_parameters.contains_key(name) {
+            if args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) {
                 let bounds: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&state.type_parameters, name) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into());
-                for bound in bounds.iter() { if !world.own.traits.contains_key(bound) && (bound == "Ord" || !wants_order && (bound == "Eq" || bound == "Hash")) { return true; } }
+                for bound in bounds.iter() { if !world.own.traits.contains_key(nikaia_std::index::as_text(&bound)) && (bound == "Ord" || !wants_order && (bound == "Eq" || bound == "Hash")) { return true; } }
                 return false;
             }
         },
@@ -220,7 +220,7 @@ pub(crate) fn check_core_call_on_cloned_parameter(state: &CheckState, world: &Ch
     if world.own.traits.contains_key("Clone") { return false; }
     match on {
         Ty::Named { name, args, .. } => {
-            if args.is_empty() && state.type_parameters.contains_key(name) {
+            if args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) {
                 let bounds: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&state.type_parameters, name) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -250,7 +250,7 @@ pub(crate) fn check_core_call_on_clones(beside: &collections::BTreeMap<String, V
 pub(crate) fn check_core_call_on_unhashed(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, bounds: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> Option<Ty> {
     match on {
         Ty::Named { name, args, .. } => {
-            if args.is_empty() && bounds.contains_key(name) {
+            if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
                 let held: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&bounds, name) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -853,7 +853,7 @@ pub(crate) fn check_core_call_on_receiver_offset(contract: &FnContract) -> i64 {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
-    let own = world.own.functions.contains_key(key);
+    let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     let offset = check_core_call_on_receiver_offset(contract);
     let mut i: i64 = 0;
     for given in args.iter() {
@@ -994,7 +994,7 @@ pub(crate) fn check_core_call_on_tuple_fits(parts: &[Ty], want: &Ty) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], at: i64, var: &str, span: &Span) {
     if at >= args.len() as i64 || at >= found.len() as i64 { return; }
-    let want: Ty = check_core_call_on_written(&nikaia_std::index::or(match bound.get(var) {
+    let want: Ty = check_core_call_on_written(&nikaia_std::index::or(match bound.get(nikaia_std::index::as_text(&var)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown));
@@ -1060,7 +1060,7 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(&current), || CheckMethodCalls::empty());
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     calls.joined.extend(set.iter().cloned());
     state.methods.insert(current, calls);
 }
@@ -1317,11 +1317,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         if hands_back_a_sequence { state.flow.caught = true; }
     }
     let callee: Option<FnContract> = Some(contract.clone());
-    state.call_keepers = nikaia_std::index::or(match world.keepers.get(key) {
+    state.call_keepers = nikaia_std::index::or(match world.keepers.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeMap::new().into());
-    let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(key), (callee).as_ref(), span);
+    let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {
@@ -1342,7 +1342,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         state.flow.guarded = outer_guarded;
         failed_through = check_core_call_on_failed_through(state, args, &through, &seen, key, on, node, hands_back_a_sequence);
     }
-    if world.own.functions.contains_key(key) { check_core_call_code_args(state, world, (callee).as_ref(), key, args, span); } else { check_core_call_std_code_args(state, world, (callee).as_ref(), key, args, parallel, span); }
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { check_core_call_code_args(state, world, (callee).as_ref(), key, args, span); } else { check_core_call_std_code_args(state, world, (callee).as_ref(), key, args, parallel, span); }
     if parallel && (entry == "map" || entry == "filter" || entry == "for_each") && args.len() == 1 { check_walks_a_lambda_against_itself(state, world, on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     if key == "Par::fold" && args.len() >= 3 {
         check_walks_a_lambda_against_itself(state, world, on, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, span);
@@ -1502,7 +1502,7 @@ pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld
     let written = check_walked_written(receiver, world.words);
     let mut help: String = format!("Call it first, `{}(…).{}()`, for a method of what it hands back.", written, entry);
     let named = match receiver {
-        Expr::Variable(_, _) => state.structs.contains_key(&written) || world.own.types.contains_key(&written) || world.library.types.contains_key(&written) || mem_offered(&written),
+        Expr::Variable(_, _) => state.structs.contains_key(nikaia_std::index::as_text(&written)) || world.own.types.contains_key(nikaia_std::index::as_text(&written)) || world.library.types.contains_key(nikaia_std::index::as_text(&written)) || mem_offered(&written),
         _ => false,
     };
     if named { help = format!("`{}` here is its constructor: call it, `{}(…)` with the options it takes, and call `{}` on the value it makes, or write `{}::{}(…)` for a function of the type.", written, written, entry, written, entry); }
@@ -1591,7 +1591,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     }
     let mut found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", type_name, entry));
     if found.is_none() { found = check_core_call_on_fallback(&state, world, &on, entry); }
-    if found.is_none() && entry == "clone" && args.is_empty() && (state.structs.contains_key(&type_name) || state.enums.contains_key(&type_name) || world.own.types.contains_key(&type_name) || check_core_call_on_library_struct(world, &type_name)) {
+    if found.is_none() && entry == "clone" && args.is_empty() && (state.structs.contains_key(nikaia_std::index::as_text(&type_name)) || state.enums.contains_key(nikaia_std::index::as_text(&type_name)) || world.own.types.contains_key(nikaia_std::index::as_text(&type_name)) || check_core_call_on_library_struct(world, &type_name)) {
         if check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &on) { return check_core_call_on_owned(&on); }
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("`{}` has no method called `clone`.", type_name), notes: vec![format!("`{}` holds a value that does not copy - a task's handle, a lock, a socket, a file, a child process or a channel's end - so it has no copy either.", type_name)], help: Some(String::from("Hand the value itself on, or keep the handle in a `Shared` that both places reach.")), labels: vec![], edit: None });
         return Ty::Unknown;
@@ -1864,7 +1864,7 @@ pub(crate) fn check_core_call_on_parameters_in(state: &CheckState, ty: &Ty) -> c
         let one = match stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         match one {
             Ty::Named { ref name, ref args, .. } => {
-                if args.is_empty() && state.type_parameters.contains_key(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
+                if args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
                 stack.reserve(args.iter().size_hint().0); for arg in args.iter() { stack.push(arg.clone()); }
             },
             Ty::Tuple(ref parts) => { stack.reserve(parts.iter().size_hint().0); for part in parts.iter() { stack.push(part.clone()); } },
@@ -1887,7 +1887,7 @@ pub(crate) fn check_core_call_on_weighs(state: &mut CheckState, on: &Ty, entry: 
     if base != "Sender" && !(locked && (entry == "set" || entry == "set(after)" || entry == "new")) { return; }
     let found = check_core_call_on_parameters_in(&state, &on.unseen());
     if found.is_empty() { return; }
-    let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match state.facts.weighed.get(&current) {
+    let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match state.facts.weighed.get(nikaia_std::index::as_text(&current)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeSet::new().into());
@@ -1902,7 +1902,7 @@ pub(crate) fn check_core_call_on_weighed_through(state: &mut CheckState, key: &s
     let mut edges: collections::BTreeSet<(String, String, String)> = collections::BTreeSet::new();
     for (param, ty) in bound.iter() { for own in check_core_call_on_parameters_in(&state, ty) { edges.insert((nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::Text::from(own.to_string()))); } }
     if edges.is_empty() { return; }
-    let mut held: collections::BTreeSet<(String, String, String)> = nikaia_std::index::or(match state.facts.weighed_through.get(&current) {
+    let mut held: collections::BTreeSet<(String, String, String)> = nikaia_std::index::or(match state.facts.weighed_through.get(nikaia_std::index::as_text(&current)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeSet::new().into());
@@ -1921,9 +1921,9 @@ pub(crate) fn check_core_call_on_hashed_key(state: &mut CheckState, world: &Chec
     };
     if base != "HashMap" && base != "HashSet" || args.is_empty() || check_core_call_on_keyless(entry) { return; }
     for name in check_core_call_on_parameters_in(&state, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
-        let bounds = match state.type_parameters.get(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let bounds = match state.type_parameters.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut allowed = false;
-        for bound in bounds.iter() { if !world.own.traits.contains_key(bound) && bound == "Hash" { allowed = true; } }
+        for bound in bounds.iter() { if !world.own.traits.contains_key(nikaia_std::index::as_text(&bound)) && bound == "Hash" { allowed = true; } }
         if allowed { continue; }
         let what = if base == "HashSet" { "an element of a `HashSet`" } else { "a key of a `HashMap`" };
         state.findings.push(check_refusal("NK1248", span, format!("`{}` needs `{}: Hash`: `{}` is {}.", entry, name, name, what), vec![format!("`{}` can be any type the caller picks, and what a hash map or set keys by is hashed and compared, so it needs the bound that says how; `Eq` alone does not make a type hash.", name)], Some(format!("Write `[{}: Hash]`.", name))));

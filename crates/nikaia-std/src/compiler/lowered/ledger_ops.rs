@@ -14,16 +14,16 @@ pub fn published_entries(ledger: &Ledger, foreign: &collections::BTreeSet<String
 
 pub(crate) fn of_another(key: &str, foreign: &collections::BTreeSet<String>) -> bool {
     let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
-    parts.len() == 2 && foreign.contains(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) })
+    parts.len() == 2 && foreign.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) })))
 }
 
 pub fn stale_units(ledger: &Ledger, sources: &collections::BTreeMap<String, String>) -> Vec<String> {
     let mut moved: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (unit, hash) in sources.iter() {
         let recorded = nikaia_std::index::or(*nikaia_std::index::get(&ledger.sources, unit), || "");
-        if !ledger.sources.contains_key(unit) || recorded != hash { moved.insert(nikaia_std::block::Text::from(unit.to_string())); }
+        if !ledger.sources.contains_key(nikaia_std::index::as_text(&unit)) || recorded != hash { moved.insert(nikaia_std::block::Text::from(unit.to_string())); }
     }
-    for (unit, _) in ledger.sources.iter() { if !sources.contains_key(unit) { moved.insert(nikaia_std::block::Text::from(unit.to_string())); } }
+    for (unit, _) in ledger.sources.iter() { if !sources.contains_key(nikaia_std::index::as_text(&unit)) { moved.insert(nikaia_std::block::Text::from(unit.to_string())); } }
     let mut out: Vec<String> = vec![];
     out.reserve(moved.iter().size_hint().0); for unit in moved.iter() { out.push(nikaia_std::block::Text::from(unit.to_string())); }
     out
@@ -41,11 +41,11 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (field, holds) in other.code_locks.iter() {
         let holds = *holds;
         let parts: Vec<&str> = field.splitn(2, '.').collect::<Vec<_>>();
-        if qualified && declared.contains(*nikaia_std::index::get(&parts, 0)) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds.clone()); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds.clone()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&parts, 0)))) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds.clone()); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds.clone()); }
     }
     for (field, set) in other.code_throws.iter() {
         let parts: Vec<&str> = field.splitn(2, '.').collect::<Vec<_>>();
-        if qualified && declared.contains(*nikaia_std::index::get(&parts, 0)) { ledger.code_throws.insert(format!("{}::{}", prefix, field), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&parts, 0)))) { ledger.code_throws.insert(format!("{}::{}", prefix, field), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
     }
     let mut kept: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (from, to) in renames.iter() { if !qualified || *from != prefix { kept.insert(nikaia_std::block::Text::from(from.to_string()), nikaia_std::block::Text::from(to.to_string())); } }
@@ -78,7 +78,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         }
         if qualified {
             let mut fails: Vec<String> = vec![];
-            for kind in contract.fails_with.iter() { if declared.contains(kind) { fails.push(format!("{}::{}", prefix, kind)); } else { fails.push(nikaia_std::block::Text::from(kind.to_string())); } }
+            for kind in contract.fails_with.iter() { if declared.contains(nikaia_std::index::as_text(&kind)) { fails.push(format!("{}::{}", prefix, kind)); } else { fails.push(nikaia_std::block::Text::from(kind.to_string())); } }
             entry.fails_with = fails;
         }
         ledger.functions.insert(key_under(name, &prefix, qualified), entry);
@@ -174,7 +174,7 @@ pub(crate) fn qualified_default(text: &str, prefix: &str, declared: &collections
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let after_path = start >= 2 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 2)) as usize) } == ':';
-            if !after_path && declared.contains(&word) {
+            if !after_path && declared.contains(nikaia_std::index::as_text(&word)) {
                 out.push_str(prefix);
                 out.push_str("::");
             }

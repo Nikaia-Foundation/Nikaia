@@ -499,7 +499,7 @@ impl CheckState {
             _ => return false,
         };
         let key = match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut at: i64 = 0;
         for (param, _) in signature.params.iter() {
@@ -600,7 +600,7 @@ impl CheckState {
     pub(crate) fn a_view_kept_where_the_receiver_says_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, given: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-        let own = world.own.functions.contains_key(key);
+        let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
         let mut at: i64 = 0;
         while unsafe { nikaia_std::proven::add::<i64>(at, offset) } < signature.params.len() as i64 && ((at) as usize) < expected.len() {
             let i: i64 = at;
@@ -660,7 +660,7 @@ impl CheckState {
     pub(crate) fn a_settle_in_this_function(&mut self, fails: bool, pauses: bool) -> Option<String> {
         let current = nikaia_std::block::Text::from(match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string());
         let failing = fails && self.flow.throwing;
-        let before = nikaia_std::index::or(self.facts.settle_fns.get(&current), || false);
+        let before = nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&current)), || false);
         self.facts.settle_fns.insert(current, before || failing);
         let tail = if pauses { "" } else { "_sync" };
         if failing { return Some(format!("cleanup::settle_failing{}", tail)); }

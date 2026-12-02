@@ -705,13 +705,10 @@ fn prover_literal_fields(mut walk: ProverWalk, mut scope: ProverScope, name: ref
             }
         } else {
             // **A list written in the literal counts its items** (ADR-prover-walk-v1
-            // D3): `Tree { nodes: [n], root: 0 }`.
+            // D3): `Tree { nodes: [n], root: 0 }`; so do `Bytes([])`, a text
+            // literal and a part `buf[a..<b].clone()` (ADR-369 D2, #2890).
             let written = field.value ?? continue
-            let counted = match written {
-                Expr::ListLit { .. } => length_given(walk.arena, words, written, scope, walk.state.pinned),
-                Expr::ListRepeat { .. } => length_given(walk.arena, words, written, scope, walk.state.pinned),
-                else => null,
-            }
+            let counted = prover_length_of(walk, written, scope, words)
             if counted != null {
                 let length = length_of(path)
                 scope.ints.insert(length.clone())
@@ -5356,13 +5353,23 @@ fn prover_entry_properties(mut walk: ProverWalk, mut scope: ProverScope, mut par
 }
 
 /// Whether a block is `assert`s and then one expression, which binds and
-/// changes nothing.
+/// changes nothing; or a literal bound to a name first, as a type's rule
+/// checks it (ADR-369 D2, #2890): `{ let slot = Slot { … }; assert(…); slot }`
+/// binds only a name of its own.
 fn prover_claims_then_value(block: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
     let last = block.stmts.len() - 1
     if last < 0 {
         return false
     }
-    for k in 0..<last {
+    let first = match block.stmts[0].node {
+        Stmt::Let { names, mutable, value, .. } => match value {
+            Expr::StructLit { .. } => last > 0 && names.len() == 1 && !mutable,
+            else => false,
+        },
+        else => false,
+    }
+    let from = if first { 1 } else { 0 }
+    for k in from..<last {
         if !prover_a_claim_stmt(block.stmts[k].node, words) {
             return false
         }

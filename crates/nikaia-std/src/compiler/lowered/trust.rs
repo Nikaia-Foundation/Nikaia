@@ -164,14 +164,14 @@ pub(crate) fn sc_call(function: &str, source: &str, method: bool, config: &[Conf
 pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text: &str) {
     let mut marks: Vec<(String, i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for call in calls.iter() {
-        if call.marked && ledger.functions.contains_key(&call.function) {
+        if call.marked && ledger.functions.contains_key(nikaia_std::index::as_text(&call.function)) {
             let line = line_of_byte(text, call.at);
             marks.push((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{}", call.source, file, line)));
         }
     }
     marks.sort();
     for (function, _, mark) in marks.iter() {
-        let mut entry = match match ledger.functions.get(function) {
+        let mut entry = match match ledger.functions.get(nikaia_std::index::as_text(&function)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -342,7 +342,7 @@ pub(crate) fn mc_find(classes: &MapClasses, node: &str) -> String {
     let mut at: String = nikaia_std::block::Text::from(node.to_string());
     let mut moving = true;
     while moving {
-        let up = classes.parent.get(&at);
+        let up = classes.parent.get(nikaia_std::index::as_text(&at));
         if up.is_none() { moving = false; } else {
             let next = nikaia_std::block::Text::from(nikaia_std::index::or(up, || "").to_string());
             if next == at { moving = false; } else { at = next; }
@@ -431,7 +431,7 @@ pub(crate) fn tm_a_map_type(ty: &Type, words: &winnow_grammar::InternerContext) 
 
 pub(crate) fn tm_field_node(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> String { format!("f:{}", words.resolve(name)) }
 
-pub(crate) fn tm_a_map_field(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(words.resolve(name)) }
+pub(crate) fn tm_a_map_field(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) }
 
 pub(crate) fn tm_field_named(receiver: &Expr, words: &winnow_grammar::InternerContext, env: &MapEnv) -> Option<winnow_grammar::Symbol> {
     match receiver {
@@ -503,9 +503,9 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     for at in classes.lets.iter() {
         let at = nikaia_std::num::value(at);
         let node = format!("l:{}", at);
-        if !bad.contains(&mc_find(&classes, &node)) { plan.lets.insert(at); }
+        if !bad.contains(nikaia_std::index::as_text(&(mc_find(&classes, &node)))) { plan.lets.insert(at); }
     }
-    for slot in classes.slots.iter() { if !bad.contains(&mc_find(&classes, slot)) { plan.slots.insert(nikaia_std::block::Text::from(slot.to_string())); } }
+    for slot in classes.slots.iter() { if !bad.contains(nikaia_std::index::as_text(&(mc_find(&classes, slot)))) { plan.slots.insert(nikaia_std::block::Text::from(slot.to_string())); } }
     plan
 }
 
@@ -925,11 +925,11 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             let owner = nikaia_std::block::Text::from(words.resolve(name).to_string());
-            let followed = env.followed_structs.contains(&owner);
+            let followed = env.followed_structs.contains(nikaia_std::index::as_text(&owner));
             for field in fields.iter() {
                 let field_name = words.resolve(field.name);
                 let into = format!("{}.{}", owner, field_name);
-                if followed && env.map_fields.contains(&into) {
+                if followed && env.map_fields.contains(nikaia_std::index::as_text(&into)) {
                     let node = tm_field_node(field.name, words);
                     if field.value.is_some() { tm_into(&node, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, words, library, env, classes, walk); } else {
                         let id = tm_resolve(field.name.copy_owned(), &walk);
@@ -1010,7 +1010,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = words.resolve(method);
-            if env.sources.contains(name) && !env.own.contains(name) && says_trusted(words, config) { tm_nothing() } else if env.sources.contains(name) && !env.own.contains(name) { tm_from(name) } else if env.own.contains(name) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
+            if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) && says_trusted(words, config) { tm_nothing() } else if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) { tm_from(name) } else if env.own.contains(nikaia_std::index::as_text(&name)) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
         },
         _ => tm_never(),
     }
@@ -1030,7 +1030,7 @@ pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
         Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(words.resolve(one).to_string()) },
         _ => return tm_never(),
     };
-    if env.own.contains(&name) { return tm_never(); }
+    if env.own.contains(nikaia_std::index::as_text(&name)) { return tm_never(); }
     if env.cleaners.contains(nikaia_std::index::as_text(&name)) { return tm_nothing(); }
     let contract = match *nikaia_std::index::get(&library.functions, &name) { Some(__nikaia_value) => __nikaia_value, None => return tm_never() };
     if contract.provenance.is_some() {
@@ -1161,7 +1161,7 @@ pub(crate) fn es_sink_name(func: &Expr, words: &winnow_grammar::InternerContext,
         Expr::Variable(name, _) => {
             let name = *name;
             let written = words.resolve(name);
-            if tm_resolve(name.copy_owned(), walk) == -2 && !env.own.contains(written) && (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") { nikaia_std::block::Text::from(written.to_string()) } else { String::from("") }
+            if tm_resolve(name.copy_owned(), walk) == -2 && !env.own.contains(nikaia_std::index::as_text(&written)) && (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") { nikaia_std::block::Text::from(written.to_string()) } else { String::from("") }
         },
         _ => String::from(""),
     }

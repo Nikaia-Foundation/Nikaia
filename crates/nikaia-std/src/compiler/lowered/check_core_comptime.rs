@@ -445,7 +445,7 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
     let owner = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
     let mut entry: String = String::from("");
     let mut any = false;
-    let entries = match state.grammars.get(&owner) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let entries = match state.grammars.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     for one in entries.iter() {
         if !any {
             entry = nikaia_std::block::Text::from(one.to_string());
@@ -469,7 +469,7 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
         let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.facts.comptime_values.insert(key, kept);
     }
-    let contract = match world.own.functions.get(&format!("{}::{}", owner, entry)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, entry)))) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     nikaia_std::index::or(match signature.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

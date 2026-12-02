@@ -37,7 +37,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn bounds_wanted(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<collections::BTreeMap<String, Vec<String>>> {
-        if self.declared_bounds.contains_key(key) {
+        if self.declared_bounds.contains_key(nikaia_std::index::as_text(&key)) {
             return match *nikaia_std::index::get(&self.declared_bounds, key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -50,12 +50,12 @@ impl CheckState {
     pub(crate) fn a_bound_the_argument_does_not_meet(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, span: &Span) {
         let wanted = match self.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return };
         for (parameter, traits) in wanted.iter() {
-            let held = match bound.get(parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let actual = match a_named_type(&held) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let of_the_caller = self.type_parameters.contains_key(&actual);
+            let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
                 if self.answers_for(world, &actual, trait_name) { continue; }
-                let shape = (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(trait_name);
+                let shape = (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name));
                 let mut message: String = String::from("");
                 let mut note: String = String::from("");
                 let mut way_out: String = String::from("");
@@ -237,7 +237,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_std_name_without_its_module(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         if name.contains("::") { return; }
-        let known = self.binding(name).is_some() || resolve_call(world, name).is_some() || self.structs.contains_key(name) || self.enums.contains_key(name) || world.own.types.contains_key(name) || self.modules.contains(name) || self.grammars.contains_key(name) || name == "access_all" || name == "update_all" || is_hull(name);
+        let known = self.binding(name).is_some() || resolve_call(world, name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name)) || name == "access_all" || name == "update_all" || is_hull(name);
         if known { return; }
         let suffix = format!("::{}", name);
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -247,7 +247,7 @@ impl CheckState {
         let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
         if parts.len() < 2 { return; }
         let module = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()); ::core::mem::drop(parts);
-        if !self.std_modules.contains(&module) { return; }
+        if !self.std_modules.contains(nikaia_std::index::as_text(&module)) { return; }
         self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't available without its module.", name), vec![format!("`std` has `{}`, and it's reached through its module.", key), String::from("Only a few names are always available; the rest live in a module.")], Some(format!("Write `use std::{}` at the top of the file, and `{}(…)` here.", module, key))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -186,7 +186,7 @@ impl EmitState {
     pub(crate) fn emit_pattern_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let called = emit_text(world, name);
         out.push(&nikaia_std::block::Text::from(called.to_string()));
-        let found: Option<GrammarRule> = match walk.grammar_values.get(&nikaia_std::block::Text::from(called.to_string())) {
+        let found: Option<GrammarRule> = match walk.grammar_values.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(called.to_string())))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
@@ -231,7 +231,7 @@ impl EmitState {
                 Pattern::Ref { name: item, args: none, .. } => {
                     let item = *item;
                     if none.is_empty() {
-                        let declared = match walk.grammar_rule_types.get(&emit_text(world, item)) {
+                        let declared = match walk.grammar_rule_types.get(nikaia_std::index::as_text(&(emit_text(world, item)))) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         };
@@ -250,21 +250,21 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if called == "count" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains(&called) {
+        if called == "count" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) {
             out.push(&format!("{}(p = (", emit_count_rule()));
             self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) })?;
             out.push("))");
             return Ok(());
         }
-        if called == "here" && generics.is_empty() && args.is_empty() && !walk.grammar_rules.contains(&called) {
+        if called == "here" && generics.is_empty() && args.is_empty() && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) {
             out.push(&emit_here_rule());
             return Ok(());
         }
-        if called == "same_line" && generics.is_empty() && args.is_empty() && !walk.grammar_rules.contains(&called) {
+        if called == "same_line" && generics.is_empty() && args.is_empty() && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) {
             out.push(&emit_same_line_rule());
             return Ok(());
         }
-        if called == "span" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains(&called) {
+        if called == "span" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) {
             out.push(&format!("{}(p = (", emit_span_rule()));
             self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) })?;
             out.push("))");
@@ -350,7 +350,7 @@ pub(crate) fn emit_ungrouped(pattern: &Spanned<Pattern>) -> &Spanned<Pattern> {
 
 pub(crate) fn emit_is_a_binding_text(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern) -> bool {
     match pattern {
-        Pattern::Ref { name, generics, args } => { let name = *name; (emit_text(world, name) == "text" || emit_text(world, name) == "bytes") && generics.is_empty() && !args.is_empty() && !walk.grammar_nested && !walk.grammar_rules.contains(&emit_text(world, name)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Pattern::Ref { name, generics, args } => { let name = *name; (emit_text(world, name) == "text" || emit_text(world, name) == "bytes") && generics.is_empty() && !args.is_empty() && !walk.grammar_nested && !walk.grammar_rules.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }

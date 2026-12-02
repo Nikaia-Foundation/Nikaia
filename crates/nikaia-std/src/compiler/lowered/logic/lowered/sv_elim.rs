@@ -567,7 +567,7 @@ pub(crate) fn sv_omega_test_holds(atoms: &[SvAtom], names: &[String], values: &c
         let mut i: i64 = 0;
         while ((i) as usize) < a.row.cols.len() {
             let name = nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&a.row.cols, (i) as usize) } as i64));
-            let v = match values.get(name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+            let v = match values.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
             sum = sum + *nikaia_std::index::get(&a.row.ks, (i) as usize) * v;
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
@@ -629,7 +629,7 @@ pub(crate) fn sv_omega_test_run(title: &str, names: &[String], atoms: &[SvAtom],
             let model = theory.model();
             #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             values.reserve(names.iter().size_hint().0); for name in names.iter() {
-                let v = nikaia_std::index::or(model.get(&nikaia_std::block::Text::from(name.to_string())), || 0);
+                let v = nikaia_std::index::or(model.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))), || 0);
                 values.push(format!("{} = {}", name, v));
             }
             let ok = if sv_omega_test_holds(&atoms, &names, &model) { "the atoms hold" } else { "an atom fails" }; #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;

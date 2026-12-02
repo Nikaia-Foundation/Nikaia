@@ -1,0 +1,77 @@
+use std::collections
+
+fn make(s: String) -> String {
+    let mut o = String()
+    o.push_str(s)
+    o
+}
+
+// A map whose text keys are views and owned alike (ADR-282 D14) looked up
+// with an owned key (#2891).
+fn mixed_map(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+    let mut m: collections::BTreeMap[String, bool] = collections::BTreeMap()
+    for k in keys {
+        let n = k.split(":").last() ?? continue
+        m.insert(n, true)
+    }
+    for k in more {
+        let x = k.clone()
+        let b = m.get(x) ?? true
+        m.insert(x, b)
+    }
+    m.len()
+}
+
+fn mixed_hash(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+    let mut m: collections::HashMap[String, i64] = collections::HashMap()
+    for k in keys {
+        let n = k.split(":").last() ?? continue
+        m.insert(n, 1)
+    }
+    let mut found = 0
+    for k in more {
+        let x = k.clone()
+        if m.contains_key(x) {
+            found = found + 1
+        }
+        m.insert(x, 2)
+    }
+    found
+}
+
+fn mixed_set(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+    let mut m: collections::BTreeSet[String] = collections::BTreeSet()
+    for k in keys {
+        let n = k.split(":").last() ?? continue
+        m.insert(n)
+    }
+    let mut found = 0
+    for k in more {
+        let x = k.clone()
+        if m.contains(x) {
+            found = found + 1
+        }
+        m.insert(x)
+    }
+    found
+}
+
+// An owned key in a map of owned text, as before.
+fn owned_map(more: ref Vec[String]) -> i64 {
+    let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    for k in more {
+        let x = make(k)
+        let b = m.get(x) ?? 0
+        m.insert(x, b + 1)
+    }
+    m.len()
+}
+
+fn main() throws {
+    let keys = [make("a:b"), make("c:d")]
+    let more = [make("d"), make("e"), make("e")]
+    println(f"{mixed_map(keys, more)}")
+    println(f"{mixed_hash(keys, more)}")
+    println(f"{mixed_set(keys, more)}")
+    println(f"{owned_map(more)}")
+}

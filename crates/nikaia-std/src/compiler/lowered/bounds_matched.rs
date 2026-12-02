@@ -23,7 +23,7 @@ pub(crate) fn bm_class(words: &winnow_grammar::InternerContext, rules: &collecti
         Pattern::Ref { name, generics, args } => {
             let name = *name;
             let word = words.resolve(name);
-            if !generics.is_empty() || !args.is_empty() || rules.contains(word) { return None; }
+            if !generics.is_empty() || !args.is_empty() || rules.contains(nikaia_std::index::as_text(&word)) { return None; }
             if word == "digit" { return Some(bm_range(48, 57)); }
             if word == "hex_digit" { return Some(bm_range(48, 102)); }
             None
@@ -75,7 +75,7 @@ pub(crate) fn bm_bound(words: &winnow_grammar::InternerContext, rules: &collecti
     match what {
         Pattern::Ref { name, generics, args } => {
             let name = *name;
-            if generics.is_empty() && rules.contains(words.resolve(name)) {
+            if generics.is_empty() && rules.contains(nikaia_std::index::as_text(&(words.resolve(name)))) {
                 found.rule_binds.insert(nikaia_std::block::Text::from(bound_name.to_string()), nikaia_std::block::Text::from(words.resolve(name).to_string()));
                 return;
             }
@@ -134,7 +134,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
-            if contract.ensures.is_empty() || out.contains_key(key) { continue; }
+            if contract.ensures.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
@@ -164,7 +164,7 @@ pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &col
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
-            if contract.ensures.is_empty() || out.contains_key(key) { continue; }
+            if contract.ensures.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
@@ -197,7 +197,7 @@ pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &coll
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
-            if contract.requires.is_empty() || seen.contains(key) { continue; }
+            if contract.requires.is_empty() || seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             seen.insert(nikaia_std::block::Text::from(key.to_string()));
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut params: Vec<String> = vec![];
@@ -231,7 +231,7 @@ pub(crate) fn bm_each(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collecti
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
-            if contract.ensures_each.is_empty() || out.contains_key(key) { continue; }
+            if contract.ensures_each.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];

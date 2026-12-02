@@ -67,8 +67,8 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         true
     }
     pub(crate) fn copying_named(&self, name: &'a str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
-        if args.is_empty() && bounds.contains_key(name) {
-            let own = match bounds.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
+            let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return nikaia_std::list::contains(&own, &"Clone");
         }
         if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) { return false; }
@@ -78,13 +78,13 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
-        if seen.contains(&key) { return true; }
+        if seen.contains(nikaia_std::index::as_text(&key)) { return true; }
         seen.insert(key);
         if !self.all_copy(args, bounds, seen) { return false; }
-        if self.structs.contains_key(name) {
-            let fields = match self.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
+            let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
             let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-            let params = self.parameters.get(name);
+            let params = self.parameters.get(nikaia_std::index::as_text(&name));
             if params.is_some() {
                 let names = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
                 let mut at: i64 = 0;
@@ -99,18 +99,18 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             }
             return true;
         }
-        if self.enums.contains_key(name) { return self.all_copy(&self.payloads_of(name), bounds, seen); }
-        if self.beside.contains_key(name) {
-            let parts = match self.beside.get(name) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if self.enums.contains_key(nikaia_std::index::as_text(&name)) { return self.all_copy(&self.payloads_of(name), bounds, seen); }
+        if self.beside.contains_key(nikaia_std::index::as_text(&name)) {
+            let parts = match self.beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
             return self.all_copy(&parts, bounds, seen);
         }
         true
     }
     pub fn implements(&self, trait_name: &'a str, name: &str) -> bool {
-        if self.own.traits.contains_key(trait_name) { return false; }
+        if self.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { return false; }
         for ledger in [self.own, self.library] {
-            let types = match ledger.implementations.get(trait_name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if types.contains(name) { return true; }
+            let types = match ledger.implementations.get(nikaia_std::index::as_text(&trait_name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if types.contains(nikaia_std::index::as_text(&name)) { return true; }
         }
         false
     }
@@ -135,30 +135,30 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
         if nikaia_std::list::contains(&COMPARE_PLAIN, &name) { return true; }
-        if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) && !self.structs.contains_key(name) && !self.enums.contains_key(name) { return self.all_of(args, &how, seen); }
+        if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return self.all_of(args, &how, seen); }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
-        if seen.contains(&key) { return true; }
+        if seen.contains(nikaia_std::index::as_text(&key)) { return true; }
         seen.insert(key);
-        if *how == CompareStrength::Hashes && !self.own.types.contains_key(name) {
-            let contract = self.library.types.get(name);
+        if *how == CompareStrength::Hashes && !self.own.types.contains_key(nikaia_std::index::as_text(&name)) {
+            let contract = self.library.types.get(nikaia_std::index::as_text(&name));
             if contract.is_some() { return nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| __nikaia_it.hashes), || false); }
         }
-        let declared = self.structs.contains_key(name) || self.enums.contains_key(name) || self.beside.contains_key(name);
+        let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || self.beside.contains_key(nikaia_std::index::as_text(&name));
         if declared {
             if *how == CompareStrength::Hashes {
                 if self.implements("Hash", name) { return true; }
                 if self.implements("Eq", name) { return false; }
             } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { return self.implements("Ord", name); } else if self.implements("Eq", name) { return true; }
         }
-        if self.structs.contains_key(name) {
-            let fields = match self.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
+            let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
             let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-            let params = self.parameters.get(name);
+            let params = self.parameters.get(nikaia_std::index::as_text(&name));
             if params.is_some() {
                 let names = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
                 let mut at: i64 = 0;
@@ -175,12 +175,12 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             }
             return true;
         }
-        if self.enums.contains_key(name) {
+        if self.enums.contains_key(nikaia_std::index::as_text(&name)) {
             for held in self.payloads_of(name) { if !self.asking(&held, &how, seen) { return false; } }
             return true;
         }
-        if self.beside.contains_key(name) {
-            let parts = match self.beside.get(name) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if self.beside.contains_key(nikaia_std::index::as_text(&name)) {
+            let parts = match self.beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
             return self.all_of(&parts, &how, seen);
         }
         if nobody_knows(name, self.own, self.library) { return true; }
@@ -189,7 +189,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             if self.implements("Eq", name) { return false; }
         } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { if self.implements("Ord", name) { return true; } } else if self.implements("Eq", name) { return true; }
         for ledger in [self.own, self.library] {
-            let contract = match ledger.types.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let claimed = match how {
                 CompareStrength::Compares => contract.compares,
                 CompareStrength::Orders => contract.orders,
@@ -231,10 +231,10 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         if nikaia_std::list::contains(&COMPARE_UNORDERED, &name) || name == "f32" || name == "f64" { return vec![]; }
         if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) { return args.copy_owned(); }
         if self.implements("Hash", name) || self.implements("Eq", name) { return vec![]; }
-        if self.structs.contains_key(name) {
-            let fields = match self.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
+            let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-            let params = self.parameters.get(name);
+            let params = self.parameters.get(nikaia_std::index::as_text(&name));
             if params.is_some() {
                 let names = match params { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
                 let mut at: i64 = 0;
@@ -247,16 +247,16 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(substitute(&field.ty, &bound)); }
             return parts;
         }
-        if self.enums.contains_key(name) { return self.payloads_of(name); }
-        if self.beside.contains_key(name) { return match self.beside.get(name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] }.copy_owned(); }
+        if self.enums.contains_key(nikaia_std::index::as_text(&name)) { return self.payloads_of(name); }
+        if self.beside.contains_key(nikaia_std::index::as_text(&name)) { return match self.beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] }.copy_owned(); }
         vec![]
     }
     pub(crate) fn payloads_of(&self, name: &str) -> Vec<Ty> {
-        let held = self.payloads.get(name);
+        let held = self.payloads.get(nikaia_std::index::as_text(&name));
         if held.is_some() { return match held { Some(__nikaia_value) => __nikaia_value, None => return vec![] }.copy_owned(); }
         let mut all: Vec<Ty> = vec![];
         for ledger in [self.own, self.library] {
-            let contract = match ledger.types.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for variant in contract.variants.iter() { all.reserve(variant.holds.iter().size_hint().0); for field in variant.holds.iter() { all.push(field.ty.clone()); } }
         }
         all
@@ -302,8 +302,8 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         if !asking.clones(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }, &unbound) { found.uncloned.push(nikaia_std::block::Text::from(name.to_string())); }
         if asking.implements("Eq", name) { continue; }
         let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        if asking.payloads.contains_key(name) { parts = match asking.payloads.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(name) {
-            let fields = match asking.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if asking.payloads.contains_key(nikaia_std::index::as_text(&name)) { parts = match asking.payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(nikaia_std::index::as_text(&name)) {
+            let fields = match asking.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
         }
         let mut compares = true;
@@ -422,9 +422,9 @@ pub(crate) fn compare_path_within(path: &str, name: &str, inside: &str) -> bool 
 pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, parameters: &collections::BTreeMap<String, Vec<String>>, key: &str, wanted: &collections::BTreeMap<String, Vec<String>>, bound: &collections::BTreeMap<String, Ty>, span: &Span) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     for (parameter, traits) in wanted.iter() {
-        let held = match bound.get(parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         refused.reserve(traits.iter().size_hint().0); for wanted_trait in traits.iter() {
-            if wanted_trait != "Eq" && wanted_trait != "Ord" && wanted_trait != "Hash" && wanted_trait != "Clone" || asking.own.traits.contains_key(wanted_trait) { continue; }
+            if wanted_trait != "Eq" && wanted_trait != "Ord" && wanted_trait != "Hash" && wanted_trait != "Clone" || asking.own.traits.contains_key(nikaia_std::index::as_text(&wanted_trait)) { continue; }
             if wanted_trait == "Hash" {
                 let own_bounds = compare_parameter_bounds(&held, parameters);
                 let shown = held.shown(); #[allow(clippy::redundant_locals)] let own_bounds = own_bounds;
@@ -456,7 +456,7 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
             let mut what: &'static str = "an equality that is an equivalence";
             if ordered { what = "an order"; }
             let mut help: String = String::from("Pass a type that has one: a number, `String`, `bool`, `scalar`, or a tuple, list or option of those, or a type you declare with an `impl`.");
-            if asking.structs.contains_key(&shown) || asking.enums.contains_key(&shown) { help = format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", wanted_trait, shown); }
+            if asking.structs.contains_key(nikaia_std::index::as_text(&shown)) || asking.enums.contains_key(nikaia_std::index::as_text(&shown)) { help = format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", wanted_trait, shown); }
             refused.push(check_refusal("NK1164", span, format!("`{}` needs a `{}` here, but `{}` isn't one.", key, wanted_trait, shown), vec![format!("`{}` declares `[{}: {}]`, so the type passed has to have {}, and `{}` hasn't.", key, parameter, wanted_trait, what, shown)], Some(help)));
         }
     }
@@ -515,7 +515,7 @@ pub(crate) fn compare_unhashed_refusal(asking: &CheckComparable<'_, '_, '_, '_, 
     };
     let mut message: String = format!("`{}` finds its keys by their hash, and `{}` doesn't hash.", what, shown);
     if part_shown != shown { message = format!("`{}` finds its keys by their hash, and `{}` doesn't hash: its part `{}` doesn't.", what, shown, part_shown); }
-    let declared = asking.structs.contains_key(&part_name) || asking.enums.contains_key(&part_name) || asking.beside.contains_key(&part_name);
+    let declared = asking.structs.contains_key(nikaia_std::index::as_text(&part_name)) || asking.enums.contains_key(nikaia_std::index::as_text(&part_name)) || asking.beside.contains_key(nikaia_std::index::as_text(&part_name));
     if declared && asking.implements("Eq", &part_name) {
         let note = format!("`{}` says with its own `impl Eq` when two values are equal, so a hash made from its fields could tell two equal values apart.", part_name);
         return check_refusal("NK1260", span, message, vec![note], Some(format!("Write `impl Hash for {} {{ … }}` that feeds `into.add(…)` what `eq` compares, or key the `{}` by a text or a number.", part_name, what)));
@@ -529,7 +529,7 @@ pub(crate) fn compare_parameter_bounds(ty: &Ty, parameters: &collections::BTreeM
         Ty::Named { name, args, .. } => if args.is_empty() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") },
         _ => String::from(""),
     };
-    let bounds = match parameters.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return vec![String::from("?")] };
+    let bounds = match parameters.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![String::from("?")] };
     bounds.copy_owned()
 }
 
@@ -551,9 +551,9 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
 pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, span: &Span) -> Option<CheckFinding> {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return None };
     let trait_text = here.text(symbol);
-    if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" || asking.own.traits.contains_key(&trait_text) { return None; }
+    if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }
     let name = here.text(target.name);
-    let declared = asking.structs.contains_key(&name) || asking.enums.contains_key(&name) || asking.beside.contains_key(&name);
+    let declared = asking.structs.contains_key(nikaia_std::index::as_text(&name)) || asking.enums.contains_key(nikaia_std::index::as_text(&name)) || asking.beside.contains_key(nikaia_std::index::as_text(&name));
     if !declared { return Some(check_refusal("NK1249", span, format!("You can't write `impl {} for {}`: your program doesn't declare it.", trait_text, name), vec![format!("`{}` for a type another package declares is that package's to say, and its ledger does.", trait_text)], Some(format!("Write it for a type you declare, or hold `{}` in a `struct` of your own.", name)))); }
     let named = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false };
     if trait_text == "Ord" && !asking.totally(&named) {

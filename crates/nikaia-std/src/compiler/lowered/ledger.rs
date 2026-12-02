@@ -241,7 +241,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 }
                 current = nikaia_std::block::Text::from(name.to_string());
                 if kind == "fn" {
-                    if ledger.functions.contains_key(&current) {
+                    if ledger.functions.contains_key(nikaia_std::index::as_text(&current)) {
                         function = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.functions, &current) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -250,7 +250,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     functions.push(nikaia_std::block::Text::from(current.to_string()));
                     section = Section::Function;
                 } else if kind == "type" {
-                    if ledger.types.contains_key(&current) {
+                    if ledger.types.contains_key(nikaia_std::index::as_text(&current)) {
                         a_type = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.types, &current) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -258,7 +258,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     }
                     section = Section::Kind;
                 } else if kind == "trait" {
-                    if !ledger.traits.contains_key(&current) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
+                    if !ledger.traits.contains_key(nikaia_std::index::as_text(&current)) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
                     traits.push(nikaia_std::block::Text::from(current.to_string()));
                     section = Section::Nothing;
                 } else {

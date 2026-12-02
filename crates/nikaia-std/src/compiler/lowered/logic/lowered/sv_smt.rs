@@ -345,7 +345,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             let r = match book.lit_bound(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(k))) { Some(__nikaia_value) => __nikaia_value, None => return true };
             if r.row.ks == vec![-1] {
                 let key = format!("{} {}", *nikaia_std::index::get(&r.row.cols, 0), r.row.constant);
-                if !second.contains_key(&key) { second.insert(key, k); }
+                if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
             }
             rows.push(r);
         }
@@ -357,7 +357,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             if pr.row.ks != vec![1] { continue; }
             let x = *nikaia_std::index::get(&pr.row.cols, 0) as i64;
             let v = match pr.row.constant.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let j: i64 = nikaia_std::index::or(second.get(&format!("{} {}", x, v)), || -1);
+            let j: i64 = nikaia_std::index::or(second.get(nikaia_std::index::as_text(&(format!("{} {}", x, v)))), || -1);
             if j >= 0 && (column < 0 || x == column) {
                 column = x;
                 values.push(v);

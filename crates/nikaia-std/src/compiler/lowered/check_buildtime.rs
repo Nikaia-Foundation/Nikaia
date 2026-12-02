@@ -60,7 +60,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_constructor_written_as_new(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let ty = match name.strip_suffix("::new") { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !world.own.functions.contains_key(name) && !world.library.functions.contains_key(name) { return; }
+        if !world.own.functions.contains_key(nikaia_std::index::as_text(&name)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&name)) { return; }
         self.findings.push(check_refusal("NK1149", span, format!("Make a `{}` with `{}(…)`, not `{}::new`.", ty, ty, ty), vec![String::from("In Nikaia a type's constructor has no name: it's called as the type itself.")], Some(format!("Write `{}(…)`, or just `{}` where you pass the constructor itself.", ty, ty))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -69,7 +69,7 @@ impl CheckState {
         let mut bound: &'static str = "Struct";
         if member == "variants" { bound = "Enum"; }
         let mut note: String = format!("A type's fields and variants are reached through a bound, not by the type's name: `fn describe[T: {}](value: T)`, and then `T::{}` inside it.", bound, member);
-        if self.type_parameters.contains_key(ty) { note = format!("A type's fields and variants are reached through a bound: `{}::{}` needs `[{}: {}]`.", ty, member, ty, bound); }
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = format!("A type's fields and variants are reached through a bound: `{}::{}` needs `[{}: {}]`.", ty, member, ty, bound); }
         self.findings.push(check_refusal("NK1171", span, format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `{}`.", ty, member, bound), vec![note], Some(format!("Write `fn describe[T: {}](value: T)`, and use `T::{}` inside it.", bound, member))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

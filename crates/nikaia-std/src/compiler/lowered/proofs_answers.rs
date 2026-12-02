@@ -13,6 +13,8 @@ pub const PROOFS_LONG: i64 = 4096;
 
 pub const PROOFS_ANSWERED: i64 = 65536;
 
+pub const PROOFS_NORMALS: i64 = 4096;
+
 pub const PROOFS_SOLVER: &str = "fourier-motzkin-1+sv-1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -90,9 +92,16 @@ pub struct ProofsThread {
     pub function_at: i64,
     pub trail: collections::BTreeMap<String, String>,
     pub missing: i64,
+    pub normals: collections::BTreeMap<String, ProofsNormal>,
 }
 
-pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0 } }
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProofsNormal {
+    pub normal: logic::LgNormal,
+    pub key: String,
+}
+
+pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new() } }
 
 pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Option<String>) {
     let mut line: Option<i64> = None;
@@ -246,9 +255,9 @@ pub(crate) fn proofs_write_all(tag: &str, arena: &logic::TermArena, parts: &[i64
 }
 
 pub(crate) fn proofs_known(t: &mut ProofsThread, written: &str, mark: bool) -> Option<(ProofsAsked, String)> {
-    let held = match t.known.get(written) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let held = match t.known.get(nikaia_std::index::as_text(&written)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let entry = match book.entries.get(&held.key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let entry = match book.entries.get(nikaia_std::index::as_text(&held.key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if *entry != held.entry { return None; }
     if mark { book.asked.insert(nikaia_std::block::Text::from(held.key.to_string())); }
     Some((held.asked.clone(), nikaia_std::block::Text::from(held.key.to_string())))
@@ -285,7 +294,7 @@ pub(crate) fn proofs_trace_start(t: &mut ProofsThread) {
 pub(crate) fn proofs_trace_of(t: &ProofsThread, texts: &[String]) -> Option<String> {
     let mut trail: String = String::from("");
     for text in texts.iter() {
-        trail.push_str(match t.trail.get(text) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        trail.push_str(match t.trail.get(nikaia_std::index::as_text(&text)) { Some(__nikaia_value) => __nikaia_value, None => continue });
         trail.push_str("\n");
     }
     if trail.is_empty() {
@@ -338,7 +347,7 @@ pub(crate) fn proofs_trail_proved(t: &mut ProofsThread) {
                 ProofsEntry::Proved(_) | ProofsEntry::ProvedLog(_) => { },
                 _ => { continue; },
             }
-            let entry = match book.entries.get(&held.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let entry = match book.entries.get(nikaia_std::index::as_text(&held.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if *entry != held.entry { continue; }
             keys.push(nikaia_std::block::Text::from(held.key.to_string()));
         }
@@ -353,11 +362,11 @@ pub fn proofs_keep_written(t: &mut ProofsThread, texts: &[String]) -> bool {
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         keys.reserve(texts.iter().size_hint().0); for text in texts.iter() {
-            let held = match t.known.get(text) { Some(__nikaia_value) => __nikaia_value, None => {
+            let held = match t.known.get(nikaia_std::index::as_text(&text)) { Some(__nikaia_value) => __nikaia_value, None => {
                 missing += 1;
                 continue;
             } };
-            let entry = match book.entries.get(&held.key) { Some(__nikaia_value) => __nikaia_value, None => {
+            let entry = match book.entries.get(nikaia_std::index::as_text(&held.key)) { Some(__nikaia_value) => __nikaia_value, None => {
                 missing += 1;
                 continue;
             } };
@@ -374,25 +383,37 @@ pub fn proofs_keep_written(t: &mut ProofsThread, texts: &[String]) -> bool {
 }
 
 pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena, facts: &[i64], goal: i64, walk: bool, search: bool) -> ProofsAsked {
-    if t.book.is_none() {
-        let normal = logic::lg_normal_of(arena, facts, goal);
-        let key = proofs_key(&normal.text());
-        let again = proofs_answered(&t, &normal, &key);
-        if again.is_some() { return nikaia_std::index::or(again, || ProofsAsked::Unknown); }
-        let found = proofs_search(&normal, &key).await;
-        proofs_dump(&normal, &found.asked);
-        proofs_remember(t, &key, &found.asked, (found.entry).as_ref());
-        return found.asked;
-    }
     let written = proofs_written(arena, facts, goal);
-    let known = proofs_known(t, &written, !walk);
-    if known.is_some() {
-        let (asked, held) = nikaia_std::index::or(known, || (ProofsAsked::Unknown.into(), "".into()));
-        if walk { t.trail.insert(written, held); }
-        return asked;
+    if t.book.is_some() {
+        let known = proofs_known(t, &written, !walk);
+        if known.is_some() {
+            let (asked, held) = nikaia_std::index::or(known, || (ProofsAsked::Unknown.into(), "".into()));
+            if walk { t.trail.insert(written, held); }
+            return asked;
+        }
     }
+    let held = nikaia_std::index::or(t.normals.remove(nikaia_std::index::as_text(&written)), || proofs_normal(arena, facts, goal).into());
+    let asked = proofs_ask_normal(t, &written, &held.normal, &held.key, walk, search).await;
+    if (t.normals.len() as i64) >= PROOFS_NORMALS { t.normals.clear(); }
+    t.normals.insert(written, held);
+    asked
+}
+
+pub(crate) fn proofs_normal(arena: &logic::TermArena, facts: &[i64], goal: i64) -> ProofsNormal {
     let normal = logic::lg_normal_of(arena, facts, goal);
     let key = proofs_key(&normal.text());
+    ProofsNormal { normal, key }
+}
+
+pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, normal: &logic::LgNormal, key: &str, walk: bool, search: bool) -> ProofsAsked {
+    if t.book.is_none() {
+        let again = proofs_answered(&t, normal, key);
+        if again.is_some() { return nikaia_std::index::or(again, || ProofsAsked::Unknown); }
+        let found = proofs_search(normal, key).await;
+        proofs_dump(normal, &found.asked);
+        proofs_remember(t, key, &found.asked, (found.entry).as_ref());
+        return found.asked;
+    }
     if walk { t.trail.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     let mut recorded: Option<ProofsEntry> = None;
     let mut locked = false;
@@ -400,7 +421,7 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
         let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return ProofsAsked::Unknown };
         if !walk { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
         locked = book.locked;
-        recorded = match book.entries.get(&key) {
+        recorded = match book.entries.get(nikaia_std::index::as_text(&key)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
@@ -410,11 +431,11 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || ProofsEntry::Unknown(String::from("")));
-        let asked = proofs_read(&normal, &held);
+        let asked = proofs_read(normal, &held);
         if asked.is_some() {
-            t.known.insert(written, ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: held.clone(), asked: asked.as_ref().unwrap().clone() });
-            proofs_dump(&normal, asked.as_ref().unwrap());
-            proofs_remember(t, &key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
+            t.known.insert(nikaia_std::block::Text::from(written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: held.clone(), asked: asked.as_ref().unwrap().clone() });
+            proofs_dump(normal, asked.as_ref().unwrap());
+            proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
             return asked.unwrap();
         }
     }
@@ -428,24 +449,24 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
         }
         return ProofsAsked::Unknown;
     }
-    let found = proofs_search(&normal, &key).await;
-    proofs_dump(&normal, &found.asked);
-    proofs_remember(t, &key, &found.asked, (found.entry).as_ref());
+    let found = proofs_search(normal, key).await;
+    proofs_dump(normal, &found.asked);
+    proofs_remember(t, key, &found.asked, (found.entry).as_ref());
     let entry = match found.entry.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    if entry.is_some() { t.known.insert(written, ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: entry.as_ref().unwrap().clone(), asked: found.asked.clone() }); }
+    if entry.is_some() { t.known.insert(nikaia_std::block::Text::from(written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: entry.as_ref().unwrap().clone(), asked: found.asked.clone() }); }
     let place = proofs_here(&t);
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return found.asked };
     book.searched += 1;
     book.searched_at.insert(place);
-    if entry.is_some() { book.entries.insert(key, entry.unwrap()); } else { book.entries.remove(&key); }
+    if entry.is_some() { book.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.unwrap()); } else { book.entries.remove(nikaia_std::index::as_text(&key)); }
     found.asked
 }
 
 pub(crate) fn proofs_answered(t: &ProofsThread, normal: &logic::LgNormal, key: &str) -> Option<ProofsAsked> {
-    let held = match t.answered.get(key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let held = match t.answered.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     proofs_again(normal, held)
 }
 
@@ -506,7 +527,7 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
     let mut bits = true;
     let mut i: i64 = 0;
     while i < n {
-        let value = match model.values.get(&format!("v{}", i)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return format!("n{}", logic::lg_model_text(model)) };
+        let value = match model.values.get(nikaia_std::index::as_text(&(format!("v{}", i)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return format!("n{}", logic::lg_model_text(model)) };
         if value != 0 && value != 1 { bits = false; }
         values.push(value);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -804,19 +825,19 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
         let trace = line.strip_prefix("t ");
         if trace.is_some() {
             let held = nikaia_std::index::or(trace, || "");
-            if !book.traces.contains(held) { return false; }
+            if !book.traces.contains(nikaia_std::index::as_text(&held)) { return false; }
             traced.push(nikaia_std::block::Text::from(held.to_string()));
             continue;
         }
         let key = line.strip_prefix("a ");
         if key.is_some() {
             let held = nikaia_std::index::or(key, || "");
-            if !book.entries.contains_key(held) { return false; }
+            if !book.entries.contains_key(nikaia_std::index::as_text(&held)) { return false; }
             asked.push(nikaia_std::block::Text::from(held.to_string()));
             continue;
         }
         let place = match line.strip_prefix("u ") { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !book.invariants.contains_key(place) { return false; }
+        if !book.invariants.contains_key(nikaia_std::index::as_text(&place)) { return false; }
         used.push(nikaia_std::block::Text::from(place.to_string()));
     }
     for key in asked.iter() { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -930,7 +951,7 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
     let long = proofs_long_files(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_LONG_DIR)))).await;
     let mut untrimmed = false;
     for line in pb_read(&text, &mut |key| {
-        match long.get(&nikaia_std::index::or((hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into())) {
+        match long.get(nikaia_std::index::as_text(&(nikaia_std::index::or((hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into())))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }
@@ -988,7 +1009,7 @@ pub fn proofs_book_write(book: &ProofsBook, root: &std::path::Path, whole: &mut 
     };
     for name in names.iter() {
         let text = nikaia_std::fs::path::text_of(&(name));
-        if !rendered.long.contains_key(&text) && !text.ends_with(".partial") {
+        if !rendered.long.contains_key(nikaia_std::index::as_text(&text)) && !text.ends_with(".partial") {
             match fs::remove(&nikaia_std::fs::path::join(&(dir), name), &fs::Root::Anywhere, false) {
                 Ok(_) => {},
                 Err(_error) => { },

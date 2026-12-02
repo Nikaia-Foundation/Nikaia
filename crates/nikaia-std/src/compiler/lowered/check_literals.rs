@@ -31,16 +31,16 @@ impl CheckState {
             _ => String::from(""),
         };
         if name == "" || name.contains("::") || name == "Self" { return; }
-        let declared = self.structs.contains_key(&name) || self.enums.contains_key(&name) || world.own.types.contains_key(&name);
+        let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name));
         if !declared { return; }
         let own = world.own.implementations.get("Error");
         if own.is_some() && nikaia_std::index::or(match own {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(&name)),
+            Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
             None => None,
         }, || false) { return; }
         let library = world.library.implementations.get("Error");
         if library.is_some() && nikaia_std::index::or(match library {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(&name)),
+            Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
             None => None,
         }, || false) { return; }
         self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and `{}` has no `impl Error`.", name), vec![String::from("What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it.")], Some(format!("Add `impl Error for {} {{ fn message(ref self) -> String {{ … }} }}` beside it.", name))));

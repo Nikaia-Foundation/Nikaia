@@ -250,7 +250,7 @@ pub(crate) fn emit_written_callee(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr
 }
 
 pub(crate) fn emit_ledger_takes_a_keep(ledger: &Ledger, name: &str) -> bool {
-    let contract = match ledger.functions.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match ledger.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     takes_a_keep(contract)
 }
 
@@ -258,7 +258,7 @@ impl EmitWalk {
     pub fn reflected(&self, world: &EmitWorld<'_, '_, '_, '_>, base: &Expr, member: winnow_grammar::Symbol, wanted: &str) -> Option<String> {
         match base {
             Expr::Variable(name, _) => { let name = *name; if emit_text(world, member) == wanted {
-                match self.field_names.get(&emit_text(world, name)) {
+                match self.field_names.get(nikaia_std::index::as_text(&(emit_text(world, name)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }
@@ -272,16 +272,16 @@ impl EmitState {
     pub(crate) fn options_of(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> Vec<ConfigContract> {
         let name = match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let constructor = format!("{}::new", name);
-        if self.own_contracts.functions.contains_key(&name) {
-            let found = match self.own_contracts.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) {
+            let found = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             return emit_config_of(found);
         }
-        if self.own_contracts.functions.contains_key(&constructor) {
-            let found = match self.own_contracts.functions.get(&constructor) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
+            let found = match self.own_contracts.functions.get(nikaia_std::index::as_text(&constructor)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             return emit_config_of(found);
         }
-        if world.library.functions.contains_key(&name) {
-            let found = match world.library.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) {
+            let found = match world.library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             if found.provenance.is_some() {
                 let mut kept: Vec<ConfigContract> = vec![];
                 for option in emit_config_of(found) { if option.name != "trusted" { kept.push(option); } }
@@ -329,7 +329,7 @@ impl EmitState {
         if joined.is_some() { return self.named_error_of(world, &match joined { Some(__nikaia_value) => __nikaia_value, None => return false }) != 0; }
         let name = match call_callee_name(world.words, world.aliases, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let parts: Vec<&str> = name.splitn(2, "::").collect::<Vec<_>>();
-        let a_grammar = self.grammars.contains_key(*nikaia_std::index::get(&parts, 0)); ::core::mem::drop(parts);
+        let a_grammar = self.grammars.contains_key(nikaia_std::index::as_text(&(*nikaia_std::index::get(&parts, 0)))); ::core::mem::drop(parts);
         if a_grammar || self.a_package_grammar_entry(&name) { return false; }
         self.named_error(world, &name) != 0
     }
@@ -340,7 +340,7 @@ impl EmitState {
             return Some(nikaia_std::block::Text::from(sum.to_string()));
         }
         let name = match call_callee_name(world.words, world.aliases, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let contract = match self.own_contracts.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let sum = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(sum.to_string()))
     }
@@ -390,7 +390,7 @@ impl EmitState {
     }
     pub(crate) fn keeping_callee(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> Option<String> {
         let name = match emit_written_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if self.own_contracts.functions.contains_key(&name) {
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) {
             if emit_ledger_takes_a_keep(&self.own_contracts, &name) { return Some(name); }
             return None;
         }

@@ -88,11 +88,11 @@ impl CheckState {
     pub(crate) fn a_member_nothing_writes_down(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str, method: bool, span: &Span) {
         for found in self.findings.iter() { if found.span == *span && mem_a_said_code(&found.code) { return; } }
         if method && resolve_method(world, &format!("{}::deref", head)).is_some() { return; }
-        if self.type_parameters.contains_key(head) || self.foreign_names.contains(head) || self.opaque_handles.contains(head) || self.grammars.contains_key(head) || a_number_name(head) { return; }
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&head)) || self.foreign_names.contains(nikaia_std::index::as_text(&head)) || self.opaque_handles.contains(nikaia_std::index::as_text(&head)) || self.grammars.contains_key(nikaia_std::index::as_text(&head)) || a_number_name(head) { return; }
         let prefix = format!("{}::", head);
         let mut members = mem_under(&world.own.functions, &prefix);
         members.extend(mem_under(&world.library.functions, &prefix));
-        let declared = mem_offered(head) || self.structs.contains_key(head) || self.enums.contains_key(head) || world.own.types.contains_key(head) || world.library.types.contains_key(head) || mem_a_unit_declares(world, head) || !method && self.std_modules.contains(head) || !members.is_empty();
+        let declared = mem_offered(head) || self.structs.contains_key(nikaia_std::index::as_text(&head)) || self.enums.contains_key(nikaia_std::index::as_text(&head)) || world.own.types.contains_key(nikaia_std::index::as_text(&head)) || world.library.types.contains_key(nikaia_std::index::as_text(&head)) || mem_a_unit_declares(world, head) || !method && self.std_modules.contains(nikaia_std::index::as_text(&head)) || !members.is_empty();
         if !declared { return; }
         if method && mem_provided_by_a_trait(world, head, member) { return; }
         for other in mem_also(head) { members.extend(mem_under(&world.library.functions, &format!("{}::", other))); }
@@ -120,11 +120,11 @@ impl CheckState {
     pub(crate) fn a_member_this_type_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, member: &str, span: &Span) {
         if resolve_call(world, &format!("{}::{}", ty, member)).is_some() { return; }
         if an_integer_limit(ty, member) { return; }
-        if self.type_parameters.contains_key(ty) {
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
             if member == "fields" || member == "variants" { self.a_shape_that_is_not_reachable_yet(ty, member, span); }
             return;
         }
-        if self.enums.contains_key(ty) {
+        if self.enums.contains_key(nikaia_std::index::as_text(&ty)) {
             self.a_variant_nothing_declares(ty, member, span);
             return;
         }
@@ -173,7 +173,7 @@ impl CheckState {
         let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
         let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         let key = format!("{}::{}", ty, member);
-        if !self.variant_parts.contains_key(&key) { return; }
+        if !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return; }
         let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -191,7 +191,7 @@ impl CheckState {
         let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
         let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         let key = format!("{}::{}", ty, member);
-        if self.is_variant(&ty, &member) && !self.variant_parts.contains_key(&key) && !self.structs.contains_key(&key) {
+        if self.is_variant(&ty, &member) && !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) && !self.structs.contains_key(nikaia_std::index::as_text(&key)) {
             self.findings.push(check_refusal("NK1255", span, format!("`{}` carries no values, so `..` in `{}(..)` has nothing to stand for.", key, key), vec![String::from("`..` matches the values of a variant that has some.")], Some(nikaia_std::block::Text::from(format!("Write `{}`.", key).to_string()))));
             return;
         }
@@ -200,7 +200,7 @@ impl CheckState {
             None => None,
         }, || vec![].into()).len() as i64;
         let named = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
-        if self.variant_parts.contains_key(&key) && named > declared { self.findings.push(check_refusal("NK1253", span, format!("The pattern `{}` names {} part(s) besides `..`, but the variant carries {}.", key, named, declared), vec![String::from("`..` stands for the values not named; it cannot make room for more.")], Some(String::from("Name at most as many parts as the variant carries.")))); }
+        if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) && named > declared { self.findings.push(check_refusal("NK1253", span, format!("The pattern `{}` names {} part(s) besides `..`, but the variant carries {}.", key, named, declared), vec![String::from("`..` stands for the values not named; it cannot make room for more.")], Some(String::from("Name at most as many parts as the variant carries.")))); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

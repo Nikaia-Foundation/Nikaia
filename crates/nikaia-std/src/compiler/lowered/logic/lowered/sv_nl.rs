@@ -47,7 +47,7 @@ pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: 
             let mut probe = arena.clone();
             let id = match sv_lemma_formula(&mut probe, defs, &l) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let key = format!("{} {}", l.schema, probe.text(id));
-            if seen.contains(&key) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             let truth = nikaia_std::index::or(sv_real_truth(&probe, id, &values), || true);
             if !truth {
                 seen.insert(key);
@@ -98,7 +98,7 @@ pub(crate) fn sv_nl_settled(defs: &[SvNl], values: &collections::BTreeMap<String
 pub(crate) fn sv_nl_answers(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> bool {
     for (name, v) in values.iter() {
         let v = *v;
-        if !reals.contains(name) && !sv_rat_is_int(&v) { return false; }
+        if !reals.contains(nikaia_std::index::as_text(&name)) && !sv_rat_is_int(&v) { return false; }
     }
     sv_nl_holds(defs, values) && sv_real_model_holds(arena, facts, goal, values)
 }

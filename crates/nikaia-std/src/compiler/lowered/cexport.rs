@@ -244,7 +244,7 @@ pub(crate) fn cx_record_named(records: &[CxRecord], name: &str) -> bool {
 }
 
 pub(crate) fn cx_claim(symbols: &mut collections::BTreeSet<String>, symbol: &str, written: &str) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
-    if symbols.contains(symbol) { return Err(nikaia_std::error::throwing(CxRefused::Because(format!("`{}` would be exported as `{}`, which another entry point, a getter, `_free` or the library's own `init`, `shutdown`, `set_allocator` or `last_error` is already: rename it (ADR-284 D13).", written, symbol)), &"cx_claim")); }
+    if symbols.contains(nikaia_std::index::as_text(&symbol)) { return Err(nikaia_std::error::throwing(CxRefused::Because(format!("`{}` would be exported as `{}`, which another entry point, a getter, `_free` or the library's own `init`, `shutdown`, `set_allocator` or `last_error` is already: rename it (ADR-284 D13).", written, symbol)), &"cx_claim")); }
     symbols.insert(nikaia_std::block::Text::from(symbol.to_string()));
     Ok(())
 }

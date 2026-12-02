@@ -82,12 +82,12 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
     look_block(body, &Look::Lost, false, around, words, &mut seen);
     let mut through: Vec<String> = vec![];
     through.reserve(seen.lost.iter().size_hint().0); for name in seen.lost.iter() {
-        let key = match seen.shape.aliases.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let key = match seen.shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         through.push(key_root(&key));
     }
     seen.lost.extend(through.iter().cloned());
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for root in seen.shape.roots.iter() { if !seen.lost.contains(root) { kept.insert(nikaia_std::block::Text::from(root.to_string())); } }
+    for root in seen.shape.roots.iter() { if !seen.lost.contains(nikaia_std::index::as_text(&root)) { kept.insert(nikaia_std::block::Text::from(root.to_string())); } }
     seen.shape.roots = kept;
     seen.shape
 }
@@ -97,8 +97,8 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
         Expr::Variable(n, _) => {
             let n = *n;
             let name = words.resolve(n);
-            if shape.roots.contains(name) { return Some(nikaia_std::block::Text::from(name.to_string())); }
-            let key = match shape.aliases.get(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if shape.roots.contains(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+            let key = match shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::block::Text::from(key.to_string()));
         },
         Expr::Index { base, .. } => {
@@ -109,7 +109,7 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
         Expr::Field { name, .. } => {
             let name = *name;
             let key = format!(".{}", words.resolve(name));
-            if shape.fields.contains(&key) { return Some(key); }
+            if shape.fields.contains(nikaia_std::index::as_text(&key)) { return Some(key); }
             return None;
         },
         _ => None,
@@ -118,7 +118,7 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
 
 pub fn tracks(shape: &BodyShape, key: &str) -> bool {
     let root = key_root(key);
-    shape.roots.contains(&root) || shape.fields.contains(&root)
+    shape.roots.contains(nikaia_std::index::as_text(&root)) || shape.fields.contains(nikaia_std::index::as_text(&root))
 }
 
 pub(crate) fn writes_a_value(method: &str, args: i64) -> Option<i64> {
@@ -169,7 +169,7 @@ pub(crate) fn plain_name(ty: &Type, words: &winnow_grammar::InternerContext) -> 
 }
 
 pub(crate) fn bind_name(name: &str, seen: &mut ShapeSeen) {
-    let before = nikaia_std::index::or(seen.bound.get(name), || 0);
+    let before = nikaia_std::index::or(seen.bound.get(nikaia_std::index::as_text(&name)), || 0);
     seen.bound.insert(nikaia_std::block::Text::from(name.to_string()), before + 1);
 }
 
@@ -180,7 +180,7 @@ pub(crate) fn bind_all(names: &[winnow_grammar::Symbol], words: &winnow_grammar:
     }
 }
 
-pub(crate) fn once(name: &str, seen: &ShapeSeen) -> bool { nikaia_std::index::or(seen.bound.get(name), || 0) == 1 }
+pub(crate) fn once(name: &str, seen: &ShapeSeen) -> bool { nikaia_std::index::or(seen.bound.get(nikaia_std::index::as_text(&name)), || 0) == 1 }
 
 pub(crate) fn bind_pattern(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     match pattern {
@@ -234,7 +234,7 @@ pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Exp
 pub(crate) fn returning_call(expr: &Expr, returning: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; returning.contains(words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; returning.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
             _ => false,
         } },
         _ => false,
@@ -261,7 +261,7 @@ pub(crate) fn is_empty_map(expr: &Expr, words: &winnow_grammar::InternerContext)
 }
 
 pub(crate) fn read_alias(name: &str, value: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
-    if !once(name, &seen) || seen.shape.roots.contains(name) { return; }
+    if !once(name, &seen) || seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { return; }
     let key = match elements_key(&seen.shape, value, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     seen.shape.aliases.insert(nikaia_std::block::Text::from(name.to_string()), key);
 }
@@ -274,7 +274,7 @@ pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &
 pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
-    if !writes && around.changing_methods.contains(method) { for arg in args.iter() { lose(arg, words, seen); } }
+    if !writes && around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for arg in args.iter() { lose(arg, words, seen); } }
 }
 
 pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
@@ -290,7 +290,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            let params = match around.functions.get(words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let params = match around.functions.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(params.copy_owned())
         },
         _ => None,

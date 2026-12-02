@@ -91,7 +91,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_foreign_call_outside_unsafe(&mut self, name: &str, span: &Span) {
-        if self.inside_unsafe || !self.foreign_names.contains(name) { return; }
+        if self.inside_unsafe || !self.foreign_names.contains(nikaia_std::index::as_text(&name)) { return; }
         self.findings.push(check_refusal("NK1143", span, format!("`{}` is a C function, so calling it has to happen inside an `unsafe` block.", name), vec![String::from("C isn't memory-safe, so every call into it is marked where it happens."), String::from("Everything inside the block is still checked as usual.")], Some(format!("Write `unsafe {{ {}(…) }}`.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

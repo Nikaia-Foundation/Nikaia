@@ -33,12 +33,12 @@ impl CheckState {
     pub(crate) fn a_safe_field(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, base: &Expr, field: &str, expr: &Expr, span: &Span) -> Ty {
         let ty = named_or_empty(inner);
         if ty.is_empty() { return Ty::Unknown; }
-        if self.facts.boxed_members.contains_key(&ty) {
+        if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) {
             let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &ty) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into());
-            if members.contains(field) { self.facts.boxed_reads.insert(fact_key(expr)); }
+            if members.contains(nikaia_std::index::as_text(&field)) { self.facts.boxed_reads.insert(fact_key(expr)); }
         }
         let fields = match self.fields_of(world, &ty) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let mut found: Option<FieldContract> = None;
@@ -316,13 +316,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn fields_seen(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<FieldContract> {
-        if self.structs.contains_key(name) {
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             return nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
         }
-        if world.own.types.contains_key(name) {
+        if world.own.types.contains_key(nikaia_std::index::as_text(&name)) {
             let contract = match match *nikaia_std::index::get(&world.own.types, name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

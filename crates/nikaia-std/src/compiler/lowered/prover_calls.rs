@@ -97,7 +97,7 @@ pub(crate) fn may_throw(call: &Expr, in_throwing: bool, program: &Program, words
         let inferred = match *nikaia_std::index::get(&own.functions, &name) { Some(__nikaia_value) => __nikaia_value, None => return true };
         return inferred.fails_with.is_empty() || fails_by_the_program(&inferred.fails_with);
     }
-    if own.functions.contains_key(&name) {
+    if own.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match *nikaia_std::index::get(&own.functions, &name) { Some(__nikaia_value) => __nikaia_value, None => return true };
         return fails_by_the_program(&contract.fails_with);
     }
@@ -133,7 +133,7 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            if tainted.contains(words.resolve(name)) { return true; }
+            if tainted.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return true; }
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -156,13 +156,13 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if says_trusted(words, config) && a_source_method(library, words.resolve(method)) { return false; }
             if untrusted(library, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) && !says_trusted(words, config) { return true; }
-            if state.outside.results.contains_key(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) { return true; }
+            if state.outside.results.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")))) { return true; }
         },
         Expr::SafeMethod { receiver, method, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if says_trusted(words, config) && a_source_method(library, words.resolve(method)) { return false; }
             if untrusted(library, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) && !says_trusted(words, config) { return true; }
-            if state.outside.results.contains_key(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) { return true; }
+            if state.outside.results.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")))) { return true; }
         },
         _ => { },
     }
@@ -240,7 +240,7 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
         Expr::Variable(name, _) => {
             let name = *name;
             let n = words.resolve(name);
-            if tainted.contains(n) {
+            if tainted.contains(nikaia_std::index::as_text(&n)) {
                 return Some(nikaia_std::index::or(match *nikaia_std::index::get(&sources, n) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -323,7 +323,7 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             for field in fields.iter() {
                 let named = words.resolve(field.name);
                 let found = match &field.value {
-                    None => match tainted.contains(named) {
+                    None => match tainted.contains(nikaia_std::index::as_text(&named)) {
                         true => Some(nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -384,7 +384,7 @@ pub(crate) fn outside_fills_block(block: &Block, tainted: &mut collections::BTre
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for stmt in block.stmts.iter() { outside_fills_stmt(&stmt.node, &mut seen, &mut named, &mut inner, &mut declared, fills, words, library, state, &mut &mut *holes_of); }
     for n in seen.iter() {
-        if !declared.contains(n) && !tainted.contains(n) {
+        if !declared.contains(nikaia_std::index::as_text(&n)) && !tainted.contains(nikaia_std::index::as_text(&n)) {
             tainted.insert(nikaia_std::block::Text::from(n.to_string()));
             let source = match *nikaia_std::index::get(&named, n) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -410,7 +410,7 @@ pub(crate) fn outside_fills_stmt(stmt: &Stmt, tainted: &mut collections::BTreeSe
                 if outside {
                     tainted.insert(nikaia_std::block::Text::from(n.to_string()));
                     if !source.is_empty() { sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
-                } else { tainted.remove(&n); }
+                } else { tainted.remove(nikaia_std::index::as_text(&n)); }
             }
             return;
         },
@@ -427,12 +427,12 @@ pub(crate) fn outside_fills_stmt(stmt: &Stmt, tainted: &mut collections::BTreeSe
                 if outside {
                     seen.insert(nikaia_std::block::Text::from(n.to_string()));
                     if !source.is_empty() { named.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
-                } else { seen.remove(&n); }
+                } else { seen.remove(nikaia_std::index::as_text(&n)); }
             }
             for _ in 0..2 { outside_fills_block(body, &mut seen, &mut named, &inner, fills, words, library, state, &mut &mut *holes_of); }
             for n in seen.iter() {
-                if !inner.contains(n) || locals.contains(n) {
-                    if !tainted.contains(n) {
+                if !inner.contains(nikaia_std::index::as_text(&n)) || locals.contains(nikaia_std::index::as_text(&n)) {
+                    if !tainted.contains(nikaia_std::index::as_text(&n)) {
                         tainted.insert(nikaia_std::block::Text::from(n.to_string()));
                         let source = match *nikaia_std::index::get(&named, n) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -457,7 +457,7 @@ pub(crate) fn outside_fills_stmt(stmt: &Stmt, tainted: &mut collections::BTreeSe
                         let source = nikaia_std::index::or(outside_source(value, &tainted, &sources, words, library, state, &mut &mut *holes_of), || "".into());
                         tainted.insert(nikaia_std::block::Text::from(n.to_string()));
                         if !source.is_empty() { sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
-                        if !locals.contains(&n) { fills.insert(n, source); }
+                        if !locals.contains(nikaia_std::index::as_text(&n)) { fills.insert(n, source); }
                     }
                 },
                 _ => { },
@@ -469,7 +469,7 @@ pub(crate) fn outside_fills_stmt(stmt: &Stmt, tainted: &mut collections::BTreeSe
                 let (n, source) = nikaia_std::index::or(filled, || ("".into(), "".into()));
                 tainted.insert(nikaia_std::block::Text::from(n.to_string()));
                 if !source.is_empty() { sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
-                if !locals.contains(&n) { fills.insert(n, source); }
+                if !locals.contains(nikaia_std::index::as_text(&n)) { fills.insert(n, source); }
             }
         },
         _ => { },
@@ -534,20 +534,20 @@ pub struct ProverOutside {
 
 impl ProverOutside {
     pub fn nothing() -> ProverOutside { ProverOutside { results: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new() } }
-    pub(crate) fn proved_result(&self, key: &str) -> bool { self.returning.contains(key) && !self.valued.contains(key) }
+    pub(crate) fn proved_result(&self, key: &str) -> bool { self.returning.contains(nikaia_std::index::as_text(&key)) && !self.valued.contains(nikaia_std::index::as_text(&key)) }
     pub fn start_of(&self, key: &str) -> Option<i64> {
-        if !self.returning.contains(key) || self.unstarted.contains(key) { return None; }
-        self.starts.get(key).copied()
+        if !self.returning.contains(nikaia_std::index::as_text(&key)) || self.unstarted.contains(nikaia_std::index::as_text(&key)) { return None; }
+        self.starts.get(nikaia_std::index::as_text(&key)).copied()
     }
     pub(crate) fn started(&mut self, key: &str, start: Option<i64>) {
-        if self.unstarted.contains(key) { return; }
+        if self.unstarted.contains(nikaia_std::index::as_text(&key)) { return; }
         if start.is_none() {
             self.unstarted.insert(nikaia_std::block::Text::from(key.to_string()));
-            self.starts.remove(key);
+            self.starts.remove(nikaia_std::index::as_text(&key));
             return;
         }
         let at = nikaia_std::index::or(start, || -1);
-        let known = self.starts.get(key);
+        let known = self.starts.get(nikaia_std::index::as_text(&key));
         if known.is_none() {
             self.starts.insert(nikaia_std::block::Text::from(key.to_string()), at);
             return;
@@ -559,7 +559,7 @@ impl ProverOutside {
             return;
         }
         self.unstarted.insert(nikaia_std::block::Text::from(key.to_string()));
-        self.starts.remove(key);
+        self.starts.remove(nikaia_std::index::as_text(&key));
     }
 }
 
@@ -695,7 +695,7 @@ pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key
     let mut leads: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if !proof.proved(value, words, &mut *holes_of, &mut leads) { found.valued.insert(nikaia_std::block::Text::from(key.to_string())); } else {
         if !leads.is_empty() {
-            let mut known = nikaia_std::index::or(match found.leads.get(key) {
+            let mut known = nikaia_std::index::or(match found.leads.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into());
@@ -707,7 +707,7 @@ pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key
         }
         return;
     }
-    if found.results.contains_key(key) || !from_outside(value, tainted, words, library, state, &mut *holes_of) { return; }
+    if found.results.contains_key(nikaia_std::index::as_text(&key)) || !from_outside(value, tainted, words, library, state, &mut *holes_of) { return; }
     let source = nikaia_std::index::or(outside_source(value, tainted, sources, words, library, state, &mut *holes_of), || nikaia_std::block::Text::from(key.to_string()).into());
     found.results.insert(nikaia_std::block::Text::from(key.to_string()), source);
 }
@@ -729,7 +729,7 @@ pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>
     }
     let first = match prover_first_part(value) { Some(__nikaia_value) => __nikaia_value, None => return Some(-1) };
     let name = nikaia_std::index::or(raw_sink_name(&first, words), || "".into());
-    if proof.params.contains_key(&name) { return proof.params.get(&name).copied(); }
+    if proof.params.contains_key(nikaia_std::index::as_text(&name)) { return proof.params.get(nikaia_std::index::as_text(&name)).copied(); }
     match first {
         Expr::Call { ref func, ref args, ref config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -882,16 +882,16 @@ impl OutsideProof {
         self.clean = before.clean;
     }
     pub(crate) fn forget(&mut self, name: &str) {
-        self.params.remove(name);
-        self.fixed.remove(name);
-        self.guarded.remove(name);
-        self.joined.remove(name);
-        self.clean.remove(name);
+        self.params.remove(nikaia_std::index::as_text(&name));
+        self.fixed.remove(nikaia_std::index::as_text(&name));
+        self.guarded.remove(nikaia_std::index::as_text(&name));
+        self.joined.remove(nikaia_std::index::as_text(&name));
+        self.clean.remove(nikaia_std::index::as_text(&name));
     }
     pub(crate) fn reads_clean(&self, value: &Expr, functions: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
         if literal_only(value) { return true; }
         match value {
-            Expr::Variable(name, _) => { let name = *name; self.clean.contains(words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.clean.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
             Expr::LitInterpolated { .. } => {
                 for hole in holes_of(value) { if !self.reads_clean(&hole, functions, words, &mut &mut *holes_of) { return false; } }
                 true
@@ -905,7 +905,7 @@ impl OutsideProof {
                     Expr::Variable(name, _) => {
                         let name = *name;
                         let n = words.resolve(name);
-                        if !functions.contains(n) || self.fixed.contains(n) || self.params.contains_key(n) { return false; }
+                        if !functions.contains(nikaia_std::index::as_text(&n)) || self.fixed.contains(nikaia_std::index::as_text(&n)) || self.params.contains_key(nikaia_std::index::as_text(&n)) { return false; }
                     },
                     _ => { return false; },
                 }
@@ -966,7 +966,7 @@ impl OutsideProof {
                         let called = match outside_source_named(func, words) { Some(__nikaia_value) => __nikaia_value, None => return };
                         if called != "path::is_component" && called != "path::is_below" || args.len() != 1 || !config.is_empty() { return; }
                         let on = match raw_sink_name(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => return };
-                        if self.fixed.contains(&on) { self.guarded.insert(on); }
+                        if self.fixed.contains(nikaia_std::index::as_text(&on)) { self.guarded.insert(on); }
                     },
                     _ => { },
                 }
@@ -990,8 +990,8 @@ impl OutsideProof {
             Expr::Binary { op, .. } => { if *op != BinaryOp::Add { return false; } },
             _ => {
                 let name = match raw_sink_name(value, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                if self.clean.contains(&name) { return true; }
-                let carried = match self.joined.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if self.clean.contains(nikaia_std::index::as_text(&name)) { return true; }
+                let carried = match self.joined.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 for at in carried.iter() {
                     let at = nikaia_std::num::value(at);
                     leads.insert(at);
@@ -1006,8 +1006,8 @@ impl OutsideProof {
         for part in parts.iter() {
             if literal_only(part) { continue; }
             let name = match raw_sink_name(part, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            if self.guarded.contains(&name) || self.clean.contains(&name) { continue; }
-            match self.joined.get(&name) {
+            if self.guarded.contains(nikaia_std::index::as_text(&name)) || self.clean.contains(nikaia_std::index::as_text(&name)) { continue; }
+            match self.joined.get(nikaia_std::index::as_text(&name)) {
                 None => { },
                 Some(carried) => {
                     for at in carried.iter() {
@@ -1017,7 +1017,7 @@ impl OutsideProof {
                     continue;
                 },
             }
-            let at = match self.params.get(&name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+            let at = match self.params.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
             leads.insert(at);
         }
         true
@@ -1042,8 +1042,8 @@ impl OutsideProof {
             Expr::Binary { op, lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); return if *op == BinaryOp::Add { self.lead_of(lhs, words) } else { None } },
             _ => {
                 let name = match raw_sink_name(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if self.joined.contains_key(&name) || self.clean.contains(&name) { return Some(-1); }
-                return self.params.get(&name).copied();
+                if self.joined.contains_key(nikaia_std::index::as_text(&name)) || self.clean.contains(nikaia_std::index::as_text(&name)) { return Some(-1); }
+                return self.params.get(nikaia_std::index::as_text(&name)).copied();
             },
         }
     }
@@ -1081,8 +1081,8 @@ impl ProverLeaving {
             }
         }
         let mut leaving = ProverLeaving { panic: !functions.contains("panic") && !own.functions.contains_key("panic"), exit_heads: collections::BTreeSet::new(), exit_names: collections::BTreeSet::new() };
-        for head in heads.iter() { if !imported.contains(head) { leaving.exit_heads.insert(nikaia_std::block::Text::from(head.to_string())); } }
-        for name in names.iter() { if !imported.contains(name) && !functions.contains(name) && !own.functions.contains_key(name) { leaving.exit_names.insert(nikaia_std::block::Text::from(name.to_string())); } }
+        for head in heads.iter() { if !imported.contains(nikaia_std::index::as_text(&head)) { leaving.exit_heads.insert(nikaia_std::block::Text::from(head.to_string())); } }
+        for name in names.iter() { if !imported.contains(nikaia_std::index::as_text(&name)) && !functions.contains(nikaia_std::index::as_text(&name)) && !own.functions.contains_key(nikaia_std::index::as_text(&name)) { leaving.exit_names.insert(nikaia_std::block::Text::from(name.to_string())); } }
         leaving
     }
     pub(crate) fn leaves(&self, func: &Expr, locals: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
@@ -1090,10 +1090,10 @@ impl ProverLeaving {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let text = words.resolve(name);
-                if locals.contains(text) { return false; }
-                text == "panic" && self.panic || self.exit_names.contains(text)
+                if locals.contains(nikaia_std::index::as_text(&text)) { return false; }
+                text == "panic" && self.panic || self.exit_names.contains(nikaia_std::index::as_text(&text))
             },
-            Expr::Path(segments, _) => { if segments.len() == 2 { self.exit_heads.contains(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "exit" } else { segments.len() == 3 && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "std" && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "process" && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }) == "exit" } },
+            Expr::Path(segments, _) => { if segments.len() == 2 { self.exit_heads.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "exit" } else { segments.len() == 3 && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "std" && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "process" && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }) == "exit" } },
             _ => false,
         }
     }
@@ -1107,7 +1107,7 @@ impl ProverLeaving {
             for arg in args.iter() { if words.resolve(arg.name) == name { hidden = true; } }
             if hidden {
                 if name == "panic" { here.panic = false; }
-                here.exit_names.remove(name);
+                here.exit_names.remove(nikaia_std::index::as_text(&name));
             }
         }
         here
@@ -1140,7 +1140,7 @@ pub(crate) fn prover_binds_anywhere(block: &Block, name: &str, words: &winnow_gr
                     for arm in arms.iter() {
                         let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
                         prover_pattern_names(&arm.pattern, words, &mut bound);
-                        if bound.contains(name) { return true; }
+                        if bound.contains(nikaia_std::index::as_text(&name)) { return true; }
                     }
                 },
                 _ => { },
@@ -1183,10 +1183,10 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
             for field in fields.iter() {
                 let named = words.resolve(field.name);
                 let at = format!("{}.{}", owner, named);
-                if found.fields.contains_key(&at) { continue; }
+                if found.fields.contains_key(nikaia_std::index::as_text(&at)) { continue; }
                 match &field.value {
                     None => {
-                        if tainted.contains(named) {
+                        if tainted.contains(nikaia_std::index::as_text(&named)) {
                             found.fields.insert(nikaia_std::block::Text::from(at.to_string()), nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,

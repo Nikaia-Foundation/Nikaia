@@ -4,23 +4,23 @@
 pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>, mine: &mut impl FnMut(&str) -> bool, implies: &mut impl FnMut(&[String], &[String], &collections::BTreeSet<String>) -> bool) -> String {
     let mut out: String = String::from("");
     for (key, by_parameter) in keepers.iter() {
-        let new = match now.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let old = match committed.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let new = match now.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let old = match committed.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !new.public || !mine(key) { continue; }
         out.push_str(&column_moved(key, old, new, by_parameter));
     }
     for (key, new) in now.functions.iter() {
-        let old = match committed.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let old = match committed.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !new.public || !mine(key) { continue; }
         for param in new.at_once.iter() { if !nikaia_std::list::contains(&old.at_once, &param) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it runs `{}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, param)); }; } }
-        if !keepers.contains_key(key) { out.push_str(&keeps_moved(key, old, new)); }
+        if !keepers.contains_key(nikaia_std::index::as_text(&key)) { out.push_str(&keeps_moved(key, old, new)); }
         out.push_str(&sources_moved(key, old, new));
         let names = condition_names(new);
         if !implies(&old.requires, &new.requires, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it required {}, and now requires {}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.requires), conditions_said(&new.requires))); }; }
         if !implies(&new.ensures, &old.ensures, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` promises less than the committed ledger says.\n   = note: it ensured {}, and now ensures {}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.ensures), conditions_said(&new.ensures))); }; }
     }
     for (key, new) in now.types.iter() {
-        let old = match committed.types.get(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let old = match committed.types.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !new.public || !mine(key) || old.rules.is_empty() && new.rules.is_empty() { continue; }
         let names = field_names(new);
         let was = rule_claims(&old.rules);
@@ -56,7 +56,7 @@ pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_par
     let mut out: String = String::from("");
     for parameter in new.keeps.iter() {
         if nikaia_std::list::contains(&old.keeps, &parameter) { continue; }
-        let impls: Vec<String> = nikaia_std::index::or(match by_parameter.get(parameter) {
+        let impls: Vec<String> = nikaia_std::index::or(match by_parameter.get(nikaia_std::index::as_text(&parameter)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());

@@ -131,7 +131,7 @@ pub(crate) fn sum(left: &Form, right: &Form, sign: i64) -> Option<Form> {
     let mut vars = left.vars.copy_owned();
     for (name, c) in right.vars.iter() {
         let c = nikaia_std::num::value(c);
-        let before = nikaia_std::index::or(vars.get(name), || 0);
+        let before = nikaia_std::index::or(vars.get(nikaia_std::index::as_text(&name)), || 0);
         let by = match c.checked_mul(sign) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let after = match before.checked_add(by) { Some(__nikaia_value) => __nikaia_value, None => return None };
         vars.insert(nikaia_std::block::Text::from(name.to_string()), after);
@@ -215,7 +215,7 @@ pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::S
                 let cx = nikaia_std::num::value(cx);
                 if cx == 0 { continue; }
                 let rest = match least_of_the_rest(atom, x, &known) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let before = nikaia_std::index::or(known.get(x), || Range::open());
+                let before = nikaia_std::index::or(known.get(nikaia_std::index::as_text(&x)), || Range::open());
                 let mut entry = Range { lo: before.lo, hi: before.hi };
                 let negated = match rest.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if cx > 0 {
@@ -246,7 +246,7 @@ pub(crate) fn least_of_the_rest(atom: &Form, x: &str, known: &collections::BTree
     for (y, cy) in atom.vars.iter() {
         let cy = nikaia_std::num::value(cy);
         if y == x { continue; }
-        let bounds = match known.get(y) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let bounds = match known.get(nikaia_std::index::as_text(&y)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let side = if cy > 0 { bounds.lo } else { bounds.hi };
         let value = match side { Some(__nikaia_value) => __nikaia_value, None => return None };
         let least = match cy.checked_mul(value) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -267,7 +267,7 @@ pub(crate) fn evaluate(form: &Form, known: &collections::BTreeMap<String, Range>
     let mut hi: Option<i64> = Some(form.k);
     for (x, c) in form.vars.iter() {
         let c = nikaia_std::num::value(c);
-        let bounds = nikaia_std::index::or(known.get(x), || Range::open());
+        let bounds = nikaia_std::index::or(known.get(nikaia_std::index::as_text(&x)), || Range::open());
         let least_side = if c >= 0 { bounds.lo } else { bounds.hi };
         let most_side = if c >= 0 { bounds.hi } else { bounds.lo };
         lo = plus_times(lo, c, least_side);

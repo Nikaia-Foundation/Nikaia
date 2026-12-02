@@ -402,7 +402,7 @@ impl CheckState {
             };
             if parts.len() != 2 { return no_table(false); }
             let key = match text_of_value(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
-            if seen.contains_key(&key) {
+            if seen.contains_key(nikaia_std::index::as_text(&key)) {
                 let first = nikaia_std::index::or(*nikaia_std::index::get(&seen, &key), || 0);
                 self.a_table_with_one_key_twice(bound, &key, first, at, span);
                 return no_table(true);

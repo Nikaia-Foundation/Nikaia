@@ -151,7 +151,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
                 let name = *name;
                 let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let spelled = world.here.text(written);
-                if state.walks_fields.contains_key(&spelled) { mine.insert(nikaia_std::block::Text::from(spelled.to_string())); }
+                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { mine.insert(nikaia_std::block::Text::from(spelled.to_string())); }
             },
             _ => { },
         }
@@ -179,14 +179,14 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             already.insert((nikaia_std::block::Text::from(nikaia_std::index::get(&state.findings, (at) as usize).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        let isenum = state.enums.contains_key(on);
+        let isenum = state.enums.contains_key(nikaia_std::index::as_text(&on));
         let mut member = "fields";
         let mut one = "field";
         if isenum {
             member = "variants";
             one = "variant";
         }
-        let walker = nikaia_std::index::or(match state.walks_fields.get(name) {
+        let walker = nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "T".into());
@@ -284,14 +284,14 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String>
     let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
     while !queue.is_empty() {
         let next = match queue.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if next == "" || seen.contains(&next) { continue; }
+        if next == "" || seen.contains(nikaia_std::index::as_text(&next)) { continue; }
         seen.insert(nikaia_std::block::Text::from(next.to_string()));
         out.push(nikaia_std::block::Text::from(next.to_string()));
-        for part in nikaia_std::index::or(match state.facts.type_parts.get(&next) {
+        for part in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { queue.push(part); }
-        for field in nikaia_std::index::or(match state.facts.type_fields.get(&next) {
+        for field in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { queue.push(check_reflect_written(&field.ty)); }
@@ -323,7 +323,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
                                 Expr::Variable(symbol, _) => {
                                     let symbol = *symbol;
                                     let ty = world.here.text(symbol);
-                                    !(state.structs.contains_key(&ty) || state.enums.contains_key(&ty) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
+                                    !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
                                 },
                                 Expr::Field { .. } => true,
                                 _ => false,
