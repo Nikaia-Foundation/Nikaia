@@ -705,6 +705,16 @@ impl CheckState {
             return
         }
         let place = Span { start: at as u32, end: at as u32 }
+        // **rustc's refusal of the program's own code is `NK1343`** at its
+        // place (#3087, Part III C.1), as the program's build says it, once
+        // for every `comptime` whose program it stopped.
+        if message.starts_with(COMPTIME_RUSTC_SAID) {
+            if self.findings.iter().any(fn(f) { f.code == "NK1343" && f.span.start == place.start && f.notes.len() > 0 && f.notes[0] == message }) {
+                return
+            }
+            self.findings.push(check_refusal("NK1343", place, "internal compiler error", [message.clone()], "This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues."))
+            return
+        }
         if self.findings.iter().any(fn(f) { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) {
             return
         }

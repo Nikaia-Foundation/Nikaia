@@ -948,13 +948,17 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
         }
     }
 
-    fn shared(&self, own: &crate::contracts::Ledger) -> nikaia_std::compiler::sharing::Sharing {
+    fn shared(
+        &self,
+        own: &crate::contracts::Ledger,
+        facts: &crate::check::CheckFacts,
+    ) -> nikaia_std::compiler::sharing::Sharing {
         crate::contracts::sharing::analyse_program(
             self.parsed,
             own,
             self.library,
             self.build.crossings_are_possible(),
-            None,
+            Some(facts),
         )
     }
 

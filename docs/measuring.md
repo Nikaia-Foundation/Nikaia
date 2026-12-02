@@ -9,9 +9,10 @@ quotes a figure.
   figure in seconds goes into a document.
 * **The performance gate** (#2811): `nikaia run scripts/perfgate.nika`
   counts the rows of `benches/perf.baseline` (compile rows at 2 %, runtime
-  rows beside their Rust entries at 1 %) on binaries built with one codegen
-  unit (`[profile.perf]`), and CI's suite runs it beside the build and the
-  tests; `--bless` writes new counts after a change that moves them on
+  rows beside their Rust entries at 1 %) with the compiler of the release
+  build (incremental, as `fast`; its counts move a little with rustc's
+  partition, accepted by the owner 2026-12-02), and CI's ARM build counts it
+  with `perf stat` after building; `--bless` writes new counts after a change that moves them on
   purpose.
 * **A Nikaia program runs under callgrind with `io-method = "blocking"`**
   (`NIKAIA_RUNTIME_CONFIG` naming a file that holds that line, Part III

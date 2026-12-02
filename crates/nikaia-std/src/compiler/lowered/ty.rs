@@ -218,6 +218,16 @@ pub(crate) fn handle_marker_set(marker: &Ty) -> collections::BTreeSet<String> {
     out
 }
 
+pub fn handle_said_set(ty: &Ty) -> String {
+    let raw = match handle_set(ty, false) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let mut out: String = String::from("");
+    for error in raw.iter() {
+        if !out.is_empty() { out.push_str(" or "); }
+        if error == "?" { out.push_str("any error"); } else { out.push_str(&format!("`{}`", error)); }
+    }
+    out
+}
+
 pub(crate) fn set_within(inner: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>) -> bool {
     for member in inner.iter() { if !outer.contains(nikaia_std::index::as_text(&member)) { return false; } }
     true
@@ -445,6 +455,8 @@ pub(crate) fn parts_said_as_own(parts: &str) -> String {
 pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     let written = ty_shown(ty);
     if code_names_its_from(ty) { return format!("`{}`", written); }
+    let thrown = handle_said_set(ty);
+    if !thrown.is_empty() { return format!("{} `{}` whose task can throw {}", article_of(&written), written, thrown); }
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { format!("a view of {} `{}`", article_of(&written), written) } else { format!("{} `{}`", article_of(&written), written) };
         let parts = viewed_parts(ty);

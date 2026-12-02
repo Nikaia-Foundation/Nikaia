@@ -1397,6 +1397,12 @@ impl EmitState {
             let inner = body;
             body = EmitOut::empty();
             body.push_around(&format!("nikaia_std::task::on_pool(move || {{ {} }}).await", mark), &mark, &inner);
+        } else if pooled && walk.async_share_copies.contains_key(&id) {
+            let copies = nikaia_std::index::or(walk.async_share_copies.get(&id), || "");
+            let views = nikaia_std::index::or(walk.async_share_views.get(&id), || "");
+            let inner = body;
+            body = EmitOut::empty();
+            body.push_around(&format!("{{ {}nikaia_std::task::on_pool(move || {{ {}{} }}).await }}", copies, views, mark), &mark, &inner);
         } else if pooled && walk.async_lent.contains(&id) {
             let inner = body;
             body = EmitOut::empty();
@@ -1644,7 +1650,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_async_stretches(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block) {
         if self.facts.async_pooled_lent.is_empty() { return; }
-        let mut started: Vec<(String, i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut started: Vec<(String, i64, i64)> = vec![];
         let mut index = 0;
         for each in block.stmts.iter() {
             match &each.node {
@@ -1661,21 +1667,138 @@ impl EmitState {
         }
         for task in started.iter() {
             if !self.facts.async_pooled_lent.contains(&task.1) { continue; }
-            let mut at = task.2 + 1;
+            let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new();
+            names_in_statement(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(task.2)).node, world.words, &mut reads);
+            let mut at = unsafe { nikaia_std::proven::add::<i64>(task.2, 1) };
             let mut used = false;
-            let mut paused = false;
-            while at < block.stmts.len() as i64 && !used && !paused {
-                let stmt = &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(at)).node;
+            let mut last_pause: i64 = -1;
+            let mut movable = true;
+            let mut blocked = false;
+            while at < block.stmts.len() as i64 && !used {
+                let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;
                 let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
                 names_in_statement(stmt, world.words, &mut named);
                 if named.contains(nikaia_std::index::as_text(&task.0)) { used = true; } else {
+                    let mut paused = false;
                     for each in visited_in_stmt(stmt) { if self.expr_pauses(world, each) { paused = true; } }
                     for other in started.iter() { if other.1 != task.1 && other.2 < at && named.contains(nikaia_std::index::as_text(&other.0)) && !self.facts.async_pooled.contains(&other.1) && !self.facts.async_pooled_lent.contains(&other.1) { paused = true; } }
+                    if !self.emit_async_movable_over(world, stmt, unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64, &reads) { movable = false; }
+                    if paused && !blocked {
+                        last_pause = at;
+                        if !movable { blocked = true; }
+                    }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
             }
-            if used && !paused && at > unsafe { nikaia_std::proven::add::<i64>(task.2, 1) } { walk.async_lent.insert(task.1); }
+            if !used { continue; }
+            if last_pause < 0 && at > unsafe { nikaia_std::proven::add::<i64>(task.2, 1) } { walk.async_lent.insert(task.1); } else if !blocked && last_pause >= 0 && movable && at > last_pause + 1 {
+                walk.async_moved.insert(unsafe { nikaia_std::proven::read(&block.stmts, (task.2) as usize) }.span.start as i64, unsafe { nikaia_std::proven::read(&block.stmts, (last_pause) as usize) }.span.start as i64);
+                walk.async_lent.insert(task.1);
+            } else if last_pause >= 0 { self.emit_async_share(world, walk, block, task.1, task.2, at, &started); }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_async_share(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block, id: i64, from: i64, to: i64, started: &[(String, i64, i64)]) {
+        if self.facts.async_shared.contains(&id) || (nikaia_std::index::get(&block.stmts, nikaia_std::index::at(to)).span.start as i64) != self.emit_async_waits_before(id) { return; }
+        #[allow(unused_mut)] let mut owned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        match self.facts.async_pool_shared.get(&id) {
+            None => { },
+            Some(found) => { owned = found.copy_owned(); },
+        }
+        let mut handles: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
+        match self.facts.async_pool_handles.get(&id) {
+            None => { },
+            Some(found) => { handles = found.copy_owned(); },
+        }
+        if owned.is_empty() && handles.is_empty() { return; }
+        let mut prelude = String::from("");
+        let mut copies = String::from("");
+        let mut views = String::from("");
+        let mut release = String::from("");
+        for name in owned.iter() {
+            let mut bound = false;
+            let mut writable = false;
+            let mut at: i64 = 0;
+            while at < from {
+                match &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node {
+                    Stmt::Let { names, mutable, .. } => {
+                        let mutable = *mutable;
+                        if names.len() == 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == *name {
+                            bound = true;
+                            writable = mutable;
+                        }
+                    },
+                    _ => { },
+                }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+            if !bound { return; }
+            for other in started.iter() {
+                if other.1 != id {
+                    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    names_in_statement(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(other.2)).node, world.words, &mut named);
+                    if named.contains(nikaia_std::index::as_text(&name)) { return; }
+                }
+            }
+            let mut again = false;
+            at = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
+            while at <= to {
+                match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(at)).node {
+                    Stmt::Let { names, .. } => {
+                        for each in names.iter() {
+                            let each = *each;
+                            if emit_text(world, each) == *name { again = true; }
+                        }
+                    },
+                    _ => { },
+                }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+            let rust = escaped_name(name);
+            let cell = format!("__shared_{}_{}", id, name);
+            if writable { prelude = format!("{}let {} = std::sync::Arc::new(std::mem::take(&mut {})); #[allow(unused_variables)] let {} = &*{}; ", prelude, cell, rust, rust, cell); } else { prelude = format!("{}let {} = std::sync::Arc::new({}); #[allow(unused_variables)] let {} = &*{}; ", prelude, cell, rust, rust, cell); }
+            copies = format!("{}let {} = {}.clone(); ", copies, rust, cell);
+            views = format!("{}let {} = &*{}; ", views, rust, rust);
+            if !again {
+                let mark = if writable { "mut " } else { "" };
+                release = format!("{}#[allow(unused_mut)] let {}{} = std::sync::Arc::into_inner({}).unwrap(); ", release, mark, rust, cell);
+            }
+        }
+        for name in handles.iter() {
+            let rust = escaped_name(name);
+            copies = format!("{}let {} = {}.clone(); ", copies, rust, rust);
+        }
+        let start = unsafe { nikaia_std::proven::read(&block.stmts, (from) as usize) }.span.start as i64;
+        walk.async_share_at.insert(start, prelude);
+        walk.async_share_copies.insert(id, copies);
+        walk.async_share_views.insert(id, views);
+        walk.async_share_out.insert(id, release);
+        walk.async_lent.insert(id);
+    }
+    pub(crate) fn emit_async_movable_over(&self, world: &EmitWorld<'_, '_, '_, '_>, stmt: &Stmt, start: i64, reads: &collections::BTreeSet<String>) -> bool {
+        if exits_in(stmt) { return false; }
+        match stmt {
+            Stmt::Let { names, .. } => {
+                for name in names.iter() {
+                    let name = *name;
+                    if reads.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { return false; }
+                }
+            },
+            _ => { },
+        }
+        for each in visited_in_stmt(stmt) {
+            let leaves = match each {
+                Expr::Try(_, _) => true,
+                Expr::Return(_, _) => true,
+                Expr::Break(_) => true,
+                Expr::Continue(_) => true,
+                _ => self.branch_can_fail(world, start, each),
+            };
+            if leaves { return false; }
+        }
+        true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1803,6 +1926,13 @@ impl EmitState {
         for each in tasks.iter() { walk.async_joining.remove(&each.1); }
         if named != "" && self.facts.async_shared.contains(&unsafe { nikaia_std::proven::read(&tasks, (0) as usize) }.1) { walk.async_handles.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&inside, (0) as usize) }).to_string())); }
         walk.async_pending.push((nikaia_std::block::Text::from(kept.buf.to_string()), named, waits));
+        let mut release: String = String::from("");
+        let nobody: String = String::from("");
+        match walk.async_share_out.get(&unsafe { nikaia_std::proven::read(&tasks, (0) as usize) }.1) {
+            None => { },
+            Some(found) => { release = nikaia_std::block::Text::from(found.to_string()); },
+        }
+        if release != "" { walk.async_pending.push((release, nobody, waits)); }
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1900,6 +2030,12 @@ impl EmitState {
             } else { rest.push(each.clone()); }
         }
         walk.async_pending = rest;
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_async_share_before(&self, walk: &mut EmitWalk, out: &mut EmitOut, start: i64, pad: &str) {
+        let prelude = match walk.async_share_at.get(&start) { Some(__nikaia_value) => __nikaia_value, None => return };
+        out.push(&format!("{}\n{}", prelude, pad));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

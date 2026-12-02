@@ -44,6 +44,7 @@ pub(crate) fn keeps_block(block: &Block, interner: &winnow_grammar::InternerCont
 
 pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     match stmt {
+        Stmt::Assign { target: Expr::Index { index: __nikaia_box0, .. }, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; },
         Stmt::Assign { value, .. } => {
             hand_over(value, interner, &mut &mut *holes_of, context, own, library, walk);
             walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, &walk));

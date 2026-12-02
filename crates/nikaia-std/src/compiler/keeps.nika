@@ -108,6 +108,9 @@ fn keeps_statement(stmt: ref Stmt, interner: ref winnow_grammar::InternerContext
         // does not end. **So does what a struct it stores views** (#1225):
         // `out.w = W { own: l }` or a name bound to one takes `l` along. A
         // struct handed back is D8's: its result points into the parameter.
+        // **A cut written into copies what it is given** (ADR-collections-v4
+        // D44, #3093): `out[a..<b] = src` reads `src` and keeps nothing of it.
+        Stmt::Assign { target: Expr::Index { index: Expr::Range { .. }, .. }, .. } => {}
         Stmt::Assign { value, .. } => {
             hand_over(value, interner, holes_of, context, own, library, walk)
             walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, walk))
