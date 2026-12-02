@@ -180,7 +180,7 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     if i >= n || *unsafe { nikaia_std::proven::read(&text.as_bytes(), (i) as usize) } != 34 { return None; }
     let width = close.as_bytes().len() as i64;
     let mut j = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-    while j + width <= n {
+    while unsafe { nikaia_std::proven::add::<i64>(j, width) } <= n {
         if sysroot_package_at(text, j, &close) { return Some(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(j, width), 1) }); }
         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
     }

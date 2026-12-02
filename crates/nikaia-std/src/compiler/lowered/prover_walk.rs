@@ -258,8 +258,8 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (index) as usize) };
         if walk.state.collecting && ((unsafe { nikaia_std::proven::add::<i64>(index, 1) }) as usize) < block.stmts.len() {
             let mut next = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-            while next + 1 < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
-            let returned = prover_returned_name(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(next)).node, words);
+            while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
+            let returned = prover_returned_name(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words);
             if returned.is_some() { walk.state.before_return.insert(stmt.span.start as i64, nikaia_std::index::or(returned, || "".into())); }
         }
         let looped = matches!(stmt.node, Stmt::For { .. } | Stmt::While { .. });
