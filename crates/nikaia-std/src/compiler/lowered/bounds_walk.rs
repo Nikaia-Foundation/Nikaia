@@ -1323,8 +1323,15 @@ pub(crate) fn bounding_range_shaped(walk: &mut BoundsWalk, expr: &Expr, facts: &
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            let key = match elements_key(&walk.shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return bounding_assumed(walk, &key);
+            let mut held: Option<Range> = None;
+            let ty = nikaia_std::index::or(match *nikaia_std::index::get(&context.whole_types, &(node_key(expr))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if ty != "i64" && ty != "isize" { held = Range::held_by_type(&ty); }
+            let key = match elements_key(&walk.shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return held };
+            let assumed = match bounding_assumed(walk, &key) { Some(__nikaia_value) => __nikaia_value, None => return held };
+            return Some(assumed.meet(&nikaia_std::index::or(held, || Range::open())));
         },
         Expr::Call { func, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -2259,7 +2266,11 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
             let base = nikaia_std::boxed::open(base);
             if context.whole_fields.contains(&node_key(expr)) {
                 let path = match bounding_place_path(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(bounding_element_var(walk, &path, base, words));
+                let ty = nikaia_std::index::or(match *nikaia_std::index::get(&context.whole_types, &(node_key(expr))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                return Some(bounding_element_var(walk, &path, base, &ty, words));
             }
         },
         Expr::Unary { op, expr, .. } => {
@@ -2712,11 +2723,17 @@ pub(crate) fn bounding_fresh(walk: &mut BoundsWalk) -> i64 {
     walk.arena.var(&name)
 }
 
-pub(crate) fn bounding_element_var(walk: &mut BoundsWalk, path: &str, base: &Expr, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn bounding_element_var(walk: &mut BoundsWalk, path: &str, base: &Expr, ty: &str, words: &winnow_grammar::InternerContext) -> i64 {
     let v = walk.arena.var(path);
     walk.axioms.remove(path);
-    let key = match elements_key(&walk.shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return v };
-    let bound = match bounding_assumed(walk, &key) { Some(__nikaia_value) => __nikaia_value, None => return v };
+    let mut bound = Range::open();
+    if ty != "i64" && ty != "isize" { bound = nikaia_std::index::or(Range::held_by_type(ty), || Range::open()); }
+    let key = elements_key(&walk.shape, base, words);
+    if key.is_some() {
+        let assumed = bounding_assumed(walk, nikaia_std::index::or(key.as_deref(), || ""));
+        if assumed.is_some() { bound = bound.meet(&nikaia_std::index::or(assumed, || Range::open())); }
+    }
+    if bound.lo.is_none() && bound.hi.is_none() { return v; }
     let mut held: Vec<i64> = vec![];
     if bound.lo.is_some() {
         let lo = walk.arena.int(nikaia_std::index::or(bound.lo, || 0));

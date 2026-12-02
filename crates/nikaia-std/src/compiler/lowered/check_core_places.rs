@@ -1099,6 +1099,7 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
     }
     if b == "Bytes" && args.is_empty() {
         state.facts.list_indices.insert(id_of(base) as i64);
+        state.facts.whole_types.insert(id_of(expr) as i64, String::from("u8"));
         return check_core_places_named("u8");
     }
     if check_core_places_a_list(&b) && !args.is_empty() {
