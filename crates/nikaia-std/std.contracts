@@ -4027,6 +4027,79 @@ hashes = true
 copies = true
 variants = ["Less", "Equal", "Greater"]
 
+# **The methods of `Ordering`** (ADR-traits-order-v1 D7-D9): Rust's own methods
+# of `std::cmp::Ordering`, emitted under the same name with nothing in between.
+# `then` answers `other` where `self` is `Equal`, else `self`: the second key of
+# a comparator over two keys.
+[fn."Ordering::then"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self, other: Ordering) -> Ordering"
+
+# The same as `then`, with the second answer computed only where `self` is
+# `Equal`.
+#
+# Whether this pauses is the lambda's answer and not its own.
+[fn."Ordering::then_with"]
+pub = true
+panics = false
+sync = "sync(f)"
+signature = "(self, f: fn() -> Ordering) -> Ordering"
+
+# `Less` and `Greater` swapped, `Equal` kept: the order turned round.
+[fn."Ordering::reverse"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Ordering"
+
+# The six tests (D8): `Equal`, not `Equal`, `Less`, `Greater`, not `Greater`,
+# not `Less`.
+[fn."Ordering::is_eq"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+[fn."Ordering::is_ne"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+[fn."Ordering::is_lt"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+[fn."Ordering::is_gt"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+[fn."Ordering::is_le"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+[fn."Ordering::is_ge"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
 # **What an `impl Hash` feeds** (ADR-010 D12): `hash(ref self, mut into:
 # Hasher)` hands each part that decides equality to `into.add(part)`, whose
 # argument has to hash itself (NK1260). Keyed with no module in front, like
