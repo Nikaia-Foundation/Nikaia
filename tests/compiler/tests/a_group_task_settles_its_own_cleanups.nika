@@ -1,0 +1,44 @@
+// Each task of a group settles what it parks (ADR-297 D3, ADR-292 D10): the
+// tasks run in one task, and a cleanup that fails while its own task is
+// failing joins that task's error, as its own entry. A `?` that left the
+// first task's body used to leave its value parked for the second task's
+// settle point, and both cleanups came out as one entry (#990).
+
+struct Bad { why: String }
+impl Error for Bad {
+	fn message(ref self) -> String { return self.why.clone() }
+}
+
+struct Flaky { name: String }
+impl Cleanup for Flaky {
+	fn cleanup(ref mut self) throws {
+		throw Bad { why: f"{self.name} would not flush" }
+	}
+}
+
+fn refuse(why: String) -> i64 throws {
+	throw Bad { why: why }
+}
+
+fn both() -> i64 throws {
+	let (x, y) = async {
+		let first = async fn {
+			let f = Flaky { name: "first" }
+			refuse("the first task")
+		}
+		let second = async fn {
+			let g = Flaky { name: "second" }
+			2
+		}
+		(first, second)
+	}
+	return x + y
+}
+
+fn main() throws {
+	let n = both() catch {
+		println(error.full())
+		0
+	}
+	println(f"both {n}")
+}

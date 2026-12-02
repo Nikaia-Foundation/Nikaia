@@ -125,7 +125,7 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, val
             let func = nikaia_std::boxed::open(func);
             match func {
                 Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "asset" },
-                Expr::Path(path, _) => path.len() == 2 && enums.contains(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })) && config.is_empty() && host_all_fold(world, args, enums),
+                Expr::Path(path, _) => path.len() == 2 && enums.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) && config.is_empty() && host_all_fold(world, args, enums),
                 _ => false,
             }
         },
@@ -173,7 +173,7 @@ pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Path(path, _) => { if !path.is_empty() && grammars.contains(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })) { runs = true; } },
+                    Expr::Path(path, _) => { if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; } },
                     _ => { },
                 }
             },
@@ -182,7 +182,7 @@ pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
                 match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if grammars.contains(world.words.resolve(name)) { runs = true; }
+                        if grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { runs = true; }
                     },
                     _ => { },
                 }
@@ -254,8 +254,8 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr
         Expr::Variable(name, _) => {
             let name = *name;
             let named = view.text(name);
-            if comptimes.contains(&named) { out.push(format!("c:{}", named)); }
-            if options.get(&named).is_some() { out.push(format!("f:{}", named)); }
+            if comptimes.contains(nikaia_std::index::as_text(&named)) { out.push(format!("c:{}", named)); }
+            if options.get(nikaia_std::index::as_text(&named)).is_some() { out.push(format!("f:{}", named)); }
         },
         Expr::Call { func, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -265,11 +265,11 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr
                     let named = view.text(name);
                     let mut given: collections::BTreeSet<String> = collections::BTreeSet::new();
                     for arg in config.iter() { given.insert(view.text(arg.name)); }
-                    let declared: Vec<String> = nikaia_std::index::or(match options.get(&named) {
+                    let declared: Vec<String> = nikaia_std::index::or(match options.get(nikaia_std::index::as_text(&named)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    for option in declared.iter() { if !given.contains(option) { out.push(format!("d:{}:{}", named, option)); } }
+                    for option in declared.iter() { if !given.contains(nikaia_std::index::as_text(&option)) { out.push(format!("d:{}:{}", named, option)); } }
                 },
                 _ => { },
             }
@@ -324,21 +324,21 @@ pub(crate) fn host_ring_reach(graph: &collections::BTreeMap<String, Vec<String>>
         let mut j = from;
         while j < path.len() as i64 {
             if !(*unsafe { nikaia_std::proven::read(&path, (j) as usize) }).starts_with("f:") { computed = true; }
-            ring.push(nikaia_std::index::or(match labels.get(unsafe { nikaia_std::proven::read(&path, (j) as usize) }) {
+            ring.push(nikaia_std::index::or(match labels.get(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&path, (j) as usize) }))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into()));
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
         if !computed { return vec![]; }
-        ring.push(nikaia_std::index::or(match labels.get(at) {
+        ring.push(nikaia_std::index::or(match labels.get(nikaia_std::index::as_text(&at)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into()));
         return ring;
     }
-    if done.contains(at) { return vec![]; }
-    let next: Vec<String> = nikaia_std::index::or(match graph.get(at) {
+    if done.contains(nikaia_std::index::as_text(&at)) { return vec![]; }
+    let next: Vec<String> = nikaia_std::index::or(match graph.get(nikaia_std::index::as_text(&at)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into());
@@ -406,7 +406,7 @@ impl CheckState {
         for frame in self.scope.iter() {
             for local in frame.iter() {
                 let one = host_known(local);
-                if one.is_none() { held.remove(&local.name); } else { held.insert(nikaia_std::block::Text::from(local.name.to_string()), match one { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+                if one.is_none() { held.remove(nikaia_std::index::as_text(&local.name)); } else { held.insert(nikaia_std::block::Text::from(local.name.to_string()), match one { Some(__nikaia_value) => __nikaia_value, None => continue }); }
             }
         }
         match host.evaluate(value, &held) {
@@ -511,7 +511,12 @@ impl CheckState {
             return;
         }
         let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in self.findings.iter() { if __nikaia_apply(__nikaia_item, |f| { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) { __nikaia_found = true; break; } } __nikaia_found }) { return; }
+        if message.starts_with(AsRef::<str>::as_ref(COMPTIME_RUSTC_SAID)) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.code == "NK1343" && f.span.start == place.start && !f.notes.is_empty() && *nikaia_std::index::get(&f.notes, 0) == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+            self.findings.push(check_refusal("NK1343", &place, String::from("internal compiler error"), vec![nikaia_std::block::Text::from(message.to_string())], Some(String::from("This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues."))));
+            return;
+        }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
         self.findings.push(check_refusal("", &place, nikaia_std::block::Text::from(message.to_string()), vec![], None));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -566,7 +571,7 @@ impl CheckState {
             match expr {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if lent.contains(world.words.resolve(name)) { named.insert(node_key(expr)); }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
                 },
                 Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                 Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -582,7 +587,7 @@ impl CheckState {
                 match expr {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if lent.contains(world.words.resolve(name)) { named.insert(node_key(expr)); }
+                        if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
                     },
                     Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                     Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -615,7 +620,7 @@ impl CheckState {
             match expr {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if lent.contains(world.words.resolve(name)) { named.insert(node_key(expr)); }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
                 },
                 Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                 Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -632,7 +637,7 @@ pub(crate) fn lent_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
             Stmt::Let { names, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    if lent.contains(world.words.resolve(name)) { return true; }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { return true; }
                 }
             },
             _ => { },

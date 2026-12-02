@@ -22,7 +22,7 @@ pub(crate) fn check_core_a_field_of_a_borrowed_subject_given<H: CheckHost>(state
     let field = match check_core_field_of_self(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
     let ty = check_core_expr(state, world, host, value, span);
     let in_package = match ty {
-        Ty::Named { ref name, .. } => state.copies_in_the_package.contains(name),
+        Ty::Named { ref name, .. } => state.copies_in_the_package.contains(nikaia_std::index::as_text(&name)),
         _ => false,
     };
     if ty.is_unknown() || state.copied(world, &ty) || in_package { return; }
@@ -72,7 +72,7 @@ impl CheckState {
     pub(crate) fn does_not_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         if ty.is_unknown() || copies_plainly(ty) || ty.is_a_view() || self.copied(world, ty) { return false; }
         match ty {
-            Ty::Named { name, .. } => !self.copies_in_the_package.contains(name) && a_type_base(name) != "String" && a_type_base(name) != "str",
+            Ty::Named { name, .. } => !self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) && a_type_base(name) != "String" && a_type_base(name) != "str",
             Ty::Fn { .. } => false,
             _ => true,
         }
@@ -220,7 +220,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             _ => ty.clone(),
         };
         let in_package = match held {
-            Ty::Named { ref name, .. } => state.copies_in_the_package.contains(name),
+            Ty::Named { ref name, .. } => state.copies_in_the_package.contains(nikaia_std::index::as_text(&name)),
             _ => false,
         };
         let text = match held {
@@ -277,7 +277,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let named = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
-                    if state.lookup(&named).is_none() && world.own.functions.contains_key(&named) {
+                    if state.lookup(&named).is_none() && world.own.functions.contains_key(nikaia_std::index::as_text(&named)) {
                         check_core_a_kept_function(state, world, host, params, is_sync, can_throw, false, value, span);
                         return;
                     }
@@ -288,7 +288,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                         state.facts.let_kept_lambdas.insert(node_key(&closure));
                         if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
                     }
-                    let was_run = state.run_code.remove(&named);
+                    let was_run = state.run_code.remove(nikaia_std::index::as_text(&named));
                 },
                 Expr::Path(segments, _) => {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -297,7 +297,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                         names.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
                     }
                     let joined = nikaia_std::block::Text::from(names.join("::"));
-                    if world.own.functions.contains_key(&joined) {
+                    if world.own.functions.contains_key(nikaia_std::index::as_text(&joined)) {
                         let contract = match ledger_function(world, &joined) { Some(__nikaia_value) => __nikaia_value, None => return };
                         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
                         check_core_a_kept_function(state, world, host, params, is_sync, can_throw, signature.takes_a_receiver(), value, span);

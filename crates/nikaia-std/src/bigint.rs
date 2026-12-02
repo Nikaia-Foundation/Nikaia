@@ -224,7 +224,7 @@ fn bits_from(a: &[u64], from: i64) -> i64 {
 impl BigInt {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn of(v: i64) -> BigInt { BigInt::from_wide(((v) as i128)) }
+    pub fn of(v: i64) -> BigInt { BigInt::from_wide((v) as i128) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn from_wide(w: i128) -> BigInt {
@@ -369,7 +369,7 @@ impl BigInt {
 impl BigInt {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn compare(&self, other: &BigInt) -> Ordering {
+    pub fn compare(&self, other: &BigInt) -> Ordering {
         if self.sign != other.sign { return if self.sign < other.sign { Ordering::Less } else { Ordering::Greater }; }
         let order = magnitude_compare(&self.digits, &other.digits) * self.sign;
         if order < 0 { Ordering::Less } else if order > 0 { Ordering::Greater } else { Ordering::Equal }

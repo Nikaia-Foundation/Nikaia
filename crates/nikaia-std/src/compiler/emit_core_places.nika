@@ -47,6 +47,14 @@ fn emit_place_an_index(node: ref Expr) -> bool {
     }
 }
 
+/// Whether a node is itself a `?.` after a method, whose Rust is a `match`.
+fn emit_place_a_safe_call(node: ref Expr) -> bool {
+    return match node {
+        Expr::SafeMethod { .. } => true,
+        else => false,
+    }
+}
+
 /// Whether a reach's receiver is a read that already lends what it finds
 /// (`get`, `first`, `last` and `find` over `iter()` answer an `Option<&T>`,
 /// #1163): one more `.as_ref()` would
@@ -177,6 +185,11 @@ impl EmitState {
                 out.push("&")
             }
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+        } else if lent == "" && emit_place_a_safe_call(receiver) {
+            // **A link after a link is the `match` of a `match`**: nothing is
+            // called on the inner one, so it needs no parentheses, which
+            // rustc would warn of (`unused_parens`).
+            self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
         } else {
             self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
         }
@@ -189,7 +202,7 @@ impl EmitState {
             out.push("Some(")
         }
         // **A copy of the view reached** is `to_owned`, as the plain call's is
-        // (ADR-293 D24): the receiver the rewrite reads is the one this `match`
+        // (ADR-collections-v4 D34): the receiver the rewrite reads is the one this `match`
         // bound.
         let copy = self.facts.owned_copies.contains(node_key(receiver))
         let held_copy = walk.reached_copy
@@ -200,7 +213,7 @@ impl EmitState {
         let text_copy = copy && self.facts.text_copies.contains(node_key(receiver)) && args.len() == 0 && world.words.resolve(method) == "clone"
         let mut done = false
         // **A copy of a tuple with view parts reached** is owned part by
-        // part, as the plain call's is (ADR-293 D24, #1184).
+        // part, as the plain call's is (ADR-collections-v4 D34, #1184).
         let parts: Vec[String] = self.facts.tuple_copies[node_key(receiver)]?.clone() ?? []
         if parts.len() > 0 && args.len() == 0 && world.words.resolve(method) == "clone" {
             out.push("{ let __nikaia_tuple = &__nikaia_it; ")
@@ -293,7 +306,7 @@ impl EmitState {
     /// array so that its items take the list's element type.
     fn emit_core_list_lit[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, items: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         // **The elements of one list that are each a chain over a stream
-        // are an enum of their states** (ADR-chain-loop-v1 D7, #2899).
+        // are an enum of their states** (ADR-chain-loop-v2 D7, #2899).
         if self.emit_stream_variants(world, walk, out, items) {
             self.emit_core_list_lit(world, walk, out, host, node, items, depth, flow, scope)
             out.push(" }")
@@ -479,6 +492,18 @@ impl EmitState {
     /// field that is *itself* a `T?` `map` would make an `Option<Option<T>>`.
     fn emit_core_safe_field[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, base: ref Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let field = emit_text(world, name)
+        // **`s?.bytes` is the text's own bytes, borrowed** (ADR-320 D11,
+        // #2911): the option lent and the text read in place, as `s.bytes`
+        // is.
+        if self.facts.text_bytes.contains(node_key(node)) {
+            let mut lent_text = ".as_ref()"
+            if emit_place_already_lent(world, base) {
+                lent_text = ""
+            }
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+            out.push(f"{lent_text}.map(|__nikaia_it| __nikaia_it.as_bytes())")
+            return
+        }
         let flattens = self.facts.flattened_reaches.contains(node_key(base))
         let mut how: String = "map"
         if flattens {
@@ -508,7 +533,7 @@ impl EmitState {
 
     /// **A length is an `i64`, so an index is one too** (ADR-285 D1), and Rust
     /// indexes a sequence by `usize`; the conversion is emitted and never
-    /// written. **A read is a call and a place is brackets** (ADR-293 D4): the
+    /// written. **A read is a call and a place is brackets** (ADR-collections-v4 D15): the
     /// **left of an assignment** is not a read, so the brackets there stay the
     /// language below's own.
     fn emit_core_index[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, base: ref Expr, index: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
@@ -532,7 +557,7 @@ impl EmitState {
             return
         }
         if !flow.in_a_place {
-            // **A read of a map of `T?` is one `T?`** (ADR-293 D14):
+            // **A read of a map of `T?` is one `T?`** (ADR-collections-v4 D25):
             // `index::flat` over the read, which is the `Option<&T>` a `ref T?`
             // is below - so a lend in front of it is already there, and is
             // taken.
@@ -848,8 +873,8 @@ impl EmitState {
         return f"{escaped_name(field)}: {value}"
     }
 
-    /// **`V()` for a struct every field of which has a default** (ADR-384
-    /// D1): what `or_default` puts in where the language below has no
+    /// **`V()` for a struct every field of which has a default** (ADR-collections-v4
+    /// D10): what `or_default` puts in where the language below has no
     /// `Default` for `V`.
     fn emit_place_all_defaults(ref self, world: ref EmitWorld, name: ref String) -> String {
         let owner = unaliased_in(world.aliases, name)

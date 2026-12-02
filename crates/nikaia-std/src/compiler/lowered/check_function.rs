@@ -209,7 +209,7 @@ pub(crate) fn lone_texts_of(words: &winnow_grammar::InternerContext, body: &Bloc
         }
     }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for name in named.iter() { if !lent.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in named.iter() { if !lent.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out
 }
 
@@ -263,7 +263,10 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
             Expr::Variable(_, _) => {
                 let named = match state.facts.declared.get(&node_key(value)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 match named {
-                    CheckDeclared::Binding(id) => { if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); } },
+                    CheckDeclared::Binding(id) => {
+                        let id = *id;
+                        if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); }
+                    },
                     _ => { },
                 }
             },
@@ -407,7 +410,7 @@ pub(crate) fn check_function_mixed_text(here: &ParsedView<'_, '_, '_, '_, '_, '_
     let mut both: collections::BTreeSet<String> = collections::BTreeSet::new();
     check_function_fielded_in(here, body, &mut fielded, &mut both);
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for name in fielded.iter() { if grown.contains(name) || both.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in fielded.iter() { if grown.contains(nikaia_std::index::as_text(&name)) || both.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out
 }
 
@@ -521,7 +524,7 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         }, || Ty::Unknown);
-        let at = nikaia_std::index::get(&action.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })).span;
+        let at = unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span;
         match &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => { tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into()); },
             _ => { },
@@ -612,17 +615,17 @@ pub(crate) fn check_function_is_branching(expr: &Expr) -> bool {
 }
 
 pub(crate) fn check_function_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     lends_in_own(contract, at, &vec![world.library])
 }
 
 pub(crate) fn check_function_keeps(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     contract.keeps.copy_owned()
 }
 
 pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<ConfigContract> {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     lowered_options(contract)
 }
 
@@ -650,7 +653,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         state.nameable(&name, &arg.span, "a parameter");
         let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.is_empty() && (!arg.ty.is_view || arg.ty.either) && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable;
         let plain_option = arg.ty.is_nullable && !arg.ty.is_view && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable;
-        let type_parameter = arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable && state.type_parameters.contains_key(world.words.resolve(arg.ty.name));
+        let type_parameter = arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable && state.type_parameters.contains_key(nikaia_std::index::as_text(&(world.words.resolve(arg.ty.name))));
         let mut ty = Ty::Unknown;
         if (plain_text || plain_option || type_parameter) && check_function_lends(world, key, unsafe { nikaia_std::proven::add::<i64>(at, offset) }) {
             let mut viewed = arg.ty.clone();
@@ -871,17 +874,6 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_throwing = state.flow.throwing;
     state.flow.throwing = can_throw;
     let keeps: Vec<String> = check_function_keeps(world, &key);
-    for arg in args.iter() {
-        let named = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
-        if nikaia_std::list::contains(&keeps, &named) {
-            for local in frame.iter() {
-                if local.name == named {
-                    check_crossings_a_value_with_a_cleanup_dying(state, world, &named, &local.ty, &arg.span);
-                    break;
-                }
-            }
-        }
-    }
     let mut run_code: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let keeps = keeps;
     for local in frame.iter() {
         match &local.ty {
@@ -891,10 +883,37 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     let outer_run_code = state.run_code.copy_owned();
     state.run_code = run_code;
+    let mut kept_args: Vec<(String, Ty, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let keeps = keeps;
+    for arg in args.iter() {
+        let named = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+        if nikaia_std::list::contains(&keeps, &named) {
+            for local in frame.iter() {
+                if local.name == named {
+                    kept_args.push((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span.clone()));
+                    break;
+                }
+            }
+        }
+    }
     state.scope.push(frame);
+    for (named, ty, span) in kept_args.iter() {
+        let span = *span;
+        check_crossings_a_kept_parameter_with_a_cleanup(state, world, named, ty, &span);
+    }
+    state.failing_cleanups_bound();
     let tail_span = check_function_last_span(body);
     let outer_lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists.clear();
+    let outer_ends = state.flow.channel_ends.copy_owned();
+    state.flow.channel_ends.clear();
+    let outer_items = state.flow.channel_items.copy_owned();
+    state.flow.channel_items.clear();
+    let outer_channel_numbers = state.flow.channel_numbers.copy_owned();
+    state.flow.channel_numbers.clear();
+    let outer_received = state.flow.received_items.copy_owned();
+    state.flow.received_items.clear();
+    let outer_prints = state.flow.received_prints.copy_owned();
+    state.flow.received_prints.clear();
     let outer_numbers = state.flow.open_numbers.copy_owned();
     state.flow.open_numbers.clear();
     let outer_chars = state.flow.open_chars.copy_owned();
@@ -923,6 +942,12 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists = outer_lists;
     for (_, held) in lists.iter() { state.an_empty_list_with_no_element_type(&held.0, &held.1); }
+    check_function_channel_items(state);
+    state.flow.channel_ends = outer_ends;
+    state.flow.channel_items = outer_items;
+    state.flow.channel_numbers = outer_channel_numbers;
+    state.flow.received_items = outer_received;
+    state.flow.received_prints = outer_prints;
     let ends = !a_body_never_ends(body);
     match expected {
         Some(ref want) => {
@@ -935,6 +960,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => { },
     }
     state.a_sequence_was_walked_twice();
+    state.pool_moves_decided();
     state.failing_cleanups_said();
     state.a_part_left_out();
     state.concatenated_names_read_again();
@@ -947,6 +973,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.needless_clones_said();
     state.reads_on_paths.clear();
     state.flow.read_index.clear();
+    state.flow.statement_changes.clear();
     state.lent_lets.clear();
     state.got_past_a_jump.clear();
     state.a_task_took_what_is_used_again();
@@ -959,5 +986,27 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.current = outer_current;
     state.inside_a_sync_function = outer_sync;
     state.run_code = outer_run_code;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_channel_items(state: &mut CheckState) {
+    for (pair, number) in state.flow.channel_numbers.iter() {
+        let pair = nikaia_std::num::value(pair);let number = nikaia_std::num::value(number);
+        let decided: String = match match state.facts.number_lets.get(&number) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !state.flow.channel_items.contains_key(&pair) { state.flow.channel_items.insert(pair, Ty::Named { name: decided, args: vec![], view: false }); }
+    }
+    for (pair, item) in state.flow.channel_items.iter() {
+        let pair = nikaia_std::num::value(pair);
+        state.facts.channel_items.insert(pair, item.clone());
+    }
+    for (node, pair) in state.flow.received_prints.iter() {
+        let node = nikaia_std::num::value(node);let pair = nikaia_std::num::value(pair);
+        let item: &Ty = match state.flow.channel_items.get(&pair) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if check_arguments_text(item) { state.facts.printed_text.insert(node); }
+    }
 }
 

@@ -5,9 +5,19 @@
 // differs from the recorded digest and one not recorded yet are red (exit 1);
 // `--bless` writes the counts and digests back, comments and build lines
 // kept, after which the same counts are green; a `.nikaia` row with its
-// `.rust` counterpart prints their ratio; `--only` counts the rows it
+// `.rust` counterpart prints their ratio; a row more than 10 % under its
+// baseline is named as stale and stays green (#3079); `--only` counts the rows it
 // names a part of; a failing build line is an error
-// (exit 2).
+// (exit 2). Where the stand-in perf (`$PERFGATE_PERF`) says `<not supported>`
+// the gate counts under callgrind, basis `callgrind-x86_64`; where it counts,
+// on `aarch64`, the basis is `perf-aarch64`: its rows are not recorded until
+// `--bless` adds a `count` line after each row line, the row lines' counts
+// kept, and the callgrind basis stays green; a row more than 10 % under
+// its `count` line is stale, measured against that line, not the row line's
+// count. A line after `on <basis>` is
+// read on that basis only: the `.rust` row, kept to `callgrind-x86_64`, is
+// neither counted nor given a `count` line on `perf-aarch64`, and a build
+// line of a third basis never runs.
 use std::env
 use std::fs
 use std::process
@@ -29,7 +39,16 @@ fn sh(script: String) -> String throws {
 }
 
 // The gate's output, the work directory's path written as WORK.
-fn gate(nikaia: String, repo: String, work: String, name: String, extra: Vec[String]) throws {
+// `counter` runs it where the stand-in perf counts, on aarch64; otherwise
+// perf says `<not supported>`, on x86_64.
+fn gate(
+	nikaia: String,
+	repo: String,
+	work: String,
+	name: String,
+	extra: Vec[String],
+	counter: bool,
+) throws {
 	let mut args: Vec[String] = [
 		"run",
 		f"{repo}/scripts/perfgate.nika",
@@ -42,10 +61,16 @@ fn gate(nikaia: String, repo: String, work: String, name: String, extra: Vec[Str
 	for a in extra {
 		args.push(a.clone())
 	}
+	let perf = if counter { f"{work}/perf" } else { f"{work}/noperf" }
+	let machine = if counter { "aarch64" } else { "x86_64" }
 	let out = process::run(
 		nikaia,
 		args; dir: work.clone(),
-		env: [("PERFGATE_VALGRIND", f"{work}/valgrind")],
+		env: [
+			("PERFGATE_VALGRIND", f"{work}/valgrind"),
+			("PERFGATE_PERF", perf),
+			("PERFGATE_MACHINE", f"{machine}"),
+		],
 	)
 	println(f"== {name}")
 	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
@@ -69,23 +94,66 @@ fn main() throws {
 		fs::Root::Anywhere,
 		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nprintf 'events: Ir\\nsummary: %s\\n' \"$(cat $(dirname \"$out\")/../counts/$row)\" > \"$file\"\nexec \"$@\"\n",
 	)
-	sh(f"chmod +x {work}/valgrind")
+	// The stand-in perf: `stat -x, -e instructions:u --append -o <file>`,
+	// appends the row's count (1 for a row without one) in perf's CSV and runs
+	// the rest; the other one says it cannot count.
+	fs::write(
+		f"{work}/perf",
+		fs::Root::Anywhere,
+		"#!/bin/sh
+out=$7
+shift 7
+row=$(basename \"$out\" .perf)
+c=$(dirname \"$out\")/../counts/$row
+n=1
+[ -f \"$c\" ] && n=$(cat \"$c\")
+echo \"$n,,instructions:u,100,100.00,,\" >> \"$out\"
+exec \"$@\"
+",
+	)
+	fs::write(
+		f"{work}/noperf",
+		fs::Root::Anywhere,
+		"#!/bin/sh
+echo '<not supported>,,instructions:u,0,100.00,,' >> \"$7\"
+shift 7
+exec \"$@\"
+",
+	)
+	sh(f"chmod +x {work}/valgrind {work}/perf {work}/noperf")
 	fs::write(
 		f"{work}/perf.baseline",
 		fs::Root::Anywhere,
-		f"# a stand-in baseline\nbuild touch {{work}}/built\nrow a compile 1000 2 - echo one\nrow b.nikaia run 0 1 - echo two\nrow b.rust run 0 1.5 - echo three\n",
+		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
 	)
 	counts(work, "1010", "500", "400")
-	gate(nikaia, repo, work, "not recorded", [])
-	gate(nikaia, repo, work, "bless", ["--bless"])
+	gate(nikaia, repo, work, "not recorded", [], false)
+	gate(nikaia, repo, work, "bless", ["--bless"], false)
 	println(sh(f"cat {work}/perf.baseline"))
-	gate(nikaia, repo, work, "within", [])
+	gate(nikaia, repo, work, "within", [], false)
+	counts(work, "900", "460", "359")
+	gate(nikaia, repo, work, "under", [], false)
 	counts(work, "1031", "500", "407")
-	gate(nikaia, repo, work, "over", [])
-	gate(nikaia, repo, work, "only rust", ["--only", "rust"])
+	gate(nikaia, repo, work, "over", [], false)
+	gate(nikaia, repo, work, "only rust", ["--only", "rust"], false)
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "counter: not recorded", [], true)
+	gate(nikaia, repo, work, "counter: bless", ["--bless"], true)
+	println(sh(f"cat {work}/perf.baseline"))
+	gate(nikaia, repo, work, "counter: within", [], true)
+	counts(work, "1031", "500", "400")
+	gate(nikaia, repo, work, "counter: over", [], true)
+	// The row line's count, callgrind's, far over the counter's: within the
+	// `count` line, so not stale.
+	sh(f"cd {work}; sed -i 's/^row a compile 1010 /row a compile 2000 /' perf.baseline")
+	counts(work, "1000", "460", "400")
+	gate(nikaia, repo, work, "counter: higher row line", [], true)
+	sh(f"cd {work}; sed -i 's/^row a compile 2000 /row a compile 1010 /' perf.baseline")
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "callgrind after the counter's bless", [], false)
 	sh(f"cd {work}; sed -i 's/echo one/echo uno/' perf.baseline")
 	counts(work, "1000", "500", "400")
-	gate(nikaia, repo, work, "another output", [])
+	gate(nikaia, repo, work, "another output", [], false)
 	sh(f"cd {work}; sed -i 's/^build .*/build false/' perf.baseline")
-	gate(nikaia, repo, work, "a build fails", [])
+	gate(nikaia, repo, work, "a build fails", [], false)
 }

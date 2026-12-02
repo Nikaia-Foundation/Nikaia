@@ -40,19 +40,25 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
         }
+        if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
             match node {
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
+                    out.push(&before);
                     self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0 }, if copied_out { how + 64 } else { how }, false);
+                    out.push(&after);
                     return Ok(());
                 },
                 Expr::Field { .. } => {
                     let mut path = EmitOut::empty();
                     self.emit_expr_as_written(world, walk, &mut path, host, node, depth, flow, scope)?;
+                    out.push(&before);
                     self.emit_expr_narrowed(out, &path, how, true);
+                    out.push(&after);
                     return Ok(());
                 },
                 _ => { },
@@ -276,7 +282,7 @@ impl EmitState {
             Expr::LitNull(_) => { out.push("None"); },
             Expr::Variable(name, _) => {
                 let name = *name;
-                let handle = walk.async_handles.get(&emit_text(world, name));
+                let handle = walk.async_handles.get(nikaia_std::index::as_text(&(emit_text(world, name))));
                 if handle.is_some() { out.push(&emit_pending_read_caught(nikaia_std::index::or(handle, || ""), flow.breaks_to)); } else if self.facts.shrunk_leaves.contains(&at) {
                     out.push("nikaia_std::index::shrunk(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
@@ -308,7 +314,7 @@ impl EmitState {
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
                 let target_text = emit_text(world, target);
-                if package.is_none() && context.is_none() && self.grammars.contains_key(&target_text) && self.facts.dsl_values.contains_key(&at) {
+                if package.is_none() && context.is_none() && self.grammars.contains_key(nikaia_std::index::as_text(&target_text)) && self.facts.dsl_values.contains_key(&at) {
                     let (below, written) = match self.facts.dsl_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{{ const __NIKAIA_DSL: {} = {}; __NIKAIA_DSL }}", below, written));
                     return Ok(());
@@ -446,7 +452,7 @@ impl EmitState {
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
                     walk.async_admission = self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?;
                     self.emit_async_task(world, walk, out, host, task, i64::from(id.get()), &kind, depth, &flow, scope)?;
-                } else { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own (#988)."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); }
+                } else { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); }
             },
             Expr::AsyncGroup(block, id, within, limit, admission) => { let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let admission = nikaia_std::boxed::open(admission); let id = *id; self.emit_async_group(world, walk, out, host, block, i64::from(id.get()), (within).as_ref(), (limit).as_ref(), (admission).as_ref(), depth, flow, scope)?; },
             _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate this expression yet: an `asm` block in expression position"), at: Some(flow.statement) }, &"emit_expr_written")); },
@@ -496,8 +502,8 @@ impl EmitState {
         }
         out.push(&self.emit_expr_read_name(world, name, node));
         let key = match self.keep_plan_key(&walk, &scope.function) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let packed = plan.tethered.contains_key(&text) || plan.held_locals.contains(&text);
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let packed = plan.tethered.contains_key(nikaia_std::index::as_text(&text)) || plan.held_locals.contains(nikaia_std::index::as_text(&text));
         if packed && !flow.in_a_place { out.push(".get()"); }
         Ok(())
     }

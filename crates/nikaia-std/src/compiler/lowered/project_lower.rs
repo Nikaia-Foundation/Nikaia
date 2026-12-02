@@ -38,6 +38,8 @@ pub enum UnitSaid {
 pub trait ProjectLowerHost {
     fn read_program(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn infer_program(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
+    fn explain_asked(&self) -> bool;
+    fn explain(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn open_cache(&self);
     fn source_paths(&self) -> Vec<fs::Path>;
     fn could_promise(&self) -> String;
@@ -76,6 +78,10 @@ pub trait ProjectLowerHost {
 pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
     host.open_cache();
     host.read_program()?;
+    if host.explain_asked() {
+        host.infer_program()?;
+        host.explain()?;
+    }
     let sources = host.source_paths();
     let cached = host.cached();
     let reused = cached.is_some();
@@ -145,22 +151,27 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
     let batch = host.in_a_batch();
     if !batch {
         let mut ats: Vec<i64> = vec![];
-        for (at, unit) in units.iter().enumerate().map(|(at, item)| (at as i64, item)) { if unit.dependency { ats.push(at as i64); } }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
+            if unit.dependency { ats.push(at as i64); }
+        } } } }
         if ats.len() > 1 { host.check_ahead(&ats); }
     }
     if batch {
         let mut all = String::from("");
-        for (at, unit) in units.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
             if unit.dependency {
                 let source = host.unit_source(at as i64);
                 all = format!("{}{}\n{}\n// --- unit ---\n", all, unit.path, source);
             }
-        }
+        } } } }
         digest = host.digest(&all);
     }
     let mut warnings = String::from("");
     let mut refused: Vec<String> = vec![];
-    for (at, unit) in units.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let shared = batch && unit.dependency;
         let key = format!("{}\n{}", unit.path, digest);
         let mut said: Option<UnitSaid> = None;
@@ -175,7 +186,7 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
             Some(UnitSaid::Warned(ref text)) => { warnings = format!("{}{}", warnings, text); },
             Some(UnitSaid::Refused(text)) => { refused.push(text); },
         }
-    }
+    } } } }
     match host.check_package() {
         None => { },
         Some(UnitSaid::Refused(text)) => { refused.push(text); },

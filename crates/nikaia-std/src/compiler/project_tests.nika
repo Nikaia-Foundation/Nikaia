@@ -250,22 +250,46 @@ pub fn project_tests_tests_of(root: ref fs::Path, input: ref fs::Path) -> bool {
 
 /// **The manifest a test program is built under**: the one
 /// `project_tests_program_test` writes, a package of its own that depends on
-/// the project's package, by its name, where the project names one (#972).
-pub fn project_tests_program_manifest(root: ref fs::Path, package: String?) -> ProjectMembersManifest {
+/// the project's package, by its name, where the project names one (#972),
+/// and on every Nikaia package `file`, the package's manifest, declares, as a
+/// Cargo integration test reaches them (ADR-269 D22, #2686). A Rust crate it
+/// declares stays out: the test program is built without its contracts.
+pub fn project_tests_program_manifest(root: ref fs::Path, file: ref ManifestFile) -> ProjectMembersManifest {
     let mut keys: Vec[String] = []
     let mut paths: Vec[(String, fs::Path)] = []
-    match package {
+    let mut versions: Vec[(String, String)] = []
+    match file.name {
         null => {},
         name => {
             keys.push(name.clone())
-            paths.push((name, project_members_canonical(root)))
+            paths.push((name.clone(), project_members_canonical(root)))
         },
     }
+    for (key, declared) in file.dependencies {
+        if (file.name ?? "") == key {
+            continue
+        }
+        match declared.shape {
+            DependencyShape::Rust => continue,
+            else => {},
+        }
+        keys.push(key.clone())
+        match declared.path {
+            null => {},
+            path => paths.push((key.clone(), project_members_canonical(root.join(path)))),
+        }
+        match declared.cargo {
+            null => {},
+            cargo => versions.push((key.clone(), cargo.clone())),
+        }
+    }
+    keys.sort()
+    paths.sort()
     return ProjectMembersManifest {
         name: "program_test",
         keys: keys,
         paths: paths,
-        versions: [],
+        versions: versions,
         foreign: [],
         has_build: false,
         uses_in: root.join("tests"),
@@ -273,6 +297,42 @@ pub fn project_tests_program_manifest(root: ref fs::Path, package: String?) -> P
         described: null,
         rust_root: null,
     }
+}
+
+/// **The `nikaia.toml` a test program is built with**
+/// (`project_tests_program_manifest`, ADR-269 D22): the package `root`, by
+/// the name its manifest `file` gives, and each Nikaia package `file`
+/// declares, one by path at its canonical directory, since the program is
+/// built elsewhere, one by version or by `git` as written.
+fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> String {
+    let mut table = String()
+    match file.name {
+        null => {},
+        name => {
+            let at = project_members_canonical(root).display()
+            table.push_str(f"{name} = {{ path = {at:?} }}\n")
+        },
+    }
+    for (key, declared) in file.dependencies {
+        if (file.name ?? "") == key {
+            continue
+        }
+        match declared.shape {
+            DependencyShape::Path => {
+                let at = project_members_canonical(root.join(declared.path ?? "")).display()
+                table.push_str(f"{key} = {{ path = {at:?} }}\n")
+            },
+            DependencyShape::Nikaia => table.push_str(f"{key} = {declared.text}\n"),
+            // By `git` as written: the commit pinned, fetched from the same
+            // cache as the package's own build (#2958).
+            DependencyShape::Git => table.push_str(f"{key} = {declared.text}\n"),
+            DependencyShape::Rust => {},
+        }
+    }
+    if table.is_empty() {
+        return "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"
+    }
+    return f"[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n\n[dependencies]\n{table}"
 }
 
 /// The package's test programs, by name.
@@ -729,9 +789,9 @@ fn project_tests_build_timed_out_outcome(limit: i64, said: String) -> ProjectTes
 /// `own`, with no standard input and no `CARGO_TARGET_DIR`. A refusal of a
 /// `throws` method is kept there and handed back unchanged.
 pub trait ProjectTestsProgramHost {
-    /// The package name `root`'s `nikaia.toml` gives; nothing where it names
-    /// none.
-    fn package_name(ref self, root: ref fs::Path) -> String? sync throws
+    /// What `root`'s `nikaia.toml` says: the package's name and its
+    /// dependencies, which its test programs are built with.
+    fn manifest(ref self, root: ref fs::Path) -> ManifestFile sync throws
     /// This compiler's `VERB --user-parallelism SETTING --project PROJECT`,
     /// run in `dir`, with `own` as the test's directory (where `fs::scratch`
     /// makes its directories) and `stdin` on its standard input (none where it
@@ -888,14 +948,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](host: ref H, programs: 
     if wanted.len() < project_tests_batch_least() {
         return found
     }
-    let dependency: String = match host.package_name(root) {
-        null => "",
-        name => {
-            let at = project_members_canonical(root).display()
-            f"\n[dependencies]\n{name} = {{ path = {at:?} }}\n"
-        }
-    }
-    let manifest = f"[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n{dependency}"
+    let manifest = project_tests_program_toml(root, host.manifest(root))
     let mut chunks: Vec[Vec[ProgramTest]] = [wanted]
     let mut made: i64 = 0
     while !chunks.is_empty() {
@@ -1050,14 +1103,7 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](host: ref H, program: ref 
     let entry = project.join("src").join("main.nika")
     let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch { throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}") }
     fs::write(entry, fs::Root::Anywhere, text) catch { throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}") }
-    let dependency: String = match host.package_name(root) {
-        null => "",
-        name => {
-            let at = project_members_canonical(root).display()
-            f"\n[dependencies]\n{name} = {{ path = {at:?} }}\n"
-        }
-    }
-    fs::write(project.join("nikaia.toml"), fs::Root::Anywhere, f"[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n{dependency}")
+    fs::write(project.join("nikaia.toml"), fs::Root::Anywhere, project_tests_program_toml(root, host.manifest(root)))
     return entry
 }
 

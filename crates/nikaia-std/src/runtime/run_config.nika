@@ -36,9 +36,10 @@ pub struct Config {
     /// How many I/O threads run. At least one: ADR-303 D4 says one always
     /// starts.
     io_workers: i64,
-    /// How large the pool for user code is at `user_parallelism = yes`. `0`
-    /// means as many as the machine has, which is not the same as a count
-    /// somebody typed. Read at every setting and ignored at `no`: a file that
+    /// How large the pool for user code is at `user_parallelism = yes`
+    /// (`pool_size`). `0` means as many as the machine has, which is not the
+    /// same as a count somebody typed; `1` runs every task on the program's
+    /// own thread. Read at every setting and ignored at `no`: a file that
     /// silently drops a key the operator wrote is worse than one that reads a
     /// key it will not use.
     user_pool: i64,
@@ -90,6 +91,26 @@ pub fn method_spelled(method: Method) -> String sync {
         Method::Uring => "uring",
         Method::Blocking => "blocking",
     }
+}
+
+/// **How many workers run the user's code** (ADR-threads-v1 D2, D6, D7), out
+/// of `user_pool` as the file gave it. One where the build lets nothing the
+/// user wrote run concurrently (`concurrent` false) and on a target without
+/// threads (`threads` false), where `user-pool` cannot raise it; otherwise
+/// `user-pool`, `0` being the threads the process may run on (`may_run_on`).
+/// At least one. At one no worker starts: the program's own thread runs
+/// every task, in the order a run at `no` gives them.
+pub fn pool_size(user_pool: i64, concurrent: bool, threads: bool, may_run_on: i64) -> i64 sync {
+    if !concurrent || !threads {
+        return 1
+    }
+    if user_pool > 0 {
+        return user_pool
+    }
+    if may_run_on > 1 {
+        return may_run_on
+    }
+    return 1
 }
 
 /// A count, as `io-workers` and `user-pool` take it: digits, nothing below
@@ -177,6 +198,15 @@ test "a duration takes seconds, thousandths and minutes" {
     assert(config_read("cleanup-deadline = \"2m\"\n").config.cleanup_deadline == 120.seconds())
     assert(config_read("cleanup-deadline = \"45\"\n").config.cleanup_deadline == 45.seconds())
     assert(config_read("cleanup-deadline = \"soon\"\n").refused != "")
+}
+
+test "the pool's size is user-pool, one where nothing may run beside the program" {
+    assert(pool_size(4, true, true, 8) == 4)
+    assert(pool_size(1, true, true, 8) == 1)
+    assert(pool_size(0, true, true, 8) == 8)
+    assert(pool_size(0, true, true, 0) == 1)
+    assert(pool_size(4, false, true, 8) == 1)
+    assert(pool_size(4, true, false, 8) == 1)
 }
 
 test "the file knows four keys and no others" {

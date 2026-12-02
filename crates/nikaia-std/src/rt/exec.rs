@@ -50,9 +50,16 @@ type Task = Pin<Box<dyn Future<Output = ()>>>;
 /// made the alarm, which is the one whose executor polls it.
 struct Alarm(AtomicBool, std::thread::ThreadId);
 
+thread_local! {
+    /// **This thread's id, asked once**: `std::thread::current()` hands out
+    /// a counted handle on the thread each time it is asked, and a wake asks
+    /// which thread it is on at every value a channel hands over.
+    static HERE: std::thread::ThreadId = std::thread::current().id();
+}
+
 impl Alarm {
     fn woken() -> Arc<Alarm> {
-        Arc::new(Alarm(AtomicBool::new(true), std::thread::current().id()))
+        Arc::new(Alarm(AtomicBool::new(true), HERE.with(|here| *here)))
     }
 
     fn ring(self: &Arc<Self>) {
@@ -62,7 +69,9 @@ impl Alarm {
     /// [`Alarm::ring`], and the bell when the waker is on another thread.
     fn wake_up(self: &Arc<Self>) {
         self.ring();
-        if std::thread::current().id() != self.1 {
+        // A thread whose locals are gone (its own teardown) is not the
+        // executor's either: it rings.
+        if HERE.try_with(|here| *here != self.1).unwrap_or(true) {
             crate::rt::ring_the_bell();
         }
     }
@@ -175,12 +184,14 @@ pub fn start(future: impl Future<Output = ()> + 'static) {
 /// shape — at one user thread a `Shared` is a plain count, and it could not be
 /// if every task had to be `Send`).
 ///
-/// **A program built at `yes` that reaches here with no pool** is a program
-/// whose runtime was started as `Sequential`, which a generated `main` cannot
-/// do — the same switch writes both lines. A test harness can, so the task runs
-/// on this thread rather than being dropped.
+/// **With no pool the task runs on this thread**: at `user-pool = 1` the
+/// program's own thread is the executor, and the task goes on its queue in the
+/// order a run at `no` gives it
+/// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
+/// D6); a runtime a test harness started as `Sequential` is the same. Where
+/// there is to be a pool, the first task to get here starts it (D2).
 pub fn start_on_pool(future: impl Future<Output = ()> + Send + 'static) {
-    match crate::rt::handle().user_pool() {
+    match crate::rt::handle().pool_for_tasks() {
         Some(pool) => pool.start_task(future),
         None => start(future),
     }
@@ -194,7 +205,7 @@ pub fn start_on_pool(future: impl Future<Output = ()> + Send + 'static) {
 pub fn start_on_pool_pinned<F: Future<Output = ()> + 'static>(
     make: impl FnOnce() -> F + Send + 'static,
 ) {
-    match crate::rt::handle().user_pool() {
+    match crate::rt::handle().pool_for_tasks() {
         Some(pool) => pool.start_on_pool_pinned(make),
         None => start(make()),
     }
@@ -258,6 +269,11 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     // moving — which the park below says too, and could not say about a
     // completion that landed before the round it would have waited in.
     let mut polled_at = crate::rt::io::generation();
+    // **The queue a round walks**, swapped with the thread's: while the tasks
+    // are polled the thread's queue is this one's empty spare, which takes
+    // the tasks they start, and after the round each is back in its place.
+    // So a round allocates nothing and drops no queue.
+    let mut again: VecDeque<Queued> = VecDeque::new();
 
     loop {
         // **Read before polling, and that ordering is the correctness.** An I/O
@@ -297,11 +313,15 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
 
         // **Every task that says it is ready, once round.** Taking the queue
         // rather than iterating it is what lets a task start another one
-        // without this loop seeing its own tail.
-        let ready: Vec<Queued> = STARTED.with(|started| started.borrow_mut().drain(..).collect());
+        // without this loop seeing its own tail. **The queue taken is the one
+        // put back**: each task is taken off its front and a pending one
+        // goes to its back.
+        STARTED.with(|started| std::mem::swap(&mut again, &mut *started.borrow_mut()));
         let mut progressed = false;
-        let mut again = VecDeque::new();
-        for mut queued in ready {
+        for _ in 0..again.len() {
+            let Some(mut queued) = again.pop_front() else {
+                break;
+            };
             if !queued.alarm.take() {
                 again.push_back(queued);
                 continue;
@@ -317,8 +337,10 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
             let mut started = started.borrow_mut();
             // The tasks a task started go after the ones that were already
             // waiting, so a `spawn` cannot starve what was queued before it.
-            again.append(&mut started);
-            *started = again;
+            if !started.is_empty() {
+                again.append(&mut started);
+            }
+            std::mem::swap(&mut *started, &mut again);
         });
 
         // **`main` is done and so is every task it started.** The one place

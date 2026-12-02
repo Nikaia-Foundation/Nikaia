@@ -86,7 +86,7 @@ impl EmitState {
         let main_ends = skip_free_at_exit && depth == 0 && key == "main" && self.user_main(world).is_some() && !leaves;
         let main_call = " nikaia_std::rt::exit::main_ends(); "; #[allow(unused_mut, clippy::redundant_locals)] let mut first = first;
         if !throws_ {
-            let settled = self.facts.settle_fns.contains_key(key);
+            let settled = self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key));
             if first.is_empty() && !main_ends {
                 self.emit_function_block(world, walk, out, host, body, depth, flow, &scope, &tail, settled)?;
                 return Ok(());
@@ -105,8 +105,16 @@ impl EmitState {
         let last = if count == 0 { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;
+        self.emit_async_stretches(world, walk, body);
+        let mut written: Vec<i64> = vec![];
+        let mut at: i64 = 0;
+        while at < count {
+            written.push(at as i64);
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
         let mut i: i64 = 0;
-        for stmt in body.stmts.iter() {
+        for index in emit_async_moved_order(&walk, body, written) {
+            let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
             out.push(&inner_pad);
             let here = tail.at(i, last);
             let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node);
@@ -117,7 +125,10 @@ impl EmitState {
             walk.async_keeps = i < last;
             if ending { out.push("let __nikaia_rested = { "); }
             let st = out.mark();
-            if wrap { if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); } }
+            if wrap {
+                walk.declare_at = st;
+                if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); }
+            }
             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth + 1, &here, flow, &scope)?;
             if wrap { if binds { out.push(&format!(";\n{}Ok(__nikaia_value)", inner_pad)); } else { out.push(")"); } }
             out.record(&stmt.span, st);
@@ -126,7 +137,7 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
             out.push("\n");
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            i += 1;
         }
         walk.async_keeps = keeps;
         let finished = emit_stmt_finish_rests(walk, rests, &inner_pad);

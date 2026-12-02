@@ -59,8 +59,8 @@ pub fn resolve(surface: &mut Surface) {
                 }, || Named { name: String::from(""), alias: String::from("") });
                 let offered_as = joined(&export.at, &named.alias);
                 for candidate in candidates(export, &named.name) {
-                    if surface.functions.contains_key(&candidate) || surface.types.contains(&candidate) {
-                        if !surface.reachable.contains_key(&offered_as) {
+                    if surface.functions.contains_key(nikaia_std::index::as_text(&(&candidate))) || surface.types.contains(nikaia_std::index::as_text(&(&candidate))) {
+                        if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
                             surface.reachable.insert(nikaia_std::block::Text::from(offered_as.to_string()), nikaia_std::block::Text::from(candidate.to_string()));
                             added = true;
                         }
@@ -81,7 +81,7 @@ pub fn resolve(surface: &mut Surface) {
                     }
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);
-                        if !surface.reachable.contains_key(&offered_as) {
+                        if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
                             surface.reachable.insert(nikaia_std::block::Text::from(offered_as.to_string()), format!("{}::{}", base, name));
                             added = true;
                         }
@@ -100,7 +100,7 @@ pub fn offered(surface: &Surface, path: &str) -> bool {
     let mut at: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     for k in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
         at = joined(&at, unsafe { nikaia_std::proven::read(&parts, (k) as usize) });
-        let public = nikaia_std::index::or(surface.modules.get(&at), || false);
+        let public = nikaia_std::index::or(surface.modules.get(nikaia_std::index::as_text(&(&at))), || false);
         if !public { return false; }
     }
     true
@@ -201,7 +201,7 @@ pub(crate) fn function_of(f: &Fun<'_, '_, '_, '_, '_, '_>, imports: &collections
     let mut calls: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
     calls.reserve(f.calls.iter().size_hint().0); for call in f.calls.iter() {
         let call = *call;
-        let full = nikaia_std::index::or(imports.get(call), || call);
+        let full = nikaia_std::index::or(imports.get(nikaia_std::index::as_text(&call)), || call);
         calls.push(nikaia_std::block::Text::from(full.to_string()));
     }
     Function { parameters, args, result: nikaia_std::block::Text::from(f.result.to_string()), bounds: format!("{}, {}", f.generics, f.wheres), calls, pauses: f.pauses }

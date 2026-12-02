@@ -1,0 +1,49 @@
+// A chain over a range kept in a name, a set's iter or a text's bytes is
+// one loop the compiler writes (ADR-chain-loop-v2 D6, #2927), and prints
+// what the adapters printed; a find over a kept range compiles (it borrowed
+// the kept range mutably, which a name bound by let is not).
+
+use std::collections
+
+fn main() throws {
+	let n: i64 = 100
+	let r = 0..<n
+	let a = r.map(fn(i) { i * 2 }).sum()
+	let b = r.filter(fn(i) { i % 3 == 0 }).count()
+	let c: Vec[i64] = r.map(fn(i) { i + 1 }).collect()
+	let mut e = 0
+	for i in r.filter(fn(i) { i % 7 == 0 }) {
+		e += i
+	}
+	let w = 1..n
+	let x = w.map(fn(i) { i * 2 }).sum()
+	let y = r.step_by(3).sum()
+	let z = r.sum()
+	let q = r.fold(0, fn(acc, i) { acc + i })
+	let s = r.skip(10).take(5).sum()
+	let u = r.find(fn(i) { i > 50 }) ?? 0
+	let v = r.enumerate().map(fn(p) { p.0 * p.1 }).take(3).sum()
+	let mut hs: collections::HashSet[i64] = collections::HashSet()
+	let mut bs: collections::BTreeSet[i64] = collections::BTreeSet()
+	for i in 0..<n {
+		hs.insert(i * 3)
+		bs.insert(i * 5)
+	}
+	let f = hs.iter().map(fn(x) { x + 1 }).sum()
+	let g = hs.iter().filter(fn(x) { x % 2 == 0 }).count()
+	let h = bs.iter().map(fn(x) { x * 2 }).take(10).sum()
+	let k: Vec[i64] = bs.iter().filter(fn(x) { x % 3 == 0 }).map(fn(x) { x + 0 }).collect()
+	let mut j = 0
+	for x in bs.iter().filter(fn(x) { x % 4 == 0 }) {
+		j += x
+	}
+	let t = "hello world, all fine"
+	let l = t.bytes().filter(fn(b) { b == 108 }).count()
+	let m = t.bytes().map(fn(b) { b as i64 }).sum()
+	let mut o = 0
+	for b in t.bytes().filter(fn(b) { b > 110 }) {
+		o += b as i64
+	}
+	let p = t.bytes().any(fn(b) { b == 44 })
+	println(f"{a} {b} {c.len()} {e} {x} {y} {z} {q} {s} {u} {v} {f} {g} {h} {k.len()} {j} {l} {m} {o} {p}")
+}

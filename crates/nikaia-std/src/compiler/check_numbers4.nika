@@ -185,6 +185,24 @@ impl CheckState {
                 }
                 return (outer.0, outer.1 - 1)
             },
+            // **What a lock hands out is the list it holds** (#2689):
+            // `n.get()` of `n = SharedMut([5, 6])` is that list's number.
+            Expr::MethodCall { receiver, method, args, .. } => {
+                if args.len() != 0 || world.words.resolve(method) != "get" {
+                    return null
+                }
+                let held: String = match receiver {
+                    Expr::Variable(name, _) => {
+                        let local = self.binding(world.words.resolve(name)) ?? return null
+                        a_named_type(local.ty) ?? ""
+                    },
+                    else => return null,
+                }
+                if held != "SharedMut" && held != "Locked" {
+                    return null
+                }
+                return self.open_list_of(world, receiver)
+            },
             else => {
                 return null
             },
@@ -365,6 +383,52 @@ impl CheckState {
         return local.open_number != null
     }
 
+    /// **A `let` that binds a hull of an open number, or what one hands out**
+    /// (#2690): `let n = SharedMut(5)`, whose `T` nothing typed yet, and
+    /// `let g = n.get()` of such an `n`. The number inside is still a number,
+    /// typed by its uses (ADR-285 D23), so a read of it goes nowhere a number
+    /// cannot (`open_hulls`).
+    fn an_open_hull_bound(ref self, world: ref CheckWorld, bound: ref Ty, value: ref Expr) -> bool sync {
+        match bound {
+            Ty::Named { name, args, view } => {
+                if !view && is_hull(name) && args.len() == 1 && args[0].is_unknown() {
+                    return match value {
+                        Expr::Call { func, args, .. } => match func {
+                            Expr::Variable(called, _) => is_hull(world.words.resolve(called)) && args.len() == 1 && self.number_shaped(world, args[0]),
+                            else => false,
+                        },
+                        else => false,
+                    }
+                }
+            },
+            else => {},
+        }
+        return bound.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
+    }
+
+    /// `n.get()` of a hull in `open_hulls`, or a name bound to such a read.
+    fn a_read_of_an_open_hull(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+        return match expr {
+            Expr::Variable(name, _) => {
+                let local = self.binding(world.words.resolve(name)) ?? return false
+                self.flow.open_hulls.contains(local.id) && !is_a_hull_type(local.ty)
+            },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                if args.len() != 0 || world.words.resolve(method) != "get" {
+                    return false
+                }
+                return match receiver {
+                    Expr::Variable(name, _) => {
+                        let local = self.binding(world.words.resolve(name)) ?? return false
+                        self.flow.open_hulls.contains(local.id) && is_a_hull_type(local.ty)
+                    },
+                    else => false,
+                }
+            },
+            else => false,
+        }
+    }
+
     /// **A method of a number that hands back the number's own type** (#629
     /// D-2): `n.abs()`, `n.pow(2)`, `n.max(m)` are the open number `n` is.
     fn a_method_of_a_number(ref self, receiver: ref Expr) -> bool sync {
@@ -493,6 +557,14 @@ fn a_lit_int(expr: ref Expr) -> bool sync {
 }
 
 /// The code of the position a number was put where none fits.
+/// A held `Shared[T]`, `SharedMut[T]` or `Locked[T]` (#2690).
+fn is_a_hull_type(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, view, .. } => !view && is_hull(name),
+        else => false,
+    }
+}
+
 fn number_position_code(what: ref String) -> String? sync {
     if what == "let" {
         return "NK1103"
@@ -664,7 +736,17 @@ impl CheckState {
     /// that use, with the position's own code and sentence, the value named *a
     /// number*.
     fn an_open_number_where_none_fits(ref mut self, world: ref CheckWorld, found: ref Ty, want: ref Ty, value: ref Expr, span: ref Span, what: ref String, message: fn(ref String, ref String) -> String sync) -> bool sync {
-        if !found.is_unknown() || !self.number_shaped(world, value) || a_lit_int(value) || !self.no_integer_is(world, want) {
+        // **A read of a hull of an open number is the number** (#2690):
+        // `n.get()` of `n = SharedMut(5)` is a `Seen[?]`, the stamp around
+        // the number nothing typed yet.
+        let hulled = found.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
+        if !hulled && (!found.is_unknown() || !self.number_shaped(world, value)) {
+            return false
+        }
+        // The stamp is kept where a `Seen[i64]` is declared (ADR-281 D24):
+        // what is asked of the number is the type under it.
+        let asked = if hulled { want.unseen() } else { want.clone() }
+        if a_lit_int(value) || !self.no_integer_is(world, asked) {
             return false
         }
         let code = number_position_code(what) ?? return false

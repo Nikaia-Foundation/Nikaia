@@ -16,6 +16,7 @@ pub fn split_mut(params: &[(bool, winnow_grammar::Symbol)]) -> (Vec<winnow_gramm
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
     let mut mutable: Vec<winnow_grammar::Symbol> = vec![];
     names.reserve(params.iter().size_hint().0); for param in params.iter() {
+        let param = *param;
         names.push(param.1);
         if param.0 { mutable.push(param.1); }
     }
@@ -33,13 +34,13 @@ pub fn unpacked(body: &mut Block, unpacks: &[(winnow_grammar::Symbol, Vec<winnow
 
 pub fn flat_shape(pattern: (Vec<winnow_grammar::Symbol>, Vec<i64>)) -> (Vec<winnow_grammar::Symbol>, Vec<i64>) {
     let (names, shape) = pattern;
-    let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in shape.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count });
+    let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match shape.iter().copied() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count } } });
     if tuples <= 1 { return (names, vec![]); }
     (names, shape)
 }
 
 pub fn marked_names(whole: bool, marks: Vec<bool>) -> (bool, Vec<bool>) {
-    let marked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in marks.iter().copied() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&m| { m }) as i64; } __nikaia_count });
+    let marked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match marks.iter().copied() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&m| { m }) as i64; } __nikaia_count } } });
     if whole || marked == 0 { return (whole, vec![]); }
     if marked == marks.len() as i64 { return (true, vec![]); }
     (true, marks)

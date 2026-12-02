@@ -1,0 +1,44 @@
+// An item received on a channel made without its item type, used before the
+// `send` that gives the channel one (ADR-135 D2's rule, ADR-149 D1): the
+// task that receives stands above the loop that sends, so Rust is told the
+// item type where the channel is made, and every use of a received item
+// builds - a method on owned text, text handed to a function, a method on a
+// number whose uses decide its type (ADR-285), and an item received without
+// `??`.
+use std::channel
+
+fn takes(s: String) -> i64 { return s.len() }
+
+fn main() throws {
+    let (tx, rx) = channel::bounded(8)
+    let (ntx, nrx) = channel::bounded(8)
+    let (otx, orx) = channel::bounded(8)
+    // One task drains the three in turn, so what it prints keeps its order.
+    async(detached) fn {
+        let mut text = 0
+        while true {
+            let w = rx.recv() ?? break
+            text += w.len() + w.trim().len() + takes(w)
+        }
+        println(f"text {text}")
+        let mut numbers = 0
+        while true {
+            let n = nrx.recv() ?? break
+            numbers += n.abs()
+        }
+        println(f"numbers {numbers}")
+        let mut optional = 0
+        while true {
+            let got = orx.recv()
+            let w = got ?? break
+            optional += w.len()
+        }
+        println(f"optional {optional}")
+    }
+    for n in 0..<3 {
+        tx.send(f" word {n} ")
+        let below = n - 3
+        ntx.send(below)
+        otx.send(f"w{n}")
+    }
+}

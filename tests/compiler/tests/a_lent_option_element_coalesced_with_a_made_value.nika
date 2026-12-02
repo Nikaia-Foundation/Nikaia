@@ -1,0 +1,39 @@
+// A `for` over a lent list of options of a value that does not copy binds a
+// view of each option (#2902, Part I 6.5): `b ?? Bytes([])` reads `b`, and the
+// fallback made there goes into a slot, as at a `ref Bytes?` parameter.
+// So does each part a head takes apart, over `v.iter()`, `v` and
+// `enumerate`; and the view handed to a `ref Bytes?` is opened.
+
+fn size(b: ref Bytes) -> i64 { b.len() }
+
+fn opened(x: ref Bytes?) -> i64 { (x ?? Bytes([])).len() }
+
+fn options(v: ref Vec[Bytes?]) throws {
+    for b in v {
+        println(f"{size(b ?? Bytes([]))} {opened(b)} {b == null}")
+    }
+    for (i, b) in v.iter().enumerate() {
+        println(f"{i} {(b ?? Bytes([])).len()}")
+    }
+}
+
+fn pairs(v: ref Vec[(String, Bytes?)]) throws {
+    for (s, b) in v.iter() {
+        println(f"{s} {size(b ?? Bytes([]))} {opened(b)}")
+    }
+    for (s, b) in v {
+        let x = b
+        println(f"{s} {(b ?? Bytes([])).len()} {x == null}")
+    }
+}
+
+fn main() throws {
+    let mut v: Vec[Bytes?] = []
+    v.push(null)
+    v.push(Bytes([1, 2]))
+    options(v)
+    let mut p: Vec[(String, Bytes?)] = []
+    p.push(("a", null))
+    p.push(("b", Bytes([3, 4, 5])))
+    pairs(p)
+}

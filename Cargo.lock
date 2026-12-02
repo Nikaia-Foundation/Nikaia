@@ -87,6 +87,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "base85n"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2dd16f551763b2f0b3f2a51fba42f413ff0e4cba773ff7dd312a381241b56511"
+
+[[package]]
 name = "bitflags"
 version = "2.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -322,7 +328,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -462,6 +468,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92ecc6618181def0457392ccd0ee51198e065e016d1d527a7ac1b6dc7c1f09d2"
 
 [[package]]
+name = "joined-borrow"
+version = "0.1.0"
+
+[[package]]
 name = "lasso"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -547,6 +557,7 @@ dependencies = [
 name = "nikaia-std"
 version = "0.1.0"
 dependencies = [
+ "base85n",
  "byte-blocks",
  "c-boundary",
  "c-text",
@@ -555,6 +566,7 @@ dependencies = [
  "crc32c",
  "file-ring",
  "hashbrown 0.17.1",
+ "joined-borrow",
  "libc",
  "low-bits",
  "memchr",
@@ -566,6 +578,7 @@ dependencies = [
  "regex-automata",
  "rustls",
  "rustls-native-certs",
+ "sha256-ni",
  "shared-bytes",
  "task-block",
  "tether",
@@ -792,7 +805,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -951,6 +964,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha256-ni"
+version = "0.1.0"
+
+[[package]]
 name = "shared-bytes"
 version = "0.1.0"
 
@@ -1016,7 +1033,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1270,7 +1287,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
 dependencies = [
  "ahash",
  "lasso",
@@ -1286,7 +1303,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1297,7 +1314,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
 dependencies = [
  "proc-macro2",
  "quote",

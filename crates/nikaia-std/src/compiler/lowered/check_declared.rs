@@ -36,7 +36,7 @@ impl CheckState {
                 return;
             },
         }
-        if self.structs.contains_key(name) { self.declared_use(func, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) { self.declared_use(func, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -126,7 +126,7 @@ pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], p
     let parts: Vec<nikaia_std::either_text::EitherText<'_>> = name.split("::").either_items().collect::<Vec<_>>();
     if parts.len() >= 2 {
         let head = __keep.put_viewed(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()));
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in units.iter() { if __nikaia_apply(__nikaia_item, |unit| { AsRef::<str>::as_ref(&(site_package_of(unit))) == AsRef::<str>::as_ref(&(head)) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { AsRef::<str>::as_ref(&(site_package_of(unit))) == AsRef::<str>::as_ref(&(head)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let rest: Vec<nikaia_std::either_text::EitherText<'_>> = parts.iter().skip(1).map(|part| { nikaia_std::block::Text::from(part.to_string()) }).either_items().collect::<Vec<_>>();
             return (head.into_either(), rest);
         }

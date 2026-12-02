@@ -25,7 +25,7 @@ fn reserved_elsewhere(name: ref String) -> String? {
 
 /// The closest name among `among`, when one is close enough to be worth
 /// suggesting: at most one edit for every three characters of the name.
-fn nearest_name(name: ref String, among: ref Vec[String]) -> String? {
+fn nearest_name(name: ref String, among: ref Vec[String]) -> String? sync {
     let mut best: String? = null
     let mut best_distance = -1
     let mut longest = name.len()

@@ -543,7 +543,7 @@ fn a_shared_around_a_lock_is_refused_and_names_the_short_form() {
 const SHARED_WITH_A_TASK: &str = "\
 fn main() throws {
     let counter = SharedMut(0)
-    let t = spawn fn { counter.update fn(mut alt) { alt += 1 } }
+    let t = async(detached) fn { counter.update fn(mut alt) { alt += 1 } }
     t.join()
     println(f\"{counter.get()}\")
 }
@@ -608,10 +608,10 @@ fn bump(counter: SharedMut[i64], times: i64) {
 
 fn main() throws {
     let counter = SharedMut(0)
-    let a = spawn fn { bump(counter, 2500) }
-    let b = spawn fn { bump(counter, 2500) }
-    let c = spawn fn { bump(counter, 2500) }
-    let d = spawn fn { bump(counter, 2500) }
+    let a = async(detached) fn { bump(counter, 2500) }
+    let b = async(detached) fn { bump(counter, 2500) }
+    let c = async(detached) fn { bump(counter, 2500) }
+    let d = async(detached) fn { bump(counter, 2500) }
     a.join()
     b.join()
     c.join()

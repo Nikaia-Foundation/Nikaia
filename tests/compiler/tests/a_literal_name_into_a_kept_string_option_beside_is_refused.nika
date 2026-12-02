@@ -1,0 +1,46 @@
+// #2821, #2915: a name bound to a text literal, handed to a `String?`
+// parameter of a function another file of the package declares and keeps, is
+// declared `String` there (ADR-282 D17, D31), as the same name handed to a
+// `String` one is: the option takes text of its own. It was wrapped as the
+// view it is, and rustc refused the `Some(help)` (NK1343); #2821 then refused
+// it with NK1102, which D25 keeps only as a backstop. Both forms build.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn state() -> String {
+	return "pub struct Finding {\n    pub message: String,\n    pub help: String?,\n}\n\npub fn refusal(message: String, help: String?) -> Finding {\n    return Finding { message: message, help: help }\n}\n\npub fn owned(n: i64) -> Finding {\n    return refusal(\"owned\", f\"help {n}\")\n}\n"
+}
+
+fn run(nikaia: String, name: String, declared: String) -> String throws {
+	let tmp = fs::scratch()
+	let p = tmp.join(name)
+	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	fs::write("nikaia.toml", p, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("src/state.nika", p, state())
+	let main = f"fn warn(loop_body: bool) -> String {{\n    let mut help{declared} = \"Write the same task.\"\n    if loop_body {{\n        help = \"Refused inside a loop's body.\"\n    }}\n    let warned = refusal(\"replaced\", help)\n    return warned.help ?? \"none\"\n}}\n\nfn main() throws {{\n    println(f\"{{warn(true)}} / {{warn(false)}} / {{owned(3).help ?? \"none\"}}\")\n}}\n"
+	fs::write("src/main.nika", p, main)
+	let out = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let mut said = String()
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			said.push_str(f"{line.trim()} ")
+		}
+	}
+	return f"{out.stdout.trim()}{said.trim()} (exit {out.code})"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	println(run(nikaia, "plain", ""))
+	println(run(nikaia, "declared", ": String"))
+}

@@ -1,5 +1,5 @@
 // A map of literal text holds `&'static str`, and its read is a view of that
-// view: a `String?` handed back is the read copied out (#996, ADR-293 D15).
+// view: a `String?` handed back is the read copied out (#996, ADR-collections-v4 D26).
 use std::collections
 
 fn word(m: collections::BTreeMap[String, String], k: String) -> String? {

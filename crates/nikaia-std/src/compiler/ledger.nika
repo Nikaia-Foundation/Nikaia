@@ -391,14 +391,20 @@ fn function_key(mut entry: FnContract, name: ref String, key: ref String, value:
         }
     } else if key == "signature" {
         // **Read back from Nikaia's spelling** (ADR-251 D4): the receiver says
-        // whether the call changes it, and a `ref(a | b)` in the result where
-        // it points.
+        // whether the call changes it, a `keep` what the body keeps, and a
+        // `from a | b` after the result, or a `ref(a | b)` in it, where it
+        // points (ADR-views-v4 D10).
         let spelled = spelled_signature(unquoted(value, n), name)
         if spelled.mutates {
             entry.mutates = true
         }
         if spelled.borrows.len() > 0 {
             entry.borrows = spelled.borrows.clone()
+        }
+        for kept in spelled.keeps {
+            if !entry.keeps.contains(kept) {
+                entry.keeps.push(kept.clone())
+            }
         }
         entry.signature = spelled.signature
     } else if key == "keeps" {
@@ -918,17 +924,21 @@ pub struct Spelling {
     pub borrows: Vec[String],
     /// Whether the receiver is written `ref mut self` or `mut self: T`.
     pub mutates: bool,
+    /// The parameters written `keep` (ADR-views-v4 D2), `self` for the
+    /// receiver.
+    pub keeps: Vec[String],
 }
 
 /// One part of a parameter list, as it is written.
 enum Piece {
-    /// `self`, `ref self`, `ref mut self`: the type the entry is on.
-    Owner { view: bool, mutates: bool },
-    /// `self: T`, `mut self: T`, or a bare type, which is the receiver in the
-    /// spelling before ADR-251.
-    Typed { ty: ref String, mutates: bool },
-    /// `name: T` or `mut name: T`.
-    Named { name: ref String, ty: ref String, mutable: bool },
+    /// `self`, `keep self`, `ref self`, `ref mut self`: the type the entry
+    /// is on.
+    Owner { view: bool, mutates: bool, kept: bool },
+    /// `self: T`, `mut self: T`, `keep self: T`, or a bare type, which is the
+    /// receiver in the spelling before ADR-251.
+    Typed { ty: ref String, mutates: bool, kept: bool },
+    /// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v4 D2, D10).
+    Named { name: ref String, ty: ref String, mutable: bool, kept: bool },
 }
 
 /// One entry of the bracket list: a type variable, and its bounds.
@@ -970,14 +980,17 @@ grammar SignatureText {
         | n:raw_ident -> { Declared { name: n, traits: Vec() } }
 
     rule part -> Piece =
-          REF MUT SELF -> { Piece::Owner { view: true, mutates: true } }
-        | REF SELF -> { Piece::Owner { view: true, mutates: false } }
-        | MUT SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: true } }
-        | SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false } }
-        | SELF -> { Piece::Owner { view: false, mutates: false } }
-        | MUT n:raw_ident COLON t:TYPE -> { Piece::Named { name: n, ty: t, mutable: true } }
-        | n:raw_ident COLON t:TYPE -> { Piece::Named { name: n, ty: t, mutable: false } }
-        | t:TYPE -> { Piece::Typed { ty: t, mutates: false } }
+          REF MUT SELF -> { Piece::Owner { view: true, mutates: true, kept: false } }
+        | REF SELF -> { Piece::Owner { view: true, mutates: false, kept: false } }
+        | MUT SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: true, kept: false } }
+        | KEEP SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: true } }
+        | KEEP SELF -> { Piece::Owner { view: false, mutates: false, kept: true } }
+        | SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
+        | SELF -> { Piece::Owner { view: false, mutates: false, kept: false } }
+        | MUT n:raw_ident COLON t:TYPE -> { Piece::Named { name: n, ty: t, mutable: true, kept: false } }
+        | KEEP n:raw_ident COLON t:TYPE -> { Piece::Named { name: n, ty: t, mutable: false, kept: true } }
+        | n:raw_ident COLON t:TYPE -> { Piece::Named { name: n, ty: t, mutable: false, kept: false } }
+        | t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
     rule settings -> Vec[Setting] = ";" ss:list(setting, ",") TRAILING -> { ss } | empty -> { Vec() }
 
@@ -1002,6 +1015,7 @@ grammar SignatureText {
 
     rule REF = "ref" not(WORD_CHAR) -> { }
     rule MUT = "mut" not(WORD_CHAR) -> { }
+    rule KEEP = "keep" not(WORD_CHAR) -> { }
     rule SELF = "self" not(WORD_CHAR) -> { }
     rule COLON = ":" not(":") -> { }
     rule TRAILING = "," -> { } | empty -> { }
@@ -1066,10 +1080,14 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
     let mut changed: Vec[String] = []
     let mut order: Vec[String] = []
     let mut receiver_changes = false
+    let mut keeps: Vec[String] = []
     let mut first = true
     for part in parts.parts {
         match part {
-            Piece::Owner { view, mutates } => {
+            Piece::Owner { view, mutates, kept } => {
+                if kept {
+                    keeps.push(a_receiver())
+                }
                 let owner = owner_of(key) ?? "?"
                 let written_type = if view { f"ref {owner}" } else { owner.clone() }
                 params.push(a_param("self", typed(written_type, variables)))
@@ -1080,7 +1098,10 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
                     order.push(a_receiver())
                 }
             }
-            Piece::Typed { ty, mutates } => {
+            Piece::Typed { ty, mutates, kept } => {
+                if kept {
+                    keeps.push(a_receiver())
+                }
                 params.push(a_param("self", typed(ty, variables)))
                 if mutates {
                     receiver_changes = true
@@ -1089,7 +1110,10 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
                     order.push(a_receiver())
                 }
             }
-            Piece::Named { name, ty, mutable } => {
+            Piece::Named { name, ty, mutable, kept } => {
+                if kept {
+                    keeps.push(name.clone())
+                }
                 params.push(a_param(name, typed(ty, variables)))
                 if mutable {
                     changed.push(name.clone())
@@ -1105,8 +1129,10 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
     }
     let mut result: Ty? = null
     let mut borrows: Vec[String] = []
-    let result_text = parts.result ?? ""
     if parts.result != null {
+        // `T from a | b` (ADR-views-v4 D10, D14): the whole result is a view
+        // of what it names, which the compiler writes `ref(a | b) T`.
+        let result_text = from_as_pointed(parts.result ?? "")
         result = typed(result_text, variables)
         borrows = pointed_into(result_text, order)
     }
@@ -1114,6 +1140,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
         signature: Signature { bounds: bounds, params: params, mutable: changed, config: config, result: result },
         borrows: borrows,
         mutates: receiver_changes,
+        keeps: keeps,
     }
 }
 
@@ -1282,7 +1309,13 @@ fn trimmed(written: ref String) -> String {
 //     [K, V](ref self: HashMap[K, V], key: ?) -> Entry[V]
 //
 //     (ref Position) -> ref String              returns = "borrows(self)"
-//     (ref self) -> ref(self) String
+//     (ref self) -> String from self
+//
+//     (s: String) -> Seq[ref String]            borrows s
+//     (s: String) -> Seq[ref(s) String]
+//
+//     (b: Box, s: String)                        keeps = ["s"]
+//     (b: Box, keep s: String)
 
 /// A signature in the file's spelling, and which of the two facts beside it the
 /// spelling could carry: a result with no `ref` in it has no place for where it
@@ -1295,7 +1328,7 @@ pub struct Spelled {
 
 /// The compiler's signature text, `key`'s entry, into the file's spelling.
 /// Text that is not a signature stays as it is, and says neither fact.
-pub fn spell(text: ref String, key: ref String, borrows: ref Vec[String], mutates: bool) -> Spelled {
+pub fn spell(text: ref String, key: ref String, borrows: ref Vec[String], keeps: ref Vec[String], mutates: bool) -> Spelled {
     let c: Vec[scalar] = text.trim().scalars.collect()
     // The bracket list's entries, where there is one.
     let mut declared: Vec[String] = []
@@ -1344,19 +1377,36 @@ pub fn spell(text: ref String, key: ref String, borrows: ref Vec[String], mutate
     let mut written_parameters: Vec[String] = []
     for k in 0..<parameters.len() {
         if k == 0 && !is_named(parameters[0]) {
-            written_parameters.push(receiver(parameters[0], key, mutates))
+            let written = receiver(parameters[0], key, mutates)
+            // `keep self` where the receiver is handed over (ADR-views-v4 D2).
+            if keeps.contains("self") && (written == "self" || written.starts_with("self:")) {
+                written_parameters.push(f"keep {written}")
+            } else {
+                written_parameters.push(written)
+            }
             mutates_said = mutates
+        } else if keeps.contains(parameter_name(parameters[k])) && !parameters[k].starts_with("mut ") {
+            // **A kept parameter carries `keep`**, as the source writes it
+            // (ADR-views-v4 D2, D10); `keeps` beside it says the same.
+            written_parameters.push(f"keep {parameters[k]}")
         } else {
             written_parameters.push(parameters[k].clone())
         }
     }
 
-    // **Where the result points, in the result** - every `ref` in it, because
-    // a view the result holds may point into any view it was given.
+    // **Where the result points**, in the source's spelling where the whole
+    // result is the view, `-> String from a | b` (ADR-views-v4 D10, D14), and
+    // else in the result - every `ref` in it, because a view the result holds
+    // may point into any view it was given.
     let mut borrows_said = false
     if borrows.len() > 0 && word_starts(result, "ref").len() > 0 {
         let pointed = joined_by(borrows, " | ")
-        result = replace_ref(result, f"ref({pointed})")
+        let whole = whole_view(result)
+        if whole != null {
+            result = f"{whole ?? ""} from {pointed}"
+        } else {
+            result = replace_ref(result, f"ref({pointed})")
+        }
         borrows_said = true
     }
 
@@ -1383,6 +1433,87 @@ pub fn spell(text: ref String, key: ref String, borrows: ref Vec[String], mutate
         before = f"[{names}]"
     }
     return Spelled { text: without_dollars(f"{before}({body}){result}"), borrows_said: borrows_said, mutates_said: mutates_said }
+}
+
+// `-> T` where the compiler's result is `-> ref T`, one view and the whole
+// result, which `T from a | b` says; null where the view is a part of it
+// (`Seq[ref T]`, `(String, ref T)`), a changing one, or a function type, whose
+// own `from` a trailing one would read as.
+fn whole_view(result: ref String) -> String? {
+    let c: Vec[scalar] = result.scalars.collect()
+    let starts = word_starts(result, "ref")
+    if starts.len() != 1 || trimmed(slice(c, 0, starts[0])) != "->" {
+        return null
+    }
+    let rest = trimmed(slice(c, starts[0] + 4, c.len()))
+    if rest.starts_with("mut ") || rest.starts_with("fn(") || rest.starts_with("fn (") || top_level_from(rest) >= 0 {
+        return null
+    }
+    return f"{slice(c, 0, starts[0])}{rest}"
+}
+
+// The compiler's `ref(a | b) T` for the file's `T from a | b` (ADR-views-v4
+// D10, D14); any other result as it is written.
+fn from_as_pointed(result: ref String) -> String {
+    let text = trimmed(result)
+    if text.starts_with("fn(") || text.starts_with("fn (") {
+        return text
+    }
+    let at = top_level_from(text)
+    if at < 0 {
+        return text
+    }
+    let c: Vec[scalar] = text.scalars.collect()
+    let mut names: Vec[String] = []
+    for part in slice(c, at + 6, c.len()).split("|") {
+        let name = part.trim()
+        let n: Vec[scalar] = name.scalars.collect()
+        if n.len() == 0 || !(is_lower(n[0]) || n[0] == '_') {
+            return text
+        }
+        for one in n {
+            if !is_word_char(one) {
+                return text
+            }
+        }
+        names.push(name.clone())
+    }
+    let ty = trimmed(slice(c, 0, at))
+    let pointed = joined_by(names, " | ")
+    return f"ref({pointed}) {ty}"
+}
+
+// Where the last ` from ` outside a bracket stands, or -1.
+fn top_level_from(text: ref String) -> i64 {
+    let c: Vec[scalar] = text.scalars.collect()
+    let mut depth = 0
+    let mut found = -1
+    for at in 0..<c.len() {
+        if c[at] == '[' || c[at] == '(' || c[at] == '{' {
+            depth += 1
+        } else if c[at] == ']' || c[at] == ')' || c[at] == '}' {
+            if depth > 0 {
+                depth -= 1
+            }
+        } else if depth == 0 && c[at] == ' ' && find_text(c, at, " from ") == at {
+            found = at
+        }
+    }
+    return found
+}
+
+// The name of a parameter written `name: T` or `mut name: T`.
+fn parameter_name(part: ref String) -> String {
+    let mut rest = trimmed(part)
+    while rest.starts_with("mut ") {
+        rest = from_char(rest, 4)
+    }
+    let c: Vec[scalar] = rest.scalars.collect()
+    let mut end = 0
+    while end < c.len() && is_word_char(c[end]) {
+        end += 1
+    }
+    return slice(c, 0, end)
 }
 
 // What is not a signature, kept as it is.

@@ -138,8 +138,8 @@ pub(crate) fn visited_in_expr(expr: &Expr) -> Vec<&Expr> {
 }
 
 pub(crate) fn template_holes_bound(segments: &[Segment]) -> Vec<(String, Vec<(String, String)>)> {
-    let mut holes: Vec<(String, Vec<(String, String)>)> = vec![];
-    let mut bound: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut holes: Vec<(String, Vec<(String, String)>)> = vec![];
+    let mut bound: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut holes = holes;
     walk_template_holes(segments, &mut bound, &mut holes);
     holes
 }

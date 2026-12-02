@@ -188,7 +188,7 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
         ));
         assert!(rust.contains(expected), "{call}\n{rust}");
         // The walk is one loop the emitter writes over the pool's cursor
-        // (ADR-chain-loop-v1 D6), awaited and propagated: no step method.
+        // (ADR-chain-loop-v2 D6), awaited and propagated: no step method.
         assert!(
             rust.contains("__nikaia_sequence.next_line().await"),
             "{call}\n{rust}"

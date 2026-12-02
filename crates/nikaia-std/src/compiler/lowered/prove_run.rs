@@ -89,14 +89,14 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
         record(&walked.walk.state.loops_used);
         counted(&walked.walk.state);
         round += 1;
-        let wanted: Vec<String> = walked.walk.state.wanted.iter().filter(|&call| { !pinned.contains_key(nikaia_std::index::as_text(&call)) && !not_run.contains_key(nikaia_std::index::as_text(&call)) && !stopped.contains_key(nikaia_std::index::as_text(&call)) }).map(|call| { nikaia_std::block::Text::from(call.to_string()) }).collect::<Vec<_>>();
+        let wanted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walked.walk.state.wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&call| { !pinned.contains_key(nikaia_std::index::as_text(&call)) && !not_run.contains_key(nikaia_std::index::as_text(&call)) && !stopped.contains_key(nikaia_std::index::as_text(&call)) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Text::from(call.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run.is_none() {
             walked.summaries = prove_summaries(&walked.walk, program, words);
             return walked;
         }
         for call in wanted.iter() {
-            let site = match walked.walk.state.call_sites.get(call) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let called = match walked.walk.state.call_args.get(call) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let site = match walked.walk.state.call_sites.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let called = match walked.walk.state.call_args.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (callee, args) = called;
             let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
@@ -176,7 +176,7 @@ pub fn prove_model(held: &logic::TermArena, facts: &[i64], goal: i64, asked: Pro
 }
 
 pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in to.iter() { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found }) { return true; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return true; }
     let mut arena = logic::TermArena::empty();
     let mut facts: Vec<i64> = vec![];
     facts.reserve(from.iter().size_hint().0); for c in from.iter() {
@@ -197,7 +197,7 @@ pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeS
 pub fn prove_with_published(own: &Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {
     let mut ledger = own.clone();
     for (key, found) in published.iter() {
-        let contract = match ledger.functions.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
         for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
     }
@@ -213,16 +213,18 @@ pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext,
     state.outside.valued = first.valued;
     state.outside.leads = first.leads;
     state.outside.operand_valued = first.operand_valued;
+    state.outside.starts = first.starts;
+    state.outside.unstarted = first.unstarted;
     let bound = unsafe { nikaia_std::proven::add::<i64>(program.items.len() as i64, 2) };
     for _ in 0..bound {
         let found = prover_outside(program, words, own, library, &state, &mut *holes_of);
-        let settled = (found.results.len() as i64) == state.outside.results.len() as i64 && (found.fields.len() as i64) == state.outside.fields.len() as i64 && (found.operand_valued.len() as i64) == state.outside.operand_valued.len() as i64;
+        let settled = (found.results.len() as i64) == state.outside.results.len() as i64 && (found.fields.len() as i64) == state.outside.fields.len() as i64 && (found.operand_valued.len() as i64) == state.outside.operand_valued.len() as i64 && found.starts == state.outside.starts && found.unstarted == state.outside.unstarted;
         state.outside = found;
         if settled { break; }
     }
     for (key, contract) in own.functions.iter() {
         let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if provenance == Provenance::Untrusted && !state.outside.results.contains_key(key) { state.outside.results.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(key.to_string())); }
+        if provenance == Provenance::Untrusted && !state.outside.results.contains_key(nikaia_std::index::as_text(&key)) { state.outside.results.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     }
     state.outside
 }

@@ -606,7 +606,7 @@ fn check_core_places_a_declared_field[H: CheckHost](mut state: CheckState, world
     let found_field = declared[at]
     let want: Ty = found_field.ty.clone()
     bind(want, given, bound)
-    // **A field holds what it is given** (ADR-293 D29), unless it is declared
+    // **A field holds what it is given** (ADR-collections-v4 D39), unless it is declared
     // a view.
     if !want.is_a_view() {
         let to = f"stored in `{name}.{field}`"
@@ -1027,7 +1027,7 @@ fn check_core_places_viewed_as(found: ref Ty, want: ref Ty) -> bool sync {
     }
 }
 
-/// **`xs[i]`, `m[k]` and `xs[a..<b]`** (ADR-293 D1, D3, D23; ADR-320 D7).
+/// **`xs[i]`, `m[k]` and `xs[a..<b]`** (ADR-collections-v4 D12, D14, D33; ADR-320 D7).
 /// **Which text an expression is**, for a position's origin (ADR-320 D5): as
 /// written, behind the binding its first name stands for, so a name bound
 /// again is another text.
@@ -1320,6 +1320,15 @@ fn check_core_index[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
     if state.number_shaped(world, index) {
         state.flow.unknown_said = said
     }
+    // **`cli::Args` has no index, on purpose** (#2747): an argument that may
+    // be missing is read with `nth(i) ?? default`, so the absence shows at
+    // the call; said here instead of `NK1245`'s "write the type down".
+    if !writing && the_command_line(first) {
+        let shown = written_expression(world.words, base)
+        state.flow.unknown_said += 1
+        state.findings.push(check_refusal("NK1245", span, f"`cli::Args` has no index, so `{written_expression(world.words, expr)}` can't be read.", ["`cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read."], f"Read an argument with `{shown}.nth(i) ?? default`."))
+        return Ty::Unknown
+    }
     // **An index of a mapping is a page fault** (ADR-281 D35).
     state.io_inside_a_door(world, first, "this index", span)
     let stamped = match first {
@@ -1350,7 +1359,7 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
     }
     let written_range = check_core_places_a_range(index)
     check_core_places_array_length(state, id_of(base) as i64, on)
-    // **A view of a run is indexed as the run is** (ADR-179 D1, ADR-293 D23).
+    // **A view of a run is indexed as the run is** (ADR-179 D1, ADR-collections-v4 D33).
     match on {
         Ty::Pointed { item, slice, mutable } => {
             if slice {
@@ -1379,7 +1388,7 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
         state.a_handle_has_nothing_inside(name, "an index", span)
         return Ty::Unknown
     }
-    // **A range in the brackets is a slice** (ADR-293 D23): written there, or
+    // **A range in the brackets is a slice** (ADR-collections-v4 D33): written there, or
     // kept in a name.
     let replays = match key {
         Ty::Seq { shape, .. } => shape.replays,
@@ -1418,9 +1427,12 @@ fn check_core_index_of(mut state: CheckState, world: ref CheckWorld, expr: ref E
     // candidate for a proof, as a list's is (ADR-prover-walk-v1 D1).
     if b == "Bytes" && args.len() == 0 {
         state.facts.list_indices.insert(id_of(base) as i64)
+        // Its byte lies inside a `u8` (ADR-270 D29, #3060): the bounds
+        // walk reads the range of `VALUE[chars[i + g] as i64]` from it.
+        state.facts.whole_types.insert(id_of(expr) as i64, "u8")
         return check_core_places_named("u8")
     }
-    // **A sequence keeps its `T` and its abort** (ADR-293 D3).
+    // **A sequence keeps its `T` and its abort** (ADR-collections-v4 D14).
     if check_core_places_a_list(b) && args.len() > 0 {
         state.facts.list_indices.insert(id_of(base) as i64)
         // **An element of a whole-number type is a number of the bounds
@@ -1523,7 +1535,7 @@ fn check_core_cast[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
     return into
 }
 
-/// **A range is a sequence that replays** (ADR-293 D18): the item is
+/// **A range is a sequence that replays** (ADR-collections-v4 D29): the item is
 /// whichever end says one.
 fn check_core_range[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, start: ref Expr, end: ref Expr, span: ref Span) -> Ty sync {
     let from = check_core_expr(state, world, host, start, span)

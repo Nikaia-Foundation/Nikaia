@@ -22,7 +22,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[GrammarSetting]"
+signature = "(keep input: ?) -> Vec[GrammarSetting]"
 
 [fn."GrammarNum::one"]
 sync = true
@@ -36,7 +36,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[GrammarShade]"
+signature = "(keep input: ?) -> Vec[GrammarShade]"
 
 [fn."build_time_below"]
 sync = "inferred"

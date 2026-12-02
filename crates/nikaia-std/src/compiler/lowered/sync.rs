@@ -50,7 +50,7 @@ pub fn pause_chain(graph: &collections::BTreeMap<String, SyncReach>, holds: &col
         let reach = match *nikaia_std::index::get(&graph, &at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if reach.pauses_here || reach.blocked { return chain_back_to(&came_from, &at); }
         for callee in reach.calls.iter() {
-            if graph.contains_key(callee) && !held(holds, callee) && !seen.contains(callee) {
+            if graph.contains_key(nikaia_std::index::as_text(&callee)) && !held(holds, callee) && !seen.contains(nikaia_std::index::as_text(&callee)) {
                 seen.insert(nikaia_std::block::Text::from(callee.to_string()));
                 came_from.insert(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(at.to_string()));
                 queue.push(nikaia_std::block::Text::from(callee.to_string()));
@@ -63,7 +63,7 @@ pub fn pause_chain(graph: &collections::BTreeMap<String, SyncReach>, holds: &col
 pub(crate) fn chain_back_to(came_from: &collections::BTreeMap<String, String>, at: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut backwards: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(at.to_string())], nikaia_std::block::Place::Block);
     let mut back = nikaia_std::block::Text::from(at.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut backwards = backwards;
-    while came_from.contains_key(&back) {
+    while came_from.contains_key(nikaia_std::index::as_text(&back)) {
         back = nikaia_std::index::or(match *nikaia_std::index::get(&came_from, &back) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -132,7 +132,7 @@ pub(crate) struct SyncComponents {
 
 pub fn sync_units(graph: &collections::BTreeMap<String, SyncReach>) -> Vec<Vec<String>> {
     let mut walk = SyncComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
-    for (name, _) in graph.iter() { if !walk.index.contains_key(name) { sync_connect(graph, name, &mut walk); } }
+    for (name, _) in graph.iter() { if !walk.index.contains_key(nikaia_std::index::as_text(&name)) { sync_connect(graph, name, &mut walk); } }
     walk.units
 }
 
@@ -144,12 +144,12 @@ pub(crate) fn sync_connect(graph: &collections::BTreeMap<String, SyncReach>, nam
     walk.open.insert(nikaia_std::block::Text::from(name.to_string()));
     let reach = match *nikaia_std::index::get(&graph, name) { Some(__nikaia_value) => __nikaia_value, None => return };
     for to in reach.calls.iter() {
-        if !graph.contains_key(to) { continue; }
+        if !graph.contains_key(nikaia_std::index::as_text(&to)) { continue; }
         let mut reached: i64 = -1;
-        if !walk.index.contains_key(to) {
+        if !walk.index.contains_key(nikaia_std::index::as_text(&to)) {
             sync_connect(graph, to, walk);
             reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, to), || -1);
-        } else if walk.open.contains(to) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, to), || -1); }
+        } else if walk.open.contains(nikaia_std::index::as_text(&to)) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, to), || -1); }
         let mine = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, name), || 0);
         if reached >= 0 && reached < mine { walk.low.insert(nikaia_std::block::Text::from(name.to_string()), reached); }
     }
@@ -157,7 +157,7 @@ pub(crate) fn sync_connect(graph: &collections::BTreeMap<String, SyncReach>, nam
     let mut unit: Vec<String> = vec![];
     loop {
         let top = match walk.stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        walk.open.remove(&top);
+        walk.open.remove(nikaia_std::index::as_text(&top));
         let last = top == name;
         unit.push(top);
         if last { break; }
@@ -185,7 +185,7 @@ pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '
     for (name, keeps) in holds.iter() {
         let keeps = nikaia_std::num::value(keeps);
         if !keeps { continue; }
-        let contract = match ledger.functions.get_mut(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.sync_claim == Sync::No { contract.sync_claim = Sync::Inferred; }
     }
     let mut why: collections::BTreeMap<String, ModulesPause> = collections::BTreeMap::new();
@@ -280,7 +280,7 @@ pub(crate) fn leaf(blocked: bool) -> SyncNode { SyncNode { reach: SyncReach { bl
 pub(crate) fn declared_by(trait_name: Option<&winnow_grammar::Symbol>, method: &str, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
     let named = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return };
     let declared = format!("{}::{}", names.resolve(*named), method);
-    if own.functions.contains_key(&declared) { node.reach.calls.insert(declared); } else if library.functions.contains_key(&declared) {
+    if own.functions.contains_key(nikaia_std::index::as_text(&declared)) { node.reach.calls.insert(declared); } else if library.functions.contains_key(nikaia_std::index::as_text(&declared)) {
         let entry = nikaia_std::index::or(match *nikaia_std::index::get(&library.functions, &declared) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -341,7 +341,7 @@ pub(crate) fn code_written(ty: Option<&Type>) -> Option<bool> {
 
 pub(crate) fn code_source(value: &Expr, names: &winnow_grammar::InternerContext, code: &collections::BTreeMap<String, bool>) -> Option<bool> {
     match value {
-        Expr::Variable(name, _) => { let name = *name; code.get(names.resolve(name)).copied() },
+        Expr::Variable(name, _) => { let name = *name; code.get(nikaia_std::index::as_text(&(names.resolve(name)))).copied() },
         Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); code_source(held, names, code) },
         _ => None,
     }
@@ -389,7 +389,7 @@ pub(crate) fn opaque_call(name: Option<&str>, span: &Span, code: &collections::B
         return;
     }
     let called = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    if code.contains_key(called) {
+    if code.contains_key(nikaia_std::index::as_text(&called)) {
         if nikaia_std::index::or(*nikaia_std::index::get(&code, called), || false) {
             first_site(span, &format!("`{}`", called), node);
             node.reach.through_code.insert(nikaia_std::block::Text::from(called.to_string()));
@@ -405,7 +405,7 @@ pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node
 pub(crate) fn sync_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
     if known.unseen { node.reach.blocked = true; }
-    for callee in known.resolved.iter() { if own.functions.contains_key(callee) { node.reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else if !never_pauses_in(library, callee) { node.reach.blocked = true; } }
+    for callee in known.resolved.iter() { if own.functions.contains_key(nikaia_std::index::as_text(&callee)) { node.reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else if !never_pauses_in(library, callee) { node.reach.blocked = true; } }
 }
 
 pub(crate) fn never_pauses_in(library: &Ledger, callee: &str) -> bool {
@@ -472,7 +472,7 @@ pub(crate) fn once_per_site(found: &[Violation]) -> Vec<Violation> {
     let mut kept: Vec<Violation> = vec![];
     kept.reserve(found.iter().size_hint().0); for v in found.iter() {
         let key = format!("{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", v.span.start, v.span.end, v.caller, v.promise, v.callee, v.from_library, v.unpromised, v.construct);
-        if said.contains(&key) { continue; }
+        if said.contains(nikaia_std::index::as_text(&key)) { continue; }
         said.insert(key);
         kept.push(v.clone());
     }
@@ -537,7 +537,7 @@ pub(crate) fn violations_in(seen: &[Seen], promise: &Promise, items: &[Spanned<I
         match one {
             Seen::Joins { construct, span } => { found.push(violation(promise, span, construct, false, false, true)); },
             Seen::Call { name, span, .. } => {
-                if !name.contains("::") && promise.allowed.contains(name) { continue; }
+                if !name.contains("::") && promise.allowed.contains(nikaia_std::index::as_text(&name)) { continue; }
                 pausing_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), span, promise, own, found);
             },
             Seen::Spawn { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, found); },

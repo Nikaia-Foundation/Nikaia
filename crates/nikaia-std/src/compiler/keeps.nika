@@ -800,7 +800,13 @@ fn classify(expr: ref Expr, interner: ref winnow_grammar::InternerContext, holes
         // **A read through `?.` of a field that copies keeps nothing**
         // (ADR-views-v4 D2, #1254): `row?.id ?? 0` copies the number out and
         // leaves the row where it is.
+        // **A text's view through `?.` keeps nothing** (ADR-282 D5, ADR-320
+        // D3, #2911): `label?.bytes.len() ?? 0` reads the text, as
+        // `label.bytes.len()` does.
         Expr::SafeField { base, name, .. } => {
+            if ["bytes", "scalars", "graphemes"].contains(interner.resolve(name)) && keeps_a_text_parameter(base, interner, context) {
+                return
+            }
             let parameter = parameter_named(base, interner, context)
             if parameter == null || !a_field_that_copies(parameter ?? "", interner.resolve(name), context) {
                 keep_named(base, interner, context, own, library, walk)
@@ -1027,21 +1033,27 @@ fn keep_receiver(receiver: ref Expr, method: ref String, interner: ref winnow_gr
 /// only of a parameter declared `String` or `str`.
 fn keeps_text_view(receiver: ref Expr, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> bool {
     match receiver {
-        Expr::Field { base, name, .. } => {
-            let field = interner.resolve(name)
-            if field == "scalars" || field == "graphemes" {
-                return true
-            }
-            if field != "bytes" {
-                return false
-            }
-            match base {
-                Expr::Variable(ident, _) => {
-                    let ty = context.types[interner.resolve(ident)] ?? return false
-                    return ty == "String" || ty == "str"
-                }
-                else => return false,
-            }
+        Expr::Field { base, name, .. } => return keeps_view_of_a_text(base, interner.resolve(name), interner, context),
+        else => return false,
+    }
+}
+
+/// Whether `base.field` is a view of a text: `scalars` and `graphemes` of
+/// anything, `bytes` of a parameter declared `String` or `str`.
+fn keeps_view_of_a_text(base: ref Expr, field: ref String, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> bool {
+    if field == "scalars" || field == "graphemes" {
+        return true
+    }
+    return field == "bytes" && keeps_a_text_parameter(base, interner, context)
+}
+
+/// Whether an expression is a name declared `String` or `str` (or an option
+/// of one): `bytes` is a field name of other types too.
+fn keeps_a_text_parameter(base: ref Expr, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> bool {
+    match base {
+        Expr::Variable(ident, _) => {
+            let ty = context.types[interner.resolve(ident)] ?? return false
+            return ty == "String" || ty == "str"
         }
         else => return false,
     }
@@ -1108,6 +1120,16 @@ fn keep_method_arguments(receiver: ref Expr, args: ref Vec[Expr], method: ref St
     let owner = keeps_owner_of(receiver, method, interner, context, own, library)
     let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
     for k in 0..<args.len() {
+        // **A cut handed to `extend` is copied, not kept** (#3072): its
+        // items go into the list and the cut ends with the call, so
+        // `out.extend(b[i..<j])` reads `b` and leaves it lent.
+        let a_cut = match args[k] {
+            Expr::Index { index: Expr::Range { .. }, .. } => true,
+            else => false,
+        }
+        if a_cut && method == "extend" && ours.len() == 0 {
+            continue
+        }
         let theirs = keeps_at_in(library, context.library_methods, method, k + 1, owner)
         let mut handed = keeps_handed(args[k], interner, context, own, library, walk)
         handed.extend(keeps_named_by_a_lambda(args[k], interner, holes_of, context, walk))
@@ -1576,7 +1598,7 @@ fn a_method_that_lends(method: ref String, context: ref KeepsBody, own: ref Ledg
     return (ours.any || theirs.any) && !ours.hit && !theirs.hit
 }
 
-// **The parameter an expression is, or is a moving part of** (ADR-293 D32):
+// **The parameter an expression is, or is a moving part of** (ADR-collections-v4 D42):
 // a part handed to what keeps it keeps the whole, a field that copies takes
 // nothing, a deeper part keeps, and `self` is `NK1131`'s.
 fn part_of_a_parameter(expr: ref Expr, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> String? {
@@ -2796,6 +2818,13 @@ fn keeps_uses_of(view: ref ParsedView, item: ref Item, target: String?, ledger: 
                     }
                 }
             }
+            // **A named option's declared type too** (Part I 5.1, #2911):
+            // `label?.bytes` over a `label: String? = null` views a text.
+            for c in config {
+                if !c.ty.is_slice && !types.contains_key(view.text(c.name)) {
+                    types.insert(view.text(c.name), view.text(c.ty.name))
+                }
+            }
             if is_method {
                 types.insert("self", target_name.clone())
             }
@@ -2821,6 +2850,13 @@ fn keeps_uses_of(view: ref ParsedView, item: ref Item, target: String?, ledger: 
             for a in args {
                 if a.ty.is_nullable && !a.ty.is_slice && a.ty.code == null {
                     options.insert(view.text(a.name))
+                }
+            }
+            // **A named option is one too** (Part I 5.1, #2607): `label ?? "-"`
+            // over a `label: String? = null` reads it, as over a parameter.
+            for c in config {
+                if c.ty.is_nullable && !c.ty.is_slice && c.ty.code == null {
+                    options.insert(view.text(c.name))
                 }
             }
             // **What each parameter of function type lends** (ADR-views-v4 D2, D14).

@@ -90,7 +90,7 @@ pub(crate) fn owned_result_methods(asked: &Asked<'_, '_, '_>) -> collections::BT
     }
     for (key, _) in asked.library.functions.iter() { if key.contains("::") { not.insert(nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string())); } }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for name in owned.iter() { if !not.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in owned.iter() { if !not.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out
 }
 
@@ -244,8 +244,8 @@ pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanne
 }
 
 pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
-    let mut types_of: Vec<(String, Vec<Type>)> = vec![];
-    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
+    #[allow(unused_mut)] let mut types_of: Vec<(String, Vec<Type>)> = vec![];
+    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut types_of = types_of;
     for item in items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -273,7 +273,7 @@ pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[
     while changed {
         changed = false;
         for (name, types) in types_of.iter() {
-            if !borrowing.contains(name) && any_names_borrowing(names, types, &borrowing) {
+            if !borrowing.contains(nikaia_std::index::as_text(&name)) && any_names_borrowing(names, types, &borrowing) {
                 borrowing.insert(nikaia_std::block::Text::from(name.to_string()));
                 changed = true;
             }
@@ -321,7 +321,7 @@ pub(crate) fn names_borrowing(names: &winnow_grammar::InternerContext, ty: &Type
         if views_the_call_s(ty, named) { return false; }
         return names_borrowing(names, result, borrowing);
     }
-    if borrowing.contains(names.resolve(ty.name)) { return true; }
+    if borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
     for inner in ty.generics.iter() { if names_borrowing(names, inner, borrowing) { return true; } }
     false
 }
@@ -483,7 +483,7 @@ pub(crate) fn listed_struct(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: Option<&
     if !element.generics.is_empty() || element.is_view || element.is_nullable || element.is_tuple || (*element.code).is_some() { return None; }
     if !brings_buffer(unit, asked, &element) { return None; }
     let name = nikaia_std::block::Text::from(asked.names.resolve(element.name).to_string());
-    let declared = match unit.fields.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let declared = match unit.fields.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for (_, ty) in declared.iter() { if a_ref_of_a_type(asked, ty) { return None; } }
     Some(name)
 }
@@ -502,14 +502,14 @@ pub(crate) fn rsrc_unknown_named(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Ty
     if segments.len() > 1 { name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()); } ::core::mem::drop(segments);
     let first: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let a_word = !first.is_empty() && (*unsafe { nikaia_std::proven::read(&first, (0) as usize) }).is_alphabetic();
-    if a_word && !rsrc_plain_name(&name) && name != "Self" && !unit.fields.contains_key(&name) {
-        if asked.own.types.contains_key(&name) {
+    if a_word && !rsrc_plain_name(&name) && name != "Self" && !unit.fields.contains_key(nikaia_std::index::as_text(&name)) {
+        if asked.own.types.contains_key(nikaia_std::index::as_text(&name)) {
             let described = match match *nikaia_std::index::get(&asked.own.types, &name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return true };
             if !described.tethered.is_empty() { return true; }
-        } else if asked.library.types.contains_key(&name) {
+        } else if asked.library.types.contains_key(nikaia_std::index::as_text(&name)) {
             let described = match match *nikaia_std::index::get(&asked.library.types, &name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -523,7 +523,7 @@ pub(crate) fn rsrc_unknown_named(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Ty
 
 pub(crate) fn named_in(asked: &Asked<'_, '_, '_>, ty: Option<&Type>, borrowing: &collections::BTreeSet<String>) -> bool {
     let named = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
-    borrowing.contains(asked.names.resolve(named.name))
+    borrowing.contains(nikaia_std::index::as_text(&(asked.names.resolve(named.name))))
 }
 
 pub(crate) fn text_of(asked: &Asked<'_, '_, '_>, ty: Option<&Type>) -> Option<String> {
@@ -755,7 +755,7 @@ pub(crate) fn read_by_a_free_call(names: &winnow_grammar::InternerContext, func:
     let mut read: i64 = 0;
     for i in 0..args.len() as i64 {
         if a_variable_named(names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) {
-            if !read_by_free.contains(&format!("{}#{}", callee, i)) { return 0; }
+            if !read_by_free.contains(nikaia_std::index::as_text(&(format!("{}#{}", callee, i)))) { return 0; }
             read = unsafe { nikaia_std::proven::add::<i64>(read, 1) };
         }
     }
@@ -764,7 +764,7 @@ pub(crate) fn read_by_a_free_call(names: &winnow_grammar::InternerContext, func:
 
 pub(crate) fn only_read_by(names: &winnow_grammar::InternerContext, owner: &str, method: winnow_grammar::Symbol, args: &[Expr], readonly: &collections::BTreeSet<String>) -> bool {
     let key = format!("{}::{}", owner, names.resolve(method));
-    for i in 0..args.len() as i64 { if !a_plain_literal(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !readonly.contains(&format!("{}::{}", key, i)) { return false; } }
+    for i in 0..args.len() as i64 { if !a_plain_literal(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !readonly.contains(nikaia_std::index::as_text(&(format!("{}::{}", key, i)))) { return false; } }
     true
 }
 
@@ -840,7 +840,7 @@ pub(crate) fn a_struct_parameter(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &
         let declared = *declared;
         if asked.names.resolve(declared) == wanted {
             let owner = asked.names.resolve(ty.name);
-            if !ty.is_view && unit.borrowing.contains(owner) { return Some(nikaia_std::block::Text::from(owner.to_string())); }
+            if !ty.is_view && unit.borrowing.contains(nikaia_std::index::as_text(&owner)) { return Some(nikaia_std::block::Text::from(owner.to_string())); }
             return None;
         }
     }
@@ -946,7 +946,7 @@ pub(crate) fn stores(unit: &Unit, asked: &Asked<'_, '_, '_>, expr: &Expr, span: 
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             let owner = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
-            if unit.borrowing.contains(&owner) {
+            if unit.borrowing.contains(nikaia_std::index::as_text(&owner)) {
                 let declared = nikaia_std::index::or(match *nikaia_std::index::get(&unit.fields, &owner) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -967,7 +967,7 @@ pub(crate) fn stores(unit: &Unit, asked: &Asked<'_, '_, '_>, expr: &Expr, span: 
 pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
-        Expr::Variable(n, _) => { let n = *n; here.locals.contains(asked.names.resolve(n)) },
+        Expr::Variable(n, _) => { let n = *n; here.locals.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
         _ => false,
     }
 }
@@ -976,7 +976,7 @@ pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here, receiv
     let name = asked.names.resolve(method);
     if name != "push" && name != "push_back" && name != "push_front" && name != "insert" { return false; }
     match receiver {
-        Expr::Variable(n, _) => { let n = *n; here.places.contains(asked.names.resolve(n)) },
+        Expr::Variable(n, _) => { let n = *n; here.places.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
         _ => false,
     }
 }
@@ -988,7 +988,7 @@ pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here,
     }
     match target {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
-            Expr::Variable(n, _) => { let n = *n; here.places.contains(asked.names.resolve(n)) },
+            Expr::Variable(n, _) => { let n = *n; here.places.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
             _ => false,
         } },
         _ => false,
@@ -998,7 +998,7 @@ pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here,
 pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
-        Expr::Variable(n, _) => { let n = *n; here.backs.contains(asked.names.resolve(n)) },
+        Expr::Variable(n, _) => { let n = *n; here.backs.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
         _ => false,
     }
 }
@@ -1023,7 +1023,7 @@ pub(crate) fn handed_to(unit: &Unit, asked: &Asked<'_, '_, '_>, receiver: &Expr,
         Root::Subject => {
             let owner = nikaia_std::index::or(text_of(asked, (here.subject).as_ref()), || "".into());
             callee = format!("{}::{}", owner, asked.names.resolve(method));
-            named = unit.fields.contains_key(&owner) || !declared_elsewhere_with_a_view(asked, &owner);
+            named = unit.fields.contains_key(nikaia_std::index::as_text(&owner)) || !declared_elsewhere_with_a_view(asked, &owner);
         },
         Root::SubjectField(_) => {
             let field_ty = type_of(unit, asked, &here, receiver);
@@ -1065,7 +1065,7 @@ pub(crate) fn kept_by_callee(unit: &Unit, asked: &Asked<'_, '_, '_>, callee: &st
     if known.is_some() {
         let params = match known { Some(__nikaia_value) => __nikaia_value, None => return true };
         if at >= params.len() as i64 { return true; }
-        return unit.kept.contains(&format!("{}::{}", callee, *unsafe { nikaia_std::proven::read(&params, (at) as usize) }));
+        return unit.kept.contains(nikaia_std::index::as_text(&(format!("{}::{}", callee, *unsafe { nikaia_std::proven::read(&params, (at) as usize) }))));
     }
     let contract = match *nikaia_std::index::get(&asked.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true } };
     let signature = match match contract.signature.as_ref() {
@@ -1090,13 +1090,13 @@ pub(crate) fn a_field_built(unit: &Unit, asked: &Asked<'_, '_, '_>, owner: &str,
 }
 
 pub(crate) fn value_mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, value: Option<&Expr>, field: &str) -> bool {
-    let written = match value { Some(__nikaia_value) => __nikaia_value, None => return here.carriers.contains(field) };
+    let written = match value { Some(__nikaia_value) => __nikaia_value, None => return here.carriers.contains(nikaia_std::index::as_text(&field)) };
     mentions(unit, asked, here, written)
 }
 
 pub(crate) fn subject_destination(unit: &Unit, asked: &Asked<'_, '_, '_>, span: &Span, here: &mut Here) {
     let owner = match text_of(asked, (here.subject).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
-    let known = unit.fields.contains_key(&owner);
+    let known = unit.fields.contains_key(nikaia_std::index::as_text(&owner));
     let mut can_hold = false;
     for (_, ty) in here.subject_fields.iter() { if brings_buffer(unit, asked, ty) { can_hold = true; } }
     if known && !can_hold { return; }
@@ -1149,7 +1149,7 @@ pub(crate) fn a_variable_root(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Her
 
 pub(crate) fn mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, node: &Expr) -> bool {
     match node {
-        Expr::Variable(name, _) => { let name = *name; here.carriers.contains(asked.names.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; here.carriers.contains(nikaia_std::index::as_text(&(asked.names.resolve(name)))) },
         Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
         Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); mentions(unit, asked, here, func) || call_args_mention(unit, asked, here, func, args) || config_mentions(unit, asked, here, config) },
@@ -1202,7 +1202,7 @@ pub(crate) fn call_args_mention(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &H
         Expr::Variable(name, _) => {
             let name = *name;
             let written = asked.names.resolve(name);
-            if variable_type(asked, here, written).is_none() && !here.carriers.contains(written) { key = nikaia_std::block::Text::from(written.to_string()); }
+            if variable_type(asked, here, written).is_none() && !here.carriers.contains(nikaia_std::index::as_text(&written)) { key = nikaia_std::block::Text::from(written.to_string()); }
         },
         Expr::Path(parts, _) => { key = joined_path(asked, parts); },
         _ => { },
@@ -1290,7 +1290,7 @@ pub(crate) fn descend(unit: &Unit, asked: &Asked<'_, '_, '_>, node: &Expr, span:
             };
             for i in 0..args.len() as i64 {
                 let literal = matches!(*unsafe { nikaia_std::proven::read(&args, (i) as usize) }, Expr::StructLit { .. });
-                if literal && callee != "" && config.is_empty() && unit.read_by_free.contains(&format!("{}#{}", callee, i)) { descend(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); }
+                if literal && callee != "" && config.is_empty() && unit.read_by_free.contains(nikaia_std::index::as_text(&(format!("{}#{}", callee, i)))) { descend(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); }
             }
             stores_config(unit, asked, config, span, &mut &mut *own_buffer, here);
         },
@@ -1547,7 +1547,7 @@ pub(crate) fn rsrc_type(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, flo
     let root = rsrc_root_name(asked, place);
     if root.is_some() {
         let named = nikaia_std::index::or(root, || "".into());
-        if flow.shadow.contains(&named) { return None; }
+        if flow.shadow.contains(nikaia_std::index::as_text(&named)) { return None; }
     }
     type_of(unit, asked, here, place)
 }
@@ -1579,7 +1579,7 @@ pub(crate) fn rsrc_bind_root(asked: &Asked<'_, '_, '_>, here: &Here, target: &Ex
         Expr::Variable(name, _) => {
             let name = *name;
             let written = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
-            if variable_type(asked, here, &written).is_none() || flow.shadow.contains(&written) { rsrc_bind(flow, &written, reach); }
+            if variable_type(asked, here, &written).is_none() || flow.shadow.contains(nikaia_std::index::as_text(&written)) { rsrc_bind(flow, &written, reach); }
         },
         _ => { },
     }
@@ -1779,7 +1779,7 @@ pub(crate) fn rsrc_index(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_struct_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let declared = match *nikaia_std::index::get(&unit.fields, owner) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_fields(unit, asked, here, known, &mut &mut *own_buffer, fields, flow) };
-    let mut out = rsrc_none();
+    let mut out = rsrc_none(); #[allow(clippy::redundant_locals)] let declared = declared;
     for field in fields.iter() {
         let named = asked.names.resolve(field.name);
         let mut more = rsrc_none();
@@ -1940,7 +1940,7 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                 }
                 for name in names.iter() {
                     let name = *name;
-                    flow.built.remove(asked.names.resolve(name));
+                    flow.built.remove(nikaia_std::index::as_text(&(asked.names.resolve(name))));
                 }
                 if names.len() == 1 && ty.is_some() {
                     let annotation = match ty { Some(__nikaia_value) => __nikaia_value, None => return tail };
@@ -1954,7 +1954,7 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                         _ => { },
                     }
                 }
-                let given = names.len() == 1 && flow.grown.contains(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) && given_cut_source(value, asked.names).is_some();
+                let given = names.len() == 1 && flow.grown.contains(nikaia_std::index::as_text(&(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && given_cut_source(value, asked.names).is_some();
                 if !own_buffer(value) && !given {
                     for name in names.iter() {
                         let name = *name;
@@ -2029,7 +2029,7 @@ pub(crate) fn rsrc_root_local(asked: &Asked<'_, '_, '_>, here: &Here, flow: &Res
         Expr::Variable(name, _) => {
             let name = *name;
             let written = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
-            if variable_type(asked, here, &written).is_none() || flow.shadow.contains(&written) { return Some(written); }
+            if variable_type(asked, here, &written).is_none() || flow.shadow.contains(nikaia_std::index::as_text(&written)) { return Some(written); }
             return None;
         },
         _ => None,
@@ -2085,11 +2085,11 @@ pub(crate) fn rsrc_method(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
         let local = nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string());
         if changes && rsrc_may_hold(unit, asked, &flow, &local) { rsrc_bind(flow, &local, &stored); }
     }
-    let owned = unit.owned_results.contains(name);
+    let owned = unit.owned_results.contains(nikaia_std::index::as_text(&name));
     let known_type = match ty { Some(__nikaia_value) => __nikaia_value, None => return rsrc_unless(owned, &everything) };
     let subject = asked.names.resolve(known_type.name);
     let key = format!("{}::{}", subject, name);
-    if owned && !known.contains_key(&key) && !asked.own.functions.contains_key(&key) && !asked.library.functions.contains_key(&key) { return rsrc_none(); }
+    if owned && !known.contains_key(nikaia_std::index::as_text(&key)) && !asked.own.functions.contains_key(nikaia_std::index::as_text(&key)) && !asked.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return rsrc_none(); }
     rsrc_callee(asked, known, &key, &positional, &everything)
 }
 
@@ -2114,7 +2114,7 @@ pub(crate) fn rsrc_unless(owned: bool, reach: &collections::BTreeSet<String>) ->
 pub(crate) fn rsrc_store(asked: &Asked<'_, '_, '_>, place: &Expr, reach: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
     if reach.is_empty() || flow.places.is_empty() { return; }
     let root = match rsrc_root_name(asked, place) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if !flow.places.contains(&root) || flow.shadow.contains(&root) { return; }
+    if !flow.places.contains(nikaia_std::index::as_text(&root)) || flow.shadow.contains(nikaia_std::index::as_text(&root)) { return; }
     let mut now = nikaia_std::index::or(match *nikaia_std::index::get(&flow.stores, &root) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -2170,7 +2170,7 @@ pub(crate) fn rsrc_call(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kno
             let name = *name;
             let written = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
             let carried = rsrc_of_name(&flow, &written);
-            if carried.is_empty() && (variable_type(asked, here, &written).is_none() || flow.shadow.contains(&written)) {
+            if carried.is_empty() && (variable_type(asked, here, &written).is_none() || flow.shadow.contains(nikaia_std::index::as_text(&written))) {
                 key = written;
                 named = true;
             }
@@ -2319,7 +2319,7 @@ pub(crate) fn rsrc_result_is_receivers(asked: &Asked<'_, '_, '_>, signature: &Si
     let mut receiver: Vec<String> = vec![];
     rsrc_ty_names(&unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, &mut receiver);
     for name in wanted.iter() {
-        let generic = !rsrc_plain_name(name) && !name.contains("::") && !asked.own.types.contains_key(name) && !asked.library.types.contains_key(name);
+        let generic = !rsrc_plain_name(name) && !name.contains("::") && !asked.own.types.contains_key(nikaia_std::index::as_text(&name)) && !asked.library.types.contains_key(nikaia_std::index::as_text(&name));
         if generic {
             generics += 1;
             if !nikaia_std::list::contains(&receiver, &name) { return false; }
@@ -2550,7 +2550,7 @@ pub(crate) fn rsrc_text_list(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Type) 
     let name = asked.names.resolve(ty.name);
     if name != "Vec" && name != "List" && name != "Array" { return false; }
     let element = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
-    rsrc_plain_text(asked, element) || !element.is_view && element.generics.is_empty() && !rsrc_textless(unit, asked, element, &vec![]) && unit.fields.contains_key(asked.names.resolve(element.name))
+    rsrc_plain_text(asked, element) || !element.is_view && element.generics.is_empty() && !rsrc_textless(unit, asked, element, &vec![]) && unit.fields.contains_key(nikaia_std::index::as_text(&(asked.names.resolve(element.name))))
 }
 
 pub(crate) fn rsrc_plain_text(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool { (*ty.code).is_none() && !ty.is_nullable && ty.generics.is_empty() && asked.names.resolve(ty.name) == "String" }
@@ -2591,7 +2591,7 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
         }
     }
     let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for source in sources.iter() { if reach.contains(source) { named.push(nikaia_std::block::Text::from(source.to_string())); } }
+    for source in sources.iter() { if reach.contains(nikaia_std::index::as_text(&source)) { named.push(nikaia_std::block::Text::from(source.to_string())); } }
     if trait_name.is_none() || written_from { return; }
     if declared_result.found && !declared_result.view {
         out.reserve(named.iter().size_hint().0); for source in named.iter() {
@@ -2682,7 +2682,7 @@ pub fn result_sources_inferred_in(asked: &Asked<'_, '_, '_>, package: &ResultPac
         if !found.declared { continue; }
         let plain = rsrc_plain(&found.reach);
         let mut borrows: Vec<String> = vec![];
-        for param in found.params.iter() { if plain.contains(param) { borrows.push(nikaia_std::block::Text::from(param.to_string())); } }
+        for param in found.params.iter() { if plain.contains(nikaia_std::index::as_text(&param)) { borrows.push(nikaia_std::block::Text::from(param.to_string())); } }
         out.push(ResultSource { key: nikaia_std::block::Text::from(key.to_string()), borrows, returns: rsrc_returns_text(&found.params, &found.reach) });
     }
     out
@@ -2773,7 +2773,7 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             let mut stores: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             for (place, kept) in flow.stores.iter() {
                 let reached = rsrc_plain(kept);
-                for source in sources.iter() { if reached.contains(source) { stores.push(format!("{}:{}", place, source)); } }
+                for source in sources.iter() { if reached.contains(nikaia_std::index::as_text(&source)) { stores.push(format!("{}:{}", place, source)); } }
             }
             if !stores.is_empty() { out.push(PlacesStored { key, stores }); }
         },
@@ -2797,7 +2797,7 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for path in paths.iter() {
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        for param in params.iter() { if whole.contains(param) || reach.contains(&format!("{}:{}", path, param)) { named.push(nikaia_std::block::Text::from(param.to_string())); } }
+        for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push(nikaia_std::block::Text::from(param.to_string())); } }
         if !named.is_empty() {
             let list = nikaia_std::block::Text::from(named.join(" | "));
             parts.push(format!("{}: ref({})", path, list));

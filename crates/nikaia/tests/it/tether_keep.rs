@@ -179,7 +179,7 @@ fn load(path: String) -> Vec[Setting] throws {
 
 fn main() throws {
     let settings = load("app.conf")
-    let worker = spawn fn {
+    let worker = async(detached) fn {
         let mut n = 0
         for s in settings { n = n + s.value.len() }
         n

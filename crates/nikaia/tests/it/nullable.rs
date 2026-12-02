@@ -467,8 +467,8 @@ fn main() {
 #[test]
 fn the_coalescing_operator_is_not_a_safe_reach() {
     let rust = lowered("fn main() { let a: i64? = null\nlet b = a ?? 1 }");
-    // `index::or` since [ADR-293](../../../docs/specification/adr/adr-293.md)
-    // D2; what this asserts is that a `??` is not a **reach**, which is the
+    // `index::or` since [ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)
+    // D13; what this asserts is that a `??` is not a **reach**, which is the
     // same either way.
     assert!(rust.contains("nikaia_std::index::or("), "{rust}");
     assert!(!rust.contains("map("), "{rust}");

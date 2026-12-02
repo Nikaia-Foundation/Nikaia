@@ -273,6 +273,9 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
                     scope.fixed.insert(arg_name.clone())
                 }
                 let ty = words.resolve(arg.ty.name)
+                if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) {
+                    scope.worded.insert(arg_name.clone())
+                }
                 if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
                     scope.ints.insert(arg_name.clone())
                     scope.loose.insert(arg_name.clone())
@@ -558,12 +561,15 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
                 // What the earlier values make known says where the loop
                 // starts (D9).
                 let at_loop = scope.with_history()
-                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of)
+                let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
                 if record != null {
                     records.push(record ?? return false)
                 }
             }
             let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+            let chained = prover_chained_loops(scope, changed, records, span.start as i64)
+            let chained_history = prover_chained_history(walk.arena, scope, changed, chained, span.start as i64)
             let mut inner = scope.clone()
             for n in changed {
                 if prover_loop_keeps(n, changed, body, scope, words) {
@@ -587,6 +593,7 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
             if !changed.is_empty() {
                 scope.exact = false
             }
+            prover_rechain(scope, chained, chained_history)
             prover_turn_ties(walk, inner, records)
             scope.loops.extend(records)
             inner.path = null
@@ -710,13 +717,10 @@ fn prover_literal_fields(mut walk: ProverWalk, mut scope: ProverScope, name: ref
             }
         } else {
             // **A list written in the literal counts its items** (ADR-prover-walk-v1
-            // D3): `Tree { nodes: [n], root: 0 }`.
+            // D3): `Tree { nodes: [n], root: 0 }`; so do `Bytes([])`, a text
+            // literal and a part `buf[a..<b].clone()` (ADR-369 D2, #2890).
             let written = field.value ?? continue
-            let counted = match written {
-                Expr::ListLit { .. } => length_given(walk.arena, words, written, scope, walk.state.pinned),
-                Expr::ListRepeat { .. } => length_given(walk.arena, words, written, scope, walk.state.pinned),
-                else => null,
-            }
+            let counted = prover_length_of(walk, written, scope, words)
             if counted != null {
                 let length = length_of(path)
                 scope.ints.insert(length.clone())
@@ -835,7 +839,7 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
         if raw_sink_first_part(value, written_of) == null {
             has_start = true
         } else {
-            has_start = raw_sink_name(first, words) != null || raw_sink_operand_call(walk, first, words) || raw_sink_root_path(first, words)
+            has_start = raw_sink_name(first, words) != null || raw_sink_operand_call(walk, first, words) || raw_sink_root_path(first, words) || raw_sink_call_start(first, walk.state, words) != null
             start_name = raw_sink_name(first, words) ?? ""
         }
     }
@@ -865,6 +869,11 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
         if !mutable {
             scope.fixed.insert(n.clone())
         }
+    }
+    // **A `bool` or a fieldless `enum` shows as one of a few words**
+    // (ADR-raw-sinks-1 D2, #2633), a `let mut`'s too: its type is fixed.
+    if names.len() == 1 && prover_let_few_words(walk, ty, span, program, words) {
+        scope.worded.insert(words.resolve(names[0]).clone())
     }
     // **A map's index reads a key** (ADR-prover-refusals-v1 D9), a `let mut`'s too.
     if names.len() == 1 && prover_let_typed(walk, ty, span, words, 3) {
@@ -1068,7 +1077,10 @@ fn prover_found_facts(mut walk: ProverWalk, name: ref String, found: ref Expr, s
                 k += 1
             }
             for text in contract.ensures {
-                let claim = text.strip_prefix("result == null || ") ?? continue
+                // A claim without the `result == null ||` is said of the
+                // number the option holds, as the bounds walk reads it
+                // (ADR-377 D7): `simd::Mask::first` ensures `result < 64`.
+                let claim = text.strip_prefix("result == null || ") ?? text
                 let term = prover_condition_term(walk.arena, claim, names, condition)
                 if term < 0 {
                     continue
@@ -1206,9 +1218,16 @@ fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scop
         // **A method of this program's own `impl` in a value** (ADR-359
         // D14): its result a name of its own with the method's summary, as
         // a call by name's, `self.kind(t) == 0` as `kind(t) == 0`.
-        Expr::MethodCall { args, config, receiver, .. } => {
+        Expr::MethodCall { args, config, receiver, method, .. } => {
             for arg in args {
                 prover_call_results(walk, arg, false, scope, program, words, own, unaliased, condition, written_of)
+            }
+            // **`a.min(b)` and `a.max(b)` of whole numbers** (#3068), as the
+            // bounds walk reads them (#1516, #1514), the value's own too:
+            // `let take = (n - pos).min(4)` is at most 4 and at least 1
+            // where `pos < n`.
+            if config.is_empty() && prover_min_max(walk, expr, receiver, method, args, scope, program, words, own, unaliased, condition, written_of) {
+                return
             }
             if top {
                 return
@@ -1229,6 +1248,33 @@ fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scop
         },
         else => {},
     }
+}
+
+/// **The result of `a.min(b)` or `a.max(b)` a name of its own** (#3068),
+/// with what `min_max_facts` says of it, where both numbers are terms of
+/// whole numbers; `false`, and nothing known, for any other call.
+fn prover_min_max(mut walk: ProverWalk, expr: ref Expr, receiver: ref Expr, method: winnow_grammar::Symbol, args: ref Vec[Expr], mut scope: ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, unaliased: fn(ref String) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync, written_of: fn(ref Expr) -> String sync) -> bool {
+    let picked = words.resolve(method)
+    if args.len() != 1 || (picked != "min" && picked != "max") {
+        return false
+    }
+    // A method of this program's own is its own summary's.
+    let callee = prover_method_callee(walk, receiver)
+    if callee != null && prover_summed_function(program, words, callee ?? "") != null {
+        return false
+    }
+    prover_call_results(walk, receiver, false, scope, program, words, own, unaliased, condition, written_of)
+    let a = lin_term(receiver, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return false
+    let b = lin_term(args[0], words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return false
+    let name = call_result_name(expr)
+    scope.rebind(walk.arena, name)
+    let result = walk.arena.var(name)
+    for fact in min_max_facts(walk.arena, picked, result, a, b) {
+        scope.facts.push(fact)
+    }
+    scope.ints.insert(name.clone())
+    scope.loose.insert(name.clone())
+    return true
 }
 
 /// **The method a call `x.m(…)` reaches, as the checker resolved it**
@@ -1636,16 +1682,56 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
                 if fits {
                     let mut ints = scope.ints.clone()
                     ints.insert(counter.clone())
-                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of)
+                    let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
                     if record != null {
                         records.push(record ?? return)
                     }
                 }
             },
-            else => {},
+            else => {
+                // **A `for` over a list or a slice counts its turns**
+                // (ADR-361 D13): a turn count the program cannot name goes
+                // from 0 to the length of what it walks, read where the loop
+                // is reached, so a name each turn grows by one ends equal to
+                // that length.
+                let length = prover_walked_length(walk, iter, scope, words)
+                if length != null {
+                    for n in changed {
+                        if scope.mutables.contains(n) && scope.ints.contains(n) && prover_length_follows(n, iter, body, walk.state.readers, words) {
+                            state.push(n.clone())
+                        }
+                    }
+                    let high = length ?? 0
+                    let turn = f"turn@{span.start}"
+                    let mut fits = !state.is_empty() && !scope.ints.contains(turn)
+                    for n in changed {
+                        if walk.arena.mentions(high, n) {
+                            fits = false
+                        }
+                    }
+                    if fits {
+                        let mut ints = scope.ints.clone()
+                        ints.insert(turn.clone())
+                        // What it walks has a length, so it is never below 0.
+                        let mut facts = scope.facts.clone()
+                        let zero = walk.arena.int(0)
+                        facts.push(walk.arena.le(zero, high))
+                        let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                        let record = loop_record_range(walk.arena, span.start as i64, state, facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, turn, zero, high, false, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
+                        if record != null {
+                            records.push(record ?? return)
+                        }
+                    } else {
+                        state = []
+                    }
+                }
+            },
         }
     }
     let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+    let chained = prover_chained_loops(scope, changed, records, span.start as i64)
+    let chained_history = prover_chained_history(walk.arena, scope, changed, chained, span.start as i64)
     let mut inner = scope.clone()
     for n in changed {
         if prover_loop_keeps(n, changed, body, scope, words) {
@@ -1666,6 +1752,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
         inner.bounded_bits(walk.arena, n, bits)
         scope.bounded_bits(walk.arena, n, bits)
     }
+    prover_rechain(scope, chained, chained_history)
     scope.loops.extend(records.clone())
     if !changed.is_empty() {
         scope.exact = false
@@ -2227,6 +2314,10 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
     before.extend(scope.facts.clone())
     before.extend(scope.history.clone())
     let outer = scope.ints.clone()
+    let mut outer_loops: collections::BTreeSet[i64] = collections::BTreeSet()
+    for record in scope.loops {
+        outer_loops.insert(record.start)
+    }
     for n in dropped {
         scope.rebind(walk.arena, n)
     }
@@ -2236,10 +2327,40 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
         scope.renamed(walk.arena, n, old)
         earlier.insert(n.clone(), old)
     }
+    // **The loops a side passed** (ADR-361 D9, #2887): carried past the
+    // join, each said under its side's tag where more than one side goes on.
+    let mut carried: Vec[Vec[LoopRecord]] = []
+    let mut any_carried = false
+    let mut going = 0
+    for side in sides {
+        if !side.leaves {
+            let records = prover_carried_loops(walk.arena, side.scope, outer_loops, side.own, outer, dropped)
+            any_carried = any_carried || !records.is_empty()
+            carried.push(records)
+            going += 1
+        }
+    }
+    let path = walk.arena.var(f"path#{span.start}")
     let mut terms: Vec[i64] = []
     for side in sides {
         if !side.leaves {
-            terms.push(prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag))
+            let mut term = prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag)
+            if !followed.is_empty() {
+                let index = terms.len()
+                if any_carried && going > 1 {
+                    let number = walk.arena.int(index)
+                    let tag = walk.arena.equal(path, number)
+                    term = walk.arena.and([term, tag])
+                    for record in carried[index] {
+                        let mut guarded = record.clone()
+                        guarded.guard.push(tag)
+                        scope.loops.push(guarded)
+                    }
+                } else {
+                    scope.loops.extend(carried[index].clone())
+                }
+            }
+            terms.push(term)
         }
     }
     if !followed.is_empty() && !terms.is_empty() {
@@ -2547,6 +2668,51 @@ fn prover_side(mut arena: logic::TermArena, side: ref ProverScope, own: ref coll
         return arena.boolean(true)
     }
     return arena.and(parts)
+}
+
+/// **The loops a side passed that may stand past the join** (ADR-361 D9,
+/// #2887): those not known before the branch whose every name the join
+/// keeps as it is - none bound in the side's own block, none dropped, none
+/// first known on the side.
+fn prover_carried_loops(arena: ref logic::TermArena, side: ref ProverScope, outer_loops: ref collections::BTreeSet[i64], own: ref collections::BTreeSet[String], outer: ref collections::BTreeSet[String], dropped: ref collections::BTreeSet[String]) -> Vec[LoopRecord] sync {
+    let mut kept: Vec[LoopRecord] = []
+    for record in side.loops {
+        if outer_loops.contains(record.start) {
+            continue
+        }
+        let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+        for name in record.problem.state {
+            read.insert(name.clone())
+        }
+        for fact in record.problem.fixed {
+            arena.variables(fact, read)
+        }
+        for fact in record.problem.entry {
+            arena.variables(fact, read)
+        }
+        arena.variables(record.problem.step, read)
+        if record.problem.condition != null {
+            arena.variables(record.problem.condition ?? 0, read)
+        }
+        for exit in record.problem.exits {
+            arena.variables(exit.relation, read)
+        }
+        let mut stays = true
+        for name in read {
+            // The loop's own names: its values before it, at a head, after
+            // a turn.
+            if name.contains("#") || name.contains("@") || name.contains("^") || name.contains("'") || name.contains("~") {
+                continue
+            }
+            if dropped.contains(name) || own.contains(name) || !outer.contains(name) {
+                stays = false
+            }
+        }
+        if stays {
+            kept.push(record.clone())
+        }
+    }
+    return kept
 }
 
 /// Every name an `else` branch assigns, if there is one.
@@ -3240,7 +3406,7 @@ pub fn raw_sink_unchecked_note() -> String sync {
 fn raw_sink_part(mut walk: ProverWalk, sink: ref ParamSink, shown: ref String, part: ref Expr, span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) {
     // A list handed whole to a parameter that reaches `process::run`
     // passes where every value pushed into it was proved (D18 item 3).
-    if sink.kind == "options" && raw_sink_proved_list(walk, part, words) {
+    if raw_sink_worded(part, scope, program, words) || (sink.kind == "options" && raw_sink_proved_list(walk, part, words)) {
         return
     }
     if raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
@@ -3974,6 +4140,29 @@ fn raw_sink_option_start(walk: ref ProverWalk, item: ref Expr, scope: ref Prover
         let carried = walk.state.mut_starts[bound]?.clone() ?? first.clone()
         return raw_sink_option_start(walk, carried, scope, words, written_of)
     }
+    // A call of the program starts as the value it hands back (#2810); one
+    // that checked what it hands back proves its start (D18 item 2), before
+    // the parameter it starts with is followed.
+    if raw_sink_operand_call(walk, first, words) {
+        return null
+    }
+    match first {
+        Expr::Call { args, config, .. } => {
+            match raw_sink_call_start(first, walk.state, words) {
+                null => {},
+                lead => {
+                    let at = lead ?? -1
+                    if at < 0 {
+                        return null
+                    }
+                    if at < args.len() && config.is_empty() {
+                        return raw_sink_option_start(walk, args[at], scope, words, written_of)
+                    }
+                },
+            }
+        },
+        else => {},
+    }
     let mut path = first.clone()
     match first {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -4007,6 +4196,24 @@ fn raw_sink_option_start(walk: ref ProverWalk, item: ref Expr, scope: ref Prover
             return part.clone()
         },
         else => return first.clone(),
+    }
+}
+
+/// **Where the value a call of the program hands back starts**
+/// (ADR-raw-sinks-1 D18 item 1, #2810): -1 where every value the callee
+/// hands back starts with a literal piece or a part not from outside, the
+/// position of the parameter each starts with, else null
+/// (`ProverOutside::start_of`).
+fn raw_sink_call_start(call: ref Expr, state: ref ProverState, words: ref winnow_grammar::InternerContext) -> i64? {
+    return match call {
+        Expr::Call { func, config, .. } => {
+            if !config.is_empty() {
+                return null
+            }
+            let called = outside_source_named(func, words) ?? return null
+            state.outside.start_of(called)
+        },
+        else => null,
     }
 }
 
@@ -4093,6 +4300,93 @@ fn raw_sink_outside(part: ref Expr, scope: ref ProverScope, words: ref winnow_gr
         Expr::Variable(name, _) => !scope.ints.contains(words.resolve(name)),
         else => true,
     }
+}
+
+/// **A part whose text is one of a few fixed words** (ADR-raw-sinks-1 D2,
+/// #2633): a `bool`, a comparison, `!`, `&&` or `||`, or a name or a call
+/// of this program's of a `bool` or an `enum` whose variants carry nothing.
+/// Whatever data from outside chose it, it writes `true`, `false` or a
+/// variant's name, so it proves the part as a whole number does.
+fn raw_sink_worded(part: ref Expr, scope: ref ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    return match part {
+        Expr::Variable(name, _) => scope.worded.contains(words.resolve(name)),
+        Expr::LitBool(_, _) => true,
+        Expr::Unary { op, .. } => match op {
+            UnaryOp::Not => true,
+            else => false,
+        },
+        Expr::Binary { op, .. } => match op {
+            BinaryOp::Eq => true,
+            BinaryOp::Ne => true,
+            BinaryOp::Lt => true,
+            BinaryOp::Le => true,
+            BinaryOp::Gt => true,
+            BinaryOp::Ge => true,
+            BinaryOp::And => true,
+            BinaryOp::Or => true,
+            else => false,
+        },
+        Expr::Call { func, .. } => raw_sink_worded_call(func, program, words),
+        else => false,
+    }
+}
+
+/// Whether `func` names a free function of this program that hands back a
+/// `bool` or an `enum` whose variants carry nothing.
+fn raw_sink_worded_call(func: ref Expr, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    let wanted = match func {
+        Expr::Variable(name, _) => words.resolve(name).clone(),
+        else => return false,
+    }
+    for item in program.items {
+        match item.node {
+            Item::Fn { name, receiver, ret_type, .. } => {
+                if receiver == null && named_as(name, words, wanted) {
+                    let t = ret_type ?? return false
+                    return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words)
+                }
+            },
+            else => {},
+        }
+    }
+    return false
+}
+
+/// Whether a value of the type `ty` shows as one of a few fixed words: a
+/// `bool`, or an `enum` of this program whose variants carry nothing; or as
+/// a number, a float (#2634), which proves a raw sink's part as a whole
+/// number does (ADR-raw-sinks-1 D2).
+fn raw_sink_few_words(ty: ref String, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    if ty == "bool" || ty == "f64" || ty == "f32" {
+        return true
+    }
+    for item in program.items {
+        match item.node {
+            Item::Enum { name, variants, .. } => {
+                if words.resolve(name) == ty {
+                    return variants.iter().all(fn(variant) {
+                        match variant.fields {
+                            VariantFields::Unit => true,
+                            else => false,
+                        }
+                    })
+                }
+            },
+            else => {},
+        }
+    }
+    return false
+}
+
+/// `raw_sink_few_words` of a `let`'s type, the one written or the one the
+/// checker gave it (`whole_lets`).
+fn prover_let_few_words(walk: ref ProverWalk, ty: ref Type?, span: Span, program: ref Program, words: ref winnow_grammar::InternerContext) -> bool {
+    if ty != null {
+        let t = ty ?? return false
+        return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words)
+    }
+    let inferred = walk.state.whole_lets.get(span.start as i64) ?? return false
+    return raw_sink_few_words(inferred, program, words)
 }
 
 /// Whether a guard where `part` arrives proves the `std` predicate
@@ -4807,7 +5101,7 @@ fn prover_a_call(mut walk: ProverWalk, callee: ref String, call: i64, args: ref 
     // an `assert` (ADR-314 D3): what its callee ensures holds of it, and its
     // summary answers a precondition what is known leaves open (ADR-359 D2,
     // D14) - `need(kind(m) + 1)`.
-    if !walk.state.in_test && prover_an_argument_calls(args) {
+    if !walk.state.in_test && prover_an_argument_calls(args, words) {
         let mut here = scope.clone()
         for arg in args {
             prover_call_results(walk, arg, false, here, program, words, own, unaliased, condition, written_of)
@@ -4830,21 +5124,23 @@ fn prover_a_call(mut walk: ProverWalk, callee: ref String, call: i64, args: ref 
 }
 
 /// Whether an argument holds a call, in the arithmetic the prover reads.
-fn prover_an_argument_calls(args: ref Vec[Expr]) -> bool {
+fn prover_an_argument_calls(args: ref Vec[Expr], words: ref winnow_grammar::InternerContext) -> bool {
     for arg in args {
-        if prover_reads_a_call(arg) {
+        if prover_reads_a_call(arg, words) {
             return true
         }
     }
     return false
 }
 
-fn prover_reads_a_call(expr: ref Expr) -> bool {
+fn prover_reads_a_call(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
     return match expr {
         Expr::Call { .. } => true,
-        Expr::Binary { lhs, rhs, .. } => prover_reads_a_call(lhs) || prover_reads_a_call(rhs),
-        Expr::Unary { expr, .. } => prover_reads_a_call(expr),
-        Expr::Cast { expr, .. } => prover_reads_a_call(expr),
+        // `a.min(b)` and `a.max(b)` are names of their own there (#3068).
+        Expr::MethodCall { method, args, .. } => args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max"),
+        Expr::Binary { lhs, rhs, .. } => prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words),
+        Expr::Unary { expr, .. } => prover_reads_a_call(expr, words),
+        Expr::Cast { expr, .. } => prover_reads_a_call(expr, words),
         else => false,
     }
 }
@@ -5758,13 +6054,23 @@ fn prover_entry_properties(mut walk: ProverWalk, mut scope: ProverScope, mut par
 }
 
 /// Whether a block is `assert`s and then one expression, which binds and
-/// changes nothing.
+/// changes nothing; or a literal bound to a name first, as a type's rule
+/// checks it (ADR-369 D2, #2890): `{ let slot = Slot { … }; assert(…); slot }`
+/// binds only a name of its own.
 fn prover_claims_then_value(block: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
     let last = block.stmts.len() - 1
     if last < 0 {
         return false
     }
-    for k in 0..<last {
+    let first = match block.stmts[0].node {
+        Stmt::Let { names, mutable, value, .. } => match value {
+            Expr::StructLit { .. } => last > 0 && names.len() == 1 && !mutable,
+            else => false,
+        },
+        else => false,
+    }
+    let from = if first { 1 } else { 0 }
+    for k in from..<last {
         if !prover_a_claim_stmt(block.stmts[k].node, words) {
             return false
         }
@@ -6335,6 +6641,110 @@ fn prover_lengths_changed(mut changed: collections::BTreeSet[String], body: ref 
 fn prover_else_lengths_changed(mut changed: collections::BTreeSet[String], else_branch: ref Block?, scope: ref ProverScope, readers: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) {
     let block = else_branch ?? return
     prover_lengths_changed(changed, block, scope, readers, words)
+}
+
+/// **The loops before a loop that its rebinding would forget** (ADR-361
+/// D2, #2888): each earlier record that changes a name `changed` holds,
+/// with those names said of their values where this loop is reached. Only
+/// where this loop has a record of its own, which ties those values to what
+/// holds past it.
+fn prover_chained_loops(scope: ref ProverScope, changed: ref collections::BTreeSet[String], records: ref Vec[LoopRecord], start: i64) -> Vec[LoopRecord] sync {
+    let mut chained: Vec[LoopRecord] = []
+    if records.is_empty() {
+        return chained
+    }
+    for record in scope.loops {
+        let mut touched = false
+        for name in record.problem.state {
+            if changed.contains(name) {
+                touched = true
+            }
+        }
+        if !touched {
+            continue
+        }
+        let mut carried = record.clone()
+        for n in changed {
+            if !carried.past.contains_key(n) {
+                carried.past.insert(n.clone(), loop_before_name(n, start))
+            }
+        }
+        chained.push(carried)
+    }
+    return chained
+}
+
+/// **What the history said of the names a loop changes, where it is
+/// reached** (ADR-361 D2, #2888): each fact of the history that reads one,
+/// said of its value at the loop's start, so a chained record's earlier
+/// names (`t.len()#p` of a `t.push(x)` between two loops) stay tied to the
+/// next loop's. Nothing where no record was chained.
+fn prover_chained_history(mut arena: logic::TermArena, scope: ref ProverScope, changed: ref collections::BTreeSet[String], chained: ref Vec[LoopRecord], start: i64) -> Vec[i64] {
+    let mut carried: Vec[i64] = []
+    if chained.is_empty() {
+        return carried
+    }
+    let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    for n in changed {
+        given.insert(n.clone(), arena.var(loop_before_name(n, start)))
+    }
+    for fact in scope.history {
+        let mut read = false
+        for n in changed {
+            if arena.mentions(fact, n) {
+                read = true
+            }
+        }
+        if read {
+            carried.push(arena.substitute(fact, given))
+        }
+    }
+    return carried
+}
+
+/// The records `prover_chained_loops` kept, back among the loops before
+/// this point where the rebinding dropped them, with the history
+/// `prover_chained_history` carried.
+fn prover_rechain(mut scope: ProverScope, chained: ref Vec[LoopRecord], history: ref Vec[i64]) {
+    scope.history.extend(history.clone())
+    for record in chained {
+        let mut standing = false
+        for other in scope.loops {
+            if other.start == record.start {
+                standing = true
+            }
+        }
+        if !standing {
+            scope.loops.push(record.clone())
+        }
+    }
+}
+
+/// **The length a `for` walks** (ADR-361 D13), read where the loop is
+/// reached: `xs.len()` of a list the walk follows, or `hi - lo` of a slice
+/// `xs[lo..<hi]` (`hi - lo + 1` of `xs[lo..hi]`), whose bounds the slice
+/// itself checks. Nothing for anything else.
+fn prover_walked_length(mut walk: ProverWalk, iter: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext) -> i64? {
+    match iter {
+        Expr::Index { index, .. } => {
+            match index {
+                Expr::Range { start, end, inclusive, .. } => {
+                    let low = lin_term(start, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return null
+                    let high = lin_term(end, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return null
+                    let span = walk.arena.sub(high, low)
+                    if inclusive {
+                        let one = walk.arena.int(1)
+                        return walk.arena.add(span, one)
+                    }
+                    return span
+                },
+                else => return null,
+            }
+        },
+        else => {},
+    }
+    let length = length_path(iter, words, fn(name) { scope.ints.contains(name) }) ?? return null
+    return walk.arena.var(length)
 }
 
 /// **A name of a loop's state** (ADR-361 D1, D15): a whole number, or a

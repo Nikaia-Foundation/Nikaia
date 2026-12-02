@@ -104,11 +104,21 @@ mod digits {
 
 // --- The emitted text ---
 
+/// The fixture is `include!`d inside a module, where a crate-root inner
+/// attribute is refused, so the line the emitter writes at the crate root
+/// (`EMIT_PROGRAM_GLOB_SHADOWING`, #2611) is put back here, after the header.
+fn expected_emission() -> String {
+    let (header, rest) = EXPECTED
+        .split_once("\n\n")
+        .expect("the fixture has a header");
+    format!("{header}\n\n#![allow(hidden_glob_reexports)]\n{rest}")
+}
+
 #[test]
 fn the_emitted_rust_is_the_file_this_test_compiles() {
     assert_eq!(
         emit(FIXTURE, Build::default()),
-        EXPECTED,
+        expected_emission(),
         "the emitter and fixtures/measurements_expected.rs have drifted apart; \
          regenerate it with `cargo run -p nikaia --example dump -- \
          crates/nikaia/tests/fixtures/measurements.nika`"
@@ -207,13 +217,13 @@ fn user_parallelism_chooses_the_parallelism_and_nothing_else() {
 
     assert!(
         parallel.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{parallel}"
     );
     assert!(
         sequential.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{sequential}"
     );

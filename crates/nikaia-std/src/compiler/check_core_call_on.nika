@@ -167,7 +167,7 @@ fn check_core_call_on_copied(on: ref Ty) -> Ty? {
 
 /// How each part of a tuple with a view part is copied: `to_string` for
 /// text, `to_owned` for another view, `clone` for an owned part; empty where
-/// no part is a view (ADR-293 D24, #1184).
+/// no part is a view (ADR-collections-v4 D34, #1184).
 fn check_core_call_on_part_copies(on: ref Ty) -> Vec[String] {
     let mut copies: Vec[String] = []
     let mut viewed = false
@@ -198,7 +198,7 @@ fn check_core_call_on_part_copies(on: ref Ty) -> Vec[String] {
     return copies
 }
 
-/// A tuple whose view parts are owned: what its copy is (ADR-293 D24).
+/// A tuple whose view parts are owned: what its copy is (ADR-collections-v4 D34).
 fn check_core_call_on_owned_parts(on: ref Ty) -> Ty {
     return match on {
         Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(part) { part.owned() }).collect()),
@@ -763,6 +763,19 @@ fn check_core_call_on_throws_through(contract: ref FnContract) -> Vec[i64] {
 }
 
 /// A function type that cannot fail, otherwise the same.
+/// Whether `given` is an `Array[T, N]` of a length the type says, of plain
+/// values `T` a list `on` holds: below, a `[T; N]` lent as a slice.
+fn check_core_call_on_plain_array_of(on: ref Ty, given: ref Ty) -> bool {
+    let item = match on {
+        Ty::Named { args: held, .. } => if held.len() == 1 { held[0].text() } else { "" },
+        else => "",
+    }
+    return match given {
+        Ty::Named { name, args, view } => !view && name == ARRAY && args.len() == 2 && a_copy_by_value(args[0]) && args[0].text() == item,
+        else => false,
+    }
+}
+
 fn check_core_call_on_unfailing_fn(ty: ref Ty) -> Ty {
     return match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => Ty::Fn { params: params.clone(), result: result?.clone(), is_sync: is_sync, can_throw: false, spelled: spelled.clone() },
@@ -804,6 +817,24 @@ fn check_core_call_on_failed_through(mut state: CheckState, args: ref Vec[Expr],
         }
         if seen.unanswered || thrown.len() == 0 {
             thrown = ["?"]
+        }
+        // **A step that fails over a walk whose elements already fail**
+        // (#2743, ADR-loop-failure-v1 D1): its `Result` carries both sets, the walk's
+        // failure handed on through it.
+        let below = sequence_failures(on)
+        if shape_failing_items(on) && below.len() > 0 {
+            if below.contains("?") || thrown.contains("?") {
+                thrown = ["?"]
+            } else {
+                let mut joined: collections::BTreeSet[String] = collections::BTreeSet()
+                for error in below {
+                    joined.insert(error.clone())
+                }
+                for error in thrown {
+                    joined.insert(error.clone())
+                }
+                thrown = joined.iter().cloned().collect()
+            }
         }
         state.facts.failing_lambdas.insert(id_of(arg) as i64)
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown)
@@ -958,6 +989,36 @@ fn check_core_call_on_listed_texts(mut state: CheckState, world: ref CheckWorld,
     }
 }
 
+/// **The item type the first `send` with a known type gives a channel made
+/// without one** (ADR-135 D2's rule, ADR-149 D1, #3051): what a task
+/// received on it before is asked about once the body is walked. A number
+/// whose uses decide its type (ADR-285) has its type written, and gives the
+/// channel the type it is decided to once the body is walked.
+fn check_core_call_on_sent(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, key: ref String, args: ref Vec[Expr], found: ref Vec[Ty]) sync {
+    if key != "channel::Sender::send" || found.len() != 1 || args.len() != 1 {
+        return
+    }
+    let name: String = check_core_method_receiver_name(world, receiver) ?? return
+    let local: CheckLocal = state.binding(name) ?? return
+    let pair: i64 = state.flow.channel_ends.get(local.id)?.clone() ?? return
+    if state.flow.channel_items.contains_key(pair) {
+        return
+    }
+    if !found[0].is_unknown() {
+        state.flow.channel_items.insert(pair, found[0].clone())
+        return
+    }
+    // The language below cannot read the item's type off an unsuffixed
+    // literal, so the number's type is written (#629 D-2).
+    let numbers = state.open_numbers_in(world, args[0])
+    if numbers.len() == 0 || !state.open_number_typed(world, args[0]) {
+        return
+    }
+    if !state.flow.channel_numbers.contains_key(pair) {
+        state.flow.channel_numbers.insert(pair, state.open_root(numbers[0]))
+    }
+}
+
 /// **The element type an empty list's first `push` gives it** (#523), and an
 /// open number's elements (ADR-285 D34).
 fn check_core_call_on_pushed(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, entry: ref String, args: ref Vec[Expr], found: ref Vec[Ty], span: ref Span) sync {
@@ -1088,7 +1149,7 @@ fn check_core_call_on_given[H: CheckHost](mut state: CheckState, world: ref Chec
     }
 }
 
-/// **`extend` takes elements of the receiver's type** (ADR-collections-v3 D3,
+/// **`extend` takes elements of the receiver's type** (ADR-collections-v4 D3,
 /// #963): the ledger cannot say "a list, a set or a sequence of `T`" in one
 /// parameter type, so `items` is `?` there and the element is compared here.
 /// Two numbers are left to the literal rules (an `[1, 2]` is not yet `u8`).
@@ -1199,6 +1260,13 @@ fn check_core_call_on_names_fit(name: ref String, args: ref Vec[Ty], wanted: ref
     if name != wanted && !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) {
         return true
     }
+    // **A handle the checker made carries its error sets** (ADR-async-v7
+    // D40, #2913): two arguments a written `TaskHandle[T]` lacks, so it fits
+    // as a `let` of that type takes it, by the handle's own rule.
+    if name == wanted && a_handle_name(name) && args.len() != wanted_args.len() {
+        let made = Ty::Named { name: name.clone(), args: args.clone(), view: false }
+        return made.fits(ref Ty::Named { name: wanted.clone(), args: wanted_args.clone(), view: false })
+    }
     if name != wanted || args.len() != wanted_args.len() {
         return false
     }
@@ -1262,7 +1330,7 @@ fn check_core_call_on_member_one(mut state: CheckState, world: ref CheckWorld, k
 }
 
 /// **A list literal handed to `extend` is a list of the receiver's elements**
-/// (ADR-collections-v3 D3): `items` is `?` in the ledger, since a list, a set
+/// (ADR-collections-v4 D3): `items` is `?` in the ledger, since a list, a set
 /// and a sequence all fit, but a literal is a list, and it is walked against
 /// `Vec[T]` as it was before the parameter widened, so `w.extend(["y"])` into
 /// a `Vec[String]` builds owned text.
@@ -1342,6 +1410,13 @@ fn check_core_call_on_joined(mut state: CheckState, key: ref String, set: ref co
 fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, on: ref Ty, receiver: ref Expr, method: winnow_grammar::Symbol, args: ref Vec[Expr], entry: ref String, key: ref String, contract: ref FnContract, span: ref Span) -> Ty sync {
     let node = id_of(receiver) as i64
     state.facts.method_callees.insert(node, key.clone())
+    // **A value made as the receiver of a method that does not keep it dies
+    // in this function** (ADR-297 D3, #2866): the method is handed a view
+    // (`Res { .. }.size()`), so its cleanup is settled here, as an unused
+    // value's is (#2588).
+    if check_core_expr_makes_a_value(check_peeled(receiver)) && !contract.keeps.contains("self") {
+        check_crossings_a_value_with_a_cleanup_dies_here(state, world, on, span)
+    }
     // **A handle's `join` throws the set its type carries** (ADR-async-v7
     // D40), not its contract's; `null` for any other call.
     let joined_set: collections::BTreeSet[String]? = check_core_call_on_joined_set(state, on, key)
@@ -1478,6 +1553,26 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     }
     let pauses = (!contract.sync_claim.is_sync() && !sync_close) || walks_a_pausing_step
     state.method_pauses(node, pauses)
+    // **A step on a sequence that pauses and fails** (ADR-chain-loop-v2 D7,
+    // #2927): a chain over a stream, or the stream, kept as a value; the
+    // emitter writes the step as a state over it.
+    let fails_and_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() > 0,
+        else => false,
+    }
+    // **And one on a sequence that pauses and does not fail** (ADR-233 D1,
+    // #2927): a chain whose step pauses over a plain sequence, kept.
+    let only_pauses = match on {
+        Ty::Seq { pauses: seq_paused, fails, .. } => seq_paused && fails.len() == 0,
+        else => false,
+    }
+    let a_step = ["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"].contains(key)
+    if fails_and_pauses && a_step {
+        state.facts.kept_stream_steps.insert(node)
+    }
+    if only_pauses && a_step {
+        state.facts.kept_paused_steps.insert(node)
+    }
     let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract)
     // **A walk of failing elements is worked on inside each `Result`**
     // (#2736): the lowering is told which calls stand on one.
@@ -1643,6 +1738,15 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
             state.facts.copied_item_params.insert((id_of(args[0]) as i64, index))
         }
     }
+    // **An `access` door over a value that copies hands the value** (#2615,
+    // NK1257: a `bool` or a number is copied at a read): the block's
+    // parameter is the plain value, and the lowering takes it out of the
+    // `&T` with the pattern `&a`, as `sort_by`'s.
+    let door = key == "SharedMut::access" || key == "Locked::access"
+    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, args[0]) {
+        expected[0] = check_core_call_on_unviewed_fn(expected[0])
+        state.facts.copied_item_params.insert((id_of(args[0]) as i64, 0))
+    }
     // **A lambda handed where the contract says `throws(f)` may fail**
     // (#2736): the parameter's type allows it, and what it fails with is
     // gathered apart, to go where the call puts it.
@@ -1666,6 +1770,12 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     let callee: FnContract? = contract.clone()
     state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
     let mut found = check_core_arguments_bound(state, world, host, args, patterns, bound, expected, world.own.functions.contains_key(key), callee, span)
+    // **An array of plain values for a list's `extend` is copied in one run**
+    // (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
+    // is one `extend_from_slice` of the array, four bytes in one store.
+    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, found[0]) {
+        state.facts.slice_extends.insert(id_of(args[0]) as i64)
+    }
     state.call_keepers.clear()
     let mut failed_through = false
     if through.len() > 0 {
@@ -1728,6 +1838,7 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     }
     check_core_call_on_pushed(state, world, receiver, entry, args, found, span)
     check_core_call_on_listed_texts(state, world, receiver, entry, found)
+    check_core_call_on_sent(state, world, receiver, key, args, found)
     expected = check_core_call_on_now_expected(state, world, receiver, entry, expected)
     let paused_here: Vec[i64] = state.flow.paused_args.clone()
     state.flow.paused_args = outer_paused
@@ -1744,7 +1855,7 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
         i += 1
     }
     state.a_set_that_reads_what_it_writes(on, entry, found, span)
-    // **A literal where the receiver says text is wanted** (ADR-293 D21).
+    // **A literal where the receiver says text is wanted** (ADR-collections-v4 D31).
     i = 0
     for given in args {
         if entry == "or_insert_with" && i < expected.len() as i64 {
@@ -1870,7 +1981,7 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
         }
     }
     // **A chain over a stream's lines that hands them on as they are lends
-    // them** (ADR-chain-loop-v1 D7, #2899): kept, it is a state whose walk
+    // them** (ADR-chain-loop-v2 D7, #2899): kept, it is a state whose walk
     // reads each line in the pool, which `emit_kept_walk` is told by the
     // walk's node. Only a chain the emitter writes as a state: steps called
     // one on another, from the stream's call, none with a failing lambda.
@@ -1900,11 +2011,14 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
 /// is such a value: `String.with_capacity(64)` names `String`'s, not the
 /// type, whose own functions are written with `::`.
 fn check_core_call_on_code(mut state: CheckState, world: ref CheckWorld, on: ref Ty, receiver: ref Expr, entry: ref String, span: ref Span) sync {
-    let code = match on {
+    let typed = match on {
         Ty::Fn { .. } => true,
         else => false,
     }
-    if !code {
+    // **A lambda no use typed yet is code too** (Part III C.1, #2682):
+    // written in place, or a name a `let` bound to one.
+    let untyped = !typed && on.is_unknown() && check_core_call_on_a_lambda(state, world, receiver)
+    if !typed && !untyped {
         return
     }
     let written = check_walked_written(receiver, world.words)
@@ -1916,7 +2030,32 @@ fn check_core_call_on_code(mut state: CheckState, world: ref CheckWorld, on: ref
     if named {
         help = f"`{written}` here is its constructor: call it, `{written}(…)` with the options it takes, and call `{entry}` on the value it makes, or write `{written}::{entry}(…)` for a function of the type."
     }
-    state.findings.push(check_refusal("NK1171", span, f"`{written}` is code, and code has no method called `{entry}`.", [f"A value of type `{on.shown()}` is called, `{written}(…)`; no declaration, ledger or description gives it methods."], help))
+    let mut note: String = f"A value of type `{on.shown()}` is called, `{written}(…)`; no declaration, ledger or description gives it methods."
+    if untyped {
+        note = f"A lambda is called, `{written}(…)`; no declaration, ledger or description gives it methods."
+    }
+    let in_place = match check_peeled(receiver) {
+        Expr::Closure { .. } => true,
+        else => false,
+    }
+    if in_place {
+        state.findings.push(check_refusal("NK1171", span, f"This lambda is code, and code has no method called `{entry}`.", ["A lambda is called; no declaration, ledger or description gives it methods."], f"Bind it, `let f = fn(…) {{ … }}`, and call `{entry}` on what `f(…)` hands back."))
+        return
+    }
+    state.findings.push(check_refusal("NK1171", span, f"`{written}` is code, and code has no method called `{entry}`.", [note], help))
+}
+
+/// Whether `receiver` is a lambda: written in place, or a name a `let`
+/// without a type bound to one (#2682).
+fn check_core_call_on_a_lambda(state: ref CheckState, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+    return match check_peeled(receiver) {
+        Expr::Closure { .. } => true,
+        Expr::Variable(name, _) => {
+            let bound: CheckLocal = state.binding(world.words.resolve(name).clone()) ?? return false
+            state.flow.untyped_lambdas.contains(bound.id)
+        },
+        else => false,
+    }
 }
 
 /// **One method call, whichever way it was spelled** (ADR-278): `x.m()` and
@@ -1962,7 +2101,7 @@ fn check_core_call_on[H: CheckHost](mut state: CheckState, world: ref CheckWorld
     // **A copy of a number, a `bool`, a `char` or a tuple is the derived one.**
     if entry == "clone" && args.len() == 0 {
         let copied: Ty? = check_core_call_on_copied(on)
-        // **A copy of a tuple with view parts is owned** (ADR-293 D24,
+        // **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34,
         // #1184): each view part is copied, as a view's own copy is.
         let parts: Vec[String] = check_core_call_on_part_copies(on)
         if parts.len() > 0 {
@@ -2125,7 +2264,7 @@ fn check_core_a_safe_call[H: CheckHost](mut state: CheckState, world: ref CheckW
     if lent {
         state.facts.lent_reaches.insert(id_of(receiver) as i64)
     }
-    // **And a copy of a view is text of its own** (ADR-293 D24).
+    // **And a copy of a view is text of its own** (ADR-collections-v4 D34).
     if inner.is_a_view() && name == "clone" && given.len() == 0 {
         state.facts.owned_copies.insert(id_of(receiver) as i64)
         if inner.owned().text() == "String" {
@@ -2225,6 +2364,17 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
         else => false,
     }
     return one && !item.is_unknown() && !item.is_a_view() && !moves(item)
+}
+
+/// Whether an `access` door's block is handed one parameter over content
+/// that copies (#2615).
+fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr) -> bool {
+    let content: Ty = locked_content_of(on.unseen()) ?? return false
+    let one = match arg {
+        Expr::Closure { params, .. } => params.len() == 1,
+        else => false,
+    }
+    return one && !content.is_unknown() && door_copies_out(content)
 }
 
 /// **`NK1104`: `sort_by_key`'s key is a value of its own** (#1872, ADR-282

@@ -42,6 +42,37 @@ impl CheckState {
         return out
     }
 
+    /// **Whether every value a `let` binds from is a name bound lent** (Part
+    /// I 6.6, #2759): an arm's binding of a part of a view, handed on by the
+    /// arms of a `match` or an `if` (or by the value itself), is the same
+    /// reference below, so the name the `let` binds is lent as the arm's
+    /// was. `part` is the tuple part a `let` that takes a tuple apart asks
+    /// of each tuple literal the arms hand back; `-1` asks the leaf itself.
+    fn leaves_hand_on_lent_names(ref self, world: ref CheckWorld, value: ref Expr, part: i64) -> bool sync {
+        let leaves = self.value_leaves(world, value)
+        if leaves.len() == 0 {
+            return false
+        }
+        for leaf in leaves {
+            let mut named = check_peeled(leaf)
+            if part >= 0 {
+                named = match named {
+                    Expr::Tuple(parts, _) => if part < parts.len() { check_peeled(parts[part]) } else { return false },
+                    else => return false,
+                }
+            }
+            match named {
+                Expr::Variable(..) => {
+                    if !self.flow.lent_name_reads.contains(node_key(named)) {
+                        return false
+                    }
+                },
+                else => return false,
+            }
+        }
+        return true
+    }
+
     /// **The choices `value_leaves` walked through**, by their nodes.
     fn choice_nodes(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[i64] sync {
         let mut out: Vec[i64] = []
@@ -473,15 +504,15 @@ impl CheckState {
         }
     }
 
-    /// **A value handed to something that keeps it** (ADR-293 D29): a name or
+    /// **A value handed to something that keeps it** (ADR-collections-v4 D39): a name or
     /// a field path read here is handed over; `name.to_string()` is `name`
     /// (ADR-282 D8).
     fn hands_over(ref mut self, world: ref CheckWorld, value: ref Expr, ty: ref Ty, to: ref String, span: ref Span) sync {
         self.hands_over_read_at(world, value, ty, to, span, span.start as i64)
     }
 
-    /// **Each end of a value that chooses is handed over** (#892, ADR-293
-    /// D29): the tail of either side of an `if` with an `else`, of a block,
+    /// **Each end of a value that chooses is handed over** (#892, ADR-collections-v4
+    /// D39): the tail of either side of an `if` with an `else`, of a block,
     /// of each arm of a `match`, as `narrowed_reads_given_back` walks them.
     /// The read is looked up at the statement it was read in (`read_at`);
     /// the taking stands where the whole value is handed over (`span`), so
@@ -781,7 +812,7 @@ impl CheckState {
     /// a call's result, not written out part by part, refused as a function
     /// of this program that keeps such a tuple refuses it (`NK1102`); a part
     /// that copies is read out of its view and is no matter here. Its copy
-    /// has parts of its own (ADR-293 D24).
+    /// has parts of its own (ADR-collections-v4 D34).
     fn a_tuple_of_views_kept(ref mut self, world: ref CheckWorld, key: ref String, name: ref String, found: ref Ty, want: ref Ty, span: ref Span) -> bool sync {
         let found_parts: Vec[Ty] = match found {
             Ty::Tuple(parts) => parts.clone(),
@@ -798,6 +829,39 @@ impl CheckState {
             let seen = check_arm_leaves_a_text_view(part)
             if views_into_text(seen, wanted[k]) || self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
                 self.findings.push(check_refusal("NK1102", span, spoken_in(f"`{key}` expects `{name}` to be `{want.text()}` here, but you're passing `{found.text()}`.", want, found), [f"Part {k} is a view: it points into a `{wanted[k].shown()}` that something else owns.", f"`{key}` keeps its `{name}` after the call returns, so its tuple needs a `{wanted[k].shown()}` of its own."], "Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own."))
+                return true
+            }
+        }
+        return false
+    }
+
+    /// **A tuple a walk or a `let` over a place lends, kept by a receiver of
+    /// tuples of their own** (ADR-282 D2, ADR-094 D4, #2754): `for pair in
+    /// pairs { into.push(pair) }` over a `ref Vec[(u32, String)]`. A tuple
+    /// has no view of its own in this compiler, so the binding's type stays
+    /// `(u32, String)` and fits; its parts are read as the views they are
+    /// below, and one that does not copy is refused as a view of a struct is
+    /// (`NK1102`). A tuple of parts that all copy is no matter here.
+    fn a_lent_tuple_kept(ref mut self, world: ref CheckWorld, key: ref String, name: ref String, given: ref Expr, found: ref Ty, want: ref Ty, span: ref Span) -> bool sync {
+        let parts: Vec[Ty] = match found {
+            Ty::Tuple(parts) => parts.clone(),
+            else => return false,
+        }
+        let wanted: Vec[Ty] = match want {
+            Ty::Tuple(parts) => parts.clone(),
+            else => return false,
+        }
+        let bound = match given {
+            Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+            else => return false,
+        }
+        if parts.len() != wanted.len() || !(self.lent_here(bound) || self.a_tuple_a_walk_lends(bound)) {
+            return false
+        }
+        for (k, part) in parts.iter().enumerate() {
+            let seen = part.as_a_view()
+            if views_into_text(seen, wanted[k]) || self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
+                self.findings.push(check_refusal("NK1102", span, spoken_in(f"`{key}` expects `{name}` to be `{want.text()}` here, but `{bound}` is a view of one.", want, null), [f"This is a view: it points into a `{want.shown()}` that something else owns, and part {k} does not copy.", f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own."], "Write `.clone()` to copy it here."))
                 return true
             }
         }
@@ -842,6 +906,9 @@ impl CheckState {
             let found_here = check_arm_leaves_a_text_view(found[i])
             if generic && kept && self.a_view_of_what_does_not_copy(world, found_here, want) {
                 self.a_view_kept_whole(key, name, found_here, want, span)
+                continue
+            }
+            if generic && kept && i < given.len() && self.a_lent_tuple_kept(world, key, name, given[i], found_here, want, span) {
                 continue
             }
             if generic && kept && i < given.len() && self.a_view_kept_in_a_tuple_part(world, key, name, given[i], found_here, want, span) {

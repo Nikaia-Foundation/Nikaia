@@ -170,6 +170,65 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
     }
 }
 
+/// **The loop of an eager entry whose lambda pauses** (ADR-233 D2, #2927):
+/// the function the call's block declares for `entry`, each awaiting the
+/// lambda where the synchronous entry would have called it, or `""` where
+/// `entry` is none. A list's `map` keeps the list's room; `sort_by_key`
+/// works each key out once, in order, and sorts stably by them, since a
+/// pausing key could not be asked for again on every comparison; an
+/// entry's value is made only where the key is not there, and changed only
+/// where it is (`map::Slot`, the one `Entry[V]` over both maps'
+/// entries, ADR-collections-v4 D1).
+fn emit_call_eager_entry(entry: ref String) -> String {
+    if entry == "map_list" {
+        return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
+    }
+    if entry == "sort_by_key" {
+        return "async fn __nikaia_sort_by_key<T, K: Ord>(items: &mut nikaia_std::block::List<T>, mut key: impl AsyncFnMut(&T) -> K) { let mut keyed = ::std::vec::Vec::with_capacity(items.len()); for item in items.drain(..) { let k = key(&item).await; keyed.push((k, item)); } keyed.sort_by(|a, b| a.0.cmp(&b.0)); items.extend(keyed.into_iter().map(|(_, item)| item)); }"
+    }
+    if entry == "or_insert_with" {
+        return "async fn __nikaia_or_insert_with<'a, E: nikaia_std::map::Slot<'a>>(entry: E, make: impl AsyncFnOnce() -> E::Value) -> &'a mut E::Value { match entry.there() { Ok(value) => value, Err(vacant) => vacant.put(make().await) } }"
+    }
+    if entry == "and_modify" {
+        return "async fn __nikaia_and_modify<'a, E: nikaia_std::map::Slot<'a>>(mut entry: E, change: impl AsyncFnOnce(&mut E::Value)) -> E { if let Some(value) = entry.there_mut() { change(value).await; } entry }"
+    }
+    return ""
+}
+
+/// **A `par_iter` step whose lambda pauses is a state the compiler writes**
+/// (ADR-async-v7 D24-D26, ADR-chain-loop-v2 D7, #2927): the items the
+/// call's block declares for `entry` (`fan_map`, `fan_filter`,
+/// `fan_for_each`), or `""` where `entry` is none of them. The walk and its
+/// `limit:` are kept until the first item is asked for; then every
+/// element's task runs at once under that limit (`par::fanned`, the one
+/// platform part, ADR-platform-layer-v1), and `next` hands the results out
+/// in input order. A filter keeps an element where its lambda says yes,
+/// and hands on its failure where it fails (`__NikaiaKeep`, D26, #2984), so
+/// `par::kept_failures` sees every one. Its walks are the loops of
+/// `emit_paused_consumers` over that `next`; a `for_each` waits for every
+/// task and hands nothing back.
+fn emit_call_fan_entry(entry: ref String) -> String {
+    if entry == "fan_map" {
+        let consumers = emit_paused_consumers("U")
+        let state = "struct __NikaiaFan<W, F, U> { walk: Option<(W, Option<usize>)>, f: F, done: ::std::collections::VecDeque<U> } "
+        let next = "async fn next(&mut self) -> Option<U> { if let Some((walk, limit)) = self.walk.take() { self.done = nikaia_std::par::fanned(walk, limit, &self.f).await; } self.done.pop_front() } "
+        let make = "fn __nikaia_fan_map<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(walk: W, f: F) -> __NikaiaFan<W::IntoIter, F, U> { let limit = walk.task_limit(); __NikaiaFan { walk: Some((walk.into_iter(), limit)), f, done: ::std::collections::VecDeque::new() } }"
+        return f"{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(W::Item) -> U, U> __NikaiaFan<W, F, U> {{ {next}{consumers}}} {make}"
+    }
+    if entry == "fan_filter" {
+        let consumers = emit_paused_consumers("K::Kept")
+        let keep = "trait __NikaiaKeep<T> { type Kept; fn kept(self, item: T) -> Option<Self::Kept>; } impl<T> __NikaiaKeep<T> for bool { type Kept = T; fn kept(self, item: T) -> Option<T> { if self { Some(item) } else { None } } } impl<T, E> __NikaiaKeep<T> for Result<bool, E> { type Kept = Result<T, E>; fn kept(self, item: T) -> Option<Result<T, E>> { match self { Ok(true) => Some(Ok(item)), Ok(false) => None, Err(error) => Some(Err(error)) } } } "
+        let state = "struct __NikaiaFanFilter<W: Iterator, F, K: __NikaiaKeep<W::Item>> { walk: Option<(W, Option<usize>)>, f: F, done: ::std::collections::VecDeque<Option<K::Kept>> } "
+        let next = "async fn next(&mut self) -> Option<K::Kept> { if let Some((walk, limit)) = self.walk.take() { let f = &self.f; self.done = nikaia_std::par::fanned(walk, limit, &async |item: W::Item| -> Option<K::Kept> { let keep = f(&item).await; keep.kept(item) }).await; } loop { if let Some(item) = self.done.pop_front()? { return Some(item); } } } "
+        let make = "fn __nikaia_fan_filter<W: nikaia_std::par::Fanned, K: __NikaiaKeep<W::Item>, F: AsyncFn(&W::Item) -> K>(walk: W, f: F) -> __NikaiaFanFilter<W::IntoIter, F, K> { let limit = walk.task_limit(); __NikaiaFanFilter { walk: Some((walk.into_iter(), limit)), f, done: ::std::collections::VecDeque::new() } }"
+        return f"{keep}{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(&W::Item) -> K, K: __NikaiaKeep<W::Item>> __NikaiaFanFilter<W, F, K> {{ {next}{consumers}}} {make}"
+    }
+    if entry == "fan_for_each" {
+        return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, F: AsyncFn(W::Item)>(walk: W, f: F) { let limit = walk.task_limit(); nikaia_std::par::fanned(walk.into_iter(), limit, &f).await; }"
+    }
+    return ""
+}
+
 /// Whether the receiver is the name `self`.
 fn emit_call_on_self(world: ref EmitWorld, receiver: ref Expr?) -> bool {
     let on = receiver ?? return false
@@ -188,7 +247,7 @@ fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: ref String)
 }
 
 /// **The steps of a chain over a stream's lines and its call**
-/// (ADR-chain-loop-v1 D6): the steps innermost first into `steps`, and the
+/// (ADR-chain-loop-v2 D6): the steps innermost first into `steps`, and the
 /// call of a function whose ledger entry says `iterates = "stream"`; `null`
 /// where a step is not one of `allowed` or the chain starts elsewhere.
 fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec[String], mut steps: Vec[Expr]) -> Expr? {
@@ -206,22 +265,45 @@ fn emit_chain_over_stream(world: ref EmitWorld, expr: ref Expr, allowed: ref Vec
     }
 }
 
-/// **The steps of a chain over a list's elements and its `iter` call**
-/// (ADR-chain-loop-v1 D6, #2927): the steps innermost first into `steps`,
-/// and the `iter` of a list or an array; `null` where a step is not `map`,
-/// `filter`, `take` or `skip`, or the chain starts elsewhere.
-fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, mut steps: Vec[Expr]) -> Expr? {
+/// **The steps of a chain over a kept chain or stream and what it starts
+/// from** (ADR-chain-loop-v2 D7, #2927): `expr`'s steps innermost first
+/// into `steps` while each is one of `allowed` over a sequence that pauses
+/// and fails (`kept_stream_steps`), and the value they start from, a name,
+/// a field or a call that hands such a sequence back. Where `plain`, the
+/// sequence pauses and does not fail (`kept_paused_steps`).
+fn emit_chain_over_kept(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, allowed: ref Vec[String], mut steps: Vec[Expr], plain: bool) -> Expr {
+    match expr {
+        Expr::MethodCall { receiver, method, .. } => {
+            let kept = if plain { facts.kept_paused_steps.contains(node_key(receiver)) } else { facts.kept_stream_steps.contains(node_key(receiver)) }
+            if allowed.contains(emit_text(world, method)) && kept {
+                let root = emit_chain_over_kept(world, facts, receiver, allowed, steps, plain)
+                steps.push(expr.clone())
+                return root
+            }
+        },
+        else => {},
+    }
+    return expr.clone()
+}
+
+/// **The steps of a chain whose step pauses over a sequence that does not**
+/// (ADR-233 D1, ADR-chain-loop-v2 D6, #2927): `expr`'s steps innermost
+/// first into `steps` from the first one whose lambda pauses on, while each
+/// is one of `allowed`, and the plain sequence that step is called on; the
+/// steps below it are the language below's adapters, part of that
+/// sequence. `null` where no step's lambda is the first pausing one.
+fn emit_chain_over_plain(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, allowed: ref Vec[String], mut steps: Vec[Expr]) -> Expr? {
     return match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
-            let named = emit_text(world, method)
-            if named == "iter" {
-                let callee = facts.method_callees[node_key(receiver)] ?? ""
-                return if args.len() == 0 && (callee == "Vec::iter" || callee == "Array::iter") { expr.clone() } else { null }
-            }
-            if !["map", "filter", "take", "skip"].contains(named) {
+            if !allowed.contains(emit_text(world, method)) {
                 return null
             }
-            let root = emit_chain_over_list(world, facts, receiver, steps) ?? return null
+            let (kind, entry) = emit_call_pausing_entry(facts, args)
+            if kind == 1 && (entry == "then" || entry == "then_filter") {
+                steps.push(expr.clone())
+                return receiver.clone()
+            }
+            let root = emit_chain_over_plain(world, facts, receiver, allowed, steps) ?? return null
             steps.push(expr.clone())
             root
         },
@@ -229,10 +311,132 @@ fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref E
     }
 }
 
+/// **The steps of a chain over a list's elements and its `iter` call**
+/// (ADR-chain-loop-v2 D6, #2927): the steps innermost first into `steps`,
+/// and the `iter` of a list or an array, a map's `iter`, `keys` or
+/// `values`, a set's `iter` or a text's `bytes` (`emit_chain_producer`),
+/// a range written where the chain starts or one kept in a name; `null`
+/// where a step is not `map`,
+/// `filter`, `take`, `skip`, `step_by`, `enumerate` or a `zip` with another
+/// list's `iter`, or the chain starts elsewhere.
+fn emit_chain_over_list(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr, mut steps: Vec[Expr]) -> Expr? {
+    return match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let named = emit_text(world, method)
+            if ["iter", "keys", "values", "bytes"].contains(named) {
+                let callee = facts.method_callees[node_key(receiver)] ?? ""
+                return if args.len() == 0 && emit_chain_producer(callee) { expr.clone() } else { null }
+            }
+            if !["map", "filter", "take", "skip", "step_by", "enumerate", "zip"].contains(named) {
+                return null
+            }
+            // **A `step_by` right after a range is the language below's own**
+            // (D6 rules 1 and 4): its stride over a range is one addition,
+            // which the cursor's `nth` was not (7.1 M against 5.1 M).
+            if named == "step_by" && (emit_chain_a_range(receiver) || emit_chain_a_kept_range(facts, receiver)) {
+                return null
+            }
+            if named == "zip" {
+                let mut none: Vec[Expr] = []
+                if args.len() != 1 || emit_chain_over_list(world, facts, args[0], none) == null || none.len() != 0 {
+                    return null
+                }
+            }
+            let root = emit_chain_over_list(world, facts, receiver, steps) ?? return null
+            // **A `zip` the language below walks by index stays its own**
+            // (D6 rule 4): two lists' cursors after nothing but `map` and
+            // `enumerate` are one index into both there, which two cursors
+            // pulled in turn are not (25 % more instructions for
+            // `zip(...).map(f).sum()`); after a `filter` or a `step_by` it
+            // pulls both, as the loop does.
+            if named == "zip" && !steps.iter().any(fn(step) { ["filter", "step_by"].contains(emit_list_step_name(world, step)) }) {
+                return null
+            }
+            steps.push(expr.clone())
+            root
+        },
+        // **A range is its own cursor** (D6 rule 3): the language below's
+        // `a..b`, walked once where the chain starts (`emit_list_root`).
+        // An inclusive one stays the adapters' (D6 rule 4): the language
+        // below steps `a..=b` by `next` at twice the instructions of its
+        // own `fold` (`(r..n).map(f).sum()` 30.4 M against 16.4 M).
+        Expr::Range { inclusive, .. } => if inclusive { null } else { expr.clone() },
+        // **A range kept in a name is its own cursor too** (D6 rule 3): the
+        // kept `nikaia_std::range::span` (or `through`), copied where the
+        // chain starts and stepped by its `next`.
+        Expr::Variable(..) => if facts.kept_ranges.contains(node_key(expr)) { expr.clone() } else { null },
+        else => null,
+    }
+}
+
+/// **Whether a `std` call hands out the cursor a chain's loop pulls from**
+/// (ADR-chain-loop-v2 D6 rule 3, #2927): a list's or an array's `iter`,
+/// a map's `iter`, `keys` and `values`, a set's `iter` and a text's
+/// `bytes`, whose cursor the language below steps with `next` as a list's.
+fn emit_chain_producer(callee: ref String) -> bool {
+    return [
+        "Vec::iter",
+        "Array::iter",
+        "collections::HashMap::iter",
+        "collections::HashMap::keys",
+        "collections::HashMap::values",
+        "collections::BTreeMap::iter",
+        "collections::BTreeMap::keys",
+        "collections::BTreeMap::values",
+        "collections::HashSet::iter",
+        "collections::BTreeSet::iter",
+        "String::bytes",
+        "str::bytes",
+    ].contains(callee)
+}
+
+/// Whether the cursor a chain starts from is a list's or an array's `iter`.
+fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => {
+            let callee = facts.method_callees[node_key(receiver)] ?? ""
+            callee == "Vec::iter" || callee == "Array::iter"
+        },
+        else => false,
+    }
+}
+
+/// Whether the cursor a chain starts from is a text's `bytes`.
+fn emit_chain_over_bytes(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => ["String::bytes", "str::bytes"].contains(facts.method_callees[node_key(receiver)] ?? ""),
+        else => false,
+    }
+}
+
+/// Whether the cursor a chain starts from is a `HashSet`'s `iter`.
+fn emit_chain_over_a_hash_set(facts: ref CheckFacts, root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver, .. } => (facts.method_callees[node_key(receiver)] ?? "") == "collections::HashSet::iter",
+        else => false,
+    }
+}
+
+/// Whether a chain starts from a range kept in a name.
+fn emit_chain_a_kept_range(facts: ref CheckFacts, expr: ref Expr) -> bool {
+    return match expr {
+        Expr::Variable(..) => facts.kept_ranges.contains(node_key(expr)),
+        else => false,
+    }
+}
+
+/// Whether a chain's step is called on a range written in place.
+fn emit_chain_a_range(expr: ref Expr) -> bool {
+    return match expr {
+        Expr::Range { .. } => true,
+        else => false,
+    }
+}
+
 /// **Whether a list is a place** (a name, a path, a field of one): what a
-/// `find` or a `fold` over it hands back may borrow from it past the loop
-/// the compiler writes, which a list a call made for the loop does not
-/// outlive (ADR-chain-loop-v1 D6, #2927).
+/// `find`, a `fold` or a `collect` over it hands back may borrow from it
+/// past the loop the compiler writes, which a list a call made for the loop
+/// does not outlive (ADR-chain-loop-v2 D6, #2927).
 fn emit_list_place(expr: ref Expr) -> bool {
     return match expr {
         Expr::Variable(..) => true,
@@ -240,6 +444,31 @@ fn emit_list_place(expr: ref Expr) -> bool {
         Expr::Field { base, .. } => emit_list_place(base),
         else => false,
     }
+}
+
+/// Whether the list under an `iter` call is a place (`emit_list_place`);
+/// a range hands out numbers, which borrow nothing.
+fn emit_list_iter_place(root: ref Expr) -> bool {
+    return match root {
+        Expr::MethodCall { receiver: list, .. } => emit_list_place(list),
+        Expr::Range { .. } => true,
+        Expr::Variable(..) => true,
+        else => false,
+    }
+}
+
+/// **Whether every list a chain walks is a place**: the one under `root`
+/// and each a `zip` walks beside it.
+fn emit_list_places(world: ref EmitWorld, root: ref Expr, steps: ref Vec[Expr]) -> bool {
+    if !emit_list_iter_place(root) {
+        return false
+    }
+    for step in steps {
+        if emit_list_step_name(world, step) == "zip" && !emit_list_iter_place(emit_list_step_arg(step) ?? return false) {
+            return false
+        }
+    }
+    return true
 }
 
 /// The name of a step of a chain, or `""`.
@@ -250,26 +479,134 @@ fn emit_list_step_name(world: ref EmitWorld, step: ref Expr) -> String {
     }
 }
 
-/// **The enum of `count` kept chains' states** (ADR-chain-loop-v1 D7,
-/// #2899): one variant per chain, a step that dispatches on it, and a lent
-/// turn where every state lends (`nikaia_std::seq::Lend`).
+/// The first argument of a step of a chain, or `null`.
+fn emit_list_step_arg(step: ref Expr) -> Expr? {
+    return match step {
+        Expr::MethodCall { args, .. } => if args.len() > 0 { args[0].clone() } else { null },
+        else => null,
+    }
+}
+
+/// **The steps a list's cursor takes itself** (ADR-chain-loop-v2 D6 rule 1,
+/// #2927): the count of a `skip` right after the list (its `nth`), the step
+/// of a `step_by` right after that (its stride), and how many steps that is.
+fn emit_list_cursor_steps(world: ref EmitWorld, steps: ref Vec[Expr]) -> (Expr?, Expr?, i64) {
+    let mut first = 0
+    let mut skipped: Expr? = null
+    let mut stride: Expr? = null
+    if steps.len() > first && emit_list_step_name(world, steps[first]) == "skip" {
+        skipped = emit_list_step_arg(steps[first])
+        first += 1
+    }
+    if steps.len() > first && emit_list_step_name(world, steps[first]) == "step_by" {
+        stride = emit_list_step_arg(steps[first])
+        first += 1
+    }
+    return (skipped, stride, first)
+}
+
+/// **How many elements a chain over a list is known to hand out at
+/// least**, from what its cursor has left (ADR-chain-loop-v2 D6, #2927):
+/// what `collect` makes room for. A `filter` knows nothing.
+fn emit_list_room(world: ref EmitWorld, steps: ref Vec[Expr], first: i64, last: i64, stride: bool) -> String {
+    let mut room = "__nikaia_cursor.size_hint().0"
+    if stride {
+        room = f"{room}.div_ceil(__nikaia_stride)"
+    }
+    let mut k = 0
+    for step in steps {
+        k += 1
+        if k <= first || k > last {
+            continue
+        }
+        let named = emit_list_step_name(world, step)
+        if named == "filter" {
+            return "0"
+        } else if named == "take" {
+            room = f"{room}.min(__nikaia_count_{k})"
+        } else if named == "skip" {
+            room = f"{room}.saturating_sub(__nikaia_count_{k})"
+        } else if named == "step_by" {
+            room = f"{room}.div_ceil(__nikaia_count_{k})"
+        } else if named == "zip" {
+            room = f"{room}.min(__nikaia_other_{k}.size_hint().0)"
+        }
+    }
+    return room
+}
+
+/// **The head of the loop over a list's cursor** (ADR-chain-loop-v2 D6,
+/// #2927): what goes before it, the loop up to its body, and what its body
+/// opens with. A stride takes the next element at the top of the body, so
+/// a `continue` of a later step takes it too; the first turn asks a flag
+/// and not a fetched element, which `rustc` turns into the language
+/// below's own `step_by` (a third fewer instructions, D6 rule 4).
+fn emit_list_loop_head(stride: bool) -> (String, String, String) {
+    if stride {
+        return ("let mut __nikaia_fresh = true; ", "loop ", "let Some(__nikaia_item) = (if __nikaia_fresh { __nikaia_fresh = false; __nikaia_cursor.next() } else { __nikaia_cursor.nth(__nikaia_stride_less) }) else { break; }; ")
+    }
+    return ("", "for __nikaia_item in __nikaia_cursor ", "")
+}
+
+/// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
+/// #2899, #2927): one variant per chain, and the enum's own `next`, which
+/// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
+/// turn where every state lends. Each state answers the two traits declared
+/// here, in the block of the enum, which no other code sees.
 fn emit_stream_enum(count: i64) -> String {
     let mut params: Vec[String] = []
     let mut variants: Vec[String] = []
-    let mut steps: Vec[String] = []
+    let mut nexts: Vec[String] = []
     let mut lends: Vec[String] = []
     let mut stepped: Vec[String] = []
     let mut lent: Vec[String] = []
     for at in 0..<count {
         params.push(f"T{at}")
         variants.push(f"V{at}(T{at})")
-        steps.push(if at == 0 { "T0: nikaia_std::seq::Step" } else { f"T{at}: nikaia_std::seq::Step<Item = T0::Item>" })
-        lends.push(if at == 0 { "T0: nikaia_std::seq::Lend" } else { f"T{at}: nikaia_std::seq::Lend<Error = T0::Error>" })
-        stepped.push(f"Self::V{at}(s) => nikaia_std::seq::Step::step(s).await")
-        lent.push(f"Self::V{at}(s) => nikaia_std::seq::Lend::lend(s).await")
+        nexts.push(if at == 0 { "T0: __NikaiaNext" } else { f"T{at}: __NikaiaNext<Item = T0::Item, Error = T0::Error>" })
+        lends.push(f"T{at}: __NikaiaLend")
+        stepped.push(f"Self::V{at}(s) => s.__nikaia_next().await")
+        lent.push(f"Self::V{at}(s) => s.__nikaia_lend().await")
     }
     let named = params.join(", ")
-    return f"enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} impl<{steps.join(", ")}> nikaia_std::seq::Step for __NikaiaOneOf<{named}> {{ type Item = T0::Item; async fn step(&mut self) -> Option<Self::Item> {{ match self {{ {stepped.join(", ")} }} }} }} impl<{lends.join(", ")}> nikaia_std::seq::Lend for __NikaiaOneOf<{named}> {{ type Error = T0::Error; async fn lend(&mut self) -> Option<Option<Result<&str, T0::Error>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+    let traits = "trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+    let consumers = emit_stream_consumers("T0::Item", "T0::Error")
+    return f"{traits}enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> __NikaiaOneOf<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> __NikaiaOneOf<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+}
+
+/// **A kept chain's own consumers** (ADR-chain-loop-v2 D7, #2927): `collect`,
+/// `count`, `nth` and `join` of a state whose `next` hands out `item` or
+/// fails with `error`, each a loop over that `next`; the first failure ends
+/// the walk and is handed back. The rest of the walks (`fold`, `any`, `all`)
+/// are the loops `emit_kept_walk` writes where they are called.
+fn emit_stream_consumers(item: ref String, error: ref String) -> String {
+    let collect = f"async fn collect(mut self) -> Result<nikaia_std::block::List<{item}>, {error}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item?); }} Ok(__nikaia_out) }} "
+    let count = f"async fn count(mut self) -> Result<i64, {error}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} "
+    let nth = f"async fn nth(mut self, at: i64) -> Result<Option<{item}>, {error}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} "
+    let join = f"async fn join(mut self, separator: &str) -> Result<nikaia_std::block::Text, {error}> where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} Ok(__nikaia_out) }} "
+    // **Every item, value or failure** (#2984): what `par::kept_failures`
+    // takes apart where a pausing `par_iter` chain keeps every failure.
+    let results = f"async fn results(mut self) -> nikaia_std::block::List<Result<{item}, {error}>> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
+    return f"{collect}{count}{nth}{join}{results}"
+}
+
+/// **The consumers of a kept chain whose step pauses over a plain
+/// sequence** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): `collect`, `count`,
+/// `nth` and `join` of a state whose `next` hands out `item` and never
+/// fails, each a loop over that `next`.
+fn emit_paused_consumers(item: ref String) -> String {
+    let collect = f"async fn collect(mut self) -> nikaia_std::block::List<{item}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
+    let count = "async fn count(mut self) -> i64 { let mut __nikaia_count = 0_i64; while self.next().await.is_some() { __nikaia_count += 1; } __nikaia_count } "
+    let nth = f"async fn nth(mut self, at: i64) -> Option<{item}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} "
+    let join = f"async fn join(mut self, separator: &str) -> nikaia_std::block::Text where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} __nikaia_out }} "
+    // **Every item** (#2984): the same as `collect` where none fails.
+    let results = f"async fn results(self) -> nikaia_std::block::List<{item}> {{ self.collect().await }} "
+    // **A `par_iter`'s `fold` of three after a step that pauses**
+    // (ADR-async-v7 D29, `xs.par_iter().map(fn(u) { http::get(u) }).fold(…)`):
+    // one accumulator, the items in order as they come, `merge` never
+    // called; the options are checked and do nothing else.
+    let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
+    return f"{collect}{count}{nth}{join}{results}{fold}"
 }
 
 /// Whether `func` names a function whose ledger entry says `iterates =
@@ -285,7 +622,7 @@ fn emit_chain_streams(world: ref EmitWorld, func: ref Expr) -> bool {
 }
 
 /// **A lambda of a chain over a stream is typed** where its item is the line
-/// (ADR-chain-loop-v1 D6): `kind` is how it is handed the line, `line` as a
+/// (ADR-chain-loop-v2 D6): `kind` is how it is handed the line, `line` as a
 /// `&str`, `filter` as a `&&str`, `fold` after the accumulator; `""` leaves
 /// it to its use.
 fn emit_chain_typed(mut walk: EmitWalk, arg: ref Expr, kind: ref String) {
@@ -737,7 +1074,7 @@ impl EmitState {
         // `Result`.
         let rust_result = self.emit_call_rust_owner_result(world, func)
         let fails_here = flow.can_throw && !flow.caught
-        let wraps_result = rust_result != null && (fails_here || !call_can_fail(world.words, self.own_contracts, world.library, self.described, func))
+        let wraps_result = rust_result != null && (fails_here || !call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func))
         let mut result_open: String = String()
         let mut result_close: String = String()
         if wraps_result {
@@ -797,7 +1134,7 @@ impl EmitState {
         // with `Flow::PLAIN`, so a fallible call inside one never takes a `?` from
         // the function around it.
         let code_fails = self.facts.run_code_fails.contains(node_key(func))
-        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, self.own_contracts, world.library, self.described, func)) {
+        if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func)) {
             if code_fails {
                 out.push(self.box_into_channel(world, scope))
             }
@@ -990,17 +1327,22 @@ impl EmitState {
                     // through the package's `emit_stream_each`, the input lent.
                     let each_body: EmitOut? = match walk.each_body { null => null, held => held.clone() }
                     walk.each_body = null
+                    // **A `String` is handed as text** (#2716): the walk
+                    // takes `Ok` of it, which the engine does not check as
+                    // UTF-8 again, and `Err` of anything else's bytes.
+                    let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(node_key(args[0])))
+                    let side = if seen_as == "str" { "Ok" } else { "Err" }
                     if each_body != null {
-                        out.push(f"{package}{emit_stream_each_name(book, rule)}(::std::convert::AsRef::<[u8]>::as_ref(&*")
+                        out.push(f"{package}{emit_stream_each_name(book, rule)}({side}(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
                         self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-                        out.push(")")
+                        out.push("))")
                     } else {
                         if self.emit_stream_item_views(stream_item) {
                             self.emit_stream_thread_refused(walk, f"{package}{book}::{rule}", stream_item, flow.statement)
                         }
-                        out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}(::std::convert::AsRef::<[u8]>::as_ref(&*")
+                        out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
                         self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-                        out.push(").to_vec()")
+                        out.push(")))")
                     }
                     for i in 1..<args.len() {
                         out.push(", ")
@@ -1048,7 +1390,7 @@ impl EmitState {
                     // two names are not imported here.
                     let options = emit_fold_options(book, rule)
                     let claimed = host.parallelism() != "Parallelism::Off"
-                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &winnow_grammar::ParseContext::<()>::default(), how)){question}")
+                    out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
                     return true
                 }
                 // **The caller's table, where it hands one** (ADR-grammar-input-v1 D10,
@@ -1113,7 +1455,7 @@ impl EmitState {
                 walk.boxed_placed = self.facts.placed_in_block.contains(node_key(func))
                 let mut counts: Vec[Count] = []
                 for at in 0..<args.len() {
-                    counts.push(self.count_at(host.crossings_are_possible(), "<field>", variant_slot(owner, variant, at)))
+                    counts.push(self.count_at(host.crossings_are_possible(), "<field>", variant_slot(owner, variant, at), false))
                 }
                 walk.variant_counts = counts
                 let mut names: Vec[String] = []
@@ -1277,7 +1619,7 @@ impl EmitState {
     /// The method call, its arguments bound or not.
     fn emit_core_method_call_body[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, method: winnow_grammar::Symbol, args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let name = emit_text(world, method)
-        // **A chain over a stream's lines is one loop** (ADR-chain-loop-v1
+        // **A chain over a stream's lines is one loop** (ADR-chain-loop-v2
         // D6, #2899), written here and not by a library's steps.
         // **And a chain over a list's elements** (D6, #2927).
         if self.emit_list_chain(world, walk, out, host, receiver, on_node, name, args, depth, flow, scope) {
@@ -1288,6 +1630,11 @@ impl EmitState {
         }
         // **A chain over a stream kept as a value is a state** (D7).
         if self.emit_stream_kept(world, walk, out, host, receiver, name, args, depth, flow, scope) {
+            return
+        }
+        // **And the `join` of any other sequence is the loop it is too**
+        // (D6), over the sequence the language below hands out.
+        if self.emit_seq_join(world, walk, out, host, receiver, on_node, name, args, depth, flow, scope) {
             return
         }
         // **`text.scalars.collect()` is a list of scalars asked for at its
@@ -1662,7 +2009,7 @@ impl EmitState {
                 return
             }
         }
-        // **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v3
+        // **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
         // D4): the elements are the copy, and no list is built in between.
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.collection_clones.contains(node_key(args[0])) {
             let target = receiver ?? return
@@ -1677,7 +2024,22 @@ impl EmitState {
                 else => {}
             }
         }
-        // **`m.extend(other.clone())` of a map** (ADR-collections-v3 D6, D4):
+        // **A written-out list of plain values for `extend` is copied in one
+        // run** (#3072): `extend_from_slice` checks the room once and sets the
+        // length once, where `extend` pushes item by item.
+        if name == "extend" && args.len() == 1 && receiver != null && self.facts.slice_extends.contains(node_key(args[0])) {
+            let target = receiver ?? return
+            self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+            // A written-out list is an array and a cut a run of the list or
+            // of a `Bytes`: lent, either reads as a slice.
+            out.push(".extend_from_slice(&")
+            // Written as it reads: the items are copied, so a cut of a `Bytes`
+            // is its slice and not a `Bytes` made to hold it.
+            self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+            out.push(")")
+            return
+        }
+        // **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
         // each pair is the copy, and no map is built in between.
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.map_clones.contains(node_key(args[0])) {
             let target = receiver ?? return
@@ -1702,7 +2064,7 @@ impl EmitState {
             out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
             return
         }
-        // **A copy of a tuple with view parts is owned** (ADR-293 D24,
+        // **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34,
         // #1184): each part copied by its own word, as the checker said.
         if name == "clone" && args.len() == 0 && receiver != null {
             let on = receiver ?? return
@@ -1735,7 +2097,7 @@ impl EmitState {
             // and `s.bytes` are: `.clone()` of a `&[u8]` is the reference.
             written = "copy_of"
         } else if name == "clone" && args.len() == 0 && copies {
-            // **A copy is `to_owned` below** (ADR-293 D24): `.clone()` of a `&str`
+            // **A copy is `to_owned` below** (ADR-collections-v4 D34): `.clone()` of a `&str`
             // or a `&[T]` is the reference, and a read-only `String` parameter
             // *is* a `&str` (ADR-282 D5).
             written = "to_owned"
@@ -1932,8 +2294,8 @@ impl EmitState {
             }
         }
         // **A lambda that pauses, handed to a `std` entry** (ADR-233 D1, D2): the
-        // entry's counterpart in `nikaia_std::seq`, which takes the `async`
-        // closure the lambda is written as.
+        // function the compiler declares for the entry, which takes the
+        // `async` closure the lambda is written as.
         // **The step that ends a walk with `within:`** (ADR-async-v7 D27):
         // `par::ended` turns a deadline that ran out into `task::TimedOut`.
         let timed = self.facts.timed_ends.contains(on_node)
@@ -1987,6 +2349,9 @@ impl EmitState {
         let (kind, entry) = emit_call_pausing_entry(self.facts, args)
         let mut through_prefix: String = ""
         let mut through_suffix: String = ""
+        // **An end of a walk of failing elements** (#2743): the walk up to
+        // the first failure, in a block that hands back the value or it.
+        let shunt = kind == 0 && self.emit_call_failing_shunt(on_node, name)
         // **On the block types, Rust's `String` answer is made a block's
         // text** (#490): around the plain call, which is all these are.
         // Not where the call is only compared (`compared_receiver`).
@@ -1994,14 +2359,34 @@ impl EmitState {
         if rust_text {
             out.push(block_text_open(self.on_block_types()))
         }
-        if kind == 1 {
-            out.push(f"nikaia_std::seq::{entry}(")
+        // **An eager entry's loop is the compiler's** (ADR-233 D2, #2927):
+        // a function of the block the call stands in, awaiting the lambda
+        // where the synchronous entry would have called it.
+        // **So is a `par_iter` step's whose lambda pauses** (ADR-async-v7
+        // D25, ADR-chain-loop-v2 D7): a state the block declares over the
+        // tasks `par::fanned` runs. The block hands its function out and
+        // the call stands after it, so a list the walk borrows lives to the
+        // end of the statement, as a call's argument does.
+        let fan = entry.starts_with("fan_")
+        let eager = if fan { emit_call_fan_entry(entry) } else { emit_call_eager_entry(entry) }
+        if kind == 1 && fan && eager != "" {
+            out.push(f"({{ {eager} __nikaia_{entry} }})(")
             self.emit_core_receiver_as_argument(world, walk, out, host, receiver, depth, flow, scope)
             out.push(", ")
-        } else if kind == 2 {
-            out.push(f"nikaia_std::seq::{entry}(&mut ")
+        } else if kind == 1 && eager != "" {
+            out.push(f"{{ {eager} __nikaia_{entry}(")
+            self.emit_core_receiver_as_argument(world, walk, out, host, receiver, depth, flow, scope)
+            out.push(", ")
+        } else if kind == 2 && eager != "" {
+            out.push(f"{{ {eager} __nikaia_{entry}(&mut ")
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
             out.push(", ")
+        } else if kind == 1 || kind == 2 {
+            // **No step library is left to hand a pausing lambda to**
+            // (ADR-chain-loop-v2 D6, D7, #2927): a chain whose step pauses
+            // is the loop or the state `emit_stream_chain` and
+            // `emit_kept_walk` write, and no program reaches here.
+            throw EmitRefused { message: f"This lambda pauses, and the compiler has no loop for `{name}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", at: flow.statement }
         } else if kind == 3 {
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
             out.push(f".{entry}(")
@@ -2015,10 +2400,17 @@ impl EmitState {
             if kept_each {
                 written = "map"
             }
+            // **A pausing `par_iter` chain hands every element on, value or
+            // failure** (ADR-async-v7 D26, #2984): its state's `results`,
+            // which `par::kept_failures` takes apart; a step after the fan
+            // ends at no failure of it.
+            if kept_paused {
+                written = "results"
+            }
             through_prefix = through_open
             through_suffix = through_close
             // **A list's `map` whose result goes straight into the next step
-            // runs element by element with it** (ADR-chain-loop-v1 D1): a `len()` of it
+            // runs element by element with it** (ADR-chain-loop-v2 D1): a `len()` of it
             // counts the walk, and a `map` of it is one more step of the walk,
             // which starts with `into_iter()` at the first `map`.
             let stepping = name == "map" && walk.stepping_receiver == on_node
@@ -2033,7 +2425,16 @@ impl EmitState {
                     walk.fused.insert(node_key(on))
                 }
             }
+            if shunt {
+                out.push("::core::convert::identity({ let mut __nikaia_failed = None; let __nikaia_value = ")
+            }
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+            if shunt {
+                if name == "next" || name == "nth" {
+                    out.push(".by_ref()")
+                }
+                out.push(".map_while(|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => Some(__nikaia_kept), Err(__nikaia_error) => { __nikaia_failed = Some(__nikaia_error); None } })")
+            }
             if (stepping && !on_fused) || (self.facts.failing_through_calls.get(on_node) ?? 0) == 4 {
                 out.push(".into_iter()")
             }
@@ -2071,7 +2472,7 @@ impl EmitState {
         // Nikaia's `collect` builds a List; Rust's needs to be told what to build,
         // and with no types here that is `Vec<_>`. **Except over a sequence whose
         // step pauses** (ADR-172 D5), **and except where the place it goes
-        // declares what it builds** (ADR-293 D25).
+        // declares what it builds** (ADR-collections-v4 D35).
         let mut declared = false
         if receiver != null {
             let on = receiver ?? return
@@ -2192,6 +2593,19 @@ impl EmitState {
                 out.push(".map(|(at, item)| (at as i64, item))")
             }
         }
+        // **A walk of failing elements counted or zipped** (#2743): the
+        // position or the partner goes inside each element's `Result`.
+        let failing_walk = kind == 0 && self.facts.failing_item_receivers.contains_key(on_node) && (self.facts.failing_through_calls.get(on_node) ?? 0) == 0
+        if failing_walk && name == "enumerate" {
+            out.push(".map(|(__nikaia_at, __nikaia_item)| __nikaia_item.map(|__nikaia_kept| (__nikaia_at, __nikaia_kept)))")
+        } else if failing_walk && name == "zip" {
+            out.push(".map(|(__nikaia_item, __nikaia_partner)| __nikaia_item.map(|__nikaia_kept| (__nikaia_kept, __nikaia_partner)))")
+        }
+        if shunt {
+            let cast = if length { " as i64" } else { "" }
+            let result = self.rust_result()
+            out.push(f"; match __nikaia_failed {{ Some(__nikaia_error) => {result}::Err(__nikaia_error), None => {result}::Ok(__nikaia_value{cast}) }} }})")
+        }
         // **Before the `.await`**, because it is the future that is boxed and not
         // what awaiting it comes to.
         if boxed {
@@ -2211,6 +2625,9 @@ impl EmitState {
                 throw EmitRefused { message: f"This lambda calls `{name}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{name}` outside the lambda and pass in the value.", at: flow.statement }
             }
             out.push(emit_async_pause(walk))
+        }
+        if (kind == 1 || kind == 2) && eager != "" && !fan {
+            out.push(" }")
         }
         if kept_each {
             out.push(".collect::<Vec<_>>())")
@@ -2243,10 +2660,10 @@ impl EmitState {
         }
     }
 
-    // --- A chain over a stream's lines (ADR-chain-loop-v1 D6, #2899) ---
+    // --- A chain over a stream's lines (ADR-chain-loop-v2 D6, #2899) ---
 
     /// **A chain over a stream's lines is one loop the compiler writes**
-    /// (ADR-chain-loop-v1 D6): `io::lines().filter(f).map(g).collect()` is
+    /// (ADR-chain-loop-v2 D6): `io::lines().filter(f).map(g).collect()` is
     /// the loop over the pool's cursor a person would write, `filter` a
     /// condition, `map` a value computed in the body, `take`, `skip` and
     /// `step_by` counters (`take` ending the loop before the next line is
@@ -2266,7 +2683,17 @@ impl EmitState {
             return false
         }
         let mut steps: Vec[Expr] = []
-        let found = emit_chain_over_stream(world, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"], steps)
+        let mut found = emit_chain_over_stream(world, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"], steps)
+        // **A chain whose step pauses over a plain sequence is the same
+        // loop** (ADR-233 D1, #2927): the sequence's cursor in place of the
+        // pool's, its items never failed, and the walks a pausing sequence
+        // has (`count`, `collect`, `join`, `nth`).
+        let mut plain = false
+        if found == null && ["count", "collect", "join", "nth"].contains(name) {
+            steps = []
+            found = emit_chain_over_plain(world, self.facts, on, ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"], steps)
+            plain = found != null
+        }
         if found == null {
             return self.emit_kept_walk(world, walk, out, host, on, on_node, name, args, depth, flow, scope)
         }
@@ -2289,13 +2716,19 @@ impl EmitState {
         let mut lets = EmitOut::empty()
         let mut heads = EmitOut::empty()
         let mut body = EmitOut::empty()
-        let line = self.emit_stream_steps(world, walk, lets, heads, body, host, steps, "__nikaia_item", "__nikaia_view", true, depth, flow, scope)
-        out.push("(async { let mut __nikaia_sequence = ")
-        self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-        out.push(".in_pool(2); ")
+        let line = self.emit_stream_steps(world, walk, lets, heads, body, host, steps, "__nikaia_item", "__nikaia_view", !plain, depth, flow, scope)
+        if plain {
+            out.push("(async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(")
+            self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
+            out.push("); ")
+        } else {
+            out.push("(async { let mut __nikaia_sequence = ")
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+            out.push(".in_pool(2); ")
+        }
         out.append(lets)
         let method_callee: String? = self.facts.method_callees[on_node]?.clone()
-        let taken = "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => return Err(__nikaia_error) }"
+        let taken = if plain { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => return Err(__nikaia_error) }" }
         let mut result: String = ""
         if name == "count" {
             out.push("let mut __nikaia_count = 0_i64; ")
@@ -2328,7 +2761,11 @@ impl EmitState {
             out.push("if __nikaia_at < 0 { break; } ")
         }
         out.append(heads)
-        out.push("let __nikaia_item = match __nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }; ")
+        if plain {
+            out.push("let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; ")
+        } else {
+            out.push("let __nikaia_item = match __nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }; ")
+        }
         out.append(body)
         let copied = if line { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view" }
         if name == "count" {
@@ -2368,33 +2805,51 @@ impl EmitState {
         } else {
             out.push(f"let __nikaia_view = {taken}; if __nikaia_seen == __nikaia_at {{ __nikaia_found = Some({copied}); break; }} __nikaia_seen += 1; ")
         }
-        out.push(f"}} Ok::<_, nikaia_std::io::IoError>({result}) }})")
+        if plain {
+            out.push(f"}} {result} }})")
+        } else {
+            out.push(f"}} Ok::<_, nikaia_std::io::IoError>({result}) }})")
+        }
         out.push(emit_async_pause(walk))
-        if flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
+        if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
             out.push("?")
         }
         return true
     }
-
     /// **A chain over a list's elements is one loop the compiler writes**
-    /// (ADR-chain-loop-v1 D6, #2927): `xs.iter().filter(f).map(g).sum()` is
-    /// the `for` over the list's cursor a person would write, `filter` a
-    /// condition, `map` a value computed in the body, `take` and `skip`
-    /// counters (`take` asked before any step runs, so no lambda sees an
-    /// element past it; a `skip` right after the list the cursor's own `nth`,
-    /// D6 rule 1), `count`, `sum` and `fold` an accumulator, `any`, `all` and
-    /// `find` an early end. Each lambda is handed its item through
-    /// `__nikaia_apply`, so `rustc` types it as the step it was written for
-    /// would. A lambda that pauses or fails, a function value handed as a
-    /// step, and a `count` with no step go the general walk. `true` where it
-    /// is written.
+    /// (ADR-chain-loop-v2 D6, #2927): `xs.iter().filter(f).map(g).sum()` is
+    /// the loop over the list's cursor a person would write, `filter` a
+    /// condition, `map` a value computed in the body, `take`, `skip` and
+    /// `step_by` counters (`take` asked before any step runs, so no lambda
+    /// sees an element past it; a `skip` or a `step_by` right after the list
+    /// the cursor's own `nth`, D6 rule 1), `enumerate` a counter, `zip` a
+    /// second cursor (rule 3), `count`, `sum`, `fold`, `join` and `collect`
+    /// an accumulator (`collect` with room for what the chain is known to
+    /// hand out), `any`, `all` and `find` an early end. Each lambda is
+    /// handed its item through `__nikaia_apply`, so `rustc` types it as the
+    /// step it was written for would. A lambda that pauses or fails, a
+    /// function value handed as a step, and a `count` with no step go the
+    /// general walk. `true` where it is written.
     fn emit_list_chain[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
-        if walk.hoisted_args != null || !["count", "sum", "any", "all", "fold", "find"].contains(name) {
+        if walk.hoisted_args != null || !["count", "sum", "any", "all", "fold", "find", "collect", "join"].contains(name) {
             return false
         }
         let on = receiver ?? return false
         let summed = self.facts.summed[on_node] ?? ""
         if name == "sum" && summed == "" {
+            return false
+        }
+        // **A `collect` builds a list here**; one into what a declaration
+        // names, or a type's own, is the general walk's.
+        if name == "collect" && (args.len() != 0 || self.facts.collected_into.contains(node_key(on)) || (self.facts.method_callees[on_node]?.clone() ?? "") != "Seq::collect") {
+            return false
+        }
+        // A walk whose failures are kept, or of failing elements, gathers
+        // them (the general walk's).
+        if self.facts.kept_failure_ends.contains(on_node) || self.facts.failing_item_receivers.contains_key(on_node) {
+            return false
+        }
+        if name == "join" && args.len() != 1 {
             return false
         }
         if !self.emit_list_step_plain(on_node, name, args) {
@@ -2405,43 +2860,57 @@ impl EmitState {
         if name == "count" && steps.len() == 0 {
             return false
         }
-        if name == "find" || name == "fold" {
-            match root {
-                Expr::MethodCall { receiver: list, .. } => {
-                    if !emit_list_place(list) {
-                        return false
-                    }
-                },
-                else => return false,
-            }
+        // **A range with no step is the adapter's** (D6 rule 4):
+        // `(r..<n).sum()` took 13 % more as a loop (14.1 M against 12.5 M).
+        // A kept range's took the same either way (10.46 M), and its `find`
+        // borrows the kept range mutably, which a name `let` binds is not.
+        if steps.len() == 0 && emit_chain_a_range(root) {
+            return false
         }
-        let mut first = 0
-        let mut skipped: Expr? = null
-        for step in steps {
-            match step {
-                Expr::MethodCall { receiver: before, method, args: given, .. } => {
-                    if !self.emit_list_step_plain(node_key(before), emit_text(world, method), given) {
-                        return false
-                    }
-                    if first == 0 && emit_text(world, method) == "skip" {
-                        skipped = given[0].clone()
-                    }
-                },
-                else => return false,
-            }
-            first += 1
+        // **A text's bytes with no step are the adapters'**: their
+        // `collect` is the language below's copy of the bytes at once, which
+        // a push per byte is not.
+        if steps.len() == 0 && emit_chain_over_bytes(self.facts, root) {
+            return false
         }
-        first = 0
-        if skipped != null {
-            first = 1
+        if !self.emit_list_steps_plain(world, steps) {
+            return false
         }
-        let mut lets = EmitOut::empty()
-        let mut heads = EmitOut::empty()
-        let mut body = EmitOut::empty()
+        // **A `filter` over a map's cursor or a range stays the language
+        // below's adapter, but where it is collected or joined** (D6 rule
+        // 4): a range's `filter(f).sum()` took 23 % more as a loop
+        // (25.8 M against 21.0 M), the language below's `fold` stepping
+        // the range faster than `next` does. For a map, the
+        // adapter's `fold` and `count` walk the map's own way, and the loop
+        // took more: `h.keys().filter(f).sum()` 6 %,
+        // `h.values().filter(f).fold(..)` 12 %, `h.values().filter(f).count()`
+        // 11.5 %, a `BTreeMap`'s `values().filter(f).sum()` 5 % and its
+        // `count()` a quarter more mispredicted branches; a `collect` (19 %
+        // fewer) and a `for` (6 %, 7 % fewer) are loops.
+        // A text's `bytes` keeps it too (`filter(f).count()` 1.2 % more as
+        // a loop); a kept range only for a `count`, which adds the condition
+        // (6 % fewer), where its `filter(f).sum()` took a quarter more.
+        let counted_range = name == "count" && emit_chain_a_kept_range(self.facts, root)
+        if name != "collect" && name != "join" && !counted_range && !emit_chain_over_a_list(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
+            return false
+        }
+        // **A `HashSet`'s cursor stays the adapters' but where it is
+        // collected or joined** (D6 rule 4): its own `fold` walks the table
+        // faster than `next`, `hs.iter().map(f).sum()` took 0.9 % more as a
+        // loop; a `collect` of a `filter` 2.7 % fewer.
+        if name != "collect" && name != "join" && emit_chain_over_a_hash_set(self.facts, root) {
+            return false
+        }
+        // What a `find`, a `fold` or a `collect` hands back may borrow from
+        // the lists, past the loop.
+        if (name == "find" || name == "fold" || name == "collect") && !emit_list_places(world, root, steps) {
+            return false
+        }
         // **A `count` after a last `filter` adds the condition** (D4, D6
         // rule 4): no branch per element, as the language below's own count
         // of a filter; the `skip`s behind it are taken off the count at the
         // end, which is the same number.
+        let first = emit_list_cursor_steps(world, steps).2
         let mut last = steps.len()
         let mut counted: Expr? = null
         let mut less: Vec[(Expr, String?)] = []
@@ -2453,13 +2922,8 @@ impl EmitState {
             if at > first && emit_list_step_name(world, steps[at - 1]) == "filter" {
                 last = at - 1
                 counted = steps[at - 1].clone()
-                let mut k = 0
-                for tail in steps {
-                    k += 1
-                    if k <= at {
-                        continue
-                    }
-                    match tail {
+                for tail in at..<steps.len() {
+                    match steps[tail] {
                         Expr::MethodCall { receiver: before, args: given, .. } => {
                             less.push((given[0].clone(), self.facts.method_callees[node_key(before)]?.clone()))
                         },
@@ -2468,7 +2932,6 @@ impl EmitState {
                 }
             }
         }
-        self.emit_list_steps(world, walk, lets, heads, body, host, steps, first, last, depth, flow, scope)
         let method_callee: String? = self.facts.method_callees[on_node]?.clone()
         // The loop is a block handed through `identity`: an expression
         // wherever the chain stands, at the head of a statement too, with no
@@ -2477,6 +2940,9 @@ impl EmitState {
         if name == "fold" {
             out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
         }
+        let mut heads = EmitOut::empty()
+        let mut body = EmitOut::empty()
+        let stride = self.emit_list_loop_open(world, walk, out, host, root, steps, last, name == "collect", heads, body, depth, flow, scope)
         let mut result = ""
         if name == "count" {
             out.push("let mut __nikaia_count = 0_i64; ")
@@ -2492,25 +2958,23 @@ impl EmitState {
         } else if name == "find" {
             out.push("let mut __nikaia_found = None; ")
             result = "__nikaia_found"
+        } else if name == "collect" {
+            out.push("let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); ")
+            result = "__nikaia_out"
+        } else if name == "join" {
+            out.push("let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &")
+            self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+            out.push("; ")
+            result = "__nikaia_out"
         } else {
             out.push(f"let mut __nikaia_found = {if name == "any" { "false" } else { "true" }}; ")
             result = "__nikaia_found"
         }
-        out.append(lets)
-        match skipped {
-            null => {
-                out.push("for __nikaia_item in ")
-                self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-                out.push(" { ")
-            },
-            count => {
-                out.push("let mut __nikaia_cursor = ")
-                self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-                out.push("; let __nikaia_skip: usize = ")
-                self.emit_core_argument(world, walk, out, host, "skip", self.facts.method_callees[node_key(root)]?.clone(), count, 0, [], "new", [], [], depth, flow, scope)
-                out.push("; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor { ")
-            },
-        }
+        let head = emit_list_loop_head(stride)
+        out.push(head.0)
+        out.push(head.1)
+        out.push("{ ")
+        out.push(head.2)
         out.append(heads)
         out.append(body)
         if name == "count" {
@@ -2537,6 +3001,14 @@ impl EmitState {
             out.push("if __nikaia_apply(&__nikaia_item, ")
             self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
             out.push(") { __nikaia_found = Some(__nikaia_item); break; } ")
+        } else if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
+            // **Text views read from `String` slots** are the `&str` the
+            // list holds (#1388, ADR-282 D1).
+            out.push("__nikaia_out.push(::core::convert::AsRef::<str>::as_ref(__nikaia_item)); ")
+        } else if name == "collect" {
+            out.push("__nikaia_out.push(__nikaia_item); ")
+        } else if name == "join" {
+            out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } ")
         } else {
             out.push(if name == "any" { "if __nikaia_apply(__nikaia_item, " } else { "if !__nikaia_apply(__nikaia_item, " })
             self.emit_core_argument(world, walk, out, host, name, method_callee, args[0], 0, [], "new", [], [], depth, flow, scope)
@@ -2548,12 +3020,57 @@ impl EmitState {
             self.emit_core_argument(world, walk, out, host, "skip", each.1, each.0, 0, [], "new", [], [], depth, flow, scope)
             out.push(" as i64).max(0); ")
         }
-        out.push(f"{result} }})")
+        out.push(f"{result} }} }} }})")
+        return true
+    }
+
+    /// **A `for` over a chain of a list's elements is one loop** (ADR-chain-loop-v2
+    /// D6, #2927): the steps run at the head of the loop's body, over the
+    /// list's cursor, and the loop's names are bound to what they hand out;
+    /// `opening` is what the body opens with after that. `true` where it
+    /// is written.
+    fn emit_list_for[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, iter: ref Expr, bound: ref String, allowed: ref String, opening: ref String, body: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        let mut steps: Vec[Expr] = []
+        let root = emit_chain_over_list(world, self.facts, iter, steps) ?? return false
+        if steps.len() == 0 || !self.emit_list_steps_plain(world, steps) {
+            return false
+        }
+        // **A `for` over a `filter` of a kept range is the adapters'** (D6
+        // rule 4): it took 3.8 % more as a loop (21.9 M against 21.1 M).
+        if emit_chain_a_kept_range(self.facts, root) && steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
+            return false
+        }
+        let mut heads = EmitOut::empty()
+        let mut checks = EmitOut::empty()
+        out.push("{ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+        let stride = self.emit_list_loop_open(world, walk, out, host, root, steps, steps.len(), false, heads, checks, depth, flow, scope)
+        let head = emit_list_loop_head(stride)
+        out.push(head.0)
+        out.push(head.1)
+        let start = f"{head.2}{heads.buf}{checks.buf}{allowed}let {bound} = __nikaia_item; {opening}"
+        self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), start))
+        out.push(" } } }")
+        return true
+    }
+
+    /// **Whether every step of a chain over a list runs as plain code in the
+    /// loop** (`emit_list_step_plain` for each).
+    fn emit_list_steps_plain(ref self, world: ref EmitWorld, steps: ref Vec[Expr]) -> bool {
+        for step in steps {
+            match step {
+                Expr::MethodCall { receiver: before, method, args: given, .. } => {
+                    if !self.emit_list_step_plain(node_key(before), emit_text(world, method), given) {
+                        return false
+                    }
+                },
+                else => return false,
+            }
+        }
         return true
     }
 
     /// **Whether a step of a chain over a list runs as plain code in the
-    /// loop** (ADR-chain-loop-v1 D6, #2927): the call on the receiver whose
+    /// loop** (ADR-chain-loop-v2 D6, #2927): the call on the receiver whose
     /// node is `on` neither pauses nor fails, and its lambda, where it takes
     /// one, is written in place.
     fn emit_list_step_plain(ref self, on: i64, name: ref String, args: ref Vec[Expr]) -> bool {
@@ -2564,7 +3081,7 @@ impl EmitState {
             return false
         }
         let at = if name == "fold" { 1 } else { 0 }
-        if name == "take" || name == "skip" || name == "count" || name == "sum" {
+        if ["take", "skip", "step_by", "enumerate", "zip", "count", "sum", "collect", "join"].contains(name) {
             return true
         }
         if args.len() <= at {
@@ -2576,12 +3093,85 @@ impl EmitState {
         }
     }
 
+    /// **The list's cursor and what goes before the loop over it**
+    /// (ADR-chain-loop-v2 D6, #2927): `match ROOT { __nikaia_cursor => {`,
+    /// so a list a call made lives as long as the loop, then a counter or a
+    /// second cursor per step (`emit_list_steps`, up to the one before
+    /// `last`), a `skip` right after the list as the cursor's `nth`, a
+    /// `step_by` right after that as its stride, and, where `room` is asked,
+    /// `__nikaia_room`, how many elements the chain is known to hand out at
+    /// least. `heads` and `body` are filled for the loop. Hands back whether
+    /// the loop steps by a stride (`emit_list_loop_head`).
+    fn emit_list_loop_open[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[Expr], last: i64, room: bool, mut heads: EmitOut, mut body: EmitOut, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        let cursor = emit_list_cursor_steps(world, steps)
+        let skipped = cursor.0
+        let stride = cursor.1
+        let first = cursor.2
+        out.push("match ")
+        self.emit_list_root(world, walk, out, host, root, depth, flow, scope)
+        out.push(if skipped != null || stride != null { " { mut __nikaia_cursor => { " } else { " { __nikaia_cursor => { " })
+        let list_callee: String? = self.facts.method_callees[node_key(root)]?.clone()
+        match skipped {
+            null => {},
+            count => {
+                out.push("let __nikaia_skip: usize = ")
+                self.emit_core_argument(world, walk, out, host, "skip", list_callee, count, 0, [], "new", [], [], depth, flow, scope)
+                out.push("; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } ")
+            },
+        }
+        match stride {
+            null => {},
+            count => {
+                out.push("let __nikaia_stride: usize = ")
+                self.emit_core_argument(world, walk, out, host, "step_by", list_callee, count, 0, [], "new", [], [], depth, flow, scope)
+                out.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } let __nikaia_stride_less = __nikaia_stride - 1; ")
+            },
+        }
+        let mut lets = EmitOut::empty()
+        self.emit_list_steps(world, walk, lets, heads, body, host, steps, first, last, depth, flow, scope)
+        out.append(lets)
+        if room {
+            out.push("let __nikaia_room: usize = ")
+            out.push(emit_list_room(world, steps, first, last, stride != null))
+            out.push("; ")
+        }
+        return stride != null
+    }
+
+    /// **The cursor a chain's loop pulls from** (ADR-chain-loop-v2 D6 rule
+    /// 3, #2927): a list's or a map's call as it is, and a range as the
+    /// language below's own `a..b` or `a..=b`, walked once there (ADR-collections-v4
+    /// D29), whose length the language below knows: a `collect` over it
+    /// makes room once and fills it without a check per element, which
+    /// `nikaia_std::range::span`, a value kept and walked again, does not.
+    /// Two literal ends are an `i64` range, as a kept one is (#2082).
+    fn emit_list_root[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        match root {
+            Expr::Range { start, end, inclusive, .. } => {
+                let literal_start = match start {
+                    Expr::LitInt { .. } => true,
+                    else => false,
+                }
+                let literal_end = match end {
+                    Expr::LitInt { .. } => true,
+                    else => false,
+                }
+                let start_flow = if literal_start && literal_end { flow.widened() } else { flow }
+                self.emit_expr(world, walk, out, host, start, depth, start_flow, scope)
+                out.push(if inclusive { "..=" } else { ".." })
+                self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+            },
+            else => self.emit_expr(world, walk, out, host, root, depth, flow, scope),
+        }
+    }
+
     /// **The steps of a chain over a list, written into the loop over its
-    /// elements** (ADR-chain-loop-v1 D6, #2927), from the step at `first` to
+    /// elements** (ADR-chain-loop-v2 D6, #2927), from the step at `first` to
     /// the one before `last`:
-    /// what goes before the loop (`lets`, a counter per `take` and `skip`),
-    /// what is asked before any step runs (`heads`, a `take` that is done)
-    /// and what each element goes through (`body`), named `__nikaia_item`.
+    /// what goes before the loop (`lets`, a counter per `take`, `skip`,
+    /// `step_by` and `enumerate`, a cursor per `zip`), what is asked before
+    /// any step runs (`heads`, a `take` that is done) and what each element
+    /// goes through (`body`), named `__nikaia_item`.
     fn emit_list_steps[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut lets: EmitOut, mut heads: EmitOut, mut body: EmitOut, host: ref H, steps: ref Vec[Expr], first: i64, last: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let mut k = 0
         for step in steps {
@@ -2593,8 +3183,8 @@ impl EmitState {
                 Expr::MethodCall { receiver: before, method, args, .. } => {
                     let named = emit_text(world, method)
                     let callee: String? = self.facts.method_callees[node_key(before)]?.clone()
-                    if named == "take" || named == "skip" {
-                        lets.push(f"let mut __nikaia_count_{k}: usize = ")
+                    if named == "take" || named == "skip" || named == "step_by" {
+                        lets.push(if named == "step_by" { f"let __nikaia_count_{k}: usize = " } else { f"let mut __nikaia_count_{k}: usize = " })
                         self.emit_core_argument(world, walk, lets, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
                         lets.push("; ")
                     }
@@ -2603,6 +3193,17 @@ impl EmitState {
                         body.push(f"__nikaia_count_{k} -= 1; ")
                     } else if named == "skip" {
                         body.push(f"if __nikaia_count_{k} > 0 {{ __nikaia_count_{k} -= 1; continue; }} ")
+                    } else if named == "step_by" {
+                        lets.push(f"if __nikaia_count_{k} == 0 {{ nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); }} let mut __nikaia_seen_{k}: usize = 0; ")
+                        body.push(f"if __nikaia_seen_{k} > 0 {{ __nikaia_seen_{k} -= 1; continue; }} __nikaia_seen_{k} = __nikaia_count_{k} - 1; ")
+                    } else if named == "enumerate" {
+                        lets.push(f"let mut __nikaia_index_{k}: i64 = 0; ")
+                        body.push(f"let __nikaia_item = (__nikaia_index_{k}, __nikaia_item); __nikaia_index_{k} += 1; ")
+                    } else if named == "zip" {
+                        lets.push(f"let mut __nikaia_other_{k} = ::core::iter::IntoIterator::into_iter(")
+                        self.emit_core_argument(world, walk, lets, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                        lets.push("); ")
+                        body.push(f"let Some(__nikaia_paired) = __nikaia_other_{k}.next() else {{ break; }}; let __nikaia_item = (__nikaia_item, __nikaia_paired); ")
                     } else if named == "filter" {
                         body.push("if !__nikaia_apply(&__nikaia_item, ")
                         self.emit_core_argument(world, walk, body, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
@@ -2619,7 +3220,7 @@ impl EmitState {
     }
 
     /// **A walk of a sequence that can fail, kept as a value, is a loop the
-    /// compiler writes** (ADR-chain-loop-v1 D6, D7): `count`, `join`,
+    /// compiler writes** (ADR-chain-loop-v2 D6, D7): `count`, `join`,
     /// `fold`, `any` and `all` over a name, a field or a step the loop of
     /// `emit_stream_chain` does not see (a chain's state, the stream's own
     /// call kept in a name) pull its items one by one, owned, or lent where
@@ -2633,8 +3234,16 @@ impl EmitState {
         if !callee.starts_with("Seq::") {
             return false
         }
+        // A step on a kept chain or stream (`s.map(f).fold(..)`) is a state
+        // of its own (D7, #2927), walked here; its items are values.
+        let mut stepped = false
         match on {
-            Expr::MethodCall { .. } => return false,
+            Expr::MethodCall { receiver: kept, method, .. } => {
+                if !self.facts.kept_stream_steps.contains(node_key(kept)) || !["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"].contains(emit_text(world, method)) {
+                    return false
+                }
+                stepped = true
+            },
             Expr::Call { .. } => return false,
             else => {},
         }
@@ -2663,7 +3272,7 @@ impl EmitState {
         } else {
             result = "true"
         }
-        if self.facts.lent_walks.contains(on_node) {
+        if self.facts.lent_walks.contains(on_node) && !stepped {
             self.emit_lent_walk(world, walk, out, host, name, method_callee, args, depth, flow, scope)
         } else {
             self.emit_owned_walk(world, walk, out, host, name, method_callee, args, depth, flow, scope)
@@ -2677,11 +3286,11 @@ impl EmitState {
     }
 
     /// **The turn of a kept walk over a chain that lends its lines**
-    /// (ADR-chain-loop-v1 D7, #2899): each line is a view of the stream's
+    /// (ADR-chain-loop-v2 D7, #2899): each line is a view of the stream's
     /// pool for the turn, as in the loop of `emit_stream_chain`, and the
     /// lambda is handed it as a `&str`. A turn a step left out is none.
     fn emit_lent_walk[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, name: ref String, method_callee: ref String?, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        out.push("while let Some(__nikaia_turn) = nikaia_std::seq::Lend::lend(&mut __nikaia_sequence).await { let __nikaia_view = match __nikaia_turn { None => continue, Some(Ok(__nikaia_view)) => __nikaia_view, Some(Err(__nikaia_error)) => return Err(__nikaia_error) }; ")
+        out.push("while let Some(__nikaia_turn) = __nikaia_sequence.lend().await { let __nikaia_view = match __nikaia_turn { None => continue, Some(Ok(__nikaia_view)) => __nikaia_view, Some(Err(__nikaia_error)) => return Err(__nikaia_error) }; ")
         if name == "count" {
             out.push("let _ = __nikaia_view; __nikaia_count += 1; ")
         } else if name == "join" {
@@ -2736,7 +3345,7 @@ impl EmitState {
     /// **Whether the steps of a chain over a stream's lines hand on values
     /// of their own** (`map`, a pausing `map`, `cloned`) and none of their
     /// lambdas can fail, which the general walk carries: such a chain is
-    /// written as one loop by a `for` too (ADR-chain-loop-v1 D6).
+    /// written as one loop by a `for` too (ADR-chain-loop-v2 D6).
     fn emit_stream_steps_fuse(ref self, world: ref EmitWorld, steps: ref Vec[Expr]) -> bool {
         let mut valued = false
         for step in steps {
@@ -2755,21 +3364,122 @@ impl EmitState {
         return valued
     }
 
+    /// Whether no step of `steps` hands on a failure its lambda throws,
+    /// which the general walk carries.
+    fn emit_stream_steps_unfailing(ref self, steps: ref Vec[Expr]) -> bool {
+        for step in steps {
+            match step {
+                Expr::MethodCall { receiver: before, .. } => {
+                    if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0 {
+                        return false
+                    }
+                },
+                else => {},
+            }
+        }
+        return true
+    }
+
+    /// **The `join` of a sequence no chain's loop is written for is a loop
+    /// too** (ADR-chain-loop-v2 D6, rule 3: the sequence is the cursor the
+    /// loop pulls from, #2927): a range or a text's view with no step, a step
+    /// handed a function value, a `rev`, a chain kept in a name. The sequence
+    /// is walked once, each item written after the separator, as the chain's
+    /// own `join` writes it; nothing is left to a library's `join`. A `join`
+    /// that pauses or fails is the walks' that handle those. `true` where it
+    /// is written.
+    fn emit_seq_join[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        if name != "join" || args.len() != 1 {
+            return false
+        }
+        let method_callee: String? = self.facts.method_callees[on_node]?.clone()
+        if (method_callee?.clone() ?? "") != "Seq::join" || self.method_pauses(on_node) || self.method_can_fail(on_node) {
+            return false
+        }
+        let on = receiver ?? return false
+        // The separator is written as the call's argument would be, bound
+        // ahead with the call's others where they are (`emit_core_args`).
+        let mut separator = EmitOut::empty()
+        walk.method_callee = method_callee
+        self.emit_core_args(world, walk, separator, host, name, args, [], depth, flow, scope)
+        out.push("::core::convert::identity(match ")
+        self.emit_expr(world, walk, out, host, on, depth, flow, scope)
+        out.push(" { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &")
+        out.append(separator)
+        out.push("; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } } __nikaia_out } })")
+        return true
+    }
+
     /// **A chain over a stream's lines walked where the loop of D6 is not
-    /// written is a state** (ADR-chain-loop-v1 D7): the step `name` over
+    /// written is a state** (ADR-chain-loop-v2 D7): the step `name` over
     /// `receiver` ends a chain over a stream whose walk is elsewhere. `true`
     /// where it is written.
     fn emit_stream_kept[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let on = receiver ?? return false
         let mut steps: Vec[(Expr, String, Vec[Expr])] = []
-        let root = self.emit_stream_kept_steps(world, on, name, args, steps) ?? return false
+        let found = self.emit_stream_kept_steps(world, on, name, args, steps)
+        if found == null {
+            // **A chain whose step pauses over a plain sequence, kept, is a
+            // state too** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): over
+            // the sequence's cursor, or over a kept one's `next`.
+            steps = []
+            let root = self.emit_paused_kept_steps(world, on, name, args, steps) ?? return false
+            let first = emit_call_pausing_entry(self.facts, steps[0].2)
+            let over = if first.0 == 1 && (first.1 == "then" || first.1 == "then_filter") { 1 } else { 2 }
+            self.emit_stream_state(world, walk, out, host, root, steps, false, -1, over, depth, flow, scope)
+            return true
+        }
+        let root = found ?? return false
         let variant = walk.stream_variants.remove(node_key(on)) ?? -1
-        self.emit_stream_state(world, walk, out, host, root, steps, true, variant, depth, flow, scope)
+        self.emit_stream_state(world, walk, out, host, root, steps, false, variant, 0, depth, flow, scope)
         return true
     }
 
+    /// The steps of a chain whose step pauses over a plain sequence ending
+    /// in `name` over `on`, into `steps`, and the plain sequence, or the kept
+    /// chain the steps start from (`kept_paused_steps`): `null` where it is
+    /// no such chain, or a step's lambda can fail, which the general walk
+    /// carries.
+    fn emit_paused_kept_steps(ref self, world: ref EmitWorld, on: ref Expr, name: ref String, args: ref Vec[Expr], mut steps: Vec[(Expr, String, Vec[Expr])]) -> Expr? {
+        let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"]
+        if !allowed.contains(name) {
+            return null
+        }
+        // **The first pausing step alone may fail** (ADR-loop-failure-v1
+        // D1): its items are the lambda's results, a sequence that fails,
+        // whose further steps are a state over this one (`kept_stream_steps`).
+        let (kind, entry) = emit_call_pausing_entry(self.facts, args)
+        if kind == 1 && (entry == "then" || entry == "then_filter") {
+            steps.push((on.clone(), name.clone(), args.clone()))
+            return on.clone()
+        }
+        if (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0 {
+            return null
+        }
+        let mut found: Vec[Expr] = []
+        let mut start: Expr? = emit_chain_over_plain(world, self.facts, on, allowed, found)
+        if start == null && self.facts.kept_paused_steps.contains(node_key(on)) {
+            found = []
+            start = emit_chain_over_kept(world, self.facts, on, allowed, found, true)
+        }
+        let root = start ?? return null
+        for step in found {
+            match step {
+                Expr::MethodCall { receiver: before, method, args: given, .. } => {
+                    if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0 {
+                        return null
+                    }
+                    steps.push((before.clone(), emit_text(world, method).clone(), given.clone()))
+                },
+                else => return null,
+            }
+        }
+        steps.push((on.clone(), name.clone(), args.clone()))
+        return root
+    }
+
     /// **Chains over a stream joined by a `match` or by the elements of one
-    /// list are an enum of their states** (ADR-chain-loop-v1 D7, #2899):
+    /// list are an enum of their states** (ADR-chain-loop-v2 D7, #2899):
     /// where each of `values` is a chain over a stream and there are two at
     /// least, each is told its variant and the enum's declaration is written
     /// into `out`, with `true`; the caller writes the `match` or the list
@@ -2807,12 +3517,18 @@ impl EmitState {
     /// `steps`, and the stream's call: `null` where it is no such chain, or a
     /// step's lambda can fail, which the general walk carries.
     fn emit_stream_kept_steps(ref self, world: ref EmitWorld, on: ref Expr, name: ref String, args: ref Vec[Expr], mut steps: Vec[(Expr, String, Vec[Expr])]) -> Expr? {
-        let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned"]
+        let allowed = ["map", "filter", "then", "then_filter", "take", "skip", "step_by", "cloned", "zip"]
         if !allowed.contains(name) || (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0 {
             return null
         }
         let mut found: Vec[Expr] = []
-        let root = emit_chain_over_stream(world, on, allowed, found) ?? return null
+        let mut start: Expr? = emit_chain_over_stream(world, on, allowed, found)
+        // **A step on a kept chain or a kept stream is a state over it**
+        // (D7, #2927): its `next` is the cursor.
+        if start == null && self.facts.kept_stream_steps.contains(node_key(on)) {
+            start = emit_chain_over_kept(world, self.facts, on, allowed, found, false)
+        }
+        let root = start ?? return null
         for step in found {
             match step {
                 Expr::MethodCall { receiver: before, method, args: given, .. } => {
@@ -2829,7 +3545,7 @@ impl EmitState {
     }
 
     /// **Two chains over a stream joined by `if` are an enum of their
-    /// states** (ADR-chain-loop-v1 D7): `then_value` and `else_value` are
+    /// states** (ADR-chain-loop-v2 D7): `then_value` and `else_value` are
     /// each a chain; its walk dispatches on the branch taken. `true` where
     /// it is written.
     fn emit_stream_states[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, condition: ref Expr, then_value: ref Expr, else_value: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
@@ -2837,13 +3553,13 @@ impl EmitState {
         let mut second: Vec[(Expr, String, Vec[Expr])] = []
         let first_root = self.emit_stream_value_steps(world, then_value, first) ?? return false
         let second_root = self.emit_stream_value_steps(world, else_value, second) ?? return false
-        out.push(f"{{ {emit_stream_enum(2)}nikaia_std::seq::Failing(if ")
+        out.push(f"{{ {emit_stream_enum(2)}if ")
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
         out.push(" { __NikaiaOneOf::V0(")
-        self.emit_stream_state(world, walk, out, host, first_root, first, false, -1, depth, flow, scope)
+        self.emit_stream_state(world, walk, out, host, first_root, first, true, -1, 0, depth, flow, scope)
         out.push(") } else { __NikaiaOneOf::V1(")
-        self.emit_stream_state(world, walk, out, host, second_root, second, false, -1, depth, flow, scope)
-        out.push(") }) }")
+        self.emit_stream_state(world, walk, out, host, second_root, second, true, -1, 0, depth, flow, scope)
+        out.push(") } }")
         return true
     }
 
@@ -2856,32 +3572,93 @@ impl EmitState {
     }
 
     /// **A chain over a stream's lines kept as a value is a state the
-    /// compiler writes** (ADR-chain-loop-v1 D7, #2899): a chain not walked
+    /// compiler writes** (ADR-chain-loop-v2 D7, #2899): a chain not walked
     /// where it is made (pushed into a list, held in a field or a tuple,
     /// named and walked later, or walked by a step the loop does not write)
     /// is a value of a type written here for its shape, the pool's cursor,
-    /// each step's counter and lambda as fields, and a `step` that runs the
+    /// each step's counter and lambda as fields, and a `next` that runs the
     /// steps' body once and hands out the next item or none, as the loop of
-    /// D6 does. The steps are `steps`, each as its receiver, its name and its
-    /// arguments. Where `wrapped`, the state is handed out as a walk that can
-    /// fail (`nikaia_std::seq::Failing`); else bare, for the enum of
-    /// `emit_stream_states`. A `variant` of 0 or more puts it into that
-    /// variant of the enum `emit_stream_variants` declared. A line that leaves `step` is copied, since its
-    /// walk holds it past the step; a chain that hands the lines on as they
-    /// are also lends each for one turn (`nikaia_std::seq::Lend`), which a
-    /// walk the checker found lending reads in place.
-    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], wrapped: bool, variant: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+    /// D6 does, with the state's own consumers beside it
+    /// (`emit_stream_consumers`, #2927). The steps are `steps`, each as its
+    /// receiver, its name and its arguments. A `root` that is no stream's
+    /// call is a kept chain or stream itself (`kept_stream_steps`): its own
+    /// `next` is the cursor, and its items are values (#2927). Where
+    /// `joined`, or a `variant` of 0 or more puts it into that variant of
+    /// the enum `emit_stream_enum` declared, the state answers that enum's
+    /// traits. A line that leaves `next` is copied, since its walk holds it
+    /// past the turn; a chain that hands the lines on as they are also lends
+    /// each for one turn (`lend`), which a walk the checker found lending
+    /// reads in place.
+    fn emit_stream_state[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, root: ref Expr, steps: ref Vec[(Expr, String, Vec[Expr])], joined: bool, variant: i64, over: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        let streamed = over == 0 && match root {
+            Expr::Call { func, .. } => emit_chain_streams(world, func),
+            else => false,
+        }
         let mut fields: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut params: Vec[String] = ["__nikaia_sequence: nikaia_std::io::Lines"]
         let mut names: Vec[String] = ["__nikaia_sequence"]
         let mut generics: Vec[String] = []
         let mut bounds: Vec[String] = []
+        let mut phantoms: Vec[String] = []
+        let mut still = true
+        let mut item = "nikaia_std::block::Text"
+        let mut error = "nikaia_std::io::IoError"
+        if !streamed {
+            fields = ["__nikaia_sequence: G0", "__nikaia_in: ::core::marker::PhantomData<fn() -> (T0, E0)>"]
+            params = ["__nikaia_sequence: G0"]
+            generics = ["G0", "T0", "E0"]
+            bounds = ["G0: AsyncFnMut() -> Option<Result<T0, E0>>"]
+            phantoms = ["__nikaia_in"]
+            still = false
+            item = "T0"
+            error = "E0"
+        }
+        // **A chain whose step pauses over a plain sequence** (ADR-233 D1,
+        // #2927): the sequence's cursor (`over` 1) or a kept chain's `next`
+        // (`over` 2), whose items never fail; the state hands them out as
+        // they are.
+        if over == 1 {
+            fields = ["__nikaia_sequence: G0"]
+            params = ["__nikaia_sequence: G0"]
+            bounds = ["G0: Iterator"]
+            generics = ["G0"]
+            phantoms = []
+            item = "G0::Item"
+        } else if over == 2 {
+            fields = ["__nikaia_sequence: G0", "__nikaia_in: ::core::marker::PhantomData<fn() -> T0>"]
+            generics = ["G0", "T0"]
+            bounds = ["G0: AsyncFnMut() -> Option<T0>"]
+        }
+        if over != 0 {
+            error = "::core::convert::Infallible"
+        }
+        // **A step whose lambda pauses and fails hands its failure on**
+        // (ADR-loop-failure-v1 D1, ADR-233 D1, #3047): from the first such
+        // step, the state's items are results in that lambda's channel, and
+        // its consumers end the walk at the first failure, as a stream's do.
+        let mut failing = false
+        // **A line zipped before any step reads it is the stream's own
+        // value** (D6 rule 4, #2927): the pair keeps it past the turn, and
+        // the stream's `next` hands it out owned at fewer mispredicted
+        // branches than a copy out of the pool (zip(..).count() 0.71 M
+        // against 1.04 M over 200 000 lines).
+        let mut owned = false
+        if streamed {
+            for step in steps {
+                if step.1 == "zip" {
+                    owned = true
+                }
+                if !["take", "skip", "step_by"].contains(step.1) {
+                    break
+                }
+            }
+        }
+        if owned {
+            still = false
+        }
         let mut heads = ""
         let mut body = ""
         let mut made = EmitOut::empty()
-        let mut still = true
-        let mut item = "nikaia_std::block::Text"
-        let mut phantoms: Vec[String] = []
         let mut k = 0
         for (before, named, args) in steps {
             k += 1
@@ -2893,8 +3670,13 @@ impl EmitState {
                 fields.push(f"__nikaia_count_{k}: usize")
                 params.push(f"__nikaia_count_{k}: usize")
                 names.push(f"__nikaia_count_{k}")
-                made.push(", ")
+                // A step of 0 aborts where the state is made, as the
+                // loop's does before its first item.
+                made.push(if named == "step_by" { ", { let __nikaia_stride: usize = " } else { ", " })
                 self.emit_core_argument(world, walk, made, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                if named == "step_by" {
+                    made.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } __nikaia_stride }")
+                }
             }
             if named == "take" {
                 heads = f"{heads}if self.__nikaia_count_{k} == 0 {{ break; }} "
@@ -2902,16 +3684,39 @@ impl EmitState {
             } else if named == "skip" {
                 body = f"{body}if self.__nikaia_count_{k} > 0 {{ self.__nikaia_count_{k} -= 1; continue; }} "
             } else if named == "step_by" {
-                fields.push(f"__nikaia_seen_{k}: usize")
-                params.push(f"__nikaia_seen_{k}: usize")
-                names.push(f"__nikaia_seen_{k}")
+                // A counter down to the next item handed out, as in the
+                // loop (`emit_stream_steps`).
+                fields.push(f"__nikaia_left_{k}: usize")
+                params.push(f"__nikaia_left_{k}: usize")
+                names.push(f"__nikaia_left_{k}")
                 made.push(", 0")
-                body = f"{body}let __nikaia_hit = self.__nikaia_seen_{k}.is_multiple_of(self.__nikaia_count_{k}); self.__nikaia_seen_{k} += 1; if !__nikaia_hit {{ continue; }} "
+                body = f"{body}if self.__nikaia_left_{k} > 0 {{ self.__nikaia_left_{k} -= 1; continue; }} self.__nikaia_left_{k} = self.__nikaia_count_{k} - 1; "
             } else if named == "cloned" {
+                // A line is copied out of the pool; a value is cloned, and
+                // keeps its type.
                 let copied = if still { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view.clone()" }
+                if !still {
+                    bounds.push(f"{item}: Clone")
+                }
                 body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok({copied}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
                 still = false
-                item = "nikaia_std::block::Text"
+            } else if named == "zip" {
+                // **A `zip` is a second cursor** (D6 rule 3): one item of it
+                // per item that is there, the walk over where it ends; a
+                // failure passes through and takes nothing from it. A line
+                // is copied, since the pair holds it past the turn.
+                fields.push(f"__nikaia_other_{k}: J{k}")
+                params.push(f"__nikaia_other_{k}: J{k}")
+                names.push(f"__nikaia_other_{k}")
+                generics.push(f"J{k}")
+                bounds.push(f"J{k}: Iterator")
+                made.push(", ::core::iter::IntoIterator::into_iter(")
+                self.emit_core_argument(world, walk, made, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                made.push(")")
+                let owned = if still { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view" }
+                body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => match self.__nikaia_other_{k}.next() {{ Some(__nikaia_other) => Ok(({owned}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; "
+                still = false
+                item = f"({item}, J{k}::Item)"
             } else {
                 let filters = named == "filter" || named == "then_filter"
                 let seen = if filters { if still { "&&str" } else { f"&{item}" } } else { if still { "&str" } else { item.clone() } }
@@ -2925,6 +3730,22 @@ impl EmitState {
                 if filters {
                     bounds.push(f"F{k}: {calling}({seen}) -> bool")
                     body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
+                } else if over != 0 && pausing && self.facts.failing_lambdas.contains(node_key(args[0])) {
+                    let lifted = if failing { "Err(__nikaia_error)" } else { "match __nikaia_error {}" }
+                    if !failing {
+                        generics.push("EF")
+                        fields.push("__nikaia_failed: ::core::marker::PhantomData<fn() -> EF>")
+                        phantoms.push("__nikaia_failed")
+                        error = "EF"
+                        failing = true
+                    }
+                    generics.push(f"U{k}")
+                    bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF>")
+                    fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+                    phantoms.push(f"__nikaia_out_{k}")
+                    body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
+                    still = false
+                    item = f"U{k}"
                 } else {
                     generics.push(f"U{k}")
                     bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
@@ -2944,45 +3765,67 @@ impl EmitState {
             inits.push(f"{n}: ::core::marker::PhantomData")
         }
         let shape = if generics.len() == 0 { "" } else { f"<{generics.join(", ")}>" }
-        let bounded = if generics.len() == 0 { "" } else { f"<{generics.join(", ")}>" }
         let clauses = if bounds.len() == 0 { "" } else { f" where {bounds.join(", ")}" }
         let handed = if still { "__nikaia_item.map(nikaia_std::block::Text::from)" } else { "__nikaia_item" }
+        let pulled = if over == 1 { "match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" }
         out.push(f"{{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
-        out.push(f"impl{bounded} nikaia_std::seq::Step for __NikaiaChain{shape}{clauses} {{ type Item = Result<{item}, nikaia_std::io::IoError>; ")
-        out.push(f"async fn step(&mut self) -> Option<Self::Item> {{ loop {{ {heads}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body}return Some({handed}); }} None }} }} ")
-        // **A chain that hands the lines on as they are lends them**
-        // (#2899): a walk the checker found lending (`emit_kept_walk`) reads
-        // each turn's line in the pool, with no copy. A turn is one line, so
-        // the line handed out is never borrowed across a turn of the loop.
-        if still {
-            let heads_lent = heads.replace("break;", "return None;")
-            let body_lent = body.replace("continue;", "return Some(None);")
-            out.push(f"impl{bounded} nikaia_std::seq::Lend for __NikaiaChain{shape}{clauses} {{ type Error = nikaia_std::io::IoError; ")
-            out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {heads_lent}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => return None, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body_lent}Some(Some(__nikaia_item)) }} }} ")
+        let given = if over != 0 && !failing { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { handed }
+        let next = f"loop {{ {heads}let __nikaia_item = {pulled}; {body}return Some({given}); }} None"
+        let heads_lent = heads.replace("break;", "return None;")
+        let body_lent = body.replace("continue;", "return Some(None);")
+        let lend = f"{heads_lent}let __nikaia_item = match self.__nikaia_sequence.next_line().await {{ None => return None, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {body_lent}Some(Some(__nikaia_item))"
+        // **A state in an enum answers the enum's traits with its body**
+        // (#2927): the enum's `next` and consumers walk it, and a second
+        // `next` around it would be one more future per turn (+0.5 % of a
+        // joined chain's collect).
+        if joined || variant >= 0 {
+            out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> Option<Result<{item}, {error}>> {{ {next} }} }} ")
+            if still {
+                out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
+            }
+        } else {
+            let handing = if over != 0 && !failing { item.clone() } else { f"Result<{item}, {error}>" }
+            out.push(f"#[allow(dead_code)] impl{shape} __NikaiaChain{shape}{clauses} {{ async fn next(&mut self) -> Option<{handing}> {{ {next} }} ")
+            // **A chain that hands the lines on as they are lends them**
+            // (#2899): a walk the checker found lending (`emit_kept_walk`)
+            // reads each turn's line in the pool, with no copy. A turn is
+            // one line, so the line handed out is never borrowed across a
+            // turn of the loop.
+            if still {
+                out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} ")
+            }
+            out.push(if over != 0 && !failing { emit_paused_consumers(item) } else { emit_stream_consumers(item, error) })
+            out.push("} ")
         }
-        out.push(f"fn __nikaia_chain{bounded}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
-        if wrapped {
-            out.push("nikaia_std::seq::Failing(")
-        }
+        out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
         if variant >= 0 {
             out.push(f"__NikaiaOneOf::V{variant}(")
         }
         out.push("__nikaia_chain(")
-        self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-        out.push(".in_pool(2)")
+        if over == 1 {
+            out.push("::core::iter::IntoIterator::into_iter(")
+            self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
+            out.push(")")
+        } else if streamed {
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+            if !owned {
+                out.push(".in_pool(2)")
+            }
+        } else {
+            out.push("{ let mut __nikaia_kept = ")
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+            out.push("; async move || __nikaia_kept.next().await }")
+        }
         out.append(made)
         out.push(")")
         if variant >= 0 {
-            out.push(")")
-        }
-        if wrapped {
             out.push(")")
         }
         out.push(" }")
     }
 
     /// **The steps of a chain over a stream's lines, written into the loop
-    /// over them** (ADR-chain-loop-v1 D6): what goes before the loop
+    /// over them** (ADR-chain-loop-v2 D6): what goes before the loop
     /// (`lets`, a counter per step), what is asked before the next line is
     /// read (`heads`, a `take` that is done) and what each line goes through
     /// (`body`), the item named `item`, a `Result` whose success the steps
@@ -2990,6 +3833,13 @@ impl EmitState {
     /// what is handed back is whether it still is after the steps.
     fn emit_stream_steps[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut lets: EmitOut, mut heads: EmitOut, mut body: EmitOut, host: ref H, steps: ref Vec[Expr], item: ref String, view: ref String, line: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let mut still = line
+        // **Over a plain sequence each lambda is handed its item through
+        // `__nikaia_apply`** (#2927), so `rustc` knows the item's type
+        // before it reads the lambda's body, as a list's loop does.
+        let applied = !line
+        if applied && steps.len() > 0 {
+            lets.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+        }
         let mut k = 0
         for step in steps {
             k += 1
@@ -2998,7 +3848,7 @@ impl EmitState {
                     let named = emit_text(world, method)
                     let callee: String? = self.facts.method_callees[node_key(before)]?.clone()
                     if named == "take" || named == "skip" || named == "step_by" {
-                        lets.push(f"let mut __nikaia_count_{k}: usize = ")
+                        lets.push(if named == "step_by" { f"let __nikaia_count_{k}: usize = " } else { f"let mut __nikaia_count_{k}: usize = " })
                         self.emit_core_argument(world, walk, lets, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
                         lets.push("; ")
                     }
@@ -3008,13 +3858,21 @@ impl EmitState {
                     } else if named == "skip" {
                         body.push(f"if __nikaia_count_{k} > 0 {{ __nikaia_count_{k} -= 1; continue; }} ")
                     } else if named == "step_by" {
-                        lets.push(f"let mut __nikaia_seen_{k}: usize = 0; ")
-                        body.push(f"let __nikaia_hit = __nikaia_seen_{k}.is_multiple_of(__nikaia_count_{k}); __nikaia_seen_{k} += 1; if !__nikaia_hit {{ continue; }} ")
+                        // **A `step_by` is a counter down to the next item it
+                        // hands out** (D6 rule 4, #2927): a test of the
+                        // position's remainder took eleven times the
+                        // mispredicted branches of the runtime's pull of the
+                        // skipped items (`map(f).skip(10).step_by(2).count()`
+                        // 110 014 against 9 999 over 200 000 items), the
+                        // counter as many (9 993) at 36 % fewer instructions.
+                        lets.push(f"if __nikaia_count_{k} == 0 {{ nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); }} let mut __nikaia_left_{k}: usize = 0; ")
+                        body.push(f"if __nikaia_left_{k} > 0 {{ __nikaia_left_{k} -= 1; continue; }} __nikaia_left_{k} = __nikaia_count_{k} - 1; ")
                     } else if named == "filter" || named == "then_filter" {
-                        body.push(f"if let Ok({view}) = &{item} {{ if !(")
+                        body.push(f"if let Ok({view}) = &{item} {{ if !")
+                        body.push(if applied { f"__nikaia_apply({view}, " } else { "(" })
                         emit_chain_typed(walk, args[0], if still { "filter" } else { "" })
                         self.emit_core_argument(world, walk, body, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
-                        body.push(f")({view})")
+                        body.push(if applied { ")" } else { f")({view})" })
                         if named == "then_filter" || emit_call_pausing_entry(self.facts, args).0 != 0 {
                             body.push(".await")
                         }
@@ -3023,11 +3881,22 @@ impl EmitState {
                         let made = if still { f"nikaia_std::block::Text::from({view})" } else { f"{view}.clone()" }
                         body.push(f"let {item} = match {item} {{ Ok({view}) => Ok({made}), Err(__nikaia_error) => Err(__nikaia_error) }}; ")
                         still = false
+                    } else if named == "zip" {
+                        // **A `zip` is a second cursor** (D6 rule 3): one
+                        // item of it per item that is there, the walk over
+                        // where it ends.
+                        lets.push(f"let mut __nikaia_other_{k} = ::core::iter::IntoIterator::into_iter(")
+                        self.emit_core_argument(world, walk, lets, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
+                        lets.push("); ")
+                        let owned = if still { f"nikaia_std::block::Text::from({view})" } else { view.clone() }
+                        body.push(f"let {item} = match {item} {{ Ok({view}) => match __nikaia_other_{k}.next() {{ Some(__nikaia_other) => Ok(({owned}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; ")
+                        still = false
                     } else {
-                        body.push(f"let {item} = match {item} {{ Ok({view}) => Ok((")
+                        body.push(f"let {item} = match {item} {{ Ok({view}) => Ok(")
+                        body.push(if applied { f"__nikaia_apply({view}, " } else { "(" })
                         emit_chain_typed(walk, args[0], if still { "line" } else { "" })
                         self.emit_core_argument(world, walk, body, host, named, callee, args[0], 0, [], "new", [], [], depth, flow, scope)
-                        body.push(f")({view})")
+                        body.push(if applied { ")" } else { f")({view})" })
                         if named == "then" || emit_call_pausing_entry(self.facts, args).0 != 0 {
                             body.push(".await")
                         }
@@ -3051,11 +3920,28 @@ impl EmitState {
     /// `for_each` as `try_for_each`, which stops at the first failure. Over
     /// such a walk, a `map` or a `filter` that cannot fail works inside each
     /// `Result`; `take`, `skip` and `step_by` count elements, failed or not,
-    /// and `collect` (the caller) gathers into a `Result`. Every other walk of
-    /// it is refused with a line, as a walk of a pausing one is.
+    /// and `collect` (the caller) gathers into a `Result`; `rev`, `enumerate`,
+    /// `zip`, `take_while` and `skip_while` keep each failure where it stands,
+    /// the ends that hand back one value stop at the first one
+    /// (`emit_call_failing_shunt`), and a step that fails too hands it on
+    /// (#2743). Every other walk of it is refused with a line, as a walk of a
+    /// pausing one is.
     fn emit_call_failing_through(ref self, on_node: i64, name: ref String, flow: EmitFlow) -> (String, String, String) sync throws {
         let through = self.facts.failing_through_calls.get(on_node) ?? 0
         if self.facts.failing_item_receivers.contains_key(on_node) {
+            // **A step that fails over it** (#2743, ADR-loop-failure-v1 D1): the
+            // lambda's `Result` names both sets (the checker joined them),
+            // and a failure from below is handed on into it.
+            let over = !self.facts.kept_failure_ends.contains(on_node) && !self.method_pauses(on_node)
+            if over && through == 1 {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")
+            }
+            if over && through == 2 {
+                return ("filter_map", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => match (", ")(&__nikaia_kept) { Ok(true) => Some(Ok(__nikaia_kept)), Ok(false) => None, Err(__nikaia_error) => Some(Err(__nikaia_error)) }, Err(__nikaia_error) => Some(Err(::core::convert::From::from(__nikaia_error))) }")
+            }
+            if over && through == 3 {
+                return ("try_for_each", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")
+            }
             if through != 0 {
                 throw EmitRefused { message: f"`{name}` is given a lambda that can fail, over a sequence whose elements can already fail; only one step of a chain can fail so far. Collect the sequence first, with `… .collect() catch {{ … }}`, and walk the list.", at: flow.statement }
             }
@@ -3065,7 +3951,16 @@ impl EmitState {
             if name == "filter" {
                 return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")
             }
-            if name == "take" || name == "skip" || name == "step_by" || name == "collect" {
+            if name == "take_while" {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")
+            }
+            if name == "skip_while" {
+                return ("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => false }")
+            }
+            if name == "take" || name == "skip" || name == "step_by" || name == "collect" || name == "rev" || name == "enumerate" || name == "zip" {
+                return ("", "", "")
+            }
+            if self.emit_call_failing_shunt(on_node, name) {
                 return ("", "", "")
             }
             throw EmitRefused { message: f"`{name}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.", at: flow.statement }
@@ -3077,6 +3972,22 @@ impl EmitState {
             return ("try_for_each", "", "")
         }
         return ("", "", "")
+    }
+
+    /// **A walk that ends a walk of failing elements ends at the first
+    /// failure** (ADR-loop-failure-v1 D1, #2743): `count`, `sum`, `fold`, `any` and the
+    /// other ends that hand back one value walk the elements up to the first
+    /// failure (`map_while`, which keeps it aside) and hand back the value or
+    /// that failure. Not a walk whose failures are kept (a `par_iter` one) nor
+    /// one that pauses: those have their own forms.
+    fn emit_call_failing_shunt(ref self, on_node: i64, name: ref String) -> bool {
+        if !self.facts.failing_item_receivers.contains_key(on_node) || (self.facts.failing_through_calls.get(on_node) ?? 0) != 0 {
+            return false
+        }
+        if self.facts.kept_failure_ends.contains(on_node) || self.method_pauses(on_node) {
+            return false
+        }
+        return ["count", "sum", "fold", "any", "all", "find", "find_map", "position", "last", "max", "min", "min_by_key", "max_by_key", "nth", "next", "join", "for_each"].contains(name)
     }
 
     /// `text.scalars.collect()`, asked for at its size (ADR-320 D3). `true`
@@ -3471,7 +4382,7 @@ impl EmitState {
                 return
             }
         }
-        // **`cloned()` over elements owned below is nothing** (ADR-384 D2),
+        // **`cloned()` over elements owned below is nothing** (ADR-collections-v4 D11),
         // and **`or_default()` of a struct of defaults builds it** (D1): the
         // language below has no `Default` for the struct.
         if name == "cloned" && args.len() == 0 && self.facts.owned_clones.contains(node_key(node)) {
@@ -3489,6 +4400,10 @@ impl EmitState {
         // **Views of values that copy are the values** (ADR-231 D1).
         if self.facts.copied_walks.contains(node_key(node)) {
             out.push(".copied()")
+        }
+        // **Tuples a walk lends, collected, are copied out** (#2601).
+        if self.facts.tuple_collects.contains(node_key(node)) {
+            out.push(".cloned()")
         }
     }
 
@@ -3521,7 +4436,7 @@ fn emit_pure_place(expr: ref Expr) -> bool {
 }
 
 /// The copy of a tuple bound as `__nikaia_tuple`, part by part with the words
-/// the checker chose (`tuple_copies`, ADR-293 D24, #1184): `(t.0.to_string(),
+/// the checker chose (`tuple_copies`, ADR-collections-v4 D34, #1184): `(t.0.to_string(),
 /// t.1.clone())`. Rust's `String` a `to_string` answers is made a block's
 /// text (#490).
 fn emit_tuple_part_copy(i: i64, word: ref String) -> String {

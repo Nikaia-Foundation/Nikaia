@@ -70,7 +70,9 @@ reports under *Briefs and reports*.
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. The full suite runs again only for red short
   checks, a conflict outside `lowered/*.rs`, or an overlap in topic. CI on
-  `develop` stays the final gate; a red `develop` is fixed forward.
+  `develop` stays the final gate; a red `develop` is fixed forward by
+  whoever turned it red, at once; the others push nothing until it is green
+  (owner, 2026-12-02).
 
 ## Watching CI
 
@@ -144,10 +146,10 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   So does a scripts-only one (owner, 2026-11-19, #2347): every path is
   documentation or a `scripts/X.nika` that no workflow runs, that is not
   `pre-push.nika` and that has a test named after it (tools/, tests,
-  `ci-changes.sh` and the workflows stay code). The driver runs those named
-  tests and, green, pushes without a `ci/` run (`SUITE <sha8> scripts-only`,
-  `drive_scripts_only` in `scripts/drive.nika`); a script without a named
-  test gets the suite.
+  `ci-changes.sh` and the workflows stay code). The driver's short checks
+  run only those named tests for them (`drive_scripts_only` in
+  `scripts/drive.nika`); a script without a named test gets the full short
+  checks.
 * **How issues close** (owner, 2026-11-21). The driver closes an issue when it
   pushes to `develop` a commit with a line `Fixes #N` (`drive_close_pushed` in
   `scripts/drive.nika`): as completed, with a comment naming the commit, and
@@ -160,20 +162,36 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   #482`). An issue left open on purpose gets a comment saying exactly what is
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
-* **Builders commit, the driver tests and pushes** (owner, 2026-10-31). A
+* **Builders commit, the driver checks and pushes straight to `develop`**
+  (owner, 2026-10-31; straight to `develop` since 2026-12-01). A
   builder or QA agent started by `scripts/drive.nika` commits locally after
   cheap checks (build, touched tests, fmt, clippy, `scripts/pre-push.nika`) and
   never pushes. The badges are the driver's (owner, 2026-11-15): before each
-  suite it regenerates them on HEAD and checks them with `badges.py --check`,
+  landing it regenerates them on HEAD and checks them with `badges.py --check`,
   up to three times; `pre-push.nika` only shows them, and fails on them only
-  as `pre-push.nika -- push`, for a session that pushes by hand. The driver runs the complete suite after every block of builders (#2022:
-  focus.txt's `block`, else 2) and when the batch ends: it starts it on HEAD in the background, the next builders go on meanwhile (owner, 2026-11-06), and it handles the result once the suite has finished (one at a time per
-  checkout, on CI: the tested commit pushed to `ci/<lane>` runs the whole
-  workflow, `drive.nika --ci-wait` follows it with `gh api`); green, it pushes the
-  tested commit; red, a QA agent (`.claude/agents/qa.md`) gets the briefs and
-  reports of the unpushed commits and fixes forward, at most two rounds, then
-  the driver escalates. A green run whose job (or the whole run) took more
-  than twice its median over the last 10 green `ci/` runs and at least 10
+  as `pre-push.nika -- push`, for a session that pushes by hand. After every
+  block of builders (#2022: focus.txt's `block`, else 2) and when the batch
+  ends, the driver lands HEAD (owner, 2026-12-01; before, the whole suite ran
+  on a `ci/<lane>` branch first, 38-47 minutes per landing):
+  * **its own short checks** here: the compiler built, the tests named after
+    the changed scripts and the changed tests;
+  * **pushed only onto a green `develop`**: the CI run of `develop`'s head
+    passed; that `develop` is merged in first when HEAD lacks it, and its
+    changes are short-checked. Pending, or red from another lane's push:
+    nothing is merged or pushed, the builders go on, and the landing waits
+    until `develop` is green, then merges the green `develop` and pushes.
+    The driver also merges `origin/develop` before each issue, likewise only
+    while it is green;
+  * **the push's CI run is the suite**: `drive.nika --ci-wait ... develop`
+    follows it with `gh api`;
+  * **who turns `develop` red repairs it**: a red run of the lane's own push
+    (or red short checks) starts a QA agent (`.claude/agents/qa.md`) with the
+    briefs and reports of the commits, which fixes forward; its fix is the one
+    push a red `develop` takes, at most two rounds, then the driver escalates.
+    The other lanes wait.
+  A green run whose job (or the whole run) took more
+  than twice its median over the last 10 green runs on `develop` or a `ci/`
+  branch and at least 10
   minutes more gets `SLOW <job> <minutes> min, median <minutes> min` lines and
   one `Slow: <jobs>` line in the driver log, next to `Gate: green` (#2898): a
   warning, never red. The supervisor reports a `Slow:` line to the owner and
@@ -343,20 +361,25 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   the owner, and starts again once that is handled. A watcher in the
   background wakes the main session when the driver ends, and the hourly
   check-in restarts a driver it finds stopped.
-* **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821).
-  The driver prints every `ESCALATE`, `STOP` and `PUSHED` line a second time
-  as one self-contained line `WAKE <KIND> read=<path or -> do=<action>:
-  <line>` (`drive_wake_line`; `nikaia run scripts/drive.nika -- --wake DIR
-  LINE` shows it). A watcher the main session puts on the driver's log greps
-  `^WAKE ` and nothing else, and on a wake the session reads only the file
+* **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821;
+  stdout quiet, #3069). The driver prints every `ESCALATE`, `STOP` and
+  `PUSHED` line a second time as one self-contained line `WAKE <KIND>
+  read=<path or -> do=<action>: <line>` (`drive_wake_line`; `nikaia run
+  scripts/drive.nika -- --wake DIR LINE` shows it). Its standard output holds
+  only what someone must act on: those `WAKE` lines but `WAKE PUSHED`, a dry
+  run's last `DRY-RUN ...` line, and the line a run that cannot start ends
+  with. A watcher the main session puts on the driver's standard output is
+  woken by nothing else, and on a wake the session reads only the file
   `read=` names and does what `do=` says: not the log, not the other
-  reports, not CI. Every other line (`FOUND`, `FILED`, `IMPROVE*`, `SUITE`,
-  `RELEASE`, builder runs, `MERGE ... pulled`, `CLEANUP`) is for the log
-  only (the background task's end wakes the session in any case).
+  reports, not CI. Every other line (the original `ESCALATE` line, `FOUND`,
+  `FILED`, `IMPROVE*`, `SUITE`, `RELEASE`, builder runs, `MERGE ... pulled`,
+  `CLEANUP`, `WAKE PUSHED`, the output of the git, cargo, compiler and
+  builder runs it starts) goes to the driver's own log, `DIR/drive.log`
+  (`docs/briefs/drive.log` under `--focus`; ignored by git), which is for
+  debugging only (the background task's end wakes the session in any case).
 
   | WAKE kind | read | do |
   | :--- | :--- | :--- |
-  | `PUSHED` | - | nothing: the driver ran `release.nika` itself (not under `--no-bump`, nor while HEAD holds untested commits: then the next push releases) |
   | `STOP` | - | restart the driver (time limit, `--max` reached) |
   | `CUT` | the report | accept it with a `Supervisor:` line, or file what it names; restart (`brief missing`: `DIR/batch.txt`, put the issue's `#N` line in its place or drop the line; `Result: blocked`, which no `Supervisor:` line clears: file or decide what `Found:` names and write its `#M` under the report's `Needs:`; the restarted driver drops the brief and blocks the issue until `#M` is closed, as it does by itself when it filed the Founds, #1857) |
   | `OWNER` | the report (`DIR/owner.txt` for the open questions) | tell the owner the question; restart |
@@ -364,8 +387,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   | `MERGE` | - | merge `origin/develop` by hand and resolve the sources the line names (`merge left open`: finish or abort it now); restart |
   | `BATCH` | - | no `ready` issue left in the lane (every focus area empty): decide or file the waiting ones (`ready`); restart |
   | `ESCALATE` | - | fix the cause the line names; restart |
+  | `BLAME` | - | develop is red from another lane's push and this lane pushed on (owner, 2026-12-02: who turned it red turns it green): send the sessions the line names (their Claude-Session trailers, `send_message`) the red run and ask them to fix it forward; a name without a session is asked on its push's issue; the driver goes on |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
-  | (the driver's task ended, no `WAKE` line) | the log's last 20 lines | the driver crashed: fix or file the cause the lines show; restart |
+  | (the driver's task ended, no `WAKE` line) | the last 20 lines of `DIR/drive.log` | the driver crashed: fix or file the cause the lines show; restart |
 * **The cycle of one DIR.** `nikaia run scripts/drive.nika -- DIR` with
   `run_in_background` (`--max N` agent runs, default 8; `--dry-run` shows the
   next step; the bug lane with `--no-bump`). It loops on `cycle.nika`: runs
@@ -399,7 +423,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   fail (`ESCALATE drive: ci/LANE holds <sha>, which is not in HEAD's
   history`) for a commit that is on `develop`, hence the `--unshallow`.
   Then a `Monitor` (timeout 30 minutes, re-armed when it expires) on that
-  log greps `^WAKE ` and `DRIVER EXIT`, and once a minute checks with
+  log (it holds only the driver's standard output: the lines that need
+  action, #3069; the rest is in `docs/briefs/LANE/drive.log`) greps `^WAKE `
+  and `DRIVER EXIT`, and once a minute checks with
   `ps -ef | grep "drive.nika -- docs/briefs/LANE"` that the driver still
   runs (`DRIVER GONE` when not). The two limits are the 2 h a `run_in_background` task lives; a detached
   driver is not ended then, so they are raised, and it stops only for what
@@ -470,14 +496,13 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   a fresh QA run before restarting the driver. An empty `DIR/RED` means the
   last report's gate was green (`agent.nika`), and `DIR/qa-input.txt` stays
   from the last red round: neither says the suite is red now; `DIR/suite.log`
-  and `DIR/unpushed.txt` do (prover lane, 2026-10-31). The suite runs on CI
-  (owner, 2026-11-01): the tested sha is force-pushed to `ci/<lane>` (the last
-  part of DIR, `ci/briefs`), so the other lane's unfinished files never enter
-  it and nothing of it lands on this disk; `suite.log` holds the run's link and
-  each failed job's last 200 log lines. `ci-no-run` (no run after 15 minutes)
-  or `ci-timeout` (3 hours) means look at the Actions page, then restart the
-  driver. A develop push of a sha already green on a `ci/` branch skips the
-  heavy jobs. A lane whose pushes its own suite gates runs with
+  and `DIR/unpushed.txt` do (prover lane, 2026-10-31). The suite is the CI
+  run of the lane's own push to `develop` (owner, 2026-12-01; on a
+  `ci/<lane>` branch from 2026-11-01): `suite.log` holds the run's link and
+  each failed job's last 200 log lines; `DIR/develop-pushed.txt` lists the
+  `develop` heads the lane pushed, which says whose a red run is.
+  `ci-no-run` (no run after 15 minutes) or `ci-timeout` (3 hours) means look
+  at the Actions page, then restart the driver. A lane whose pushes its own suite gates runs with
   `--ignore-ci-red`: a red CI line on `develop` (another lane's) no longer stops
   it, and only its bump waits for green; the main lane runs
   without it.
@@ -576,13 +601,13 @@ from a `Found:` (`## Cause not marked`, `## Check missing`).
 
 ## Driver, suite and QA (owner, 2026-10-31)
 
-Builders commit locally and push nothing. After each
-batch the driver has CI run the complete suite (one at a time per checkout,
-lock `target/suite.lock`: it pushes the tested sha to `ci/<lane>`, and the
-whole workflow runs on exactly that commit); green, it pushes the tested
-commit; red, it writes `qa-input.txt` and starts QA
-(`docs/qa-task.md`), at most two rounds, then `ESCALATE`. CI stays the
-final gate for what other sessions push meanwhile.
+Builders commit locally and push nothing. After each block the driver runs
+its short checks and pushes to `develop` when `develop` is green (one landing
+at a time per checkout, lock `target/suite.lock`); the CI run of that push is
+the suite. Red short checks, or a red run of its own push, write
+`qa-input.txt` and start QA (`docs/qa-task.md`), at most two rounds, then
+`ESCALATE`; until its fix is green the other lanes neither merge nor push
+(owner, 2026-12-01).
 
 * **A time limit is raised only by the owner's decision** (owner,
   2026-11-28). A test, a job or a step that runs past its limit is made
@@ -593,6 +618,18 @@ final gate for what other sessions push meanwhile.
   The supervisor checks every QA commit for such a change before it pushes
   it (7786ce8c raised the compiler shards to 900 s for `pre_push_generated`
   and was reverted; the test is #2901).
+* **A baseline is raised only by the owner's decision** (owner,
+  2026-11-30), as a time limit. No builder, QA or supervisor raises a line
+  of `benches/work.baseline` or `benches/perf.baseline`, by hand or with
+  `--bless`, to make the work or perf gate pass: more work is a regression,
+  fixed in the code: whoever turned the gate red looks for an optimization
+  that wins the figure back, anywhere in the compiler or the measured code,
+  not only in the change that tipped it (owner, 2026-12-02). A raise that
+  seems needed goes to the owner as a `decision` issue with its measurement.
+  Lowering is always allowed. The
+  supervisor checks every QA commit for a raised line before it pushes it
+  (3e2ff06b7 raised `grammar_at_build_time.nika` 4644 to 6966 walks and was
+  dropped before its push).
 
 ## Lanes
 
@@ -967,7 +1004,7 @@ rows and `Cut:` lines in `docs/selfhosting-plan.md`.
 * **yaml lane**: #928, #929, #604 (`wip`).
 * **Owed to the supervisor**: version raise / Changelog lines for s922b
   (`fs::Metadata::modified()`, `links()`, `file_id()`, `time::since_epoch()`,
-  #922, ADR-319, ADR-368), s920, s922, b9, b10, b11, b6-b8, b1046; ADR-384
+  #922, ADR-319, ADR-368), s920, s922, b9, b10, b11, b6-b8, b1046; ADR-collections-v4
   lands with s1082's Part III text. **Waiting on the owner**: #1047, #1042.
 * **In force, in no other file**: `drive.nika`'s `drive_push` runs `git pull
   --rebase --autostash` in the shared checkout. Branch

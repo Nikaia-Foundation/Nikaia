@@ -181,7 +181,9 @@ impl Table {
     fn merge(ref mut self, other: Table) {
         for s in other.slots {
             if s.count > 0 {
-                let at = self.slot_of(s.w0, s.w1, s.len, s.name, 0)
+                // The name's own length, which `claim` made `s.len`: so the
+                // name lies inside itself where `slot_of` asks it.
+                let at = self.slot_of(s.w0, s.w1, s.name.len(), s.name, 0)
                 if s.min < self.slots[at].min { self.slots[at].min = s.min }
                 if s.max > self.slots[at].max { self.slots[at].max = s.max }
                 self.slots[at].sum += s.sum

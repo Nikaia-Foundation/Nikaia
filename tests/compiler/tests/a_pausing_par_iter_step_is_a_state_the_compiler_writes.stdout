@@ -1,0 +1,19 @@
+collect 10 60 6
+filter 3: 1 3 5
+count 6
+10,20,30,40,50,60
+nth 3
+fold 210
+fold behind a step 180
+take 2 20
+skip.step_by.zip 1
+kept 6
+for 1
+for 3
+for 5
+for_each 10
+for_each 20
+for_each 30
+for_each 40
+for_each 50
+for_each 60

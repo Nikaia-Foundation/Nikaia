@@ -1,0 +1,17 @@
+error[NK1171]: Grammar `G` has no rule called `nmae`.
+  --> tests/grammar_an_unknown_rule_is_refused.nika:5:32
+   |
+ 5 |     entry rule r -> String = s:nmae -> { s }
+   |                                ^^^^
+   |
+   = note: A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.
+   = help: Did you mean `name`?
+error[NK1171]: Grammar `H` has no rule called `alpha`.
+   --> tests/grammar_an_unknown_rule_is_refused.nika:10:37
+    |
+ 10 |     entry rule r -> String = s:text(alpha+) -> { s }
+    |                                     ^^^^^
+    |
+    = note: A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.
+    = help: Did you mean `alpha1`?
+2 type errors

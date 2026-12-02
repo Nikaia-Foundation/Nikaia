@@ -1,0 +1,29 @@
+// The methods of `Ordering` (ADR-traits-order-v1 D7-D9, #1873): `then_with`
+// runs its lambda only for `Equal`, `reverse` swaps `Less` and `Greater`, and
+// the six `is_*` tests on each variant.
+fn name(o: Ordering) -> String {
+    match o {
+        Ordering::Less => "Less",
+        Ordering::Equal => "Equal",
+        Ordering::Greater => "Greater",
+    }
+}
+
+fn main() throws {
+    let all = [Ordering::Less, Ordering::Equal, Ordering::Greater]
+    let mut runs = 0
+    for o in all {
+        let t = o.then_with fn {
+            runs += 1
+            Ordering::Greater
+        }
+        println(f"{name(o)}.then_with -> {name(t)}")
+    }
+    println(f"lambda ran {runs} time(s)")
+    for o in all {
+        println(f"{name(o)}.reverse -> {name(o.reverse())}")
+    }
+    for o in all {
+        println(f"{name(o)}: eq {o.is_eq()} ne {o.is_ne()} lt {o.is_lt()} gt {o.is_gt()} le {o.is_le()} ge {o.is_ge()}")
+    }
+}

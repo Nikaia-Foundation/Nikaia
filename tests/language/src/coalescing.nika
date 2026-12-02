@@ -35,7 +35,7 @@ test "a jump is the second spelling" {
 }
 
 // The third: saying the value is known to be there, which ends the program
-// with the program's own words rather than with punctuation (ADR-293 D6). Run
+// with the program's own words rather than with punctuation (ADR-collections-v4 D17). Run
 // for the half that matters here - that it is a value afterwards and the
 // program goes on.
 test "panic is the third spelling and the value goes on" {

@@ -524,7 +524,7 @@ impl EmitState {
     }
 
     /// How the checker said this key goes into a map's brackets, where the
-    /// map's keys are owned (ADR-293 D1).
+    /// map's keys are owned (ADR-collections-v4 D12).
     fn map_key(ref self, index: ref Expr, written: bool) -> FactKeyForm? {
         let form = self.facts.map_keys.get((node_key(index), written)) ?? return null
         return form.clone()

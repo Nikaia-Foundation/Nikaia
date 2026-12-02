@@ -817,7 +817,7 @@ fn vc_view_of(at: ref Span, name: ref String, value: ref Expr, outer: ref Vec[Vc
             if ask.mut_viewed.contains(id_of(value) as i64) {
                 return vc_mut_view(at, name, value, outer, ask)
             }
-            // **A cut is a view of what it cuts** (ADR-293 D23, #1363):
+            // **A cut is a view of what it cuts** (ADR-collections-v4 D33, #1363):
             // `let w = v[0..]` and `let c = s[0..<i]` point into `v` and `s`
             // whether or not the `let` was found to lend a place.
             let cut = match index {

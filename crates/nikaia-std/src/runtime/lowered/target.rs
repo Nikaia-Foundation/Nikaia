@@ -6,6 +6,7 @@ pub enum Instruction {
     Crc32c,
     Bmi2,
     Avx2,
+    Sha256,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -13,7 +14,7 @@ pub enum Instruction {
 pub fn level_has(level: &str, i: &Instruction) -> bool {
     match level {
         "x86-64-v2" => *i == Instruction::Crc32c,
-        "x86-64-v3" | "x86-64-v4" => true,
+        "x86-64-v3" | "x86-64-v4" => *i != Instruction::Sha256,
         _ => false,
     }
 }

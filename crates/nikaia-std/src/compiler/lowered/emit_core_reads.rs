@@ -227,8 +227,13 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_viewed_arguments<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut caught = false;
         let call = match value {
-            Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expr },
+            Expr::TryCatch { expr, .. } => {
+                let expr = nikaia_std::boxed::open(expr);
+                caught = true;
+                expr
+            },
             _ => value,
         };
         let args = match call {
@@ -240,7 +245,7 @@ impl EmitState {
             _ => return Ok(()),
         };
         let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let contract = match self.own_contracts.functions.get(&callee) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let borrows = contract.borrows.copy_owned();
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -257,6 +262,7 @@ impl EmitState {
                 _ => false,
             };
             if !made { continue; }
+            if caught && (self.emit_call_fails(world, arg) || self.emit_catch_nests_a_failure(world, arg)) { continue; }
             let key = node_key(arg);
             walk.held.remove(&key);
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
@@ -588,7 +594,7 @@ impl EmitState {
             },
             _ => return true,
         };
-        let c = match self.own_contracts.functions.get(&scope.function) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         let mut at: i64 = 0;
         while at < signature.params.len() as i64 {
@@ -604,7 +610,7 @@ impl EmitState {
     }
     pub(crate) fn emit_read_ordinal(&self, at: i64) -> String {
         let all: Vec<&'static str> = vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-        nikaia_std::block::Text::from((*nikaia_std::index::get(&all, nikaia_std::index::at(at))).to_string())
+        nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&all, (at) as usize) }).to_string())
     }
     pub(crate) fn emit_read_joined_channel(&self, world: &EmitWorld<'_, '_, '_, '_>, branches: &[&Expr]) -> String {
         let joined = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, branches);
@@ -637,9 +643,9 @@ impl EmitState {
         }
         let mut queued = false;
         let mut wrapper: String = String::from("");
-        if self.facts.settle_fns.contains_key(&scope.function) {
+        if self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&scope.function)) {
             queued = true;
-            let failing = nikaia_std::index::or(self.facts.settle_fns.get(&scope.function), || false);
+            let failing = nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&scope.function)), || false);
             let kind = emit_settle_kind(host.overlaps_user_code());
             if failing && fallible && channel == "std::boxed::Box<dyn std::error::Error>" { wrapper = format!("nikaia_std::cleanup::branch_after::<{}, _, _, _>", kind); } else { wrapper = format!("nikaia_std::cleanup::branch::<{}, _, _>", kind); }
         }

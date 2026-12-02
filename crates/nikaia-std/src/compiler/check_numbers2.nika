@@ -335,7 +335,7 @@ impl CheckState {
         return Ty::Named { name: name, args: [element], view: false }
     }
 
-    /// **A `collect` that builds what its position asks** (ADR-293 D25): a map,
+    /// **A `collect` that builds what its position asks** (ADR-collections-v4 D35): a map,
     /// a set or text, which the language below's own `collect` builds when
     /// nothing overrides the type it reads off the place; and any of these or a
     /// list as `C[T]?` from items of `T?` (#1161).
@@ -352,7 +352,7 @@ impl CheckState {
         if made.len() != 1 || type_last_segment(found_name) != "Vec" {
             return null
         }
-        // **Items of `T?` into a declared `C[T]?`** (ADR-293 D25, #1161): the
+        // **Items of `T?` into a declared `C[T]?`** (ADR-collections-v4 D35, #1161): the
         // whole is `null` at the first `null` item, as the language below's
         // `collect` into an `Option` builds it.
         let mut item = made[0].clone()
@@ -393,7 +393,7 @@ impl CheckState {
     }
 }
 
-/// **A `collect` of `T?` items into a declared `C[T]?`** (ADR-293 D25,
+/// **A `collect` of `T?` items into a declared `C[T]?`** (ADR-collections-v4 D35,
 /// #1161): the whole is the option, built by the language below's `collect`,
 /// so it takes no `Some` around it.
 fn a_collect_into_an_option(world: ref CheckWorld, found: ref Ty, want: ref Ty, value: ref Expr) -> bool sync {

@@ -50,7 +50,7 @@ fn bounds_around(
 	words: ref winnow_grammar::InternerContext,
 ) -> Around {
 	let mut around = Around {
-		functions: collections::BTreeMap(),
+		functions: bm_free_functions(ledgers),
 		changing_methods: bm_changing_methods(ledgers),
 		changing_receivers: collections::BTreeSet(),
 		frames: collections::BTreeMap(),
@@ -173,6 +173,7 @@ fn frame_context(
 		text_scalars: collections::BTreeSet(),
 		returns: collections::BTreeMap(),
 		owner: "",
+		questions: [],
 	}
 }
 

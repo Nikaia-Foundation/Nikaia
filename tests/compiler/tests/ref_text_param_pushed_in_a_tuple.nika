@@ -1,0 +1,33 @@
+// #2756: a text parameter pushed into a list of tuples with a text part
+// lowers to a list of views of the caller's text; the caller's list is bound
+// again after that text, so it is dropped first (ADR-282 D2: `ref String`
+// and `String` mean the same).
+fn hold(name: ref String, mut into: Vec[(u32, String)]) {
+    into.push((1, name))
+}
+
+fn hold_plain(name: String, mut into: Vec[(u32, String)]) {
+    into.push((2, name))
+}
+
+fn hold_nested(name: String, mut into: Vec[(u32, (bool, String))]) {
+    into.push((3, (true, name)))
+}
+
+fn main() throws {
+    let mut v: Vec[(u32, String)] = []
+    let mut n = String()
+    n.push_str("x")
+    hold(n, v)
+    println(v.len())
+    let mut w: Vec[(u32, String)] = []
+    let mut m = String()
+    m.push_str("y")
+    hold_plain(m, w)
+    println(w.len())
+    let mut u: Vec[(u32, (bool, String))] = []
+    let mut k = String()
+    k.push_str("z")
+    hold_nested(k, u)
+    println(u.len())
+}

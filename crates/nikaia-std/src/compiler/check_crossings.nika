@@ -477,28 +477,41 @@ fn check_crossings_settle(mut state: CheckState, fails: bool, pauses: bool) sync
 fn check_crossings_a_value_with_a_cleanup_made(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, ty: ref Ty, span: ref Span) sync {
     let held = state.cleanup_of(world, ty) ?? return
     check_crossings_settle(state, held.fails, held.pauses)
-    if !held.pauses || !state.discarded.contains(id_of(expr) as i64) {
+    if state.discarded.contains(id_of(expr) as i64) {
+        check_crossings_a_value_with_a_cleanup_dies_here(state, world, ty, span)
+    }
+}
+
+/// **A value made here dies here** (ADR-297 D3): unused (#2588), lent to a
+/// call (#2589), read through a field or lent as a receiver (#2866). A
+/// cleanup that may pause is refused in a `sync` function and under a lock.
+fn check_crossings_a_value_with_a_cleanup_dies_here(mut state: CheckState, world: ref CheckWorld, ty: ref Ty, span: ref Span) sync {
+    let held = state.cleanup_of(world, ty) ?? return
+    if !held.pauses {
         return
     }
     state.a_cleanup_that_may_pause(held.owner, span)
     state.a_pausing_cleanup_in_a_sync_body(held.owner, held.owner, span, false)
 }
 
-/// **A value with a cleanup dies in this function**, a `let`'s or a kept
-/// parameter's: the function settles it, the settle is a pause, and a cleanup
-/// that can fail is the function's to declare. Whether it can fail, where it
-/// has a cleanup at all.
-fn check_crossings_a_value_with_a_cleanup_dying(mut state: CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty, span: ref Span) -> bool? sync {
-    let held = state.cleanup_of(world, ty) ?? return null
+/// **A parameter the function keeps, with a cleanup** (ADR-297 D2): it dies
+/// in the function unless it is handed back, so its refusals wait as a
+/// `let`'s do (#2877): `NK2202` in a `sync` function and `NK2605` are said at
+/// the function's end, unless `return r` or the body's value `r` hands it on,
+/// or `close()` closes it on every path.
+fn check_crossings_a_kept_parameter_with_a_cleanup(mut state: CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty, span: ref Span) sync {
+    let held = state.cleanup_of(world, ty) ?? return
     check_crossings_settle(state, held.fails, held.pauses)
     if held.pauses {
         state.a_cleanup_that_may_pause(name, span)
-        state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, false)
+        state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, true)
     }
-    if held.fails {
-        state.a_failing_cleanup_undeclared(name, ty, held.owner, span)
+    if !held.fails {
+        return
     }
-    return held.fails
+    let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
+    let finding = refused ?? return
+    state.a_failing_cleanup_held(name, finding, span)
 }
 
 /// **A value with a cleanup, bound by a `let`** (ADR-297 D2, D3): the block
@@ -619,8 +632,9 @@ fn check_crossings_a_scope_that_pauses(mut state: CheckState, args: ref Vec[Expr
     state.a_call_that_may_pause("task::scope", true, false, span)
 }
 
-/// Which counterpart in `nikaia_std::seq` a pausing lambda handed to `key`
-/// is lowered to, where there is one.
+/// Which pausing form a lambda handed to `key` is lowered to, where there is
+/// one: a step of the state the compiler writes, or the function it declares
+/// for an eager entry (ADR-233 D2).
 fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) -> FactPausing? sync {
     if key == "Seq::map" {
         if chained {
@@ -661,7 +675,7 @@ fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) 
     return null
 }
 
-/// The counterpart in `nikaia_std::seq` that runs a `par_iter` step's
+/// The state the compiler writes that runs a `par_iter` step's
 /// pausing lambda as one task per element (ADR-async-v7 D25), where `key` is
 /// one of the three steps whose lambda may pause (D24).
 fn check_crossings_fanned(key: ref String) -> String? sync {

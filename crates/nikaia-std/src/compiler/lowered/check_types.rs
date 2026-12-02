@@ -213,6 +213,8 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
     if found.is_a_view() && !want.is_a_view() && found.owned().text() == want_text { return String::from("Write `.clone()` to turn this view into a value of its own."); }
     if want_text == "time::Duration" && a_number_name(&found_text) { return String::from("Make the number a span: `20.seconds()` or `20.millis()`."); }
     if a_number_name(&found_text) && a_number_name(&want_text) { return format!("Convert it with `as {}`. A number goes into another type on its own only where every value it can hold fits.", want_text); }
+    let thrown = handle_said_set(found);
+    if !thrown.is_empty() && handle_set(want, false).is_none() && found.shown() == want.shown() { return format!("A written `{}` names no error set, so it takes only a task that cannot fail, and this task can throw {}; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).", want.shown(), thrown); }
     if found.shown() == want.shown() && !found.is_a_view() && !want.is_a_view() { return format!("Make it {}.", spoken(want, Some(found))); }
     let keeps_where_lent = code_keeps_where_lent(found, want);
     let found_written = if keeps_where_lent { nikaia_std::index::or(code_as_written(found), || found_text.into()) } else { nikaia_std::block::Text::from(found_text.to_string()) };
@@ -348,8 +350,8 @@ pub(crate) fn wholly_known(ty: &Ty) -> bool {
     match ty {
         Ty::Unknown => false,
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); wholly_known(inner) },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in parts.iter() { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found }),
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => true,
     }
 }
@@ -374,9 +376,9 @@ pub(crate) fn is_a_literal_other_than(expr: &Expr, kind: &str) -> bool {
 
 pub(crate) fn a_copied_part(ty: &Ty, copies: &collections::BTreeSet<String>) -> bool {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if name == "Array" { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in args.iter() { if !__nikaia_apply(__nikaia_item, |arg| { a_count(arg) || a_copied_part(arg, copies) }) { __nikaia_found = false; break; } } __nikaia_found }) } else { !view && args.is_empty() && (a_copied_scalar(name) || copies.contains(name)) } },
+        Ty::Named { name, args, view } => { let view = *view; if name == "Array" { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { a_count(arg) || a_copied_part(arg, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }) } else { !view && args.is_empty() && (a_copied_scalar(name) || copies.contains(nikaia_std::index::as_text(&name))) } },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_copied_part(inner, copies) },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in parts.iter() { if !__nikaia_apply(__nikaia_item, |part| { a_copied_part(part, copies) }) { __nikaia_found = false; break; } } __nikaia_found }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copied_part(part, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
     }
 }

@@ -113,9 +113,9 @@ impl CheckState {
                 _ => String::from(""),
             };
             if name == "" { continue; }
-            let bounds = match self.type_parameters.get(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut allowed = false;
-            for bound in bounds.iter() { if !world.own.traits.contains_key(bound) && (bound == "Ord" || !ordering && (bound == "Eq" || bound == "Hash")) { allowed = true; } }
+            for bound in bounds.iter() { if !world.own.traits.contains_key(nikaia_std::index::as_text(&bound)) && (bound == "Ord" || !ordering && (bound == "Eq" || bound == "Hash")) { allowed = true; } }
             if allowed { return; }
             let mut symbol: &'static str = "==";
             let mut needs: &'static str = "Eq";
@@ -203,6 +203,13 @@ pub(crate) fn arith_the_variable_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 }
 
 pub(crate) fn arith_structural(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. } | Expr::If { .. } | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Match { .. } | Expr::Select(_, _) | Expr::Return(_, _) | Expr::Throw(_, _) | Expr::TryCatch { .. } | Expr::Range { .. } | Expr::Continue(_) | Expr::Break(_)) }
+
+pub(crate) fn arith_a_bare_task(expr: &Expr) -> bool {
+    match expr {
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); !matches!(inner, Expr::Closure { .. }) },
+        _ => false,
+    }
+}
 
 pub(crate) fn arith_a_name(expr: &Expr) -> bool { matches!(expr, Expr::Variable(_, _)) }
 
@@ -327,7 +334,7 @@ impl CheckState {
             _ => return,
         };
         #[allow(unused_mut)] let mut numeric: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        if kind == "struct" && self.structs.contains_key(&name) { numeric = arith_numeric_fields(match *nikaia_std::index::get(&self.structs, &name) { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if kind == "struct" && self.structs.contains_key(nikaia_std::index::as_text(&name)) { numeric = arith_numeric_fields(match *nikaia_std::index::get(&self.structs, &name) { Some(__nikaia_value) => __nikaia_value, None => return }); }
         let mut field: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut numeric = numeric;
         if numeric.len() == 1 && declared_with_no_arithmetic(&world.here, other).is_none() {
             let bound = arith_a_variable(side, world);
@@ -351,7 +358,7 @@ impl CheckState {
     pub(crate) fn a_value_of_no_known_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) {
         let open = arith_a_number_literal(expr) || self.number_shaped(world, expr) || self.a_call_of_open_members(world, expr) || self.a_name_of_an_open_comptime(world, expr) || self.a_member_of_an_open_argument(world, expr) || self.a_coalesce_of_numbers(world, expr) || arith_a_named_call(world, expr, "asset");
         let said = arith_a_name(expr);
-        let structural = arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
+        let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
         let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(&world.here, world, expr) || self.refused_where_it_is_lowered(world, expr);
         let of_an_unknown = self.a_member_of_an_unknown(world, expr);
         if said || per_call || of_an_unknown {
@@ -421,16 +428,34 @@ impl CheckState {
         };
         if args.is_empty() { return false; }
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(nikaia_std::index::get(&args, 0)) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in calls.iter().copied() { if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) }) { __nikaia_found = false; break; } } __nikaia_found })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match calls.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) || self.a_member_of_an_open_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_of_an_unknown(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.is_an_unknown_name(world, base) },
+            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; self.is_an_unknown_name(world, base) || self.an_unknown_part_of(world, base, world.words.resolve(name)) },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.is_an_unknown_name(world, receiver) },
             _ => false,
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_unknown_part_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, field: &str) -> bool {
+        let local = match base {
+            Expr::Variable(n, _) => { let n = *n; match self.binding(world.words.resolve(n)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+            _ => return false,
+        };
+        let parts = match local.ty {
+            Ty::Tuple(tys) => tys,
+            _ => return false,
+        };
+        let mut i = 0;
+        for part in parts.iter() {
+            if format!("{}", i) == field { return part.is_unknown(); }
+            i += 1;
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -27,7 +27,7 @@ impl CodeNames {
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn eq(&self, _other: &Self) -> bool { true }
+    pub fn eq(&self, _other: &Self) -> bool { true }
 }
 impl PartialEq for CodeNames {
     fn eq(&self, other: &Self) -> bool { CodeNames::eq(self, other) }
@@ -37,7 +37,7 @@ impl Eq for CodeNames {}
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn hash(&self, _into: &mut Hasher) { }
+    pub fn hash(&self, _into: &mut Hasher) { }
 }
 impl std::hash::Hash for CodeNames {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) { CodeNames::hash(self, state) }
@@ -218,8 +218,18 @@ pub(crate) fn handle_marker_set(marker: &Ty) -> collections::BTreeSet<String> {
     out
 }
 
+pub fn handle_said_set(ty: &Ty) -> String {
+    let raw = match handle_set(ty, false) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let mut out: String = String::from("");
+    for error in raw.iter() {
+        if !out.is_empty() { out.push_str(" or "); }
+        if error == "?" { out.push_str("any error"); } else { out.push_str(&format!("`{}`", error)); }
+    }
+    out
+}
+
 pub(crate) fn set_within(inner: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>) -> bool {
-    for member in inner.iter() { if !outer.contains(member) { return false; } }
+    for member in inner.iter() { if !outer.contains(nikaia_std::index::as_text(&member)) { return false; } }
     true
 }
 
@@ -362,9 +372,9 @@ pub(crate) fn a_whole_view(ty: &Ty) -> bool {
 
 pub(crate) fn holds_a_view(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found }) },
+        Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Ty::Var { view, .. } => { let view = *view; view },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_a_view(inner) },
         Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
             Some(__nikaia_it) => Some(__nikaia_it.holds_views()),
@@ -388,11 +398,11 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
                 if values { return Some(String::from("values")); }
                 return None;
             }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found }) { return Some(String::from("items")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(String::from("items")); }
             return None;
         },
         Ty::Tuple(parts) => {
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found }) { return Some(String::from("parts")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(String::from("parts")); }
             return None;
         },
         Ty::Nullable(inner) => {
@@ -445,6 +455,8 @@ pub(crate) fn parts_said_as_own(parts: &str) -> String {
 pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     let written = ty_shown(ty);
     if code_names_its_from(ty) { return format!("`{}`", written); }
+    let thrown = handle_said_set(ty);
+    if !thrown.is_empty() { return format!("{} `{}` whose task can throw {}", article_of(&written), written, thrown); }
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { format!("a view of {} `{}`", article_of(&written), written) } else { format!("{} `{}`", article_of(&written), written) };
         let parts = viewed_parts(ty);
@@ -623,18 +635,17 @@ pub(crate) fn word_off(tail: &str, word: &str) -> Option<String> {
 }
 
 pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut rest: String = nikaia_std::block::Text::from(viewed.to_string());
     let mut mutable = false;
     if rest.starts_with("mut ") {
         mutable = true;
-        let shorter = __keep_frame.put(cut(&rest, 4, 0));
+        let shorter = cut(&rest, 4, 0);
         rest = nikaia_std::block::Text::from(shorter.trim_start().to_string());
     }
     let mut absent = false;
     if rest.ends_with('?') {
         absent = true;
-        let shorter = __keep_frame.put(cut(&rest, 0, 1));
+        let shorter = cut(&rest, 0, 1);
         rest = nikaia_std::block::Text::from(shorter.trim_end().to_string());
     }
     let mut slice = false;
@@ -1444,7 +1455,7 @@ pub(crate) fn erased_each(parts: &[Ty], parameters: &collections::BTreeSet<Strin
 }
 
 pub(crate) fn erased_name(name: &str, args: &[Ty], view: bool, parameters: &collections::BTreeSet<String>) -> Ty {
-    if args.is_empty() && parameters.contains(name) { return Ty::Unknown; }
+    if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: erased_each(args, parameters), view }
 }
 
@@ -1455,13 +1466,29 @@ pub(crate) fn parameterised_each(parts: &[Ty], parameters: &collections::BTreeSe
 }
 
 pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters: &collections::BTreeSet<String>) -> Ty {
-    if args.is_empty() && parameters.contains(name) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
+    if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: parameterised_each(args, parameters), view }
 }
 
 pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
     match pattern {
-        Ty::Var { name, .. } => { if !out.contains_key(name) { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } },
+        Ty::Var { name, .. } => {
+            let before = out.get(nikaia_std::index::as_text(&name));
+            if before.is_none() { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } else if bind_only_null(match before { Some(__nikaia_value) => __nikaia_value, None => return }) && !actual.is_unknown() && !bind_only_null(actual) {
+                let held = match actual {
+                    Ty::Nullable(_) => actual.clone(),
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(actual.clone())),
+                };
+                out.insert(nikaia_std::block::Text::from(name.to_string()), held);
+            } else if bind_only_null(actual) {
+                let known = match before { Some(__nikaia_value) => __nikaia_value, None => return };
+                let held = match known {
+                    Ty::Nullable(_) => return,
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(known.clone())),
+                };
+                out.insert(nikaia_std::block::Text::from(name.to_string()), held);
+            }
+        },
         Ty::Named { name, args, .. } => { bind_named(name, args, actual, out); },
         Ty::Seq { item, .. } => {
             let item = nikaia_std::boxed::open(item);
@@ -1479,6 +1506,13 @@ pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, T
             }
         },
         _ => { },
+    }
+}
+
+pub(crate) fn bind_only_null(ty: &Ty) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() },
+        _ => false,
     }
 }
 
@@ -1543,7 +1577,7 @@ pub fn substitute(ty: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
 }
 
 pub(crate) fn substituted(name: &str, view: bool, bound: &collections::BTreeMap<String, Ty>) -> Ty {
-    if !bound.contains_key(name) { return Ty::Unknown; }
+    if !bound.contains_key(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
     let found = nikaia_std::index::or(match *nikaia_std::index::get(&bound, name) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1603,7 +1637,7 @@ pub fn qualify(ty: &Ty, module: &str, declared: &collections::BTreeSet<String>) 
 }
 
 pub(crate) fn qualified_name(name: &str, module: &str, declared: &collections::BTreeSet<String>) -> String {
-    if declared.contains(name) { return format!("{}::{}", module, name); }
+    if declared.contains(nikaia_std::index::as_text(&name)) { return format!("{}::{}", module, name); }
     nikaia_std::block::Text::from(name.to_string())
 }
 
@@ -1646,7 +1680,7 @@ pub(crate) fn renamed_path(name: &str, renames: &collections::BTreeMap<String, S
     for at in 0..c.len() as i64 {
         if unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' {
             let package = between(&c, 0, at);
-            if renames.contains_key(&package) {
+            if renames.contains_key(nikaia_std::index::as_text(&package)) {
                 let ours = nikaia_std::index::or(*nikaia_std::index::get(&renames, &package), || "");
                 let rest = between(&c, at, c.len() as i64);
                 return format!("{}{}", ours, rest);
@@ -1679,7 +1713,7 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
         let last = nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string());
-        let mut held = nikaia_std::index::or(keys.remove(&last), || vec![].into());
+        let mut held = nikaia_std::index::or(keys.remove(nikaia_std::index::as_text(&last)), || vec![].into());
         held.push(nikaia_std::block::Text::from(key.to_string()));
         keys.insert(last, held);
     }

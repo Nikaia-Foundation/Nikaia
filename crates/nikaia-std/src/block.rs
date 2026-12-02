@@ -394,6 +394,15 @@ impl<T: ?Sized> DeepSize for std::rc::Rc<T> {
     }
 }
 
+/// **A held view has no deep size where it crosses**: its text is a stream
+/// buffer's, counted in the pool that read it (ADR-stream-buffers-v1 D2, D3),
+/// and its handle keeps that buffer alive, as an `Arc` does.
+impl<K: ::tether::Counted> DeepSize for ::tether::Held<K> {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
 /// **A closure counts its own size** (decision (a)): its captures stay
 /// counted where it was made.
 impl<F: ?Sized> DeepSize for crate::func::Kept<F> {

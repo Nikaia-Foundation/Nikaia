@@ -114,6 +114,39 @@ pub struct Sharing {
     /// The count every slot's class got, by the slot key `function::value` -
     /// the internal slots too, which the emitter lowers.
     pub counts: collections::BTreeMap[String, Count],
+    /// The functions reached by values of both kinds, and where each call
+    /// goes (ADR-threads-v1 D4).
+    pub instancing: Instancing,
+}
+
+/// **One instance per representation** (ADR-threads-v1 D4): a function a
+/// value that may cross reaches and one that may not reaches is written
+/// twice, plain under its own name and atomic as `name__atomic`, and each
+/// call is routed by what its argument's class was proven to be.
+pub struct Instancing {
+    /// The functions that have an atomic instance beside the plain one.
+    pub instances: collections::BTreeSet[String],
+    /// The slots of those functions the instance decides: atomic in the
+    /// atomic instance, plain in the plain one.
+    pub values: collections::BTreeSet[String],
+    /// The calls routed to an atomic instance, by the callee's node: `true`
+    /// where the call follows the instance of the function it is written in,
+    /// `false` where it goes to the atomic one from every instance.
+    pub routes: collections::BTreeMap[i64, bool],
+}
+
+/// No function written twice.
+pub fn no_instancing() -> Instancing {
+    return Instancing { instances: collections::BTreeSet(), values: collections::BTreeSet(), routes: collections::BTreeMap() }
+}
+
+/// A handle handed to a function that may be written once per
+/// representation: joined only where it is not (ADR-threads-v1 D4).
+pub struct HandedOn {
+    pub from: String,
+    pub to: String,
+    pub callee: String,
+    pub node: i64,
 }
 
 impl Sharing {
@@ -150,6 +183,7 @@ fn every_count_plain(mut sharing: Sharing) {
         }
         sharing.summaries.insert(function.clone(), plain)
     }
+    sharing.instancing = no_instancing()
 }
 
 /// What `--sharing` prints: one line per `Shared` value, the reason beside
@@ -173,6 +207,9 @@ pub fn sharing_report(sharing: ref Sharing) -> String {
         out.push_str(ref f"    {padded_right(count, 7)} `{decision.value}` ({decision.ty})\n")
         out.push_str(ref why_line(decision))
         out.push_str(ref kept_line(decision.kept_its_lock))
+        if sharing.instancing.values.contains(slot(decision.function, decision.value)) {
+            out.push_str(ref f"             atomic in `{decision.function}__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v1 D4)\n")
+        }
         for site in decision.copied_out {
             out.push_str(ref f"             copied out: {site} each time - `access` reads it in place\n")
         }
@@ -206,6 +243,14 @@ pub fn sharing_report(sharing: ref Sharing) -> String {
         out.push_str(ref f"  {mark} {said} - {remedy}\n")
     }
     out.push_str("The ones that need a contract get sharper as `std`'s contracts grow.\n")
+    // ADR-threads-v1 D4: a function both kinds reach is written once per
+    // representation.
+    if sharing.instancing.instances.len() > 0 {
+        out.push_str("\nWritten once per representation, each call going to the one its argument's class was proven to need:\n")
+        for function in sharing.instancing.instances {
+            out.push_str(ref f"    `{function}`: plain `{function}`, atomic `{function}__atomic`\n")
+        }
+    }
     return out
 }
 
@@ -492,11 +537,230 @@ pub struct Slots {
     /// Where a `get` copies a value that does not copy cheaply out of its
     /// lock, by slot (ADR-281 D16).
     pub copies: Vec[(String, String)],
+    /// The functions a call does not join to its arguments' classes at once
+    /// (ADR-threads-v1 D4): this file's own free functions, not public.
+    pub candidates: collections::BTreeSet[String],
+    /// The handles handed to one of them, joined or instanced in `decided`.
+    pub edges: Vec[HandedOn],
 }
 
 impl Slots {
     pub fn new(declared_here: collections::BTreeSet[String]) -> Slots {
-        return Slots { declared_here: declared_here, handles: collections::BTreeMap(), index: collections::BTreeMap(), parent: [], forced: [], duplicated: [], moved: [], held_together: [], copies: [] }
+        return Slots { declared_here: declared_here, handles: collections::BTreeMap(), index: collections::BTreeMap(), parent: [], forced: [], duplicated: [], moved: [], held_together: [], copies: [], candidates: collections::BTreeSet(), edges: [] }
+    }
+
+    /// A handle handed to `callee`'s parameter at the call `node`: one class
+    /// at once, unless the callee may be written once per representation.
+    pub fn reaches(ref mut self, from: ref String, to: ref String, callee: ref String, node: i64) {
+        if node < 0 || !self.candidates.contains(callee) {
+            self.join(from, to)
+            return
+        }
+        self.id(from)
+        self.id(to)
+        self.edges.push(HandedOn { from: from.clone(), to: to.clone(), callee: callee.clone(), node: node })
+    }
+
+    /// The count each forced class gets, as `decided` gives it; a class
+    /// that is not in here is plain.
+    fn forced_kinds(ref mut self) -> collections::BTreeMap[i64, Count] {
+        let mut floor: collections::BTreeSet[i64] = collections::BTreeSet()
+        let mut forced_roots: collections::BTreeSet[i64] = collections::BTreeSet()
+        let forced = self.forced.clone()
+        for one in forced {
+            let root = self.class_of(one.key)
+            forced_roots.insert(root)
+            if one.fallback != null {
+                floor.insert(root)
+            }
+        }
+        let held = self.held_roots()
+        let not_a_word = self.roots_not_a_word()
+        let mut kinds: collections::BTreeMap[i64, Count] = collections::BTreeMap()
+        for root in forced_roots {
+            if floor.contains(root) || held.contains(root) || not_a_word.contains(root) {
+                kinds.insert(root, Count::Atomic)
+            } else {
+                kinds.insert(root, Count::Word)
+            }
+        }
+        return kinds
+    }
+
+    fn held_roots(ref mut self) -> collections::BTreeSet[i64] {
+        let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
+        let together = self.held_together.clone()
+        for key in together {
+            held.insert(self.class_of(key))
+        }
+        return held
+    }
+
+    fn roots_not_a_word(ref mut self) -> collections::BTreeSet[i64] {
+        let mut not_a_word: collections::BTreeSet[i64] = collections::BTreeSet()
+        let keys: Vec[String] = handle_keys(self)
+        for key in keys {
+            let root = self.class_of(key)
+            if !holds_a_word(handle_type(self, key)) {
+                not_a_word.insert(root)
+            }
+        }
+        return not_a_word
+    }
+
+    /// Every slot key, by its class.
+    fn members_by_root(ref mut self) -> collections::BTreeMap[i64, Vec[String]] {
+        let mut keys: Vec[String] = []
+        for key in self.index.keys() {
+            keys.push(key.clone())
+        }
+        let mut members: collections::BTreeMap[i64, Vec[String]] = collections::BTreeMap()
+        for key in keys {
+            let root = self.class_of(key)
+            members.entry(root).or_insert([]).push(key.clone())
+        }
+        return members
+    }
+
+    /// **Which functions get one instance per representation**
+    /// (ADR-threads-v1 D4). A callee is written twice where its parameters
+    /// are one class that holds nothing but its own slots, that nothing
+    /// forces and that is not a word; where each call hands it one class;
+    /// and where its callers hand it both a plain and an atomic one. Every
+    /// other handed handle joins the parameter's class, as a call always
+    /// did, until no join changes the answer. A callee every caller hands an
+    /// atomic class is atomic, under its one name.
+    fn instanced(ref mut self) -> Instancing {
+        let mut out = no_instancing()
+        let mut changed = true
+        while changed && self.edges.len() > 0 {
+            changed = false
+            let kinds = self.forced_kinds()
+            let held = self.held_roots()
+            let not_a_word = self.roots_not_a_word()
+            let members = self.members_by_root()
+            let edges = self.edges.clone()
+            let mut roots_of: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
+            let mut sources_of: collections::BTreeMap[i64, collections::BTreeSet[i64]] = collections::BTreeMap()
+            for edge in edges {
+                let to = self.class_of(edge.to)
+                let from = self.class_of(edge.from)
+                roots_of.entry(edge.callee.clone()).or_insert(collections::BTreeSet()).insert(to)
+                sources_of.entry(edge.node).or_insert(collections::BTreeSet()).insert(from)
+            }
+            let mut unfit: collections::BTreeSet[String] = collections::BTreeSet()
+            for (callee, roots) in roots_of {
+                if roots.len() != 1 {
+                    unfit.insert(callee.clone())
+                    continue
+                }
+                let own = f"{callee}::"
+                for root in roots {
+                    if kinds.contains_key(root) || held.contains(root) || !not_a_word.contains(root) {
+                        unfit.insert(callee.clone())
+                    }
+                    for key in members[root]?.clone() ?? [] {
+                        if !key.starts_with(ref own) {
+                            unfit.insert(callee.clone())
+                        }
+                    }
+                }
+            }
+            for edge in edges {
+                let from = self.class_of(edge.from)
+                let one_class = (sources_of[edge.node]?.len() ?? 0) == 1
+                if !one_class || (kinds[from] ?? Count::Plain) == Count::Word {
+                    unfit.insert(edge.callee.clone())
+                }
+            }
+            let mut kept: Vec[HandedOn] = []
+            for edge in edges {
+                if unfit.contains(edge.callee) {
+                    self.join(edge.from, edge.to)
+                    changed = true
+                } else {
+                    kept.push(edge.clone())
+                }
+            }
+            self.edges = kept
+        }
+        if self.edges.len() == 0 {
+            return out
+        }
+        // Each callee's class, and which kinds reach it: a caller's own
+        // instanced class hands on what reaches the caller.
+        let kinds = self.forced_kinds()
+        let edges = self.edges.clone()
+        let mut owner_of: collections::BTreeMap[i64, String] = collections::BTreeMap()
+        let mut root_of: collections::BTreeMap[String, i64] = collections::BTreeMap()
+        for edge in edges {
+            let to = self.class_of(edge.to)
+            owner_of.insert(to, edge.callee.clone())
+            root_of.insert(edge.callee.clone(), to)
+        }
+        let mut plain: collections::BTreeSet[String] = collections::BTreeSet()
+        let mut atomic: collections::BTreeSet[String] = collections::BTreeSet()
+        let mut growing = true
+        while growing {
+            growing = false
+            for edge in edges {
+                let from = self.class_of(edge.from)
+                let mut gives_plain = false
+                let mut gives_atomic = false
+                let owner = owner_of[from]
+                if owner != null {
+                    let caller = owner ?? ""
+                    gives_plain = plain.contains(caller)
+                    gives_atomic = atomic.contains(caller)
+                } else if kinds.contains_key(from) {
+                    gives_atomic = true
+                } else {
+                    gives_plain = true
+                }
+                if gives_plain && !plain.contains(edge.callee) {
+                    plain.insert(edge.callee.clone())
+                    growing = true
+                }
+                if gives_atomic && !atomic.contains(edge.callee) {
+                    atomic.insert(edge.callee.clone())
+                    growing = true
+                }
+            }
+        }
+        let members = self.members_by_root()
+        for (callee, root) in root_of {
+            if plain.contains(callee) && atomic.contains(callee) {
+                out.instances.insert(callee.clone())
+                for key in members[root]?.clone() ?? [] {
+                    out.values.insert(key.clone())
+                }
+            } else if atomic.contains(callee) {
+                let listed = members[root] ?? continue
+                if listed.len() == 0 {
+                    continue
+                }
+                let key = listed[0].clone()
+                self.forced.push(Forced { key: key, why: f"every call of `{callee}` hands it a value that may cross a thread (ADR-threads-v1 D4)", fallback: null })
+            }
+        }
+        for edge in edges {
+            if !out.instances.contains(edge.callee) {
+                continue
+            }
+            let from = self.class_of(edge.from)
+            let owner = owner_of[from]
+            if owner != null {
+                let caller = owner ?? ""
+                if out.instances.contains(caller) {
+                    out.routes.insert(edge.node, true)
+                } else if atomic.contains(caller) {
+                    out.routes.insert(edge.node, false)
+                }
+            } else if kinds.contains_key(from) {
+                out.routes.insert(edge.node, false)
+            }
+        }
+        return out
     }
 
     /// The slot's number in the union-find, made where it has none.
@@ -619,6 +883,7 @@ fn before_last(text: ref String, separator: ref String) -> String {
 /// the reason beside every atomic one, and the per-function summary.
 pub fn decided(mut slots: Slots) -> Sharing {
     slots.foreign_slots_hold_the_floor()
+    let instancing = slots.instanced()
     // Of two reasons, the one that is a crossing rather than an admission of
     // ignorance: ADR-292 D2, of two true answers the one somebody can act on.
     let mut why_of: collections::BTreeMap[i64, String] = collections::BTreeMap()
@@ -690,7 +955,7 @@ pub fn decided(mut slots: Slots) -> Sharing {
         }
         summaries.insert(function.clone(), in_class_order(found))
     }
-    return Sharing { decisions: decisions, summaries: summaries, counts: counts }
+    return Sharing { decisions: decisions, summaries: summaries, counts: counts, instancing: instancing }
 }
 
 // The row a class's reason is, or none where the reason is a crossing.
@@ -1064,16 +1329,19 @@ pub struct SharingMoves {
     pub stored_fields: collections::BTreeSet[(i64, String)],
     /// The handles each task duplicates, by its lambda.
     pub task_handles: collections::BTreeSet[(i64, String)],
+    /// **The child tasks that may run on the pool** (ADR-async-v7 D20,
+    /// #3042), by their `async` node: what one uses crosses a thread.
+    pub pooled: collections::BTreeSet[i64],
 }
 
 /// No check ran: every handover by value counts as a duplication site.
 pub fn sharing_moves_unknown() -> SharingMoves {
-    return SharingMoves { known: false, moved: collections::BTreeSet(), stored: collections::BTreeSet(), stored_fields: collections::BTreeSet(), task_handles: collections::BTreeSet() }
+    return SharingMoves { known: false, moved: collections::BTreeSet(), stored: collections::BTreeSet(), stored_fields: collections::BTreeSet(), task_handles: collections::BTreeSet(), pooled: collections::BTreeSet() }
 }
 
 /// What the check of a unit decided about its handles.
 pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
-    return SharingMoves { known: true, moved: facts.moved_handles.clone(), stored: facts.stored_handles.clone(), stored_fields: facts.stored_handle_fields.clone(), task_handles: facts.task_handles.clone() }
+    return SharingMoves { known: true, moved: facts.moved_handles.clone(), stored: facts.stored_handles.clone(), stored_fields: facts.stored_handle_fields.clone(), task_handles: facts.task_handles.clone(), pooled: facts.async_pooled.iter().chain(facts.async_pooled_lent.iter()).collect() }
 }
 
 /// Every `Shared` value in a unit, which count each would get, and the
@@ -1082,6 +1350,21 @@ pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
 /// finished answer so the duplication sites are kept as they were found.
 pub fn sharing_of(program: ref Program, asked: ref Asked, holes_of: fn(ref Expr) -> Vec[Expr] sync, ty_of: fn(ref Type) -> Ty sync, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
     let mut walk = SharingWalk { slots: Slots(declared_here(asked.names, program.items)), parallel: collections::BTreeSet(), function: "", scope: collections::BTreeMap(), library_keys: collections::BTreeMap(), own_keys: collections::BTreeMap(), moves: moves, variants: variants_here(asked.names, program.items), keep_holders: collections::BTreeSet() }
+    // Where something can cross, this file's own free functions that no
+    // signature publishes may be written once per representation
+    // (ADR-threads-v1 D4; ADR-037 D8 keeps a public one at the floor).
+    if crossings_are_possible {
+        for item in program.items {
+            match item.node {
+                Item::Fn { name, generics, receiver, is_public, .. } => {
+                    if !is_public && generics.len() == 0 && receiver == null && name != null {
+                        walk.slots.candidates.insert(key_of_function(name, "", asked.names))
+                    }
+                }
+                else => {}
+            }
+        }
+    }
     for item in program.items {
         match item.node {
             Item::Fn { .. } => sharing_function(item.node, "", asked, holes_of, ty_of, walk),
@@ -1305,8 +1588,13 @@ fn let_binding(named: String, written: ref Type?, value: ref Expr, asked: ref As
             walk.slots.join(slot(function, named), slot(function, aliased ?? ""))
         } else {
             let source = slot_of(value, asked, walk)
+            let listed = list_slots(value, asked, walk)
             if source != null {
                 walk.slots.join(slot(function, named), source ?? "")
+            } else if listed.len() > 0 {
+                for one in listed {
+                    walk.slots.join(slot(function, named), one)
+                }
             } else if !(by_value_shared(ty) && allocates_here(value, asked)) {
                 origin_unseen(function, named, value, asked, walk)
             }
@@ -1327,8 +1615,20 @@ fn binding_type(written: ref Type?, aliased: ref String?, value: ref Expr, asked
     return match value {
         Expr::StructLit { name, .. } => plain_type(asked.names.resolve(name)),
         Expr::Call { func, args, .. } => hull_written(func, args, asked),
+        Expr::ListLit { items, .. } => list_of_handles(items, asked, scope),
         else => null,
     }
+}
+
+// **A list of handles is a list of their type** (ADR-threads-v1 D4): read off
+// the first element that names one.
+fn list_of_handles(items: ref Vec[Expr], asked: ref Asked, scope: ref collections::BTreeMap[String, Ty]) -> Ty? {
+    for item in items {
+        let handle = named_handle(item, asked.names, scope) ?? continue
+        let ty = scope[handle] ?? continue
+        return Ty::Named { name: "Vec", args: [ty.clone()], view: false }
+    }
+    return null
 }
 
 // **A hull written by a call** (ADR-281 D2): `SharedMut(0)` makes one here,
@@ -1398,6 +1698,21 @@ fn a_crossing_reaches(named: ref String, why: ref String, fallback: Fallback?, a
 
 // The slot an expression names: a name in scope, or a **field** of a value
 // whose type the ledger records - `c.hits` is the `Counter.hits` slot.
+// **A list holding handles is one class with them** (ADR-threads-v1 D4): the
+// slots of the elements that are handles, or none where it is no list.
+fn list_slots(expr: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> Vec[String] {
+    let mut found: Vec[String] = []
+    match expr {
+        Expr::ListLit { items, .. } => {
+            for item in items {
+                found.push(slot_of(item, asked, walk) ?? continue)
+            }
+        }
+        else => {}
+    }
+    return found
+}
+
 fn slot_of(expr: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> String? {
     let handle = named_handle(expr, asked.names, walk.scope)
     if handle != null {
@@ -1457,7 +1772,7 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
                     a_handle_given(arg, asked, f"put into variant `{path}`", walk)
                 }
             }
-            sharing_arguments(SharingCall { callee: callee, is_method: false }, args, config, asked, holes_of, ty_of, walk)
+            sharing_arguments(SharingCall { callee: callee, is_method: false, node: node_key(func) }, args, config, asked, holes_of, ty_of, walk)
             sharing_expression(func, asked, holes_of, ty_of, walk)
         }
         // **A handle handed to a `?.m()` is handed over**: whether the call
@@ -1515,9 +1830,19 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
         }
         Expr::Unary { expr, .. } => sharing_expression(expr, asked, holes_of, ty_of, walk),
         Expr::Try(inner, _) => sharing_expression(inner, asked, holes_of, ty_of, walk),
-        Expr::Async(inner, _, within, admission) => {
+        Expr::Async(inner, id, within, admission) => {
             sharing_option(within, asked, holes_of, ty_of, walk)
             sharing_option(admission, asked, holes_of, ty_of, walk)
+            // **A child task that may run on the pool is a crossing**
+            // (ADR-async-v7 D20, #3040, #3042): what it uses, a thread of the
+            // pool reads beside the main line, so a `Shared` it reaches gets
+            // an atomic count and its lock a crossing one (ADR-037 D7,
+            // ADR-threads-v1 D3).
+            if walk.moves.pooled.contains(id.get() as i64) {
+                for named in names_used_by(inner, asked) {
+                    a_crossing_reaches(named, "a child task that runs on the pool uses it", null, asked, walk)
+                }
+            }
             // **A child task borrows what outlives its group** (ADR-async-v7
             // D2), and a plain count read from two threads is a race: a view
             // of a keep a child task uses is a crossing (ADR-tether-v1 D28).
@@ -1580,6 +1905,12 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
                     }
                 }
                 sharing_expression(item, asked, holes_of, ty_of, walk)
+            }
+            // A list holding handles of both kinds is one class, so one
+            // crossing element makes every element crossing (ADR-threads-v1 D4).
+            let listed = list_slots(expr, asked, walk)
+            for at in 1..<listed.len() {
+                walk.slots.join(listed[0], listed[at])
             }
         }
         else => {}
@@ -1693,14 +2024,14 @@ fn sharing_method(call: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -> Ve
         let (param, content) = opened ?? return
         let before = walk.scope[param]?.clone()
         walk.scope.insert(param.clone(), content)
-        sharing_arguments(SharingCall { callee: method, is_method: true }, args, config, asked, holes_of, ty_of, walk)
+        sharing_arguments(SharingCall { callee: method, is_method: true, node: -1 }, args, config, asked, holes_of, ty_of, walk)
         if before == null {
             walk.scope.remove(param)
         } else {
             walk.scope.insert(param, before ?? Ty::Unknown)
         }
     } else {
-        sharing_arguments(SharingCall { callee: method, is_method: true }, args, config, asked, holes_of, ty_of, walk)
+        sharing_arguments(SharingCall { callee: method, is_method: true, node: -1 }, args, config, asked, holes_of, ty_of, walk)
     }
     sharing_expression(receiver, asked, holes_of, ty_of, walk)
 }
@@ -1735,6 +2066,9 @@ fn a_copy_out_of_the_lock(receiver: ref Expr, asked: ref Asked, mut walk: Sharin
 struct SharingCall {
     callee: String?,
     is_method: bool,
+    /// The callee expression's node, by which the emitter finds the
+    /// instance a call is routed to (ADR-threads-v1 D4); -1 for a method.
+    node: i64,
 }
 
 // **What happens to a handle handed to a call.** A callee the ledger
@@ -1807,13 +2141,18 @@ fn an_argument_that_is_not_a_handle(called: ref SharingCall, described: ref Desc
     let source = slot_of(arg, asked, walk)
     if source == null {
         // A hull made in the argument is the parameter's allocation (#1638).
+        if walk.slots.candidates.contains(known.key) {
+            let made = made_noted(arg, known.params[at].1, asked, walk) ?? return
+            walk.slots.reaches(made, slot(known.key, param), known.key, called.node)
+            return
+        }
         made_into(arg, known.params[at].1, slot(known.key, param), asked, walk)
         return
     }
     let found = source ?? return
     let (owner, named) = split_slot(found)
     walk.slots.duplicates(owner, named, handed_on_to(known.key, param))
-    walk.slots.join(found, slot(known.key, param))
+    walk.slots.reaches(found, slot(known.key, param), known.key, called.node)
 }
 
 /// The internal slot of the hull a constructor call makes in place, by the
@@ -1829,24 +2168,31 @@ fn made_slot(value: i64) -> String {
 // the constructor is written with the count the slot's type is. False where
 // the expression is not a hull's constructor.
 fn made_into(value: ref Expr, ty: ref Ty, target: ref String, asked: ref Asked, mut walk: SharingWalk) -> bool {
+    let made = made_noted(value, ty, asked, walk) ?? return false
+    walk.slots.join(made, target)
+    return true
+}
+
+// The slot of the hull a constructor call makes in place, noted; none where
+// the expression is not a hull's constructor.
+fn made_noted(value: ref Expr, ty: ref Ty, asked: ref Asked, mut walk: SharingWalk) -> String? {
     let inside = match value {
         Expr::Call { func, args, .. } => {
             let named = match func {
                 Expr::Variable(name, _) => asked.names.resolve(name).clone(),
-                else => return false,
+                else => return null,
             }
             if !is_hull(named) || args.len() != 1 {
-                return false
+                return null
             }
             node_key(args[0])
         }
-        else => return false,
+        else => return null,
     }
     let function = walk.function.clone()
     let made = made_slot(inside)
     walk.slots.note(function, made, ty.clone(), true, false)
-    walk.slots.join(slot(function, made), target)
-    return true
+    return slot(function, made)
 }
 
 // A handle handed on: into the parameter's class where a contract describes
@@ -1869,7 +2215,7 @@ fn a_handle_handed_on(called: ref SharingCall, described: ref Described?, at: i6
     if by_value_shared(known.params[at].1) && !moved {
         walk.slots.duplicates(function, handle, handed_on_to(known.key, param))
     }
-    walk.slots.join(slot(function, handle), slot(known.key, param))
+    walk.slots.reaches(slot(function, handle), slot(known.key, param), known.key, called.node)
 }
 
 fn unseen_kind(called: ref SharingCall) -> Fallback {

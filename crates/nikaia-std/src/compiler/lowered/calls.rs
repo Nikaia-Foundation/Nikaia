@@ -21,10 +21,11 @@ pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Led
     callee_named(names, name, own, library, items)
 }
 
-pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, name: String, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
-    if own.functions.contains_key(&name) { return Some(Callee::Own(name)); }
+pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: String, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
+    let name = if written.contains("::") { unaliased_in(&aliases_of(items, names), &written) } else { written };
+    if own.functions.contains_key(nikaia_std::index::as_text(&name)) { return Some(Callee::Own(name)); }
     let constructed = format!("{}::new", name);
-    if own.functions.contains_key(&constructed) { return Some(Callee::Own(constructed)); }
+    if own.functions.contains_key(nikaia_std::index::as_text(&constructed)) { return Some(Callee::Own(constructed)); }
     for written in [nikaia_std::block::Text::from(name.to_string()), constructed] {
         let contract = match *nikaia_std::index::get(&library.functions, &written) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some(Callee::Library { key: nikaia_std::block::Text::from(written.to_string()), never_pauses: contract.sync_claim.is_sync() });
@@ -54,9 +55,9 @@ pub(crate) fn written_path(names: &winnow_grammar::InternerContext, segments: &[
 pub(crate) fn names_a_variant(names: &winnow_grammar::InternerContext, name: &str, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> bool {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for part in name.split("::") { parts.push(nikaia_std::block::Text::from(part.to_string())); }
-    if parts.len() < 2 || own.functions.contains_key(name) { return false; }
+    if parts.len() < 2 || own.functions.contains_key(nikaia_std::index::as_text(&name)) { return false; }
     let declared = struct_type(name);
-    if library.types.contains_key(&declared) || own.types.contains_key(&declared) { return true; }
+    if library.types.contains_key(nikaia_std::index::as_text(&declared)) || own.types.contains_key(nikaia_std::index::as_text(&declared)) { return true; }
     for item in items.iter() {
         let symbol = match &item.node {
             Item::Enum { name, .. } => { let name = *name; name.copy_owned() },

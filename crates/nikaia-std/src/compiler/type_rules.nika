@@ -939,38 +939,39 @@ pub fn tr_expand(words: ref winnow_grammar::InternerContext, intern: fn(ref Stri
     changed.extend(tr_fails_changed(words, ruled, items))
     // Each type's methods in this file, and of them those that change `self`.
     let own = tr_methods_of(words, items)
+    let elements = tr_list_fields_of(words, items)
     for mut item in items {
-        tr_rewrite_item(words, intern, renew, ruled, changed, own, spans, item)
+        tr_rewrite_item(words, intern, renew, ruled, changed, own, elements, spans, item)
     }
     return null
 }
 
-fn tr_rewrite_item(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], spans: ref collections::BTreeMap[u32, Span], mut item: Spanned[Item]) sync {
+fn tr_rewrite_item(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], spans: ref collections::BTreeMap[u32, Span], mut item: Spanned[Item]) sync {
     let span = tr_span(item.span)
     match item.node {
         Item::Impl { target, methods, .. } => {
             let owner: String? = words.resolve(target.name).clone()
             for mut method in methods {
                 let at = tr_span(method.span)
-                tr_rewrite_fn(words, intern, renew, ruled, changed, own, spans, method.node, owner, at)
+                tr_rewrite_fn(words, intern, renew, ruled, changed, own, elements, spans, method.node, owner, at)
             }
         },
-        else => tr_rewrite_fn(words, intern, renew, ruled, changed, own, spans, item.node, null, span),
+        else => tr_rewrite_fn(words, intern, renew, ruled, changed, own, elements, spans, item.node, null, span),
     }
 }
 
 /// One function's body with the rules written in: the literals it builds,
 /// a method's leaving points, and the facts at its entry.
-fn tr_rewrite_fn(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], spans: ref collections::BTreeMap[u32, Span], mut item: Item, owner: ref String?, span: ref Span) sync {
+fn tr_rewrite_fn(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], spans: ref collections::BTreeMap[u32, Span], mut item: Item, owner: ref String?, span: ref Span) sync {
     match item {
-        Item::Fn { receiver, args, ret_type, body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, spans, receiver, args, ret_type != null, body, owner, span),
-        Item::Test { body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, spans, null, [], false, body, owner, span),
-        Item::Bench { body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, spans, null, [], false, body, owner, span),
+        Item::Fn { receiver, args, ret_type, body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, elements, spans, receiver, args, ret_type != null, body, owner, span),
+        Item::Test { body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, elements, spans, null, [], false, body, owner, span),
+        Item::Bench { body, .. } => tr_rewrite_body(words, intern, renew, ruled, changed, own, elements, spans, null, [], false, body, owner, span),
         else => {},
     }
 }
 
-fn tr_rewrite_body(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], spans: ref collections::BTreeMap[u32, Span], receiver: ref Receiver?, args: ref Vec[FnArg], returns: bool, mut body: Block, owner: ref String?, span: ref Span) sync {
+fn tr_rewrite_body(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], own: ref collections::BTreeMap[String, TrMethods], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], spans: ref collections::BTreeMap[u32, Span], receiver: ref Receiver?, args: ref Vec[FnArg], returns: bool, mut body: Block, owner: ref String?, span: ref Span) sync {
     tr_check_literals(words, intern, renew, ruled, spans, body, span)
     let type_name: String = owner?.clone() ?? ""
     let has_self = receiver != null && ruled.contains_key(type_name)
@@ -1019,6 +1020,17 @@ fn tr_rewrite_body(words: ref winnow_grammar::InternerContext, intern: fn(ref St
             body.stmts.extend(tr_leaving_asserts(words, intern, renew, checked, kept, type_name, base, end))
         }
     }
+    // **An element taken from a list holds its rule too** (D3, #2890): the
+    // top of a `for` over a parameter or a field whose list holds the type.
+    let mut holders: collections::BTreeMap[String, String] = collections::BTreeMap()
+    if receiver != null {
+        holders.insert("self", type_name.clone())
+    }
+    let mut read = TrElements { lists: collections::BTreeMap(), holders: holders }
+    for arg in args {
+        tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
+    }
+    tr_given_elements(words, intern, renew, ruled, changed, elements, read, body)
     // **Where a value of the type is read, its rule holds** (D3): each
     // parameter of the type, and `self` in the type's methods.
     let mut given: Vec[Spanned[Stmt]] = []
@@ -1048,6 +1060,174 @@ fn tr_leaving_id(e: ref Expr) -> u32? {
         Expr::Return(_, id) => id.get(),
         Expr::Throw(_, id) => id.get(),
         else => null,
+    }
+}
+
+/// **The names a body reads lists of a ruled type through** (#2890): a
+/// parameter that is a list (`lists`, its element's type) and a parameter or
+/// `self` whose fields may be lists (`holders`, its type).
+struct TrElements {
+    lists: collections::BTreeMap[String, String],
+    holders: collections::BTreeMap[String, String],
+}
+
+/// For each struct of the file, its fields that are lists and the type of
+/// their elements.
+fn tr_list_fields_of(words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]]) -> collections::BTreeMap[String, collections::BTreeMap[String, String]] {
+    let mut out: collections::BTreeMap[String, collections::BTreeMap[String, String]] = collections::BTreeMap()
+    for item in items {
+        match item.node {
+            Item::Struct { name, fields, .. } => {
+                let mut lists: collections::BTreeMap[String, String] = collections::BTreeMap()
+                for f in fields {
+                    let element = tr_element_of(words, f.ty) ?? continue
+                    lists.insert(words.resolve(f.name).clone(), element)
+                }
+                out.insert(words.resolve(name).clone(), lists)
+            },
+            else => {},
+        }
+    }
+    return out
+}
+
+/// A name of a written type: a list's elements, or the fields of a struct.
+fn tr_typed_name(words: ref winnow_grammar::InternerContext, mut read: TrElements, name: ref String, ty: ref Type) {
+    let element = tr_element_of(words, ty)
+    if element != null {
+        read.lists.insert(name.clone(), element ?? "")
+    } else if ty.generics.len() == 0 && !ty.is_tuple && !ty.is_nullable {
+        read.holders.insert(name.clone(), words.resolve(ty.name).clone())
+    }
+}
+
+fn tr_written_name(words: ref winnow_grammar::InternerContext, mut read: TrElements, name: ref String, ty: ref Type?) {
+    if ty != null {
+        tr_typed_name(words, read, name, ty)
+    }
+}
+
+/// The type of a `Vec[T]`'s or an `Array[T]`'s elements, where it is a plain
+/// named type.
+fn tr_element_of(words: ref winnow_grammar::InternerContext, ty: ref Type) -> String? {
+    let list = words.resolve(ty.name)
+    if (list != "Vec" && list != "Array") || ty.generics.len() != 1 || ty.is_nullable {
+        return null
+    }
+    let element = ty.generics[0]
+    if element.generics.len() > 0 || element.is_tuple || element.is_nullable {
+        return null
+    }
+    return words.resolve(element.name).clone()
+}
+
+/// The type of the elements a `for` takes from `iter`: a list parameter, a
+/// list field of a parameter or of `self`, either through `.iter()`.
+fn tr_iterated(words: ref winnow_grammar::InternerContext, elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], read: ref TrElements, iter: ref Expr) -> String? {
+    return match iter {
+        Expr::Variable(name, _) => read.lists.get(words.resolve(name))?.clone(),
+        Expr::Field { base, name, .. } => match base {
+            Expr::Variable(holder, _) => {
+                let type_name = read.holders.get(words.resolve(holder)) ?? return null
+                elements.get(type_name)?.get(words.resolve(name))?.clone()
+            },
+            else => null,
+        },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if !args.is_empty() || words.resolve(method) != "iter" {
+                return null
+            }
+            tr_iterated(words, elements, read, receiver)
+        },
+        else => null,
+    }
+}
+
+/// Each `for` of the block that takes elements of a ruled type gets their
+/// rules, given, at the top of its body; a name bound again stops being read.
+fn tr_given_elements(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], read: ref TrElements, mut block: Block) sync {
+    let mut seen = TrElements { lists: read.lists.clone(), holders: read.holders.clone() }
+    let mut out: Vec[Spanned[Stmt]] = []
+    for mut stmt in block.stmts.drain() {
+        let at = tr_span(stmt.span)
+        tr_given_in_stmt(words, intern, renew, ruled, changed, elements, seen, at, stmt.node)
+        match stmt.node {
+            Stmt::Let { names, ty, .. } => {
+                for n in names {
+                    seen.lists.remove(words.resolve(n))
+                    seen.holders.remove(words.resolve(n))
+                }
+                // `let all: Vec[Slot] = …` names its type as a parameter does.
+                if names.len() == 1 {
+                    tr_written_name(words, seen, words.resolve(names[0]), ty)
+                }
+            },
+            else => {},
+        }
+        out.push(stmt)
+    }
+    block.stmts = out
+}
+
+fn tr_given_in_stmt(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], seen: ref TrElements, at: ref Span, mut stmt: Stmt) sync {
+    match stmt {
+        Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
+            tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, iter)
+            let mut inner = TrElements { lists: seen.lists.clone(), holders: seen.holders.clone() }
+            for b in bindings {
+                inner.lists.remove(words.resolve(b))
+                inner.holders.remove(words.resolve(b))
+            }
+            tr_given_elements(words, intern, renew, ruled, changed, elements, inner, body)
+            let element: String = tr_iterated(words, elements, seen, iter) ?? ""
+            if ruled.contains_key(element) && bindings.len() == 1 && !mutable && mut_names.is_empty() && !changed.contains(element) {
+                let no_rules = TrRuled { fields: collections::BTreeSet(), rules: [], binding: bindings[0] }
+                let of_element: ref TrRuled = ruled.get(element) ?? no_rules
+                let base = Expr::Variable(bindings[0], node_id::NodeId::fresh())
+                let given = tr_asserts(words, intern, renew, of_element, element, base, Span { start: at.start, end: at.start }, true)
+                tr_prepend(given, body)
+            }
+        },
+        Stmt::While { cond, body } => {
+            tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, cond)
+            tr_given_elements(words, intern, renew, ruled, changed, elements, seen, body)
+        },
+        Stmt::Let { value, .. } => tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, value),
+        Stmt::Expr(value) => tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, value),
+        else => {},
+    }
+}
+
+/// The blocks an expression holds as statements of its own, for
+/// `tr_given_elements`.
+fn tr_given_in_value(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], read: ref TrElements, mut expr: Expr) sync {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            tr_given_elements(words, intern, renew, ruled, changed, elements, read, then_branch)
+            tr_given_elements_in_else(words, intern, renew, ruled, changed, elements, read, else_branch)
+        },
+        Expr::Block(block, _) => tr_given_elements(words, intern, renew, ruled, changed, elements, read, block),
+        Expr::Unsafe(block, _) => tr_given_elements(words, intern, renew, ruled, changed, elements, read, block),
+        // An arm's pattern may bind a name again: its lists are not read.
+        Expr::Match { arms, .. } => {
+            let none = TrElements { lists: collections::BTreeMap(), holders: collections::BTreeMap() }
+            for mut arm in arms {
+                tr_given_in_value(words, intern, renew, ruled, changed, elements, none, arm.body)
+            }
+        },
+        else => {},
+    }
+}
+
+fn tr_prepend(given: Vec[Spanned[Stmt]], mut block: Block) {
+    let mut all = given
+    all.extend(block.stmts.drain())
+    block.stmts = all
+}
+
+fn tr_given_elements_in_else(words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync, renew: fn(ref Expr) -> Expr sync, ruled: ref collections::BTreeMap[String, TrRuled], changed: ref collections::BTreeSet[String], elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]], read: ref TrElements, mut block: Block?) sync {
+    if block != null {
+        tr_given_elements(words, intern, renew, ruled, changed, elements, read, block)
     }
 }
 

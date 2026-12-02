@@ -10,12 +10,12 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                 let written_trait = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let named = nikaia_std::block::Text::from(names.resolve(written_trait).to_string());
                 for one in receivers(names, items, &named, methods) { found.push(one); }
-                if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(&named) {
+                if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                     for one in language_trait(names, own, &named, &target_text, methods, item.span.clone()) { found.push(one); }
                     continue;
                 }
-                if !own.traits.contains_key(&named) { continue; }
+                if !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) { continue; }
                 let declared = nikaia_std::index::or(match *nikaia_std::index::get(&own.traits, &named) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -29,7 +29,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
                             given.push(nikaia_std::block::Text::from(written.to_string()));
-                            if !declared.contains(&written) {
+                            if !declared.contains(nikaia_std::index::as_text(&(&written))) {
                                 found.push(not_in_the_trait(&named, &target_name, &written, method.span.clone()));
                                 continue;
                             }
@@ -69,7 +69,7 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
         found.push(incomplete(trait_name, target, &missing, span.clone()));
     }
     let key = format!("{}::{}", target, wanted);
-    if own.functions.contains_key(&key) {
+    if own.functions.contains_key(nikaia_std::index::as_text(&(&key))) {
         let contract = nikaia_std::index::or(match *nikaia_std::index::get(&own.functions, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -168,7 +168,7 @@ pub(crate) fn pausing(own: &Ledger, trait_name: &str, target: &str, method: &str
     let mut found: Vec<Finding> = vec![];
     let implemented = format!("{}::{}", target, method);
     let declaring = format!("{}::{}", trait_name, method);
-    if !own.functions.contains_key(&implemented) || !own.functions.contains_key(&declaring) { return found; }
+    if !own.functions.contains_key(nikaia_std::index::as_text(&(&implemented))) || !own.functions.contains_key(nikaia_std::index::as_text(&(&declaring))) { return found; }
     let contract = nikaia_std::index::or(match *nikaia_std::index::get(&own.functions, &implemented) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

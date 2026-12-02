@@ -59,10 +59,10 @@ pub(crate) fn bounds_send(text: &str) -> bool {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut start: i64 = 0;
     for at in 0..unsafe { nikaia_std::proven::add::<i64>(c.len() as i64, 1) } {
-        let ends = at == c.len() as i64 || !((*nikaia_std::index::get(&c, nikaia_std::index::at(at))).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_');
+        let ends = at == c.len() as i64 || !((*unsafe { nikaia_std::proven::read(&c, (at) as usize) }).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_');
         if ends {
             if slice(&c, start, at) == "Send" { return true; }
-            start = at + 1;
+            start = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
     false
@@ -104,7 +104,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
             let inside = the_crates_own(&call, calls);
             if inside.is_none() { continue; }
             let own = nikaia_std::index::or(inside, || "".into());
-            if seen.contains(&own) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&(&own))) { continue; }
             seen.insert(nikaia_std::block::Text::from(own.to_string()));
             let mut way = how.copy_owned();
             way.push(nikaia_std::block::Text::from(own.to_string()));
@@ -116,7 +116,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
 }
 
 pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
-    if calls.contains_key(call) { return Some(nikaia_std::block::Text::from(call.to_string())); }
+    if calls.contains_key(nikaia_std::index::as_text(&call)) { return Some(nikaia_std::block::Text::from(call.to_string())); }
     let ending = format!("::{}", call);
     let mut found: Option<String> = None;
     for (path, _) in calls.iter() {

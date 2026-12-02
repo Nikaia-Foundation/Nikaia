@@ -519,8 +519,8 @@ impl CxJava {
         let digest = CX_LEDGER_DIGEST;
         let mut out = nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_head().replace("@package@", package)), &"@library@", &library), &"@Class@", &class), &"@ledger@", &digest), &"@prefix@", &prefix);
         let boundary_names: [&str; 7] = ["Argument", "TooSmall", "NotRunning", "Panicked", "Reentrant", "Cleanup", "Cancelled"];
-        let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new();
+        #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
         let mut number: i64 = 0;
         errors.reserve(boundary_names.iter().size_hint().0); for name in boundary_names.iter() {
             let name = *name;
@@ -541,7 +541,7 @@ impl CxJava {
                 let mut name = format!("{}{}Exception", spelled, word);
                 if code.variant.is_some() {
                     what = format!("{}::{}", error, word);
-                    if !taken.contains(&format!("{}Exception", word)) { name = format!("{}Exception", word); }
+                    if !taken.contains(nikaia_std::index::as_text(&(format!("{}Exception", word)))) { name = format!("{}Exception", word); }
                 }
                 taken.insert(nikaia_std::block::Text::from(name.to_string()));
                 let mut said = format!("`{}`.", what);

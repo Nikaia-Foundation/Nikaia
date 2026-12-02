@@ -176,6 +176,7 @@ impl EmitState {
     /// and the settle point right after runs it. Not inside a closure that
     /// cannot pause - there the function's own settle point runs it.
     fn emit_stmt_block_opening_with[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, block: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope, tail: EmitTail, opening: String?) sync throws {
+        self.emit_async_stretches(world, walk, block)
         let mut settles = false
         let mut fails = false
         for each in block.stmts {
@@ -273,6 +274,8 @@ impl EmitState {
             let declared = walk.preluded.clone()
             // So is the deadline a fallback's guarded block takes (D16).
             let bound = walk.async_bound.clone()
+            // And how it catches its task's crash (#2809).
+            let fell = walk.async_fell.clone()
             let mut rendered = EmitOut::empty()
             let st = rendered.mark()
             let keeps = walk.async_keeps
@@ -294,6 +297,7 @@ impl EmitState {
             walk.async_hoisted.truncate(hoisted)
             walk.preluded = declared
             walk.async_bound = bound
+            walk.async_fell = fell
         }
 
         let pad = "    ".repeat(depth)
@@ -315,7 +319,7 @@ impl EmitState {
         // unconditionally is written before the `if`s directly in front of it
         // that neither touch what it touches nor can stop the program
         // (ADR-379), so the optimiser sees its read and its write in one block.
-        let order = host.order_of(block)
+        let order = emit_async_moved_order(walk, block, host.order_of(block))
         let mut pos = 0
         while pos < order.len() {
             let i = order[pos]
@@ -351,6 +355,12 @@ impl EmitState {
                         }
                         out.push(inner_pad)
                         let st = out.mark()
+                        // The `resize` that made the list need its `mut` is
+                        // folded away here, so a list nothing changes later
+                        // must not draw rustc's unused-`mut` warning (#2778).
+                        if (head ?? "").trim_start().starts_with("let mut ") {
+                            out.push("#[allow(unused_mut)] ")
+                        }
                         if plain != null {
                             out.push(f"{head ?? ""}vec![{value.buf}; {count.buf}];")
                         } else {
@@ -414,19 +424,22 @@ impl EmitState {
     /// since its `join` throws `task::Crashed` alone (ADR-328 D8).
     fn emit_stmt[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Stmt, span: ref Span, depth: i64, tail: EmitTail, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let mark = out.buf.len()
+        // A tail wrapped in `Ok(` declares before the wrapper (#3081).
+        let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark }
+        walk.declare_at = -1
         let kept = walk.async_kept.len()
         let slots = walk.slots.len()
         walk.statements_open += 1
         if self.emit_async_binding(world, walk, out, host, node, span, depth, tail, flow, scope) {
             walk.statements_open -= 1
-            emit_stmt_declare_rests(walk, out, mark, kept)
-            emit_stmt_declare_slots(walk, out, mark, slots)
+            emit_stmt_declare_rests(walk, out, declare, kept)
+            emit_stmt_declare_slots(walk, out, declare, slots)
             return
         }
         self.emit_stmt_written(world, walk, out, host, node, span, depth, tail, flow, scope)
         walk.statements_open -= 1
-        emit_stmt_declare_rests(walk, out, mark, kept)
-        emit_stmt_declare_slots(walk, out, mark, slots)
+        emit_stmt_declare_rests(walk, out, declare, kept)
+        emit_stmt_declare_slots(walk, out, declare, slots)
         match node {
             Stmt::Let { names, value, .. } => {
                 match value {
@@ -666,7 +679,7 @@ impl EmitState {
     fn emit_stmt_held_place(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> (i64, bool)? {
         let key = self.keep_plan_key(walk, function) ?? return null
         let plan = self.keep_plans.get(key) ?? return null
-        return plan.places.get((at, bound.clone()))?.get(0)?.clone()
+        return plan.places.get((at, bound.clone()))?.get(0)
     }
 
     fn emit_stmt_held_keeps(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> String? {
@@ -675,10 +688,11 @@ impl EmitState {
         let holds = plan.holds.get((at, bound.clone())) ?? return null
         let width = plan.widths.get(bound) ?? 1
         let mut keeps: Vec[String] = []
-        let handle = emit_keep_handle(plan.count)
+        // A name its loop counts plainly holds an `Rc` from its first value.
+        let handle = if self.stream_counting_of(walk, function, bound) == "Plain" { "std::rc::Rc" } else { emit_keep_handle(plan.count) }
         for (_, buffers) in holds {
             for b in buffers {
-                keeps.push(f"{handle}::clone(&__keep_{b})")
+                keeps.push(self.keep_clone(walk, function, b))
             }
         }
         while keeps.len() < width {
@@ -851,7 +865,7 @@ impl EmitState {
             return
         }
         let bound = emit_text(world, names[0])
-        let count = self.count_at(host.crossings_are_possible(), scope.function, bound)
+        let count = self.count_at(host.crossings_are_possible(), scope.function, bound, walk.instance)
         // A hull written by a call inside this value looks its count up by the
         // name being bound (ADR-281 D2), and an expression has none of its own.
         let inner = scope.clone() with { bound: bound.clone() }
@@ -859,12 +873,23 @@ impl EmitState {
         walk.holding = kept.holding
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, count, kept.put != null || kept.packed)
         walk.holding = null
+        // **An item received on a stream's channel is the `Held` it was
+        // sent as** (ADR-stream-buffers-v1 D2, ADR-views-v4 D5, #3050),
+        // whatever type its `let` writes; unwritten, the channel's item type
+        // (`made_channel_types`) tells Rust.
+        if ty != null {
+            let received = self.received_held_type(world, walk, scope.function, value)
+            if received != null {
+                let held: String = received ?? ""
+                annotation = f": {held}"
+            }
+        }
         // **A name a loop over a stream counts holds each line with a handle
         // on its buffer** (ADR-stream-buffers-v1 D2, D3): `Held`, whatever
         // its first value; a literal takes no keep (ADR-tether-v1 D15).
         let streamed = names.len() == 1 && ty != null && self.stream_counted(walk, scope.function, bound)
         if streamed {
-            annotation = f": {self.held_type(walk)}"
+            annotation = f": {self.stream_held_type(walk, scope.function, bound)}"
             let local = self.emit_stmt_local(bound)
             match value {
                 Expr::LitStr { text, .. } => {
@@ -876,7 +901,8 @@ impl EmitState {
             if self.emit_stmt_held_keeps(walk, scope.function, at, bound) == null {
                 out.push(f"let {mut_word}{local}{annotation} = {{ use nikaia_std::tether::Hold as _; (")
                 self.emit_expr(world, walk, out, host, value, depth, flow, inner)
-                out.push(f").hold([{self.keep_handle(walk)}::new(nikaia_std::tether::Keep::new())]) }};")
+                let handle = if self.stream_counting_of(walk, scope.function, bound) == "Plain" { "std::rc::Rc" } else { self.keep_handle(walk) }
+                out.push(f").hold([{handle}::new(nikaia_std::tether::Keep::new())]) }};")
                 return
             }
         }
@@ -922,7 +948,7 @@ impl EmitState {
             // **A literal takes no keep** (ADR-tether-v1 D8, D15, #2842): it is
             // `'static` already, held with no handle and no copy.
             let literal = match value {
-                Expr::LitStr { .. } => annotation == "" || annotation == f": {self.held_type(walk)}",
+                Expr::LitStr { .. } => annotation == "" || annotation == f": {self.held_type(walk)}" || annotation == f": {self.stream_held_type(walk, scope.function, bound)}",
                 else => false,
             }
             out.push(f"let {mut_word}{local}{annotation} = ")
@@ -1199,7 +1225,7 @@ impl EmitState {
     /// `m[k] = v`: **a write through the brackets is not an index** (ADR-080
     /// D2). `index::set` is `insert` for a map and an indexed assignment for a
     /// sequence, chosen by the language below on the container's type. The
-    /// value first, and then the write (ADR-293 D2): a read in the value ends
+    /// value first, and then the write (ADR-collections-v4 D13): a read in the value ends
     /// before the write begins.
     fn emit_stmt_assign_index[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, base: ref Expr, index: ref Expr, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let at = span.start as i64
@@ -1261,7 +1287,7 @@ impl EmitState {
         // **The container written into is a place** (0.0.238): `d[i][j] = v`
         // writes into the list `d[i]`, which the language below lends mutably.
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
-        // **A key the map keeps goes in as it is** (ADR-293 D27): it is not a
+        // **A key the map keeps goes in as it is** (ADR-collections-v4 D37): it is not a
         // position, and `at` is for positions.
         let form = self.map_key(index, true)
         if form != null {
@@ -1300,7 +1326,7 @@ impl EmitState {
     /// keeps its handle and nothing is copied (ADR-stream-buffers-v1 D1), and
     /// the handle no field points into any more is dropped; a struct with one
     /// view field is held by the new keeps alone. The value first,
-    /// then the position, as a plain write runs them (ADR-293 D2). False,
+    /// then the position, as a plain write runs them (ADR-collections-v4 D13). False,
     /// writing nothing, where the plan holds no value there.
     fn emit_stmt_assign_rehold[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, keeper: ref Expr, index: ref Expr, field: winnow_grammar::Symbol, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let at = span.start as i64
@@ -1322,7 +1348,7 @@ impl EmitState {
         let handle = emit_keep_handle(plan.count)
         let mut keeps: Vec[String] = []
         for b in buffers {
-            keeps.push(f"{handle}::clone(&__keep_{b})")
+            keeps.push(self.keep_clone(walk, scope.function, b))
         }
         if keeps.len() == 0 {
             keeps.push(f"{handle}::new(nikaia_std::tether::Keep::new())")
@@ -1405,8 +1431,8 @@ impl EmitState {
 
     /// `xs[i] += d` at a position proved inside (#387): the slot is a number,
     /// so it is read once and written back, neither without its check - the
-    /// value first, then the position, as the plain write runs them (ADR-293
-    /// D2). Where the operation is proved too it is the operation alone.
+    /// value first, then the position, as the plain write runs them (ADR-collections-v4
+    /// D13). Where the operation is proved too it is the operation alone.
     fn emit_stmt_assign_slot[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, target: ref Expr, op: ref BinaryOp?, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         let at = span.start as i64
         let given = op ?? return false
@@ -1646,7 +1672,12 @@ impl EmitState {
             let mut opened = ""
             if pool != null {
                 stepped = "next_line"
-                opened = f".in_pool({pool ?? 2})"
+                // **Counted with the loop's step** (D5): one cursor where
+                // its held lines come free in order, a plain count where
+                // they do so out of order in one thread.
+                let counting = self.stream_counting_at(walk, scope.function, at)
+                let opener = if counting == "Cursor" { "in_ring" } else if counting == "Plain" { "in_pool_plain" } else { "in_pool" }
+                opened = f".{opener}({pool ?? 2})"
                 let step = if self.facts.fallible_loops.contains(at) { "__nikaia_line?" } else { "__nikaia_line" }
                 unwrap = f"let ({bound}, __keep_{at}, __place_{at}) = {step}.parts();"
             }
@@ -1654,7 +1685,7 @@ impl EmitState {
             let pad = "    ".repeat(depth)
             let inner = "    ".repeat(depth + 1)
             // **The steps between the stream and the loop are the loop's**
-            // (ADR-chain-loop-v1 D6, #2899): `filter`, `take`, `skip` and
+            // (ADR-chain-loop-v2 D6, #2899): `filter`, `take`, `skip` and
             // `step_by` are conditions and counters before the body, over
             // the pool's cursor, and no library walks them.
             let mut steps: Vec[Expr] = []
@@ -1668,7 +1699,7 @@ impl EmitState {
                 }
             }
             // **A `for` over lines a step turns into values is the loop's
-            // too** (ADR-chain-loop-v1 D6, #2899): `map` and a pausing
+            // too** (ADR-chain-loop-v2 D6, #2899): `map` and a pausing
             // `map` compute the value in the body, over the pool's cursor,
             // and the name is bound to it.
             if pool == null && self.facts.fallible_loops.contains(at) {
@@ -1688,6 +1719,36 @@ impl EmitState {
                     out.push(inner)
                     out.append(lets)
                     let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next_line(){emit_async_pause(walk)} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {checks.buf}let {bound} = __nikaia_item?;"
+                    out.push(f"{allowed}loop ")
+                    self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))
+                    out.push("\n")
+                    out.push(pad)
+                    out.push("}")
+                    return
+                }
+            }
+            // **A `for` over a chain whose step pauses over a plain sequence
+            // is one loop too** (ADR-233 D1, ADR-chain-loop-v2 D6, #2927):
+            // the sequence's cursor, the steps at the head of the body with
+            // each pausing lambda awaited there, and the name bound to what
+            // they hand out.
+            if pool == null && unwrap == null {
+                let mut paused: Vec[Expr] = []
+                let found = emit_chain_over_plain(world, self.facts, iter, ["map", "then", "filter", "then_filter", "take", "skip", "step_by", "cloned", "zip"], paused)
+                if found != null && self.emit_stream_steps_unfailing(paused) {
+                    let root = found ?? return
+                    let mut lets = EmitOut::empty()
+                    let mut heads = EmitOut::empty()
+                    let mut checks = EmitOut::empty()
+                    self.emit_stream_steps(world, walk, lets, heads, checks, host, paused, "__nikaia_item", "__nikaia_view", false, depth + 1, flow, scope)
+                    out.push("{\n")
+                    out.push(inner)
+                    out.push("let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(")
+                    self.emit_core_receiver_as_argument(world, walk, out, host, root, depth + 1, flow, scope)
+                    out.push(");\n")
+                    out.push(inner)
+                    out.append(lets)
+                    let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next() {{ None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }}; {checks.buf}let {bound} = match __nikaia_item {{ Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {{}} }};"
                     out.push(f"{allowed}loop ")
                     self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))
                     out.push("\n")
@@ -1727,6 +1788,14 @@ impl EmitState {
             out.push("}")
             return
         }
+        // **A `for` over a chain of a list's elements is one loop**
+        // (ADR-chain-loop-v2 D6, #2927): the steps open the body.
+        if !viewed && !self.facts.fallible_loops.contains(at) && !self.facts.timed_loops.contains(at) && !self.facts.lent_stream_loops.contains(at) {
+            let copied = self.emit_stmt_loop_copies(world, bindings, at)
+            if self.emit_list_for(world, walk, out, host, iter, bound, allowed, copied, body, depth, flow, scope) {
+                return
+            }
+        }
         // **A list the body pushes onto once a turn is asked for its room
         // first** (#2385): a `for` over a place it lends walks a known number
         // of elements, so one `reserve` of that many replaces the doubling
@@ -1750,7 +1819,7 @@ impl EmitState {
         }
         // **A `for` lends** (ADR-094 D4), a place and not a call, a range or a
         // literal; **a name holding a sequence is not a place that lends**
-        // (ADR-293 D19): the checker says which loops walk by value.
+        // (ADR-collections-v4 D30): the checker says which loops walk by value.
         let lends = is_a_place(iter) && !self.facts.owned_loops.contains(at) && !timed
         let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body)
         self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)
@@ -1992,7 +2061,7 @@ impl EmitState {
     fn emit_stmt_for_iter[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, iter: ref Expr, lends: bool, indexed: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match iter {
             // **A range written into the `for` stays the language below's own**
-            // (ADR-293 D18): it is walked once, where it stands.
+            // (ADR-collections-v4 D29): it is walked once, where it stands.
             Expr::Range { .. } => {
                 self.emit_core_bare_range(world, walk, out, host, iter, depth, flow, scope)
                 return
@@ -2031,7 +2100,7 @@ impl EmitState {
             self.emit_core_postfix_base(world, walk, out, host, iter, depth, flow, scope)
         } else {
             // **A list's `map` walked by a `for` runs element by element with
-            // its body** (ADR-chain-loop-v1 D1): no list is built to be walked.
+            // its body** (ADR-chain-loop-v2 D1): no list is built to be walked.
             if self.facts.fused_maps.contains(node_key(iter)) {
                 walk.fused.insert(node_key(iter))
             }
@@ -2107,6 +2176,9 @@ impl EmitState {
             out.push(")")
         }
         if is_return && !self.facts.wrapped.contains_key(node_key(expr)) && !self.facts.some_tails.contains(node_key(expr)) && self.either_into_owned(world, expr, scope.function, at) {
+            out.push(".into()")
+        }
+        if !is_return && walk.owned_either_tails.contains(node_key(expr)) {
             out.push(".into()")
         }
         // `if x { … };` is legal and noisy; a block-shaped statement ends where
@@ -2201,4 +2273,28 @@ fn emit_stmt_replaced(plan: ref BufferPlan, at: i64) -> bool {
         }
     }
     return false
+}
+
+/// The block's order with each lent task that starts after a pause written
+/// right after that pause (ADR-async-v7 D20, #3042).
+fn emit_async_moved_order(walk: ref EmitWalk, block: ref Block, order: Vec[i64]) -> Vec[i64] {
+    if walk.async_moved.len() == 0 {
+        return order
+    }
+    let mut out: Vec[i64] = []
+    for i in order {
+        if walk.async_moved.contains_key(block.stmts[i].span.start as i64) {
+            continue
+        }
+        out.push(i)
+        let here = block.stmts[i].span.start as i64
+        let mut task = 0
+        for each in block.stmts {
+            if (walk.async_moved.get(each.span.start as i64) ?? -1) == here {
+                out.push(task)
+            }
+            task += 1
+        }
+    }
+    return out
 }

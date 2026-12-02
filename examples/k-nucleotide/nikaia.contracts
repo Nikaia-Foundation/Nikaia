@@ -15,7 +15,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[Section]"
+signature = "(keep input: ?) -> Vec[Section]"
 
 [fn."Tally::bump"]
 sync = true

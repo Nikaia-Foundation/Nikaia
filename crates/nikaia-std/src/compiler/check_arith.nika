@@ -287,6 +287,18 @@ fn arith_structural(expr: ref Expr) -> bool {
     }
 }
 
+/// `async e` of an expression, not a lambda the task runs, whose value
+/// `check_core_value_of` takes without asking it.
+fn arith_a_bare_task(expr: ref Expr) -> bool {
+    return match expr {
+        Expr::Async(inner, _, _, _) => match inner {
+            Expr::Closure { .. } => false,
+            else => true,
+        },
+        else => false,
+    }
+}
+
 fn arith_a_name(expr: ref Expr) -> bool {
     return match expr {
         Expr::Variable(_, _) => true,
@@ -501,7 +513,10 @@ impl CheckState {
         // sequence, the place a lambda stands, a declared parameter. Whatever
         // left it without a type was said there, or stood back for.
         let said = arith_a_name(expr)
-        let structural = arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr)
+        // **A task's value is its expression's** (ADR-async-v7 D6, #990):
+        // `async e` walked `e` with `check_core_expr`, which asked it there; an
+        // open number, `async data[0]` of `[1, 2, 3]`, is typed by its uses.
+        let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr)
         // **A driver's parameters are each call site's own type** (ADR-grammar-build-time-v1 D12).
         let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(world.here, world, expr) || self.refused_where_it_is_lowered(world, expr)
         // A member of a value that has no known type is unknown because of
@@ -595,10 +610,33 @@ impl CheckState {
 
     fn a_member_of_an_unknown(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
         return match expr {
-            Expr::Field { base, .. } => self.is_an_unknown_name(world, base),
+            Expr::Field { base, name, .. } => self.is_an_unknown_name(world, base) || self.an_unknown_part_of(world, base, world.words.resolve(name)),
             Expr::MethodCall { receiver, .. } => self.is_an_unknown_name(world, receiver),
             else => false,
         }
+    }
+
+    /// **A part of a tuple bound with no known type is asked where it is
+    /// bound** (ADR-async-v7 D6, #2999), as a whole `let` of one is:
+    /// `pair.0` of `let pair = (async fn { 1 }, async two())`, a task whose
+    /// open number its uses type.
+    fn an_unknown_part_of(ref self, world: ref CheckWorld, base: ref Expr, field: ref String) -> bool sync {
+        let local = match base {
+            Expr::Variable(n, _) => self.binding(world.words.resolve(n)) ?? return false,
+            else => return false,
+        }
+        let parts = match local.ty {
+            Ty::Tuple(tys) => tys,
+            else => return false,
+        }
+        let mut i = 0
+        for part in parts {
+            if f"{i}" == field {
+                return part.is_unknown()
+            }
+            i += 1
+        }
+        return false
     }
 
     /// **A lambda handed a value of no known type is asked where it

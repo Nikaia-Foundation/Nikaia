@@ -138,17 +138,17 @@ pub(crate) fn check_attributes_marks(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn check_attributes_mark_for(marks: &collections::BTreeMap<String, CheckAttributesMark>, name: &str) -> Option<CheckAttributesMark> {
-    let mark = match marks.get(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mark = match marks.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(mark.clone())
 }
 
 pub(crate) fn check_attributes_allows(marks: &collections::BTreeMap<String, CheckAttributesMark>, name: &str, place: &str) -> bool {
-    let mark = match marks.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    mark.places.contains(place)
+    let mark = match marks.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    mark.places.contains(nikaia_std::index::as_text(&place))
 }
 
 pub(crate) fn check_attributes_repeats(marks: &collections::BTreeMap<String, CheckAttributesMark>, name: &str) -> bool {
-    let mark = match marks.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mark = match marks.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     mark.repeatable
 }
 
@@ -236,7 +236,7 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
             continue;
         }
         seen.entry(nikaia_std::block::Text::from(name.to_string())).and_modify(|__nikaia_slot| { let mut n = *__nikaia_slot; (|| { n += 1; })(); *__nikaia_slot = n; }).or_insert(1);
-        let count = nikaia_std::index::or(seen.get(&name), || 0);
+        let count = nikaia_std::index::or(seen.get(nikaia_std::index::as_text(&name)), || 0);
         if count == 2 && !check_attributes_repeats(marks, &name) { check_attributes_written_twice(state, &name, &attribute.span); }
         check_attributes_arguments(state, world, host, &name, &fields, attribute);
     }
@@ -451,7 +451,7 @@ pub(crate) fn check_attributes_an_attribute_read(state: &mut CheckState, world: 
         return None;
     }
     let marks = check_attributes_marks(world);
-    if !marks.contains_key(&name) {
+    if !marks.contains_key(nikaia_std::index::as_text(&name)) {
         check_attributes_out_of_place(state, &name, "field", None, span);
         return None;
     }
@@ -470,13 +470,13 @@ pub(crate) fn check_attributes_variants_of_type(state: &CheckState, world: &Chec
         Ty::Named { name, .. } => name,
         _ => return None,
     };
-    if state.enums.contains_key(name) {
-        let set = match state.enums.get(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if state.enums.contains_key(nikaia_std::index::as_text(&name)) {
+        let set = match state.enums.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut names: Vec<String> = vec![];
         names.reserve(set.iter().size_hint().0); for variant in set.iter() { names.push(nikaia_std::block::Text::from(variant.to_string())); }
         return Some(names);
     }
-    let own = world.own.types.get(name);
+    let own = world.own.types.get(nikaia_std::index::as_text(&name));
     if own.is_some() { return check_attributes_names_of(match own { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     let suffix = format!("::{}", name);
     for (key, contract) in world.library.types.iter() { if key == name || key.ends_with(&*suffix) { return check_attributes_names_of(contract); } }

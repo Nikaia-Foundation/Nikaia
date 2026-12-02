@@ -12,9 +12,9 @@ pub(crate) fn check_exprs_part_name(index: i64) -> String {
 pub(crate) fn check_exprs_package_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, std_in_scope: &collections::BTreeSet<String>, name: &str) -> Option<TypeContract> {
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
     let head = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }; ::core::mem::drop(parts);
-    if std_in_scope.contains(head) || !imports_a_package(&world.here, head) { return None; }
+    if std_in_scope.contains(nikaia_std::index::as_text(&head)) || !imports_a_package(&world.here, head) { return None; }
     for ledger in [world.own, world.library] {
-        let contract = match ledger.types.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !contract.fields.is_empty() || !contract.variants.is_empty() { return Some(contract.clone()); }
     }
     None
@@ -187,31 +187,31 @@ impl CheckState {
                 if name.contains("::") { package_type = check_exprs_package_type(world, &self.std_in_scope, name); }
                 let from_a_package = package_type.is_some();
                 if name.contains("::") && !from_a_package { return; }
-                let is_enum = !from_a_package && self.enums.contains_key(name);
-                let is_struct = !from_a_package && self.structs.contains_key(name);
-                if !is_enum && !is_struct && !from_a_package && !world.own.types.contains_key(name) { return; }
+                let is_enum = !from_a_package && self.enums.contains_key(nikaia_std::index::as_text(&name));
+                let is_struct = !from_a_package && self.structs.contains_key(nikaia_std::index::as_text(&name));
+                if !is_enum && !is_struct && !from_a_package && !world.own.types.contains_key(nikaia_std::index::as_text(&name)) { return; }
                 let own = world.own.implementations.get("Error");
                 if own.is_some() && nikaia_std::index::or(match own {
-                    Some(__nikaia_it) => Some(__nikaia_it.contains(name)),
+                    Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
                     None => None,
                 }, || false) { return; }
                 let library = world.library.implementations.get("Error");
                 if library.is_some() && nikaia_std::index::or(match library {
-                    Some(__nikaia_it) => Some(__nikaia_it.contains(name)),
+                    Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
                     None => None,
                 }, || false) { return; }
                 if implements_error(&world.here, &world.beside, name) { return; }
                 let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
                 let mut an_enum = is_enum;
                 if is_struct {
-                    let own_fields = match self.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+                    let own_fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
                     fields.reserve(own_fields.iter().size_hint().0); for field in own_fields.iter() { fields.push(nikaia_std::block::Text::from(field.name.to_string())); }
                 } else if from_a_package {
                     let contract = match package_type { Some(__nikaia_value) => __nikaia_value, None => return };
                     for field in contract.fields.iter() { if field.public { fields.push(nikaia_std::block::Text::from(field.name.to_string())); } }
                     an_enum = !contract.variants.is_empty();
                 } else if !is_enum {
-                    let contract = match world.own.types.get(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+                    let contract = match world.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
                     fields.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() { fields.push(nikaia_std::block::Text::from(field.name.to_string())); }
                     an_enum = !contract.variants.is_empty();
                 }
@@ -268,11 +268,11 @@ impl CheckState {
         };
         let a_number = integer_named(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }).is_some() || name == "int" || name == "f64" || name == "f32";
         let a_scalar = a_number || name == "bool" || name == "char";
-        let declared = self.structs.contains_key(&name) || self.enums.contains_key(&name) || self.parts_beside.contains_key(&name);
+        let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || self.parts_beside.contains_key(nikaia_std::index::as_text(&name));
         if !a_scalar && !declared { return; }
         let written = written_expression(world.words, iter);
         let note = format!("`{}` is a `{}`, which holds no elements: a `for` walks a sequence, a range, a list, a set, a map or what a call produces (Part I 3.3).", written, name);
-        let help = if a_number { format!("Walk a range up to it: `for … in 0..<{} {{ … }}`.", written) } else if a_scalar { format!("Test it with `if {} {{ … }}`, or walk a list of such values.", written) } else if self.enums.contains_key(&name) { format!("Put the values in a list and walk that: `for … in [{}] {{ … }}`.", written) } else { format!("Walk a list the `{}` holds, `for … in {}.<field> {{ … }}`, or put the values in a list first.", name, written) };
+        let help = if a_number { format!("Walk a range up to it: `for … in 0..<{} {{ … }}`.", written) } else if a_scalar { format!("Test it with `if {} {{ … }}`, or walk a list of such values.", written) } else if self.enums.contains_key(nikaia_std::index::as_text(&name)) { format!("Put the values in a list and walk that: `for … in [{}] {{ … }}`.", written) } else { format!("Walk a list the `{}` holds, `for … in {}.<field> {{ … }}`, or put the values in a list first.", name, written) };
         self.findings.push(check_refusal("NK1206", span, format!("A `for` can't walk `{}`: a `{}` holds no elements.", written, name), vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -283,7 +283,7 @@ impl CheckState {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return,
         };
-        if !moves(held) || self.copies_in_the_package.contains(&name) { return; }
+        if !moves(held) || self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) { return; }
         let written = written_expression(world.words, read);
         let message = format!("The two sides of `??` don't match: the left is a view of the `{}` in the map, the fallback a value of its own.", held.shown());
         let notes: Vec<String> = vec![String::from("The map keeps its values, so reading one gives a view of it, and `??` has to give back one type."), String::from("Nikaia never makes a copy behind your back.")];
@@ -297,7 +297,7 @@ impl CheckState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
             _ => return false,
         };
-        if !self.flow.mixed_text.contains(&name) { return false; }
+        if !self.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) { return false; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if local.literal.is_none() || !local.ty.is_a_view() { return false; }
         if is_a_choice(value) {

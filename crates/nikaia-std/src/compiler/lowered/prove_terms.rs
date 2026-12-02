@@ -121,6 +121,23 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn min_max_facts(arena: &mut logic::TermArena, picked: &str, result: i64, a: i64, b: i64) -> Vec<i64> {
+    let mut held: Vec<i64> = vec![];
+    if picked == "min" {
+        held.push(arena.le(result, a));
+        held.push(arena.le(result, b));
+    } else {
+        held.push(arena.ge(result, a));
+        held.push(arena.ge(result, b));
+    }
+    let is_a = arena.equal(result, a);
+    let is_b = arena.equal(result, b);
+    held.push(arena.or(vec![is_a, is_b]));
+    held
+}
+
 pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {
     let text = match expr {
         Expr::LitStr { text, .. } => text,
@@ -222,13 +239,16 @@ pub(crate) fn path_through_clone(arg: &Expr, words: &winnow_grammar::InternerCon
 }
 
 pub(crate) fn path_text(segments: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) -> String {
-    let parts: Vec<String> = segments.iter().map(|segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }).collect::<Vec<_>>();
+    let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(parts.join("::"))
 }
 
 pub(crate) fn property_paths(args: &[Expr], from: i64, words: &winnow_grammar::InternerContext) -> Option<String> {
     let mut paths: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for (i, arg) in args.iter().enumerate().map(|(at, item)| (at as i64, item)) { if i >= from { paths.push(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }); } }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
+        if i >= from { paths.push(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    } } } }
     Some(nikaia_std::block::Text::from(paths.join(", ")))
 }
 
@@ -256,7 +276,10 @@ pub(crate) fn property_args(name: &str) -> Vec<String> {
 
 pub(crate) fn property_reads(name: &str, path: &str) -> bool {
     let all = property_args(name);
-    for (i, arg) in all.iter().enumerate().map(|(at, item)| (at as i64, item)) { if i > 0 && (AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&(path)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(arg)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) { return true; } }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
+        if i > 0 && (AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&(path)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(arg)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) { return true; }
+    } } } }
     false
 }
 

@@ -1,0 +1,76 @@
+// A chain over a list ended by collect or join, with step_by, enumerate or
+// zip among its steps, and a for over such a chain, is one loop the
+// compiler writes (ADR-chain-loop-v2 D6, #2927): step_by a counter (or the
+// cursor's stride right after the list), enumerate a counter, zip after a
+// filter a second cursor, collect with room for what the chain is known to
+// hand out, and a list a call made lives as long as the loop.
+struct P { name: String, n: i64 }
+fn made() -> Vec[i64] {
+    return [5, 6, 7, 8]
+}
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    let ws = ["a", "bb", "ccc", "dddd"]
+    let ps = [P { name: "x", n: 1 }, P { name: "yy", n: 5 }, P { name: "zzz", n: 9 }]
+    let lim = 4
+    let doubled: Vec[i64] = xs.iter().map(fn(x) { x * 2 }).collect()
+    println(f"{doubled.len()} {doubled[0]} {doubled[9]}")
+    let big: Vec[i64] = xs.iter().filter(fn(x) { x > lim }).collect()
+    println(f"{big.len()} {big[0]}")
+    let mid: Vec[i64] = xs.iter().skip(2).take(3).collect()
+    println(f"{mid.len()} {mid[0]} {mid[2]}")
+    let names = ps.iter().filter(fn(p) { p.n > 2 }).map(fn(p) { p.name.clone() }).collect()
+    println(f"{names.len()} {names[1]}")
+    println(ws.iter().join(","))
+    println(ws.iter().map(fn(w) { w.len() }).join("-"))
+    println(xs.iter().filter(fn(x) { x % 3 == 0 }).join(" "))
+    println(xs.iter().take(0).join(","))
+    println(f"{xs.iter().step_by(3).sum()}")
+    println(f"{xs.iter().skip(1).step_by(4).sum()}")
+    println(f"{xs.iter().map(fn(x) { x * 10 }).step_by(2).take(3).sum()}")
+    println(f"{xs.iter().filter(fn(x) { x > 1 }).step_by(3).count()}")
+    let strided: Vec[i64] = xs.iter().step_by(4).collect()
+    println(f"{strided.len()} {strided[2]}")
+    println(f"{xs.iter().enumerate().filter(fn(p) { p.0 > 6 }).count()}")
+    println(f"{ws.iter().enumerate().map(fn(p) { p.0 * 10 }).sum()}")
+    println(f"{xs.iter().zip(ws.iter()).count()}")
+    println(f"{xs.iter().skip(8).zip(ws.iter()).count()}")
+    println(f"{xs.iter().filter(fn(x) { x > 7 }).zip(ws.iter()).count()}")
+    let pairs = xs.iter().skip(1).zip(ws.iter()).collect()
+    println(f"{pairs.len()} {pairs[1].1}")
+    println(f"{made().iter().skip(1).sum()}")
+    println(f"{made().iter().skip(1).filter(fn(x) { x > 6 }).count()}")
+    println(f"{made().iter().step_by(2).sum()}")
+    for x in xs.iter().filter(fn(x) { x > 7 }).map(fn(x) { x + 100 }) {
+        println(f"{x}")
+    }
+    for (i, w) in ws.iter().enumerate() {
+        println(f"{i} {w}")
+    }
+    for (x, w) in xs.iter().zip(ws.iter()) {
+        if x == 2 {
+            continue
+        }
+        println(f"{x} {w}")
+    }
+    for (x, w) in xs.iter().filter(fn(x) { x % 2 == 0 }).zip(ws.iter()) {
+        println(f"even {x} {w}")
+    }
+    for x in xs.iter().step_by(4) {
+        println(f"stride {x}")
+    }
+    for x in xs.iter().skip(2).take(5) {
+        if x == 6 {
+            break
+        }
+        println(f"taken {x}")
+    }
+    for x in made().iter().map(fn(x) { x * 3 }) {
+        println(f"made {x}")
+    }
+    let mut seen = 0
+    for p in ps.iter().filter(fn(p) { p.n > 2 }) {
+        seen += p.n
+    }
+    println(f"{seen}")
+}

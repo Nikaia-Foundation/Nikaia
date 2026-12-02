@@ -82,9 +82,12 @@ fn main() throws {
     fs::write("lines", mine, f"CI aaaa1111 green\nNEXT {lane}/b1.md builder sonnet 80 12\n")
     for free in ["5000", "2000"] {
         let faked: Vec[(String, String)] = [("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", free.clone())]
+        fs::write("drive.log", mine, "")
         let dry = process::run(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", "--dry-run"]; dir: repo.clone(), env: faked, env_remove: ["NIKAIA_SUITE_DIR"])
         println(f"== {free} MB free (exit {dry.code})")
-        for line in dry.stdout.trim().split("\n") {
+        // The driver's log (#3069), then its standard output (the WAKE line).
+        let log = fs::read_to_string("drive.log", mine) catch { "" }
+        for line in (log + dry.stdout).trim().split("\n") {
             if line.starts_with("DISK") || line.starts_with("ESCALATE") || line.starts_with("DRY-RUN") || line.contains("cache prune") { println(unsha(line.clone()).replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T").replace("target/release/nikaia", "target/fast/nikaia")) }
         }
     }

@@ -951,15 +951,15 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
     fn shared(
         &self,
         own: &crate::contracts::Ledger,
-    ) -> std::collections::BTreeMap<String, nikaia_std::compiler::ty::Count> {
+        facts: &crate::check::CheckFacts,
+    ) -> nikaia_std::compiler::sharing::Sharing {
         crate::contracts::sharing::analyse_program(
             self.parsed,
             own,
             self.library,
             self.build.crossings_are_possible(),
-            None,
+            Some(facts),
         )
-        .counts
     }
 
     fn has_seeds(&self) -> bool {

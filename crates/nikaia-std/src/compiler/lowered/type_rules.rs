@@ -55,7 +55,7 @@ pub(crate) fn tr_is_self(e: &Expr, words: &winnow_grammar::InternerContext) -> b
 pub fn tr_binding_of(type_name: &str, fields: &collections::BTreeSet<String>) -> String {
     let mut small: String = String::from("");
     for c in type_name.chars() { if small == "" { small = nikaia_std::block::Text::from(format!("{}", c).to_lowercase()); } else { small = format!("{}{}", small, c); } }
-    if fields.contains(&small) || small == type_name { small = format!("{}_value", small); }
+    if fields.contains(nikaia_std::index::as_text(&small)) || small == type_name { small = format!("{}_value", small); }
     small
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
     match claim {
         Expr::Variable(name, _) => {
             let name = *name;
-            if fields.contains(words.resolve(name)) { return Some(Expr::Field { base: nikaia_std::block::Boxed::new(tr_renumbered(base, &mut &mut *renew)), name, id: node_id::NodeId::fresh() }); }
+            if fields.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return Some(Expr::Field { base: nikaia_std::block::Boxed::new(tr_renumbered(base, &mut &mut *renew)), name, id: node_id::NodeId::fresh() }); }
             return Some(Expr::Variable(name, node_id::NodeId::fresh()));
         },
         Expr::Path(segments, _) => Some(Expr::Path(segments.copy_owned(), node_id::NodeId::fresh())),
@@ -146,7 +146,7 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
                 Expr::Variable(name, _) => { let name = *name; name },
                 _ => return None,
             };
-            if fields.contains(words.resolve(callee)) { return None; }
+            if fields.contains(nikaia_std::index::as_text(&(words.resolve(callee)))) { return None; }
             let all = match tr_all_on(args, words, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(callee, node_id::NodeId::fresh())), args: all, config: vec![], id: node_id::NodeId::fresh() });
         },
@@ -248,7 +248,7 @@ pub(crate) fn tr_methods_of(words: &winnow_grammar::InternerContext, items: &[Sp
                         _ => { },
                     }
                 }
-                let seen = own.get(&owner);
+                let seen = own.get(nikaia_std::index::as_text(&owner));
                 if seen.is_some() {
                     let prev = match seen { Some(__nikaia_value) => __nikaia_value, None => continue };
                     all.extend(prev.all.iter().cloned());
@@ -268,7 +268,7 @@ pub(crate) fn tr_fails_changed(words: &winnow_grammar::InternerContext, ruled: &
         match &item.node {
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
-                if !ruled.contains_key(&owner) { continue; }
+                if !ruled.contains_key(nikaia_std::index::as_text(&owner)) { continue; }
                 let mut fails = false;
                 for m in methods.iter() {
                     match &m.node {
@@ -444,7 +444,7 @@ pub(crate) fn tr_reader(name: &str) -> bool { matches!(name, "len" | "is_empty" 
 
 pub(crate) fn tr_mark(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, field: winnow_grammar::Symbol, changed: &mut collections::BTreeSet<String>) {
     let text = words.resolve(field);
-    for (name, fields) in ruled.iter() { if fields.contains(text) { changed.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, fields) in ruled.iter() { if fields.contains(nikaia_std::index::as_text(&text)) { changed.insert(nikaia_std::block::Text::from(name.to_string())); } }
 }
 
 pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], func: &Expr) -> Vec<bool> {
@@ -456,7 +456,7 @@ pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Sp
         match &item.node {
             Item::Fn { name, receiver, args, .. } => {
                 let name = *name;
-                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return args.iter().map(|arg| { !arg.mutable }).collect::<Vec<_>>(); }
+                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             _ => { },
         }
@@ -538,7 +538,7 @@ pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &colle
                         _ => { },
                     }
                 }
-                if changes_self && ruled.contains_key(&owner) { found.insert(owner); }
+                if changes_self && ruled.contains_key(nikaia_std::index::as_text(&owner)) { found.insert(owner); }
             },
             _ => { },
         }
@@ -548,7 +548,7 @@ pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &colle
                     Expr::StructLit { name, .. } => {
                         let name = *name;
                         let type_name = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                        if ruled.contains_key(&type_name) && !checked.contains_key(&type_name) { found.insert(type_name); }
+                        if ruled.contains_key(nikaia_std::index::as_text(&type_name)) && !checked.contains_key(nikaia_std::index::as_text(&type_name)) { found.insert(type_name); }
                     },
                     _ => { },
                 }
@@ -560,12 +560,12 @@ pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &colle
 
 pub(crate) fn tr_reads(words: &winnow_grammar::InternerContext, claim: &Expr, names: &collections::BTreeSet<String>) -> bool {
     match claim {
-        Expr::Variable(name, _) => { let name = *name; names.contains(words.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); tr_reads(words, lhs, names) || tr_reads(words, rhs, names) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_reads(words, base, names) },
-        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |arg| { tr_reads(words, arg, names) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_reads(words, arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             if tr_reads(words, receiver, names) { return true; }
@@ -589,7 +589,7 @@ pub(crate) fn tr_rule_reads(words: &winnow_grammar::InternerContext, claim: &Exp
             match receiver {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if fields.contains(words.resolve(name)) && words.resolve(method) == "len" && args.is_empty() {
+                    if fields.contains(nikaia_std::index::as_text(&(words.resolve(name)))) && words.resolve(method) == "len" && args.is_empty() {
                         names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
                         return;
                     }
@@ -601,7 +601,7 @@ pub(crate) fn tr_rule_reads(words: &winnow_grammar::InternerContext, claim: &Exp
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            if fields.contains(words.resolve(name)) {
+            if fields.contains(nikaia_std::index::as_text(&(words.resolve(name)))) {
                 names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
                 full.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             }
@@ -647,7 +647,7 @@ pub(crate) fn tr_kept_by(words: &winnow_grammar::InternerContext, claim: &Expr, 
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let called = words.resolve(method);
                 let name = tr_field_of_self(receiver, words);
-                let own_method = tr_is_self(receiver, words) && methods.contains(called);
+                let own_method = tr_is_self(receiver, words) && methods.contains(nikaia_std::index::as_text(&called));
                 let own_len = name.is_some() && names.contains(nikaia_std::index::or(name.as_deref(), || "")) && called == "len" && args.is_empty();
                 if own_method || own_len { allowed += 1; }
             },
@@ -656,7 +656,7 @@ pub(crate) fn tr_kept_by(words: &winnow_grammar::InternerContext, claim: &Expr, 
                 let name = tr_field_of_self(base, words);
                 if name.is_some() {
                     let field = nikaia_std::index::or(name, || "".into());
-                    if names.contains(&field) && !full.contains(&field) { allowed += 1; }
+                    if names.contains(nikaia_std::index::as_text(&field)) && !full.contains(nikaia_std::index::as_text(&field)) { allowed += 1; }
                 }
             },
             _ => { },
@@ -719,35 +719,36 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
     let mut changed = tr_changed_outside(words, &fields, &items);
     changed.extend(tr_fails_changed(words, ruled, &items));
     let own = tr_methods_of(words, &items);
-    for item in items.iter_mut() { tr_rewrite_item(words, &mut *intern, &mut *renew, ruled, &changed, &own, spans, &mut *item); }
+    let elements = tr_list_fields_of(words, &items);
+    for item in items.iter_mut() { tr_rewrite_item(words, &mut *intern, &mut *renew, ruled, &changed, &own, &elements, spans, &mut *item); }
     None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, spans: &collections::BTreeMap<u32, Span>, item: &mut Spanned<Item>) {
+pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Spanned<Item>) {
     let span = tr_span(&item.span);
     match item.node {
         Item::Impl { ref target, ref mut methods, .. } => {
             let owner: Option<String> = Some(nikaia_std::block::Text::from(words.resolve(target.name).to_string()));
             for method in methods.iter_mut() {
                 let at = tr_span(&(*method).span);
-                tr_rewrite_fn(words, &mut *intern, &mut *renew, ruled, changed, own, spans, &mut (*method).node, (owner).as_deref(), &at);
+                tr_rewrite_fn(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, &mut (*method).node, (owner).as_deref(), &at);
             }
         },
-        _ => { tr_rewrite_fn(words, &mut *intern, &mut *renew, ruled, changed, own, spans, &mut item.node, None, &span); },
+        _ => { tr_rewrite_fn(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, &mut item.node, None, &span); },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, owner: Option<&str>, span: &Span) {
+pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, owner: Option<&str>, span: &Span) {
     match item {
-        Item::Fn { receiver, args, ret_type, body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, spans, (receiver).as_ref(), args, ret_type.is_some(), &mut *body, owner, span); },
-        Item::Test { body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, spans, None, &vec![], false, &mut *body, owner, span); },
-        Item::Bench { body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, spans, None, &vec![], false, &mut *body, owner, span); },
+        Item::Fn { receiver, args, ret_type, body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, (receiver).as_ref(), args, ret_type.is_some(), &mut *body, owner, span); },
+        Item::Test { body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, None, &vec![], false, &mut *body, owner, span); },
+        Item::Bench { body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, None, &vec![], false, &mut *body, owner, span); },
         _ => { },
     }
 }
@@ -755,23 +756,23 @@ pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
+pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
     tr_check_literals(words, &mut *intern, &mut *renew, ruled, spans, body, span);
     let type_name: String = nikaia_std::index::or(match owner {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into());
-    let has_self = receiver.is_some() && ruled.contains_key(&type_name);
+    let has_self = receiver.is_some() && ruled.contains_key(nikaia_std::index::as_text(&type_name));
     let changes_self = has_self && nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
-    let kept_as_fact = has_self && !changed.contains(&type_name);
-    let methods: TrMethods = nikaia_std::index::or(match own.get(&type_name) {
+    let kept_as_fact = has_self && !changed.contains(nikaia_std::index::as_text(&type_name));
+    let methods: TrMethods = nikaia_std::index::or(match own.get(nikaia_std::index::as_text(&type_name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || TrMethods { all: collections::BTreeSet::new(), changing: collections::BTreeSet::new() });
     let no_rules = TrRuled { fields: collections::BTreeSet::new(), rules: vec![], binding: intern("self") };
-    let rules: &TrRuled = nikaia_std::index::or(ruled.get(&type_name), || &no_rules);
-    let taken: Vec<bool> = rules.rules.iter().map(|rule| { !changed.contains(&type_name) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }).collect::<Vec<_>>();
-    let others: Vec<bool> = taken.iter().copied().map(|t| { !t }).collect::<Vec<_>>();
+    let rules: &TrRuled = nikaia_std::index::or(ruled.get(nikaia_std::index::as_text(&type_name)), || &no_rules);
+    let taken: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |rule| { !changed.contains(nikaia_std::index::as_text(&type_name)) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let others: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match taken.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { !t }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = tr_part(rules, &taken);
     let checked = tr_part(rules, &others);
     if kept_as_fact { tr_given_after_calls(words, &mut *intern, &mut *renew, rules, &type_name, &methods.changing, body); }
@@ -801,6 +802,11 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
             body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, &type_name, &base, &end));
         }
     }
+    let mut holders: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    if receiver.is_some() { holders.insert(String::from("self"), nikaia_std::block::Text::from(type_name.to_string())); }
+    let mut read = TrElements { lists: collections::BTreeMap::new(), holders };
+    for arg in args.iter() { tr_typed_name(words, &mut read, words.resolve(arg.name), &arg.ty); }
+    tr_given_elements(words, &mut *intern, &mut *renew, ruled, changed, elements, &read, body);
     let mut given: Vec<Spanned<Stmt>> = vec![];
     let entry = Span { start: span.start, end: span.start };
     if kept_as_fact {
@@ -809,8 +815,8 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     }
     for arg in args.iter() {
         let named = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
-        let of_arg = match ruled.get(&named) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if changed.contains(&named) || !arg.ty.generics.is_empty() || arg.ty.is_tuple { continue; }
+        let of_arg = match ruled.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if changed.contains(nikaia_std::index::as_text(&named)) || !arg.ty.generics.is_empty() || arg.ty.is_tuple { continue; }
         let base = Expr::Variable(arg.name, node_id::NodeId::fresh());
         given.extend(tr_asserts(words, &mut *intern, &mut *renew, of_arg, &named, &base, &entry, true));
     }
@@ -827,6 +833,164 @@ pub(crate) fn tr_leaving_id(e: &Expr) -> Option<u32> {
         _ => None,
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TrElements {
+    pub(crate) lists: collections::BTreeMap<String, String>,
+    pub(crate) holders: collections::BTreeMap<String, String>,
+}
+
+pub(crate) fn tr_list_fields_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, collections::BTreeMap<String, String>> {
+    let mut out: collections::BTreeMap<String, collections::BTreeMap<String, String>> = collections::BTreeMap::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Struct { name, fields, .. } => {
+                let name = *name;
+                let mut lists: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                for f in fields.iter() {
+                    let element = match tr_element_of(words, &f.ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    lists.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string()), element);
+                }
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), lists);
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn tr_typed_name(words: &winnow_grammar::InternerContext, read: &mut TrElements, name: &str, ty: &Type) {
+    let element = tr_element_of(words, ty);
+    if element.is_some() { read.lists.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(element, || "".into())); } else if ty.generics.is_empty() && !ty.is_tuple && !ty.is_nullable { read.holders.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(ty.name).to_string())); }
+}
+
+pub(crate) fn tr_written_name(words: &winnow_grammar::InternerContext, read: &mut TrElements, name: &str, ty: Option<&Type>) { if ty.is_some() { tr_typed_name(words, read, name, ty.unwrap()); } }
+
+pub(crate) fn tr_element_of(words: &winnow_grammar::InternerContext, ty: &Type) -> Option<String> {
+    let list = words.resolve(ty.name);
+    if list != "Vec" && list != "Array" || ty.generics.len() != 1 || ty.is_nullable { return None; }
+    let element = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
+    if !element.generics.is_empty() || element.is_tuple || element.is_nullable { return None; }
+    Some(nikaia_std::block::Text::from(words.resolve(element.name).to_string()))
+}
+
+pub(crate) fn tr_iterated(words: &winnow_grammar::InternerContext, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, read: &TrElements, iter: &Expr) -> Option<String> {
+    match iter {
+        Expr::Variable(name, _) => { let name = *name; match read.lists.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match base {
+            Expr::Variable(holder, _) => {
+                let holder = *holder;
+                let type_name = match read.holders.get(nikaia_std::index::as_text(&(words.resolve(holder)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                match match elements.get(nikaia_std::index::as_text(&type_name)) {
+                    Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&(words.resolve(name)))),
+                    None => None,
+                } {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }
+            },
+            _ => None,
+        } },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !args.is_empty() || words.resolve(method) != "iter" { return None; }
+            tr_iterated(words, elements, read, receiver)
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, read: &TrElements, block: &mut Block) {
+    let mut seen = TrElements { lists: read.lists.copy_owned(), holders: read.holders.copy_owned() };
+    let mut out: Vec<Spanned<Stmt>> = vec![];
+    for mut stmt in block.stmts.drain(..) {
+        let at = tr_span(&stmt.span);
+        tr_given_in_stmt(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, &seen, &at, &mut stmt.node);
+        match stmt.node {
+            Stmt::Let { ref names, ref ty, .. } => {
+                for n in names.iter() {
+                    let n = *n;
+                    seen.lists.remove(nikaia_std::index::as_text(&(words.resolve(n))));
+                    seen.holders.remove(nikaia_std::index::as_text(&(words.resolve(n))));
+                }
+                if names.len() == 1 { tr_written_name(words, &mut seen, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), (ty).as_ref()); }
+            },
+            _ => { },
+        }
+        out.push(stmt);
+    }
+    block.stmts = out;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, seen: &TrElements, at: &Span, stmt: &mut Stmt) {
+    match stmt {
+        Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
+            let mutable = *mutable;
+            tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, seen, &mut *iter);
+            let mut inner = TrElements { lists: seen.lists.copy_owned(), holders: seen.holders.copy_owned() };
+            for b in bindings.iter() {
+                let b = *b;
+                inner.lists.remove(nikaia_std::index::as_text(&(words.resolve(b))));
+                inner.holders.remove(nikaia_std::index::as_text(&(words.resolve(b))));
+            }
+            tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, &inner, &mut *body);
+            let element: String = nikaia_std::index::or(tr_iterated(words, elements, seen, &iter), || "".into());
+            if ruled.contains_key(nikaia_std::index::as_text(&element)) && bindings.len() == 1 && !mutable && mut_names.is_empty() && !changed.contains(nikaia_std::index::as_text(&element)) {
+                let no_rules = TrRuled { fields: collections::BTreeSet::new(), rules: vec![], binding: *unsafe { nikaia_std::proven::read(&bindings, (0) as usize) } };
+                let of_element: &TrRuled = nikaia_std::index::or(ruled.get(nikaia_std::index::as_text(&element)), || &no_rules);
+                let base = Expr::Variable(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }, node_id::NodeId::fresh());
+                let given = tr_asserts(words, &mut &mut *intern, &mut &mut *renew, of_element, &element, &base, &Span { start: at.start, end: at.start }, true);
+                tr_prepend(given, &mut *body);
+            }
+        },
+        Stmt::While { cond, body } => {
+            tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, seen, &mut *cond);
+            tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, seen, &mut *body);
+        },
+        Stmt::Let { value, .. } => { tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, seen, &mut *value); },
+        Stmt::Expr(value) => { tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, seen, &mut *value); },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_given_in_value(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, read: &TrElements, expr: &mut Expr) {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, read, &mut *then_branch);
+            tr_given_elements_in_else(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, read, &mut *else_branch);
+        },
+        Expr::Block(block, _) => { tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, read, &mut *block); },
+        Expr::Unsafe(block, _) => { tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, read, &mut *block); },
+        Expr::Match { arms, .. } => {
+            let none = TrElements { lists: collections::BTreeMap::new(), holders: collections::BTreeMap::new() };
+            for arm in arms.iter_mut() { tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, &none, &mut (*arm).body); }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn tr_prepend(given: Vec<Spanned<Stmt>>, block: &mut Block) {
+    let mut all = given;
+    all.extend(block.stmts.drain(..));
+    block.stmts = all;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_given_elements_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, read: &TrElements, block: &mut Option<Block>) { if block.is_some() { tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, read, block.as_mut().unwrap()); } }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tr_leaving_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, at: &Span) -> Vec<Spanned<Stmt>> {
@@ -987,7 +1151,7 @@ pub(crate) fn tr_calls_in(words: &winnow_grammar::InternerContext, intern: &mut 
 
 pub(crate) fn tr_changes_self(e: &Expr, words: &winnow_grammar::InternerContext, changing: &collections::BTreeSet<String>) -> bool {
     match e {
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tr_is_self(receiver, words) && changing.contains(words.resolve(method)) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tr_is_self(receiver, words) && changing.contains(nikaia_std::index::as_text(&(words.resolve(method)))) },
         _ => false,
     }
 }
@@ -1041,7 +1205,7 @@ pub(crate) fn tr_drop_given_in(words: &winnow_grammar::InternerContext, intern: 
 pub(crate) fn tr_given_of(arg: &ConfigArg, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {
     if words.resolve(arg.name) != tr_given() { return false; }
     match &arg.value {
-        Expr::LitStr { text, .. } => changed.contains(text),
+        Expr::LitStr { text, .. } => changed.contains(nikaia_std::index::as_text(&text)),
         _ => false,
     }
 }
@@ -1057,8 +1221,8 @@ pub(crate) fn tr_drop_in(block: &mut Block, words: &winnow_grammar::InternerCont
 pub(crate) fn tr_drops(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {
     match stmt {
         Stmt::Expr(Expr::Call { config, .. }) => {
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in config.iter() { if __nikaia_apply(__nikaia_item, |arg| { tr_given_of(arg, words, changed) }) { __nikaia_found = true; break; } } __nikaia_found }) { return false; }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in config.iter() { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == "message" }) { __nikaia_found = true; break; } } __nikaia_found }) {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_given_of(arg, words, changed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == "message" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 config.retain(|arg| { !tr_given_of(arg, words, changed) });
                 return false;
             }
@@ -1237,7 +1401,7 @@ pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext,
 pub(crate) fn tr_leaves(e: &Expr, words: &winnow_grammar::InternerContext, in_lambdas: &collections::BTreeSet<u32>) -> bool {
     match e {
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); tr_is_self(receiver, words) },
-        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |a| { tr_is_self(a, words) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tr_is_self(a, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Return(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         Expr::Throw(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         _ => false,
@@ -1283,7 +1447,7 @@ pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContex
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => return,
     };
-    let rules = match ruled.get(&type_name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let rules = match ruled.get(nikaia_std::index::as_text(&type_name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let at = tr_at(spans, id_of(&expr), span);
     let values = match expr {
         Expr::StructLit { fields, .. } => tr_plain_fields(fields, words),
@@ -1309,7 +1473,7 @@ pub(crate) fn tr_field_read(expr: &mut Expr, words: &winnow_grammar::InternerCon
         } },
         _ => return,
     };
-    let value = match values.get(&field) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let value = match values.get(nikaia_std::index::as_text(&field)) { Some(__nikaia_value) => __nikaia_value, None => return };
     *expr = tr_renumbered(&value, &mut *renew);
 }
 

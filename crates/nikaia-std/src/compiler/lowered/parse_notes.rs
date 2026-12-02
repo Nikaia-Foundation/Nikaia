@@ -103,10 +103,10 @@ pub(crate) fn first_sentence(text: &str) -> Vec<String> {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut quoted = false;
     for at in 0..c.len() as i64 {
-        if *nikaia_std::index::get(&c, (at) as usize) == '`' { quoted = !quoted; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '.' && !quoted && ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ' ' {
+        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '`' { quoted = !quoted; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '.' && !quoted && ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ' ' {
             let rest = nikaia_std::block::Text::from(slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, c.len() as i64).trim().to_string());
-            if rest.is_empty() { return vec![slice(&c, 0, at + 1)]; }
-            return vec![slice(&c, 0, at + 1), rest];
+            if rest.is_empty() { return vec![slice(&c, 0, unsafe { nikaia_std::proven::add::<i64>(at, 1) })]; }
+            return vec![slice(&c, 0, unsafe { nikaia_std::proven::add::<i64>(at, 1) }), rest];
         }
     }
     vec![nikaia_std::block::Text::from(text.to_string())]

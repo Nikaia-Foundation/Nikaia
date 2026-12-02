@@ -167,7 +167,7 @@ pub(crate) fn nn_every(body: &Block, visited: &[&Expr], state: &mut NnState) {
                 _ => { },
             }
             let key = nn_key(stmt);
-            if state.seen.contains(&key) { continue; }
+            if state.seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             state.seen.insert(key);
             nn_note(&stmt.node, state);
         }

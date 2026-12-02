@@ -2,7 +2,15 @@
 # walks' statement walks and solver questions, the body that walked most and
 # its walks, summed over the clean builds of `scripts/ledgers.nika -- --check`
 # as CI runs them. The sweep's programs are held to the ceiling alone.
-# Re-bless after an intended change of the prover:
+#
+# RAISING ANY FIGURE IN THIS FILE IS FORBIDDEN (owner, 2026-11-30). No agent
+# (builder, QA) and no supervisor raises a line, by hand or by `--bless`, to
+# make the gate pass: more walks or questions are a regression, fixed in the
+# prover. A raise that seems needed goes to the owner as a `decision` issue
+# with its measurement; only the owner's decision allows it. Lowering a line
+# after the work went down is always allowed.
+#
+# Re-bless (lowering, or a raise the owner decided; the commit names it):
 #   NIKAIA_WORK_LOG="$PWD/target/work.log" nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/fast/nikaia"
 #   nikaia run scripts/workgate.nika -- --bless
 file benches/lowering/src/main.nika 3167 9303 allowed 123

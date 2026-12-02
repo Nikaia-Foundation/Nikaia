@@ -11,12 +11,13 @@ name: Nikaia
 # develop commit already contains does nothing when it starts (`changes`): the
 # newer run tests its changes too, and the runners stay free for that one.
 #
-# **The driver's suite runs here, on a `ci/<lane>` branch** (owner,
-# 2026-11-01): `scripts/drive.nika` force-pushes the commit it would push to
-# `develop` to `ci/<lane>` and waits for this workflow's answer instead of
-# running the full suite on the shared machine. Green, it pushes the same commit
-# to `develop`, whose run finds that run (`changes`, *Tested on a ci/ branch*)
-# and goes straight to `promote` instead of testing the commit a second time.
+# **The driver's suite is the run of its push to `develop`** (owner,
+# 2026-12-01): `scripts/drive.nika` runs its short checks, pushes onto a green
+# `develop` and follows this workflow's run of that push; red, the lane that
+# pushed repairs it while the others wait. From 2026-11-01 it pushed to a
+# `ci/<lane>` branch first and to `develop` on green; such a run still counts
+# (`changes`, *Tested on a ci/ branch*: the develop run then goes straight to
+# `promote`), and the `ci/**` trigger stays for a test run by hand.
 on:
   push:
     branches: [develop, "ci/**"]
@@ -339,10 +340,14 @@ jobs:
       arch: x64
       runner: ubuntu-latest
 
+  # The ARM leg runs on every push but a docs-only one: its build counts the
+  # performance gate (owner, 2026-12-02); its tests and shards only where
+  # `arm64` says the change can differ there.
   suite_arm64:
     needs: changes
-    if: needs.changes.outputs.docs != 'true' && needs.changes.outputs.arm64 == 'true'
+    if: needs.changes.outputs.docs != 'true'
     uses: ./.github/workflows/suite.yml
     with:
       arch: arm64
       runner: ubuntu-24.04-arm
+      tests: ${{ needs.changes.outputs.arm64 == 'true' }}

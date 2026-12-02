@@ -95,7 +95,7 @@ impl EmitState {
         found.copy_owned()
     }
     pub(crate) fn emit_item_slots(&self, name: &str) -> Vec<String> {
-        let found = match self.view_slots.get(name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let found = match self.view_slots.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         found.copy_owned()
     }
     pub(crate) fn emit_item_comptime(&self, at: i64) -> Option<(String, String)> {
@@ -104,7 +104,7 @@ impl EmitState {
     }
     pub(crate) fn emit_item_built(&self, world: &EmitWorld<'_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> bool {
         let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.built_at_build_time.contains(&emit_text(world, symbol))
+        self.built_at_build_time.contains(nikaia_std::index::as_text(&(emit_text(world, symbol))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -147,7 +147,7 @@ impl EmitState {
                 let enum_name = emit_text(world, name);
                 let vis = if is_public || self.every_item_public || self.named_by_main(world, &enum_name) { "pub " } else { "" };
                 let mut params = "";
-                if self.borrowing.contains(&enum_name) { params = "<'a>"; }
+                if self.borrowing.contains(nikaia_std::index::as_text(&enum_name)) { params = "<'a>"; }
                 out.push(&format!("{}enum {}{} {{\n", vis, escaped_name(&enum_name), params));
                 for variant in variants.iter() {
                     let owner = emit_text(world, variant.name);
@@ -161,7 +161,7 @@ impl EmitState {
                                 let member = boxed_member(&owner, i, "");
                                 let lowered = self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i));
                                 parts.push(self.boxed_ty(&enum_name, &member, lowered));
-                                i += 1;
+                                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                             }
                             out.push(&format!("    {}({}),\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
                         },
@@ -214,7 +214,7 @@ impl EmitState {
                 let seeded = is_public && !is_extern && self.seeds.arity(&text) > 0;
                 if seeded { emit_seeds_declare_type(&mut walk.place, 0); }
                 let mut derives = self.derives(world, name);
-                let by_hand = seeded && generics.is_empty() && !self.borrowing.contains(&text) && derives.contains("PartialEq");
+                let by_hand = seeded && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&text)) && derives.contains("PartialEq");
                 if by_hand { derives = nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(derives.replace(", PartialEq", "")), &", Eq", &""), &", Hash", &""); }
                 out.push(test_gate);
                 out.push(&derives);
@@ -226,7 +226,7 @@ impl EmitState {
                     let field_text = emit_text(world, field.name);
                     let slot = format!("{}.{}", text, field_text);
                     let outer = walk.trusting;
-                    walk.trusting = outer || !is_public && self.fast_slots.contains(&format!("f:{}", slot));
+                    walk.trusting = outer || !is_public && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("f:{}", slot))));
                     let mut lowered = self.emit_fn_ty(world, walk, host, &field.ty, &EmitLifetimes::Named, "<field>", &slot);
                     walk.trusting = outer;
                     if lowered.starts_with("&'a Vec<") && lowered.ends_with('>') {
@@ -247,7 +247,7 @@ impl EmitState {
                 let mut hidden: i64 = 0;
                 if seeded { hidden = emit_seeds_finish(&mut walk.place, 0); }
                 let mut parts: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
-                if self.borrowing.contains(&text) {
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
                     parts.push(String::from("'a"));
                     let mut more: i64 = 1;
                     while ((more) as usize) < slots.len() {
@@ -272,12 +272,12 @@ impl EmitState {
                     let mut compared: String = String::from("true"); #[allow(unused_mut, clippy::redundant_locals)] let mut same = same;
                     if !same.is_empty() { compared = nikaia_std::block::Text::from(same.join(" && ")); }
                     out.push(&format!("impl{} PartialEq for {}{} {{\n    fn eq(&self, other: &Self) -> bool {{ {} }}\n}}\n", declares, me, applied, compared));
-                    if self.facts.compares_totally.contains(&text) { out.push(&format!("impl{} Eq for {}{} {{}}\n", declares, me, applied)); }
+                    if self.facts.compares_totally.contains(nikaia_std::index::as_text(&text)) { out.push(&format!("impl{} Eq for {}{} {{}}\n", declares, me, applied)); }
                 }
                 if !self.is_std {
                     #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
                     #[allow(unused_mut)] let mut applied: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                    if self.borrowing.contains(&text) {
+                    if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
                         declared.push(String::from("'a"));
                         applied.push(String::from("'a"));
                         let mut more: i64 = 1;
@@ -346,7 +346,7 @@ impl EmitState {
                 if found.is_none() { return Err(nikaia_std::error::raise(EmitRefused { message: format!("`{}` has no value computed at build time. This is a compiler bug: the check should have reported it first.", bound), at: Some(i64::from(at)) }, &"emit_item")); }
                 let value = nikaia_std::index::or(found, || ("".into(), "".into()));
                 let vis = if public || self.every_item_public { "pub " } else { "" };
-                if self.facts.folded_comptimes.contains(&emit_text(world, name)) { out.push("#[allow(dead_code)]\n"); }
+                if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { out.push("#[allow(dead_code)]\n"); }
                 out.push(&format!("{}const {}: {} = {};\n", vis, bound, value.0, value.1));
             },
             Item::Extern { abi, declarations, opaque, .. } => {
@@ -421,8 +421,9 @@ impl EmitState {
             return Ok(());
         }
         if has_trait && (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash") && !emit_item_declares_trait(world, &trait_text) {
+            let public = emit_item_public_type(world, &target_name);
             out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, None)?; }
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?; }
             out.push("}\n");
             let me = format!("{}{}", target_name, applied);
             if trait_text == "Eq" { out.push(&format!("impl{} PartialEq for {} {{\n    fn eq(&self, other: &Self) -> bool {{ {}::eq(self, other) }}\n}}\nimpl{} Eq for {} {{}}\n", declares, me, target_name, declares, me)); } else if trait_text == "Hash" { out.push(&format!("impl{} std::hash::Hash for {} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {}::hash(self, state) }}\n}}\n", declares, me, target_name)); } else { out.push(&format!("impl{} PartialOrd for {} {{\n    fn partial_cmp(&self, other: &Self) -> {}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{} Ord for {} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {}::compare(self, other) }}\n}}\n", declares, me, self.rust_option(), declares, me, target_name)); }
@@ -521,7 +522,7 @@ impl EmitState {
             } else if foreign { written = self.emit_foreign_ty(world, walk, host, &arg.ty); } else if (*arg.ty.code).is_some() && !arg.mutable && !arg.ty.is_view {
                 let held = walk.code_parameter_runs;
                 let inside = walk.in_parameter;
-                let walk_runs = self.own_contracts.functions.contains_key(&key) && !self.emit_fn_keeps(&key, &emit_text(world, arg.name));
+                let walk_runs = self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) && !self.emit_fn_keeps(&key, &emit_text(world, arg.name));
                 walk.code_parameter_runs = walk_runs;
                 walk.in_parameter = true;
                 written = self.emit_item_ty(world, walk, host, &arg.ty, &EmitLifetimes::Elided);
@@ -639,7 +640,7 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
     for ledger in [own, world.library] {
         for (key, methods) in ledger.traits.iter() {
             let name = nikaia_std::index::or(key.strip_prefix(&*prefix), || "");
-            let public = methods.iter().any(|m| { nikaia_std::index::or(ledger.functions.get(&format!("{}::{}", key, m)).map(|__nikaia_it| __nikaia_it.public), || false) });
+            let public = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |m| { nikaia_std::index::or(ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", key, m)))).map(|__nikaia_it| __nikaia_it.public), || false) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if !name.contains("::") && !name.is_empty() && public { names.insert(format!("{} as _", name)); }
         }
     }

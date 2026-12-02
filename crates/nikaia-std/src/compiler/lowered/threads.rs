@@ -152,7 +152,7 @@ pub(crate) fn described_crossing(ty: &Ty, name: &str, args: &[Ty], walking: &Wal
         let answer = name_the_field(&field.name, crossing_walk(&field.ty, walking, seen, depth - 1));
         worst = worst_of(worst, answer);
     }
-    seen.remove(name);
+    seen.remove(nikaia_std::index::as_text(&name));
     worst
 }
 

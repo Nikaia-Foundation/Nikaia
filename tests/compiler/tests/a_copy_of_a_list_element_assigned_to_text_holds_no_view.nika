@@ -1,0 +1,24 @@
+// A copy assigned to a name of text is text of its own: `n = head[0].clone()`
+// points into nothing, though `head` lists views of a buffer of this frame
+// (`rest`, made by `replace`), so `n` moves into a list the function returns
+// (the driver's drive_queue_records, QA of #2688).
+fn records(list: String) -> Vec[(String, String)] {
+    let mut out: Vec[(String, String)] = []
+    let mut n = String()
+    for l in list.split("\n") {
+        let t = l.trim()
+        if t.starts_with("=== #") {
+            let rest = (t.strip_prefix("=== #") ?? "").replace(" ===", "")
+            let head = rest.trim().split(" ").collect()
+            n = head[0].clone()
+        }
+    }
+    if n != "" { out.push((n, "x")) }
+    return out
+}
+
+fn main() throws {
+    for (n, body) in records("=== #12 ===\n=== #34 by me ===") {
+        println(f"{n} {body}")
+    }
+}

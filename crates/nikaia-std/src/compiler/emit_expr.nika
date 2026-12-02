@@ -57,25 +57,40 @@ impl EmitState {
             out.push((walk.held.get(at) ?? "").clone())
             return
         }
+        // **The tasks among its parts start before it** (ADR-async-v7 D6,
+        // #2967).
+        if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope) {
+            return
+        }
         // **A `T?` a test proved not `null` is read as the `T`** (ADR-382):
         // the test runs before the read on every path, so the unwrap never
         // fails.
         let how = self.facts.narrowed_reads.get(at) ?? -1
         if how >= 0 {
+            // **Put into a `T?` slot of its own, it keeps the wrap the checker
+            // asked for** (Part I 3.5, #887, #3014): a tuple's `T?` part
+            // holds `(false, w)` as `(false, Some(..))`, and the narrowed read
+            // sees the `Some(` before it, as after a `return`. So does a
+            // plain arm beside a `null` (`some_tails`): `[w, null]`.
+            let (before, after) = if self.facts.wrapped.contains_key(at) { emit_around(self.facts.wrapped.get(at)) } else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else { emit_two("", "") }
             match node {
                 Expr::Variable(name, _) => {
                     // **A proved view of a value that copies, where the value
                     // is wanted, is copied out** (ADR-387 D1, #1291): a
                     // `let` of a map's read binds `Option<&T>` below.
                     let copied_out = self.facts.copied_views.contains(at) && !self.facts.copied_args.contains(at)
+                    out.push(before)
                     self.emit_expr_narrowed(out, EmitOut { buf: emit_text(world, name), entries: [], unsafe_depth: 0 }, if copied_out { how + 64 } else { how }, false)
+                    out.push(after)
                     return
                 },
                 // **A path of fields, as written, and then unwrapped**.
                 Expr::Field { .. } => {
                     let mut path = EmitOut::empty()
                     self.emit_expr_as_written(world, walk, path, host, node, depth, flow, scope)
+                    out.push(before)
                     self.emit_expr_narrowed(out, path, how, true)
+                    out.push(after)
                     return
                 },
                 else => {},
@@ -232,8 +247,8 @@ impl EmitState {
             self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
             return
         }
-        // **A map's read copied out where a `T?` of its own is kept** (ADR-293
-        // D15). A read through the brackets is `*get(…)`, whose `*` would take
+        // **A map's read copied out where a `T?` of its own is kept** (ADR-collections-v4
+        // D26). A read through the brackets is `*get(…)`, whose `*` would take
         // the whole chain, so it is held in parentheses.
         if self.facts.copied_reads.contains(at) {
             let indexed = match node {
@@ -255,7 +270,7 @@ impl EmitState {
     }
 
     /// `emit_expr`'s last step, after a copy out of a map's read: **`get` on a
-    /// map of `T?`** is one `T?`, as the brackets are (ADR-293 D14).
+    /// map of `T?`** is one `T?`, as the brackets are (ADR-collections-v4 D25).
     fn emit_expr_after_the_copy[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let method = match node {
             Expr::MethodCall { .. } => true,
@@ -391,7 +406,7 @@ impl EmitState {
                     out.push(host.char_literal(c))
                 }
             },
-            // **A range is a value** (ADR-293 D18): one that is kept, handed on
+            // **A range is a value** (ADR-collections-v4 D29): one that is kept, handed on
             // or called on is `nikaia_std`'s, and only one written straight
             // into a `for` or into brackets is Rust's (`bare_range`).
             Expr::Range { start, end, inclusive, .. } => {
@@ -668,7 +683,7 @@ impl EmitState {
                     walk.async_admission = self.emit_async_option(world, walk, host, admission, depth, flow, scope)
                     self.emit_async_task(world, walk, out, host, task, id.get(), kind, depth, flow, scope)
                 } else {
-                    throw EmitRefused { message: "The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own (#988).", at: emit_async_at(flow.statement) }
+                    throw EmitRefused { message: "The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own.", at: emit_async_at(flow.statement) }
                 }
             },
             Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(world, walk, out, host, block, id.get(), within, limit, admission, depth, flow, scope),

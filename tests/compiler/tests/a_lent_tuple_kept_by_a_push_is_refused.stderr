@@ -1,0 +1,46 @@
+error[NK1102]: `Vec::push` expects `value` to be `(u32, String)` here, but `pair` is a view of one.
+   --> tests/a_lent_tuple_kept_by_a_push_is_refused.nika:11:3
+    |
+ 11 | 		into.push(pair)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `(u32, String)` that something else owns, and part 1 does not copy.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs a `(u32, String)` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `Vec::push` expects `value` to be `(u32, String)` here, but `pair` is a view of one.
+   --> tests/a_lent_tuple_kept_by_a_push_is_refused.nika:17:3
+    |
+ 17 | 		into.push(pair)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `(u32, String)` that something else owns, and part 1 does not copy.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs a `(u32, String)` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `Vec::push` expects `value` to be `(u32, String)` here, but `pair` is a view of one.
+   --> tests/a_lent_tuple_kept_by_a_push_is_refused.nika:23:2
+    |
+ 23 | 	into.push(pair)
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `(u32, String)` that something else owns, and part 1 does not copy.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs a `(u32, String)` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `store` expects `x` to be `(u32, String)` here, but `pair` is a view of one.
+   --> tests/a_lent_tuple_kept_by_a_push_is_refused.nika:28:9
+    |
+ 28 | 		store(pair, into)
+    |         ^^^^
+    |
+    = note: This is a view: it points into a `(u32, String)` that something else owns, and part 1 does not copy.
+    = note: `store` keeps its `x` after the call returns, so it needs a `(u32, String)` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `store` expects `x` to be `(u32, String)` here, but `pair` is a view of one.
+   --> tests/a_lent_tuple_kept_by_a_push_is_refused.nika:34:8
+    |
+ 34 | 	store(pair, into)
+    |        ^^^^
+    |
+    = note: This is a view: it points into a `(u32, String)` that something else owns, and part 1 does not copy.
+    = note: `store` keeps its `x` after the call returns, so it needs a `(u32, String)` of its own.
+    = help: Write `.clone()` to copy it here.
+5 type errors

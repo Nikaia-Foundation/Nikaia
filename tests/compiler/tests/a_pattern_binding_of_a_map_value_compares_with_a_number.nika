@@ -1,0 +1,20 @@
+use std::collections
+
+enum KeepAt {
+	Element(i64),
+	Frame,
+}
+
+fn same(map: collections::HashMap[String, KeepAt], buffer: i64) -> bool {
+	let keep = map.get("a") ?? return false
+	match keep {
+		KeepAt::Element(own) => return own == buffer,
+		KeepAt::Frame => return false,
+	}
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[String, KeepAt] = collections::HashMap()
+	m.insert("a", KeepAt::Element(3))
+	println(same(m, 3))
+}

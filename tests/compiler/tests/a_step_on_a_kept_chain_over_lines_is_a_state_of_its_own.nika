@@ -1,0 +1,10 @@
+// A step on a chain over `io::lines()` kept in a name is a state of its own
+// over the kept chain's `next` (ADR-chain-loop-v2 D7, #2927): its lambdas
+// are handed the lines as values, and a `fold` walks it.
+use std::io
+
+fn main() throws {
+    let s = io::lines().take(4)
+    let t = s.filter(fn(l) { l.len() > 1 }).map(fn(l) { l.len() * 2 })
+    println(f"{t.fold(0, fn(sum, n) { sum + n })}")
+}

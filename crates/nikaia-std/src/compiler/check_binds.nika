@@ -98,6 +98,11 @@ impl CheckState {
             let mut local = CheckLocal::free(bound.clone(), ty, id)
             let changeable = mutable && (mut_names.len() == 0 || mut_names[index])
             local.written_mut = changeable
+            // **An option part the arms hand on from a name bound lent is
+            // lent** (Part I 6.6, #2759), as the arm's own name is.
+            if !changeable && shape.len() == 0 && check_reference_nullable(local.ty) && self.leaves_hand_on_lent_names(world, value, index) {
+                local.lent = true
+            }
             if !changeable {
                 local.without_mut = CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Let, over: "" }
             }

@@ -59,6 +59,27 @@ pub(crate) fn check_arguments_bytes(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.is_empty(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_received_printed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+    let name: String = match check_core_method_receiver_name(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let pair: i64 = match match state.flow.received_items.get(&local.id) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.flow.received_prints.push((id_of(value) as i64, pair));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_made_a_path(wrap: &FactWrap) -> bool { matches!(wrap, FactWrap::Path) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -115,7 +136,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-                self.facts.comptime_names.contains(&name) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
+                self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
         }
@@ -284,7 +305,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if !known { state.no_such_option(key, name, signature, span); }
     }
-    if contract.interns && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in passed.iter() { if __nikaia_apply(__nikaia_item, |p| { p.0 == "words" }) { __nikaia_found = true; break; } } __nikaia_found }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in signature.config.iter() { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found }) {
+    if contract.interns && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.0 == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let result = signature.result_or_unit();
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, format!("`{}` hands back `{}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.", key, result.shown()), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(format!("Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", key)))); }
@@ -314,15 +335,17 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if arm.ty.is_unknown() && literal && no_number { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }); } else { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }); }
         }
     }
-    let own = world.own.functions.contains_key(key);
+    let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let mut nullable_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     if own {
         let mut next: i64 = 0;
         while ((next) as usize) < expanded.len() {
             let argument = unsafe { nikaia_std::proven::read(&expanded, (next) as usize) };
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             let var = match check_arguments_var_name(&nikaia_std::index::get(&wanted, nikaia_std::index::at(argument.at)).1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if check_arguments_nullable(&argument.found) { nullable_vars.insert(nikaia_std::block::Text::from(var.to_string())); }
             let literal = match argument.given {
                 None => false,
                 Some(value) => a_text_literal_expr(value),
@@ -330,7 +353,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if literal || is_a_view_of_a_string(&argument.found) || argument.found == text_view { viewed_vars.insert(var); }
         }
     }
-    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     for argument in expanded.iter() {
         let literal = match argument.given {
             None => true,
@@ -346,6 +369,12 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut want = declared.clone();
         let mut found_here = argument.found.clone();
         if is_a_view_of_a_string(&found_here) { found_here = text_view.clone(); }
+        let var_here = check_arguments_var_name(&declared);
+        if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
+            let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if nullable_vars.contains(nikaia_std::index::as_text(&var)) && !ends_in_null(value) { state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor); }
+        }
         if contract.described && !own && check_arguments_holds_text_inside(&declared, 0) && !state.check_arguments_a_comptime(world, given_here) {
             state.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).", key, name), vec![format!("It's declared as `{}{}`; a value built at run time lives only as long as its function.", key, signature.shown(&contract.keeps))], Some(nikaia_std::block::Text::from("Declare the value as `comptime` and pass it by name."))));
             continue;
@@ -374,7 +403,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 }
             }
         }
-        let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in keeps.iter() { if __nikaia_apply(&__nikaia_item, |k| { k.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found });
+        let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match keeps.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |k| { k.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
         if moved.is_some() {
             let kept_now = match moved { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_cleanup_that_moved(world, key, &name, kept_now.1, &kept_now.2, &want, given_here, span);
@@ -393,9 +422,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             },
         };
         let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*nikaia_std::index::get(&state.flow.call_expected, nikaia_std::index::at(at))).is_a_view();
-        if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(written) && given_here.is_some() {
+        if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
+        }
+        if kept && !want.is_a_view() && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if state.a_lent_tuple_kept(world, key, &name, value, &found_here, &want, &check_span_at(world, value, span)) { continue; }
         }
         if kept && bound_view {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -428,7 +461,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if !found_here.is_a_view() || found_here == text_view { state.facts.lent_args.insert(id_of(value) as i64); }
             if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
             let var = match check_arguments_var_name(&declared) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if viewed_vars.contains(&var) {
+            if viewed_vars.contains(nikaia_std::index::as_text(&var)) {
                 state.facts.viewed_text_calls.insert(span.start as i64);
                 if found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }
             }
@@ -486,6 +519,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.facts.printed_bytes.insert(id_of(value) as i64);
                 continue;
             }
+            if check_arguments_text(&found_here) { state.facts.printed_text.insert(id_of(value) as i64); } else if found_here.is_unknown() { check_arguments_received_printed(state, world, value); }
         }
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -499,7 +533,9 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
         }
-        let how = check_widened_slot(state, world, host, &found_here, &want, given_here, span);
+        let view_into_option = kept && check_arguments_a_plain_string_option(&want) && a_plain_str_view(&found_here);
+        let mut how: Option<FactWrap> = None;
+        if !view_into_option { how = check_widened_slot(state, world, host, &found_here, &want, given_here, span); }
         if how.is_some() {
             if given_here.is_some() {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -547,7 +583,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&contract.keeps))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        let why = state.a_view_kept(&found_here, &want, (named).as_deref(), &keeper);
+        let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() };
+        let why = state.a_view_kept(&found_here, &kept_into, (named).as_deref(), &keeper);
         if why.is_some() {
             let kept_why = match why { Some(__nikaia_value) => __nikaia_value, None => continue };
             notes.reserve(kept_why.notes.iter().size_hint().0); for note in kept_why.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }
@@ -618,7 +655,7 @@ impl CheckState {
             _ => return false,
         };
         if self.binding(&name).is_some() { return false; }
-        let contract = match world.own.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let (params, result, is_sync, can_throw, spelled) = match found {
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; (params.copy_owned(), match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -635,7 +672,7 @@ impl CheckState {
         let mut any = false;
         for at in 0..params.len() as i64 {
             if (*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_a_view() && view_of_type(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).fits(unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }) && lends_in_own(contract, at, &vec![world.library]) {
-                eased.push((*nikaia_std::index::get(&wanted, nikaia_std::index::at(at))).clone());
+                eased.push((*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).clone());
                 any = true;
             } else { eased.push((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone()); }
         }

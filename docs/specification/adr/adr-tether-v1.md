@@ -1,5 +1,7 @@
 # ADR-tether-v1: A View That Escapes Is Tethered — Its Buffer Lives in the Keep of Whatever Keeps the View, the Compiler Decides Where, Nothing Is Written for It, and `Bytes` Is the Language's Buffer
 
+> **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D28 (a keep's count from the same walk) is unchanged. The text below keeps the switch as it stood.
+
 **Status:** Accepted
 **Date:** November 28, 2026 (D28, owner, #2846); November 27, 2026 (D15 changed, owner, #2838); the other decisions October 3, 2026
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached

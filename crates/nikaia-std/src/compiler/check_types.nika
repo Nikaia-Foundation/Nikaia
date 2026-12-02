@@ -317,6 +317,13 @@ fn way_out_of_a_mismatch(found: ref Ty, want: ref Ty) -> String {
     if a_number_name(found_text) && a_number_name(want_text) {
         return f"Convert it with `as {want_text}`. A number goes into another type on its own only where every value it can hold fits."
     }
+    // **A written handle names no error set** (ADR-async-v7 D40, #3076): it
+    // takes a task that throws at most `task::Crashed`, so a made handle
+    // whose task throws more keeps its own type.
+    let thrown = handle_said_set(found)
+    if !thrown.is_empty() && handle_set(want, false) == null && found.shown() == want.shown() {
+        return f"A written `{want.shown()}` names no error set, so it takes only a task that cannot fail, and this task can throw {thrown}; a handle whose type the checker makes keeps that set (ADR-async-v7 D40)."
+    }
     // **Two types a message prints alike** (ADR-views-v4 D4, #1528): they
     // differ only in which parts are views, which no declaration writes, so
     // the help names what the value has to be.
@@ -444,7 +451,7 @@ fn element_walked(over: ref Ty, bindings: i64) -> Ty {
             // One argument is a list's or a set's element and nothing else's:
             // an `Array` written with one is a run, read as `Pointed`. A cut
             // of a list (`xs[a..]`) is a view of a run, its element the
-            // list's (ADR-293 D23).
+            // list's (ADR-collections-v4 D33).
             if args.len() == 1 {
                 if last == "Vec" || last == "List" || last == "BTreeSet" || last == "HashSet" || (view && name == ARRAY) { args[0].clone() } else { Ty::Unknown }
             } else if args.len() > 0 && !view && name == ARRAY {
@@ -471,7 +478,7 @@ fn element_walked(over: ref Ty, bindings: i64) -> Ty {
 
 /// **The words the program was started with**, `cli::args()`'s `cli::Args`:
 /// an iterator, so a `for` walks it by value and uses it up, as a sequence
-/// that does not replay (ADR-105 D2, ADR-293 D19; #1416).
+/// that does not replay (ADR-105 D2, ADR-collections-v4 D30; #1416).
 fn the_command_line(ty: ref Ty) -> bool {
     return match ty {
         Ty::Named { name, args, view } => !view && args.len() == 0 && name == "cli::Args",

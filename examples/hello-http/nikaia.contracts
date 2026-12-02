@@ -22,7 +22,7 @@ sync = "inferred"
 keeps = ["root"]
 panics = false
 views = ["path: borrowed"]
-signature = "(path: String, root: fs::Root) -> http::File"
+signature = "(path: String, keep root: fs::Root) -> http::File"
 
 [fn."http::Request::body"]
 pub = true
@@ -31,7 +31,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["<result>: borrowed"]
-signature = "(ref self) -> ref(self) String"
+signature = "(ref self) -> String from self"
 
 [fn."http::Request::header"]
 pub = true
@@ -40,7 +40,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["name: borrowed", "<result>: borrowed"]
-signature = "(ref self, name: String) -> ref(self) String?"
+signature = "(ref self, name: String) -> String? from self"
 
 [fn."http::Request::method"]
 pub = true
@@ -56,7 +56,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["<result>: borrowed"]
-signature = "(ref self) -> ref(self) String"
+signature = "(ref self) -> String from self"
 
 [fn."http::Request::path"]
 pub = true
@@ -65,7 +65,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["<result>: borrowed"]
-signature = "(ref self) -> ref(self) String"
+signature = "(ref self) -> String from self"
 
 [fn."http::Request::query"]
 pub = true
@@ -74,7 +74,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["name: borrowed", "<result>: borrowed"]
-signature = "(ref self, name: String) -> ref(self) String?"
+signature = "(ref self, name: String) -> String? from self"
 
 [fn."http::Request::target"]
 pub = true
@@ -83,7 +83,7 @@ panics = false
 touches = []
 provenance = "untrusted"
 views = ["<result>: borrowed"]
-signature = "(ref self) -> ref(self) String"
+signature = "(ref self) -> String from self"
 
 [fn."http::Response::bytes"]
 pub = true
@@ -91,7 +91,7 @@ sync = "inferred"
 keeps = ["body"]
 panics = false
 touches = []
-signature = "(body: Bytes) -> http::Response"
+signature = "(keep body: Bytes) -> http::Response"
 
 [fn."http::Response::file"]
 pub = true
@@ -99,7 +99,7 @@ sync = "inferred"
 keeps = ["file"]
 panics = false
 touches = []
-signature = "(file: http::File) -> http::Response"
+signature = "(keep file: http::File) -> http::Response"
 
 [fn."http::Response::not_found"]
 pub = true
@@ -114,13 +114,13 @@ sync = "inferred"
 keeps = ["body"]
 panics = false
 touches = []
-signature = "(body: String) -> http::Response"
+signature = "(keep body: String) -> http::Response"
 
 [fn."http::answer"]
 keeps = ["handler", "idle_timeout"]
 locks = true
 panics = true
-signature = "(mut connection: net::Connection, handler: fn(http::Request) -> http::Response, head_timeout: time::Duration, idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500)"
+signature = "(mut connection: net::Connection, keep handler: fn(http::Request) -> http::Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500)"
 
 [fn."http::body_start_millis"]
 sync = "inferred"
@@ -168,7 +168,7 @@ keeps = ["body_bytes_per_second", "body_cap", "connections", "handler", "head_ca
 locks = true
 panics = true
 views = ["at: borrowed"]
-signature = "(at: String, handler: fn(http::Request) -> http::Response; body_cap: i64 = 1048576, head_cap: i64 = 16384, head_timeout: time::Duration = time::Duration::new(10, 0), body_bytes_per_second: i64 = 500, idle_timeout: time::Duration = time::Duration::new(75, 0), connections: i64 = 0, tls: net::Tls? = None)"
+signature = "(at: String, keep handler: fn(http::Request) -> http::Response; body_cap: i64 = 1048576, head_cap: i64 = 16384, head_timeout: time::Duration = time::Duration::new(10, 0), body_bytes_per_second: i64 = 500, idle_timeout: time::Duration = time::Duration::new(75, 0), connections: i64 = 0, tls: net::Tls? = None)"
 
 [fn."http::refuse"]
 locks = true
@@ -195,7 +195,7 @@ keeps = ["handler", "idle_timeout"]
 locks = true
 panics = true
 provenance = "untrusted"
-signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, handler: fn(http::Request) -> http::Response, head_timeout: time::Duration, idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500) -> bool"
+signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, keep handler: fn(http::Request) -> http::Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500) -> bool"
 
 [fn."http::send"]
 throws = ["io::IoError"]
@@ -230,7 +230,7 @@ panics = true
 provenance = "untrusted"
 views = ["at: borrowed"]
 sharing = ["asked: word", "crashed: word", "refreshed: word"]
-signature = "(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[i64])"
+signature = "(at: String, keep refreshed: SharedMut[i64], keep asked: SharedMut[i64], keep crashed: SharedMut[i64])"
 
 [type."http::Body"]
 pub = true

@@ -29,35 +29,25 @@ impl CheckState {
     fn a_pattern_inside_a_box_at(ref mut self, world: ref CheckWorld, pattern: ref MatchPattern, span: ref Span, at: CheckDepth) sync {
         match pattern {
             MatchPattern::Tuple { path, parts } => {
-                let mut written: Vec[String] = []
-                for symbol in path {
-                    written.push(world.words.resolve(symbol).clone())
-                }
                 for index in 0..<parts.len() {
                     let part = parts[index]
                     if !self.boxed_part(world, path, index) || binds_a_part(part) {
                         self.a_pattern_inside_a_box_at(world, part, span, at)
                     } else {
-                        let mut why: String = ""
-                        let mut reported = true
-                        match at {
-                            CheckDepth::Arm => {
-                                // One level is lowered; what is inside that part
-                                // has to bind its own boxed parts by name.
-                                self.a_pattern_inside_a_box_at(world, part, span, CheckDepth::InsideABox)
-                                reported = false
-                            }
-                            CheckDepth::InsideABox => {
-                                why = "inside a part that is itself behind a pointer"
-                            }
-                            CheckDepth::InAlternative => {
-                                why = "in one alternative of an `|` pattern"
-                            }
-                        }
-                        if reported {
-                            let owner = written.join("::")
-                            self.findings.push(check_refusal("NK1193", span, f"This pattern looks inside part {index} of `{owner}`, which holds its own type, {why}, and patterns can't look that far yet.", ["A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`."], "Bind the part to a name here, and `match` on that name inside the arm."))
-                        }
+                        self.a_boxed_part_looked_into(world, path, f"part {index}", part, span, at)
+                    }
+                }
+            }
+            // **A variant's named field is a part like any other** (#3075):
+            // `Shape::Pair { left: Shape::Leaf(_), .. }` looks into the box
+            // `left` is kept in.
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields {
+                    if !self.boxed_field(world, path, field.name) || binds_a_part(field.pat) {
+                        self.a_pattern_inside_a_box_at(world, field.pat, span, at)
+                    } else {
+                        let name = world.words.resolve(field.name).clone()
+                        self.a_boxed_part_looked_into(world, path, f"field `{name}`", field.pat, span, at)
                     }
                 }
             }
@@ -68,6 +58,31 @@ impl CheckState {
             }
             else => {}
         }
+    }
+
+    /// A pattern at the boxed part `what` of the variant `path` names, which it
+    /// looks into: one level from the arm is lowered, and what is inside that
+    /// part has to bind its own boxed parts by name.
+    fn a_boxed_part_looked_into(ref mut self, world: ref CheckWorld, path: ref Vec[winnow_grammar::Symbol], what: String, part: ref MatchPattern, span: ref Span, at: CheckDepth) sync {
+        let mut why: String = ""
+        match at {
+            CheckDepth::Arm => {
+                self.a_pattern_inside_a_box_at(world, part, span, CheckDepth::InsideABox)
+                return
+            }
+            CheckDepth::InsideABox => {
+                why = "inside a part that is itself behind a pointer"
+            }
+            CheckDepth::InAlternative => {
+                why = "in one alternative of an `|` pattern"
+            }
+        }
+        let mut written: Vec[String] = []
+        for symbol in path {
+            written.push(world.words.resolve(symbol).clone())
+        }
+        let owner = written.join("::")
+        self.findings.push(check_refusal("NK1193", span, f"This pattern looks inside {what} of `{owner}`, which holds its own type, {why}, and patterns can't look that far yet.", ["A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`."], "Bind the part to a name here, and `match` on that name inside the arm."))
     }
 
     /// The names a pattern binds **whole** to a boxed part: `a` in
@@ -110,29 +125,18 @@ impl CheckState {
                 for at in 0..<parts.len() {
                     let part = parts[at]
                     if self.boxed_part(world, path, at) && !binds_a_part(part) {
-                        let mut owner: String = ""
-                        match part {
-                            MatchPattern::Tuple { path, .. } => {
-                                if path.len() >= 2 {
-                                    owner = world.words.resolve(path[path.len() - 2]).clone()
-                                }
-                            }
-                            MatchPattern::Named { path, .. } => {
-                                if path.len() >= 2 {
-                                    owner = world.words.resolve(path[path.len() - 2]).clone()
-                                }
-                            }
-                            else => {}
-                        }
-                        if owner.len() > 0 {
-                            let on = Ty::Named { name: owner, args: [], view: false }
-                            let typed = self.pattern_parts(world, part, on)
-                            for (name, ty) in typed {
-                                out.insert(name.clone(), ty.clone())
-                            }
-                        }
+                        self.typed_inside_a_box(world, part, out)
                     } else {
                         self.typed_inside_boxes(world, part, out)
+                    }
+                }
+            }
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields {
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+                        self.typed_inside_a_box(world, field.pat, out)
+                    } else {
+                        self.typed_inside_boxes(world, field.pat, out)
                     }
                 }
             }
@@ -142,6 +146,32 @@ impl CheckState {
                 }
             }
             else => {}
+        }
+    }
+
+    /// The types of the names bound by the pattern `part` at a boxed part,
+    /// typed by the path its own pattern names, which is the boxed type.
+    fn typed_inside_a_box(ref self, world: ref CheckWorld, part: ref MatchPattern, mut out: collections::BTreeMap[String, Ty]) sync {
+        let mut owner: String = ""
+        match part {
+            MatchPattern::Tuple { path, .. } => {
+                if path.len() >= 2 {
+                    owner = world.words.resolve(path[path.len() - 2]).clone()
+                }
+            }
+            MatchPattern::Named { path, .. } => {
+                if path.len() >= 2 {
+                    owner = world.words.resolve(path[path.len() - 2]).clone()
+                }
+            }
+            else => {}
+        }
+        if owner.len() > 0 {
+            let on = Ty::Named { name: owner, args: [], view: false }
+            let typed = self.pattern_parts(world, part, on)
+            for (name, ty) in typed {
+                out.insert(name.clone(), ty.clone())
+            }
         }
     }
 
@@ -157,6 +187,17 @@ impl CheckState {
                         }
                     } else {
                         self.names_inside_boxes(world, part, out)
+                    }
+                }
+            }
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields {
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+                        for name in pattern_names(world, field.pat) {
+                            out.push(name)
+                        }
+                    } else {
+                        self.names_inside_boxes(world, field.pat, out)
                     }
                 }
             }
@@ -183,6 +224,21 @@ impl CheckState {
         return members.contains(boxed_member(variant, at, ""))
     }
 
+    /// **Whether the named field `field` of a variant is behind a box**
+    /// (ADR-246 D1, #3075): `left` of `Shape::Pair { left: Shape, .. }`.
+    fn boxed_field(ref self, world: ref CheckWorld, path: ref Vec[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool sync {
+        if path.len() < 2 {
+            return false
+        }
+        let owner = world.words.resolve(path[path.len() - 2]).clone()
+        let variant = world.words.resolve(path[path.len() - 1]).clone()
+        if !self.facts.boxed_members.contains_key(owner) {
+            return false
+        }
+        let members = self.facts.boxed_members[owner]?.clone() ?? collections::BTreeSet()
+        return members.contains(boxed_member(variant, -1, world.words.resolve(field)))
+    }
+
     /// **Whether an arm's pattern looks inside a boxed part**: such an arm is
     /// lowered with a guard (ADR-246 D5), and like any guarded arm it covers
     /// no variant on its own (`NK1151`).
@@ -195,6 +251,16 @@ impl CheckState {
                         return true
                     }
                     if self.looks_inside_a_box(world, part) {
+                        return true
+                    }
+                }
+            }
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields {
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+                        return true
+                    }
+                    if self.looks_inside_a_box(world, field.pat) {
                         return true
                     }
                 }
@@ -435,7 +501,13 @@ fn check_boxes_path(world: ref CheckWorld, path: ref Vec[winnow_grammar::Symbol]
 fn check_boxes_a_whole_struct(world: ref CheckWorld, pattern: ref MatchPattern, name: ref String) -> bool sync {
     return match pattern {
         MatchPattern::Named { path, fields, .. } => {
-            if path.len() != 1 || f"{world.words.resolve(path[0])}" != name {
+            // **By its path too** (#3062): `task::Crashed { message, .. }`
+            // over the one error a `catch` takes, `task::Crashed`.
+            let mut parts: Vec[String] = []
+            for symbol in path {
+                parts.push(world.words.resolve(symbol).clone())
+            }
+            if parts.join("::") != name {
                 return false
             }
             for field in fields {

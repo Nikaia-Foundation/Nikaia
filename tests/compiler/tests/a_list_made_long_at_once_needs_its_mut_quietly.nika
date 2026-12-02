@@ -1,0 +1,12 @@
+// `let mut xs: Vec[i64] = []` followed by `xs.resize(n, 0)` is folded into
+// one allocation (ADR-270 D8 step 1); the `mut` the source needs must not
+// draw rustc's unused-`mut` warning there (#2778).
+fn fill(n: i64) -> i64 {
+    let mut xs: Vec[i64] = []
+    xs.resize(n, 0)
+    xs.len()
+}
+
+fn main() throws {
+    println(fill(3))
+}

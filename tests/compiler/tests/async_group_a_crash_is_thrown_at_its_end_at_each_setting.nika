@@ -1,0 +1,134 @@
+// A crash in an `async` group at both settings (Part I 8.1.2, ADR-async-v7
+// D3, D21), run as children with `nikaia run --user-parallelism no` and
+// `yes`. A crash is thrown where the group ends, and at `no` the task after it
+// does not start (at `yes` it may run first, so its count is not shown). A
+// crash after a pause cancels the siblings still running, each at its pause,
+// so each one's cleanup runs once; the task that does not pause ran before
+// it. A group inside a free task runs a task that pauses beside one that does
+// not. These replace the `task::scope` children of this test (#990), which
+// replaced the Rust tests of `task.rs` (#2206).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn crash() -> String {
+    return [
+        "fn boom() -> i64 { panic(\"boom\") }",
+        "",
+        "fn main() throws {",
+        "    let one = SharedMut(0)",
+        "    let ten = SharedMut(0)",
+        "    let said = async {",
+        "        async one.update fn(mut v) { v += 1 }",
+        "        async boom()",
+        "        async ten.update fn(mut v) { v += 10 }",
+        "        \"finished\"",
+        "    } catch { f\"thrown: {error.message}\" }",
+        "    println(said)",
+        "    println(f\"ran: {one.get() + ten.get()}\")",
+        "}",
+        "",
+    ].join("\n")
+}
+
+fn cleanup() -> String {
+    return [
+        "use std::time",
+        "",
+        "struct Cleaned {",
+        "    name: String,",
+        "}",
+        "",
+        "impl Drop for Cleaned {",
+        "    fn drop(mut self) {",
+        "        println(f\"{self.name} cleaned\") catch { }",
+        "    }",
+        "}",
+        "",
+        "fn held(name: String) {",
+        "    let _held = Cleaned { name: name }",
+        "    while true {",
+        "        time::sleep(1.millis())",
+        "    }",
+        "}",
+        "",
+        "fn late() {",
+        "    time::sleep(1.millis())",
+        "    panic(\"after a pause\")",
+        "}",
+        "",
+        "fn main() throws {",
+        "    let finished = SharedMut(0)",
+        "    let said = async {",
+        "        async held(\"first\")",
+        "        async held(\"second\")",
+        "        async late()",
+        "        async finished.set(1)",
+        "        \"finished\"",
+        "    } catch { f\"thrown: {error.message}\" }",
+        "    println(said)",
+        "    println(f\"finished: {finished.get()}\")",
+        "}",
+        "",
+    ].join("\n")
+}
+
+fn crossing() -> String {
+    return [
+        "use std::time",
+        "",
+        "fn paused(config: String) -> i64 {",
+        "    time::sleep(1.millis())",
+        "    return config.len()",
+        "}",
+        "",
+        "fn main() throws {",
+        "    let config = \"abcd\"",
+        "    let running = async(detached) fn {",
+        "        let (one, more) = async { (async 1, async paused(config)) }",
+        "        one + more",
+        "    }",
+        "    println(f\"total: {running.join()}\")",
+        "}",
+        "",
+    ].join("\n")
+}
+
+// Runs `file` at `setting` and prints what it wrote, the cleanups sorted
+// (the tasks are dropped in no fixed order) and the lines that start with
+// `hidden` left out.
+fn child(tmp: ref fs::Root, file: String, setting: String, hidden: String) throws {
+    let out = process::run(toolchain(), ["run", "--user-parallelism", setting.clone(), file.clone()]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    println(f"== {file} at {setting}: exit {out.code}")
+    let mut cleaned: Vec[String] = []
+    let mut rest: Vec[String] = []
+    for line in out.stdout.lines() {
+        if line.ends_with(" cleaned") {
+            cleaned.push(line.clone())
+        } else if hidden.len() == 0 || !line.starts_with(hidden) {
+            rest.push(line.clone())
+        }
+    }
+    cleaned.sort()
+    for line in cleaned { println(line) }
+    for line in rest { println(line) }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    fs::write("crash.nika", tmp, crash())
+    fs::write("cleanup.nika", tmp, cleanup())
+    fs::write("crossing.nika", tmp, crossing())
+    child(tmp, "crash.nika", "no", "")
+    child(tmp, "crash.nika", "yes", "ran:")
+    child(tmp, "cleanup.nika", "no", "")
+    child(tmp, "cleanup.nika", "yes", "")
+    child(tmp, "crossing.nika", "no", "")
+    child(tmp, "crossing.nika", "yes", "")
+}

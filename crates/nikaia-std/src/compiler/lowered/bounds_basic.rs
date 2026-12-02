@@ -365,7 +365,7 @@ pub(crate) fn is_variable(expr: &Expr, name: &str, words: &winnow_grammar::Inter
 pub(crate) fn any_symbol_in(symbols: &[winnow_grammar::Symbol], names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     for s in symbols.iter() {
         let s = *s;
-        if names.contains(words.resolve(s)) { return true; }
+        if names.contains(nikaia_std::index::as_text(&(words.resolve(s)))) { return true; }
     }
     false
 }
@@ -401,10 +401,10 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
         },
         Seek::ReboundAny(wanted) => match stmt {
             Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
-            Stmt::Comptime { name, .. } => { let name = *name; wanted.contains(words.resolve(name)) },
+            Stmt::Comptime { name, .. } => { let name = *name; wanted.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
             Stmt::For { bindings, .. } => any_symbol_in(bindings, wanted, words),
             Stmt::Assign { target, .. } => match target {
-                Expr::Variable(n, _) => { let n = *n; wanted.contains(words.resolve(n)) },
+                Expr::Variable(n, _) => { let n = *n; wanted.contains(nikaia_std::index::as_text(&(words.resolve(n)))) },
                 _ => false,
             },
             _ => false,

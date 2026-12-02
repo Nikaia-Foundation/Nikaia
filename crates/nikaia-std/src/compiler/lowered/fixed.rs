@@ -68,7 +68,10 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                     let at = nikaia_std::num::value(at);let f1 = nikaia_std::num::value(f1);let f2 = nikaia_std::num::value(f2);
                     let slot = runtime::displace(f1, f2, d1, d2) as i64 % n;
                     let mut clash = *nikaia_std::index::get(&slots, nikaia_std::index::at(slot)) >= 0;
-                    for t in taken.iter() { if t.0 == slot { clash = true; } }
+                    for t in taken.iter() {
+                        let t = *t;
+                        if t.0 == slot { clash = true; }
+                    }
                     if clash {
                         fits = false;
                         break;

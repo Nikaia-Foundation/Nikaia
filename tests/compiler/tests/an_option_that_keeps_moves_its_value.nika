@@ -1,5 +1,5 @@
 // An owned value handed to an option the callee does not lend moves, as one
-// handed to a parameter does (ADR-293 D29, #1595): a later use is NK2105,
+// handed to a parameter does (ADR-collections-v4 D39, #1595): a later use is NK2105,
 // not a rustc refusal. A `std` option, an own function's and an own method's.
 use std::process
 

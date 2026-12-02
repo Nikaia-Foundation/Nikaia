@@ -34,8 +34,8 @@ pub(crate) fn emit_counted_turn(counts_steps: bool, opening: Option<String>) -> 
 impl EmitState {
     pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
         let name = world.words.resolve(ty.name);
-        if self.opaque_handles.contains_key(name) && !ty.is_view && !ty.is_slice {
-            let release = nikaia_std::index::or(self.opaque_handles.get(name), || "");
+        if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {
+            let release = nikaia_std::index::or(self.opaque_handles.get(nikaia_std::index::as_text(&name)), || "");
             return Some(EmitPointer::Handle { give: release == callee });
         }
         if self.writes_a_run(world, ty) { return Some(EmitPointer::Run { mutable: ty.is_mut }); }
@@ -238,7 +238,7 @@ impl EmitState {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[{}; {}]", element, n)); };
             return out;
         }
-        if walk.holding.is_some() && self.borrowing.contains(name) && ty.generics.is_empty() {
+        if walk.holding.is_some() && self.borrowing.contains(nikaia_std::index::as_text(&name)) && ty.generics.is_empty() {
             let width = nikaia_std::index::or(walk.holding, || 0);
             let escaped = escaped_name(name);
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("nikaia_std::tether::Holding<__Views_{}, {}>", escaped, width)); };
@@ -246,11 +246,16 @@ impl EmitState {
         }
         out.push_str(&self.written_name(world, crossings, walk.trusting, name, &count));
         let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        if self.borrowing.contains(name) || self.tethered.contains(name) { params.push(self.lifetime_args(name, &lifetimes.params())); }
+        if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push(self.lifetime_args(name, &lifetimes.params())); }
         params.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() { params.push(self.emit_core_ty_counted(world, walk, crossings, overlaps, part, &lifetimes, &count)); }
         if !params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("<{}>", nikaia_std::block::Text::from(params.join(", ")))); }; }
-        if self.cleaned_types.contains(name) {
+        if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) {
             let wrapper = emit_cleaned(overlaps);
+            if ty.is_view {
+                let reference = lifetimes.reference();
+                let held = nikaia_std::index::or(out.strip_prefix(&*reference), || "");
+                return format!("{}{}<{}>", reference, wrapper, held);
+            }
             return format!("{}<{}>", wrapper, out);
         }
         out

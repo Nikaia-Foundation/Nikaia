@@ -1,0 +1,15 @@
+// A group's task that changes a name bound outside it is refused (NK2107);
+// one that reads, and one that pauses, are not (ADR-328 D10; moved from the
+// `task::scope` test in it/tasks.rs, #990).
+use std::time
+
+fn main() throws {
+	let data = [1, 2, 3]
+	let mut total = 0
+	async {
+		async println(f"{data.len()}")
+		async fn { total = total + 1 }
+		async time::sleep(5.millis())
+	}
+	println(f"{total}")
+}

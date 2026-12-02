@@ -33,8 +33,8 @@ pub(crate) fn inherent_at_home(names: &winnow_grammar::InternerContext, item: &I
         Item::Impl { trait_name, target, .. } => { let trait_name = *trait_name; if trait_name.is_none() { nikaia_std::block::Text::from(names.resolve(target.name).to_string()) } else { return; } },
         _ => return,
     };
-    if declared.contains(&target) || target == "Self" { return; }
-    let foreign = target.contains("::") || nikaia_std::list::contains(&BUILT_IN, &target) || library.types.contains_key(&target);
+    if declared.contains(nikaia_std::index::as_text(&target)) || target == "Self" { return; }
+    let foreign = target.contains("::") || nikaia_std::list::contains(&BUILT_IN, &target) || library.types.contains_key(nikaia_std::index::as_text(&target));
     if !foreign { return; }
     out.push(refusal("NK1209", span.clone(), format!("You can't add methods to `{}` with `impl {}`: your program doesn't declare it.", target, target), vec![String::from("A type's own methods belong to the code that declares the type, so an `impl` without a trait works only on your own `struct` or `enum`.")], format!("Declare a trait and implement it for the type: `trait Doubled {{ fn doubled(self) -> ... }}` and `impl Doubled for {} {{ ... }}`.", target)));
 }
@@ -68,10 +68,31 @@ pub(crate) fn with_its_last_segment(key: &str, known: &mut collections::BTreeSet
 pub(crate) fn known_names(own: &Ledger, library: &Ledger, declared: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut known: collections::BTreeSet<String> = collections::BTreeSet::new();
     known.extend(BUILT_IN.iter().map(|item| nikaia_std::block::Text::from(item.to_string())));
-    for (key, _) in library.types.iter() { known.insert(nikaia_std::block::Text::from(key.to_string())); }
+    for (key, _) in library.types.iter() {
+        known.insert(nikaia_std::block::Text::from(key.to_string()));
+        library_module(key, &mut known);
+    }
+    for (key, _) in library.functions.iter() {
+        let before = before_last_segment(key);
+        if before.contains("::") { known.insert(nikaia_std::block::Text::from(before.to_string())); }
+        library_module(key, &mut known);
+    }
     for (key, _) in own.types.iter() { with_its_last_segment(key, &mut known); }
     known.extend(declared.iter().cloned());
     known
+}
+
+pub(crate) fn before_last_segment(key: &str) -> String {
+    let c: Vec<scalar> = nikaia_std::list::scalars(key.chars());
+    let mut last: i64 = -1;
+    for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }
+    if last < 0 { return String::from(""); }
+    slice(&c, 0, last)
+}
+
+pub(crate) fn library_module(key: &str, known: &mut collections::BTreeSet<String>) {
+    let module = before_last_segment(key);
+    if !module.is_empty() { known.insert(format!("{}::", module)); }
 }
 
 pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
@@ -97,7 +118,7 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
         for bound in parameter.bounds.iter() {
             let bound = *bound;
             let name = nikaia_std::block::Text::from(names.resolve(bound.copy_owned()).to_string());
-            if !name.contains("::") && !traits.contains(&name) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
+            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
         }
     }
 }
@@ -277,7 +298,7 @@ pub(crate) fn types_word_by_ref_here(names: &winnow_grammar::InternerContext, ty
     if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     let words = vec!["int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
-    let mut a_word = plain.contains(&name);
+    let mut a_word = plain.contains(nikaia_std::index::as_text(&name));
     for word in words.iter() {
         let word = *word;
         if word == name { a_word = true; }
@@ -300,7 +321,7 @@ pub(crate) fn declared_label(at: &Span, word: &str, text: &str) -> Vec<CheckLabe
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
 pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Type, position: &str, views: &collections::BTreeSet<String>, key: &str, span: &Span, at: &Span, word: &str, out: &mut Vec<Finding>) {
-    if views.contains(key) { return; }
+    if views.contains(nikaia_std::index::as_text(&key)) { return; }
     if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
     if names.resolve(ty.name) != "String" { return; }
     let mut written: &'static str = "String";
@@ -457,7 +478,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
         return;
     }
-    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(&name) && !name.contains("::") { out.push(nothing_declares(&name, known, span)); }
+    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(nikaia_std::index::as_text(&name)) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
     if (*ty.code).is_some() {
         let unknown = result_from_of_code(names, ty, span);
         if unknown.is_some() { out.push(match unknown { Some(__nikaia_value) => __nikaia_value, None => return }); }
@@ -472,8 +493,25 @@ pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>
     refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![String::from("A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.")], format!("Check the spelling, or declare `{}` with `struct` or `enum`.", name))
 }
 
+pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    let module = before_last_segment(name);
+    if module == "meta" || !known.contains(nikaia_std::index::as_text(&(format!("{}::", module)))) { return; }
+    #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
+    for key in known.iter() {
+        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.len() as i64) > prefix.len() as i64 {
+            let rest = nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+            let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
+            if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push(format!("`{}`", rest)); }
+        }
+    }
+    let name_only = nikaia_std::index::or(name.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+    let note = if offered.is_empty() { format!("`std::{}` declares no type.", module) } else { format!("The types of `std::{}` are {}.", module, nikaia_std::block::Text::from(offered.join(", "))) };
+    out.push(refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![format!("`std::{}` does not declare `{}`.", module, name_only), note], String::from("Check the spelling, or use one of the module's types.")));
+}
+
 pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
-    if nikaia_std::list::contains(&BUILT_IN, &name) || own.types.contains_key(name) || library.types.contains_key(name) { return false; }
+    if nikaia_std::list::contains(&BUILT_IN, &name) || own.types.contains_key(nikaia_std::index::as_text(&name)) || library.types.contains_key(nikaia_std::index::as_text(&name)) { return false; }
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let mut last: i64 = -1;
     for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }

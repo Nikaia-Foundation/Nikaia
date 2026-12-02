@@ -523,7 +523,11 @@ fn check_overflow_tuple_into_nullables(mut state: CheckState, given: ref Expr, f
         }
         // A part lent as an optional view is wrapped by its own fact (#655).
         let lent = state.facts.nullable_args.contains_key(id_of(item) as i64)
-        if check_overflow_a_nullable(part) && !check_overflow_a_nullable(had) && !is_null && !lent && (!had.is_unknown() || is_a_literal(item)) {
+        // A number nothing typed takes the type its use asks for (Part I
+        // 2.4): into a number's `T?` part it is that number, wrapped, as the
+        // same value is alone (`check_widened_slot`).
+        let decided = !had.is_unknown() || is_a_literal(item) || check_overflow_a_number_inside(part)
+        if check_overflow_a_nullable(part) && !check_overflow_a_nullable(had) && !is_null && !lent && decided {
             state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Constructor)
             any = true
         } else if check_overflow_list_into_nullables(state, item, had, part) {

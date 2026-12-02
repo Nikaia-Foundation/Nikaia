@@ -1080,9 +1080,10 @@ impl EmitState {
         }
         // **A read of a value tasks share, standing alone as the argument**
         // (ADR-async-v7 D8, #986): `*` is enough there, its brackets would be
-        // `unused_parens`.
+        // `unused_parens`. A read lent to the parameter is not alone: it is
+        // `&(*…)`, a view of the one kept value (#2596).
         let shared = emit_arg_a_shared_read(world, walk, arg)
-        if shared != "" && out.buf.len() == arg_start && in_place == 0 && !future {
+        if shared != "" && out.buf.len() == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(node) {
             out.push(emit_pending_read_caught(shared, inside.breaks_to))
         } else if future {
             self.emit_arg_future(world, walk, out, host, arg, i, depth, inside, scope)
@@ -1175,7 +1176,21 @@ impl EmitState {
                 // before the caller's frame is. The boxed shape keeps its `move`:
                 // the future outlives the closure body it is made in.
                 let runs = self.facts.run_lambdas.contains(node_key(arg))
-                if runs {
+                // **Inside a kept lambda that pauses, where tasks run on
+                // threads, the closure owns a clone of what it captures**
+                // (#2669): one that borrows it makes rustc's `Send` of the kept
+                // lambda's future "not general enough", as a borrowed kept
+                // value does (#2017). One that changes a capture borrows it.
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(node_key(arg))
+                if owns {
+                    out.push("{ ")
+                    let captured: Vec[String] = self.facts.run_lambda_captures.get(node_key(arg))?.clone() ?? []
+                    for name in captured {
+                        let local = emit_local_name(self.facts.comptime_names, name)
+                        out.push(f"let {local} = {local}.clone(); ")
+                    }
+                    out.push(f"async move |{joined}| ")
+                } else if runs {
                     out.push(f"async |{joined}| ")
                 } else {
                     out.push(f"|{joined}| std::boxed::Box::pin(async move ")
@@ -1214,6 +1229,9 @@ impl EmitState {
                 if !runs {
                     out.push(")")
                 }
+                if owns {
+                    out.push(" }")
+                }
             },
             else => {},
         }
@@ -1231,8 +1249,7 @@ impl EmitState {
             let held_buffers: Vec[i64] = buffers ?? []
             let mut keeps: Vec[String] = []
             for b in held_buffers {
-                let handle = self.keep_handle(walk)
-                keeps.push(f"{handle}::clone(&__keep_{b})")
+                keeps.push(self.keep_clone(walk, scope.function, b))
             }
             let joined = keeps.join(", ")
             // Checked against the buffer the plan names, where it names one (D15).
@@ -1366,8 +1383,12 @@ impl EmitState {
     /// how each of its parameters is handed on: `1` where it is lent (lowered
     /// behind a `&`) and the parameter of function type it is handed to takes
     /// it by value (#757), `2` where that parameter lends a copy the function
-    /// takes by value (#1504), else `0`; empty where all are `0`, or the
-    /// argument is no such name, or a kept function value already calls it.
+    /// takes by value (#1504), `3` where both lend a `String`, `Vec` or
+    /// `Array` the function lowers to its unsized view (`&str`, `&[T]`) and
+    /// the slot hands over a reference to the value itself (`&Text`, #2674),
+    /// so a closure lets the call coerce it, else `0`; empty where all are
+    /// `0`, or the argument is no such name, or a kept function value already
+    /// calls it.
     fn emit_arg_lent_params(ref self, world: ref EmitWorld, arg: ref Expr) -> Vec[i64] {
         let key = match arg {
             Expr::Variable(name, _) => emit_text(world, name),
@@ -1390,7 +1411,7 @@ impl EmitState {
             // **A copy the slot lends, to a function that takes it by value**
             // (#1504): `fn(T)` with `T` a number lends it, `inc(v: i64)` takes
             // the number, so the closure copies it out.
-            let one = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else { 0 }
+            let one = if lends && !slot_lends { 1 } else if !lends && slot_lends { 2 } else if lends && emit_arg_lent_unsized(signature.params[at].1) { 3 } else { 0 }
             any = any || one != 0
             lent.push(one)
         }
@@ -1498,6 +1519,15 @@ impl EmitState {
 /// The arguments a closure around a named function hands it: each name, behind
 /// a `&` where the function lends that parameter (#757), copied out of the
 /// view where the parameter of function type lends a copy it takes (#1504).
+/// Whether a parameter of this type, lent, lowers to an unsized view of it
+/// (`&str` for `String`, `&[T]` for `Vec[T]` and `Array[T]`, #2674).
+fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, .. } => name == "String" || name == "Vec" || name == ARRAY,
+        else => false,
+    }
+}
+
 fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
     let mut passed: Vec[String] = []
     let mut at = 0
@@ -1538,6 +1568,12 @@ fn emit_call_tasks_channel(flow: EmitFlow, scope: ref EmitScope) -> String {
     }
     if flow.can_throw {
         return scope.channel.clone()
+    }
+    // **Under a `catch` in a function that throws nothing** (ADR-async-v7
+    // D21, #2951): the failure breaks out to the `catch`'s box, so the tasks
+    // fail there, not in `Crashed`, which holds none of their errors.
+    if flow.breaks_to >= 0 {
+        return "std::boxed::Box<dyn std::error::Error>"
     }
     return "nikaia_std::task::Crashed"
 }
@@ -1611,6 +1647,30 @@ fn emit_async_taken(walk: ref EmitWalk, takes: ref Vec[String]?, id: i64, line: 
         tuple = f"{tuple},"
     }
     return (f"{{ let __taken_{id} = std::cell::Cell::new(({tuple})); ", f"let ({tuple}) = __taken_{id}.into_inner(); ", " }")
+}
+
+/// **A bound task's body, the lifetime of what it borrows erased**
+/// (ADR-async-v7 D8, ADR-218 D4, #3032): its rest lives in a cell of its
+/// block, which safe Rust makes borrow up to the block's end, so a main-line
+/// change after its join would be refused. The cell is declared after every
+/// binding the task names, `nikaia-std` drops the task at its join or the
+/// cell's drain, and the checker refuses every main-line change or move of a
+/// binding the task names before that (NK2104): the one operation that proof
+/// licenses, inside `unsafe`, the body bound outside it. **A gated cell in a
+/// block below its group's is declared in the group's block** (#2653),
+/// before the bindings of that inner block, which the task is handed rather
+/// than lent (`emit_async_taken`): there the body keeps its lifetime, and
+/// rustc still checks that hand-over, wherever it names a binding of that
+/// inner block (`takes_inner`, a handle included). One that names none
+/// borrows only what is declared before the cell, as at the group's own
+/// level, and is erased the same (#3028). The statement that starts the task
+/// counts itself in `statements_open` while it is written, which
+/// `emit_stmt_declare_rests` reads after.
+fn emit_async_erased(walk: ref EmitWalk, line: ref String, takes_inner: bool, body: ref String) -> String {
+    if takes_inner && line != "" && walk.async_top >= 0 && walk.statements_open - 1 > walk.async_top {
+        return body.clone()
+    }
+    return f"{{ let __body = {body}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}"
 }
 
 /// **A pause of a gated group's main line** (D37): the group's running tasks
@@ -1800,9 +1860,13 @@ fn emit_call_owned_text(ty: ref Ty) -> bool {
 impl EmitState {
     /// The call itself, without ADR-023 D8's propagation.
     fn emit_core_called[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, func: ref Expr, args: ref Vec[Expr], config: ref Vec[ConfigArg], unchecked: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        // The types `path::f[T](…)` wrote, for this call alone.
-        let path_types = walk.path_types.clone()
+        // The types `path::f[T](…)` wrote, for this call alone, or the item
+        // type of a channel made without one.
+        let mut path_types = walk.path_types.clone()
         walk.path_types = ""
+        if path_types == "" {
+            path_types = self.made_channel_types(world, walk, host, scope.function, func)
+        }
         // **A file read into its loop's spare** (#2859), for this call alone:
         // a call written inside its arguments reads into a new buffer.
         let read_into = emit_call_read_into(world, func, walk.read_into)
@@ -1864,6 +1928,15 @@ impl EmitState {
                 }
             },
             else => {},
+        }
+        // **A call goes to the instance its argument's class needs**
+        // (ADR-threads-v1 D4): the atomic one, or the one of the function
+        // it is written in.
+        let routed = self.instancing.routes[node_key(func)]
+        if routed != null {
+            if !(routed ?? false) || walk.instance {
+                out.push("__atomic")
+            }
         }
         if unchecked {
             out.push("__unchecked")
@@ -2126,12 +2199,12 @@ impl EmitState {
         let deferred = walk.async_deferred
         walk.async_deferred = false
         if !walk.async_groups.contains(group) {
-            throw EmitRefused { message: "The compiler can't translate `async e` yet where its group is a block inside the function (#988): put it in `async { … }` or in the function's own body.", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async e` yet where its group's block is not lowered as a group: put it in `async { … }`.", at: emit_async_at(flow.statement) }
         }
         let outer = emit_call_tasks_channel(flow, scope)
         let channel = self.emit_async_tasks_channel(outer)
         if flow.handled_here {
-            throw EmitRefused { message: "The compiler can't translate `async e` under a `catch` yet (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async e` under a `catch` yet.", at: emit_async_at(flow.statement) }
         }
         // **A task that fails in the function's channel** (D35, #1355): its
         // body fails there, and the task in `task::OrCrash` of it.
@@ -2204,27 +2277,59 @@ impl EmitState {
         let mut body = EmitOut::empty()
         let mark = emit_async_body_mark()
         let mut ran = false
+        // **A body that leaves at its end** (a `panic`, #2952): the `Ok(..)`
+        // after it is unreachable, which rustc would warn the user of; it is
+        // still written, so the task's value type is inferred as before, as
+        // a statement the warning is allowed on (no `return`: a group's body
+        // holding one is refused).
+        let mut leaves = false
         match task {
             Expr::Closure { params, body: block, .. } => {
                 if params.len() == 0 {
                     self.emit_core_block(world, walk, body, host, block, depth, failing, inner, EmitTail::Value)
                     ran = true
+                    leaves = emit_a_body_that_leaves(world, block)
                 }
             },
             else => {},
         }
+        let ok_mark = if leaves { f"let __nikaia_value = {mark}; #[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { f"Ok({mark})" }
+        let value_ok = if leaves { "#[allow(unreachable_code)] let __nikaia_ok = Ok(__nikaia_value); __nikaia_ok" } else { "Ok(__nikaia_value)" }
         if !ran {
             if bound_inside {
                 walk.async_bound = deadline.clone()
                 deadline = ""
             }
+            // **A child task's fallback takes its crash and a full block**
+            // (D19, D22, D35, #2809): its guarded block runs in `task::fell`.
+            if self.emit_fallback_catches_a_crash(task, id) {
+                walk.async_fell = if walk.async_pausing || bound_inside { "paused" } else { "sync" }
+            }
             self.emit_expr(world, walk, body, host, task, depth, failing, inner)
             walk.async_bound = ""
+            walk.async_fell = ""
         }
         walk.async_gates = gates.clone()
         walk.async_hold = ""
         if !body.buf.contains(f"let __hold = {hold};") {
             hold = ""
+        }
+        // **A task that never pauses runs on the pool beside the main line**
+        // (ADR-async-v7 D20, #3011): its words are copied in, and the group
+        // waits for its value where it is needed, as for a pausing task. A
+        // body that throws (`?`) stays, its failure is the group's; a panic
+        // comes back to the group as a crash.
+        // One that borrows from the main line (#3042) runs there for the
+        // stretch up to its first use, where no statement pauses.
+        let pooled = host.overlaps_user_code() && walk.async_pausing && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self")
+        if pooled && self.facts.async_pooled.contains(id) {
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
+        } else if pooled && walk.async_lent.contains(id) {
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {mark} }}) }}).await", mark, inner)
         }
         // **A task bound by a deadline** (D16) is cancelled where it pauses
         // once the deadline has passed, and ends with `task::TimedOut`; one
@@ -2248,25 +2353,36 @@ impl EmitState {
             body = EmitOut::empty()
             body.push_around(f"{deadline}.bound(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}).await?", mark, inner)
         }
+        let site = emit_async_site(scope)
+        // **Each task settles what it parks** (ADR-297 D3, ADR-292 D10, as an
+        // `overlap` branch did): the tasks of a group run in one task, so a
+        // pausing one has queues of its own, settled at its end; a cleanup
+        // that fails while it is failing joins **its** error, also where a
+        // `?` left its body before the block's own settle point.
+        if !fallback && walk.async_pausing && own == boxed && (self.facts.settle_fns.get(scope.function) ?? false) {
+            let kind = emit_settle_kind(host.overlaps_user_code())
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?", mark, inner)
+        }
         // **Its failure leaves it with where it was started** (D23,
         // `error::started`): the body's own result, so the success path
         // costs nothing; a fallback takes the failure inside the task.
-        let site = emit_async_site(scope)
         if raised && !fallback {
             let inner = body
             body = EmitOut::empty()
             if walk.async_pausing {
-                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ Ok({mark}) }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             } else {
-                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ Ok({mark}) }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             }
         } else if !fallback {
             let inner = body
             body = EmitOut::empty()
             if inner.buf.contains(".await") {
-                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; Ok(__nikaia_value) }})().await, {site})?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})().await, {site})?", mark, inner)
             } else {
-                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; Ok(__nikaia_value) }})(), {site})?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})(), {site})?", mark, inner)
             }
         }
         let name = emit_async_group_name(group)
@@ -2282,6 +2398,7 @@ impl EmitState {
         let gated = line != "" && walk.async_pausing
         let paused = body.buf.contains(".await") || gated
         let (open, unpack, close) = emit_async_taken(walk, self.facts.task_takes.get(id), id, line)
+        let takes_inner = self.facts.task_takes.contains_key(id)
         if deferred && (kind != "handle" || (paused && !walk.async_keeps)) {
             throw EmitRefused { message: "The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement.", at: emit_async_at(flow.statement) }
         }
@@ -2304,7 +2421,8 @@ impl EmitState {
             if line != "" {
                 walk.async_gated.insert(cell)
             }
-            let mut made_text = f"{name}.{made}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close})"
+            let made_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+            let mut made_text = f"{name}.{made}{emit_async_erased(walk, line, takes_inner, made_body)})"
             // **Its fallback waits for its handle's word too** (D22, #2940).
             if hold != "" {
                 made_text = emit_async_holding(hold, made_text)
@@ -2327,7 +2445,8 @@ impl EmitState {
                 if admission != "" {
                     kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                 }
-                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}).await); }}", mark, body)
+                let kept_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+                out.push_around(f"{{ let _ = {line}.keep({name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await); }}", mark, body)
                 walk.async_kept.push(cell.clone())
                 walk.async_gated.insert(cell)
                 return
@@ -2372,7 +2491,8 @@ impl EmitState {
                         kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
                     }
                 }
-                held = f"{name}.{kept}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}).await"
+                let kept_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+                held = f"{name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await"
                 walk.async_kept.push(cell.clone())
                 if line != "" {
                     walk.async_gated.insert(cell)
@@ -2520,10 +2640,19 @@ impl EmitState {
     /// unread ones.
     fn emit_async_group[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, block: ref Block, id: i64, within: ref Expr?, limit: ref Expr?, admission: ref Expr?, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         if flow.handled_here {
-            throw EmitRefused { message: "The compiler can't translate `async { … }` under a `catch` yet (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async { … }` under a `catch` yet.", at: emit_async_at(flow.statement) }
         }
         let outer = emit_call_tasks_channel(flow, scope)
         let channel = self.emit_async_tasks_channel(outer)
+        // **A failure leaves the group at its end** (D21, D22 step 4, #990):
+        // under a `catch` it breaks out to the `catch`'s labelled block, as a
+        // failing call there does, not past it with `?`.
+        let mut lead: String = ""
+        let mut leave: String = "?"
+        if flow.breaks_to >= 0 {
+            lead = "match "
+            leave = f" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{flow.breaks_to} Err(error.into()) }}"
+        }
         // Where the function's channel cannot carry a crash, the group's body
         // fails in it, and the group itself only by a crash raised again.
         let plain = channel != outer
@@ -2547,6 +2676,10 @@ impl EmitState {
         let mut body = EmitOut::empty()
         let mark = emit_async_body_mark()
         walk.async_groups.push(id)
+        // **Its names end with its block**: a task's binding no statement
+        // reads stays in `async_handles`, and would stand for a binding of
+        // the same name in a later function.
+        let handles = walk.async_handles.clone()
         // **Its own block holds the cells of its gated tasks** (#2653): one
         // asked for in a block inside it is declared there.
         let top = walk.async_top
@@ -2563,6 +2696,7 @@ impl EmitState {
             self.emit_call_scope_body(world, walk, body, host, block, depth, flow, scope, outer, owner, walk.async_pausing)
         }
         walk.async_groups.pop()
+        walk.async_handles = handles
         walk.async_top = top
         if deadline != "" {
             walk.async_deadlines.pop()
@@ -2578,38 +2712,159 @@ impl EmitState {
             if outer != "" {
                 waiting = f"nikaia_std::task::Waiting::nested(&{outer}, &{name}_gate)"
             }
-            body.push_around(f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; {mark} }}", mark, inner)
+            // The block is bound, not the tail (#990): a block holding only its
+            // value is otherwise rustc's `unused_braces`, shown to the user.
+            body.push_around(f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; #[allow(unused_braces)] let __grouped = {mark}; __grouped }}", mark, inner)
         }
         if body.buf.contains("return ") || (body.buf.contains(".await") && !walk.async_pausing) {
-            throw EmitRefused { message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause (#988).", at: emit_async_at(flow.statement) }
+            throw EmitRefused { message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause.", at: emit_async_at(flow.statement) }
         }
         // **A group in a function that pauses** (D20, #1226): its function is
         // a future over the group, which its tasks borrow.
         if walk.async_pausing {
             if plain {
-                out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, (async || -> {self.rust_result()}<_, {outer}> {{ let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)})? }}", mark, body)
+                out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, (async || -> {self.rust_result()}<_, {outer}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}", mark, body)
                 return
             }
             if channel == "nikaia_std::task::Crashed" {
                 out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, async {mark}).await }}", mark, body)
                 return
             }
-            out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, (async || -> {self.rust_result()}<_, {channel}> {{ let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)})? }}", mark, body)
+            out.push_around(f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, (async || -> {self.rust_result()}<_, {channel}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}", mark, body)
             return
         }
         if opened != "" {
             out.push(f"{{ {opened}")
         }
         if plain {
-            out.push_around(f"nikaia_std::error::arrived(nikaia_std::task::group_raised(|{name}| -> {self.rust_result()}<_, {outer}> {{ let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)})?", mark, body)
+            out.push_around(f"{lead}nikaia_std::error::arrived(nikaia_std::task::group_raised(|{name}| -> {self.rust_result()}<_, {outer}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)}){leave}", mark, body)
         } else if channel == "nikaia_std::task::Crashed" {
             out.push_around(f"nikaia_std::task::group_plain(|{name}| {mark})", mark, body)
         } else {
-            out.push_around(f"nikaia_std::error::arrived(nikaia_std::task::group::<_, {channel}>(|{name}| -> {self.rust_result()}<_, {channel}> {{ let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)})?", mark, body)
+            out.push_around(f"{lead}nikaia_std::error::arrived(nikaia_std::task::group::<_, {channel}>(|{name}| -> {self.rust_result()}<_, {channel}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}), {emit_async_site(scope)}){leave}", mark, body)
         }
         if opened != "" {
             out.push(" }")
         }
+    }
+
+    /// **The stretches a borrowing task runs beside** (ADR-async-v7 D20,
+    /// #3042): a task of this block the checker found reading the main
+    /// line's values in place runs on the pool where at least one statement
+    /// lies between its start and its first use and none of them pauses or
+    /// waits for another task; else it stays in place, polled with the group.
+    fn emit_async_stretches(ref self, world: ref EmitWorld, mut walk: EmitWalk, block: ref Block) sync {
+        if self.facts.async_pooled_lent.len() == 0 {
+            return
+        }
+        // Each task bound by one name: its name, its node, its statement.
+        let mut started: Vec[(String, i64, i64)] = []
+        let mut index = 0
+        for each in block.stmts {
+            match each.node {
+                Stmt::Let { names, value, .. } => match value {
+                    Expr::Async(_, id, _, _) => {
+                        if names.len() == 1 {
+                            started.push((emit_text(world, names[0]), id.get() as i64, index))
+                        }
+                    },
+                    else => {},
+                },
+                else => {},
+            }
+            index += 1
+        }
+        for task in started {
+            if !self.facts.async_pooled_lent.contains(task.1) {
+                continue
+            }
+            // What the task reads: a `let` it is moved over must not bind
+            // one of these names again.
+            let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
+            names_in_statement(block.stmts[task.2].node, world.words, reads)
+            let mut at = task.2 + 1
+            let mut used = false
+            // The last statement before the use that pauses, `-1` for none.
+            let mut last_pause = -1
+            // Whether the task can start after that pause: nothing before it
+            // leaves the block, fails or names again what the task reads.
+            let mut movable = true
+            while at < block.stmts.len() as i64 && !used {
+                let stmt = block.stmts[at].node
+                let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+                names_in_statement(stmt, world.words, named)
+                if named.contains(task.0) {
+                    used = true
+                } else {
+                    let mut paused = false
+                    for each in visited_in_stmt(stmt) {
+                        if self.expr_pauses(world, each) {
+                            paused = true
+                        }
+                    }
+                    for other in started {
+                        if other.1 != task.1 && other.2 < at && named.contains(other.0) && !self.facts.async_pooled.contains(other.1) && !self.facts.async_pooled_lent.contains(other.1) {
+                            paused = true
+                        }
+                    }
+                    if !self.emit_async_movable_over(world, stmt, block.stmts[at].span.start as i64, reads) {
+                        movable = false
+                    }
+                    if paused {
+                        last_pause = at
+                        if !movable {
+                            // Started in place: the pause stops its stretch.
+                            at = block.stmts.len() as i64
+                        }
+                    }
+                    at += 1
+                }
+            }
+            if !used {
+                continue
+            }
+            if last_pause < 0 && at > task.2 + 1 {
+                walk.async_lent.insert(task.1)
+            } else if last_pause >= 0 && movable && at > last_pause + 1 {
+                // **Started after the pause** (ADR-async-v7 D20, #3042): its
+                // captures cannot be moved, so it starts where the stretch up
+                // to its use has no pause in it. Nothing it reads changes on
+                // the way (NK2104), so starting later is not seen.
+                walk.async_moved.insert(block.stmts[task.2].span.start as i64, block.stmts[last_pause].span.start as i64)
+                walk.async_lent.insert(task.1)
+            }
+        }
+    }
+
+    /// Whether a lent task's start can be moved over `stmt`: it leaves no
+    /// block, cannot fail and binds none of the names the task `reads` again.
+    fn emit_async_movable_over(ref self, world: ref EmitWorld, stmt: ref Stmt, start: i64, reads: ref collections::BTreeSet[String]) -> bool {
+        if exits_in(stmt) {
+            return false
+        }
+        match stmt {
+            Stmt::Let { names, .. } => {
+                for name in names {
+                    if reads.contains(emit_text(world, name)) {
+                        return false
+                    }
+                }
+            },
+            else => {},
+        }
+        for each in visited_in_stmt(stmt) {
+            let leaves = match each {
+                Expr::Try(_, _) => true,
+                Expr::Return(_, _) => true,
+                Expr::Break(_) => true,
+                Expr::Continue(_) => true,
+                else => self.branch_can_fail(world, start, each),
+            }
+            if leaves {
+                return false
+            }
+        }
+        return true
     }
 
     /// The binding of `async e` the statement `let` at `start` binds, written
@@ -2701,7 +2956,7 @@ impl EmitState {
             }
         }
         if !whole {
-            throw EmitRefused { message: "The compiler can't translate a tuple of `async e` and other parts yet (#988): bind each part with a `let` of its own.", at: span.start as i64 }
+            throw EmitRefused { message: "The compiler can't translate a tuple of `async e` and other parts yet: bind each part with a `let` of its own.", at: span.start as i64 }
         }
         let channel = self.emit_async_tasks_channel(emit_call_tasks_channel(flow, scope))
         // The task's refusals stand at the `let` (#1226): the walk of a
@@ -2742,6 +2997,12 @@ impl EmitState {
             }
             if shared {
                 alone = f"(*{alone})"
+                // **Both read** (D8, #2595): the main line's wait reads the
+                // one kept value too, copying out a value that copies
+                // plainly and viewing any other where it is kept.
+                if self.facts.async_shared_copies.contains(each.1) {
+                    joined = f"*{joined}"
+                }
             }
             inside.push(alone)
             out.append(started)
@@ -2763,7 +3024,9 @@ impl EmitState {
         }
         if waits < 0 {
             // Named in another task alone (D8): that task waits for it.
-            walk.async_joining.clear()
+            for each in tasks {
+                walk.async_joining.remove(each.1)
+            }
             if named != "" {
                 walk.async_handles.insert(named, inside[0].clone())
             }
@@ -2771,8 +3034,118 @@ impl EmitState {
         }
         let mut kept = EmitOut::empty()
         self.emit_stmt_written(world, walk, kept, host, node, span, depth, tail, here, scope)
-        walk.async_joining.clear()
+        // Its own joins only: a call around the statement's block keeps its
+        // own (#2967).
+        for each in tasks {
+            walk.async_joining.remove(each.1)
+        }
+        // **Both read** (D8, #2595): a task that starts before the main line's
+        // wait reads the kept value, as a diamond's tasks do, until that wait
+        // binds the name (`emit_async_joins`).
+        if named != "" && self.facts.async_shared.contains(tasks[0].1) {
+            walk.async_handles.insert(named.clone(), inside[0].clone())
+        }
         walk.async_pending.push((kept.buf.clone(), named, waits))
+        return true
+    }
+
+    /// **The tasks of one call, operation or tuple start before it is
+    /// computed** (ADR-async-v7 D6, ADR-292 D5, #2967): `{ let __task_N =
+    /// start; … op }`, each part a join of its handle, as a `let` of a tuple
+    /// of tasks writes it. Started and joined where each stands, the first
+    /// failure left before the next task started, and the later failure was
+    /// lost; now a handle the failure leaves unread hands its end to the
+    /// group, which joins it to the first. `false` where `node` holds fewer
+    /// than two tasks waiting before it, or a part is a task with its own
+    /// fallback: those are still started and waited for where they stand.
+    fn emit_async_operands[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        let at = node_key(node)
+        let mut parts: Vec[ref Expr] = []
+        match node {
+            Expr::Call { func, args, .. } => {
+                parts.push(func)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::MethodCall { receiver, args, .. } => {
+                parts.push(receiver)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::SafeMethod { receiver, args, .. } => {
+                parts.push(receiver)
+                for arg in args {
+                    parts.push(arg)
+                }
+            },
+            Expr::Binary { lhs, rhs, .. } => {
+                parts.push(lhs)
+                parts.push(rhs)
+            },
+            Expr::Tuple(items, _) => {
+                for item in items {
+                    parts.push(item)
+                }
+            },
+            else => return false,
+        }
+        let mut count = 0
+        for part in parts {
+            match part {
+                Expr::Async(_, id, _, _) => {
+                    let wait = self.facts.async_waits.get(id.get() as i64) ?? return false
+                    match wait.at {
+                        CheckAsyncWaitAt::Before(op) => {
+                            if op != at || walk.async_joining.contains_key(id.get() as i64) {
+                                return false
+                            }
+                        },
+                        else => return false,
+                    }
+                    count += 1
+                },
+                Expr::TryCatch { expr, .. } => match expr {
+                    Expr::Async(_, _, _, _) => return false,
+                    else => {},
+                },
+                else => {},
+            }
+        }
+        if count < 2 {
+            return false
+        }
+        let channel = self.emit_async_tasks_channel(emit_call_tasks_channel(flow, scope))
+        let site = emit_async_site(scope)
+        let mut ids: Vec[i64] = []
+        out.push("{ ")
+        for part in parts {
+            match part {
+                Expr::Async(task, id, within, admission) => {
+                    let handle = f"__task_{id.get()}"
+                    walk.async_within = self.emit_async_deadline(world, walk, host, within, depth, flow, scope)
+                    walk.async_admission = self.emit_async_option(world, walk, host, admission, depth, flow, scope)
+                    let mut started = EmitOut::empty()
+                    self.emit_async_task(world, walk, started, host, task, id.get() as i64, "handle", depth, flow, scope)
+                    let mut joined = emit_async_joined(handle, channel, false, site)
+                    if started.buf.ends_with(".await") {
+                        joined = emit_async_joined_paused(handle, channel, false, emit_async_line(walk.async_gates), site)
+                    }
+                    out.push(f"let {handle} = ")
+                    out.append(started)
+                    out.push("; ")
+                    walk.async_joining.insert(id.get() as i64, joined)
+                    ids.push(id.get() as i64)
+                },
+                else => {},
+            }
+        }
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+        for id in ids {
+            walk.async_joining.remove(id)
+        }
+        out.push(" }")
         return true
     }
 
@@ -2783,6 +3156,8 @@ impl EmitState {
         for each in walk.async_pending {
             if each.2 == start {
                 out.push(f"{each.0}\n{pad}")
+                // From here on the name is the main line's own binding.
+                walk.async_handles.remove(each.1)
             } else {
                 rest.push(each.clone())
             }
@@ -3107,9 +3482,9 @@ impl EmitState {
         walk.hull_count = null
         let made = made_slot(node_key(value))
         if given == null && self.shared.contains_key(f"{scope.function}::{made}") {
-            return self.count_at(host.crossings_are_possible(), scope.function, made)
+            return self.count_at(host.crossings_are_possible(), scope.function, made, walk.instance)
         }
-        return given ?? self.count_at(host.crossings_are_possible(), scope.function, scope.bound)
+        return given ?? self.count_at(host.crossings_are_possible(), scope.function, scope.bound, walk.instance)
     }
 
     /// `SharedMut.supervised(build; policy: ..)`.
@@ -3302,6 +3677,19 @@ impl EmitState {
                 },
                 else => {},
             }
+            // **Text is written as its bytes** (#3018): what `{}` of it
+            // writes, with no formatter between it and the stream. A
+            // literal and an `f".."` are format strings already, above, and
+            // a value a log sink writes escaped (ADR-398 D3) goes through
+            // its escape, below.
+            if fails && self.facts.printed_text.contains(key) && !self.escaped_wholes.contains(key) {
+                let to_err = text.starts_with("e")
+                let newline = text.ends_with("ln")
+                out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+                self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+                out.push(f"))), {to_err}, {newline})")
+                return
+            }
         }
         out.push(f"{callee}(\"{{}}\", ")
         self.emit_core_args(world, walk, out, host, text, args, [], depth, flow, scope)
@@ -3347,11 +3735,13 @@ impl EmitState {
     /// (ADR-313 D3), and a type another *package* publishes (ADR-100 D1).
     fn emit_call_by_path[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, segments: ref Vec[winnow_grammar::Symbol], args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
         if segments.len() == 2 {
-            let module = emit_text(world, segments[0])
+            let written = emit_text(world, segments[0])
             let name = emit_text(world, segments[1])
             // **The key carries the module**, because that is where the ledger
             // keeps a type that lives in one: `collections::HashMap` and its
-            // `::new` beside it.
+            // `::new` beside it. **Unaliased** (ADR-286 D12, #2612): `c::BTreeMap()`
+            // after `use std::collections as c` is `collections::BTreeMap()`.
+            let module: String = (world.aliases[written] ?? written).clone()
             let key = f"{module}::{name}::new"
             if world.library.functions.contains_key(key) {
                 let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name.clone(), "new"])}"

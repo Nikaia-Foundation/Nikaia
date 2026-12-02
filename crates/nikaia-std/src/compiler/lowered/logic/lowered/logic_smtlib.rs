@@ -233,7 +233,7 @@ impl LgReader {
             return LgTermRead::Term(self.arena.int(nikaia_std::index::or(n, || 0)));
         }
         let name = lg_unquoted(a);
-        if self.declared.contains(&name) { return LgTermRead::Term(self.arena.var(&name)); }
+        if self.declared.contains(nikaia_std::index::as_text(&name)) { return LgTermRead::Term(self.arena.var(&name)); }
         LgTermRead::Failed(LgReadError::Undeclared(name))
     }
     pub(crate) fn application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> LgTermRead {

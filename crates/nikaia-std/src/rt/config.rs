@@ -12,7 +12,7 @@
 //! | key | what it decides | default |
 //! | :--- | :--- | :--- |
 //! | `io-workers` | how many I/O threads run | `1` |
-//! | `user-pool` | how large the pool for user code is, at `user_parallelism = yes` | `0` = as many as the machine has |
+//! | `user-pool` | how large the pool for user code is, at `user_parallelism = yes`; started at the first spawn, and at `1` never: the program's thread runs every task | `0` = as many as the machine has |
 //! | `io-method` | which mechanism serves a file: `auto`, `uring`, `blocking` | `auto` |
 //! | `cleanup-deadline` | how long shutdown drains before cancelling the rest | `30s` |
 //!

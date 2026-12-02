@@ -163,8 +163,11 @@ removed (#2881).
   text is a view; what it keeps longer is copied where it says `.clone()`.
 * Collecting the items of a stream into a list is refused; collecting copies,
   or processing in the body, or handing over to a task is the way.
-* The engine's emit sink holds counted handles, so an emitted item is
-  `'static` on every path without `unsafe` (#2834's defect).
+* The engine's emit sink is generic over the item with its lifetime: on the
+  parser's `each` an emitted item borrows its buffer for the turn, with no
+  count (D2, D5 step 1); only where the walk runs the parse in a thread of its
+  own (ADR-grammar-typed-read-v2 D7) does an item carry a counted handle,
+  atomic as D5 step 4 says. Neither needs `unsafe` (#2834's defect).
 
 ## 6. What this does not decide
 

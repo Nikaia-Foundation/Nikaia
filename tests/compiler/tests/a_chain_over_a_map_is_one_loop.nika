@@ -1,0 +1,56 @@
+// A chain over a map's iter(), keys() or values(), of a HashMap or a
+// BTreeMap, ended by a consumer or walked by a for, is one loop the compiler
+// writes, and hands out what the language below's adapters did
+// (ADR-chain-loop-v2 D6).
+
+use std::collections
+
+fn made() -> collections::BTreeMap[i64, i64] {
+	let mut b: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	b.insert(1, 10)
+	b.insert(2, 20)
+	return b
+}
+
+fn main() throws {
+	let mut h: collections::HashMap[String, i64] = collections::HashMap()
+	h.insert("a", 1)
+	h.insert("bb", 2)
+	h.insert("ccc", 3)
+	let mut b: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	b.insert(3, "z")
+	b.insert(1, "x")
+	b.insert(2, "y")
+	let one: i64 = 1
+	println(f"{h.values().filter(fn(v) { v > one }).count()}")
+	println(f"{h.values().map(fn(v) { v * 2 }).sum()}")
+	println(f"{h.keys().filter(fn(k) { k.len() > 1 }).count()}")
+	println(f"{h.iter().map(fn(kv) { kv.1 + kv.0.len() }).sum()}")
+	println(f"{h.iter().any(fn(kv) { kv.0 == "bb" })}")
+	println(f"{h.values().all(fn(v) { v < 10 })}")
+	println(f"{h.values().fold(0, fn(a, v) { a + v })}")
+	println(f"{h.keys().map(fn(k) { k.len() }).take(2).count()}")
+	println(f"{h.values().filter(fn(v) { v > one }).sum()} {b.keys().filter(fn(k) { k != 2 }).fold(0, fn(a, k) { a + k })}")
+	println(f"{b.keys().skip(1).sum()}")
+	println(f"{b.keys().step_by(2).sum()}")
+	println(f"{b.values().join("-")}")
+	println(f"{b.values().skip(1).join(",")}")
+	let ks: Vec[i64] = b.keys().map(fn(k) { k * 10 }).collect()
+	println(f"{ks.len()} {ks[0]} {ks[2]}")
+	let vs: Vec[String] = b.values().filter(fn(v) { v != "y" }).map(fn(v) { v.clone() }).collect()
+	println(f"{vs.len()} {vs[1]}")
+	for (k, v) in b.iter().filter(fn(kv) { kv.0 != 2 }) {
+		println(f"{k}={v}")
+	}
+	for (i, k) in b.keys().enumerate().skip(1) {
+		println(f"{i}:{k}")
+	}
+	for v in b.values().map(fn(v) { v.len() }) {
+		println(f"{v}")
+	}
+	println(f"{made().values().map(fn(v) { v + 1 }).sum()}")
+	println(f"{made().keys().filter(fn(k) { k > one }).count()}")
+	let xs = [5, 6, 7]
+	println(f"{b.keys().zip(xs.iter()).map(fn(p) { p.0 * 1 }).count()}")
+	println(f"{b.keys().filter(fn(k) { k > one }).zip(xs.iter()).count()}")
+}

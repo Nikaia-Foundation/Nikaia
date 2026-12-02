@@ -105,9 +105,9 @@ pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     let mut terms = a.terms;
     for (name, k) in b.terms.iter() {
         let k = nikaia_std::num::value(k);
-        let before = nikaia_std::index::or(terms.get(name), || 0);
+        let before = nikaia_std::index::or(terms.get(nikaia_std::index::as_text(&name)), || 0);
         let sum = match before.checked_add(k) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if sum == 0 { terms.remove(name); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
+        if sum == 0 { terms.remove(nikaia_std::index::as_text(&name)); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
     }
     Some(LgLin { terms, constant })
 }
@@ -532,7 +532,7 @@ pub(crate) fn lg_form_of(terms: &collections::BTreeMap<String, i64>, ranks: &col
     let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, terms.len() as i64) }));
     for (name, k) in terms.iter() {
         let k = nikaia_std::num::value(k);
-        out.push(nikaia_std::index::or(ranks.get(name), || -1));
+        out.push(nikaia_std::index::or(ranks.get(nikaia_std::index::as_text(&name)), || -1));
         out.push(k);
     }
     out
@@ -587,7 +587,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
     let mut ranks: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for at in places.iter() {
         let at = nikaia_std::num::value(at);
-        for (name, _) in nikaia_std::index::get(&atoms, nikaia_std::index::at(at)).terms.iter() { if !ranks.contains_key(name) { ranks.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
+        for (name, _) in nikaia_std::index::get(&atoms, nikaia_std::index::at(at)).terms.iter() { if !ranks.contains_key(nikaia_std::index::as_text(&name)) { ranks.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
     }
     let mut rank_names: Vec<String> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64)); #[allow(unused_mut, clippy::redundant_locals)] let mut round_names = round_names;
     let mut quotients: Vec<bool> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(ranks.len() as i64), nikaia_std::block::Place::Block);
@@ -749,12 +749,12 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
         let mut low: Option<i64> = None;
         let mut high: Option<i64> = None;
         for bound in (*nikaia_std::index::get(&bounds, nikaia_std::index::at(round))).iter() {
-            let k = nikaia_std::index::or(bound.terms.get(name), || 0);
+            let k = nikaia_std::index::or(bound.terms.get(nikaia_std::index::as_text(&name)), || 0);
             let mut rest = bound.constant;
             for (other, c) in bound.terms.iter() {
                 let c = nikaia_std::num::value(c);
                 if other != name {
-                    let value = values.get(other);
+                    let value = values.get(nikaia_std::index::as_text(&other));
                     if value.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
                     let product = c.checked_mul(nikaia_std::index::or(value, || 0));
                     if product.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }

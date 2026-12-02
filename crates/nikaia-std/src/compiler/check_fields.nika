@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_fields.nika
 //
 // **What a field read or a `?.` / `??` over a plain value leaves for the
-// emitter, and says** (ADR-293, ADR-279 D13, #558, #125), moved from the
+// emitter, and says** (ADR-collections-v4, ADR-279 D13, #558, #125), moved from the
 // compiler's checker: it writes `CheckState.facts` directly. A `?.` over a
 // field reaches through a value that may be absent (`a_safe_field`), a `?.` or
 // `??` over a value that never is gets `NK1121`/`NK1217` and `NK1211`/`NK1216`,
@@ -36,7 +36,7 @@ fn viewed_nullable(plain: ref Ty) -> Ty sync {
 }
 
 impl CheckState {
-    /// **A field read through `?.`** (ADR-293 D5): the type it comes to, and
+    /// **A field read through `?.`** (ADR-collections-v4 D16): the type it comes to, and
     /// the facts for the emitter - whether the base is flattened, copied or
     /// lent as a view.
     fn a_safe_field(ref mut self, world: ref CheckWorld, inner: ref Ty, base: ref Expr, field: ref String, expr: ref Expr, span: ref Span) -> Ty sync {
@@ -49,6 +49,11 @@ impl CheckState {
             if members.contains(field) {
                 self.facts.boxed_reads.insert(fact_key(expr))
             }
+        }
+        // **`s?.bytes` of a `String?` is the text's bytes, as a `Bytes?`**
+        // (ADR-320 D11, #2911): borrowed from the text, as `s.bytes` is.
+        if (ty == "String" || ty == "str") && field == "bytes" {
+            return Ty::Nullable(check_core_places_a_named_field(self, world, expr, inner, ty, field, span))
         }
         let fields = self.fields_of(world, ty) ?? return Ty::Unknown
         let mut found: FieldContract? = null

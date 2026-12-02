@@ -15,6 +15,13 @@ pub(crate) fn emit_wide_native(element: &str) -> (String, String, i64) {
 }
 
 impl EmitState {
+    pub(crate) fn emits_wide_maker(&self, func: &Expr) -> bool {
+        let recorded: String = match match *nikaia_std::index::get(&self.facts.wide_calls, &(node_key(func))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        recorded.starts_with("of ") || recorded.starts_with("product ") || recorded.starts_with("from_halves ")
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -33,25 +40,25 @@ impl EmitState {
         };
         if on.is_none() {
             if AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("of")) && args.len() == 1 {
-                out.push("((");
+                out.push("(");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {})", wide));
+                out.push(&format!(") as {}", wide));
                 return Ok(true);
             }
             if AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("product")) && args.len() == 2 {
-                out.push("((");
+                out.push("(");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
                 out.push(&format!(") as {} * (", wide));
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {})", wide));
+                out.push(&format!(") as {}", wide));
                 return Ok(true);
             }
             if AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("from_halves")) && args.len() == 2 {
-                out.push("((((");
+                out.push("(((");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {}) << {}) | ((", wide, bits));
+                out.push(&format!(") as {}) << {}) | (", wide, bits));
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {} as {}))", low, wide));
+                out.push(&format!(") as {} as {}", low, wide));
                 return Ok(true);
             }
             return Ok(false);

@@ -7,7 +7,7 @@
 use std::collections
 
 /// Whether `expr` is a call that never comes back: `panic(..)`, which is
-/// ADR-293 D1's written way out for a key the program knows is present.
+/// ADR-collections-v4 D12's written way out for a key the program knows is present.
 fn emit_never_returns(world: ref EmitWorld, expr: ref Expr) -> bool {
     return match expr {
         Expr::Call { func, .. } => match func {
@@ -174,8 +174,19 @@ impl EmitState {
         let last = if count == 0 { 0 } else { count - 1 }
         let keeps = walk.async_keeps
         let rests = walk.async_rests.len()
+        // **A borrowing pool task's stretch** (ADR-async-v7 D20, #3042), in a
+        // `throws` body as in any block: which tasks run on the pool, and
+        // which start after a pause.
+        self.emit_async_stretches(world, walk, body)
+        let mut written: Vec[i64] = []
+        let mut at = 0
+        while at < count {
+            written.push(at as i64)
+            at += 1
+        }
         let mut i = 0
-        for stmt in body.stmts {
+        for index in emit_async_moved_order(walk, body, written) {
+            let stmt = body.stmts[index]
             out.push(inner_pad)
             // A value-returning `throws` function ends in its value; one that
             // returns nothing ends in the `Ok(())` below, so its last statement
@@ -207,6 +218,8 @@ impl EmitState {
             }
             let st = out.mark()
             if wrap {
+                // The statement's slots are declared before the wrapper (#3081).
+                walk.declare_at = st
                 if binds {
                     out.push("let __nikaia_value = ")
                 } else {

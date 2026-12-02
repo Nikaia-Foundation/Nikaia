@@ -79,7 +79,6 @@ pub mod range;
 pub mod regex;
 pub mod rt;
 pub mod search;
-pub mod seq;
 pub mod simd;
 /// `std::supervisor`: the runtime in Rust, `supervision.rs`, which includes
 /// `src/supervisor.nika` lowered to `src/supervisor.rs` - the policy's trait
@@ -96,6 +95,13 @@ mod tls;
 /// ([ADR-284](../../../docs/specification/adr/adr-284.md) D5-D7): the wrapper
 /// the compiler writes calls into here for every raw pointer it is handed.
 pub use c_boundary;
+/// **A bound task's body with the lifetime of what it borrows erased**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D8,
+/// ADR-218 D4): the generated code calls `joined::erase` inside `unsafe` at
+/// the start of a task whose rest a [`task::Rest`] keeps, where the checker's
+/// D8 window refuses every main-line change or move of what the task names
+/// until its join, and nowhere else.
+pub use joined_borrow as joined;
 /// **An index the compiler proved inside**, read and written without its
 /// check: `--optimization=remove-bounds-checks`
 /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
@@ -168,6 +174,7 @@ pub mod text {
     }
     pub use lowered::*;
     include!("text_float.rs");
+    include!("text_utf8.rs");
     include!("text_normal.rs");
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
@@ -205,18 +212,27 @@ pub mod meta {
 /// `explicit_counter_loop` and `manual_range_contains`, as there too: a
 /// counter beside a `for` and `c >= 'a' && c <= 'z'` stay as written
 /// (`paths.nika`, #2300).
+/// `no_effect` and `clone_on_copy`: a function's precondition (an `assert` at
+/// its top) is lowered a checked wrapper that clones its operands and an
+/// unchecked body that starts with `();` (`hash.nika`'s `sha256_be32`, #2957).
+/// `match_single_binding`, as in `compiler` below: a chain over a list is a
+/// loop over `match LIST.iter() { __nikaia_cursor => ... }`, so a list a call
+/// made lives as long as the loop (ADR-chain-loop-v2 D6, #2927).
 #[doc(hidden)]
 #[allow(
     clippy::question_mark,
     clippy::comparison_to_empty,
     clippy::explicit_counter_loop,
     clippy::manual_range_contains,
+    clippy::no_effect,
+    clippy::clone_on_copy,
     clippy::unnecessary_cast,
     clippy::too_many_arguments,
     clippy::useless_conversion,
     clippy::needless_borrow,
     clippy::type_complexity,
-    clippy::borrow_deref_ref
+    clippy::borrow_deref_ref,
+    clippy::match_single_binding
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");
@@ -448,6 +464,7 @@ pub mod runtime {
     clippy::vec_init_then_push,
     clippy::manual_split_once,
     clippy::cmp_owned,
+    clippy::should_implement_trait,
     unreachable_patterns
 )]
 /// **The compiler's Nikaia** (ADR-294), behind the `compiler` feature (#723):
@@ -483,11 +500,6 @@ pub mod compiler {
     /// lowering writes `.shown()`, and a tool has no prelude to bring it.
     #[allow(unused_imports)]
     use crate::abort::{ShownByDebug as _, ShownByNothing as _};
-
-    /// `seq.join(", ")`, a sequence's elements as one text: a program gets
-    /// `Join` from its prelude, a tool has none.
-    #[allow(unused_imports)]
-    use crate::seq::Join as _;
 
     // --- ast.nika ---
 
@@ -635,7 +647,6 @@ pub mod prelude {
     // `either_items`) into the program, and a method needs its trait in scope.
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};
     pub use crate::error::Full;
-    pub use crate::seq::Join as _;
     // **The C boundary's one `std` type**
     // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D8): a program
     // that declares `fn getenv(name: &[u8]) -> CStr` has to be able to name

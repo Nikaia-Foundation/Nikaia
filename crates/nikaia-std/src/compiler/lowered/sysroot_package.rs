@@ -16,7 +16,7 @@ pub trait SysrootPackageHost {
 pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: &str, refusals: &[&CheckFinding], host: &H) -> String {
     let mut ordered: Vec<&CheckFinding> = refusals.copy_owned();
     ordered.sort_by_key(|f| { f.span.start });
-    let shown: Vec<String> = ordered.iter().map(|f| { host.render_finding(f, path, source) }).collect::<Vec<_>>(); ::core::mem::drop(ordered);
+    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ordered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { host.render_finding(f, path, source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(ordered);
     let n = refusals.len() as i64;
     let s = match n == 1 {
         true => "",
@@ -26,7 +26,7 @@ pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: 
 }
 
 pub fn sysroot_package_render(table: &collections::BTreeMap<String, String>) -> String {
-    let lines: Vec<String> = table.iter().map(|entry| { format!("{}={}\n", entry.0, entry.1) }).collect::<Vec<_>>();
+    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("{}={}\n", entry.0, entry.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(lines.join(""))
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
         if start && depth == 0 {
             in_struct = sysroot_package_at(text, at, "struct ") || sysroot_package_at(text, at, "pub struct ");
             inherent = sysroot_package_at(text, at, "impl") && !sysroot_package_has_for(text, at);
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in keywords.iter() { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, at, k) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, at, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 out.push_str(sysroot_package_slice(text, copied, at));
                 out.push_str("pub(crate) ");
                 copied = at;
@@ -106,7 +106,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
             }
         } else if start && depth == 1 && inherent {
             let method: i64 = at + 4;
-            if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in method_keywords.iter() { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+            if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method_keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 out.push_str(sysroot_package_slice(text, copied, method));
                 out.push_str("pub(crate) ");
                 copied = method;
@@ -222,9 +222,9 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
 pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
     let __keep_frame = nikaia_std::tether::Keep::new();
     #[allow(unused_mut)] let mut imports: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
-    let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
-    let mut files: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
+    #[allow(unused_mut)] let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
+    #[allow(unused_mut)] let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules;
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules; #[allow(unused_mut, clippy::redundant_locals)] let mut facades = facades;
     let mut has_grammar = false;
     for at in 0..names.len() as i64 {
         let name = __keep_frame.put(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
@@ -242,7 +242,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
             body.push_str("\n");
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
-        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in nikaia_std::index::get(&views, (at) as usize).items.iter() { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found });
+        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&views, (at) as usize).items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if file_grammar { has_grammar = true; }
         let block_names = match false {
             true => "",
@@ -271,7 +271,6 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextPositions as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};\n");
-    rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::seq::Join as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextQuoted as _;\n");
     imports.sort();
     for import in imports.iter() {
@@ -285,7 +284,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
         if imports.contains(&format!("use nikaia_std::{};", stem)) { continue; }
         rust.push_str(one);
     }
-    let mut package: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(SYSROOT_COMPILER_PACKAGE.to_string()), rust)];
+    let mut package: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(SYSROOT_COMPILER_PACKAGE.to_string()), rust)]; #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for entry in files.into_iter() { package.push(entry); }
     package
 }
@@ -296,9 +295,9 @@ pub(crate) const SYSROOT_PACKAGE_HANDED: &[&str] = &["scalar", "IntoEither", "In
 pub fn sysroot_package_with_dependencies__unchecked(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Vec<(String, String)> {
     ();
     let mut index = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.1.to_string());
-    let mut files: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
     for at in 1..package.len() as i64 { files.push((*unsafe { nikaia_std::proven::read(&package, (at) as usize) }).clone()); }
-    let handed = SYSROOT_PACKAGE_HANDED.iter().join(", ");
+    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for (name, theirs) in dependencies.iter() {
         { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("pub mod {} {{\n    #[allow(unused_imports)]\n    use super::{{{}}};\n    include!(\"{}/{}/{}\");\n}}\n", name, handed, SYSROOT_COMPILER_FILES, name, SYSROOT_COMPILER_PACKAGE)); };
         files.reserve(theirs.iter().size_hint().0); for (file, text) in theirs.iter() { files.push((format!("{}/{}/{}", SYSROOT_COMPILER_FILES, name, file), nikaia_std::block::Text::from(text.to_string()))); }

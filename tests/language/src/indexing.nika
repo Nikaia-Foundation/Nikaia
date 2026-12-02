@@ -1,4 +1,4 @@
-// A write through the brackets, and a read (ADR-080 D2, ADR-293): what a map,
+// A write through the brackets, and a read (ADR-080 D2, ADR-collections-v4): what a map,
 // a sequence and a slice hold after the brackets. What they lower to and the
 // range that aborts are `crates/nikaia/tests/indexing.rs`.
 
@@ -6,7 +6,7 @@ use std::collections
 
 // Part I 4.5's own example, compiled and run.
 //
-// **With the `??` the read now needs** (ADR-293 D1): a map has a value only
+// **With the `??` the read now needs** (ADR-collections-v4 D12): a map has a value only
 // where the key is, so the bracket answers a `T?` and a program that knows
 // better says so.
 test "a map written through the brackets compiles and runs" {

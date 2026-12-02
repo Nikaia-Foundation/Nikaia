@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_ProjectDriveRefusal__io_IoErro
         match (self, later) {
             (__NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }
@@ -89,8 +91,8 @@ impl nikaia_std::error::Members for __NikaiaThrows_ProjectDriveRefusal__io_IoErr
     }
     fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
         match *self {
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
         }
     }
 }
@@ -241,7 +243,7 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
     let members = host.drive_members()?;
     let order = project_members_dependencies_first(&members);
     let empty: &'static str = "";
-    #[allow(unused_mut)] let mut rust: Vec<String> = members.iter().map(|m| { nikaia_std::block::Text::from(empty.to_string()) }).collect::<Vec<_>>();
+    #[allow(unused_mut)] let mut rust: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |m| { nikaia_std::block::Text::from(empty.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut header: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
     let mut python: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
     let mut node: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
@@ -252,7 +254,7 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
         let member = (*nikaia_std::index::get(&members, nikaia_std::index::at(at))).clone();
         let writes = !(at == 0 && host.tests_build()) && member.fetched.is_none();
         let lowered = host.lower_member(at, no_cache, writes, &project_drive_crate_root(host, crate_build && at == 0))?;
-        let own: Vec<fs::Path> = lowered.sources.iter().filter(|&s| { nikaia_std::fs::path::starts_with(&(s), &member.root) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in members.iter() { if __nikaia_apply(__nikaia_item, |other| { !nikaia_std::fs::path::same(&(other.root), &(member.root)) && nikaia_std::fs::path::starts_with(&(other.root), &member.root) && nikaia_std::fs::path::starts_with(&(s), &other.root) }) { __nikaia_found = true; break; } } __nikaia_found }) }).map(|s| { nikaia_std::fs::path::clone(&(s)) }).collect::<Vec<_>>();
+        let own: Vec<fs::Path> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lowered.sources.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&s| { nikaia_std::fs::path::starts_with(&(s), &member.root) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { !nikaia_std::fs::path::same(&(other.root), &(member.root)) && nikaia_std::fs::path::starts_with(&(other.root), &member.root) && nikaia_std::fs::path::starts_with(&(s), &other.root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::fs::path::clone(&(s)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         for flag in host.check_libraries(at, &own)? { if !nikaia_std::list::contains(&link_flags, &flag) { link_flags.push(nikaia_std::block::Text::from(flag.to_string())); } }
         if writes { host.write_ledgers(at, locked)?; }
         if at == 0 && !host.tests_build() { host.write_publishable()?; }
@@ -510,7 +512,8 @@ pub(crate) async fn project_drive_fresh(record: &std::path::Path, handed: &str, 
         Ok(value) => value,
         Err(_error) => { return None; },
     }).is_file() { return None; }
-    for line in lines.iter().skip(2) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 2; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        let line = __nikaia_item; 
         let parts: Vec<String> = line.splitn(4, ':').map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
         if parts.len() != 4 { return None; }
         let listed: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (3) as usize) }).to_string()));
@@ -521,7 +524,7 @@ pub(crate) async fn project_drive_fresh(record: &std::path::Path, handed: &str, 
         };
         if format!("{}", meta.len() as i64) == *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } && format!("{}", meta.modified().in_nanos()) == *unsafe { nikaia_std::proven::read(&parts, (1) as usize) } { continue; }
         if (match project_drive_digest_at(&path, meta.is_dir()).await { Some(__nikaia_value) => __nikaia_value, None => return None }) != *unsafe { nikaia_std::proven::read(&parts, (2) as usize) } { return None; }
-    }
+    } } } }
     match fs::read_to_string(&nikaia_std::fs::path::with_extension(&(kept.below), std::path::Path::new(&("messages"))), &kept.at).await {
         Ok(value) => Some(value),
         Err(_error) => { None },
@@ -682,7 +685,7 @@ pub(crate) async fn project_drive_sweep_programs(tree: &std::path::Path, tag: &s
             };
             for entry in entries.iter() {
                 let name = nikaia_std::fs::path::display(&(entry));
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in gone.iter() { if __nikaia_apply(__nikaia_item, |tag| { ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("_") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "_".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("-") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "-".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) }) { __nikaia_found = true; break; } } __nikaia_found }) {
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match gone.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |tag| { ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("_") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "_".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("-") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "-".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     let path = nikaia_std::fs::path::join(&(at), entry);
                     match fs::remove(&path, &fs::Root::Anywhere, project_drive_is_dir(&path)) {
                         Ok(_) => {},
@@ -719,7 +722,7 @@ pub(crate) fn project_drive_child_dirs(dir: &std::path::Path) -> Vec<fs::Path> {
         Ok(value) => value,
         Err(_error) => { return vec![]; },
     };
-    names.iter().map(|name| { nikaia_std::fs::path::join(&(dir), name) }).filter(|path| { project_drive_is_dir(&path) }).collect::<Vec<_>>()
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(dir), name) }); if !__nikaia_apply(&__nikaia_item, |path| { project_drive_is_dir(&path) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -782,7 +785,7 @@ pub(crate) async fn project_drive_cargo_messages<H: ProjectDriveHost>(host: &H, 
     let ran = match '__nikaia_caught_1726: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match process::run(&project_drive_cargo_program(), match project_drive_cargo_args(cargo, verb, true, args, &after) { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }, &nikaia_std::fs::path::display(&(host.where_tools_start())), match project_drive_cargo_vars(cargo, &more) { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }, cargo.unset.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Inherited).await { Ok(value) => value, Err(error) => break '__nikaia_caught_1726 Err(error.into()) }) } {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error.into()).split();
             return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("running `cargo {}`: {}", verb, error)), &"project_drive_cargo_messages"))
         },
     };
@@ -793,7 +796,7 @@ pub(crate) async fn project_drive_cargo_run<H: ProjectDriveHost>(host: &H, cargo
     let ran = match '__nikaia_caught_1763: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match process::run(&project_drive_cargo_program(), match project_drive_cargo_args(cargo, "run", false, args, &host.program_args()) { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }, &nikaia_std::fs::path::display(&(host.where_tools_start())), match project_drive_cargo_vars(cargo, &host.launch_vars()) { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }, cargo.unset.copy_owned(), false, None, process::Input::Inherited, process::Stream::Inherited, process::Stream::Inherited).await { Ok(value) => value, Err(error) => break '__nikaia_caught_1763 Err(error.into()) }) } {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error.into()).split();
             return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("running `cargo run`: {}", error)), &"project_drive_cargo_run"))
         },
     };
@@ -853,7 +856,7 @@ pub async fn project_drive_publishable(root: &std::path::Path, file: &ManifestFi
     };
     for name in old.iter() {
         let at = format!("src/{}", nikaia_std::fs::path::to_text(&(name))?);
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in wanted.iter() { if __nikaia_apply(__nikaia_item, |pair| { pair.0 == at }) { __nikaia_found = true; break; } } __nikaia_found }) {
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match wanted.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { pair.0 == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             match fs::remove(std::path::Path::new(&(at)), &out, false) {
                 Ok(_) => {},
                 Err(_error) => { },
@@ -959,10 +962,10 @@ pub(crate) async fn project_drive_rust_library<H: ProjectDriveHost>(host: &H, me
     }
     let crate_dir = nikaia_std::fs::path::join(&(made), std::path::Path::new(&(project_drive_rust_crate(&nikaia_std::index::get(&members, 0).name))));
     let check_dir = nikaia_std::index::or(env::var("CARGO_TARGET_DIR"), || nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&("rust-library-check"))))).into());
-    let mut check_env: Vec<(String, String)> = vec![];
+    #[allow(unused_mut)] let mut check_env: Vec<(String, String)> = vec![];
     check_env.push((String::from("CARGO_TARGET_DIR"), check_dir));
     check_env.push((String::from("RUSTC_WORKSPACE_WRAPPER"), String::from("")));
-    let unset: Vec<String> = vec![];
+    let unset: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut check_env = check_env;
     let check_manifest = nikaia_std::fs::path::join(&(crate_dir), std::path::Path::new(&("Cargo.toml")));
     let applied = match checked { Some(__nikaia_value) => __nikaia_value, None => {
         if checking {
@@ -1319,7 +1322,7 @@ pub async fn project_drive_ran(record: &std::path::Path, key: &str) -> Option<(f
         if (match project_drive_digest(&path, false).await { Some(__nikaia_value) => __nikaia_value, None => return None }) != *unsafe { nikaia_std::proven::read(&parts, (2) as usize) } { return None; }
     }
     if ((at) as usize) >= lines.len() || *unsafe { nikaia_std::proven::read(&lines, (at) as usize) } != "said" { return None; }
-    let rest: Vec<String> = lines.iter().skip(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let rest: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |line| { nikaia_std::block::Text::from(line.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let said = nikaia_std::block::Text::from(rest.join("\n"));
     if format!("{} {}", unsafe { nikaia_std::proven::sub::<i64>(at, 4) }, said.len() as i64) != *unsafe { nikaia_std::proven::read(&lines, (3) as usize) } { return None; }
     Some((binary, said))

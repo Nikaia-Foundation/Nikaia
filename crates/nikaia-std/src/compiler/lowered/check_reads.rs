@@ -147,7 +147,11 @@ impl CheckState {
             Ty::Named { name, args, view } => {
                 let view = *view;
                 if view && args.is_empty() {
-                    if self.copies_in_the_package.contains(name) { return true; }
+                    if self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) { return true; }
+                    let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    return contract.copies;
+                }
+                if view {
                     let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return contract.copies;
                 }
@@ -219,8 +223,10 @@ impl CheckState {
     pub(crate) fn a_view_compared_with_a_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, at: &Span) {
         let read_left = self.a_side_is_a_view(world, lhs, left) && self.a_side_is_a_value(world, rhs, right) && !check_reads_a_cut_beside_bytes(lhs, right);
         let read_right = self.a_side_is_a_view(world, rhs, right) && self.a_side_is_a_value(world, lhs, left) && !check_reads_a_cut_beside_bytes(rhs, left);
-        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right);
-        let number_right = right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left);
+        let open_right = check_number_by_form(rhs) || right.is_unknown() && !self.a_lent_name(world, rhs);
+        let open_left = check_number_by_form(lhs) || left.is_unknown() && !self.a_lent_name(world, lhs);
+        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right) || copies_as_a_view(left) && open_right;
+        let number_right = !number_left && (right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left) || copies_as_a_view(right) && open_left);
         let here = at.start as i64;
         if number_left { let added = self.facts.compared_numbers.insert((here, String::from("lhs"))); }
         if number_right { let added = self.facts.compared_numbers.insert((here, String::from("rhs"))); }
@@ -251,22 +257,18 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lookup_key_lent(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, on: &Ty, args: &[Expr], found: &[Ty]) {
-        if !is_a_lookup(key) || !world.library.functions.contains_key(key) { return; }
+        if !is_a_lookup(key) || !world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return; }
         if args.len() != 1 || found.len() != 1 { return; }
         let given = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
         let ty = unsafe { nikaia_std::proven::read(&found, (0) as usize) };
         let a_list = key.starts_with("Vec::") || key.starts_with("Array::");
         if !a_list && self.a_pending_coalesce_is_lent(given) { return; }
         let a_string = matches!(given, Expr::LitStr { .. });
-        if !a_string && names_text(ty) && check_reads_keyed_by_views(on) {
+        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) {
             self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed);
             return;
         }
         let copied = (self.a_lent_let(world, given) || self.a_lent_name(world, given)) && a_ledger_copies(&unviewed_type(ty), &vec![world.library]);
-        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed);
-            return;
-        }
         if ty.is_a_view() && !copied || a_string || self.facts.bytes_cuts.contains(&(id_of(given) as i64)) { return; }
         if moves(ty) && !copied && (self.a_lent_name(world, given) || self.a_lent_let(world, given) || check_reads_got_past_a_jump(self, world, given)) { return; }
         let mut a_number = matches!(given, Expr::LitInt { .. } | Expr::LitFloat(_, _));
@@ -281,10 +283,6 @@ impl CheckState {
         let node = id_of(given) as i64;
         if ty.is_unknown() && !a_number && !check_reads_keyed_by_numbers(on) {
             let added = self.facts.lookup_keys.insert(node);
-            return;
-        }
-        if names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((node, false), FactKeyForm::Viewed);
             return;
         }
         let added = self.facts.lent_args.insert(node);
@@ -382,19 +380,6 @@ pub(crate) fn check_reads_keyed_by_text(on: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_reads_keyed_by_views(on: &Ty) -> bool {
-    match on {
-        Ty::Named { name, args, .. } => {
-            let base = type_last_segment(name);
-            let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set";
-            keyed && !args.is_empty() && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_a_view() && names_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
-        },
-        _ => false,
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn check_reads_keyed_by_numbers(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
@@ -410,7 +395,7 @@ pub(crate) fn check_reads_keyed_by_numbers(on: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_reads_got_past_a_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr) -> bool {
     match given {
-        Expr::Variable(name, _) => { let name = *name; state.got_past_a_jump.contains(world.words.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; state.got_past_a_jump.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
         _ => false,
     }
 }

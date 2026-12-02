@@ -125,7 +125,7 @@ impl CheckState {
         if ty.is_tuple { return Some(String::from("Hand a tuple's parts over one by one, or as a `pub extern struct`.")); }
         let mut args: Vec<String> = vec![];
         args.reserve(ty.generics.iter().size_hint().0); for generic in ty.generics.iter() { args.push(nikaia_std::block::Text::from(world.words.resolve(generic.name).to_string())); }
-        let declared = self.structs.contains_key(&name) || self.enums.contains_key(&name) || world.own.types.contains_key(&name);
+        let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name));
         self.ext_table(world, &name, &a_type_base(&name), &args, ty.is_view, out, declared)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

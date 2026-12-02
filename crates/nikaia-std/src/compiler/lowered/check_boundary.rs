@@ -14,7 +14,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_declared_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Ty], view: bool) -> Option<String> {
-        if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+        if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(nikaia_std::index::as_text(&name))) { return Some(nikaia_std::block::Text::from(name.to_string())); }
         if !view && name == "Array" && args.len() == 2 {
             return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
                 Ty::Count(n) => { let n = *n; self.a_run_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &format!("; {}]", n)) },
@@ -61,7 +61,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_count_at_the_boundary(&self, written: &str, want: &Ty, found: &Ty) -> bool {
-        if !self.foreign_names.contains(written) { return false; }
+        if !self.foreign_names.contains(nikaia_std::index::as_text(&written)) { return false; }
         let wants_a_size = match want {
             Ty::Named { name, args, .. } => name == "usize" && args.is_empty(),
             _ => false,
@@ -108,7 +108,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_payloadless_enum(&self, name: &str) -> bool {
-        if !self.enums.contains_key(name) { return false; }
+        if !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return false; }
         let parts = match *nikaia_std::index::get(&self.enum_payloads, name) { Some(__nikaia_value) => __nikaia_value, None => return self.a_ledger_enum_holds_nothing(name) };
         parts.is_empty()
     }
@@ -118,7 +118,7 @@ impl CheckState {
         let variants = match *nikaia_std::index::get(&self.enums, name) { Some(__nikaia_value) => __nikaia_value, None => return true };
         for variant in variants.iter() {
             let key = format!("{}::{}", name, variant);
-            if self.variant_parts.contains_key(&key) || self.structs.contains_key(&key) { return false; }
+            if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) || self.structs.contains_key(nikaia_std::index::as_text(&key)) { return false; }
         }
         true
     }
@@ -199,8 +199,8 @@ impl CheckState {
             _ => return false,
         };
         if view || args.len() != 1 || list != "Vec" && list != "Array" { return false; }
-        match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { ref name, args: ref inner, view: element_view } => !element_view && inner.is_empty() && a_type_base(name) == "String",
+        match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { name, args: inner, view: element_view } => { let element_view = *element_view; !element_view && inner.is_empty() && a_type_base(name) == "String" },
             _ => false,
         }
     }
@@ -259,7 +259,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let contract = match world.own.functions.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut sources: Vec<String> = contract.borrows.copy_owned();
         for named in written_from_of(world, &key) { sources.push(named); }
         match value {
@@ -350,7 +350,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
         match &item.node {
             Item::Fn { name, ret_from, .. } => {
                 let name = *name;
-                if written_from_names(world, name, None, key) { return ret_from.iter().map(|source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }).collect::<Vec<_>>(); }
+                if written_from_names(world, name, None, key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(world.words.resolve(target.name).to_string());
@@ -358,7 +358,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
                     match &method.node {
                         Item::Fn { name, ret_from, .. } => {
                             let name = *name;
-                            if written_from_names(world, name, Some(&nikaia_std::block::Text::from(owner.to_string())), key) { return ret_from.iter().map(|source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }).collect::<Vec<_>>(); }
+                            if written_from_names(world, name, Some(&nikaia_std::block::Text::from(owner.to_string())), key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
                         },
                         _ => { },
                     }

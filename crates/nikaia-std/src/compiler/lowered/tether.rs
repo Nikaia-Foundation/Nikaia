@@ -42,12 +42,12 @@ pub(crate) fn declare_unit(names: &winnow_grammar::InternerContext, items: &[Spa
 pub(crate) fn a_parse_that_views(names: &winnow_grammar::InternerContext, result: Option<&Type>, package: &PackageTypes) -> bool {
     let ty = match result { Some(__nikaia_value) => __nikaia_value, None => return false };
     let name = names.resolve(ty.name);
-    if ty.is_view && !ty.lasting || package.borrowing.contains(name) { return true; }
+    if ty.is_view && !ty.lasting || package.borrowing.contains(nikaia_std::index::as_text(&name)) { return true; }
     for argument in ty.generics.iter() {
         let inner: Option<Type> = Some(argument.clone());
         if a_parse_that_views(names, (inner).as_ref(), package) { return true; }
     }
-    !package.named.contains(name) && !a_type_with_no_room_for_a_view(name)
+    !package.named.contains(nikaia_std::index::as_text(&name)) && !a_type_with_no_room_for_a_view(name)
 }
 
 pub(crate) const ROOMLESS: [&str; 28] = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "scalar", "String", "Duration", "Instant", "Vec", "List", "Array", "Option", "Map", "Set", "Shared", "SharedMut"];
@@ -111,7 +111,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
         }
     }
     for (key, held) in solved.iter() {
-        let contract = match ledger.functions.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.views = held.copy_owned();
     }
 }
@@ -150,12 +150,12 @@ pub(crate) fn lent_text(held: Vec<Held>, item: &Item, key: &str, own: &Ledger, l
 pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg], contract: &FnContract, library: &Ledger, names: &winnow_grammar::InternerContext) -> Vec<Held> {
     let copying: Vec<&Ledger> = vec![library];
     let shift: i64 = if has_receiver { 1 } else { 0 };
-    let params: Vec<String> = args.iter().map(|arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }).collect::<Vec<_>>();
-    let lent: Vec<String> = (nikaia_std::range::span(0, args.len() as i64)).filter(|&at| { a_plain_text_parameter(nikaia_std::index::get(&args, nikaia_std::index::at(at)), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in held.iter() { if __nikaia_apply(__nikaia_item, |h| { h.position == *nikaia_std::index::get(&params, nikaia_std::index::at(at)) }) { __nikaia_found = true; break; } } __nikaia_found }) && lends_in_own(contract, at + shift, &copying) }).map(|at| { nikaia_std::block::Text::from((*nikaia_std::index::get(&params, nikaia_std::index::at(at))).to_string()) }).collect::<Vec<_>>();
+    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter(nikaia_std::index::get(&args, nikaia_std::index::at(at)), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *nikaia_std::index::get(&params, nikaia_std::index::at(at)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, at + shift, &copying) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*nikaia_std::index::get(&params, nikaia_std::index::at(at))).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if lent.is_empty() { return held; }
     let mut out: Vec<Held> = held.iter().filter(|&h| { h.position == "self" }).cloned().collect::<Vec<_>>();
     for name in params.iter() {
-        let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in held.iter() { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found });
+        let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
         if found.is_some() {
             out.push(match match found {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -171,13 +171,13 @@ pub(crate) fn a_plain_text_parameter(arg: &FnArg, names: &winnow_grammar::Intern
 
 pub(crate) fn a_borrowing_target(target: Option<&str>, borrowing: &collections::BTreeSet<String>) -> bool {
     let named = match target { Some(__nikaia_value) => __nikaia_value, None => return false };
-    borrowing.contains(named)
+    borrowing.contains(nikaia_std::index::as_text(&named))
 }
 
 pub(crate) fn result_carries(names: &winnow_grammar::InternerContext, result: Option<&Type>, borrowing: &collections::BTreeSet<String>) -> bool { carries_a_view(names, match result { Some(__nikaia_value) => __nikaia_value, None => return false }, borrowing) }
 
 pub(crate) fn carries_a_view(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
-    if holds_view(ty) || borrowing.contains(names.resolve(ty.name)) { return true; }
+    if holds_view(ty) || borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
     for argument in ty.generics.iter() { if carries_a_view(names, argument, borrowing) { return true; } }
     false
 }
@@ -309,8 +309,8 @@ pub(crate) fn padded(word: &str, width: i64) -> String {
 }
 
 pub(crate) fn narrated_lines(narrated: &collections::BTreeSet<(i64, String)>, source: &str) -> Vec<(i64, i64, String)> {
-    let mut out: Vec<(i64, i64, String)> = vec![];
-    let mut said: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    #[allow(unused_mut)] let mut out: Vec<(i64, i64, String)> = vec![];
+    let mut said: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     for (at, text) in narrated.iter() {
         let at = nikaia_std::num::value(at);
         let (line, _) = lsp_position(source, at);
@@ -333,7 +333,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
     }
     let copying: Vec<&Ledger> = vec![library];
     lines.reserve(ledger.functions.iter().size_hint().0); for (key, contract) in ledger.functions.iter() {
-        if contract.views.is_empty() || !here.contains(key) { continue; }
+        if contract.views.is_empty() || !here.contains(nikaia_std::index::as_text(&key)) { continue; }
         lines.push(format!("{}:\n", key));
         let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if contract.signature.is_some() {
@@ -341,7 +341,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
             let mut at: i64 = 0;
             for (name, ty) in signature.params.iter() {
                 if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push(format!("`{}`", name)); }
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
         lines.reserve(contract.views.iter().size_hint().0); for held in contract.views.iter() {
@@ -391,8 +391,8 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
             if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push(format!("    {} lives in `{}`'s keep: handed back by `{}`\n", nikaia_std::block::Text::from(names.join(", ")), plan.key, callee)); } else { said.push(format!("    what `{}` reads lives {}\n", callee, keep_words(&keep))); }
         }
         for keeper in plan.element_keepers.iter() {
-            if plan.struct_keepers.contains(keeper) {
-                let width = nikaia_std::index::or(plan.widths.get(keeper), || 1);
+            if plan.struct_keepers.contains(nikaia_std::index::as_text(&keeper)) {
+                let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&keeper)), || 1);
                 let mut handles = String::from("a handle on the buffer it points into");
                 if width != 1 { handles = format!("a handle on each of the {} buffers it points into", width); }
                 said.push(format!("    `{}` holds each struct with {}\n", keeper, handles));
@@ -400,7 +400,9 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         }
         for at in counted_keeps(plan) {
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
-            if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
+            let mut pooled: Option<String> = None;
+            for stream in plan.streams.iter() { if stream.at == at { pooled = Some(format!("`{}` over `{}()` is held in `std`'s pool, whose keeps `std` counts atomically", stream.binding, stream.callee)); } }
+            if pooled.is_some() { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(pooled.as_deref(), || ""))); } else if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
         }
         if said.is_empty() { continue; }
         lines.push(format!("{} (keeps):\n", plan.key));
@@ -411,16 +413,22 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         lines.push(format!("{} (stream):\n", plan.key));
         lines.reserve(plan.streams.iter().size_hint().0); for one in plan.streams.iter() {
             let mut counts: String = String::from("counts nothing");
-            if !one.counted.is_empty() {
-                let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
-                counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", ")));
-            }
-            lines.push(format!("    `{}` over `{}()` {}: a pool of {} buffers\n", one.binding, one.callee, counts, one.pool));
+            let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
+            named.reserve(one.channels.iter().size_hint().0); for channel in one.channels.iter() { named.push(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held)); }
+            if !named.is_empty() { counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", "))); }
+            lines.push(format!("    `{}` over `{}()` {}: a pool of {} buffers, {}\n", one.binding, one.callee, counts, one.pool, counting_words(&one.counting)));
         }
     }
     if lines.is_empty() { return String::from("no view in a signature here, so there is no state to solve.\n"); }
     nikaia_std::block::Text::from(lines.join(""))
+}
+
+pub(crate) fn counting_words(counting: &str) -> &'static str {
+    if counting == "Cursor" { return "one cursor"; }
+    if counting == "Plain" { return "a plain count per buffer"; }
+    if counting == "Shared" { return "an atomic count per buffer"; }
+    "no count"
 }
 
 pub(crate) fn tether_test_fn(words: &winnow_grammar::InternerContext, name: &str, param: &str, viewed: bool, result: bool, callee: Option<&str>) -> Spanned<Item> {
@@ -464,8 +472,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in [4i64, 3i64, 2i64, 1i64, 0i64] {
-        let key = nikaia_std::block::Text::from(words.resolve(match nikaia_std::index::get(&items, nikaia_std::index::at(at)).node {
-            Item::Fn { name, .. } => match name { Some(__nikaia_value) => __nikaia_value, None => continue },
+        let key = nikaia_std::block::Text::from(words.resolve(match &nikaia_std::index::get(&items, nikaia_std::index::at(at)).node {
+            Item::Fn { name, .. } => { let name = *name; match name { Some(__nikaia_value) => __nikaia_value, None => continue } },
             _ => continue,
         }).to_string());
         let alone = tether_of_function(&nikaia_std::index::get(&items, nikaia_std::index::at(at)).node, None, &key, &words, &borrowing, &own, &Ledger::blank());

@@ -15,7 +15,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Json"
+signature = "(keep input: ?) -> Json"
 
 [fn."longest"]
 sync = "inferred"

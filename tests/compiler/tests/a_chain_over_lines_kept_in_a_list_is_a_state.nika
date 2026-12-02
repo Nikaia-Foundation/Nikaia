@@ -1,6 +1,6 @@
 // A chain over `io::lines()` pushed into a list and walked after `drain()`
 // is a state the compiler writes for its shape, its counter a field and its
-// step the loop's body, not a library's steps (ADR-chain-loop-v1 D7, #2899).
+// step the loop's body, not a library's steps (ADR-chain-loop-v2 D7, #2899).
 use std::io
 
 fn main() throws {

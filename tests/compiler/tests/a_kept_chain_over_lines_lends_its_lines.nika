@@ -1,6 +1,6 @@
 // A chain over `io::lines()` kept as a value, pushed into a list and walked
 // after `drain()` or named and walked later, lends each line to its walk as
-// a view of the stream's pool (ADR-chain-loop-v1 D7, ADR-stream-buffers-v1
+// a view of the stream's pool (ADR-chain-loop-v2 D7, ADR-stream-buffers-v1
 // D1, D10): `count`, `join`, `fold`, `any` and `all` over the state the
 // compiler writes copy no line, so a walk asks for the pool and what it
 // builds, a few requests however many lines it reads. Two lending chains

@@ -41,7 +41,8 @@ hashbrown = [
     "0.17.2",
 ]
 hermit-abi = ["0.5.3"]
-io-uring = ["0.7.16"]
+io-uring = ["0.7.17"]
+joined-borrow = ["0.1.0"]
 js-sys = ["0.3.107"]
 lasso = ["0.7.3"]
 libc = ["0.2.191"]
@@ -55,7 +56,7 @@ once_cell = ["1.21.4"]
 openssl-probe = ["0.2.2"]
 parking_lot_core = ["0.9.12"]
 paste = ["1.0.15"]
-pin-project-lite = ["0.2.18"]
+pin-project-lite = ["0.2.19"]
 polled = ["0.1.0"]
 polling = ["3.11.0"]
 privileged-start = ["0.1.0"]
@@ -71,7 +72,7 @@ regex-automata = ["0.4.19"]
 regex-syntax = ["0.8.12"]
 ring = ["0.17.14"]
 rustix = ["1.1.6"]
-rustls = ["0.23.46"]
+rustls = ["0.23.47"]
 rustls-native-certs = ["0.8.5"]
 rustls-pki-types = ["1.16.0"]
 rustls-webpki = ["0.103.17"]
@@ -83,6 +84,7 @@ security-framework-sys = ["2.17.0"]
 serde = ["1.0.229"]
 serde_core = ["1.0.229"]
 serde_derive = ["1.0.229"]
+sha256-ni = ["0.1.0"]
 shared-bytes = ["0.1.0"]
 shlex = ["2.0.1"]
 simdutf8 = ["0.1.5"]
@@ -138,7 +140,7 @@ source = "24d519b69f78d5fc11bf0e673a56111ed87089fcc3f9556a0b5c90ab8a08f809"
 source = "8f1d3c067204a0f89424dfcad078c356859c17d177b3c7a7bdb92a8799d9d1d8"
 
 [units."src/main.nika"]
-source = "2ef3479a9814de1966b28358f96291f7e8f08f0d52930de329921876f9dd35d8"
+source = "195c283d7110201e286dd9b21f8164d6553324c1b6b91ae82e1c957cf5d6efce"
 
 [units."src/nest_beside.nika"]
 source = "910250a34f7ed8ecb7cfbfae03802ddcf6dc8c2359680b8ffc957a61cf69c333"

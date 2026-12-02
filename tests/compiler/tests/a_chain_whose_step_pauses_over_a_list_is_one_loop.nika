@@ -1,0 +1,55 @@
+// A chain whose step pauses over a list, a map, a range or a text is one
+// loop the compiler writes (ADR-233 D1, ADR-chain-loop-v2 D6, #2927): each
+// pausing lambda is awaited in the body, `count`, `collect`, `join` and
+// `nth` an accumulator or an early end, a `for` over it the loop itself.
+use std::time
+use std::collections
+
+fn slow(x: i64) -> i64 {
+    time::sleep(0.millis())
+    return x * 2
+}
+
+fn slow_len(w: String) -> i64 {
+    time::sleep(0.millis())
+    return w.len()
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5]
+    let ws: Vec[String] = ["a", "bb", "ccc"]
+    let a = xs.iter().map(fn(x) { slow(x) }).collect()
+    println(f"1 {a[2]}")
+    let n = xs.iter().filter(fn(x) { slow(x) > 4 }).count()
+    println(f"2 {n}")
+    println(xs.iter().map(fn(x) { slow(x) }).map(fn(y) { slow(y) }).join(","))
+    let b = xs.iter().map(fn(x) { slow(x) }).map(fn(y) { y + 1 }).filter(fn(y) { y > 3 }).collect()
+    println(f"4 {b.len()}")
+    println(f"5 {xs.iter().map(fn(x) { slow(x) }).nth(1) ?? 0}")
+    for y in xs.iter().map(fn(x) { slow(x) }) {
+        println(f"6 {y}")
+    }
+    println(xs.iter().map(fn(x) { slow(x) }).take(3).skip(1).join(","))
+    println(xs.iter().map(fn(x) { slow(x) }).step_by(2).join(","))
+    let z = xs.iter().map(fn(x) { slow(x) }).zip(ws.iter()).collect()
+    println(f"9 {z.len()}")
+    let k = xs.iter().map(fn(x) { slow(x) })
+    println(f"10 {k.collect().len()}")
+    println(f"11 {ws.iter().map(fn(w) { slow_len(w) }).join("+")}")
+    println(f"12 {(0..<4).map(fn(i) { slow(i) }).join(",")}")
+    println(f"13 {ws.iter().filter(fn(w) { slow_len(w) > 1 }).map(fn(w) { w.len() }).join(",")}")
+    println(f"14 {xs.iter().filter(fn(x) { x > 1 }).map(fn(x) { slow(x) }).join(",")}")
+    for w in ws.iter().filter(fn(w) { slow_len(w) > 1 }) {
+        println(f"15 {w}")
+    }
+    let s = "héllo"
+    println(f"16 {s.scalars.map(fn(_c) { slow(1) }).count()}")
+    let mut m: collections::HashMap[String, i64] = collections::HashMap()
+    m.insert("a", 1)
+    println(f"17 {m.values().map(fn(v) { slow(v) }).join(",")}")
+    println(f"18 {xs.par_iter().map(fn(x) { slow(x) }).collect().len()}")
+    let kept = xs.iter().filter(fn(x) { slow(x) > 4 })
+    for v in kept {
+        println(f"19 {v}")
+    }
+}

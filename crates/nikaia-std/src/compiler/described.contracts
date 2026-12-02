@@ -98,3 +98,24 @@ pub = true
 sync = true
 touches = []
 signature = "(self: node_id::NodeId) -> (u32, u32)?"
+
+# **The key of a `nikaia.proofs` entry** (ADR-270 D19 as amended on #2941):
+# the SHA-256 digest of `data` in Base85N, through the `base85n` crate as a
+# platform primitive until its Nikaia port is ready (ADR-platform-layer-v1).
+# The compiler's alone, so a program's `std` does not depend on the crate.
+[fn."hash::sha256_base85n"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(data: ref Vec[u8]) -> String"
+
+# A Base85N text's bytes in lowercase hex, null where it does not decode:
+# the name of a side file of `nikaia.proofs`, which Base85N's alphabet cannot
+# give on every file system.
+[fn."hash::base85n_hex"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(text: ref String) -> String?"

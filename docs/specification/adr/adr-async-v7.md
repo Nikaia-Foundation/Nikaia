@@ -1,5 +1,7 @@
 # ADR-async-v7: Every Task Is Started by `async` in a Group It Does Not Outlive; `async e` Is Waited For Where Its Value Is First Needed, a Handle Is Asked For by an Option, and Fan-Out Over a Collection Is the `par_iter` Chain
 
+> **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
+
 **Status:** Accepted
 **Date:** November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
@@ -215,7 +217,12 @@ its window:
   not for `b`. The value lives in `a`'s block and outlives both.
 * **The window changes it:** a `mut` method, an assignment or a `mut` argument
   on `a` in the window of a task that names `a` is `NK2104`, naming `a`. After
-  the main line has waited for that task, it is allowed.
+  the main line has waited for that task, it is allowed. That proof is what
+  lets the generated Rust write it: a bound task's rest lives in a cell of
+  its block (Part I 8.2), which safe Rust would make borrow `a` up to the
+  block's end, so its body is started through the `joined-borrow` crate
+  ([ADR-218](adr-218.md) D4), which erases the lifetime of what it borrows;
+  `nikaia-std` drops the task at its join or the cell's drain (#3032).
 * **The task moves it:** `b`'s task takes `a` by value. `a` is handed to `b`'s
   task where `b` starts; a later mention of `a`, on the main line or in another
   task, is a use after the hand-over (`NK2105`), and the main line never waits
@@ -461,11 +468,22 @@ of room would turn one refusal into many.
 
 ### D20 - How a group runs is ADR-292 D6 and Part II 12.7.
 
-* A child task that never pauses (`sync`, Part II 12.1) runs on the pool where
-  tasks run in parallel; at `user_parallelism = no` it runs when the main line
-  next pauses or waits, so that every pausing task written before that point is
-  started first (ADR-292 D6). The setting changes the duration, not the
-  meaning, because D7 has shown the pair meets on nothing.
+*Reworded by [ADR-threads-v1](adr-threads-v1.md) D6: "where tasks run in parallel" is at more than one worker.*
+
+* Where tasks run in parallel, a child task that never pauses (`sync`, Part II
+  12.1) runs on the pool beside the main line. It runs from its start where its
+  captured values can be copied, moved or shared with it for its run, or where
+  the main line does not pause before its value is first needed; otherwise it
+  runs from the start of the part of the main line that needs its value. Where
+  its value is first needed, the group's thread waits for it. The setting and
+  the group change the duration, not the meaning, because D7 and D8 have shown
+  the pair meets on nothing (owner, 2026-12-01, option (b+) of "Decision: D20
+  pool placement", #3012, built by #3011). A small task (a body with no loop,
+  no recursion and no call that is not inlined) and one alone with nothing to
+  overlap stay where they start.
+* At `user_parallelism = no` a child task that never pauses runs when the main
+  line next pauses or waits, so that every pausing task written before that
+  point is started first (ADR-292 D6).
 * A child task that may pause is polled by its group, on the group's thread,
   and never handed to the runtime (ADR-328 D10), so it cannot outlive what it
   borrows.

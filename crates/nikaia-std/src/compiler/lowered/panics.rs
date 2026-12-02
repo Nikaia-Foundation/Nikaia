@@ -98,9 +98,9 @@ pub(crate) fn places_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
     while changed {
         changed = false;
         for (name, reach) in graph.reaches.iter() {
-            if placing.contains(name) { continue; }
+            if placing.contains(nikaia_std::index::as_text(&name)) { continue; }
             for callee in reach.calls.iter() {
-                let theirs = if graph.reaches.contains_key(callee) { placing.contains(callee) } else { nikaia_std::index::or((*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) };
+                let theirs = if graph.reaches.contains_key(nikaia_std::index::as_text(&callee)) { placing.contains(nikaia_std::index::as_text(&callee)) } else { nikaia_std::index::or((*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) };
                 if theirs {
                     placing.insert(nikaia_std::block::Text::from(name.to_string()));
                     changed = true;
@@ -163,10 +163,10 @@ pub(crate) fn places_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
     while changed {
         changed = false;
         for name in unit.iter() {
-            if placing.contains(name) { continue; }
+            if placing.contains(nikaia_std::index::as_text(&name)) { continue; }
             let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for callee in reach.calls.iter() {
-                let theirs = if members.contains(callee) { placing.contains(callee) } else if settled.contains(callee) { stored.contains(callee) } else { nikaia_std::index::or((*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) };
+                let theirs = if members.contains(nikaia_std::index::as_text(&callee)) { placing.contains(nikaia_std::index::as_text(&callee)) } else if settled.contains(nikaia_std::index::as_text(&callee)) { stored.contains(nikaia_std::index::as_text(&callee)) } else { nikaia_std::index::or((*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) };
                 if theirs {
                     placing.insert(nikaia_std::block::Text::from(name.to_string()));
                     changed = true;
@@ -200,11 +200,11 @@ pub(crate) fn places_callees_first(graph: &PanicsGraph, own: &Ledger) -> collect
 
 pub fn panics_settle(graph: &PanicsGraph, ledger: &mut Ledger) {
     for name in places_callees_first(graph, &ledger) {
-        let contract = match ledger.functions.get_mut(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.places = true;
     }
     for (name, panics) in panics_callees_first(graph, &ledger) {
-        let contract = match ledger.functions.get_mut(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.panics = panics;
     }
 }
@@ -231,7 +231,7 @@ pub(crate) struct PanicsComponents {
 
 pub(crate) fn panics_units(graph: &PanicsGraph) -> Vec<Vec<String>> {
     let mut walk = PanicsComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
-    for (name, _) in graph.reaches.iter() { if !walk.index.contains_key(name) { panics_connect(graph, name, &mut walk); } }
+    for (name, _) in graph.reaches.iter() { if !walk.index.contains_key(nikaia_std::index::as_text(&name)) { panics_connect(graph, name, &mut walk); } }
     walk.units
 }
 
@@ -243,12 +243,12 @@ pub(crate) fn panics_connect(graph: &PanicsGraph, name: &str, walk: &mut PanicsC
     walk.open.insert(nikaia_std::block::Text::from(name.to_string()));
     let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => return };
     for callee in reach.calls.iter() {
-        if !graph.reaches.contains_key(callee) { continue; }
+        if !graph.reaches.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
         let mut reached: i64 = -1;
-        if !walk.index.contains_key(callee) {
+        if !walk.index.contains_key(nikaia_std::index::as_text(&callee)) {
             panics_connect(graph, callee, walk);
             reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, callee), || -1);
-        } else if walk.open.contains(callee) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, callee), || -1); }
+        } else if walk.open.contains(nikaia_std::index::as_text(&callee)) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, callee), || -1); }
         let mine = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, name), || 0);
         if reached >= 0 && reached < mine { walk.low.insert(nikaia_std::block::Text::from(name.to_string()), reached); }
     }
@@ -256,7 +256,7 @@ pub(crate) fn panics_connect(graph: &PanicsGraph, name: &str, walk: &mut PanicsC
     let mut unit: Vec<String> = vec![];
     loop {
         let top = match walk.stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        walk.open.remove(&top);
+        walk.open.remove(nikaia_std::index::as_text(&top));
         let last = top == name;
         unit.push(top);
         if last { break; }
@@ -322,7 +322,7 @@ pub(crate) fn panics_methods(resolved: Option<&MethodsCalled>, own: &Ledger, lib
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
     if known.unseen || !known.fields.is_empty() { reach.unknown = true; }
     for callee in known.resolved.iter() {
-        if own.functions.contains_key(callee) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else {
+        if own.functions.contains_key(nikaia_std::index::as_text(&callee)) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else {
             panics_absorb(&nikaia_std::index::or(match (*nikaia_std::index::get(&library.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
@@ -460,7 +460,7 @@ pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], nam
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
             let written = names.resolve(symbol);
-            if !own.functions.contains_key(written) {
+            if !own.functions.contains_key(nikaia_std::index::as_text(&written)) {
                 if written == "panic" || written == "assume" {
                     reach.sure = true;
                     return;

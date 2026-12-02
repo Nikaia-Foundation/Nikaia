@@ -218,7 +218,7 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
     let field = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(name);
     Ok(match on {
         BuildValue::Struct { ref fields, .. } => {
-            let found = fields.get(&field);
+            let found = fields.get(nikaia_std::index::as_text(&field));
             if found.is_none() { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_field")); }
             nikaia_std::index::or(match found {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -421,14 +421,14 @@ pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name
     None
 }
 
-pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in bt_reach(units, unit).iter().copied() { if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant(nikaia_std::index::get(&units, nikaia_std::index::at(at)), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found }) }
+pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant(nikaia_std::index::get(&units, nikaia_std::index::at(at)), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
     for item in file.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if file.text(name) == ty && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in variants.iter() { if __nikaia_apply(__nikaia_item, |held| { file.text(held.name) == variant }) { __nikaia_found = true; break; } } __nikaia_found }) { return true; }
+                if file.text(name) == ty && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { file.text(held.name) == variant }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
             },
             _ => { },
         }
@@ -505,7 +505,7 @@ pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i
         None => nikaia_std::block::Text::from(key.to_string()),
         Some(package) => format!("{}::{}", package, key),
     };
-    let text = &match match match ledger.functions.get(&k) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
     if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None }
 }
 

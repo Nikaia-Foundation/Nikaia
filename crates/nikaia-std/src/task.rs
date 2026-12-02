@@ -1155,8 +1155,9 @@ pub struct Carried {
     /// The error itself, when its type is one of the program's that can
     /// cross threads ([`crossing`]): a typed `catch` at the join takes it.
     itself: Option<Box<dyn std::error::Error + Send>>,
-    /// Where it was raised, so that it is raised there again on this side.
-    site: Option<&'static str>,
+    /// Where it was raised and the task boundaries it crossed, so that it is
+    /// raised there again on this side with them (ADR-async-v7 D23, #2803).
+    site: Option<crate::error::CarriedSite>,
 }
 
 type Crosser = fn(
@@ -1231,7 +1232,13 @@ pub(crate) fn crossed(
         // **A sum crosses as its member** (#1372): a child that throws its
         // fatal error and prints fails in a sum, and the joiner's `catch`
         // names the member.
-        error = crate::error::member_into(error).ok()?;
+        error = match crate::error::member_into(error)
+            .ok()?
+            .downcast::<crate::error::Raised>()
+        {
+            Ok(raised) => raised.into_inner(),
+            Err(error) => error,
+        };
     }
 }
 
@@ -1246,12 +1253,12 @@ impl crate::process::Ending for Carried {
 }
 
 impl Carried {
-    fn from_box(error: Box<dyn std::error::Error>) -> Self {
+    fn from_box(mut error: Box<dyn std::error::Error>) -> Self {
         use crate::process::Ending;
         let message = error.to_string();
         let exit = error.exit_code();
         let fatal = error.fatal_code();
-        let site = crate::error::raised_origin(&*error);
+        let site = crate::error::raised_site(&mut *error);
         Carried {
             message,
             exit,
@@ -1264,7 +1271,7 @@ impl Carried {
     fn into_box(self) -> Box<dyn std::error::Error> {
         if let Some(itself) = self.itself {
             return match self.site {
-                Some(origin) => crate::error::raised_at(itself, origin),
+                Some(site) => crate::error::raised_at(itself, site),
                 None => itself,
             };
         }
@@ -2382,6 +2389,10 @@ impl<E: From<Crashed>> Receiver<E> for Scope<'_, '_, E> {
         self.seen.borrow_mut().crashed = true;
     }
 
+    fn has_crashed(&self) -> bool {
+        self.seen.try_borrow().is_ok_and(|seen| seen.crashed)
+    }
+
     fn unread_crash(&self, at: usize, crash: Crashed) {
         self.seen.borrow_mut().failed.push((at, E::from(crash)));
     }
@@ -2825,6 +2836,10 @@ impl<E: From<Crashed>> Receiver<E> for PausedScope<'_, E> {
         locked(&self.seen).crashed = true;
     }
 
+    fn has_crashed(&self) -> bool {
+        locked(&self.seen).crashed
+    }
+
     fn unread_crash(&self, at: usize, crash: Crashed) {
         locked(&self.seen).failed.push((at, E::from(crash)));
     }
@@ -2964,6 +2979,208 @@ pub async fn scope_paused_on_pool<'scope, T, E: Crosses + From<Crashed> + crate:
         .map(|(at, sent)| (at, E::back(sent)))
         .collect();
     ended(value, failed)
+}
+
+/// **A child task that never pauses, on the pool from its start**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
+/// #3011): at `user_parallelism = yes` the lowering hands it here where what
+/// it captures is copied into it, so it is owned and may run beside the main
+/// line, across the main line's pauses. Its value arrives as a future the
+/// group polls where the task is waited for, so the group's thread polls its
+/// other tasks meanwhile instead of blocking. A panic in the body is raised
+/// again there, where the group takes it as the task's crash.
+///
+/// On a thread of the pool itself (a group inside a `par_iter` lambda) the
+/// body runs where it is started: a job queued there would sit in that
+/// thread's own deque while the thread waits for it.
+pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> OnPool<T> {
+    let landing = std::sync::Arc::new(std::sync::Mutex::new(Landing {
+        value: None,
+        waker: None,
+    }));
+    if rayon::current_thread_index().is_some() {
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        locked(&landing).value = Some(value);
+        return OnPool { landing };
+    }
+    let budget = task_block::budget_of_running();
+    let theirs = landing.clone();
+    rayon::spawn(move || {
+        let value = pooled(budget, body);
+        let waker = {
+            let mut held = locked(&theirs);
+            held.value = Some(value);
+            held.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    });
+    OnPool { landing }
+}
+
+/// A task's crash and the site the hook named for it on the thread it ran.
+type PoolCrash = (Box<dyn std::any::Any + Send>, String);
+
+/// Runs a body of [`on_pool`] as a task's ([`in_a_task`]), in a block of
+/// the task's `budget` where it had one (ADR-327 D13, D15): a full block
+/// unwinds it as `task::OverBudget`. Its value comes with what it still holds
+/// outside (D9), which the task's block takes over where it is waited for; a
+/// panic in it is caught with the site the hook named.
+fn pooled<T>(budget: Option<usize>, body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
+    let block = budget.map(crate::block::Block::with_budget);
+    let _block = block.as_ref().map(crate::block::enter);
+    let _task = InATask::enter();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+        .map(|value| (value, crate::block::leftover()))
+        .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())))
+}
+
+/// Where a task of [`on_pool`] leaves its value, and who to wake for it.
+struct Landing<T> {
+    value: Option<Result<(T, usize), PoolCrash>>,
+    waker: Option<std::task::Waker>,
+}
+
+/// The value of a task of [`on_pool`], once it has ended.
+pub struct OnPool<T> {
+    landing: std::sync::Arc<std::sync::Mutex<Landing<T>>>,
+}
+
+impl<T> std::future::Future for OnPool<T> {
+    type Output = T;
+
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<T> {
+        let mut held = locked(&self.landing);
+        match held.value.take() {
+            Some(Ok((value, held_outside))) => {
+                drop(held);
+                if !crate::block::take_over(held_outside) {
+                    crate::block::full()
+                }
+                std::task::Poll::Ready(value)
+            }
+            Some(Err((crash, site))) => {
+                drop(held);
+                panicked_at(site);
+                std::panic::resume_unwind(crash)
+            }
+            None => {
+                held.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+
+/// **A child task that never pauses and borrows from the main line, on the
+/// pool from its start**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
+/// #3042): at `user_parallelism = yes` the lowering hands it here where it
+/// reads the main line's values in place, and only where no statement from
+/// its start to its first use pauses (the stretch the task runs beside). Its
+/// value arrives as a future like [`on_pool`]'s. Its body comes with the
+/// lifetime of what it borrows erased (`joined::erase_sent`, ADR-218), and
+/// this handle upholds that erase: dropped before the task ended (a crash of
+/// the main line inside the stretch, a cancel), it waits for it, so no
+/// borrowed value is gone while the task still reads it.
+pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLent<T> {
+    let lent = std::sync::Arc::new(Lent {
+        landing: std::sync::Mutex::new(LentLanding {
+            value: None,
+            waker: None,
+            done: false,
+        }),
+        ended: std::sync::Condvar::new(),
+    });
+    if rayon::current_thread_index().is_some() {
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        let mut held = locked(&lent.landing);
+        held.value = Some(value);
+        held.done = true;
+        drop(held);
+        return OnPoolLent { lent };
+    }
+    let budget = task_block::budget_of_running();
+    let theirs = lent.clone();
+    rayon::spawn(move || {
+        let value = pooled(budget, body);
+        let waker = {
+            let mut held = locked(&theirs.landing);
+            held.value = Some(value);
+            held.done = true;
+            theirs.ended.notify_all();
+            held.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    });
+    OnPoolLent { lent }
+}
+
+/// Where a task of [`on_pool_lent`] leaves its value, and whether it ended.
+struct LentLanding<T> {
+    value: Option<Result<(T, usize), PoolCrash>>,
+    waker: Option<std::task::Waker>,
+    done: bool,
+}
+
+/// A task of [`on_pool_lent`]'s landing and the signal of its end.
+struct Lent<T> {
+    landing: std::sync::Mutex<LentLanding<T>>,
+    ended: std::sync::Condvar,
+}
+
+/// The value of a task of [`on_pool_lent`], once it has ended.
+pub struct OnPoolLent<T> {
+    lent: std::sync::Arc<Lent<T>>,
+}
+
+impl<T> std::future::Future for OnPoolLent<T> {
+    type Output = T;
+
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<T> {
+        let mut held = locked(&self.lent.landing);
+        match held.value.take() {
+            Some(Ok((value, held_outside))) => {
+                drop(held);
+                if !crate::block::take_over(held_outside) {
+                    crate::block::full()
+                }
+                std::task::Poll::Ready(value)
+            }
+            Some(Err((crash, site))) => {
+                drop(held);
+                panicked_at(site);
+                std::panic::resume_unwind(crash)
+            }
+            None => {
+                held.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+
+impl<T> Drop for OnPoolLent<T> {
+    fn drop(&mut self) {
+        let mut held = locked(&self.lent.landing);
+        while !held.done {
+            held = self
+                .lent
+                .ended
+                .wait(held)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        let rest = held.value.take();
+        drop(held);
+        drop(rest);
+    }
 }
 
 /// A scope's lock: a task that panicked holding it changed nothing it guards.

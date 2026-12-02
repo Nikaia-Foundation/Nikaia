@@ -68,6 +68,25 @@ fn check_arguments_bytes(ty: ref Ty) -> bool sync {
     }
 }
 
+/// Whether a printed value is text, a view of text included (#3018).
+fn check_arguments_text(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.len() == 0,
+        else => false,
+    }
+}
+
+/// **A received item printed before the `send` that types it** (#3051):
+/// a task that prints what it receives stands above the loop that sends,
+/// so the print is asked about once the body is walked
+/// (`check_function_channel_items`).
+fn check_arguments_received_printed(mut state: CheckState, world: ref CheckWorld, value: ref Expr) sync {
+    let name: String = check_core_method_receiver_name(world, value) ?? return
+    let local: CheckLocal = state.binding(name) ?? return
+    let pair: i64 = state.flow.received_items.get(local.id)?.clone() ?? return
+    state.flow.received_prints.push((id_of(value) as i64, pair))
+}
+
 /// Whether a wrap makes text a `PathBuf` (`FactWrap::Path`, ADR-319 D2).
 fn check_arguments_made_a_path(wrap: ref FactWrap) -> bool sync {
     return match wrap {
@@ -436,12 +455,19 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
     // text (or a literal), the variable is that `&str`, every text of its own
     // there is lent as a view of it, and the result is read at the call.
     let mut viewed_vars: collections::BTreeSet[String] = collections::BTreeSet()
+    // **A type variable another argument makes nullable** (Part I 2.3,
+    // #2789): `first(null, 2)` binds `T` to `i64?`, so the plain `2` at the
+    // other `T` goes inside its option, as one at a `T?` parameter does.
+    let mut nullable_vars: collections::BTreeSet[String] = collections::BTreeSet()
     if own {
         let mut next = 0
         while next < expanded.len() {
             let argument = expanded[next]
             next += 1
             let var = check_arguments_var_name(wanted[argument.at].1) ?? continue
+            if check_arguments_nullable(argument.found) {
+                nullable_vars.insert(var.clone())
+            }
             let literal = match argument.given {
                 null => false,
                 value => a_text_literal_expr(value),
@@ -476,6 +502,14 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         let mut found_here = argument.found.clone()
         if is_a_view_of_a_string(found_here) {
             found_here = text_view.clone()
+        }
+        let var_here = check_arguments_var_name(declared)
+        if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
+            let var = var_here ?? continue
+            let value = given_here ?? continue
+            if nullable_vars.contains(var) && !ends_in_null(value) {
+                state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
+            }
         }
         // **Text a described Rust function holds inside a container is the
         // build's** (ADR-rust-boundary-1 D24, decision on #2310): a `ref
@@ -544,7 +578,7 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         if own && lent && check_arguments_plain_option(want) {
             want = view_of_type(want)
         }
-        // **What the callee keeps, it is given** (ADR-293 D29): no `&` is
+        // **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
         // written for this position, so a name here moves. **Not across the C
         // boundary** (ADR-c-boundary-v1 D5).
         // **Nor text read out of a field into a list of views** (ADR-views-v4
@@ -562,6 +596,13 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         if kept && !bound_view && !want.is_a_view() && !signature.mutable.contains(name) && !state.foreign_names.contains(written) && given_here != null {
             let value = given_here ?? continue
             state.hands_over(world, value, found_here, f"passed to `{written}`, which keeps it", span)
+        }
+        // **A tuple lent here, handed to a parameter that keeps it** (#2754).
+        if kept && !want.is_a_view() && given_here != null {
+            let value = given_here ?? continue
+            if state.a_lent_tuple_kept(world, key, name, value, found_here, want, check_span_at(world, value, span)) {
+                continue
+            }
         }
         // The view is the compiler's `&` (ADR-094 D1): `es.push(n.raw)`
         // lowers `es.push(&n.raw)`.
@@ -753,6 +794,13 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
                 state.facts.printed_bytes.insert(id_of(value) as i64)
                 continue
             }
+            // **Text is printed as its bytes** (#3018): `{}` of text writes
+            // it unchanged, so no formatter runs for it.
+            if check_arguments_text(found_here) {
+                state.facts.printed_text.insert(id_of(value) as i64)
+            } else if found_here.is_unknown() {
+                check_arguments_received_printed(state, world, value)
+            }
         }
         if given_here != null {
             let value = given_here ?? continue
@@ -769,7 +817,15 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
                 continue
             }
         }
-        let how = check_widened_slot(state, world, host, found_here, want, given_here, span)
+        // **A view into a `String?` the callee keeps** (ADR-282 D3, D12;
+        // #2821): the option takes text of its own, as a `String` does, so a
+        // name bound to a literal is refused below as it is there, not
+        // wrapped as the view it is into a `Some` rustc refuses.
+        let view_into_option = kept && check_arguments_a_plain_string_option(want) && a_plain_str_view(found_here)
+        let mut how: FactWrap? = null
+        if !view_into_option {
+            how = check_widened_slot(state, world, host, found_here, want, given_here, span)
+        }
         if how != null {
             if given_here != null {
                 let value = given_here ?? continue
@@ -835,7 +891,8 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         let keeper = f"`{key}` keeps its `{name}` after the call returns"
         let mut notes: Vec[String] = [f"It's declared as `{key}{signature.shown(contract.keeps)}`."]
         let mut help: String = way_out_of_a_mismatch(found_here, want)
-        let why = state.a_view_kept(found_here, want, named, keeper)
+        let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() }
+        let why = state.a_view_kept(found_here, kept_into, named, keeper)
         if why != null {
             let kept_why = why ?? continue
             for note in kept_why.notes {

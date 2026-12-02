@@ -324,7 +324,7 @@ aborts; `.get(k)` hands back a `T?`. Three behaviours behind one bracket. Not
 new — Rust and Python do it — but a language that made `null` a type of its own
 so that absence is visible at the type has no reason to keep an abort behind
 `[]`. Recommend `m[k]` yields `T?` on a map, or is refused in favour of `get`.
-*Decided since:* [ADR-293](specification/adr/adr-293.md) — `m[k]` on a map is
+*Decided since:* [ADR-collections-v4](specification/adr/adr-collections-v4.md) — `m[k]` on a map is
 a `T?`, a list keeps its abort, and `+=` on a map slot is written out with
 `??`.
 

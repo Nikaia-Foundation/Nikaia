@@ -36,7 +36,7 @@ pub(crate) fn check_core_places_position(field: &str) -> i64 {
 }
 
 pub(crate) fn check_core_places_bound(bound: &collections::BTreeMap<String, Ty>, p: &str) -> Ty {
-    nikaia_std::index::or(match bound.get(p) {
+    nikaia_std::index::or(match bound.get(nikaia_std::index::as_text(&p)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown)
@@ -114,12 +114,12 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
         let grapheme = check_core_places_str_view();
         return Ty::Seq { item: nikaia_std::block::Boxed::new(grapheme), is_sync: true, pauses: false, fails: vec![], parallel: false, shape: Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
     }
-    let boxed = state.facts.boxed_members.get(ty);
+    let boxed = state.facts.boxed_members.get(nikaia_std::index::as_text(&ty));
     if boxed.is_some() {
         let members = match boxed { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        if members.contains(field) { state.facts.boxed_reads.insert(id_of(expr) as i64); }
+        if members.contains(nikaia_std::index::as_text(&field)) { state.facts.boxed_reads.insert(id_of(expr) as i64); }
     }
-    if state.opaque_handles.contains(ty) {
+    if state.opaque_handles.contains(nikaia_std::index::as_text(&ty)) {
         state.a_handle_has_nothing_inside(ty, &format!("the field `{}`", field), span);
         return Ty::Unknown;
     }
@@ -310,7 +310,7 @@ pub(crate) fn check_core_places_stored<H: CheckHost>(state: &mut CheckState, wor
         let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         check_core_places_code_into(&state, world, host, v, &mut stored);
     }
-    let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(key), || CheckStoredCode::empty());
+    let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
     entry.meet(&stored);
     state.stored_code.insert(nikaia_std::block::Text::from(key.to_string()), entry);
 }
@@ -324,7 +324,7 @@ pub(crate) fn check_core_places_stored_keys<H: CheckHost>(state: &mut CheckState
         check_core_places_code_into(&state, world, host, v, &mut stored);
     }
     for key in keys.iter() {
-        let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(key), || CheckStoredCode::empty());
+        let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
         entry.meet(&stored);
         state.stored_code.insert(nikaia_std::block::Text::from(key.to_string()), entry);
     }
@@ -410,7 +410,7 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
                     None => None,
                 }, || "".into());
                 let key = format!("{}::{}", current, written);
-                if state.stored_code.contains_key(&key) {
+                if state.stored_code.contains_key(nikaia_std::index::as_text(&key)) {
                     let entry: CheckStoredCode = nikaia_std::index::or(match *nikaia_std::index::get(&state.stored_code, &key) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -540,7 +540,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: Option<&Vec<FieldContract>>, init: &FieldInit, bound: &mut collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>, span: &Span) -> bool {
     let field: String = format!("{}", world.words.resolve(init.name));
-    if seen.contains(&field) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
+    if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
     let mut code_field = false;
     let mut expected: Option<Ty> = None;
     if declared.is_some() {
@@ -584,7 +584,7 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_a_kept_fn(state: &CheckState, name: &str, given: &Ty) -> bool {
     match given {
-        Ty::Fn { .. } => state.lookup(name).is_some() && !state.run_code.contains(name),
+        Ty::Fn { .. } => state.lookup(name).is_some() && !state.run_code.contains(nikaia_std::index::as_text(&name)),
         _ => false,
     }
 }
@@ -631,15 +631,15 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
     if declared.is_some() && !misspelled {
         let d = match declared { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let mut missing: Vec<String> = vec![];
-        for f in d.iter() { if f.default.is_empty() && !seen.contains(&f.name) { missing.push(nikaia_std::block::Text::from(f.name.to_string())); } }
+        for f in d.iter() { if f.default.is_empty() && !seen.contains(nikaia_std::index::as_text(&f.name)) { missing.push(nikaia_std::block::Text::from(f.name.to_string())); } }
         if !missing.is_empty() { state.fields_left_out(&name, &missing, span); }
     }
-    let owner = state.variant_owner.get(&name);
+    let owner = state.variant_owner.get(nikaia_std::index::as_text(&name));
     if owner.is_some() {
         let o = match owner { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         return check_core_places_named(o);
     }
-    let order = state.struct_parameters.get(&name);
+    let order = state.struct_parameters.get(nikaia_std::index::as_text(&name));
     if order.is_none() { return check_core_places_named(&name); }
     let parameters = match order { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let mut args: Vec<Ty> = vec![];
@@ -664,7 +664,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
         },
     }
     let name: String = world.here.unaliased(&written);
-    if state.enums.contains_key(&name) {
+    if state.enums.contains_key(nikaia_std::index::as_text(&name)) {
         state.a_with_over_something_else(&name, &CheckCopyable::AnEnum, span);
         return found;
     }
@@ -690,7 +690,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: &[FieldContract], init: &FieldInit, seen: &mut collections::BTreeSet<String>, span: &Span) {
     let field: String = format!("{}", world.words.resolve(init.name));
-    if seen.contains(&field) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
+    if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
     let code_field = state.a_field_holds_code(world, name, &field);
     if code_field { state.stored_frames.push(CheckStoredCode::empty()); }
     let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
@@ -1018,6 +1018,12 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
     let said = state.flow.unknown_said;
     let key = check_core_expr(state, world, host, index, span);
     if state.number_shaped(world, index) { state.flow.unknown_said = said; }
+    if !writing && the_command_line(&first) {
+        let shown = written_expression(world.words, base);
+        state.flow.unknown_said += 1;
+        state.findings.push(check_refusal("NK1245", span, format!("`cli::Args` has no index, so `{}` can't be read.", written_expression(world.words, expr)), vec![String::from("`cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.")], Some(format!("Read an argument with `{}.nth(i) ?? default`.", shown))));
+        return Ty::Unknown;
+    }
     state.io_inside_a_door(world, &first, "this index", span);
     let stamped = match first {
         Ty::Named { ref name, ref args, .. } => name == SEEN && args.len() == 1,
@@ -1066,7 +1072,7 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         },
         _ => { return Ty::Unknown; },
     }
-    if state.opaque_handles.contains(&name) {
+    if state.opaque_handles.contains(nikaia_std::index::as_text(&name)) {
         state.a_handle_has_nothing_inside(&name, "an index", span);
         return Ty::Unknown;
     }
@@ -1093,12 +1099,13 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
     }
     if b == "Bytes" && args.is_empty() {
         state.facts.list_indices.insert(id_of(base) as i64);
+        state.facts.whole_types.insert(id_of(expr) as i64, String::from("u8"));
         return check_core_places_named("u8");
     }
     if check_core_places_a_list(&b) && !args.is_empty() {
         state.facts.list_indices.insert(id_of(base) as i64);
-        match *unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Ty::Named { name: ref item, args: ref inner, .. } => {
+        match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Ty::Named { name: item, args: inner, .. } => {
                 if inner.is_empty() && is_whole_number(item) {
                     state.facts.whole_fields.insert(id_of(expr) as i64);
                     state.facts.whole_types.insert(id_of(expr) as i64, nikaia_std::block::Text::from(item.to_string()));

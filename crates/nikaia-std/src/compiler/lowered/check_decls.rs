@@ -8,14 +8,14 @@ impl CheckState {
         let bounds = match *nikaia_std::index::get(&self.type_parameters, parameter) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for bound in bounds.iter() {
             let methods = match *nikaia_std::index::get(&world.own.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if methods.contains(member) { return Some(Ty::Named { name: nikaia_std::block::Text::from(bound.to_string()), args: vec![], view: false }); }
+            if methods.contains(nikaia_std::index::as_text(&member)) { return Some(Ty::Named { name: nikaia_std::block::Text::from(bound.to_string()), args: vec![], view: false }); }
         }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn nothing_says_what_a_parameter_can_do(&mut self, parameter: &str, kind: &str, name: &str, span: &Span) {
-        if !self.type_parameters.contains_key(parameter) { return; }
+        if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return; }
         self.findings.push(check_refusal("NK1126", span, format!("`{}` can be any type the caller picks, so you can't use a {} `{}` on it.", parameter, kind, name), vec![String::from("A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.")], Some(check_decls_bound_help(parameter, kind, name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -82,14 +82,14 @@ impl CheckState {
             }
             return false;
         }
-        if seen.contains(name) { return true; }
+        if seen.contains(nikaia_std::index::as_text(&name)) { return true; }
         seen.insert(nikaia_std::block::Text::from(name.to_string()));
-        if self.structs.contains_key(name) {
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match *nikaia_std::index::get(&self.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
             for field in fields.iter() { if self.takes_space(&field.ty, seen) { return true; } }
             return false;
         }
-        if self.enums.contains_key(name) {
+        if self.enums.contains_key(nikaia_std::index::as_text(&name)) {
             let variants = match *nikaia_std::index::get(&self.enums, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
             if variants.is_empty() { return false; }
             if variants.len() == 1 {
@@ -98,7 +98,7 @@ impl CheckState {
             }
             return true;
         }
-        if self.parts_beside.contains_key(name) {
+        if self.parts_beside.contains_key(nikaia_std::index::as_text(&name)) {
             let parts = match *nikaia_std::index::get(&self.parts_beside, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return self.any_takes_space(parts, seen);
         }
@@ -134,7 +134,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn grammar_rule(&self, owner: &str, rule: &str) -> Option<String> {
         let rules = match *nikaia_std::index::get(&self.grammars, owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !rules.contains(rule) { return None; }
+        if !rules.contains(nikaia_std::index::as_text(&rule)) { return None; }
         Some(format!("{}::{}", owner, rule))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -143,7 +143,7 @@ impl CheckState {
         let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
         if parts.len() != 2 { return None; }
         let rules = match *nikaia_std::index::get(&self.grammars, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !rules.contains(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { return None; } ::core::mem::drop(parts);
+        if !rules.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }))) { return None; } ::core::mem::drop(parts);
         Some(nikaia_std::block::Text::from(name.to_string()))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -152,25 +152,25 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn what_shape_it_is(&self, ty: &str) -> String {
-        if self.structs.contains_key(ty) { return format!("a `struct`, so the bound it matches is `[{}: Struct]`", ty); }
-        if self.enums.contains_key(ty) { return format!("an `enum`, so the bound it matches is `[{}: Enum]`", ty); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&ty)) { return format!("a `struct`, so the bound it matches is `[{}: Struct]`", ty); }
+        if self.enums.contains_key(nikaia_std::index::as_text(&ty)) { return format!("an `enum`, so the bound it matches is `[{}: Enum]`", ty); }
         String::from("a built-in type, which is neither")
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn answers_for(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, trait_name: &str) -> bool {
-        if (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(trait_name) {
-            if self.type_parameters.contains_key(ty) { return self.declares_bound(ty, trait_name); }
-            let is_struct = self.structs.contains_key(ty);
-            let is_enum = self.enums.contains_key(ty);
+        if (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+            if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return self.declares_bound(ty, trait_name); }
+            let is_struct = self.structs.contains_key(nikaia_std::index::as_text(&ty));
+            let is_enum = self.enums.contains_key(nikaia_std::index::as_text(&ty));
             if !is_struct && !is_enum && !a_part_one_type(ty) { return true; }
             if trait_name == "Struct" { return is_struct; }
             return is_enum;
         }
-        if !world.own.traits.contains_key(trait_name) { return true; }
-        if self.type_parameters.contains_key(ty) { return self.declares_bound(ty, trait_name); }
+        if !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { return true; }
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return self.declares_bound(ty, trait_name); }
         let types = match *nikaia_std::index::get(&world.own.implementations, trait_name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        types.contains(ty)
+        types.contains(nikaia_std::index::as_text(&ty))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -190,16 +190,16 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn is_variant(&self, ty: &str, variant: &str) -> bool {
         let variants = match *nikaia_std::index::get(&self.enums, ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        variants.contains(variant)
+        variants.contains(nikaia_std::index::as_text(&variant))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn fields_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Vec<FieldContract>> {
-        if self.structs.contains_key(name) {
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match *nikaia_std::index::get(&self.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return a_nonempty(fields);
         }
-        if world.own.types.contains_key(name) {
+        if world.own.types.contains_key(nikaia_std::index::as_text(&name)) {
             let contract = match *nikaia_std::index::get(&world.own.types, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return a_nonempty(&contract.fields);
         }
@@ -219,9 +219,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn function_as_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Ty> {
         let mut key = nikaia_std::block::Text::from(name.to_string());
-        if self.structs.contains_key(name) || world.own.types.contains_key(name) { key = format!("{}::new", name); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
-        if !direct && (world.library.types.contains_key(name) || a_part_one_type(name)) { key = format!("{}::new", name); }
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name)) { key = format!("{}::new", name); }
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut params: Vec<Ty> = vec![];

@@ -22,7 +22,7 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
         let function = match *nikaia_std::index::get(&surface.functions, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         functions.insert(format!("{}::{}", crate_word, name), contract_of(function, crate_word, &surface.types, &mut named_types));
     }
-    for name in wanted.iter() { if surface.types.contains(name) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in wanted.iter() { if surface.types.contains(nikaia_std::index::as_text(&name)) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut types: collections::BTreeMap<String, TypeContract> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut unanswered = unanswered;
     let no_fields: Vec<String> = vec![];
     let no_derives: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let no_fields = no_fields;
@@ -50,7 +50,7 @@ pub(crate) fn notes_on(surface: &Surface, crate_word: &str, wanted: &collections
 
 pub(crate) fn answered(surface: &Surface, name: &str) -> bool {
     let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    surface.functions.contains_key(at)
+    surface.functions.contains_key(nikaia_std::index::as_text(&at))
 }
 
 pub(crate) fn bound_parameters(function: &Function) -> Vec<String> {
@@ -88,7 +88,7 @@ pub fn describe_adopt_refusal(declared: &str, crate_word: &str, shipped: &std::p
     if ledger.sources.is_empty() { return Some(format!("`{}`'s shipped {} has no `[sources]` in {} beside it, so nothing says which sources it was reviewed against.", declared, nikaia_std::fs::path::display(&(shipped)), nikaia_std::fs::path::display(&(derived)))); }
     let now: collections::BTreeMap<String, String> = files.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), hash::sha256_hex(entry.1.as_bytes())) }).collect();
     let all: collections::BTreeSet<String> = now.keys().chain(ledger.sources.keys()).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
-    let moved: Vec<String> = all.iter().filter(|&file| { now.get(nikaia_std::index::as_text(&file)) != ledger.sources.get(nikaia_std::index::as_text(&file)) }).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+    let moved: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&file| { now.get(nikaia_std::index::as_text(&file)) != ledger.sources.get(nikaia_std::index::as_text(&file)) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let first = match moved.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let more = match moved.len() as i64 {
         1 => String::from(""),
@@ -113,7 +113,7 @@ pub fn describe_rust_dependency(manifest: &ManifestFile, crate_word: &str) -> Re
     return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` isn't in this project's `[dependencies]`. Add it to `nikaia.toml` first: only crates the project depends on can be described.", crate_word)), &"describe_rust_dependency"))
 }
 
-pub fn describe_unanswered(names: &collections::BTreeSet<String>, crate_word: &str, ledger: &Ledger) -> Vec<String> { names.iter().map(|name| { format!("{}::{}", crate_word, name) }).filter(|name| { !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) && !ledger.types.contains_key(nikaia_std::index::as_text(&name)) }).collect::<Vec<_>>() }
+pub fn describe_unanswered(names: &collections::BTreeSet<String>, crate_word: &str, ledger: &Ledger) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("{}::{}", crate_word, name) }); if !__nikaia_apply(&__nikaia_item, |name| { !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) && !ledger.types.contains_key(nikaia_std::index::as_text(&name)) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 pub(crate) fn describe_header_version(text: &str, crate_word: &str) -> Option<String> {
     let line = match text.lines().find_map(|line| { line.strip_prefix("# crate: ") }) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -215,7 +215,7 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
         match *nikaia_std::index::get(&surface.functions, &name) {
             None => { unanswered.push(nikaia_std::block::Text::from(name.to_string())); },
             Some(function) => {
-                if surface.within.contains(&name) || surface.offers.contains(&name) {
+                if surface.within.contains(nikaia_std::index::as_text(&name)) || surface.offers.contains(nikaia_std::index::as_text(&name)) {
                     let mut entry = contract_of(function, &crate_word, &surface.types, &mut named_types);
                     entry.public = false;
                     functions.insert(nikaia_std::block::Text::from(name.to_string()), entry);
@@ -307,7 +307,7 @@ pub fn describe_crate_root(root: &std::path::Path, manifest: &ManifestFile, crat
         Ok(value) => value,
         Err(_error) => { return None; },
     };
-    let declared = match manifest.dependencies.get(&key).and_then(|__nikaia_it| __nikaia_it.path.as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let declared = match manifest.dependencies.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.path.as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let at = describe_without_dots(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(declared))));
     if !describe_is_dir(&at) { return None; }
     Some(at)

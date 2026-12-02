@@ -34,7 +34,7 @@ pub(crate) fn project_batch_cited(said: &str, ranges: &str, file: &str) -> Vec<S
         if parts.len() != 3 { continue; }
         let first = match text::parse_i64(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let last = match text::parse_i64(unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in lines.iter().copied() { if __nikaia_apply(__nikaia_item, |line| { line >= first && line <= last }) { __nikaia_found = true; break; } } __nikaia_found }) { cited.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |line| { line >= first && line <= last }) { __nikaia_found = true; break; } } __nikaia_found } } }) { cited.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); }
     }
     cited
 }
@@ -68,7 +68,8 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
     let mut ks: Vec<i64> = vec![];
     let mut modules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut listed = listed; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut sources: Vec<fs::Path> = vec![];
-    for (k, made) in lowered.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lowered.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, made) = __nikaia_item; 
         if k >= listed.len() as i64 { continue; }
         let (rust, read) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
         let module = match project_batch_module(k, &rust) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -76,9 +77,9 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
         ks.push(k);
         modules.push(module);
         sources.reserve(read.iter().size_hint().0); for source in read.iter() { sources.push(nikaia_std::fs::path::clone(&(source))); }
-    }
+    } } } }
     let included = nikaia_std::fs::path::with_extension(&(list), std::path::Path::new(&("included")));
-    match fs::write(&included, &fs::Root::Anywhere, nikaia_std::block::Text::from(names.iter().map(|name| { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(name.to_string()), "\n")) }).collect::<Vec<_>>().join("")), false, true).await {
+    match fs::write(&included, &fs::Root::Anywhere, nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(name.to_string()), "\n")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join("")), false, true).await {
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("writing {}: {}", nikaia_std::fs::path::display(&(included)), error)), &"project_batch_lowered")); },
     };

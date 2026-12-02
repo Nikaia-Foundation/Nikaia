@@ -1,0 +1,31 @@
+// A view handed into a `mut` parameter whose source the caller declares after
+// the list (ADR-views-v4 D32, #2815): the source's buffer moves into the
+// frame's keep, as for a result that views it (D9), so it lives as long as
+// the list. Both an argument of its own and a struct's field.
+struct E { v: String }
+struct N { raw: String }
+
+fn make(word: String) -> String {
+    let mut g = String()
+    g.push_str(word)
+    return g
+}
+
+fn put(s: String, mut out: Vec[E]) {
+    out.push(E { v: s })
+}
+
+fn walk(n: N, mut out: Vec[E]) {
+    out.push(E { v: n.raw })
+}
+
+fn main() throws {
+    let mut out: Vec[E] = []
+    let s = make("abc def")
+    put(s, out)
+    println(out[0].v)
+    let mut more: Vec[E] = []
+    let n = N { raw: make("ghi") }
+    walk(n, more)
+    println(more[0].v)
+}

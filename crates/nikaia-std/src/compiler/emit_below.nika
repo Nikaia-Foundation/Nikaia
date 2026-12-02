@@ -290,12 +290,16 @@ impl EmitState {
     /// What a shared allocation at `value` of `function` is counted with.
     /// `crossings` is whether the build can have a value cross a thread: at one
     /// user thread every count is plain (ADR-312 D10), also where the analysis
-    /// has no entry.
-    fn count_at(ref self, crossings: bool, function: ref String, value: ref String) -> Count {
+    /// has no entry. `instance` is whether the function is written as its
+    /// atomic instance (ADR-threads-v1 D4), whose own class is atomic.
+    fn count_at(ref self, crossings: bool, function: ref String, value: ref String, instance: bool) -> Count {
         if !crossings {
             return Count::Plain
         }
         let key = f"{function}::{value}"
+        if instance && self.instancing.values.contains(key) {
+            return Count::Atomic
+        }
         let found = self.shared.get(key) ?? return Count::Atomic
         return found.clone()
     }
@@ -376,7 +380,7 @@ impl EmitState {
     pub fn branch_can_fail(ref self, world: ref EmitWorld, statement: i64, value: ref Expr) -> bool {
         match value {
             Expr::Call { func, args, config, .. } => {
-                return call_can_fail(world.words, self.own_contracts, world.library, self.described, func)
+                return call_can_fail(world.words, world.aliases, self.own_contracts, world.library, self.described, func)
                     || self.emit_any_can_fail(world, statement, args)
                     || self.emit_config_can_fail(world, statement, config)
             },

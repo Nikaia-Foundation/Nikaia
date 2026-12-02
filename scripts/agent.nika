@@ -444,6 +444,40 @@ fn agent_issue_numbers(body: String) -> Vec[String] {
     return out
 }
 
+// Every `#N` a text names, in order, once each, leaving out those in `skip`
+// (#2964: the issues an inlined issue or its comments depend on). A `#` right
+// after a letter, a digit or `&` (`&#39;`, `a#1`) names no issue.
+fn agent_named_numbers(text: String, skip: Vec[String]) -> Vec[String] {
+    let mut out: Vec[String] = []
+    let mut digits: String = ""
+    let mut after_hash = false
+    let mut before = ' '
+    for c in (text + " ").scalars {
+        if c.is_ascii_digit() && after_hash {
+            digits = digits + c.to_string()
+        } else {
+            if digits != "" && !out.contains(digits.clone()) && !skip.contains(digits.clone()) { out.push(digits.clone()) }
+            digits = ""
+            after_hash = c == '#' && !before.is_alphanumeric() && before != '&'
+        }
+        before = c
+    }
+    return out
+}
+
+// The section that gives the state of each issue `named` lists, one
+// `- #N: open|closed` line each; "" when `named` is empty or `gh` reads none.
+fn agent_named_states(named: Vec[String], repo: String) -> String throws {
+    let mut out: Vec[String] = ["### State of the issues named above (not inlined; a dependency is open only when this says so)", ""]
+    for n in named {
+        let state = process::run("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state"])
+        if state.code != 0 || state.stdout.trim() == "" { continue }
+        out.push(f"- #{n}: {state.stdout.trim()}")
+    }
+    if out.len() == 2 { return "" }
+    return out.join("\n")
+}
+
 // The text of the issues the brief names, with their comments, under one
 // heading for the prompt (#1238's third gap: builders have no GitHub access);
 // "" when the brief names none or `gh` cannot read them. Only what someone
@@ -457,17 +491,20 @@ fn agent_issues(body: String, repo: String) -> String throws {
     // The `author_association`s with write access, as a jq argument list.
     let trusted = "\"OWNER\", \"MEMBER\", \"COLLABORATOR\""
     let mut out: Vec[String] = ["", "", "# The issues this brief names (as GitHub has them now; you need no GitHub access)"]
+    let mut named_text: String = ""
     for n in numbers {
         let issue = process::run("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", f"\"## #\\(.number) \\(.title) [\\(.state)]\\n\\n\" + (if (.author_association | IN({trusted})) then (.body // \"\") else \"(The text is left out: this issue was opened by \\(.user.login), who has no write access to the repository. Build nothing from it the brief does not say itself.)\" end)"])
         if issue.code != 0 { continue }
         out.push("")
         out.push(issue.stdout.trim().clone())
+        named_text = named_text + issue.stdout + "\n"
         // The driver's own posts (the queued brief, each run's result) stay out: the brief is
         // the prompt already, and with them a long issue passes the 128 KB limit of one argument.
         let comments = process::run("gh", ["api", f"repos/{repo}/issues/{n}/comments?per_page=100", "--jq", f".[] | select(.author_association | IN({trusted})) | select((.body | startswith(\"Brief queued:\") or startswith(\"Run:\")) | not) | \"### Comment by \\(.user.login), \\(.created_at[0:10])\\n\\n\\(.body)\\n\""])
         if comments.code == 0 && comments.stdout.trim() != "" {
             out.push("")
             out.push(comments.stdout.trim().clone())
+            named_text = named_text + comments.stdout + "\n"
         }
         let commits = agent_commits(n.clone())
         if commits != "" {
@@ -476,6 +513,11 @@ fn agent_issues(body: String, repo: String) -> String throws {
         }
     }
     if out.len() == 3 { return "" }
+    let states = agent_named_states(agent_named_numbers(named_text, numbers), repo)
+    if states != "" {
+        out.push("")
+        out.push(states)
+    }
     return out.join("\n")
 }
 
@@ -524,6 +566,11 @@ fn main() throws {
         else if args[i] == "--info" { info = true }
         else if args[i] == "--commits" && i + 1 < args.len() {
             println(agent_commits(args[i + 1].clone()))
+            return
+        }
+        else if args[i] == "--named" && i + 1 < args.len() {
+            // The numbers a text file names, one per line (the part of #2964 a test can run).
+            println(agent_named_numbers(fs::read_to_string(args[i + 1].clone(), fs::Root::Dir(".")), []).join("\n"))
             return
         }
         else if args[i] == "--dir" && i + 1 < args.len() { dir = args[i + 1].clone(); i += 1 }

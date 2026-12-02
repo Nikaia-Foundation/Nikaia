@@ -47,7 +47,7 @@ pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: 
             let mut probe = arena.clone();
             let id = match sv_lemma_formula(&mut probe, defs, &l) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let key = format!("{} {}", l.schema, probe.text(id));
-            if seen.contains(&key) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             let truth = nikaia_std::index::or(sv_real_truth(&probe, id, &values), || true);
             if !truth {
                 seen.insert(key);
@@ -98,7 +98,7 @@ pub(crate) fn sv_nl_settled(defs: &[SvNl], values: &collections::BTreeMap<String
 pub(crate) fn sv_nl_answers(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> bool {
     for (name, v) in values.iter() {
         let v = *v;
-        if !reals.contains(name) && !sv_rat_is_int(&v) { return false; }
+        if !reals.contains(nikaia_std::index::as_text(&name)) && !sv_rat_is_int(&v) { return false; }
     }
     sv_nl_holds(defs, values) && sv_real_model_holds(arena, facts, goal, values)
 }
@@ -287,7 +287,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     };
     let mut changed = nl.lemmas.copy_owned();
     for i in 0..changed.len() as i64 {
-        let s = nikaia_std::block::Text::from(nikaia_std::index::get(&changed, (i) as usize).schema.to_string());
+        let s = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.schema.to_string());
         if s == "point" || s == "tangent" || s == "pow2-point" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).a = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.a, &sv_int(1)) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else if s == "divpoint" || s == "division" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).b = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.b, &sv_int(1)) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else { continue; }
         let verdict = match sv_lemma_check(&arena, &script.assertions, goal, &reals, &defs, &changed, &steps) {
             None => "refused (not an instance)",

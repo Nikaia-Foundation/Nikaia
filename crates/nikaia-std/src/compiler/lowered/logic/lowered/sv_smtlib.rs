@@ -84,11 +84,11 @@ pub(crate) fn sv_lin_add(a: &SvLin, b: &SvLin) -> Option<SvLin> {
     let mut terms = a.terms.copy_owned();
     for (name, k) in b.terms.iter() {
         let k = *k;
-        let sum = match terms.get(name) {
+        let sum = match terms.get(nikaia_std::index::as_text(&name)) {
             None => k.clone(),
             Some(old) => match sv_rat_add(&old, &k) { Some(__nikaia_value) => __nikaia_value, None => return None },
         };
-        if sum.num == 0 { terms.remove(name); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
+        if sum.num == 0 { terms.remove(nikaia_std::index::as_text(&name)); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
     }
     let c = match sv_rat_add(&a.c, &b.c) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(SvLin { terms, c })
@@ -205,12 +205,12 @@ impl SvSmtReader {
             if *unsafe { nikaia_std::proven::read(&self.bound_names, (at) as usize) } == name { return SvGot::Val((*nikaia_std::index::get(&self.bound_values, nikaia_std::index::at(at))).clone()); }
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         }
-        match self.defined.get(name) {
+        match self.defined.get(nikaia_std::index::as_text(&name)) {
             None => { },
             Some(v) => { return SvGot::Val(v.clone()); },
         }
-        if self.ints.contains(name) || self.reals.contains(name) { return SvGot::Val(SvVal::Lin(sv_lin_var(name))); }
-        if self.bools.contains(name) {
+        if self.ints.contains(nikaia_std::index::as_text(&name)) || self.reals.contains(nikaia_std::index::as_text(&name)) { return SvGot::Val(SvVal::Lin(sv_lin_var(name))); }
+        if self.bools.contains(nikaia_std::index::as_text(&name)) {
             let v = self.arena.var(&format!("|sv!|b:{}", name));
             let one = self.arena.int(1);
             return SvGot::Val(SvVal::Formula(self.arena.ge(v, one)));
@@ -240,7 +240,7 @@ impl SvSmtReader {
         if !sv_rat_is_int(&a.c) { return true; }
         for (name, k) in a.terms.iter() {
             let k = *k;
-            if self.reals.contains(name) || !sv_rat_is_int(&k) { return true; }
+            if self.reals.contains(nikaia_std::index::as_text(&name)) || !sv_rat_is_int(&k) { return true; }
         }
         false
     }
@@ -277,7 +277,7 @@ impl SvSmtReader {
         if d.terms.len() == 1 {
             for (name, k) in d.terms.iter() {
                 let k = *k;
-                if self.ites.contains_key(name) {
+                if self.ites.contains_key(nikaia_std::index::as_text(&name)) {
                     match self.fold(rel, name, &k, d.c) {
                         None => { },
                         Some(id) => { return SvGot::Val(SvVal::Formula(id)); },
@@ -289,7 +289,7 @@ impl SvSmtReader {
     }
     pub(crate) fn fold(&mut self, rel: &str, name: &str, k: &SvRat, c: SvRat) -> Option<i64> {
         let key = format!("{} {}/{} {}/{} {}", rel, k.num, k.den, c.num, c.den, name);
-        match self.folds.get(&key).copied() {
+        match self.folds.get(nikaia_std::index::as_text(&key)).copied() {
             None => { },
             Some(known) => {
                 if known >= 0 { return Some(known); }
@@ -305,7 +305,7 @@ impl SvSmtReader {
         Some(made)
     }
     pub(crate) fn fold_new(&mut self, rel: &str, name: &str, k: &SvRat, c: SvRat) -> Option<i64> {
-        let ite = match self.ites.get(name) { Some(__nikaia_value) => __nikaia_value, None => return None }.clone();
+        let ite = match self.ites.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None }.clone();
         let at = sv_lin_constant(c);
         let zero = sv_lin_constant(sv_int(0));
         let scaled_a = match sv_lin_scale(&ite.a, &k) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -328,7 +328,7 @@ impl SvSmtReader {
             let k = *k;
             key = format!("{} {}/{} {}", key, k.num, k.den, name);
         }
-        let known: i64 = nikaia_std::index::or(self.made.get(&key), || -1);
+        let known: i64 = nikaia_std::index::or(self.made.get(nikaia_std::index::as_text(&key)), || -1);
         if known >= 0 { return SvGot::Val(SvVal::Formula(known)); }
         let got = self.compare_new(rel, d);
         match got {
@@ -361,7 +361,7 @@ impl SvSmtReader {
     }
     pub(crate) fn truth_node(&mut self, value: bool) -> i64 {
         let key = format!("{}", value);
-        let known: i64 = nikaia_std::index::or(self.made.get(&key), || -1);
+        let known: i64 = nikaia_std::index::or(self.made.get(nikaia_std::index::as_text(&key)), || -1);
         if known >= 0 { return known; }
         let made = self.arena.boolean(value);
         self.made.insert(key, made);
@@ -382,7 +382,7 @@ impl SvSmtReader {
         if ta >= 0 && ta == tb { return a; }
         if ta == 1 && tb == 0 { return c; }
         let key = format!("? {} {} {}", c, a, b);
-        let known: i64 = nikaia_std::index::or(self.made.get(&key), || -1);
+        let known: i64 = nikaia_std::index::or(self.made.get(nikaia_std::index::as_text(&key)), || -1);
         if known >= 0 { return known; }
         let made = if ta == 0 && tb == 1 { self.arena.not(c) } else if a == c || ta == 1 { self.arena.or(vec![c, b]) } else if b == c || tb == 0 { self.arena.and(vec![c, a]) } else if ta == 0 {
             let not_c = self.arena.not(c);
@@ -402,7 +402,7 @@ impl SvSmtReader {
     }
     pub(crate) fn nl_term(&mut self, op: String, a: String, b: String, partner: String, real: bool) -> String {
         let key = format!("{} {} {}", op, a, b);
-        match self.nl_names.get(&key) {
+        match self.nl_names.get(nikaia_std::index::as_text(&key)) {
             None => { },
             Some(name) => { return nikaia_std::block::Text::from(name.to_string()); },
         }
@@ -420,7 +420,7 @@ impl SvSmtReader {
             key = format!("{} {}*{}", key, sv_rat_text(&k), name);
         }
         key = format!("{} {}", key, sv_rat_text(&a.c));
-        match self.nl_names.get(&key) {
+        match self.nl_names.get(nikaia_std::index::as_text(&key)) {
             None => { },
             Some(name) => { return Some(nikaia_std::block::Text::from(name.to_string())); },
         }
@@ -468,7 +468,7 @@ impl SvSmtReader {
             match self.term(unsafe { nikaia_std::proven::read(&pair, (1) as usize) }) {
                 SvGot::Val(ref v) => { values.push(v.clone()); },
                 SvGot::Failed(SvReadWhy::Undeclared(ref name)) => {
-                    if own.contains(name) { return SvGot::Failed(SvReadWhy::Malformed(format!("{} is unbound: a parallel let binds its names only in its body", name))); }
+                    if own.contains(nikaia_std::index::as_text(&name)) { return SvGot::Failed(SvReadWhy::Malformed(format!("{} is unbound: a parallel let binds its names only in its body", name))); }
                     return SvGot::Failed(SvReadWhy::Undeclared(nikaia_std::block::Text::from(name.to_string())));
                 },
                 SvGot::Failed(ref why) => { return SvGot::Failed(why.clone()); },
@@ -494,8 +494,8 @@ impl SvSmtReader {
         };
         let mut at: i64 = 2;
         while at + 1 < items.len() as i64 {
-            if lg_atom_at(items, at) == ":named" && lg_is_atom(items, at + 1) { self.defined.insert(lg_unquoted(&lg_atom_at(items, at + 1)), value.clone()); }
-            at += 2;
+            if lg_atom_at(items, at) == ":named" && lg_is_atom(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { self.defined.insert(lg_unquoted(&lg_atom_at(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) })), value.clone()); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
         }
         SvGot::Val(value)
     }
@@ -573,9 +573,9 @@ impl SvSmtReader {
         todo.reserve(names.iter().size_hint().0); for name in names.iter() { todo.push(nikaia_std::block::Text::from(name.to_string())); }
         while !todo.is_empty() {
             let name = nikaia_std::index::or(todo.pop(), || "".into());
-            if done.contains(&name) { continue; }
+            if done.contains(nikaia_std::index::as_text(&name)) { continue; }
             done.insert(nikaia_std::block::Text::from(name.to_string()));
-            let ite = match self.ites.get(&name) {
+            let ite = match self.ites.get(nikaia_std::index::as_text(&name)) {
                 None => { continue; },
                 Some(found) => found.clone(),
             };
@@ -599,10 +599,10 @@ impl SvSmtReader {
             todo.reserve(more.iter().size_hint().0); for m in more.iter() { todo.push(nikaia_std::block::Text::from(m.to_string())); }
         }
         let mut unread: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        for (name, _) in self.ites.iter() { if !done.contains(name) { unread.push(nikaia_std::block::Text::from(name.to_string())); } }
+        for (name, _) in self.ites.iter() { if !done.contains(nikaia_std::index::as_text(&name)) { unread.push(nikaia_std::block::Text::from(name.to_string())); } }
         for name in unread.iter() {
-            self.ints.remove(name);
-            self.reals.remove(name);
+            self.ints.remove(nikaia_std::index::as_text(&name));
+            self.reals.remove(nikaia_std::index::as_text(&name));
         }
         None
     }
@@ -633,7 +633,7 @@ impl SvSmtReader {
     #[inline(never)]
     pub(crate) fn operation(&mut self, sexp: &LgSexp, op: &str, args: &[SvVal]) -> SvGot {
         let fun_name = lg_unquoted(op);
-        match self.funs.get(&fun_name) {
+        match self.funs.get(nikaia_std::index::as_text(&fun_name)) {
             None => { },
             Some(fun) => { return self.apply_fun(sexp, &fun.clone(), &args); },
         }
@@ -800,7 +800,7 @@ impl SvSmtReader {
     pub(crate) fn define(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
         if items.len() != 5 || !lg_is_atom(items, 1) { return Some(SvReadWhy::Unsupported(lg_show(command))); }
         let name = lg_unquoted(&lg_atom_at(items, 1));
-        let params = match (*nikaia_std::index::get(&items, 2)).clone() {
+        let params = match (*unsafe { nikaia_std::proven::read(&items, (2) as usize) }).clone() {
             LgSexp::List(inside) => inside,
             LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(lg_show(command))); },
         };
@@ -814,14 +814,14 @@ impl SvSmtReader {
             names.push(lg_unquoted(&lg_atom_at(&pair, 0)));
         }
         if !names.is_empty() {
-            self.funs.insert(name, SvFun { params: names, body: (*nikaia_std::index::get(&items, 4)).clone() });
+            self.funs.insert(name, SvFun { params: names, body: (*unsafe { nikaia_std::proven::read(&items, (4) as usize) }).clone() });
             return None;
         }
         let outer_names = self.bound_names.copy_owned();
         let outer_values = self.bound_values.copy_owned();
         self.bound_names = vec![];
         self.bound_values = vec![];
-        let got = self.term(nikaia_std::index::get(&items, 4));
+        let got = self.term(unsafe { nikaia_std::proven::read(&items, (4) as usize) });
         self.bound_names = outer_names;
         self.bound_values = outer_values;
         match got {
@@ -908,7 +908,7 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
         if n == 2 && head == "assert" {
             asserted += 1;
-            match reader.formula(nikaia_std::index::get(&items, 1)) {
+            match reader.formula(unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
                 SvGot::Val(SvVal::Formula(id)) => {
                     let last = unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, 1) };
                     stack[nikaia_std::index::at(last)].push(id);

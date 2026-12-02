@@ -31,8 +31,11 @@ You build one small slice of an issue in the Nikaia repository and end.
   further reading: run the issue's probe (`scripts/probe.nika`), and check
   that each issue it depends on (`Needs #N`, `After #N`, `Blocked by #N`,
   `waits for #N`, `Depends on #N`, in the issue or its comments) is closed
-  (the prompt holds its state; one not there is closed only when `git log
-  -400 --grep='Fixes #N'` finds its fix). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
+  (the prompt holds its state: an inlined issue's `[state]`, else its line
+  under *State of the issues named above*, which lists every `#N` the
+  inlined issues and their comments name, #2964; one in neither is closed
+  only when `git log -400 --grep='Fixes #N'` finds its fix, which a decision
+  issue never has). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
   into Nikaia*: not decided yet, no ADR refuses it), ends the run at once:
   `Result: blocked`, `Found:` the gap with the probe (or the open
   dependency), `Needs:` the decision or the issue it waits for, nothing
@@ -168,6 +171,11 @@ You build one small slice of an issue in the Nikaia repository and end.
   must say plainly what you changed and why: it is what QA reads. A guard
   already red on `develop` whose figure your change does not worsen: say its
   figure under `Tests:`.
+* **Never raise a baseline or a time limit** (owner, 2026-11-28 and
+  2026-11-30; `docs/supervisor.md`, *Driver, suite and QA*): a line of
+  `benches/work.baseline` or `benches/perf.baseline` is never raised, by hand
+  or `--bless`; more work is fixed in the code, or `Result: blocked` with the
+  measurement and `Needs: owner decision`.
 * **Never run the full suite yourself**: the driver does, once per commit.
   Measure (callgrind, counts) only when your order has a *Measure* line, and
   then on one file or a small program, never on a whole `lower-std` or a test

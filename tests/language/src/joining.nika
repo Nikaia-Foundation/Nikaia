@@ -1,5 +1,5 @@
 // A block that joins on the executor pauses, and its branches travel in the
-// function's own channel (ADR-292): what `overlap` and `select` compute. The
+// function's own channel (ADR-292): what an `async` group and `select` compute. The
 // `sync` column, what they lower to, a failure that leaves `main` and what
 // `rustc` says stay in `crates/nikaia/tests/joining.rs`.
 
@@ -7,8 +7,8 @@ fn joining_twice(n: i64) -> i64 {
     return n * 2
 }
 
-// D1: an `overlap` of branches that cannot pause is still a pause.
-test "an overlap of branches that cannot pause is a pause" {
+// D1: a tuple of tasks that cannot pause is still a pause.
+test "a tuple of tasks that cannot pause is a pause" {
     let pair = (async joining_twice(3), async joining_twice(4))
     assert(pair.0 == 6)
     assert(pair.1 == 8)
@@ -65,27 +65,21 @@ test "a branch travels in the functions own channel" {
 }
 
 fn joining_catch_on_the_block() -> String {
-    let pair = overlap {
-        joining_load("a")
-        joining_load("b")
-    } catch {
+    let pair = async { (async joining_load("a"), async joining_load("b")) } catch {
         return f"caught: {error}"
     }
     return f"{pair.0} {pair.1}"
 }
 
-// D1: `overlap { … } catch { … }` lowers - ADR-292 D4's own written example,
-// which did not.
+// D1: a `catch` after an `async` group takes the group's failure
+// (ADR-async-v7 D21, D22 step 4), as ADR-292 D4's own written example meant.
 test "a handler on the block gets the blocks outcome" {
     let got = joining_catch_on_the_block()
     assert(got == "caught: a is missing")
 }
 
 fn joining_match_on_the_block() -> String {
-    let pair = overlap {
-        joining_load("a")
-        joining_load("b")
-    } catch {
+    let pair = async { (async joining_load("a"), async joining_load("b")) } catch {
         match error {
             JoiningLoadError::Missing(w) => { return f"missing {w}" }
             JoiningLoadError::Broken(w) => { return f"broken {w}" }
@@ -94,8 +88,8 @@ fn joining_match_on_the_block() -> String {
     return f"{pair.0} {pair.1}"
 }
 
-// D2: and the handler binds what the branches threw. The first failure in
-// written order is what the handler is handed.
+// D2: and the handler binds what the tasks threw. The first failure in start
+// order is what the handler is handed.
 test "a handler on the block matches the branches variants" {
     let got = joining_match_on_the_block()
     assert(got == "missing a")

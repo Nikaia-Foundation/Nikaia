@@ -1,0 +1,25 @@
+walked as text: 3
+walked as bytes: 1
+a
+b
+c
+d
+e
+f
+walked x
+walked y
+to the end: 2
+walked x
+broken: -1
+exit 0
+a
+b
+c
+d
+e
+f
+g
+Error: unexpected end of input, expected `;` at line 1, column 4\n   1 | g;h\n          ^\nin item\nin item 2\nin items
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+exit 1

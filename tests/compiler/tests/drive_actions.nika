@@ -40,9 +40,19 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: Str
 // `flag`: one more argument to the driver (`--dry-run` when none is meant).
 fn case_with(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: String, cycle: String, flag: String) throws {
     fs::write("lines", tmp, cycle.replace("%T", lane.clone()) + "\n")
+    fs::write("drive.log", tmp, "")
     let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", flag]; dir: repo, env_remove: ["NIKAIA_SUITE_DIR"])
     println(f"== {name} (exit {out.code})")
-    println(unblock(unsha(out.stdout.trim().clone())).replace(tmp.path().to_text(), "T").replace(lane, "T").replace("target/release/nikaia", "target/fast/nikaia"))
+    // The driver's log (#3069), then what it printed on standard output: only
+    // the WAKE lines but PUSHED and a dry run's last DRY-RUN line.
+    let log = fs::read_to_string("drive.log", tmp) catch { "" }
+    println(shown(log.trim().clone(), tmp, lane.clone()))
+    println("-- stdout")
+    println(shown(out.stdout.trim().clone(), tmp, lane))
+}
+
+fn shown(text: String, tmp: ref fs::Root, lane: String) -> String throws {
+    return unblock(unsha(text)).replace(tmp.path().to_text(), "T").replace(lane, "T").replace("target/release/nikaia", "target/fast/nikaia")
 }
 
 // The block size comes from the local, untracked docs/briefs/focus.txt

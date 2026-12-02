@@ -8,6 +8,111 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1582] — 2026-12-02
+
+**Builders' changes (#3042, #3076)**
+- Pool tasks start after a pause and share locks - a never-pausing task that borrows (also a `Shared`/`SharedMut` of a value that crosses) and is started before a pause starts right after it and runs on the pool for the stretch up to its first use; what it shares counts atomically and locks as a crossing; lent tasks in throwing functions run on the pool too (ADR-async-v7 D20, #3042)
+- Fixed: a task handle made by `async(detached)`, given where a written `TaskHandle[T]` is declared, is now refused with the error set its task can throw ("a `TaskHandle[i64]` whose task can throw `Bad`"), where before both sides printed as `TaskHandle[i64]`.
+
+## [0.0.1581] — 2026-12-02
+
+**Builders' changes (#3003, #3030, #3079)**
+- Tests: packages/yaml and benches/lowering built from no proofs book give their committed contracts (ADR-270 D19)
+- check --bounds normalises each question once per thread: a question asked again (the book's walk, then the searching walk) takes its held normal form and key; check.gate 8.3 % cheaper by callgrind, keys unchanged.
+- The perf gate names a row more than 10 % under its baseline as stale; nine baseline rows were lowered to CI's counts (check.gate -47.7 %, check.game -51 %, after `check --bounds` stopped reading and checking the program twice)
+
+## [0.0.1580] — 2026-12-02
+
+**Builders' changes (#3062, #3069)**
+- Tasks that read the main line's values run on the pool for the stretch up to their first use: at user-parallelism = yes a task that never pauses and borrows text or lists the main line reads again now runs beside the main line where no statement before its first use pauses; a crash in the stretch waits for it.
+- A struct pattern that names a library error by its path (`task::Crashed { message, .. }`) now covers that type, so a `match` over a `catch`'s error with only that type is complete without `else` (#3062).
+- The driver's stdout now holds only the lines someone must act on (WAKE lines but PUSHED, a dry run's last line); everything else, including the output of the runs it starts, goes to DIR/drive.log.
+
+## [0.0.1579] — 2026-12-01
+
+**A block that is the group of its own async e runs as an async { } group (#3052)**
+- Fixed: a bare `async e` in a lambda's body or a branch with no `async { … }` around it runs with that block as its group, which waits for its tasks at its end; it was refused with "can't translate `async e` yet where its group is a block inside the function" (#3052).
+
+## [0.0.1578] — 2026-12-01
+
+**Builders' changes (#2931)**
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without its inputs, and lower-std keeps a book for the compiler and runtime packages (ADR-270)
+- the proofs book keeps the new engine's proof log trimmed back from the empty clause, without the inputs (st:), and checks each one when it reads it
+- lower-std keeps a proofs book for the compiler and runtime packages (crates/nikaia-std/src/compiler/nikaia.proofs, runtime/nikaia.proofs), and check of their files answers from it (ADR-270)
+
+## [0.0.1577] — 2026-12-01
+
+**Builders' changes (#3032), #3028, #3047)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is now allowed when the task is bound in a block inside its group too (`async { if c { let t = async total(cfg); println(f"{t}"); cfg.count = 3 } }`), which was rustc's NK1343 (ADR-async-v7 D8)
+- Fixed: a lambda whose body is an `async { … }` group (over `par_iter()` or `iter()`) pauses as it should, and a chain over a list whose step pauses and can fail hands its failure on at the first failure; both gave NK1343 Internal compiler error (#3047).
+
+## [0.0.1576] — 2026-12-01
+
+**Builders' changes**
+- nikaia.proofs keeps only results: the bounds walk writes the questions its kept facts and checks rest on, adopts a check's own entry whatever it answers, and a dropped loop guess leaves no entry, so `nikaia build --locked` passes right after a build from the committed book.
+- bounds: nikaia.proofs keeps a loop's found invariant and no rejected guess; a second build adopts it and asks the solver nothing new
+
+## [0.0.1575] — 2026-12-01
+
+**Builders' changes (#3032, #3034, #3035, #3037)**
+- Async: a main-line change of a binding after the main line waited for the task that read it is allowed (ADR-async-v7 D8): `let t = async total(cfg); println(f"{t}"); cfg.count = 3` was rustc's NK1343; the one unsafe this needs lives in the new audited crate crates/unsafe/joined-borrow (ADR-218 D4)
+- Specification: there is one build; the switch user-parallelism is gone from Parts I-III, user-pool sets how many threads run the user's code, NK2501 is always an error, and std's Nikaia half may hold Shared/Locked over a representation parameter (ADR-threads-v1)
+- Sharing: a function called with both a crossing and a non-crossing `Shared` is written twice, plain and atomic (`F__atomic`), and each call goes to the instance its argument needs; a list of handles is now one sharing class (ADR-threads-v1 D4).
+- Runtime: at `user-pool = 1` a program's tasks run on its own thread in the single-threaded order, the user pool starts only at the first task that needs it, and `task::cores()` is the pool's size (ADR-threads-v1 D2, D6, D7).
+
+## [0.0.1574] — 2026-12-01
+
+**check: NK2104 for a main-line change or move of a binding a running task names (ADR-async-v7 D8) (#3026)**
+- NK2104 now refuses a main-line assignment, `mut` method, `mut` argument or move of a binding a running task names, in the task's window (ADR-async-v7 D8), where rustc's borrow error (NK1343) stood before.
+
+## [0.0.1573] — 2026-12-01
+
+**Builders' changes (#990)**
+- Tests: the cleanup branch and scope-join `it` programs now use `async { }` groups with value tasks (ADR-async-v7).
+- A value task (`async fn { … }`, in a tuple or a group) whose body holds a value with a failing cleanup no longer loses its other errors from the function's set (`error.full()` in the caller's `catch` was NK1245), and each pausing task of a group settles what it parks, so its cleanup failure joins its own error as its own entry.
+
+## [0.0.1572] — 2026-11-30
+
+**Builders' changes (#2988, #2997, #2998, #2999, #3001)**
+- A `catch` over an `async` group whose tasks fail with one error type can call `error.full()`: it prints the first failure with its site and crossings and each failure that joined it under "and then:" (was an internal error).
+- A group's failures of different error types are all kept: a later unread failure of another member of the function's error set now joins the first one instead of being dropped (ADR-async-v7 D21).
+- Fixed: a fatal error that passes a group's plain catch into a typed channel keeps the site it was raised at (it printed "raised below Nikaia; no site recorded").
+- A tuple of tasks read by field (`pair.0`) is accepted when a part is a task whose value is an open number, such as `async fn { 1 }`: the part is typed by its uses, as `let x = async fn { 1 }` is (ADR-async-v7 D6).
+- Fixed: `throw error` in a `catch` over an `async` group whose tasks fail with one error type passes on the original site, crossings and the failures that joined it (it re-raised at the handler and dropped them); `throw error` in a named catch inside a function that also prints no longer stops with an internal error.
+- Fixed: a function with a settle point runs its async group; a fatal error passes a plain catch over a block or an async group to the arm that names it
+
+## [0.0.1571] — 2026-11-30
+
+**Builders' changes**
+- Fixed: a task of an `async` group that crashes now cancels its siblings waiting at a pause, which hung before (ADR-async-v7 D3).
+- Changed: the language and compiler tests of task scopes and `overlap` catches now use `async` groups and task tuples.
+- Changed: the test of a block's joined failures runs as a Nikaia test of an `async` group.
+
+## [0.0.1570] — 2026-11-30
+
+**Name a lock touch by the parameter that holds it, mapped on through calls (#2953)**
+- Two tasks that call one function on two different locks are no longer refused with NK2104; the lock touch names the parameter that holds it and is mapped on through calls to the argument's binding.
+
+## [0.0.1569] — 2026-11-30
+
+**Builders' changes (#2951, #2952, #2967)**
+- Fixed: a group `async { … } catch { … }` in a function that throws nothing builds; its tasks fail in the box the catch opens, not in `task::Crashed` (rustc NK1343 before).
+- A group whose task panics under a catch now runs the catch with error typed task::Crashed (it used to fail in rustc with NK1343 and warn "Unreachable expression"), and a nested catch with exactly one named error reads that error's fields.
+- A later task's failure is no longer lost: in `(async a, async b)`, `f(async a, async b)` and `async a + async b`, every task starts before the expression, and a second failure joins the first with "and then:" (ADR-async-v7 D6, ADR-292 D5).
+
+## [0.0.1568] — 2026-11-30
+
+**Builders' changes (#2809)**
+- A task's fallback receives task::OverBudget and task::Crashed: `async(handle, admission: …) fn { … } catch { … }` whose task runs over its memory budget, or panics, runs its fallback with that error, with handle, detached, within: and pausing tasks alike (ADR-async-v7 D19, D22, D35); before, the program was refused with NK1343.
+- `let r = async { … } catch { … }` binds the group with its `catch` (ADR-async-v7 D9, D22 step 4) instead of drawing a false NK2110 as the value form of a block.
+- NK1134 on `(async a(), async b()) catch` names both rewrites, a fallback per task and `async { (async a(), async b()) } catch { … }`; `nikaia fix --only NK2124` rewrites an `overlap` under a `catch` into that group form, so the program keeps its fallback.
+- `async data[0]` over `[1, 2, 3]` (and `async 5`) no longer draws a false NK1245: a task's value is its expression's, typed by its uses like the expression itself.
+
+## [0.0.1567] — 2026-11-30
+
+**agent.nika gives the state of every issue an inlined issue names (#2964)**
+- Builder prompts list the state of every issue the inlined issues name, so a closed decision issue no longer reads as open (#2964).
+
 ## [0.0.1566] — 2026-11-29
 
 **Builders' changes (#2940)**

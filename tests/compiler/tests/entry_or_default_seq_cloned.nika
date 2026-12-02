@@ -1,6 +1,6 @@
 use std::collections
 
-// `Entry::or_default` and `Seq::cloned` (ADR-384, #1082).
+// `Entry::or_default` and `Seq::cloned` (ADR-collections-v4, #1082).
 struct Tally {
     count: i64 = 0,
     label: String = "none",

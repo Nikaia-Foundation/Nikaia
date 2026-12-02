@@ -501,7 +501,7 @@ pub fn sysroot_drift(files: ref Vec[(String, String)], dir: ref fs::Path) -> Vec
 /// write** (#2931, ADR-270 D22): a stale committed book is drift as a stale
 /// lowered file is.
 pub fn sysroot_proofs_drift(book: ref ProofsBook, dir: ref fs::Path) -> Vec[String] {
-    if proofs_book_as_recorded(book, dir) {
+    if proofs_book_covered(book, dir) {
         return []
     }
     return [PROOFS_FILE.clone()]

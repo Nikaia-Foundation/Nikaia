@@ -146,6 +146,8 @@ fn refused_at(source: &str, user_parallelism: &str) -> Option<String> {
         // A program, not a library (ADR-284 D4).
         false,
         None,
+        // No check asked before this one (#727).
+        None,
     )
     .err()
     .map(|error| format!("{error:#}"))
@@ -168,7 +170,7 @@ fn an_ordinary_value_crosses_into_a_task() {
     let clean = crossings(
         "struct Reading { name: String, temp: f64 }\n\
          fn report(text: String, counts: Vec[i64], r: Reading) throws {\n\
-             spawn fn { println(f\"{text} {counts.len()} {r.temp}\") }\n\
+             async(detached) fn { println(f\"{text} {counts.len()} {r.temp}\") }\n\
          }",
     );
     assert!(clean.is_empty(), "{clean:#?}");
@@ -187,7 +189,7 @@ fn a_value_whose_type_is_not_written_down_is_not_refused() {
     let clean = crossings(
         "use std::fs\n\nfn report(path: String) throws {\n\
              let handle = fs::map(path, fs::Root::Anywhere) catch { return }\n\
-             spawn fn { println(f\"{handle.len()}\") }\n\
+             async(detached) fn { println(f\"{handle.len()}\") }\n\
          }",
     );
     assert!(clean.is_empty(), "{clean:#?}");
@@ -206,7 +208,7 @@ fn a_value_whose_type_is_not_written_down_is_not_refused() {
 fn a_shared_crosses_into_a_task() {
     let clean = crossings(
         "fn zaehle(counts: Shared[Vec[i64]]) throws {\n\
-             spawn fn { println(f\"{counts.len()}\") }\n\
+             async(detached) fn { println(f\"{counts.len()}\") }\n\
          }",
     );
     assert!(clean.is_empty(), "{clean:#?}");
@@ -219,7 +221,7 @@ fn a_struct_that_holds_a_shared_crosses_into_a_task() {
     let clean = crossings(
         "struct Tally { hits: Shared[i64] }\n\
          fn zaehle(t: Tally) throws {\n\
-             spawn fn { println(f\"{t.hits}\") }\n\
+             async(detached) fn { println(f\"{t.hits}\") }\n\
          }",
     );
     assert!(clean.is_empty(), "{clean:#?}");
@@ -241,7 +243,7 @@ fn a_struct_that_holds_a_shared_crosses_into_a_task() {
 fn a_lock_goes_into_a_task_of_our_own() {
     let clean = crossings(
         "fn zaehle(counter: SharedMut[i32]) throws {\n\
-             spawn fn { println(f\"{counter.get()}\") }\n\
+             async(detached) fn { println(f\"{counter.get()}\") }\n\
          }",
     );
     assert!(
@@ -313,7 +315,7 @@ fn a_lock_does_not_go_into_code_nothing_describes() {
     assert!(
         crossings(
             "fn zaehle(counter: SharedMut[i32]) throws {\n\
-             spawn fn { println(f\"{counter.get()}\") }\n\
+             async(detached) fn { println(f\"{counter.get()}\") }\n\
          }",
         )
         .is_empty()
@@ -365,7 +367,7 @@ fn a_shared_does_not_go_into_a_call_this_compiler_cannot_see() {
     assert!(
         crossings(
             "fn ueber(handle: Shared[String]) throws {\n\
-             spawn fn { println(f\"{handle}\") }\n\
+             async(detached) fn { println(f\"{handle}\") }\n\
          }",
         )
         .is_empty()
@@ -407,10 +409,10 @@ fn a_call_this_compiler_can_see_is_not_a_crossing() {
 fn the_verdict_is_the_same_at_both_settings() {
     for source in [
         "fn zaehle(counts: Shared[Vec[i64]]) throws {\n\
-             spawn fn { println(f\"{counts.len()}\") }\n\
+             async(detached) fn { println(f\"{counts.len()}\") }\n\
          }",
         "fn zaehle(counter: SharedMut[i32]) throws {\n\
-             spawn fn { println(f\"{counter.get()}\") }\n\
+             async(detached) fn { println(f\"{counter.get()}\") }\n\
          }",
     ] {
         // The analysis never sees a switch, so there is one verdict to compare.
@@ -456,7 +458,7 @@ fn the_verdict_is_the_same_at_both_settings() {
 fn the_shared_half_of_part_ii_12_2s_counter_no_longer_refuses() {
     let source = "fn zaehle(counter: SharedMut[i32]) throws {\n\
                       counter.access(fn(a) { a })\n\
-                      spawn fn { println(f\"{counter.get()}\") }\n\
+                      async(detached) fn { println(f\"{counter.get()}\") }\n\
                   }";
     for setting in ["no", "yes"] {
         assert_eq!(refused_at(source, setting), None, "at `{setting}`");
@@ -859,7 +861,7 @@ fn a_described_type_that_may_not_cross_is_refused_into_a_task() {
         &describing("crosses = false\n"),
         "fn ueber() throws {\n\
              let handle = fremd::ortsgebunden(\"nicht Send\")\n\
-             spawn fn { println(f\"{handle}\") }\n\
+             async(detached) fn { println(f\"{handle}\") }\n\
          }",
     );
     assert_eq!(found.len(), 1, "exactly one refusal: {found:#?}");
@@ -880,7 +882,7 @@ fn a_described_type_that_may_not_cross_is_refused_into_a_task() {
             &describing(""),
             "fn ueber() throws {\n\
                  let handle = fremd::ortsgebunden(\"nicht Send\")\n\
-                 spawn fn { println(f\"{handle}\") }\n\
+                 async(detached) fn { println(f\"{handle}\") }\n\
              }",
         )
         .is_empty(),

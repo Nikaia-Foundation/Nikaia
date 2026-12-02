@@ -75,7 +75,7 @@ impl ProverState {
         while !next.is_empty() {
             let f = match next.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
             if f == to { return true; }
-            if seen.contains(&f) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&f)) { continue; }
             seen.insert(nikaia_std::block::Text::from(f.to_string()));
             for (caller, callee) in self.edges.iter() { if *caller == f { next.push(nikaia_std::block::Text::from(callee.to_string())); } }
         }
@@ -86,10 +86,10 @@ impl ProverState {
         if self.collecting || !counts { return; }
         let owner = match carrying_function(function) { Some(__nikaia_value) => __nikaia_value, None => return };
         let posts = match standing_posts(&self.postconditions, &owner) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let returned = lin_term(value, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&self.pinned, scope, name) }, &mut arena.nodes);
+        let returned = lin_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&self.pinned, scope, name) }, &mut arena.nodes);
         let mut unshadowed = true;
         for p in params.iter() {
-            let key = if scope.entry.contains_key(p) { nikaia_std::block::Text::from(p.to_string()) } else { length_of(p) };
+            let key = if scope.entry.contains_key(nikaia_std::index::as_text(&p)) { nikaia_std::block::Text::from(p.to_string()) } else { length_of(p) };
             let at_entry = nikaia_std::index::or(*nikaia_std::index::get(&scope.entry, &key), || -1);
             if at_entry < 0 || !arena.is_the_variable(at_entry, &key) {
                 unshadowed = false;
@@ -109,7 +109,7 @@ impl ProverState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || "".into());
-                    ready = unshadowed && !on.is_empty() && (returned.is_some() || !read.contains(&result_name()));
+                    ready = unshadowed && !on.is_empty() && (returned.is_some() || !read.contains(nikaia_std::index::as_text(&(result_name()))));
                     let rest = nikaia_std::index::or(name.strip_prefix(&*result_name()), || std::convert::AsRef::<str>::as_ref(name));
                     given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&format!("{}{}", on, rest)));
                 }
@@ -125,11 +125,30 @@ impl ProverState {
     pub(crate) fn through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, claim: i64, base: Vec<i64>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<String> {
         let mut facts = base;
         let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut pasted = false;
         texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            facts.extend(loop_facts(arena, record, &held));
+            let mut past = loop_facts(arena, record, &held);
+            if !record.past.is_empty() {
+                pasted = true;
+                let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+                for (name, earlier) in record.past.iter() { given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier)); }
+                let mut renamed: Vec<i64> = vec![];
+                renamed.reserve(past.iter().size_hint().0); for fact in past.iter() {
+                    let fact = nikaia_std::num::value(fact);
+                    renamed.push(arena.substitute(fact, &given));
+                }
+                past = renamed;
+            }
+            if record.guard.is_empty() { facts.extend(past); } else {
+                let on = arena.and(record.guard.copy_owned());
+                let off = arena.not(on);
+                let all = arena.and(past);
+                facts.push(arena.or(vec![off, all]));
+            }
             texts.push(loop_found_text(arena, record, &held));
         }
+        if pasted && scope.around.is_empty() { facts.extend(scope.history.iter().cloned()); }
         if !scope.around.is_empty() {
             facts.extend(scope.history.iter().cloned());
             texts.reserve(scope.around.iter().size_hint().0); for record in scope.around.iter() {
@@ -148,8 +167,8 @@ impl ProverState {
     }
     pub(crate) fn loop_invariant(&mut self, arena: &mut logic::TermArena, record: &LoopRecord, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<LoopFound> {
         let key = loop_key(&arena, record);
-        if self.loops_failed.contains(&key) { return None; }
-        if !self.loops_found.contains_key(&key) {
+        if self.loops_failed.contains(nikaia_std::index::as_text(&key)) { return None; }
+        if !self.loops_found.contains_key(nikaia_std::index::as_text(&key)) {
             let mut asked: Vec<i64> = vec![];
             let recorded: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&self.loops_recorded, &record.start), || "").to_string());
             let mut found: Option<LoopFound> = None;
@@ -199,7 +218,7 @@ impl ProverState {
     pub(crate) fn an_assert(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, cond: &Expr, written: &str, names: &collections::BTreeSet<String>, message: Option<String>, span: Span, scope: &mut ProverScope, at: &ProverWhere, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> AssertOutcome {
         let mut outcome = AssertOutcome { held: ClaimHeld::ByTheTest, findings: vec![] };
         if self.in_test { return outcome; }
-        let claim = claim_term(cond, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&self.pinned, &scope, name) }, &mut arena.nodes);
+        let claim = claim_term(cond, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&self.pinned, &scope, name) }, &mut arena.nodes);
         let at_byte = span.start as i64;
         if self.collecting && at.posts && !at.lambda && claim.is_some() {
             let function = carrying_function((at.function).as_deref());
@@ -208,7 +227,7 @@ impl ProverState {
                 let term = scope.postcondition_at(arena, nikaia_std::index::or(claim, || 0), nikaia_std::index::or(returned.as_deref(), || ""), &at.params);
                 if term.is_some() {
                     let owner = nikaia_std::index::or(function, || "".into());
-                    let mut posts = nikaia_std::index::or(self.candidates.remove(&owner), || vec![].into());
+                    let mut posts = nikaia_std::index::or(self.candidates.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
                     let mut again = false;
                     for post in posts.iter() { if post.written == written { again = true; } }
                     if !again { posts.push(PostClaim { term: nikaia_std::index::or(term, || 0), written: nikaia_std::block::Text::from(written.to_string()) }); }
@@ -243,9 +262,9 @@ impl ProverState {
             with_history = Some(all);
         }
         let mut only_params = !names.is_empty();
-        for n in names.iter() { if !at.params.contains(n) { only_params = false; } }
+        for n in names.iter() { if !at.params.contains(nikaia_std::index::as_text(&n)) { only_params = false; } }
         let mut tainted_name: Option<String> = None;
-        for n in names.iter() { if tainted_name.is_none() && scope.tainted.contains(n) { tainted_name = Some(nikaia_std::block::Text::from(n.to_string())); } }
+        for n in names.iter() { if tainted_name.is_none() && scope.tainted.contains(nikaia_std::index::as_text(&n)) { tainted_name = Some(nikaia_std::block::Text::from(n.to_string())); } }
         let tainted_claim = tainted_name.is_some();
         let mut refuted: Option<collections::BTreeMap<String, i64>> = None;
         if claim.is_some() && !tainted_claim {
@@ -301,7 +320,7 @@ impl ProverState {
                     let mut computed: Option<String> = None;
                     if !as_written { computed = Some(arena.text(nikaia_std::index::or(term, || 0))); }
                     let pre = PreClaim { term: nikaia_std::index::or(term, || 0), written: nikaia_std::block::Text::from(written.to_string()), computed, message, origin: None, site: None };
-                    let mut found = nikaia_std::index::or(self.preconditions.remove(&function), || Precondition::none());
+                    let mut found = nikaia_std::index::or(self.preconditions.remove(nikaia_std::index::as_text(&function)), || Precondition::none());
                     found.claims.push(pre);
                     self.preconditions.insert(nikaia_std::block::Text::from(function.to_string()), found);
                 }
@@ -457,7 +476,7 @@ impl ProverState {
         for arg in args.iter() {
             if ((k) as usize) >= params.len() { break; }
             let param = unsafe { nikaia_std::proven::read(&params, (k) as usize) };
-            let given = lin_term(arg, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(&self.pinned, scope, name) }, &mut arena.nodes);
+            let given = lin_term(arg, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&self.pinned, scope, name) }, &mut arena.nodes);
             if given.is_some() { given_by.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(given, || 0)); }
             let given_length = length_given(arena, words, arg, scope, &self.pinned);
             if given_length.is_some() { given_by.insert(length_of(param), nikaia_std::index::or(given_length, || 0)); }
@@ -479,7 +498,7 @@ impl ProverState {
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(goal, &mut names);
             let mut tainted = false;
-            for name in names.iter() { if scope.tainted.contains(name) { tainted = true; } }
+            for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { tainted = true; } }
             if tainted && check.index {
                 let found = self.outside_call(arena, callee, check, goal, &at_call, span, scope, &mut *ask, &mut *model, outside);
                 if found.is_some() { findings.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
@@ -514,7 +533,7 @@ impl ProverState {
         arena.variables(goal, &mut names);
         let mut first: String = String::from("");
         for name in names.iter() {
-            if scope.tainted.contains(name) {
+            if scope.tainted.contains(nikaia_std::index::as_text(&name)) {
                 first = nikaia_std::block::Text::from(name.to_string());
                 break;
             }
@@ -560,18 +579,18 @@ impl ProverState {
         if at.lambda { return; }
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         arena.variables(check.term, &mut names);
-        for name in names.iter() { if scope.tainted.contains(name) { return; } }
+        for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
         let carried = scope.precondition_at(arena, check.term, &at.params);
         if carried.is_none() && scope.claim_at_entry(arena, check.term, &at.params).is_none() { return; }
         if is_proved(&ask(&arena, &scope.facts, check.term)) || refuting_values(arena, &scope.facts, check.term, &mut *ask, &mut *model).is_some() { return; }
         let term = match carried { Some(__nikaia_value) => __nikaia_value, None => {
             let claim = match scope.claim_at_entry(arena, check.term, &at.params) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let mut open = nikaia_std::index::or(self.unstated.remove(&owner), || vec![].into());
+            let mut open = nikaia_std::index::or(self.unstated.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
             open.push(UnwrittenCheck { term: claim, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
             self.unstated.insert(owner, open);
             return;
         } };
-        let mut found = nikaia_std::index::or(self.unwritten.remove(&owner), || vec![].into());
+        let mut found = nikaia_std::index::or(self.unwritten.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
         found.push(UnwrittenCheck { term, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
         self.unwritten.insert(owner, found);
     }
@@ -599,14 +618,14 @@ impl ProverState {
         if refuting_values(arena, &scope.facts, claim, &mut *ask, &mut *model).is_some() { return; }
         let term = match scope.precondition_at(arena, claim, params) { Some(__nikaia_value) => __nikaia_value, None => return };
         let carried = PreClaim { term, written: nikaia_std::block::Text::from(pre.written.to_string()), computed: Some(arena.text(term)), message: claim_text_of((pre.message).as_deref()), origin: Some(nikaia_std::index::or(claim_text_of((pre.origin).as_deref()), || nikaia_std::block::Text::from(callee.to_string()).into())), site: Some(site) };
-        let mut found = nikaia_std::index::or(self.preconditions.remove(&owner), || Precondition::none());
+        let mut found = nikaia_std::index::or(self.preconditions.remove(nikaia_std::index::as_text(&owner)), || Precondition::none());
         found.claims.push(carried);
         self.preconditions.insert(owner, found);
     }
 }
 
 pub(crate) fn unread_name(names: &collections::BTreeSet<String>, scope: &ProverScope) -> Option<String> {
-    for n in names.iter() { if scope.locals.contains(n) && !scope.ints.contains(n) && !scope.ints.contains(&length_of(n)) { return Some(nikaia_std::block::Text::from(n.to_string())); } }
+    for n in names.iter() { if scope.locals.contains(nikaia_std::index::as_text(&n)) && !scope.ints.contains(nikaia_std::index::as_text(&n)) && !scope.ints.contains(nikaia_std::index::as_text(&(length_of(n)))) { return Some(nikaia_std::block::Text::from(n.to_string())); } }
     None
 }
 
@@ -617,13 +636,13 @@ pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClai
     for arg in args.iter() {
         if ((k) as usize) >= params.len() { break; }
         let param = unsafe { nikaia_std::proven::read(&params, (k) as usize) };
-        let term = lin_term(arg, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes);
+        let term = lin_term(arg, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes);
         if term.is_some() { args_given.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(term, || 0)); }
         match arg {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let length = length_of(words.resolve(name));
-                if scope.ints.contains(&length) {
+                if scope.ints.contains(nikaia_std::index::as_text(&length)) {
                     let known = arena.var(&length);
                     args_given.insert(length_of(param), known);
                 }
@@ -675,14 +694,14 @@ pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: 
                 arena.variables(alt.guard, &mut read);
                 arena.variables(alt.value, &mut read);
             }
-            if !names.contains(bound) && !summed_ties(&read, &names) { continue; }
+            if !names.contains(nikaia_std::index::as_text(&bound)) && !summed_ties(&read, &names) { continue; }
             names.insert(nikaia_std::block::Text::from(bound.to_string()));
             names.extend(read);
         }
         grown = (names.len() as i64) != before;
     }
     let mut out: Vec<String> = vec![];
-    for (bound, _) in scope.summed.iter() { if names.contains(bound) { out.push(nikaia_std::block::Text::from(bound.to_string())); } }
+    for (bound, _) in scope.summed.iter() { if names.contains(nikaia_std::index::as_text(&bound)) { out.push(nikaia_std::block::Text::from(bound.to_string())); } }
     out
 }
 
@@ -700,12 +719,12 @@ pub(crate) fn leaned_notes(arena: &logic::TermArena, scope: &ProverScope, names:
         grown = (read.len() as i64) != before;
     }
     let mut notes: Vec<String> = vec![];
-    for (name, said) in scope.leaned.iter() { if read.contains(name) { notes.extend(said.iter().cloned()); } }
+    for (name, said) in scope.leaned.iter() { if read.contains(nikaia_std::index::as_text(&name)) { notes.extend(said.iter().cloned()); } }
     notes
 }
 
 pub(crate) fn summed_ties(read: &collections::BTreeSet<String>, names: &collections::BTreeSet<String>) -> bool {
-    for n in read.iter() { if names.contains(n) { return true; } }
+    for n in read.iter() { if names.contains(nikaia_std::index::as_text(&n)) { return true; } }
     false
 }
 
@@ -757,11 +776,11 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
             let count: i64 = items.len() as i64;
             return Some(arena.int(count));
         },
-        Expr::ListRepeat { count, .. } => { let count = nikaia_std::boxed::open(count); return lin_term(count, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) },
+        Expr::ListRepeat { count, .. } => { let count = nikaia_std::boxed::open(count); return lin_term(count, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) },
         Expr::Variable(name, _) => {
             let name = *name;
             let length = length_of(words.resolve(name));
-            if !scope.ints.contains(&length) { return None; }
+            if !scope.ints.contains(nikaia_std::index::as_text(&length)) { return None; }
             return Some(arena.var(&length));
         },
         Expr::Index { index, .. } => {
@@ -769,8 +788,8 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
             match index {
                 Expr::Range { start, end, inclusive, .. } => {
                     let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
-                    let from = match lin_term(start, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    let to = match lin_term(end, words, &mut |name| { scope.ints.contains(name) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let from = match lin_term(start, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let to = match lin_term(end, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let span = arena.sub(to, from);
                     if inclusive {
                         let one = arena.int(1);
@@ -781,6 +800,11 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
                 _ => return None,
             }
         },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !args.is_empty() || words.resolve(method) != "clone" { return None; }
+            return length_given(arena, words, receiver, scope, pinned);
+        },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             if args.len() != 1 { return None; }
@@ -788,7 +812,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
                 Expr::Variable(callee, _) => {
                     let callee = *callee;
                     let named = words.resolve(callee);
-                    if named == "Bytes" && !scope.locals.contains(named) { return length_given(arena, words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, scope, pinned); }
+                    if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return length_given(arena, words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, scope, pinned); }
                 },
                 _ => { },
             }
@@ -799,14 +823,14 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
 }
 
 pub(crate) fn prover_pinned(pinned: &collections::BTreeMap<String, i64>, scope: &ProverScope, name: &str) -> Option<i64> {
-    if !name.starts_with("result@") && !name.starts_with("divisor@") && scope.locals.contains(name) { return None; }
+    if !name.starts_with("result@") && !name.starts_with("divisor@") && scope.locals.contains(nikaia_std::index::as_text(&name)) { return None; }
     (*nikaia_std::index::get(&pinned, name)).copied()
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, read: &collections::BTreeSet<String>, params: &[String], args: &[Expr], scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>, given_by: &mut collections::BTreeMap<String, i64>) {
     for v in read.iter() {
-        if given_by.contains_key(v) { continue; }
+        if given_by.contains_key(nikaia_std::index::as_text(&v)) { continue; }
         for k in 0..params.len() as i64 {
             if ((k) as usize) < args.len() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(v)), AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&params, (k) as usize) })), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
                 let written = nikaia_std::block::Text::from(nikaia_std::index::or(v.strip_prefix(&*format!("{}.", *unsafe { nikaia_std::proven::read(&params, (k) as usize) })), || "").to_string());
@@ -843,7 +867,7 @@ pub(crate) fn given_path(arena: &mut logic::TermArena, words: &winnow_grammar::I
     let named = path_of(arg, words);
     if named.is_some() {
         let target = format!("{}.{}", nikaia_std::index::or(named.as_deref(), || ""), rest);
-        if !scope.ints.contains(&target) && !rest.starts_with(&*property_mark()) { return None; }
+        if !scope.ints.contains(nikaia_std::index::as_text(&target)) && !rest.starts_with(&*property_mark()) { return None; }
         return Some(arena.var(&target));
     }
     match arg {
@@ -869,10 +893,10 @@ pub(crate) fn given_path(arena: &mut logic::TermArena, words: &winnow_grammar::I
                     if counted {
                         let list = match path_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return length_given(arena, words, value, scope, pinned) };
                         let length = length_of(&list);
-                        if !scope.ints.contains(&length) { return None; }
+                        if !scope.ints.contains(nikaia_std::index::as_text(&length)) { return None; }
                         return Some(arena.var(&length));
                     }
-                    return lin_term(value, words, &mut |n| { scope.ints.contains(n) }, &mut |n| { prover_pinned(pinned, scope, n) }, &mut arena.nodes);
+                    return lin_term(value, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(pinned, scope, n) }, &mut arena.nodes);
                 }
             }
             return None;
@@ -882,7 +906,7 @@ pub(crate) fn given_path(arena: &mut logic::TermArena, words: &winnow_grammar::I
 }
 
 pub(crate) fn every_given(names: &collections::BTreeSet<String>, args_given: &collections::BTreeMap<String, i64>) -> bool {
-    for name in names.iter() { if !args_given.contains_key(name) { return false; } }
+    for name in names.iter() { if !args_given.contains_key(nikaia_std::index::as_text(&name)) { return false; } }
     true
 }
 
@@ -938,7 +962,7 @@ pub(crate) fn values_given(arena: &logic::TermArena, given_by: &collections::BTr
     let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, term) in given_by.iter() {
         let term = nikaia_std::num::value(term);
-        if !read.contains(name) { continue; }
+        if !read.contains(nikaia_std::index::as_text(&name)) { continue; }
         let value = match arena.int_value(term, values) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.insert(nikaia_std::block::Text::from(name.to_string()), value);
     }

@@ -33,7 +33,7 @@ fn main() throws {
     let address = listener.address()
     println(f\"bound {address.len() > 10}\")
 
-    let asking = spawn fn() { talk(address) catch { } }
+    let asking = async(detached) fn() { talk(address) catch { } }
 
     let mut connection = listener.accept()
     let asked = connection.read()
@@ -126,7 +126,9 @@ fn a_program_binds_a_socket_and_both_ends_talk() {
 /// runtime before it can bind one.
 #[test]
 fn nothing_in_the_program_says_how_it_waits() {
-    for forbidden in ["async", "await", "epoll", "io_uring", "Runtime", "poll"] {
+    // `async(detached)` starts the task and names no runtime: `async` colors
+    // nothing (ADR-async-v7 D5), so the word itself is not what is forbidden.
+    for forbidden in ["async fn", "await", "epoll", "io_uring", "Runtime", "poll"] {
         assert!(
             !BOTH_ENDS.contains(forbidden),
             "a program that binds a socket says `{forbidden}`"
@@ -149,7 +151,7 @@ fn talk(address: String) throws {
 fn main() throws {
     let listener = net::listen(\"127.0.0.1:0\")
     let address = listener.address()
-    let asking = spawn fn() { talk(address) catch { } }
+    let asking = async(detached) fn() { talk(address) catch { } }
     let mut connection = listener.accept()
     let asked = connection.read()
     println(f\"server read {asked.text()}\")

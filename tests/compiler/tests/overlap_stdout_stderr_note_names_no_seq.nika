@@ -1,9 +1,0 @@
-fn a() -> i64 { println("a") catch {}; 1 }
-fn b() -> i64 { eprintln("b") catch {}; 2 }
-fn main() throws {
-    let (x, y) = overlap {
-        a()
-        b()
-    }
-    println(f"{x} {y}")
-}

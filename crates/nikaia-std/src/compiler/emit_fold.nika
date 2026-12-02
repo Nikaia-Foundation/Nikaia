@@ -50,14 +50,29 @@ impl EmitState {
             Expr::Closure { .. } => true,
             else => false,
         }
-        if held {
+        // **A text accumulator is owned** (#2770): the checker typed it
+        // `String` whatever view the `init` hands over, so the maker hands
+        // back `Text::from` of that view, a maker's own result as well. A
+        // view is a reference the maker copies, so a name is not cloned.
+        let text = self.facts.fold_text_inits.contains(id_of(spec.init) as i64)
+        if text {
+            out.push("|| nikaia_std::block::Text::from(")
+        }
+        if held && !text {
             out.push("|| (")
-        } else if !maker {
+        } else if text && maker && !held {
+            out.push("(")
+        } else if !maker && !text {
             out.push("|| ")
         }
         self.emit_expr(world, walk, out, host, spec.init, 0, EmitFlow::plain(), EmitScope::plain())
-        if held {
+        if held && !text {
             out.push(").clone()")
+        } else if text && maker && !held {
+            out.push(")()")
+        }
+        if text {
+            out.push(")")
         }
         out.push(", ")
         self.emit_fold_step(world, walk, out, host, spec.step)

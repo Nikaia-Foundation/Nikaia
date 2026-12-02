@@ -2,14 +2,14 @@
 //
 // **Views, reads and casts the emitter has to be told about** - moved from the
 // compiler's checker (ADR-294, #125, #558, C-5a): a view compared with a value
-// (ADR-081 D1), a lookup's key lent (0.0.235), a map's read kept (ADR-293 D15),
+// (ADR-081 D1), a lookup's key lent (0.0.235), a map's read kept (ADR-collections-v4 D26),
 // the parts of a `mut` parameter an arm took out (ADR-094 D7), a read of a
 // name, a cast over a lent binding, and a cast's width (ADR-233 D4).
 
 use std::collections
 
 /// Whether a ledger entry takes a count in `usize` as its first argument
-/// (ADR-293 D20): the entry and not the method's name.
+/// (ADR-chain-loop-v2 D8): the entry and not the method's name.
 fn check_counts_first(key: ref String) -> bool {
     return key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by" || key == "Seq::nth" || key == "Vec::get" || key == "Vec::chunks" || key == "Vec::windows" || key == "Vec::insert" || key == "Vec::remove" || key == "Vec::swap_remove" || key == "Vec::truncate" || key == "Vec::resize" || key == "Vec::swap" || key == "Array::swap" || key == "str::splitn" || key == "str::repeat" || key == "String::insert_str"
 }
@@ -85,7 +85,7 @@ fn check_reads_a_cut_beside_bytes(side: ref Expr, other: ref Ty) -> bool {
 }
 
 impl CheckState {
-    /// **A count the language below takes in `usize`** (ADR-293 D20), recorded
+    /// **A count the language below takes in `usize`** (ADR-chain-loop-v2 D8), recorded
     /// for the emitter by the entry the call resolved to - so a method of the
     /// program's own that happens to be called `take` is not converted.
     fn counts_in_usize(ref mut self, key: ref String, args: ref Vec[Expr]) sync {
@@ -97,7 +97,7 @@ impl CheckState {
         }
     }
 
-    /// **A map's read kept where a `T?` of its own is wanted** (ADR-293 D15): the
+    /// **A map's read kept where a `T?` of its own is wanted** (ADR-collections-v4 D26): the
     /// read is a view of what the map keeps, so a value that copies is copied out
     /// and one that does not is refused with the copy to write.
     fn a_map_read_kept(ref mut self, world: ref CheckWorld, found: ref Ty, want: ref Ty, value: ref Expr, span: ref Span) sync {
@@ -167,7 +167,7 @@ impl CheckState {
         self.findings.push(check_refusal("NK1102", span, f"This keeps a `{want.shown()}` of its own, and a map's read is a view of what the map keeps.", ["Nikaia never makes a copy behind your back, so the copy is written where it happens."], "Write `?.clone()` after the read: `m[k]?.clone()`."))
     }
 
-    /// **A map's read a lambda hands back** (ADR-293 D15): the lambda's result
+    /// **A map's read a lambda hands back** (ADR-collections-v4 D26): the lambda's result
     /// is a `T?` of its own, so a value that copies is copied out, as a kept
     /// read is. One that does not copy stays the view it was.
     fn a_map_read_handed_back(ref mut self, world: ref CheckWorld, found: ref Ty, body: ref Block) sync {
@@ -190,7 +190,7 @@ impl CheckState {
     }
 
     /// **A map's read, past a jump, assigned to a place that owns its value**
-    /// (ADR-293 D15, #492): `x = m[k] ?? return …` reads a view of what the map
+    /// (ADR-collections-v4 D26, #492): `x = m[k] ?? return …` reads a view of what the map
     /// keeps, as `let found = m[k] ?? return …` binds one.
     fn a_map_read_assigned(ref mut self, world: ref CheckWorld, into: ref Ty, value: ref Expr, span: ref Span) sync {
         match value {
@@ -223,6 +223,13 @@ impl CheckState {
                     if self.copies_in_the_package.contains(name) {
                         return true
                     }
+                    let contract = world.library.types[name] ?? return false
+                    return contract.copies
+                }
+                // **A view of a vector is the vector** (ADR-279 D8, ADR-377,
+                // #3084): a described type that copies does so whatever its
+                // arguments, `simd::Fixed[u8, 4]` as `simd::Fixed`.
+                if view {
                     let contract = world.library.types[name] ?? return false
                     return contract.copies
                 }
@@ -331,8 +338,17 @@ impl CheckState {
         // whether it arrived as one or as a view of one is not this checker's
         // to know - so it is read as the number either is. A literal has no
         // type of its own here, so it is asked by its form.
-        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right)
-        let number_right = right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left)
+        // **A view of a number beside a number whose type its use decides**
+        // (#2944): `kv.1 > 1` and `kv.1 > r * 50` over a map's `iter()`
+        // pairs, a `&i64` below beside an integer written out or an open
+        // one, read the number out of the view as well. A lent name not
+        // typed here may be a view itself, which compares with the view.
+        let open_right = check_number_by_form(rhs) || (right.is_unknown() && !self.a_lent_name(world, rhs))
+        let open_left = check_number_by_form(lhs) || (left.is_unknown() && !self.a_lent_name(world, lhs))
+        let number_left = (left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right))
+            || (copies_as_a_view(left) && open_right)
+        let number_right = !number_left && ((right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left))
+            || (copies_as_a_view(right) && open_left))
         let here = at.start as i64
         if number_left {
             let added = self.facts.compared_numbers.insert((here, "lhs"))
@@ -405,22 +421,17 @@ impl CheckState {
         }
         // **Text looked up in a map or a set of views of text** - its own, a
         // view, a name lent either - as the `str` it holds, which such a key
-        // borrows as (#659); a literal is one already.
-        if !a_string && names_text(ty) && check_reads_keyed_by_views(on) {
+        // borrows as (#659); a literal is one already. **So is text looked up
+        // in a map of owned text** (#2891): the text tiers may have made its
+        // key a view or its own per value (ADR-282 D14), which the checker
+        // reads as owned text (D15) and which borrows only as `str`.
+        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) {
             self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed)
             return
         }
         // **A name that copied a value the ledger copies** out of a place
         // (`Symbol`) holds the value, not a view, below: it is lent with `&`.
         let copied = (self.a_lent_let(world, given) || self.a_lent_name(world, given)) && a_ledger_copies(unviewed_type(ty), [world.library])
-        // **A text part of a tuple a walk lends is a reference already**
-        // (#688, #1190), `&String` or `&&str` below even where its type is a
-        // view: a map or a set keyed by text looks it up as the `str` it
-        // holds, where passing it as it is would be `&&str` (#1831).
-        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed)
-            return
-        }
         // A cut of a `Bytes` is a `&[u8]` below already (#1345).
         if (ty.is_a_view() && !copied) || a_string || self.facts.bytes_cuts.contains(id_of(given) as i64) {
             return
@@ -457,14 +468,6 @@ impl CheckState {
         // below's default.
         if ty.is_unknown() && !a_number && !check_reads_keyed_by_numbers(on) {
             let added = self.facts.lookup_keys.insert(node)
-            return
-        }
-        // **A lambda's text item a walk lends is a reference already** (#1190):
-        // `filter` after a `map` hands `&String` below, whatever its type
-        // says, so a map or a set keyed by text looks it up as the `str` it
-        // holds, where a `&` would make it `&&String`.
-        if names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((node, false), FactKeyForm::Viewed)
             return
         }
         let added = self.facts.lent_args.insert(node)
@@ -593,18 +596,6 @@ fn check_reads_keyed_by_text(on: ref Ty) -> bool sync {
             let base = type_last_segment(name)
             let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set"
             keyed && args.len() > 0 && names_text(args[0])
-        },
-        else => false,
-    }
-}
-
-/// Whether `on` is a map or a set whose keys are views of text (#659).
-fn check_reads_keyed_by_views(on: ref Ty) -> bool sync {
-    return match on {
-        Ty::Named { name, args, .. } => {
-            let base = type_last_segment(name)
-            let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set"
-            keyed && args.len() > 0 && args[0].is_a_view() && names_text(args[0])
         },
         else => false,
     }

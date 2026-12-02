@@ -339,10 +339,39 @@ impl ProverState {
     fn through_loops(ref mut self, mut arena: logic::TermArena, scope: ref ProverScope, claim: i64, base: Vec[i64], ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync) -> String? {
         let mut facts = base
         let mut texts: Vec[String] = []
+        let mut pasted = false
         for record in scope.loops {
             let held = self.loop_invariant(arena, record, ask) ?? continue
-            facts.extend(loop_facts(arena, record, held))
+            let mut past = loop_facts(arena, record, held)
+            if !record.past.is_empty() {
+                pasted = true
+                // Said of the values a later loop started from (#2888).
+                let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+                for (name, earlier) in record.past {
+                    given.insert(name.clone(), arena.var(earlier))
+                }
+                let mut renamed: Vec[i64] = []
+                for fact in past {
+                    renamed.push(arena.substitute(fact, given))
+                }
+                past = renamed
+            }
+            if record.guard.is_empty() {
+                facts.extend(past)
+            } else {
+                // A loop on one side of a branch: what holds past it holds
+                // on that side's path (ADR-361 D9, #2887).
+                let on = arena.and(record.guard.clone())
+                let off = arena.not(on)
+                let all = arena.and(past)
+                facts.push(arena.or([off, all]))
+            }
             texts.push(loop_found_text(arena, record, held))
+        }
+        if pasted && scope.around.is_empty() {
+            // What ties those values to the names now stands among the
+            // earlier values (#2888).
+            facts.extend(scope.history.clone())
         }
         if !scope.around.is_empty() {
             // The ties to the head of the turn may stand among the earlier
@@ -1367,6 +1396,13 @@ fn length_given(mut arena: logic::TermArena, words: ref winnow_grammar::Interner
                 },
                 else => return null,
             }
+        },
+        // A copy is as long as what it copies (#2890).
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if !args.is_empty() || words.resolve(method) != "clone" {
+                return null
+            }
+            return length_given(arena, words, receiver, scope, pinned)
         },
         Expr::Call { func, args, .. } => {
             if args.len() != 1 {

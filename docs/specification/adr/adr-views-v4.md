@@ -29,7 +29,7 @@ not refused (D7); `NK1131` stands where a field is bound or passed;
 view, and giving an argument up while viewed is allowed (D8, D9);
 [ADR-tether-v1](adr-tether-v1.md) D3, D13, D23, D24 (no implicit copy, the walk, the keep):
 leaned on, unchanged;
-[ADR-293](adr-293.md) D31, D32 (an assignment gives back what was taken);
+[ADR-collections-v4](adr-collections-v4.md) D41, D42 (an assignment gives back what was taken);
 [ADR-282](adr-282.md) D7 (a copy is written or refused, never inserted);
 [ADR-356](adr-356.md) (a `for` head is a `let`'s pattern);
 [ADR-118](adr-118.md) (a binding is immutable unless it says `mut`);

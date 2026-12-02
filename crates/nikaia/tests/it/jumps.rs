@@ -123,7 +123,7 @@ fn a_continue_in_a_task_cannot_reach_the_loop_outside_it() {
     let (code, message) = one("fn f(n: i64) -> i64 {\n\
          \x20   let mut t = 0\n\
          \x20   while t < n {\n\
-         \x20       spawn fn { continue }\n\
+         \x20       async(detached) fn { continue }\n\
          \x20       t += 1\n\
          \x20   }\n\
          \x20   return t\n\
@@ -280,7 +280,7 @@ fn a_break_at_the_end_of_its_block_is_silent() {
 fn a_jump_the_checker_walk_misses_is_still_not_emitted() {
     let source = "grammar Nums {\n\
          \x20   rule N -> i64 = d:i64 -> { d }\n\
-         \x20   entry rule file -> i64 = fold(N, zero, fn(acc, m) { let h = spawn fn { break } })\n\
+         \x20   entry rule file -> i64 = fold(N, zero, fn(acc, m) { let h = async(detached) fn { break } })\n\
          }\n\
          \n\
          fn zero() -> i64 { return 0 }\n";
@@ -302,7 +302,7 @@ fn a_jump_the_checker_walk_misses_is_still_not_emitted() {
 fn the_backstop_lets_a_loop_written_inside_the_task_through() {
     let rust = lowered(
         "fn f(n: i64) -> i64 {\n\
-         \x20   let h = spawn fn {\n\
+         \x20   let h = async(detached) fn {\n\
          \x20       for i in 0..<n {\n\
          \x20           break\n\
          \x20       }\n\
@@ -484,7 +484,7 @@ fn a_bare_brace_led_form_is_still_refused_in_a_head() {
 #[test]
 fn a_forgotten_handle_is_refused() {
     let (code, message) = one("fn f() throws {\n\
-         \x20   let h = spawn fn { 1 }\n\
+         \x20   let h = async(detached) fn { 1 }\n\
          \x20   println(\"x\")\n\
          }\n");
     assert_eq!(code, "NK2109");
@@ -496,7 +496,7 @@ fn a_forgotten_handle_is_refused() {
 #[test]
 fn a_forgotten_handle_from_a_call_is_refused() {
     let (code, message) = one("fn start(c: bool) -> TaskHandle[i64] {\n\
-         \x20   return spawn fn { 1 }\n\
+         \x20   return async(detached) fn { 1 }\n\
          }\n\
          fn f() throws {\n\
          \x20   let h = start(true)\n\
@@ -505,7 +505,7 @@ fn a_forgotten_handle_from_a_call_is_refused() {
     assert_eq!(code, "NK2109");
     assert!(message.contains("`h`"), "{message}");
     let found = findings(
-        "fn start(c: bool) -> TaskHandle[i64] {\n    return spawn fn { 1 }\n}\nfn f() throws {\n    let h = start(true)\n    println(f\"{h.join()}\")\n}\n",
+        "fn start(c: bool) -> TaskHandle[i64] {\n    return async(detached) fn { 1 }\n}\nfn f() throws {\n    let h = start(true)\n    println(f\"{h.join()}\")\n}\n",
     );
     assert!(!found.iter().any(|f| f.code == "NK2109"), "{found:#?}");
 }
@@ -514,11 +514,11 @@ fn a_forgotten_handle_from_a_call_is_refused() {
 #[test]
 fn a_handle_taken_on_some_paths_is_refused() {
     let (code, _) = one(
-        "fn f(c: bool) {\n    let h = spawn fn { 1 }\n    if c {\n        h.detach()\n    }\n}\n",
+        "fn f(c: bool) {\n    let h = async(detached) fn { 1 }\n    if c {\n        h.detach()\n    }\n}\n",
     );
     assert_eq!(code, "NK2109");
     let (code, _) = one(
-        "fn f(c: bool) {\n    let h = spawn fn { 1 }\n    if c {\n        return\n    }\n    h.detach()\n}\n",
+        "fn f(c: bool) {\n    let h = async(detached) fn { 1 }\n    if c {\n        return\n    }\n    h.detach()\n}\n",
     );
     assert_eq!(code, "NK2109");
 }
@@ -527,8 +527,8 @@ fn a_handle_taken_on_some_paths_is_refused() {
 #[test]
 fn a_handle_taken_on_every_path_is_accepted() {
     for src in [
-        "fn f(c: bool) {\n    let h = spawn fn { 1 }\n    if c {\n        h.detach()\n    } else {\n        h.cancel()\n    }\n}\n",
-        "fn f(c: bool) -> TaskHandle[i64] {\n    let h = spawn fn { 1 }\n    if c {\n        return h\n    }\n    return h\n}\n",
+        "fn f(c: bool) {\n    let h = async(detached) fn { 1 }\n    if c {\n        h.detach()\n    } else {\n        h.cancel()\n    }\n}\n",
+        "fn f(c: bool) -> TaskHandle[i64] {\n    let h = async(detached) fn { 1 }\n    if c {\n        return h\n    }\n    return h\n}\n",
     ] {
         let found = findings(src);
         assert!(

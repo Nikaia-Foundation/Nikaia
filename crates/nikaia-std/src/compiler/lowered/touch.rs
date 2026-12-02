@@ -63,7 +63,7 @@ pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside:
         let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Block);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-            if seen.contains(&here) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&here)) { continue; }
             seen.insert(nikaia_std::block::Text::from(here.to_string()));
             for touch in nikaia_std::index::or(match *nikaia_std::index::get(&outside, &here) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -84,6 +84,21 @@ pub struct Reach {
     pub unknown: bool,
     pub outside: Vec<Touch>,
     pub calls: collections::BTreeSet<String>,
+    pub passes: Vec<TouchPass>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TouchPass {
+    pub callee: String,
+    pub params: collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LockDoors {
+    pub(crate) locks: collections::BTreeSet<String>,
+    pub(crate) values: collections::BTreeSet<String>,
+    pub(crate) named: Vec<Touch>,
+    pub(crate) other: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -95,24 +110,26 @@ pub struct TouchGraph {
 pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
-            Item::Fn { name, body, .. } => {
+            Item::Fn { name, args, body, .. } => {
                 let name = *name;
                 let key = key_of_function((name).as_ref(), "", names);
-                let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new() };
-                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &mut reach);
-                methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut reach);
+                let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
+                let doors = lock_doors(args, body, names, &mut *holes_of);
+                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &doors.locks, &mut reach);
+                methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                 graph.reaches.insert(key, reach);
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { name, body, .. } => {
+                        Item::Fn { name, args, body, .. } => {
                             let name = *name;
                             let key = key_of_function((name).as_ref(), &owner, names);
-                            let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new() };
-                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &mut reach);
-                            methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut reach);
+                            let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
+                            let doors = lock_doors(args, body, names, &mut *holes_of);
+                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &doors.locks, &mut reach);
+                            methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                             graph.reaches.insert(key, reach);
                         },
                         _ => { },
@@ -120,11 +137,12 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 }
             },
             Item::Grammar(def) => {
-                let mut whole = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new() };
+                let mut whole = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
+                let none: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for rule in def.rules.iter() {
                     for alt in rule.alts.iter() {
                         let action = match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &mut whole);
+                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &none, &mut whole);
                     }
                 }
                 rules_into(def, names, &whole, own, library, graph);
@@ -158,7 +176,7 @@ pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_
     }
     let answer = touches_callees_first(&graph);
     for (name, touches) in answer.iter() {
-        let contract = match ledger.functions.get_mut(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.touches_known { continue; }
         contract.touches = in_ledger_order(touches);
         contract.touches_known = true;
@@ -198,7 +216,7 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
             let reach = match *nikaia_std::index::get(&reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut reaches_unknown = false;
             for callee in reach.calls.iter() {
-                let theirs = if members.contains(callee) { nikaia_std::index::or(*nikaia_std::index::get(&known, callee), || false) } else { stored.contains_key(callee) };
+                let theirs = if members.contains(nikaia_std::index::as_text(&callee)) { nikaia_std::index::or(*nikaia_std::index::get(&known, callee), || false) } else { stored.contains_key(nikaia_std::index::as_text(&callee)) };
                 if !theirs { reaches_unknown = true; }
             }
             if reaches_unknown {
@@ -206,6 +224,11 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
                 changed = true;
             }
         }
+    }
+    let mut recursive = unit.len() > 1;
+    for name in unit.iter() {
+        let mine = match *nikaia_std::index::get(&reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if mine.calls.contains(nikaia_std::index::as_text(&name)) { recursive = true; }
     }
     let mut settled: collections::BTreeMap<String, Vec<Touch>> = collections::BTreeMap::new();
     for name in unit.iter() {
@@ -216,22 +239,52 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
         let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Block);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-            if seen.contains(&here) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&here)) { continue; }
             seen.insert(nikaia_std::block::Text::from(here.to_string()));
-            if !members.contains(&here) {
-                for touch in nikaia_std::index::or(match *nikaia_std::index::get(&stored, &here) {
+            let reach = match *nikaia_std::index::get(&reaches, &here) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let direct = here == *name && !recursive;
+            found.reserve(reach.outside.iter().size_hint().0); for touch in reach.outside.iter() { found.push(if direct { touch.clone() } else { lock_unnamed(touch) }); }
+            for callee in reach.calls.iter() {
+                if members.contains(nikaia_std::index::as_text(&callee)) {
+                    todo.push(nikaia_std::block::Text::from(callee.to_string()));
+                    continue;
+                }
+                for touch in nikaia_std::index::or(match *nikaia_std::index::get(&stored, callee) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }, || vec![].into()) { found.push(touch); }
-                continue;
+                }, || vec![].into()) { if direct { found.extend(passed_on(&touch, &reach.passes, callee)); } else { found.push(lock_unnamed(&touch)); } }
             }
-            let reach = match *nikaia_std::index::get(&reaches, &here) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            found.reserve(reach.outside.iter().size_hint().0); for touch in reach.outside.iter() { found.push(touch.clone()); }
-            todo.reserve(reach.calls.iter().size_hint().0); for callee in reach.calls.iter() { todo.push(nikaia_std::block::Text::from(callee.to_string())); }
         }
-        settled.insert(nikaia_std::block::Text::from(name.to_string()), found);
+        settled.insert(nikaia_std::block::Text::from(name.to_string()), in_ledger_order(&found));
     }
     settled
+}
+
+pub(crate) fn lock_unnamed(touch: &Touch) -> Touch {
+    if touch.parameter.is_none() { return touch.clone(); }
+    Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: None, named: None, write: touch.write }
+}
+
+pub(crate) fn passed_on(touch: &Touch, passes: &[TouchPass], callee: &str) -> Vec<Touch> {
+    let mut out: Vec<Touch> = vec![];
+    let parameter = nikaia_std::index::or(match touch.parameter.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if parameter.is_empty() {
+        out.push(touch.clone());
+        return out;
+    }
+    for pass in passes.iter() {
+        if pass.callee != callee { continue; }
+        let mine = nikaia_std::index::or(match *nikaia_std::index::get(&pass.params, &parameter) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if mine.is_empty() { out.push(lock_unnamed(touch)); } else { out.push(Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: Some(mine), named: None, write: touch.write }); }
+    }
+    if out.is_empty() { out.push(lock_unnamed(touch)); }
+    out
 }
 
 pub(crate) fn touches_callees_first(graph: &TouchGraph) -> collections::BTreeMap<String, Vec<Touch>> {
@@ -255,7 +308,7 @@ pub(crate) struct TouchComponents {
 
 pub(crate) fn touch_units(reaches: &collections::BTreeMap<String, Reach>) -> Vec<Vec<String>> {
     let mut walk = TouchComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
-    for (name, _) in reaches.iter() { if !walk.index.contains_key(name) { touch_connect(reaches, name, &mut walk); } }
+    for (name, _) in reaches.iter() { if !walk.index.contains_key(nikaia_std::index::as_text(&name)) { touch_connect(reaches, name, &mut walk); } }
     walk.units
 }
 
@@ -267,12 +320,12 @@ pub(crate) fn touch_connect(reaches: &collections::BTreeMap<String, Reach>, name
     walk.open.insert(nikaia_std::block::Text::from(name.to_string()));
     let reach = match *nikaia_std::index::get(&reaches, name) { Some(__nikaia_value) => __nikaia_value, None => return };
     for to in reach.calls.iter() {
-        if !reaches.contains_key(to) { continue; }
+        if !reaches.contains_key(nikaia_std::index::as_text(&to)) { continue; }
         let mut reached: i64 = -1;
-        if !walk.index.contains_key(to) {
+        if !walk.index.contains_key(nikaia_std::index::as_text(&to)) {
             touch_connect(reaches, to, walk);
             reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, to), || -1);
-        } else if walk.open.contains(to) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, to), || -1); }
+        } else if walk.open.contains(nikaia_std::index::as_text(&to)) { reached = nikaia_std::index::or(*nikaia_std::index::get(&walk.index, to), || -1); }
         let mine = nikaia_std::index::or(*nikaia_std::index::get(&walk.low, name), || 0);
         if reached >= 0 && reached < mine { walk.low.insert(nikaia_std::block::Text::from(name.to_string()), reached); }
     }
@@ -280,7 +333,7 @@ pub(crate) fn touch_connect(reaches: &collections::BTreeMap<String, Reach>, name
     let mut unit: Vec<String> = vec![];
     loop {
         let top = match walk.stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        walk.open.remove(&top);
+        walk.open.remove(nikaia_std::index::as_text(&top));
         let last = top == name;
         unit.push(top);
         if last { break; }
@@ -295,16 +348,16 @@ pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerConte
     for rule in def.rules.iter() {
         if !rule.is_entry { continue; }
         let key = format!("{}::{}", named, names.resolve(rule.name));
-        let mut reach = Reach { unknown: whole.unknown, outside: whole.outside.copy_owned(), calls: whole.calls.copy_owned() };
-        methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut reach);
+        let mut reach = Reach { unknown: whole.unknown, outside: whole.outside.copy_owned(), calls: whole.calls.copy_owned(), passes: whole.passes.copy_owned() };
+        methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &no_doors(), &mut reach);
         graph.reaches.insert(key, reach);
     }
 }
 
-pub(crate) fn reached_by(seen: &[Seen], items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, reach: &mut Reach) {
+pub(crate) fn reached_by(seen: &[Seen], items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     for one in seen.iter() {
         match one {
-            Seen::Call { name, literals, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, library, reach); },
+            Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, own, library, locks, reach); },
             Seen::Spawn { .. } => { reach.unknown = true; },
             Seen::Opaque { .. } => { reach.unknown = true; },
             _ => { },
@@ -312,30 +365,68 @@ pub(crate) fn reached_by(seen: &[Seen], items: &[Spanned<Item>], names: &winnow_
     }
 }
 
-pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], library: &Ledger, reach: &mut Reach) {
+pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
-        Callee::Own(name) => { reach.calls.insert(nikaia_std::block::Text::from(name.to_string())); },
-        Callee::Library { key, .. } => { absorb(*nikaia_std::index::get(&library.functions, key), literals, reach); },
+        Callee::Own(name) => {
+            reach.calls.insert(nikaia_std::block::Text::from(name.to_string()));
+            reach.passes.push(TouchPass { callee: nikaia_std::block::Text::from(name.to_string()), params: locks_handed(*nikaia_std::index::get(&own.functions, name), bindings, locks) });
+        },
+        Callee::Library { key, .. } => { absorb(*nikaia_std::index::get(&library.functions, key), literals, &locks_handed(*nikaia_std::index::get(&library.functions, key), bindings, locks), reach); },
         Callee::Opaque(_) => { reach.unknown = true; },
         _ => { },
     }
 }
 
-pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, reach: &mut Reach) {
-    let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
-    if known.unseen { reach.unknown = true; }
-    for callee in known.resolved.iter() { if own.functions.contains_key(callee) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else { absorb(*nikaia_std::index::get(&library.functions, callee), &vec![], reach); } }
+pub(crate) fn locks_handed(contract: Option<&FnContract>, bindings: &[Option<String>], locks: &collections::BTreeSet<String>) -> collections::BTreeMap<String, String> {
+    let mut handed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    if locks.is_empty() { return handed; }
+    let signature = match contract.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return handed };
+    let mut at: i64 = 0;
+    for (name, _) in signature.params.iter() {
+        if name == "self" || ((at) as usize) >= bindings.len() { return handed; }
+        let bound = nikaia_std::index::or(match unsafe { nikaia_std::proven::read(&bindings, (at) as usize) } {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if locks.contains(nikaia_std::index::as_text(&bound)) { handed.insert(nikaia_std::block::Text::from(name.to_string()), bound); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    handed
 }
 
-pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>], reach: &mut Reach) {
+pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, doors: &LockDoors, reach: &mut Reach) {
+    let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
+    if known.unseen { reach.unknown = true; }
+    let named = !doors.named.is_empty() && !doors.other;
+    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for callee in known.resolved.iter() {
+        if own.functions.contains_key(nikaia_std::index::as_text(&callee)) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else if named && (callee.starts_with("SharedMut::") || callee.starts_with("Locked::")) {
+            let contract = *nikaia_std::index::get(&library.functions, callee);
+            if !touches_said(contract) {
+                reach.unknown = true;
+                continue;
+            }
+            for touch in nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) { if touch.kind != "lock" && !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } }
+        } else { absorb(*nikaia_std::index::get(&library.functions, callee), &vec![], &none, reach); }
+    }
+    if named { for touch in doors.named.iter() { if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } } }
+}
+
+pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>], handed: &collections::BTreeMap<String, String>, reach: &mut Reach) {
     if !touches_said(contract) {
         reach.unknown = true;
         return;
     }
     let known = match contract { Some(__nikaia_value) => __nikaia_value, None => return };
     for touch in known.touches.iter() {
-        if touch.parameter.is_some() {
+        if touch.parameter.is_some() && touch.kind == "lock" {
+            let mine = Touch { kind: String::from("lock"), parameter: match *nikaia_std::index::get(&handed, nikaia_std::index::or(touch.parameter.as_deref(), || "")) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, named: None, write: touch.write };
+            if !holds_touch(&reach.outside, &mine) { reach.outside.push(mine); }
+        } else if touch.parameter.is_some() {
             let named = nikaia_std::index::or(literal_for(known, nikaia_std::index::or(touch.parameter.as_deref(), || ""), literals), || "".into());
             if named.is_empty() {
                 reach.unknown = true;
@@ -344,6 +435,60 @@ pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>],
             let mine = Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: None, named: Some(named), write: touch.write };
             if !holds_touch(&reach.outside, &mine) { reach.outside.push(mine); }
         } else if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); }
+    }
+}
+
+pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> LockDoors {
+    let mut doors = no_doors();
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
+        if rebinds(body, &name, names) { continue; }
+        let ty = nikaia_std::block::Text::from(names.resolve(arg.ty.name).to_string());
+        if !arg.mutable && !arg.ty.is_nullable && (ty == "SharedMut" || ty == "Locked") { doors.locks.insert(name); } else if ty != "SharedMut" && ty != "Locked" { doors.values.insert(name); }
+    }
+    if !doors.locks.is_empty() { doors_in_block(body, names, &mut *holes_of, &mut doors); }
+    doors
+}
+
+pub(crate) fn no_doors() -> LockDoors { LockDoors { locks: collections::BTreeSet::new(), values: collections::BTreeSet::new(), named: vec![], other: false } }
+
+pub(crate) fn doors_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+    for stmt in block.stmts.iter() {
+        for expr in check_visit_stmt(&stmt.node) { door_at(expr, names, &mut &mut *holes_of, doors); }
+        for inner in check_visit_stmt_blocks(&stmt.node) { doors_in_block(inner, names, &mut &mut *holes_of, doors); }
+    }
+}
+
+pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+    match expr {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let door = nikaia_std::block::Text::from(names.resolve(method).to_string());
+            let write = door == "set" || door == "update";
+            if write || door == "get" || door == "access" {
+                let on = match receiver {
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
+                    _ => String::from(""),
+                };
+                if doors.locks.contains(nikaia_std::index::as_text(&on)) {
+                    let touch = Touch { kind: String::from("lock"), parameter: Some(on), named: None, write };
+                    if !holds_touch(&doors.named, &touch) { doors.named.push(touch); }
+                } else if !doors.values.contains(nikaia_std::index::as_text(&on)) { doors.other = true; }
+            }
+        },
+        Expr::SafeMethod { method, .. } => {
+            let method = *method;
+            let door = nikaia_std::block::Text::from(names.resolve(method).to_string());
+            if door == "set" || door == "update" || door == "get" || door == "access" { doors.other = true; }
+        },
+        _ => { },
+    }
+    if check_visit_has_holes(expr) {
+        let holes = holes_of(expr);
+        for hole in holes.iter() {
+            for inner in check_visit_preorder(hole) { door_at(inner, names, &mut &mut *holes_of, doors); }
+            for block in check_visit_expr_blocks(hole) { doors_in_block(block, names, &mut &mut *holes_of, doors); }
+        }
     }
 }
 
@@ -372,7 +517,7 @@ pub(crate) fn touches_said(contract: Option<&FnContract>) -> bool {
 }
 
 pub(crate) fn holds_touch(touches: &[Touch], touch: &Touch) -> bool {
-    for one in touches.iter() { if one.kind == touch.kind && one.named == touch.named && one.write == touch.write { return true; } }
+    for one in touches.iter() { if one.kind == touch.kind && one.parameter == touch.parameter && one.named == touch.named && one.write == touch.write { return true; } }
     false
 }
 
@@ -495,7 +640,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn touch_test_node(graph: &mut TouchGraph, name: String, unknown: bool, outside: &[&'static str], calls: &[&'static str]) {
-    let mut reach = Reach { unknown, outside: vec![], calls: collections::BTreeSet::new() };
+    let mut reach = Reach { unknown, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
     for kind in outside.iter() {
         let kind = *kind;
         reach.outside.push(Touch { kind: nikaia_std::block::Text::from(kind.to_string()), parameter: None, named: None, write: true });
@@ -581,6 +726,55 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut graph = TouchGraph { methods: collections::BTreeMap::new(), reaches: collections::BTreeMap::new() };
+    let ran = Touch { kind: String::from("lock"), parameter: Some(String::from("ran")), named: None, write: true };
+    let work = Reach { unknown: false, outside: vec![ran], calls: collections::BTreeSet::new(), passes: vec![] };
+    graph.reaches.insert(String::from("work"), work);
+    let mut handed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    handed.insert(String::from("ran"), String::from("r"));
+    let mut outer = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![TouchPass { callee: String::from("work"), params: handed }] };
+    outer.calls.insert(String::from("work"));
+    graph.reaches.insert(String::from("outer"), outer);
+    let mut main = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![TouchPass { callee: String::from("work"), params: collections::BTreeMap::new() }] };
+    main.calls.insert(String::from("work"));
+    graph.reaches.insert(String::from("main"), main);
+    let p = Touch { kind: String::from("lock"), parameter: Some(String::from("p")), named: None, write: false };
+    let mut again = Reach { unknown: false, outside: vec![p], calls: collections::BTreeSet::new(), passes: vec![] };
+    again.calls.insert(String::from("again"));
+    graph.reaches.insert(String::from("again"), again);
+    let first = touches_callees_first(&graph);
+    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "work") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into())) == vec!["lock(ran) write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"work\"]?.clone() ?? []) == [\"lock(ran) write\"])", None, &[("touch_test_texts(first[\"work\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "work") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()))))).shown()), ("[\"lock(ran) write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock(ran) write"]))).shown()), ]) };
+    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "outer") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into())) == vec!["lock(r) write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"outer\"]?.clone() ?? []) == [\"lock(r) write\"])", None, &[("touch_test_texts(first[\"outer\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "outer") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()))))).shown()), ("[\"lock(r) write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock(r) write"]))).shown()), ]) };
+    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "main") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into())) == vec!["lock write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"main\"]?.clone() ?? []) == [\"lock write\"])", None, &[("touch_test_texts(first[\"main\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "main") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()))))).shown()), ("[\"lock write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock write"]))).shown()), ]) };
+    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "again") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into())) == vec!["lock read"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"again\"]?.clone() ?? []) == [\"lock read\"])", None, &[("touch_test_texts(first[\"again\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "again") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()))))).shown()), ("[\"lock read\"]", (&&nikaia_std::abort::Operand(&(vec!["lock read"]))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn touch_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -596,5 +790,6 @@ pub(crate) fn touch_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("touch::a_kind_outside_the_vocabulary_is_not_known", __nikaia_test_8),
         ("touch::the_per_function_touches_entry_gives_the_whole_package_column", __nikaia_test_9),
         ("touch::an_unnameable_resource_conflicts_with_its_whole_kind", __nikaia_test_10),
+        ("touch::a_lock_parameter_is_mapped_on_through_a_call", __nikaia_test_11),
     ]
 }

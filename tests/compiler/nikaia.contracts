@@ -23,7 +23,7 @@ sync = "inferred"
 keeps = ["n"]
 panics = false
 touches = []
-signature = "(ref mut self, n: String) -> i64"
+signature = "(ref mut self, keep n: String) -> i64"
 
 [fn."MutLentVars::column"]
 pub = true
@@ -31,7 +31,7 @@ sync = "inferred"
 keeps = ["n"]
 panics = false
 touches = []
-signature = "(ref mut self, n: String) -> i64"
+signature = "(ref mut self, keep n: String) -> i64"
 
 [fn."NamedLikeState::named_like_frame_of"]
 pub = true
@@ -47,7 +47,7 @@ sync = "inferred"
 keeps = ["name"]
 panics = true
 touches = []
-signature = "(ref self, name: String) -> i64"
+signature = "(ref self, keep name: String) -> i64"
 
 [fn."Nest::close"]
 pub = true
@@ -65,7 +65,6 @@ signature = "(ref mut self, k: i64) -> String"
 [fn."OptionBeside::counted"]
 pub = true
 sync = "inferred"
-keeps = ["m"]
 panics = false
 touches = []
 signature = "(ref self; m: collections::HashMap[String, i64]? = None) -> i64"
@@ -82,7 +81,7 @@ signature = "(ref self) -> String"
 [fn."TraitKeepBesideSink::put"]
 pub = true
 keeps = ["text"]
-signature = "(ref self, text: String) -> i64"
+signature = "(ref self, keep text: String) -> i64"
 
 [fn."code_beside_each"]
 pub = true
@@ -182,7 +181,7 @@ sync = "inferred"
 keeps = ["ty"]
 panics = false
 touches = []
-signature = "(ty: KeepsBesideType) -> String"
+signature = "(keep ty: KeepsBesideType) -> String"
 
 [fn."keeps_beside_pointer"]
 pub = true
@@ -281,7 +280,7 @@ sync = "inferred"
 keeps = ["n"]
 panics = false
 touches = []
-signature = "(n: String, mut vars: MutLentVars) -> i64"
+signature = "(keep n: String, mut vars: MutLentVars) -> i64"
 
 [fn."named_like_frame_of"]
 pub = true
@@ -319,7 +318,7 @@ sync = "inferred"
 keeps = ["name"]
 panics = false
 touches = []
-signature = "(name: String) -> PackageTraitHolder"
+signature = "(keep name: String) -> PackageTraitHolder"
 
 [fn."places"]
 pub = true
@@ -345,7 +344,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["x: borrowed", "<result>: borrowed"]
-signature = "[T](x: ref T) -> ref(x) T"
+signature = "[T](x: ref T) -> T from x"
 
 [fn."shelved"]
 pub = true
@@ -353,7 +352,7 @@ sync = true
 panics = false
 touches = []
 views = ["shelf: borrowed", "name: borrowed", "<result>: borrowed"]
-signature = "(shelf: ref Shelf, name: String) -> ref(shelf) Shelved?"
+signature = "(shelf: ref Shelf, name: String) -> Shelved? from shelf"
 
 [fn."shelved_shown"]
 pub = true
@@ -362,7 +361,7 @@ keeps = ["shelf"]
 panics = false
 touches = []
 views = ["shelf: borrowed", "name: borrowed"]
-signature = "(shelf: ref Shelf, name: String) -> String"
+signature = "(keep shelf: ref Shelf, name: String) -> String"
 
 [fn."shelved_with_name"]
 pub = true
@@ -408,7 +407,7 @@ sync = "inferred"
 keeps = ["theory"]
 panics = false
 touches = []
-signature = "(theory: String) -> String"
+signature = "(keep theory: String) -> String"
 
 [fn."tier_beside_named"]
 pub = true
@@ -423,7 +422,37 @@ sync = "inferred"
 keeps = ["theory"]
 panics = false
 touches = []
-signature = "(theory: String) -> String"
+signature = "(keep theory: String) -> String"
+
+[fn."tier_literal_kept"]
+sync = "inferred"
+keeps = ["word"]
+panics = false
+touches = []
+signature = "(mut into: Vec[String], keep word: String)"
+
+[fn."tier_literal_length"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["word: borrowed"]
+inferred = ["result == word.len()"]
+signature = "(word: String) -> i64"
+
+[fn."tier_literal_lets"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> Vec[String]"
+
+[fn."tier_literal_note"]
+sync = "inferred"
+keeps = ["help"]
+panics = false
+touches = []
+views = ["code: borrowed"]
+signature = "(code: String, keep help: String?) -> TierLiteralNote"
 
 [fn."tier_private_name"]
 sync = "inferred"
@@ -593,6 +622,12 @@ tethered = ["xs"]
 
 [type."TierBesideParams"]
 fields = ["theory: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."TierLiteralNote"]
+fields = ["code: String", "help: String?"]
 compares = true
 equates = true
 hashes = true

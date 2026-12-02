@@ -19,7 +19,7 @@ fn main() throws {
     let mut tasks = []
     for t in 0..<8 {
         let mine = root.clone()
-        tasks.push(spawn fn { rounds(t, mine) })
+        tasks.push(async(detached) fn { rounds(t, mine) })
     }
     let mut right = 0
     for task in tasks.drain() {

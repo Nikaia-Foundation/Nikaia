@@ -308,7 +308,7 @@ impl EmitState {
             place += 1
         }
         // **A lambda a chain over a stream calls in its loop is typed**
-        // (ADR-chain-loop-v1 D6): nothing else says its line is a `&str`.
+        // (ADR-chain-loop-v2 D6): nothing else says its line is a `&str`.
         let given: Vec[String] = walk.closure_types.get(node_key(node))?.clone() ?? []
         if given.len() > 0 && given.len() == names.len() {
             let lead = if pattern && names.len() == 1 { "&" } else { "" }
@@ -398,12 +398,17 @@ impl EmitState {
             // **A lambda a `std` step fails through names its `Result`**
             // (#2736): the walk below takes any, so nothing else says which.
             let through: Vec[String]? = self.facts.failing_through_lambdas.get(node_key(node))?.clone()
+            let mut failing_scope = inside_scope.clone()
             if through != null {
                 let thrown: Vec[String] = through ?? []
-                out.push(f"-> {self.rust_result()}<_, {self.channel_of(world, thrown, true, "'_", "'static", false)}> ")
+                let channel = self.channel_of(world, thrown, true, "'_", "'static", false)
+                out.push(f"-> {self.rust_result()}<_, {channel}> ")
+                // **A group in it fails in that channel** (ADR-async-v7 D20,
+                // #3047), as a function's group fails in the function's.
+                failing_scope = inside_scope with { channel: channel.clone() }
             }
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
-            self.emit_core_block(world, walk, out, host, body, depth, inside with { can_throw: true }, inside_scope, value_tail)
+            self.emit_core_block(world, walk, out, host, body, depth, inside with { can_throw: true }, failing_scope, value_tail)
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
             if blocked {
                 out.push(")")
@@ -514,12 +519,18 @@ impl EmitState {
         // type's.
         let valueless = self.facts.valueless_lambdas.contains(node_key(node))
         let leaves = emit_a_body_that_leaves(world, body)
+        if pauses {
+            walk.in_a_pausing_kept_lambda += 1
+        }
         if fails {
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
             self.emit_core_block(world, walk, out, host, body, depth, inside, inside_scope, if valueless { EmitTail::Statement } else { EmitTail::Value })
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
         } else {
             self.emit_core_block(world, walk, out, host, body, depth, inside, inside_scope, if valueless { EmitTail::Statement } else { EmitTail::Return })
+        }
+        if pauses {
+            walk.in_a_pausing_kept_lambda -= 1
         }
         if pauses {
             if result != "_" {
@@ -847,8 +858,14 @@ impl EmitState {
         // **A fallback that jumps is a `match` and not a closure** (ADR-276 D20):
         // `unwrap_or_else` takes a **closure**, so a `return` written in the
         // fallback would return from the closure and the program would carry on.
-        // **And so is one whose fallback is another `??` that jumps.**
-        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) {
+        // **And so is one whose fallback is another `??` that jumps.** **And
+        // one whose fallback can fail** (#3077): its `?` is the function's, and
+        // rustc refuses it inside the closure; under a `catch` its jump to
+        // the handler's label is refused there too. A fallback that goes into
+        // a slot (below) is in a `match` already.
+        let slotted = self.facts.slot_fallbacks.contains_key(node_key(node)) && walk.statements_open > 0 && !flow.in_lambda
+        let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback)
+        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) || fails {
             // **A `let mut` of a `mut` place is a mutable view of the entry**
             // (#816): `get_mut`, and the answer is the `&mut` itself.
             if self.facts.mut_view_reads.contains_key(node_key(node)) {
@@ -911,6 +928,11 @@ impl EmitState {
             // **A number read past a jump is read out of the view** (#456).
             if self.facts.copied_jump_reads.contains(node_key(node)) {
                 out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+            } else if fails && !jumps_at_the_end(fallback) {
+                // **A value a failing fallback comes beside is read as
+                // `index::or` reads it** (#3077): a number out of a view of
+                // a map is the number, whose type the fallback's arm decides.
+                out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
             } else {
                 out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
             }
@@ -973,7 +995,7 @@ impl EmitState {
         // for, not as the type the option holds - `text ?? "none"` on a `String?`
         // is the case it exists for. **Except for a number**, and that exception is
         // Part I 2.4 rather than a special case: a number literal takes the type
-        // its use asks for. **`index::or` and not `unwrap_or_else`** (ADR-293 D4):
+        // its use asks for. **`index::or` and not `unwrap_or_else`** (ADR-collections-v4 D15):
         // the left of a `??` may be a view into a container. **And except for text
         // where the left side is a view of text** (ADR-tether-v1), **a variant of an enum
         // this file declares**, **a constructor of a type this file declares**, and
@@ -1148,7 +1170,7 @@ impl EmitState {
         // an arm holds the caught `Result` across it, and a box in it is not
         // `Send` in a pooled task. An `if let`'s subject is dropped before
         // its `else` runs (Rust 2024).
-        let unread = !host.block_mentions(handler, "error") && passing.len() == 0 && !emit_catch_is_a_scope(world, guarded_expr)
+        let unread = !host.block_mentions(handler, "error") && passing.len() == 0 && !emit_catch_is_a_scope(world, guarded_expr) && !self.facts.fatal_passing.contains_key(node_key(guarded_expr))
         // **A child task's fallback asks its handle first** (ADR-async-v7
         // D22, #2808): the failure leaves the task, in its own channel, where
         // a `join` under a `catch` takes it; the fallback runs otherwise.
@@ -1220,7 +1242,19 @@ impl EmitState {
         let deadline = walk.async_bound.clone()
         walk.async_bound = ""
         let bound_here = deadline != "" && a_block
-        if bound_here {
+        // **A fallback's guarded block that catches its task's crash** (D19,
+        // D22, D35, #2809): the block runs in `task::fell`, failing in the
+        // box, so the handler stands in for `task::Crashed` and
+        // `task::OverBudget` too. A held task's block hands its failure on
+        // in the task's channel, so where that is not the box the block fails
+        // in `task::OrCrash` of it: the handle takes the task's own failure,
+        // the fallback the crash.
+        let fell = walk.async_fell.clone()
+        walk.async_fell = ""
+        let fell_here = fell != "" && a_block
+        let held_fell = fell_here && hold != "" && scope.channel != "std::boxed::Box<dyn std::error::Error>"
+        let wrapped = bound_here || fell_here
+        if wrapped {
             let mut boxed: String = "std::boxed::Box<dyn std::error::Error>"
             // **A held task's block fails in the task's channel** (D22,
             // #2940), where its failure is handed to the `join`.
@@ -1229,11 +1263,41 @@ impl EmitState {
             }
             // Its own `async` block: a failing call in it leaves that block
             // with `?`, and is not one the `catch` around would break out to.
-            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: false, caught: false }
+            let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: guarded.in_lambda && fell_here && fell == "sync", caught: false }
             let bound_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: boxed.clone() }
-            out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
+            let result = self.rust_result()
+            let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))"
+            if held_fell && bound_here {
+                out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            } else if held_fell && fell == "paused" {
+                out.push(f"nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            } else if held_fell {
+                out.push(f"nikaia_std::task::fell(|| Ok((|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            } else if bound_here && fell_here {
+                out.push(f"{deadline}.bound(nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            } else if bound_here {
+                out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
+            } else if fell == "paused" {
+                out.push(f"nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            } else {
+                out.push(f"nikaia_std::task::fell(|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+            }
             self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, bound_scope)
-            out.push(f"; Ok::<_, {boxed}>(__nikaia_value) }}).await")
+            if held_fell && bound_here {
+                out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed} }}).await")
+            } else if held_fell && fell == "paused" {
+                out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed}")
+            } else if held_fell {
+                out.push(f"; Ok(__nikaia_value) }})())){crashed}")
+            } else if bound_here && fell_here {
+                out.push("; Ok(__nikaia_value) })).await")
+            } else if bound_here {
+                out.push(f"; Ok::<_, {boxed}>(__nikaia_value) }}).await")
+            } else if fell == "paused" {
+                out.push("; Ok(__nikaia_value) }).await")
+            } else {
+                out.push("; Ok(__nikaia_value) })")
+            }
         } else if nested {
             guarded = guarded with { breaks_to: at }
             // **A dropped value is a statement** (#2608): wrapped in `Ok(…)`,
@@ -1250,23 +1314,23 @@ impl EmitState {
         }
         walk.boxed_scope = false
         let bracketed = emit_flow_struct_headed(guarded_expr)
-        if bracketed && !bound_here {
+        if bracketed && !wrapped {
             out.push("(")
         }
-        if !bound_here {
+        if !wrapped {
             self.emit_expr(world, walk, out, host, guarded_expr, depth, guarded, scope)
         }
-        if bracketed && !bound_here {
+        if bracketed && !wrapped {
             out.push(")")
         }
-        let gated = hold != "" && a_block && (nested || bound_here)
-        if gated && !bound_here {
+        let gated = hold != "" && a_block && (nested || wrapped)
+        if gated && !wrapped {
             out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}")
-        } else if nested && a_block && !bound_here {
+        } else if nested && a_block && !wrapped {
             out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }")
-        } else if nested && dropped && !bound_here {
+        } else if nested && dropped && !wrapped {
             out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(()) }")
-        } else if nested && !bound_here {
+        } else if nested && !wrapped {
             out.push(") }")
         }
         // Whether the scope's tasks failed in the box, or `Crashed` came alone.
@@ -1327,14 +1391,41 @@ impl EmitState {
             sum = ""
             boxed = true
         }
-        if caught && (nested || fallback || (bound_here && hold != "")) {
+        if caught && (nested || fallback || (bound_here && hold != "") || fell_here) {
             sum = ""
             boxed = true
             named = false
         }
+        // **A box that can hold only one error is opened as it** (Part I 7.1,
+        // #2952): the checker gave `error` that type, so the handler reads its
+        // fields (`error.message` of a group's `task::Crashed`), which the box
+        // has none of.
+        let mut opened_as: String = ""
+        if caught && nested && !fallback && !fell_here && hold == "" {
+            let single = self.facts.caught_errors.get(at) ?? ""
+            if single != "" && !self.borrows_named(world, single) {
+                let kind = self.name_of_error(world, single)
+                if kind == 1 {
+                    opened_as = single.clone()
+                } else if kind == 2 {
+                    opened_as = library_error_path(single, self.is_std)
+                }
+            }
+        }
+        // **And it is handed as a named channel's envelope** (ADR-280 D10,
+        // ADR-292 D8, #3001): opened with its site and the failures that
+        // joined it, so `error.full()` prints them and `throw error` passes
+        // them on.
+        if opened_as != "" {
+            sum = null
+            boxed = false
+            named = true
+        }
         // **A call of this program's that fails in the box hands the box on**
-        // (#1242): an arm names a type it holds, as over a `join`'s.
-        if caught && sum == null && !named {
+        // (#1242): an arm names a type it holds, as over a `join`'s. A
+        // handler that already opened the box to its one error (`opened_as`)
+        // holds that type bare, and is no box (#2774).
+        if caught && sum == null && !named && opened_as == "" {
             let callee: String = call_callee_name(world.words, world.aliases, guarded_expr) ?? ""
             if self.own_contracts.functions.contains_key(callee) && self.error_channel(world, callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
                 sum = ""
@@ -1350,9 +1441,11 @@ impl EmitState {
         // **The envelope is opened as the handler's first statement** (ADR-292
         // D20), and not as a block wrapped around it.
         let mut opening: String? = null
-        if named {
+        if opened_as != "" {
+            opening = f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{opened_as}>(error.into()).split();"
+        } else if named {
             opening = "let (error, __nikaia_site) = error.split();"
-        } else if boxed && fallback {
+        } else if boxed && (fallback || fell_here) {
             // **A task over its block is handed as `task::OverBudget`**
             // (ADR-327 D13), and not as the crash that carried it.
             opening = "let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());"
@@ -1361,7 +1454,9 @@ impl EmitState {
             opening = "let error: std::boxed::Box<dyn std::error::Error> = error.into();"
         }
         if gated {
-            let asked = f"if {{ let __hold = {hold}; __hold.hands_over().await }} {{ return Err({bound}); }}"
+            // A crash is handed on raised again, as before its fallback took it.
+            let handed_on = if held_fell { f"{bound}.failed()" } else { bound.clone() }
+            let asked = f"if {{ let __hold = {hold}; __hold.hands_over().await }} {{ return Err({handed_on}); }}"
             let then: String = opening ?? ""
             opening = f"{asked} {then}"
         }
@@ -1388,6 +1483,18 @@ impl EmitState {
             out.push(f" {{\n{pad}Ok(value) => value.{copy}(),\n")
         } else {
             out.push(f" {{\n{pad}Ok(value) => value,\n")
+        }
+        // **What passes a guarded block, a group or a task's fallback** is
+        // in the box too (ADR-345 D2, #990): the checker said which fatal
+        // errors arrive there unnamed, where no call says it.
+        let mut boxed: Vec[String] = []
+        if nested && passing.len() > 0 {
+            boxed = passing.clone()
+        } else if passing.len() == 0 && (nested || fallback) && !gated {
+            let known = self.facts.fatal_passing.get(at)
+            if known != null {
+                boxed = (known ?? return).clone()
+            }
         }
         // **`supervisor::run` hands `Stopped` back** (ADR-346 D7): its
         // `Handed` passes, and the handler gets the `Escalated` in it.
@@ -1419,10 +1526,10 @@ impl EmitState {
                     }
                 }
             }
-        } else if nested && passing.len() > 0 {
+        } else if boxed.len() > 0 {
             // **In the box, a fatal error is told by its type** (ADR-345 D2):
             // one the handler does not name passes as itself.
-            for ty in passing {
+            for ty in boxed {
                 if !ty.contains("::") {
                     out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{ty}>(&*error) => return Err(nikaia_std::error::reopened::<{ty}>(error).into()),\n")
                 }
@@ -1606,6 +1713,12 @@ impl EmitState {
             let mut held: String = "error"
             if flow.caught_named {
                 held = "__nikaia_site.refill(error)"
+                // **Into the function's own channel where it is a sum or the
+                // box** (ADR-280 D16, D28, #3001): a function that prints
+                // fails with `io::IoError` beside what it caught.
+                if scope.caught_sum == null && !scope.channel.starts_with("nikaia_std::error::Thrown<") {
+                    held = f"{held}.into()"
+                }
             }
             if scope.caught_sum != null && scope.caught_member != null {
                 let sum = (scope.caught_sum ?? "").clone()
@@ -1693,6 +1806,23 @@ impl EmitState {
         }
     }
 
+    /// **Whether a task's own fallback takes its crash or a full block**
+    /// (ADR-async-v7 D19, D22, D35, #2809): `task` is the fallback's `catch`
+    /// around the task's block, and the checker found the task can panic or
+    /// run over its budget.
+    fn emit_fallback_catches_a_crash(ref self, task: ref Expr, started: i64) -> bool sync {
+        if !self.facts.crashing_fallbacks.contains(started) {
+            return false
+        }
+        return match task {
+            Expr::TryCatch { expr: guarded, .. } => match guarded {
+                Expr::Block(_, _) => true,
+                else => false,
+            },
+            else => false,
+        }
+    }
+
     /// Whether the task started at `started` in `function` can fail (a crash
     /// alone does not count): its handle's set holds a member.
     fn task_fails_alone(ref self, function: ref String, started: i64) -> bool {
@@ -1758,6 +1888,17 @@ impl EmitState {
                 else => {},
             }
         }
+        // **Its fallback takes its crash and a full block** (D19, D22, D35,
+        // #2809): the guarded block runs in `task::fell_paused`.
+        let mut fell_inside = false
+        if body.stmts.len() == 1 {
+            match body.stmts[0].node {
+                Stmt::Expr(only) => {
+                    fell_inside = self.emit_fallback_catches_a_crash(only, started)
+                },
+                else => {},
+            }
+        }
         let opened = handles.len() > 0 || deadline != "" || admission != ""
         if opened {
             out.push("{ ")
@@ -1804,8 +1945,12 @@ impl EmitState {
                 hold = f"__hold_{started}"
             }
             walk.async_hold = hold.clone()
+            if fell_inside {
+                walk.async_fell = "paused"
+            }
             self.emit_core_block(world, walk, inner, host, body, depth, inside, inside_scope, EmitTail::Value)
             walk.async_bound = ""
+            walk.async_fell = ""
             walk.async_hold = ""
             failing = inner.buf.contains("?") || inner.buf.contains("return") || bound_outside
             if !inner.buf.contains(f"let __hold = {hold};") {
@@ -1885,8 +2030,12 @@ impl EmitState {
             if first != "" {
                 opening = "nikaia_std::task::admission_first(__nikaia_admission).await;"
             }
+            if fell_inside {
+                walk.async_fell = "paused"
+            }
             self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, inside, inside_scope, EmitTail::Return, opening)
             walk.async_bound = ""
+            walk.async_fell = ""
             out.push(")")
         }
         if deferred {

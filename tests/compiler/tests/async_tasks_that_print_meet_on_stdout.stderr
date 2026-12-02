@@ -1,0 +1,10 @@
+error[NK2104]: These two tasks can't run at the same time.
+  --> tests/async_tasks_that_print_meet_on_stdout.nika:5:26
+   |
+ 5 |     (async println("x"), async println("y"))
+   |                          ^^^^^^^^^^^^^^^^^^
+   |
+   = note: Both touch stdout, and one writes to it.
+   = note: The tasks of a group run at the same time, so they can't depend on each other.
+   = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+1 branch that cannot run beside the others

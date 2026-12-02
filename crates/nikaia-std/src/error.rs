@@ -729,6 +729,84 @@ impl<E> Thrown<E> {
     }
 }
 
+/// **The emitter's way to [`Thrown::joined_by_other`]** for a member whose
+/// `Send` it cannot see (ADR-async-v7 D21, #2997): `(&&Later::new(first,
+/// later)).join()` with [`LaterSend`] and [`LaterNot`] in scope joins a `Send`
+/// failure as itself, and any other as its long form, written where it
+/// joins. Either way every unread failure of a group is kept.
+pub struct Later<'a, E, W>(std::cell::RefCell<Option<(&'a mut Thrown<E>, Thrown<W>)>>);
+
+impl<'a, E, W> Later<'a, E, W> {
+    pub fn new(first: &'a mut Thrown<E>, later: Thrown<W>) -> Self {
+        Later(std::cell::RefCell::new(Some((first, later))))
+    }
+}
+
+/// The [`Later`] of a failure that can cross threads: it joins as itself.
+pub trait LaterSend {
+    fn join(&self);
+}
+
+impl<E, W: fmt::Display + Send + Sync + 'static> LaterSend for &Later<'_, E, W> {
+    fn join(&self) {
+        if let Some((first, later)) = self.0.take() {
+            first.joined_by_other(later);
+        }
+    }
+}
+
+/// The [`Later`] of any other failure: it joins as its long form.
+pub trait LaterNot {
+    fn join(&self);
+}
+
+impl<E, W: fmt::Display> LaterNot for Later<'_, E, W> {
+    fn join(&self) {
+        if let Some((first, later)) = self.0.take() {
+            let written = Written {
+                plain: later.long(false, false),
+                escaped: later.long(false, true),
+            };
+            first.tail.cold_mut().others.push(Box::new(written));
+        }
+    }
+}
+
+/// **A joined failure of another type than the one it is reopened as**
+/// (#3001), kept as its long form, as [`Raised::long`] writes it. The box
+/// itself, since [`Full`] is the box's.
+#[allow(clippy::borrowed_box)]
+fn written_of(later: &Box<dyn Error>) -> Written {
+    let long = |escape: bool| match later.downcast_ref::<Raised>() {
+        Some(raised) => raised.long(false, escape),
+        None if escape => crate::text::escape_control(&String::from(later.full())),
+        None => String::from(later.full()),
+    };
+    Written {
+        plain: long(false),
+        escaped: long(true),
+    }
+}
+
+/// A later failure of a type that cannot cross threads, kept as its long
+/// form as it was where it joined.
+struct Written {
+    plain: String,
+    escaped: String,
+}
+
+impl JoinedLater for Written {
+    fn long_form_in(&self, escape: bool) -> String {
+        if escape {
+            self.escaped.clone()
+        } else {
+            self.plain.clone()
+        }
+    }
+
+    fn arrive_at(&mut self, _site: Origin) {}
+}
+
 /// **A failure of another type in a sum's list**: its long form, with its own
 /// site and what joined it. `Send` and `Sync` so that the envelope still
 /// crosses threads where its error does.
@@ -1146,24 +1224,53 @@ pub fn opened<E: Error + 'static>(error: Box<dyn Error>) -> E {
     }
 }
 
-/// Where the error in the box was raised, if it went in with a site.
-pub(crate) fn raised_origin(error: &(dyn Error + 'static)) -> Option<&'static str> {
-    error
-        .downcast_ref::<Raised>()
-        .map(|raised| raised.tail.origin())
+/// **What crosses a thread with an error from the box** (ADR-async-v7 D23,
+/// #2803): where it was raised, its trace, and where it crossed the boundary
+/// of a task so far - every part of its envelope that can be sent. The
+/// failures that joined it are not `Send` and stay behind.
+pub(crate) struct CarriedSite {
+    origin: &'static str,
+    trace: Option<Backtrace>,
+    crossings: Vec<Crossing>,
 }
 
-/// The box again with the site it was raised at, after a thread crossing that
-/// carried only the error.
-pub(crate) fn raised_at(inner: Box<dyn Error>, origin: &'static str) -> Box<dyn Error> {
+impl std::fmt::Debug for CarriedSite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CarriedSite")
+            .field("origin", &self.origin)
+            .field("crossings", &self.crossings.len())
+            .finish()
+    }
+}
+
+/// The [`CarriedSite`] of the error in the box, if it went in with one: taken out
+/// of the envelope, which the crossing drops.
+pub(crate) fn raised_site(error: &mut (dyn Error + 'static)) -> Option<CarriedSite> {
+    let raised = error.downcast_mut::<Raised>()?;
+    let origin = raised.tail.origin();
+    let (trace, crossings) = match raised.tail.word.boxed_mut() {
+        Some(cold) => (cold.trace.take(), std::mem::take(&mut cold.crossings)),
+        None => (None, Vec::new()),
+    };
+    Some(CarriedSite {
+        origin,
+        trace,
+        crossings,
+    })
+}
+
+/// The box again with the [`CarriedSite`] it carried, after a thread crossing that
+/// carried the error apart from its envelope: raised where it was, with the
+/// crossings it made so far, so that the join records its arrival (D23).
+pub(crate) fn raised_at(inner: Box<dyn Error>, site: CarriedSite) -> Box<dyn Error> {
     Box::new(Raised {
         inner,
         tail: Tail::cold(Cold {
-            origin,
-            trace: None,
+            origin: site.origin,
+            trace: site.trace,
             secondary: Vec::new(),
             others: Vec::new(),
-            crossings: Vec::new(),
+            crossings: site.crossings,
         }),
     })
 }
@@ -1174,23 +1281,37 @@ pub fn reopened<E: Error + 'static>(error: Box<dyn Error>) -> Thrown<E> {
     match error.downcast::<Raised>() {
         Ok(raised) => {
             let Raised { inner, mut tail } = *raised;
+            // **And what joined it comes along** (ADR-292 D8, #3001): a
+            // handler that passes the error on with `throw error` passes
+            // what came with it. A joined failure of this type is reopened
+            // as one; any other is kept as its long form.
             let origin = tail.origin();
-            let trace = tail.word.boxed_mut().and_then(|cold| cold.trace.take());
-            let crossings = tail
-                .word
-                .boxed_mut()
-                .map_or_else(Vec::new, |cold| std::mem::take(&mut cold.crossings));
+            let cold = tail.cold_mut();
+            let mut secondary: Vec<Thrown<E>> = Vec::new();
+            let mut others: Vec<Box<dyn JoinedLater>> = Vec::new();
+            for later in std::mem::take(&mut cold.secondary) {
+                match holds::<E>(&*later) {
+                    true => secondary.push(reopened::<E>(later)),
+                    false => others.push(Box::new(written_of(&later))),
+                }
+            }
+            others.append(&mut cold.others);
             Thrown {
                 inner: opened::<E>(inner),
                 tail: Tail::cold(Cold {
                     origin,
-                    trace,
-                    secondary: Vec::new(),
-                    others: Vec::new(),
-                    crossings,
+                    trace: cold.trace.take(),
+                    secondary,
+                    others,
+                    crossings: std::mem::take(&mut cold.crossings),
                 }),
             }
         }
-        Err(error) => Thrown::from(opened::<E>(error)),
+        // A sum's member comes out in its envelope (#2998): a group's error
+        // is the sum of what its members throw.
+        Err(error) => match member_into(error) {
+            Ok(member) => reopened::<E>(member),
+            Err(error) => Thrown::from(opened::<E>(error)),
+        },
     }
 }

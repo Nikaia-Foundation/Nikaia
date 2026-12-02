@@ -43,7 +43,10 @@ impl std::ops::Deref for Book {
 impl Book {
     /// The book `root`'s `nikaia.proofs` holds, or an empty one.
     pub fn read(root: &Path) -> Book {
-        Book(block_on(answers::proofs_book_read(root)))
+        let mut book = block_on(answers::proofs_book_read(root));
+        book.locked = LOCKED.load(std::sync::atomic::Ordering::Relaxed);
+        book.search_unproved = SEARCH_UNPROVED.load(std::sync::atomic::Ordering::Relaxed);
+        Book(book)
     }
 
     /// Write the file and its long certificates under `root`, where they
@@ -71,6 +74,26 @@ impl Book {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+/// **Whether this build is `--locked`** (D19 as amended on #2977): a value
+/// the command line hands through to every book [`Book::read`] opens
+/// (ADR-platform-layer-v1).
+static LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open the books after this as `--locked` builds' or not.
+pub fn set_locked(locked: bool) {
+    LOCKED.store(locked, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// **Whether this build is `--search-unproved`** (D19 as amended on
+/// 2026-11-30): a value the command line hands through to every book
+/// [`Book::read`] opens (ADR-platform-layer-v1).
+static SEARCH_UNPROVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open the books after this as `--search-unproved` builds' or not.
+pub fn set_search_unproved(on: bool) {
+    SEARCH_UNPROVED.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Where a searched question was asked (D22): the file, the line and the
@@ -239,7 +262,7 @@ pub fn in_parallel<T: Send>(
 
 /// Whether the facts imply the goal, and if not, why not.
 pub fn ask(arena: &TermArena, facts: &[i64], goal: i64) -> Asked {
-    THREAD.with(|t| answers::proofs_ask(&mut t.borrow_mut(), arena, facts, goal))
+    THREAD.with(|t| block_on(answers::proofs_ask(&mut t.borrow_mut(), arena, facts, goal)))
 }
 
 /// The invariants the book holds for the file being checked (ADR-361 D4).
@@ -252,12 +275,22 @@ pub fn record_invariants(used: &BTreeMap<i64, String>) {
     THREAD.with(|t| answers::proofs_record_at(&mut t.borrow_mut(), used, ""));
 }
 
-/// Keep the invariants the bounds walk of the file being lowered used
-/// (ADR-361 D10, D4), under `/bounds` beside the prover's own.
-pub fn record_bound_invariants(used: &BTreeMap<i64, String>) {
-    if !used.is_empty() {
-        THREAD.with(|t| answers::proofs_record_at(&mut t.borrow_mut(), used, "/bounds"));
-    }
+/// A bounds walk's question (`proofs_ask_walk`, D19 as amended on #2977).
+pub fn ask_walk(arena: &TermArena, facts: &[i64], goal: i64, how: i64) -> Asked {
+    THREAD.with(|t| {
+        block_on(answers::proofs_ask_walk(
+            &mut t.borrow_mut(),
+            arena,
+            facts,
+            goal,
+            how,
+        ))
+    })
+}
+
+/// What a bounds walk's proof rests on, kept or read alone (`proofs_walked`).
+pub fn walked(texts: &[String], how: i64) -> bool {
+    THREAD.with(|t| answers::proofs_walked(&mut t.borrow_mut(), texts, how))
 }
 
 /// Whether a build's book is open on this thread.
@@ -343,11 +376,14 @@ mod tests {
         let dir = scratch("wrong");
         first.write(&dir).expect("written");
         let text = std::fs::read_to_string(dir.join(FILE)).expect("the file");
-        let broken = text.replace(" refuted v0=3", " refuted v0=11").replacen(
-            " proved R(",
-            " proved R(h9,",
-            1,
-        ) + &format!("{} proved R(h0)\n", "0".repeat(64));
+        assert!(
+            text.contains(" refuted d3\n"),
+            "the model x = 3 as its values: {text}"
+        );
+        let broken =
+            text.replace(" refuted d3", " refuted d11")
+                .replacen(" proved R(", " proved R(h9,", 1)
+                + &format!("{} proved R(h0)\n", "0".repeat(64));
         std::fs::write(dir.join(FILE), broken).expect("rewritten");
         let ((), again) = with_book(Book::read(&dir), ask_two);
         assert_eq!(again.searched, 2);

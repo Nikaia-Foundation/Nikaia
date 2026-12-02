@@ -51,6 +51,15 @@ pub fn method_spelled(method: &Method) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn pool_size(user_pool: i64, concurrent: bool, threads: bool, may_run_on: i64) -> i64 {
+    if !concurrent || !threads { return 1; }
+    if user_pool > 0 { return user_pool; }
+    if may_run_on > 1 { return may_run_on; }
+    1
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn config_count(value: &str) -> Option<i64> {
     let n = match text::parse_i64(value) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if n < 0 { return None; }
@@ -125,6 +134,16 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(pool_size(4, true, true, 8) == 4) { nikaia_std::abort::assertion_failed("assert(pool_size(4, true, true, 8) == 4)", None, &[("pool_size(4, true, true, 8)", (&&nikaia_std::abort::Operand(&(pool_size(4, true, true, 8)))).shown()), ]) };
+    if !(pool_size(1, true, true, 8) == 1) { nikaia_std::abort::assertion_failed("assert(pool_size(1, true, true, 8) == 1)", None, &[("pool_size(1, true, true, 8)", (&&nikaia_std::abort::Operand(&(pool_size(1, true, true, 8)))).shown()), ]) };
+    if !(pool_size(0, true, true, 8) == 8) { nikaia_std::abort::assertion_failed("assert(pool_size(0, true, true, 8) == 8)", None, &[("pool_size(0, true, true, 8)", (&&nikaia_std::abort::Operand(&(pool_size(0, true, true, 8)))).shown()), ]) };
+    if !(pool_size(0, true, true, 0) == 1) { nikaia_std::abort::assertion_failed("assert(pool_size(0, true, true, 0) == 1)", None, &[("pool_size(0, true, true, 0)", (&&nikaia_std::abort::Operand(&(pool_size(0, true, true, 0)))).shown()), ]) };
+    if !(pool_size(4, false, true, 8) == 1) { nikaia_std::abort::assertion_failed("assert(pool_size(4, false, true, 8) == 1)", None, &[("pool_size(4, false, true, 8)", (&&nikaia_std::abort::Operand(&(pool_size(4, false, true, 8)))).shown()), ]) };
+    if !(pool_size(4, true, false, 8) == 1) { nikaia_std::abort::assertion_failed("assert(pool_size(4, true, false, 8) == 1)", None, &[("pool_size(4, true, false, 8)", (&&nikaia_std::abort::Operand(&(pool_size(4, true, false, 8)))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let keys = config_keys();
     if !(nikaia_std::list::contains(&keys, &"io-workers")) { nikaia_std::abort::assertion_failed("assert(keys.contains(\"io-workers\"))", None, &[]) };
     if !(nikaia_std::list::contains(&keys, &"user-pool")) { nikaia_std::abort::assertion_failed("assert(keys.contains(\"user-pool\"))", None, &[]) };
@@ -135,7 +154,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let runtime = rt::Runtime::build(rt::UserCode::Sequential, config_default());
     let said = runtime.describe();
     if !(said.contains("io-method=auto")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"io-method=auto\"))", None, &[]) };
@@ -143,7 +162,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) async fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let pool = rt::pool::Pool::start(2);
     let mut quiet = false;
     let mut windows = 0;
@@ -162,7 +181,7 @@ pub(crate) async fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::err
     Ok(())
 }
 
-pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let before = rt::worker::on_io_worker();
     if !(!before) { nikaia_std::abort::assertion_failed("assert(!before)", None, &[]) };
     let root = fs::scratch()?;
@@ -174,7 +193,7 @@ pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::err
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let first = rt::handle();
     let before = mem::allocations();
     let second = rt::handle();
@@ -194,20 +213,21 @@ pub(crate) fn run_config_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(),
     vec![
         ("run_config::nothing_written_is_the_documented_defaults", __nikaia_test_0),
         ("run_config::a_duration_takes_seconds_thousandths_and_minutes", __nikaia_test_1),
-        ("run_config::the_file_knows_four_keys_and_no_others", __nikaia_test_2),
-        ("run_config::the_description_names_the_mechanism_that_was_chosen", __nikaia_test_3),
-        ("run_config::an_idle_pool_does_not_wake_itself", __nikaia_test_4_to_its_end),
-        ("run_config::the_calling_thread_is_never_an_io_worker", __nikaia_test_5_to_its_end),
-        ("run_config::there_is_one_runtime_and_it_is_already_running", __nikaia_test_6),
+        ("run_config::the_pool_s_size_is_user_pool_one_where_nothing_may_run_beside_the_program", __nikaia_test_2),
+        ("run_config::the_file_knows_four_keys_and_no_others", __nikaia_test_3),
+        ("run_config::the_description_names_the_mechanism_that_was_chosen", __nikaia_test_4),
+        ("run_config::an_idle_pool_does_not_wake_itself", __nikaia_test_5_to_its_end),
+        ("run_config::the_calling_thread_is_never_an_io_worker", __nikaia_test_6_to_its_end),
+        ("run_config::there_is_one_runtime_and_it_is_already_running", __nikaia_test_7),
     ]
-}
-
-pub(crate) fn __nikaia_test_4_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    nikaia_std::rt::exec::block_on(__nikaia_test_4())?;
-    Ok(())
 }
 
 pub(crate) fn __nikaia_test_5_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     nikaia_std::rt::exec::block_on(__nikaia_test_5())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_6_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_6())?;
     Ok(())
 }

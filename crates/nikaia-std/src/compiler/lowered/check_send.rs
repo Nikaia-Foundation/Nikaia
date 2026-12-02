@@ -35,8 +35,8 @@ impl CheckState {
     pub fn crosses_into_an_unseen_call(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr], found: &[Ty], config: &[ConfigArg], passed: &[(String, Ty)], span: &Span, why: &str) {
         let mut at: i64 = 0;
         while at < args.len() as i64 && at < found.len() as i64 {
-            let (what, path) = names_the_argument(world, nikaia_std::index::get(&args, nikaia_std::index::at(at)), at);
-            self.a_value_crosses(world, callee, &what, (path).as_deref(), nikaia_std::index::get(&found, nikaia_std::index::at(at)), span, why);
+            let (what, path) = names_the_argument(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, at);
+            self.a_value_crosses(world, callee, &what, (path).as_deref(), unsafe { nikaia_std::proven::read(&found, (at) as usize) }, span, why);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let mut named: i64 = 0;

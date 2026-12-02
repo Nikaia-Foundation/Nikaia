@@ -622,7 +622,7 @@ fn plain_parameters_lowered_as_views_name_the_source_only() {
     );
 }
 
-/// The ledger writes the answer, `-> ref(a) String`, and not every view.
+/// The ledger writes the answer, `-> String from a`, and not every view.
 #[test]
 fn the_ledger_names_the_source() {
     let parsed =

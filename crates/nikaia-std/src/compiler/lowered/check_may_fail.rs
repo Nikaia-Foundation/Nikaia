@@ -3,15 +3,16 @@
 
 pub(crate) fn check_is_fatal(ledger: &Ledger, error: &str) -> bool {
     let types = match ledger.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    types.contains(error)
+    types.contains(nikaia_std::index::as_text(&error))
 }
 
 impl CheckState {
-    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span) {
+    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
-        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(error) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
+        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&error)) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
         if passing.is_empty() { return; }
+        self.facts.fatal_passing.insert(at, passing.copy_owned());
         if self.flow.guarded.is_some() {
             let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -82,8 +83,8 @@ impl CheckState {
                 guarded.thrown.extend(contract.fails_with.iter().cloned());
                 self.flow.guarded = Some(guarded);
             }
-            if world.newly_throws.contains_key(key) {
-                let list = match world.newly_throws.get(key) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if world.newly_throws.contains_key(nikaia_std::index::as_text(&key)) {
+                let list = match world.newly_throws.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 self.newly_reaches_a_handler(key, &list, span);
             }
             if self.handed_over.is_some() {
@@ -119,7 +120,7 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_raw_sink_has_a_part<H: CheckHost>(host: &H, expr: &Expr) -> bool {
     match expr {
-        Expr::LitInterpolated { .. } => host.holes_read(expr).iter().any(|hole| { check_raw_sink_has_a_part(host, &hole.0) }),
+        Expr::LitInterpolated { .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match host.holes_read(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |hole| { check_raw_sink_has_a_part(host, &hole.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::Add { check_raw_sink_has_a_part(host, lhs) || check_raw_sink_has_a_part(host, rhs) } else { true } },
         Expr::LitStr { .. } => false,
         Expr::LitInt { .. } => false,

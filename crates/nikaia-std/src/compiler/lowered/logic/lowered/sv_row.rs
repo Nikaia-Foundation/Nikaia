@@ -259,7 +259,7 @@ pub(crate) fn sv_row_eval(r: &SvRow, values: &[SvRat]) -> Option<SvRat> {
     while ((i) as usize) < r.cols.len() {
         let at = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64;
         if at >= values.len() as i64 { return None; }
-        let term = match sv_rat_mul(&sv_int(*nikaia_std::index::get(&r.ks, (i) as usize)), nikaia_std::index::get(&values, nikaia_std::index::at(at))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let term = match sv_rat_mul(&sv_int(*nikaia_std::index::get(&r.ks, (i) as usize)), unsafe { nikaia_std::proven::read(&values, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sum = match sv_rat_add(&sum, &term) { Some(__nikaia_value) => __nikaia_value, None => return None };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -294,7 +294,7 @@ pub(crate) fn sv_vars() -> SvVars { SvVars { names: vec![], index: collections::
 
 impl SvVars {
     pub(crate) fn column(&mut self, name: &str) -> Option<u32> {
-        let known: Option<u32> = self.index.get(name).copied();
+        let known: Option<u32> = self.index.get(nikaia_std::index::as_text(&name)).copied();
         if known.is_some() { return std::convert::identity(known); }
         let n = match u32::try_from(self.names.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.names.push(nikaia_std::block::Text::from(name.to_string()));
@@ -324,7 +324,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== building\n"));
     let r = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(5u32, 2), sv_row_test_term(1u32, -3), sv_row_test_term(5u32, 4), sv_row_test_term(9u32, 0), sv_row_test_term(2u32, 7), sv_row_test_term(2u32, -7)], 4), || sv_row_constant(0).into());
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2·x5 - 3·x1 + 4·x5 + 0·x9 + 7·x2 - 7·x2 + 4 = {}\n", sv_row_text(&r))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("columns ascending: {}; coefficient of x5 {}, of x2 {}\n", r.cols.iter().copied().join(" "), sv_row_coef(&r, 5u32), sv_row_coef(&r, 2u32))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("columns ascending: {}; coefficient of x5 {}, of x2 {}\n", ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match r.cols.iter().copied() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &" "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }), sv_row_coef(&r, 5u32), sv_row_coef(&r, 2u32))));
     let big: i64 = 9223372036854775807i64;
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("x0 + x0 at i64 max: {}\n", sv_row_test_show((sv_row_of(vec![sv_row_test_term(0u32, big), sv_row_test_term(0u32, 1)], 0)).as_ref())))); __nikaia_value };
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== combining\n"));
@@ -366,7 +366,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     more.insert(String::from("y"), -1);
     let second = nikaia_std::index::or(sv_row_of_lin(&LgLin { terms: more, constant: 0 }, &mut vars), || sv_row_constant(0).into());
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("3·y - 2·blank + 7 = {}; x - y = {}\n", sv_row_text(&first), sv_row_text(&second))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("columns: {}\n", vars.names.iter().join(", "))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("columns: {}\n", ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match vars.names.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }))));
     let expected = vec!["== building", "2·x5 - 3·x1 + 4·x5 + 0·x9 + 7·x2 - 7·x2 + 4 = -3·x1 + 6·x5 + 4", "columns ascending: 1 5; coefficient of x5 6, of x2 0", "x0 + x0 at i64 max: refused", "== combining", "r = -3·x1 + 6·x5 + 4, s = 6·x1 + 2·x3 - 4·x5 - 2", "2·r + s = x3 + 4·x5 + 3", "r + s unreduced = 3·x1 + 2·x3 + 2·x5 + 2", "r - r = 0", "-3·s = -18·x1 - 6·x3 + 12·x5 + 6", "s · 2^62: refused", "x1 eliminated between r and s: x3 + 4·x5 + 3", "x5 eliminated between r and s: 6·x1 + 3·x3 + 1", "x9 eliminated (neither holds it): refused", "column picked between r and s, opposite signs: 1", "column picked between x0 + 4·x1 and -3·x0 - 6·x1: x0", "== reducing", "4·x0 - 6·x2 + 10 reduced: 2·x0 - 3·x2 + 5", "4·x0 - 6·x2 + 3 reduced: 4·x0 - 6·x2 + 3, tightened (<= 0): 2·x0 - 3·x2 + 2", "2·x0 - 3 tightened: x0 - 1", "== evaluating", "4·x0 - x1 + 2·x2 + 1 at x0 = 1/2, x1 = 3, x2 = -1: -2", "-3·x1 + 6·x5 + 4 there: refused, x5 has no value", "== from logic_lia's LgLin", "3·y - 2·blank + 7 = -2·x0 + 3·x1 + 7; x - y = -x1 + x2", "columns: blank, y, x"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())

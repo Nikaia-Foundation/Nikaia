@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/check_references.nika
 //
-// **Who writes the reference at a call** (ADR-094 D1, ADR-279 D5, ADR-293 D29),
+// **Who writes the reference at a call** (ADR-094 D1, ADR-279 D5, ADR-collections-v4 D39),
 // moved from the compiler's checker (ADR-294, #125, #558, C-5f): the compiler
 // writes the `&` where the callee only reads an argument, a written one is
 // refused (`NK1137`), a `mut` parameter gets its `&mut` off the word the author

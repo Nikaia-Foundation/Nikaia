@@ -30,7 +30,7 @@ impl CheckState {
             if room_binds(world, node, out) { return; }
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(node, world.words, &mut named);
-            if named.contains(out) { if loop_at < 0 { loop_at = later; } else if !room_handed_back(world, node, out) { return; } }
+            if named.contains(nikaia_std::index::as_text(&out)) { if loop_at < 0 { loop_at = later; } else if !room_handed_back(world, node, out) { return; } }
             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
         }
         if loop_at < 0 { return; }
@@ -243,7 +243,7 @@ pub(crate) fn room_pushes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, bl
     for stmt in body.stmts.iter() {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_statement(&stmt.node, world.words, &mut named);
-        if !named.contains(out) { continue; }
+        if !named.contains(nikaia_std::index::as_text(&out)) { continue; }
         let more = match &stmt.node {
             Stmt::Expr(value) => room_pushes_in(world, block, upto, value, out, source),
             _ => -1,
@@ -264,14 +264,14 @@ pub(crate) fn room_pushes_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
             if room_named(world, receiver) != out || name != "push" && name != "push_str" || args.len() != 1 || !config.is_empty() { return -1; }
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, world.words, &mut named);
-            if named.contains(out) || !room_part_of(world, block, upto, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, source) { return -1; }
+            if named.contains(nikaia_std::index::as_text(&out)) || !room_part_of(world, block, upto, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, source) { return -1; }
             return 1;
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(cond, world.words, &mut named);
-            if named.contains(out) { return -1; }
+            if named.contains(nikaia_std::index::as_text(&out)) { return -1; }
             let then = room_pushes(world, block, upto, then_branch, out, source);
             if then < 0 { return -1; }
             let other = room_pushes(world, block, upto, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return then }, out, source);

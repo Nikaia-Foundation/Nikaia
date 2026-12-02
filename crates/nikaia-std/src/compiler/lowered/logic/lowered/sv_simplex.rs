@@ -340,13 +340,13 @@ impl SvSimplex {
             let v: Option<i64> = self.col_var.get(unsafe { nikaia_std::proven::read(&form.cols, (0) as usize) }).copied();
             return nikaia_std::index::or(v, || -1);
         }
-        let s: Option<i64> = self.slack_of.get(&sv_row_text(form)).copied();
+        let s: Option<i64> = self.slack_of.get(nikaia_std::index::as_text(&(sv_row_text(form)))).copied();
         nikaia_std::index::or(s, || -1)
     }
     pub(crate) fn form_var(&mut self, form: &SvRow) -> Option<i64> {
         if form.cols.len() == 1 && *nikaia_std::index::get(&form.ks, 0) == 1 { return Some(self.column_var(*unsafe { nikaia_std::proven::read(&form.cols, (0) as usize) })); }
         let key = sv_row_text(form);
-        let known: Option<i64> = self.slack_of.get(&key).copied();
+        let known: Option<i64> = self.slack_of.get(nikaia_std::index::as_text(&key)).copied();
         if known.is_some() { return Some(nikaia_std::index::or(known, || 0)); }
         let mut terms: Vec<SvTerm> = vec![];
         let mut i: i64 = 0;
@@ -453,7 +453,7 @@ impl SvSimplex {
                 l = match (l / g).checked_mul(x.den) { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
         }
-        let mut sum = ((0) as i128);
+        let mut sum = (0) as i128;
         i = 0;
         while ((i) as usize) < unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.len() {
             let v = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols, (i) as usize) as i64;
@@ -461,7 +461,7 @@ impl SvSimplex {
             i += 1;
             let x = if real { nikaia_std::index::get(&self.values, nikaia_std::index::at(v)).c } else { nikaia_std::index::get(&self.values, nikaia_std::index::at(v)).k };
             if v != b && x.num != 0 {
-                let term = match { let __wide: i128 = ((k) as i128 * (x.num) as i128); __wide.checked_mul((l / x.den) as i128) } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let term = match { let __wide: i128 = (k) as i128 * (x.num) as i128; __wide.checked_mul((l / x.den) as i128) } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 sum = match { let __wide: i128 = sum; __wide.checked_add(term) } { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
         }
@@ -937,7 +937,7 @@ impl SvSimplex {
             let a = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.var_atoms, (v) as usize) }, (k) as usize);
             k += 1;
             if *nikaia_std::index::get(&self.atom_at, nikaia_std::index::at(a as i64)) != call {
-                { let __nikaia_stored = call; nikaia_std::index::set(&mut self.atom_at, nikaia_std::index::at(a as i64), __nikaia_stored); }
+                { let __nikaia_stored = call; unsafe { nikaia_std::proven::write(&mut self.atom_at, (a as i64) as usize, __nikaia_stored) }; }
                 out.push(a);
             }
         }

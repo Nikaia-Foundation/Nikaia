@@ -158,6 +158,14 @@ impl CheckState {
             // A lambda around the loop pauses with it, and a door around it is
             // held across the wait (ADR-233 D1, D3).
             self.a_call_that_may_pause("a step of this `for`", true, false, span)
+            // **The function around the loop pauses** (ADR-055 D1, ADR-172
+            // D1): no call names the step, so the claim is taken here, as a
+            // pausing code parameter's call takes it. Inside a lambda the
+            // lambda pauses, and the call it is handed to answers for it.
+            if self.handed_over == null && self.current != null {
+                let current: String = self.current?.clone() ?? ""
+                check_core_args_code_said(self, current, true, false)
+            }
         }
     }
 

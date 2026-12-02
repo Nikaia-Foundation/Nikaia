@@ -279,7 +279,7 @@ pub(crate) fn sv_back_substituted(values: &collections::BTreeMap<String, i64>, s
         while ((j) as usize) < s.row.cols.len() {
             let c = *unsafe { nikaia_std::proven::read(&s.row.cols, (j) as usize) };
             if c == s.column { unit = *nikaia_std::index::get(&s.row.ks, (j) as usize); } else {
-                let v: i64 = nikaia_std::index::or(out.get(&sv_column_name(c, names)), || 0);
+                let v: i64 = nikaia_std::index::or(out.get(nikaia_std::index::as_text(&(sv_column_name(c, names)))), || 0);
                 rest = match rest.checked_add(match (*nikaia_std::index::get(&s.row.ks, (j) as usize)).checked_mul(v) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };

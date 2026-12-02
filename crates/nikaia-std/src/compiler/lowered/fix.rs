@@ -33,17 +33,17 @@ pub async fn fix_run<H: LspHost>(host: &H, named: &[String], dry_run: bool, only
             },
         };
         let key = fix_key(file);
-        if !said_of.contains_key(&key) { fix_diagnosed(host, file, &key, &open, &mut said_of); }
+        if !said_of.contains_key(nikaia_std::index::as_text(&key)) { fix_diagnosed(host, file, &key, &open, &mut said_of); }
         let here = nikaia_std::index::or(match *nikaia_std::index::get(&said_of, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
         let plan = fix_planned(file, &source, &here, only);
         if plan.left { code = 1; }
-        for line in plan.said.iter() { nikaia_std::io::println(format_args!("{}", line))?; }
+        for line in plan.said.iter() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(line))), false, true)?; }
         if plan.text == source { continue; }
         if dry_run {
-            nikaia_std::io::print(format_args!("{}", fix_diff(file, &source, &plan.text)))?;
+            nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(fix_diff(file, &source, &plan.text)))), false, false)?;
             continue;
         }
         match fs::write(std::path::Path::new(&(file)), &fs::Root::Anywhere, plan.text, false, true).await {
@@ -63,7 +63,7 @@ pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &
     let mut fresh: collections::BTreeMap<String, Vec<Shown>> = collections::BTreeMap::new();
     fresh.insert(nikaia_std::block::Text::from(key.to_string()), vec![]);
     for (path, shown) in host.diagnose(file, open, false, true) { fresh.entry(String::from(fix_key(&path))).or_insert(vec![]).push(shown.clone()); }
-    for (path, found) in fresh.iter() { if !said_of.contains_key(path) { said_of.insert(nikaia_std::block::Text::from(path.to_string()), found.copy_owned()); } }
+    for (path, found) in fresh.iter() { if !said_of.contains_key(nikaia_std::index::as_text(&path)) { said_of.insert(nikaia_std::block::Text::from(path.to_string()), found.copy_owned()); } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -79,9 +79,9 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
         group = unsafe { nikaia_std::proven::add::<i64>(group, 1) };
         let mut parts: Vec<FixEdit> = vec![FixEdit { start: edit.span.start as i64, end: edit.span.end as i64, text: nikaia_std::block::Text::from(edit.text.to_string()), code: nikaia_std::block::Text::from(shown.code.to_string()), group }];
         parts.reserve(edit.also.iter().size_hint().0); for part in edit.also.iter() { parts.push(FixEdit { start: part.span.start as i64, end: part.span.end as i64, text: nikaia_std::block::Text::from(part.text.to_string()), code: nikaia_std::block::Text::from(shown.code.to_string()), group }); }
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |one| { one.start > one.end || one.end > size }) { __nikaia_found = true; break; } } __nikaia_found }) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.start > one.end || one.end > size }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let first = (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone();
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in edits.iter() { if __nikaia_apply(__nikaia_item, |e| { e.start == first.start && e.end == first.end && e.text == first.text }) { __nikaia_found = true; break; } } __nikaia_found }) { edits.extend(parts); }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match edits.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |e| { e.start == first.start && e.end == first.end && e.text == first.text }) { __nikaia_found = true; break; } } __nikaia_found } } }) { edits.extend(parts); }
     }
     edits.sort_by_key(|e| { e.start });
     let mut left: collections::BTreeSet<i64> = collections::BTreeSet::new();

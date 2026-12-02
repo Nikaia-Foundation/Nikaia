@@ -45,6 +45,8 @@ impl nikaia_std::error::Joined for __NikaiaThrows_ProjectMembersRefusal__io_IoEr
         match (self, later) {
             (__NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(later)) => nikaia_std::error::Joined::joined_by(first, later),
             (__NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(first), __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
             _ => {}
         }
     }
@@ -89,8 +91,8 @@ impl nikaia_std::error::Members for __NikaiaThrows_ProjectMembersRefusal__io_IoE
     }
     fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
         match *self {
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(e) => std::boxed::Box::new(e.split().0) as std::boxed::Box<dyn std::error::Error>,
+            __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
         }
     }
 }
@@ -163,12 +165,12 @@ pub(crate) fn project_members_holds_sources(dir: &std::path::Path) -> bool {
         Ok(value) => value,
         Err(_error) => { return false; },
     };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in names.iter() { if __nikaia_apply(__nikaia_item, |name| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| {
         nikaia_std::index::or(match nikaia_std::fs::path::extension(&(name)).as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == "nika"
-    }) { __nikaia_found = true; break; } } __nikaia_found })
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -210,8 +212,8 @@ pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &Proje
 pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
     let mut out: Vec<ProjectMembersDependency> = vec![];
     let located = project_members_located(manifest, root, fetched, host).await?;
-    let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default();
-    let mut here: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default();
+    let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
+    let mut here: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
     for (name, path) in located.iter() { here.insert(project_members_canonical(&nikaia_std::fs::path::join(&(root), &path)), nikaia_std::block::Text::from(name.to_string())); }
     for (name, path) in located.iter() {
         let root = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));
@@ -258,12 +260,12 @@ pub struct ProjectMembersMember {
 
 pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember]) -> Vec<i64> {
     let at_of: collections::HashMap<fs::Path, i64> = (nikaia_std::range::span(0, members.len() as i64)).map(|at| { (nikaia_std::fs::path::clone(&(nikaia_std::index::get(&members, nikaia_std::index::at(at)).root)), at) }).collect();
-    let needs: Vec<collections::BTreeSet<i64>> = members.iter().map(|m| {
+    let needs: Vec<collections::BTreeSet<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |m| {
         let wanted: collections::BTreeSet<i64> = m.dependencies.iter().filter_map(|d| { at_of.get(&project_members_canonical(&d.root)).copied() }).collect();
         wanted
-    }).collect::<Vec<_>>();
-    let mut left: Vec<i64> = needs.iter().map(|n| { n.len() as i64 }).collect::<Vec<_>>();
-    let mut ready: Vec<i64> = (nikaia_std::range::span(0, members.len() as i64)).filter(|&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }).collect::<Vec<_>>();
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut left: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match needs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |n| { n.len() as i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<i64> = vec![];
     while !ready.is_empty() {
         let at = ready.remove(0);
@@ -275,7 +277,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
             }
         }
     }
-    let unplaced: Vec<i64> = (nikaia_std::range::span(0, members.len() as i64)).filter(|&at| { !out.contains(&at) }).collect::<Vec<_>>();
+    let unplaced: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { !out.contains(&at) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     out.extend(unplaced);
     out
 }
@@ -292,7 +294,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{}/nikaia.toml has no `[package] name`. Add one: every package needs a name.", nikaia_std::fs::path::display(&(root)))), &"project_members_members_of").into()) };
-        let first = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in out.iter() { if __nikaia_apply(&__nikaia_item, |&m| { m.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found });
+        let first = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&m| { m.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
         match first {
             Some(first) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("Two packages are both called `{}`: {} and {}.\nGive one of them another `[package] name`. The name a `use` line writes is set in `[dependencies]` and doesn't have to change.", name, nikaia_std::fs::path::display(&(first.root)), nikaia_std::fs::path::display(&(root)))), &"project_members_members_of").into()); },
             None => { },
@@ -303,7 +305,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
             queue.push((manifest, project_members_canonical(&dependency.root)));
         }
         seen.insert(nikaia_std::fs::path::clone(&(root)), out.len() as i64);
-        let found_as: Option<String> = match fetched.iter().find(|&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }).map(|__nikaia_it| __nikaia_it.0) {
+        let found_as: Option<String> = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fetched.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.0) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         };
@@ -327,7 +329,7 @@ pub(crate) async fn project_members_located<H: ProjectMembersHost>(manifest: &Pr
     out.extend(project_members_taken_in(manifest, root, host).await);
     for (key, entry) in manifest.versions.iter() {
         let named = format!("nikaia_{}", key);
-        let at = match fetched.get(&named) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("`{}` is a Nikaia package by version, and Cargo found no crate `{}` for it in {}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{}` there.", key, named, nikaia_std::fs::path::display(&(root)), named)), &"project_members_located")) };
+        let at = match fetched.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("`{}` is a Nikaia package by version, and Cargo found no crate `{}` for it in {}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{}` there.", key, named, nikaia_std::fs::path::display(&(root)), named)), &"project_members_located")) };
         project_members_a_nikaia_package(&key, &named, &at)?;
         out.push((nikaia_std::block::Text::from(key.to_string()), nikaia_std::fs::path::clone(&(at))));
     }
@@ -342,12 +344,12 @@ pub(crate) fn project_members_a_nikaia_package(key: &str, named: &str, at: &std:
         Ok(value) => value,
         Err(_error) => { vec![] },
     };
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in sources.iter() { if __nikaia_apply(__nikaia_item, |name| {
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sources.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| {
         nikaia_std::index::or(match nikaia_std::fs::path::extension(&(name)).as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == "nika"
-    }) { __nikaia_found = true; break; } } __nikaia_found }) { missing.push("no `.nika` sources in `src/`"); }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } }) { missing.push("no `.nika` sources in `src/`"); }
     if !project_tests_is_file(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.contracts")))) { missing.push("no `nikaia.contracts`"); }
     if missing.is_empty() { return Ok(()); }
     let said = nikaia_std::block::Text::from(missing.join(", "));
@@ -415,7 +417,7 @@ pub(crate) async fn project_members_fetched_of<H: ProjectMembersHost>(manifest: 
         if !named.starts_with("nikaia_") { continue; }
         let manifest_path = cargo_json_path(match cargo_json_text((cargo_json_member((one).as_ref(), "manifest_path")).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => continue });
         let landed = match nikaia_std::fs::path::parent(&(manifest_path)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        match out.get(&named) {
+        match out.get(nikaia_std::index::as_text(&named)) {
             None => { },
             Some(first) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("Cargo found two versions of `{}`, at {} and {}.\nA package is one crate in a build: ask for versions of it that one version satisfies.", named, nikaia_std::fs::path::display(&(first)), nikaia_std::fs::path::display(&(landed)))), &"project_members_fetched_of")); },
         }
@@ -448,16 +450,21 @@ pub(crate) fn project_members_crate_root_of(root: &std::path::Path) -> Result<fs
     let entry = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src/main.nika")));
     if project_tests_is_file(&entry) { return Ok(entry); }
     let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));
+    let found = match fs::metadata(&src, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} is not there, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")) },
+    };
+    if !found.is_dir() { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} is not a folder, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")); }
     let entries = match fs::read_dir(&src, &fs::Root::Anywhere) {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Unreadable { what: format!("cannot read {}", nikaia_std::fs::path::display(&(src))), why: format!("{}", error) }, &"project_members_crate_root_of")) },
     };
-    let mut beside: Vec<fs::Path> = entries.iter().filter(|&name| {
+    let mut beside: Vec<fs::Path> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&name| {
         nikaia_std::index::or(match nikaia_std::fs::path::extension(&(name)).as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == "nika"
-    }).map(|name| { nikaia_std::fs::path::join(&(src), name) }).collect::<Vec<_>>();
+    }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(src), name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     beside.sort();
     if beside.is_empty() { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} has no `.nika` files, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")); }
     Ok(beside.remove(0))
@@ -525,9 +532,9 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
     for name in declared.iter() {
         let mut ledger = match project_members_description_at(root, name, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
         described.insert(nikaia_std::block::Text::from(name.to_string()));
-        let functions: Vec<String> = ledger.functions.keys().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+        let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         for function in functions.iter() {
-            let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.described = true;
         }
         let differing = project_members_sources_that_moved(root, name, &ledger, host).await;
@@ -630,9 +637,9 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
     own.entries = nikaia_std::block::Text::from(written.to_string());
     let mut ledger = match host.read_beside(&entries) { Some(__nikaia_value) => __nikaia_value, None => return own };
-    let functions: Vec<String> = ledger.functions.keys().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+    let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for function in functions.iter() {
-        let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.described = true;
         if contract.public { own.published.insert(nikaia_std::block::Text::from(function.to_string()), project_members_entry_line(&written, function)); }
         contract.public = true;

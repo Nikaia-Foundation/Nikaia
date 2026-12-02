@@ -24,8 +24,9 @@
 use std::any::Any;
 use std::cell::UnsafeCell;
 use std::mem::MaybeUninit;
+use std::ptr::NonNull;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// **A value whose references may outlive what they point into, as far as the
@@ -629,7 +630,6 @@ impl Viewed for Vec<u8> {
 /// analysis proved that no view and no handle of the keep reaches another
 /// thread, [`Arc`] (the default) everywhere else. The choice is the
 /// compiler's; this type only carries it.
-#[derive(Clone)]
 pub struct Held<K: Counted = Arc<Keep>> {
     // Declared first, so it is dropped before the handle on its buffer.
     text: Dangling<&'static str>,
@@ -642,11 +642,26 @@ pub struct Held<K: Counted = Arc<Keep>> {
 /// proved the keep stays on its thread. A plain count read from two threads
 /// is a race, and `Rc` is neither `Send` nor `Sync`, so `rustc` refuses a
 /// `Held<Rc<Keep>>` that a missed crossing would hand to another thread.
-pub trait Counted: Clone + std::ops::Deref<Target = Keep> + 'static {}
+///
+/// **Not `Clone` itself**: a [`Turn`] is no count but a place in the order its
+/// ring's views are made in, and a second one for the same view would break
+/// that order; a `Held` is `Clone` only where its handle is.
+pub trait Counted: std::ops::Deref<Target = Keep> + 'static {}
 
 impl Counted for Arc<Keep> {}
 
 impl Counted for Rc<Keep> {}
+
+impl Counted for Turn {}
+
+impl<K: Counted + Clone> Clone for Held<K> {
+    fn clone(&self) -> Held<K> {
+        Held {
+            text: self.text.clone(),
+            _keep: self._keep.clone(),
+        }
+    }
+}
 
 impl<K: Counted> Held<K> {
     fn text(&self) -> &str {
@@ -1399,6 +1414,354 @@ where
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Debug::fmt(self.get(), f)
+    }
+}
+
+/// **The buffers of a pool whose views come free in the order they were
+/// made, counted with one cursor** (Nikaia's ADR-stream-buffers-v1 D5, its
+/// second step): a stream's items taken by one receiver in order - a fixed
+/// number of names that shift, a channel with one receiving task. Where a
+/// view is held, the reader hands out a [`Turn`], numbered in the order the
+/// turns are made; where it is dropped, the number of turns let go so far
+/// goes up by one. That number is the cursor, "used up to here" (the LMAX
+/// Disruptor's sequence): a buffer is free for the next read once it passes
+/// the last turn made from it. No count per buffer, and nothing the reader
+/// does is atomic but its one load of the cursor per read.
+///
+/// **A turn let go out of order breaks the cursor, never the memory**: the
+/// drop that is not the next one in order sets the ring's broken mark in the
+/// same atomic step as its own, and a broken ring frees no buffer by the
+/// cursor any more; the pool takes one more buffer instead (and a run under
+/// `nikaia test` says so, D9). Whether turns go in order is the compiler's
+/// proof; a wrong proof costs memory, not a view of a reused buffer.
+///
+/// **It outlives its pool where turns do**: dropping the [`Ring`] closes it,
+/// and the last of it to go - the ring or the last turn - frees every
+/// buffer, decided by the same atomic word.
+pub struct Ring {
+    shared: NonNull<RingShared>,
+}
+
+/// What a [`Ring`] and its turns share.
+struct RingShared {
+    /// The turns let go so far ([`COUNT`]), the ring closed ([`CLOSED`]) and
+    /// broken ([`BROKEN`]).
+    state: AtomicU64,
+    /// The turns made so far: written by the reader alone, read by the last
+    /// one out once the ring is closed.
+    made: AtomicU64,
+    /// **The buffers the compiler counted, in one allocation**, set before
+    /// any cursor exists and never moved; the first `taken` are handed out.
+    slots: Box<[RingSlot]>,
+    taken: AtomicUsize,
+    /// Buffers past the count, where the order broke (D9): pushed by the
+    /// reader alone, freed by the last one out.
+    extra: UnsafeCell<Vec<NonNull<RingSlot>>>,
+}
+
+/// One buffer of a [`Ring`]: its keep and the number of the last turn made
+/// from it.
+struct RingSlot {
+    keep: UnsafeCell<Keep>,
+    last: AtomicU64,
+    ring: NonNull<RingShared>,
+}
+
+/// The ring is dropped by its pool: what the last turn checks.
+const CLOSED: u64 = 1 << 63;
+/// A turn was let go out of order: the cursor frees nothing any more.
+const BROKEN: u64 = 1 << 62;
+/// The turns let go.
+const COUNT: u64 = BROKEN - 1;
+
+/// **The reader's handle on one buffer of a [`Ring`]**, which a line of it
+/// is bound with: [`Cursor::hold`] makes the turn a view held past the turn
+/// of the loop takes.
+pub struct Cursor {
+    slot: NonNull<RingSlot>,
+}
+
+/// **A view's place in the order of its [`Ring`]**: the handle a [`Held`]
+/// carries where the compiler proved its views come free in the order they
+/// were made. Not `Clone`: a second turn for the same view would break the
+/// order.
+pub struct Turn {
+    slot: NonNull<RingSlot>,
+    index: u64,
+}
+
+// SAFETY: a ring's shared part is atomics, the slots' keeps (`Sync`) and a
+// list only the reader pushes to and only the last one out reads, after the
+// atomic step that closes the ring. A keep is written (`Ring::renew`) only
+// where no turn of it is left, which the cursor shows.
+unsafe impl Send for Ring {}
+// SAFETY: as above; `&Ring` reads only the atomics.
+unsafe impl Sync for Ring {}
+// SAFETY: a cursor reads its slot's keep (`Sync`) and writes two atomics;
+// two threads making turns at once would number them wrongly, which breaks
+// the ring's order and so its cursor, never a keep (see `Ring`).
+unsafe impl Send for Cursor {}
+// SAFETY: as above.
+unsafe impl Sync for Cursor {}
+// SAFETY: a turn reads its slot's keep, which is not written while it lives
+// (`Ring::renew`), and lets go with one atomic step.
+unsafe impl Send for Turn {}
+// SAFETY: as above.
+unsafe impl Sync for Turn {}
+
+impl Ring {
+    /// A ring of `size` buffers, each with an empty keep, in one allocation
+    /// beside its shared part: a pool in its steady state allocates nothing.
+    pub fn new(size: usize) -> Ring {
+        let shared = NonNull::from(Box::leak(Box::new(RingShared {
+            state: AtomicU64::new(0),
+            made: AtomicU64::new(0),
+            slots: Box::new([]),
+            taken: AtomicUsize::new(0),
+            extra: UnsafeCell::new(Vec::new()),
+        })));
+        let slots = (0..size).map(|_| RingSlot::new(shared)).collect();
+        // SAFETY: just made, and nothing else points at it yet.
+        unsafe { (*shared.as_ptr()).slots = slots };
+        Ring { shared }
+    }
+
+    /// One more buffer, with an empty keep: one the ring was made with,
+    /// else one of its own.
+    pub fn buffer(&mut self) -> Cursor {
+        // SAFETY: the shared part lives while the ring does.
+        let shared = unsafe { self.shared.as_ref() };
+        let taken = shared.taken.load(Ordering::Relaxed);
+        if let Some(slot) = shared.slots.get(taken) {
+            shared.taken.store(taken + 1, Ordering::Relaxed);
+            return Cursor {
+                slot: NonNull::from(slot),
+            };
+        }
+        let slot = NonNull::from(Box::leak(Box::new(RingSlot::new(self.shared))));
+        // SAFETY: the list is pushed to by the reader alone, through
+        // `&mut Ring`, and read by the last one out only after the ring is
+        // closed, which is after this.
+        unsafe { (*shared.extra.get()).push(slot) };
+        Cursor { slot }
+    }
+
+    /// **Whether no turn made from `cursor`'s buffer is left**: the cursor
+    /// is past the last one, and the ring is not broken.
+    pub fn free(&self, cursor: &Cursor) -> bool {
+        // SAFETY: the shared part and the slot live until the last one out
+        // frees them, which is not before this ring is dropped.
+        let state = unsafe { self.shared.as_ref() }
+            .state
+            .load(Ordering::Acquire);
+        let last = unsafe { cursor.slot.as_ref() }.last.load(Ordering::Relaxed);
+        state & BROKEN == 0 && state & COUNT >= last
+    }
+
+    /// `cursor`'s keep to write, where no turn of it is left ([`Ring::free`]).
+    pub fn renew<'a>(&self, cursor: &'a mut Cursor) -> Option<&'a mut Keep> {
+        if !self.free(cursor) {
+            return None;
+        }
+        // SAFETY: no turn of this slot is left (every turn up to its last
+        // was let go, in order, with `Release`, seen above with `Acquire`),
+        // and the cursor is borrowed mutably, so nothing else reads the keep.
+        Some(unsafe { &mut *cursor.slot.as_ref().keep.get() })
+    }
+}
+
+impl RingSlot {
+    fn new(ring: NonNull<RingShared>) -> RingSlot {
+        RingSlot {
+            keep: UnsafeCell::new(Keep::new()),
+            last: AtomicU64::new(0),
+            ring,
+        }
+    }
+}
+
+impl Drop for Ring {
+    /// **Closes the ring**: freed here where every turn is let go already,
+    /// else by the last turn.
+    fn drop(&mut self) {
+        // SAFETY: not freed before the ring is closed, which is below.
+        let shared = unsafe { self.shared.as_ref() };
+        let made = shared.made.load(Ordering::Relaxed);
+        let before = shared.state.fetch_or(CLOSED, Ordering::AcqRel);
+        if before & COUNT == made {
+            // SAFETY: every turn is let go and the ring is closed: nothing
+            // else points into it.
+            unsafe { free_ring(self.shared) };
+        }
+    }
+}
+
+/// The ring's buffers and its shared part, freed by the last one out.
+///
+/// # Safety
+///
+/// The ring is closed and every turn made from it is let go.
+unsafe fn free_ring(shared: NonNull<RingShared>) {
+    // SAFETY: made by `Box::leak` in `Ring::new` and `Ring::buffer`, freed
+    // here once, by the one that found the ring closed and empty.
+    let shared = unsafe { Box::from_raw(shared.as_ptr()) };
+    for slot in shared.extra.into_inner() {
+        drop(unsafe { Box::from_raw(slot.as_ptr()) });
+    }
+}
+
+impl Cursor {
+    /// **The next turn, for a view of this buffer held past the loop's
+    /// turn**: numbered after the last, and the buffer's last turn.
+    #[inline]
+    pub fn hold(&self) -> Turn {
+        // SAFETY: the slot and the shared part live while the reader holds
+        // the cursor (its ring is not dropped before its pool's buffers).
+        let slot = unsafe { self.slot.as_ref() };
+        let shared = unsafe { slot.ring.as_ref() };
+        let index = shared.made.load(Ordering::Relaxed) + 1;
+        shared.made.store(index, Ordering::Relaxed);
+        slot.last.store(index, Ordering::Relaxed);
+        Turn {
+            slot: self.slot,
+            index,
+        }
+    }
+}
+
+impl std::ops::Deref for Cursor {
+    type Target = Keep;
+    fn deref(&self) -> &Keep {
+        // SAFETY: written only through `Ring::renew`, which borrows the
+        // cursor mutably.
+        unsafe { &*self.slot.as_ref().keep.get() }
+    }
+}
+
+impl std::ops::Deref for Turn {
+    type Target = Keep;
+    fn deref(&self) -> &Keep {
+        // SAFETY: not written while a turn of it lives (`Ring::renew`), and
+        // not freed before the last turn is let go.
+        unsafe { &*self.slot.as_ref().keep.get() }
+    }
+}
+
+impl Drop for Turn {
+    /// **One more turn let go**: the cursor's step, the ring broken where
+    /// this is not the next turn in order, both in one atomic step; the
+    /// ring freed where it is closed and this was its last turn.
+    ///
+    /// **The turn in order is one compare-and-swap and nothing more**: the
+    /// cursor is expected at the turn before this one, the ring neither
+    /// closed nor broken, which is every turn of a proof that holds; any
+    /// other state is the loop of [`Turn::let_go`].
+    #[inline]
+    fn drop(&mut self) {
+        let ring = unsafe { self.slot.as_ref() }.ring;
+        // SAFETY: the shared part lives until the last turn is let go, which
+        // is at the earliest this one.
+        let shared = unsafe { ring.as_ref() };
+        if let Err(now) = shared.state.compare_exchange(
+            self.index - 1,
+            self.index,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        ) {
+            self.let_go(ring, now);
+        }
+    }
+}
+
+impl Turn {
+    /// The drop of a turn not the next in order, or of a ring closed or
+    /// broken: the cursor's step and the broken mark in one atomic step, and
+    /// the ring freed where it is closed and this was its last turn. `old` is
+    /// the state the first try found.
+    #[cold]
+    #[inline(never)]
+    fn let_go(&self, ring: NonNull<RingShared>, mut old: u64) {
+        // SAFETY: as in `drop`.
+        let shared = unsafe { ring.as_ref() };
+        loop {
+            let count = (old & COUNT) + 1;
+            let mut new = (old & !COUNT) | count;
+            if count != self.index {
+                new |= BROKEN;
+            }
+            match shared
+                .state
+                .compare_exchange_weak(old, new, Ordering::AcqRel, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(now) => old = now,
+            }
+        }
+        if old & CLOSED != 0 && (old & COUNT) + 1 == shared.made.load(Ordering::Relaxed) {
+            // SAFETY: the ring is closed (seen with `Acquire`, after the
+            // reader wrote its last `made`) and this was its last turn.
+            unsafe { free_ring(ring) };
+        }
+    }
+}
+
+/// **A keep of a pool's buffer, as the pool counts it** (Nikaia's
+/// ADR-stream-buffers-v1 D5): an `Arc` or an `Rc` whose count shows whether
+/// a view of the buffer is held, or a [`Cursor`] of a [`Ring`].
+pub trait Pooled: std::ops::Deref<Target = Keep> + Sized {
+    /// What the pool keeps beside its buffers: nothing, or the ring.
+    type Pool;
+    /// That, for a pool of `size` buffers.
+    fn pool(size: usize) -> Self::Pool;
+    /// A new buffer's keep.
+    fn fresh(pool: &mut Self::Pool) -> Self;
+    /// Whether no view of the buffer is held.
+    fn unheld(&self, pool: &Self::Pool) -> bool;
+    /// The keep to write, where no view of the buffer is held.
+    fn renew<'a>(&'a mut self, pool: &Self::Pool) -> Option<&'a mut Keep>;
+}
+
+impl Pooled for Arc<Keep> {
+    type Pool = ();
+    fn pool(_: usize) {}
+    fn fresh(_: &mut ()) -> Arc<Keep> {
+        Arc::new(Keep::new())
+    }
+    fn unheld(&self, _: &()) -> bool {
+        Arc::strong_count(self) == 1
+    }
+    fn renew<'a>(&'a mut self, _: &()) -> Option<&'a mut Keep> {
+        Arc::get_mut(self)
+    }
+}
+
+impl Pooled for Rc<Keep> {
+    type Pool = ();
+    fn pool(_: usize) {}
+    fn fresh(_: &mut ()) -> Rc<Keep> {
+        Rc::new(Keep::new())
+    }
+    fn unheld(&self, _: &()) -> bool {
+        Rc::strong_count(self) == 1
+    }
+    fn renew<'a>(&'a mut self, _: &()) -> Option<&'a mut Keep> {
+        Rc::get_mut(self)
+    }
+}
+
+impl Pooled for Cursor {
+    type Pool = Ring;
+    fn pool(size: usize) -> Ring {
+        Ring::new(size)
+    }
+    fn fresh(pool: &mut Ring) -> Cursor {
+        pool.buffer()
+    }
+    fn unheld(&self, pool: &Ring) -> bool {
+        pool.free(self)
+    }
+    fn renew<'a>(&'a mut self, pool: &Ring) -> Option<&'a mut Keep> {
+        pool.renew(self)
     }
 }
 

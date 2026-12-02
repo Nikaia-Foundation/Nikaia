@@ -1,0 +1,16 @@
+// A `std` module's alias resolves like its name (ADR-286 D12, ADR-140 D5,
+// #2612): `use std::text as t` makes `t::parse_i64` the call
+// `text::parse_i64` is, where it drew NK1245 before; and `p::exit` throws
+// the `Exit` that `process::exit` does, so nothing after it runs.
+use std::collections as c
+use std::process as p
+use std::text as t
+
+fn main() throws {
+    let n = t::parse_i64("41") ?? 0
+    let mut seen: c::BTreeMap[String, i64] = c::BTreeMap()
+    seen.insert("n", n + 1)
+    println(f"{seen.len()} {n + 1}")
+    p::exit(0)
+    println("not reached")
+}

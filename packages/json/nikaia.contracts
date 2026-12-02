@@ -80,7 +80,7 @@ keeps = ["message"]
 panics = false
 touches = []
 views = ["r: borrowed"]
-signature = "(r: Reader, message: String) -> Error"
+signature = "(r: Reader, keep message: String) -> Error"
 
 [fn."hex4"]
 sync = "inferred"
@@ -167,7 +167,7 @@ keeps = ["e"]
 panics = false
 touches = []
 views = ["step: borrowed"]
-signature = "(e: Error, step: String) -> Error"
+signature = "(keep e: Error, step: String) -> Error"
 
 [fn."write_string"]
 sync = "inferred"

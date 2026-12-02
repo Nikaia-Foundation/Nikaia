@@ -63,7 +63,7 @@ pub fn sysroot_nika_in(src: &std::path::Path) -> Result<Vec<fs::Path>, nikaia_st
         }, || "".into()) == SYSROOT_NIKA
     }).map(|name| { nikaia_std::fs::path::text_of(&(name)) }).collect::<Vec<_>>();
     names.sort();
-    Ok(names.iter().map(|name| { nikaia_std::fs::path::join(&(src), std::path::Path::new(&(name))) }).collect::<Vec<_>>())
+    Ok(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(src), std::path::Path::new(&(name))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -134,13 +134,13 @@ pub(crate) fn sysroot_words(text: &str) -> Vec<String> {
     let n = text.as_bytes().len() as i64;
     let mut at: i64 = 0;
     while at < n {
-        let b = *nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64;
+        let b = *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64;
         if sysroot_package_word_byte(b) && !(b >= 48 && b <= 57) {
             let start: i64 = at;
-            while at < n && sysroot_package_word_byte(*nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64) { at += 1; }
+            while at < n && sysroot_package_word_byte(*unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
             let word = nikaia_std::block::Text::from(sysroot_package_slice(text, start, at).to_string());
             if seen.insert(nikaia_std::block::Text::from(word.to_string())) { out.push(word); }
-        } else if b >= 48 && b <= 57 { while at < n && sysroot_package_word_byte(*nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(at)) as i64) { at += 1; } } else { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        } else if b >= 48 && b <= 57 { while at < n && sysroot_package_word_byte(*unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; } } else { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     }
     out
 }
@@ -279,10 +279,10 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     while !work.is_empty() {
         let word = match work.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if !seen.insert(nikaia_std::block::Text::from(word.to_string())) { continue; }
-        let found = match names.by_name.get(&word) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = match names.by_name.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for at in found.iter() {
             let at = nikaia_std::num::value(at);
-            if reached.insert(at) { for next in (*nikaia_std::index::get(&names.words, nikaia_std::index::at(at))).iter() { if !seen.contains(next) { work.push(nikaia_std::block::Text::from(next.to_string())); } } }
+            if reached.insert(at) { for next in (*nikaia_std::index::get(&names.words, nikaia_std::index::at(at))).iter() { if !seen.contains(nikaia_std::index::as_text(&next)) { work.push(nikaia_std::block::Text::from(next.to_string())); } } }
         }
     }
     let mut read: Vec<u8> = vec![];
@@ -325,7 +325,7 @@ pub fn sysroot_inlined(files: &[(String, String)]) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_contains(files: &[(String, String)], needle: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in files.iter() { if __nikaia_apply(__nikaia_item, |file| { file.1.contains(AsRef::<str>::as_ref(needle)) }) { __nikaia_found = true; break; } } __nikaia_found }) }
+pub fn sysroot_contains(files: &[(String, String)], needle: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |file| { file.1.contains(AsRef::<str>::as_ref(needle)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) async fn sysroot_holds(path: &std::path::Path, text: &str) -> bool {
     let now = match fs::read_to_string(path, &fs::Root::Anywhere).await {
@@ -338,13 +338,13 @@ pub(crate) async fn sysroot_holds(path: &std::path::Path, text: &str) -> bool {
 pub async fn sysroot_drift(files: &[(String, String)], dir: &std::path::Path) -> Vec<String> {
     #[allow(unused_mut)] let mut drifted: Vec<String> = vec![];
     for file in files.iter() { if !sysroot_holds(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(file.0))), &file.1).await { drifted.push(nikaia_std::block::Text::from(file.0.to_string())); } }
-    let kept: Vec<String> = files.iter().map(|file| { nikaia_std::block::Text::from(file.0.to_string()) }).collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut drifted = drifted;
+    let kept: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |file| { nikaia_std::block::Text::from(file.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut drifted = drifted;
     drifted.extend(sysroot_stale(dir, &kept));
     drifted
 }
 
 pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> Vec<String> {
-    if proofs_book_as_recorded(book, dir).await { return vec![]; }
+    if proofs_book_covered(book, dir).await { return vec![]; }
     vec![nikaia_std::block::Text::from(PROOFS_FILE.to_string())]
 }
 
@@ -386,13 +386,13 @@ pub(crate) fn sysroot_generated(dir: &std::path::Path) -> Vec<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_pack(files: &[(String, String)]) -> String { files.iter().map(|file| { format!("{}{}\n{}", SYSROOT_PACKED, file.0, file.1) }).join("") }
+pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &""; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |file| { format!("{}{}\n{}", SYSROOT_PACKED, file.0, file.1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_unpack(packed: &str) -> Option<Vec<(String, String)>> {
-    let mut files: Vec<(String, String)> = vec![];
-    let pieces: Vec<&str> = packed.split("\n").collect::<Vec<_>>();
+    #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
+    let pieces: Vec<&str> = packed.split("\n").collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for at in 0..pieces.len() as i64 {
         let line: String = match ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < pieces.len() {
             true => format!("{}\n", *unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }),

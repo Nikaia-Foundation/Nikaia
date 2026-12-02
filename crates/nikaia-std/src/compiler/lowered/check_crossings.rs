@@ -13,13 +13,13 @@ pub enum CheckCrossingsPath {
 pub(crate) fn check_crossings_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, stmt: &Stmt) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, world.words, &mut seen);
-    seen.contains(name)
+    seen.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn check_crossings_named_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, expr: &Expr) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut seen);
-    seen.contains(name)
+    seen.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn check_crossings_returned(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, value: Option<&Expr>) -> CheckCrossingsPath {
@@ -324,22 +324,31 @@ pub(crate) fn check_crossings_settle(state: &mut CheckState, fails: bool, pauses
 pub(crate) fn check_crossings_a_value_with_a_cleanup_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, ty: &Ty, span: &Span) {
     let held = match state.cleanup_of(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return };
     check_crossings_settle(state, held.fails, held.pauses);
-    if !held.pauses || !state.discarded.contains(&(id_of(expr) as i64)) { return; }
+    if state.discarded.contains(&(id_of(expr) as i64)) { check_crossings_a_value_with_a_cleanup_dies_here(state, world, ty, span); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_crossings_a_value_with_a_cleanup_dies_here(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, span: &Span) {
+    let held = match state.cleanup_of(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !held.pauses { return; }
     state.a_cleanup_that_may_pause(&held.owner, span);
     state.a_pausing_cleanup_in_a_sync_body(&held.owner, &held.owner, span, false);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_crossings_a_value_with_a_cleanup_dying(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty, span: &Span) -> Option<bool> {
-    let held = match state.cleanup_of(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn check_crossings_a_kept_parameter_with_a_cleanup(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty, span: &Span) {
+    let held = match state.cleanup_of(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return };
     check_crossings_settle(state, held.fails, held.pauses);
     if held.pauses {
         state.a_cleanup_that_may_pause(name, span);
-        state.a_pausing_cleanup_in_a_sync_body(name, &held.owner, span, false);
+        state.a_pausing_cleanup_in_a_sync_body(name, &held.owner, span, true);
     }
-    if held.fails { state.a_failing_cleanup_undeclared(name, ty, &held.owner, span); }
-    Some(held.fails)
+    if !held.fails { return; }
+    let refused: Option<CheckFinding> = state.a_failing_cleanup_refusal(name, ty, &held.owner, span);
+    let finding = match refused { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.a_failing_cleanup_held(name, finding, span);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -377,7 +386,7 @@ pub(crate) fn check_crossings_a_type_that_does_not_compare(state: &mut CheckStat
 pub(crate) fn check_crossings_a_type_with_no_order(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &str, left: &Ty, right: &Ty, span: &Span) {
     for side in [left, right] {
         match side {
-            Ty::Named { name, .. } => { if state.type_parameters.contains_key(name) { return; } },
+            Ty::Named { name, .. } => { if state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return; } },
             _ => { },
         }
     }
@@ -397,8 +406,8 @@ pub(crate) fn check_crossings_bounds(beside: &collections::BTreeMap<String, Vec<
 // this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_a_standard_bound_not_met(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, span: &Span) {
     let mut wanted: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    if state.declared_bounds.contains_key(key) {
-        wanted = match match state.declared_bounds.get(key) {
+    if state.declared_bounds.contains_key(nikaia_std::index::as_text(&key)) {
+        wanted = match match state.declared_bounds.get(nikaia_std::index::as_text(&key)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -515,7 +524,7 @@ pub(crate) fn check_crossings_is_var(ty: &Ty, name: &str) -> bool {
 }
 
 pub(crate) fn check_crossings_known(bound: &collections::BTreeMap<String, Ty>, name: &str) -> bool {
-    let ty = match bound.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let ty = match bound.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !ty.is_unknown()
 }
 
@@ -550,7 +559,7 @@ pub(crate) fn check_crossings_a_call_that_hands_its_number_back(state: &mut Chec
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_crossings_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, written: &str, contract: &FnContract, given: &[Expr], found: &[Ty], passed: &[(String, Ty)], span: &Span) -> Ty {
     let none: Vec<(String, bool, String)> = vec![];
-    let keeps = match world.newly_keeps.get(key) { Some(__nikaia_value) => __nikaia_value, None => return check_arguments(state, world, host, key, written, contract, given, found, passed, &none, span) };
+    let keeps = match world.newly_keeps.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return check_arguments(state, world, host, key, written, contract, given, found, passed, &none, span) };
     check_arguments(state, world, host, key, written, contract, given, found, passed, &keeps, span)
 }
 

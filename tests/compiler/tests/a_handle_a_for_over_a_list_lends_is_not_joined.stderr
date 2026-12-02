@@ -1,0 +1,10 @@
+error[NK2106]: `h` is taken by its `join()`, but `h` is only borrowed here.
+   --> tests/a_handle_a_for_over_a_list_lends_is_not_joined.nika:10:9
+    |
+ 10 |         let v: i64 = h.join()
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `h` belongs to whoever lent it (a `for` over a list, a `let` over a place), and `join()` takes the handle itself: the list would still hold it.
+    = note: A task's handle has no copy.
+    = help: Take each handle out of its list instead, in a `while true` loop: `let h = ….pop() ?? break`.
+

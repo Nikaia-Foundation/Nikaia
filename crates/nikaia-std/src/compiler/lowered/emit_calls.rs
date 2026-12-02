@@ -24,13 +24,13 @@ pub(crate) fn call_pausing_key(words: &winnow_grammar::InternerContext, aliases:
     let written = match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let name = unaliased_in(aliases, &written);
     let constructor = format!("{}::new", name);
-    if own.functions.contains_key(&name) { return call_pausing_when(own, &name); }
-    if own.functions.contains_key(&constructor) { return call_pausing_when(own, &constructor); }
+    if own.functions.contains_key(nikaia_std::index::as_text(&name)) { return call_pausing_when(own, &name); }
+    if own.functions.contains_key(nikaia_std::index::as_text(&constructor)) { return call_pausing_when(own, &constructor); }
     call_library_pauses(library, &name)
 }
 
 pub(crate) fn call_pausing_when(ledger: &Ledger, key: &str) -> Option<String> {
-    let contract = match ledger.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if contract.sync_claim.is_sync() { return None; }
     Some(nikaia_std::block::Text::from(key.to_string()))
 }
@@ -38,18 +38,18 @@ pub(crate) fn call_pausing_when(ledger: &Ledger, key: &str) -> Option<String> {
 pub(crate) fn call_library_pauses(library: &Ledger, key: &str) -> Option<String> { call_pausing_when(library, key) }
 
 pub(crate) fn call_pauses(own: &Ledger, key: &str) -> bool {
-    let contract = match own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !contract.sync_claim.is_sync()
 }
 
 pub(crate) fn call_fails_state(ledger: &Ledger, name: &str) -> i64 {
-    let contract = match ledger.functions.get(name) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    let contract = match ledger.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     if contract.fails_with.is_empty() { return 1; }
     2
 }
 
-pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
-    let name = match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
+    let name = unaliased_in(aliases, &match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return false });
     let constructor = format!("{}::new", name);
     let mut state = call_fails_state(own, &name);
     if state == 0 { state = call_fails_state(own, &constructor); }
@@ -103,7 +103,7 @@ pub(crate) fn call_joined_throws(words: &winnow_grammar::InternerContext, aliase
 }
 
 pub(crate) fn call_throws_of(ledger: &Ledger, name: &str) -> Option<Vec<String>> {
-    let contract = match ledger.functions.get(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let contract = match ledger.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(contract.fails_with.copy_owned())
 }
 

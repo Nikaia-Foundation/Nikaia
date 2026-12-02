@@ -109,6 +109,15 @@ fn check_core_flow_root(value: ref Expr) -> ref Expr sync {
     }
 }
 
+/// **A place read out of an element of a list**: `xs[i]`, `xs[i].field`.
+fn check_core_flow_reads_an_element(value: ref Expr) -> bool sync {
+    return match value {
+        Expr::Field { base, .. } => check_core_flow_reads_an_element(base),
+        Expr::Index { .. } => true,
+        else => false,
+    }
+}
+
 /// The type a name is bound to in `parts`, where it is bound.
 fn check_core_flow_part(parts: ref collections::BTreeMap[String, Ty], wanted: ref String) -> Ty? {
     return parts.get(wanted)?.clone()
@@ -316,7 +325,7 @@ fn check_core_flow_overlap[H: CheckHost](mut state: CheckState, world: ref Check
             meet = true
         }
     }
-    state.an_overlap_replaced(world, whole, block, parts, in_a_loop || meet || caught, span)
+    state.an_overlap_replaced(world, whole, block, parts, in_a_loop || meet, caught, span)
     return Ty::Tuple(parts)
 }
 
@@ -1399,8 +1408,12 @@ fn check_core_flow_arm[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // **A list's `get` of a tuple is a view of the element below** (`Option<&T>`),
     // and so are the arm's names for it and its parts; a map's too (#1181).
     let listed = state.flow.lent_list_reads.contains(id_of(value) as i64) || (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed))
-    if typed.is_a_view() || through_the_reference || a_list || listed {
-        check_core_flow_copied_parts(state, world, arm, typed, through_the_reference)
+    // **A name a `get` handed back past a jump is the `&T` below** (D30,
+    // #2844): its arms bind by reference too, so a part that copies is
+    // copied out as through a lent parameter.
+    let got_subject = state.got_past_a_jump.contains(check_core_flow_variable(world, value))
+    if typed.is_a_view() || through_the_reference || a_list || listed || got_subject {
+        check_core_flow_copied_parts(state, world, arm, typed, through_the_reference || got_subject)
     } else {
         check_core_flow_copied_in_views(state, world, id_of(arm.body) as i64, arm.pattern, typed, arm.body)
     }
@@ -1455,7 +1468,7 @@ fn check_core_flow_arm[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
     state.pending_coalesces_of_an_arm_are_taken(world, pending_before)
     // **A name that is a view binds by reference by itself** (D30), and so
-    // does a map's read, a view of what the map keeps (ADR-293 D15), and a
+    // does a map's read, a view of what the map keeps (ADR-collections-v4 D26), and a
     // list's `get` of a tuple.
     let name = check_core_flow_variable(world, value)
     let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
@@ -1514,7 +1527,15 @@ fn check_core_flow_caught(state: ref CheckState, world: ref CheckWorld, on: ref 
 /// **`match`** (Part I 3.4): the subject, read as what it is below; each arm
 /// in a scope of its own; and the arms' types, met.
 fn check_core_flow_match[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, expr: ref Expr, value: ref Expr, arms: ref Vec[MatchArm], span: ref Span) -> Ty sync {
+    // **Only a map read in the subject makes it a map's read** (#2938): a
+    // map read in a statement before it (`names.push(m[i]?.clone())`) left
+    // `read_a_map` set, a list's `ts[i]` after it was taken for a map's,
+    // its arms bound by reference, and the parts of a boxed field came out
+    // of the element read by value (rustc's E0308).
+    let outer_read = state.flow.read_a_map
+    state.flow.read_a_map = false
     let on = check_core_expr(state, world, host, value, span)
+    state.flow.read_a_map = outer_read || state.flow.read_a_map
     // **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
     // lends it, the lowering matches what it points to.
     let subject = check_core_flow_variable(world, value)
@@ -1569,7 +1590,13 @@ fn check_core_flow_match[H: CheckHost](mut state: CheckState, world: ref CheckWo
     // A struct that copies is lent too (ADR-279 D8): with a `null` arm the
     // name bound is the element read, a view of it (#1107).
     let a_lent_copy = null_arm && !state.takes_away(world, typed) && check_core_flow_a_struct(state, world, typed)
-    if through_a_view && !typed.is_a_view() && (state.takes_away(world, typed) || a_lent_copy) {
+    // **An element of a list is lent to the `match` too** (#3015, NK1131):
+    // the list keeps it, so a part an arm binds is a view of it, as through
+    // a view, and an arm that keeps one copies it where the source says so.
+    // A `mut` parameter's element is taken out in place instead (#576), and
+    // a map's read is a view by itself.
+    let an_element = mut_subject == null && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(id_of(value) as i64)
+    if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64)
         typed = view_of_type(typed)
     }
@@ -1969,6 +1996,27 @@ fn check_core_flow_fallbacks_per_task(state: ref CheckState, world: ref CheckWor
     return quoted.join(", ")
 }
 
+/// **`NK1134`'s other rewrite** (D21, #990): the guarded expression in a
+/// group, `async { (async a(), async b()) } catch { … }`; a tuple is written
+/// part by part and a task as `async` and its call, which
+/// `written_expression` would each shorten to `…`.
+fn check_core_flow_grouped(world: ref CheckWorld, guarded: ref Expr) -> String sync {
+    let inner = match guarded {
+        Expr::Tuple(items, _) => {
+            let mut shown: Vec[String] = []
+            for item in items {
+                match item {
+                    Expr::Async(task, _, _, _) => shown.push(f"async {written_expression(world.words, task)}"),
+                    else => shown.push(written_expression(world.words, item)),
+                }
+            }
+            f"({shown.join(", ")})"
+        },
+        else => written_expression(world.words, guarded),
+    }
+    return f"async {{ {inner} }} catch {{ … }}"
+}
+
 fn check_core_flow_a_task(expr: ref Expr) -> bool sync {
     return match expr {
         Expr::Async(_, _, _, _) => true,
@@ -2084,7 +2132,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         check_core_flow_lambda_caught(state, lambda_outer ?? false)
     }
     let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
-    state.a_fatal_error_passes(world, guarded, handler, span)
+    state.a_fatal_error_passes(world, guarded, handler, span, node_key(guarded_expr))
     let caught = check_core_flow_caught_type(guarded)
     // **A pending binding named in it** (ADR-async-v7 D22): its task's
     // failure arrives before the statement, where this `catch` is not.
@@ -2101,8 +2149,20 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
             }
         }
     }
+    // **A box that holds one named error is opened as it** (#2952), unless a
+    // pending binding the expression names brings its own failure, which
+    // this set does not hold: the fallback of `async f(a) catch` takes
+    // `a`'s, whatever the walk of `f` counted.
+    if task == null && !guarded.unanswered && guarded.thrown.len() == 1 {
+        for name in guarded.thrown {
+            if name != "?" && !throws_given(name) {
+                state.facts.caught_errors.insert(id_of(guarded_expr) as i64, name.clone())
+            }
+        }
+    }
     let per_task = check_core_flow_fallbacks_per_task(state, world, guarded_expr, past)
-    state.nothing_here_can_fail(guarded, task, per_task, span)
+    let grouped = check_core_flow_grouped(world, guarded_expr)
+    state.nothing_here_can_fail(guarded, task, per_task, grouped, span)
     let id = state.a_new_binding()
     state.scope.push([CheckLocal::free("error", caught, id)])
     // **A set that cannot be named is open** (ADR-351 D4): a `match` over it
@@ -2168,6 +2228,12 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
                             // the group carries both, where it can name
                             // each of the task's own.
                             let raw: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
+                            // **A crash or a full block reaches the fallback**
+                            // (D19, D22, D35, #2809), so its block runs in
+                            // `task::fell`.
+                            if raw.contains("task::Crashed") || raw.contains("task::OverBudget") {
+                                state.facts.crashing_fallbacks.insert(id_of(guarded_expr) as i64)
+                            }
                             let mut carried = fallback_set.clone()
                             if !raw.contains("?") {
                                 for member in raw {

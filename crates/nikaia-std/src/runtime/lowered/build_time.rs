@@ -4,7 +4,7 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn shown_path(path: &[String]) -> String {
-    if path.len() <= 12 { return path.iter().join(" > "); }
+    if path.len() <= 12 { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &" > "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); }
     let mut shown: Vec<String> = nikaia_std::index::get(&path, 0..6).copy_owned();
     shown.push(String::from("…"));
     shown.extend(nikaia_std::index::get(&path, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 6) }..)).copy_owned());

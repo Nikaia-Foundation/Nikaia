@@ -192,7 +192,7 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
         SolverTerm::Int(n) => { let n = *n; normal.arena.int(n) },
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
-            let known = renamed.get(name);
+            let known = renamed.get(nikaia_std::index::as_text(&name));
             if known.is_some() { return normal.arena.var(match known { Some(__nikaia_value) => __nikaia_value, None => return -1 }); }
             let fresh = format!("v{}", renamed.len() as i64);
             normal.names.push(nikaia_std::block::Text::from(name.to_string()));

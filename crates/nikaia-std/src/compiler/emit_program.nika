@@ -9,6 +9,15 @@
 // not write, which names the item's tree.
 
 impl EmitState {
+    /// Whether a free function is written once per representation
+    /// (ADR-threads-v1 D4), so an atomic instance follows the plain one.
+    fn emit_program_instanced(ref self, world: ref EmitWorld, item: ref Item) -> bool {
+        return match item {
+            Item::Fn { name, receiver, .. } => receiver == null && name != null && self.instancing.instances.contains(emit_text(world, name ?? return false)),
+            else => false,
+        }
+    }
+
     /// The unit: with `whole`, a program with its preamble; without, a
     /// module's items and nothing else - no preamble, no `mod` header.
     pub fn emit_program[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, whole: bool) sync throws {
@@ -59,6 +68,16 @@ impl EmitState {
             self.emit_item(world, walk, out, host, item)
             out.record(item.span, st)
             out.push("\n")
+            // **The atomic instance beside the plain one** (ADR-threads-v1
+            // D4): a function a crossing value and a staying one both reach.
+            if self.emit_program_instanced(world, item.node) {
+                walk.instance = true
+                let again = out.mark()
+                self.emit_item(world, walk, out, host, item)
+                walk.instance = false
+                out.record(item.span, again)
+                out.push("\n")
+            }
         }
         self.emit_program_tether_wrappers(world, walk, out)
         self.emit_program_entry_point(world, out, host)
@@ -131,6 +150,7 @@ impl EmitState {
         // program lowered as a module is not, and `std` has no grammar.
         if !self.is_std && !self.as_a_module() {
             out.push(EMIT_PROGRAM_RECURSION_LIMIT.clone())
+            out.push(EMIT_PROGRAM_GLOB_SHADOWING.clone())
         }
         let mut grammars = false
         for item in world.items {
@@ -279,6 +299,15 @@ static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;"
 /// compiler's own grammar closure (ADR-314 D3). Finite still: a cycle is
 /// reported, only later.
 pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"512\"]\n"
+
+/// **A program's own item may shadow a prelude name** (#2611): the
+/// prelude is reached by `pub use nikaia_std::prelude::*` (see
+/// `Needs::preamble`), and a top-level `fn panic` of the program's own
+/// shadows the glob's `panic`, as a locally declared name does. rustc's
+/// `hidden_glob_reexports` lint warns at the program's item then, about a
+/// re-export nobody wrote, and an `allow` on the `use` line does not reach
+/// it: the lint is the item's, so the crate root allows it.
+pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports)]\n"
 
 /// The type a parameter of `main` was written with, `_` where it names none.
 fn emit_program_param_type(param: String) -> String {

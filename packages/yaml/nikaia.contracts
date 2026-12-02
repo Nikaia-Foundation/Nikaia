@@ -14,7 +14,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["<result>: borrowed"]
-signature = "(ref self) -> ref(self) String"
+signature = "(ref self) -> String from self"
 
 [fn."Error::message"]
 sync = "inferred"
@@ -39,7 +39,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["self: borrowed", "n: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(ref mut self, n: Node, input: ref Bytes) -> Node"
+signature = "(ref mut self, keep n: Node, input: ref Bytes) -> Node"
 
 [fn."Loader::resolved_entries"]
 sync = true
@@ -49,7 +49,7 @@ keeps = ["entries"]
 panics = true
 touches = []
 views = ["self: borrowed", "entries: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(ref mut self, entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
+signature = "(ref mut self, keep entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
 
 [fn."Writer::decrease"]
 sync = true
@@ -64,7 +64,7 @@ keeps = ["root"]
 panics = true
 touches = []
 views = ["root: borrowed", "<result>: borrowed"]
-signature = "(ref mut self, root: ref Node) -> ref(self) String"
+signature = "(ref mut self, keep root: ref Node) -> String from self"
 
 [fn."Writer::double"]
 sync = true
@@ -79,7 +79,7 @@ sync = true
 panics = true
 touches = []
 views = ["<result>: borrowed"]
-signature = "(ref mut self) -> ref(self) String"
+signature = "(ref mut self) -> String from self"
 
 [fn."Writer::increase"]
 sync = true
@@ -112,7 +112,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed"]
-signature = "(ref mut self, n: ref Node, mapping: bool, simple: bool)"
+signature = "(ref mut self, keep n: ref Node, mapping: bool, simple: bool)"
 
 [fn."Writer::plain"]
 sync = true
@@ -127,7 +127,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed"]
-signature = "(ref mut self, n: ref Node)"
+signature = "(ref mut self, keep n: ref Node)"
 
 [fn."Writer::put"]
 sync = true
@@ -160,7 +160,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed"]
-signature = "(ref mut self, n: ref Node, simple: bool)"
+signature = "(ref mut self, keep n: ref Node, simple: bool)"
 
 [fn."Writer::single"]
 sync = true
@@ -184,7 +184,7 @@ throws = ["ParseError"]
 keeps = ["input", "lim"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?, lim: Limits) -> Vec[Document]"
+signature = "(keep input: ?, keep lim: Limits) -> Vec[Document]"
 
 [fn."allowed"]
 sync = true
@@ -216,7 +216,7 @@ sync = true
 keeps = ["kind"]
 panics = false
 touches = []
-signature = "(kind: EventKind, start: u32, end: u32) -> Event"
+signature = "(keep kind: EventKind, start: u32, end: u32) -> Event"
 
 [fn."blank"]
 sync = true
@@ -305,7 +305,7 @@ keeps = ["d"]
 panics = true
 touches = []
 views = ["d: borrowed"]
-signature = "(d: ref Document, ended: bool, mut out: Vec[Event])"
+signature = "(keep d: ref Document, ended: bool, mut out: Vec[Event])"
 
 [fn."documents"]
 pub = true
@@ -316,7 +316,7 @@ keeps = ["input", "limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Document]"
+signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Document]"
 
 [fn."empty_fits"]
 sync = true
@@ -338,7 +338,7 @@ keeps = ["kind", "message"]
 panics = false
 touches = []
 views = ["input: borrowed"]
-signature = "(input: ref Bytes, offset: i64, kind: ErrorKind, message: String) -> Error"
+signature = "(input: ref Bytes, offset: i64, keep kind: ErrorKind, keep message: String) -> Error"
 
 [fn."error_of"]
 sync = true
@@ -423,7 +423,7 @@ keeps = ["d"]
 panics = true
 touches = []
 views = ["d: borrowed"]
-signature = "(d: ref Document, ended: bool, last: bool) -> Vec[Event]"
+signature = "(keep d: ref Document, ended: bool, last: bool) -> Vec[Event]"
 
 [fn."handles_once"]
 sync = true
@@ -576,7 +576,7 @@ keeps = ["k"]
 panics = false
 touches = []
 views = ["ds: borrowed", "t: borrowed"]
-signature = "(ds: ref Vec[Dir], t: ref String?, k: TagKind) -> TagKind"
+signature = "(ds: ref Vec[Dir], t: ref String?, keep k: TagKind) -> TagKind"
 
 [fn."leading_number"]
 sync = true
@@ -597,7 +597,7 @@ sync = true
 panics = false
 touches = []
 views = ["t: borrowed", "<result>: borrowed"]
-signature = "(t: ref String, at_break: bool) -> ref(t) String"
+signature = "(t: ref String, at_break: bool) -> String from t"
 
 [fn."load"]
 pub = true
@@ -608,7 +608,7 @@ keeps = ["input", "limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."load_error"]
 sync = true
@@ -616,14 +616,14 @@ keeps = ["kind", "message"]
 panics = false
 touches = []
 views = ["input: borrowed"]
-signature = "(input: ref Bytes, start: u32, kind: ErrorKind, message: String) -> Error"
+signature = "(input: ref Bytes, start: u32, keep kind: ErrorKind, keep message: String) -> Error"
 
 [fn."marker"]
 sync = true
 keeps = ["kind"]
 panics = false
 touches = []
-signature = "(kind: EventKind, start: u32, end: u32, explicit: bool) -> Event"
+signature = "(keep kind: EventKind, start: u32, end: u32, explicit: bool) -> Event"
 
 [fn."marker_before"]
 sync = true
@@ -641,7 +641,7 @@ keeps = ["node"]
 panics = true
 touches = []
 views = ["node: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(node: Node, input: ref Bytes) -> Node"
+signature = "(keep node: Node, input: ref Bytes) -> Node"
 
 [fn."merge_sources"]
 sync = true
@@ -651,7 +651,7 @@ keeps = ["v"]
 panics = false
 touches = []
 views = ["v: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(v: Node, input: ref Bytes) -> Vec[Node]"
+signature = "(keep v: Node, input: ref Bytes) -> Vec[Node]"
 
 [fn."merged_entries"]
 sync = true
@@ -661,7 +661,7 @@ keeps = ["entries"]
 panics = true
 touches = []
 views = ["entries: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
+signature = "(keep entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
 
 [fn."merged_map"]
 sync = true
@@ -671,7 +671,7 @@ keeps = ["m"]
 panics = true
 touches = []
 views = ["m: borrowed", "input: borrowed", "<result>: borrowed"]
-signature = "(m: Node, input: ref Bytes) -> Vec[Entry]"
+signature = "(keep m: Node, input: ref Bytes) -> Vec[Entry]"
 
 [fn."most"]
 sync = true
@@ -697,7 +697,7 @@ keeps = ["value"]
 panics = false
 touches = []
 views = ["value: borrowed", "<result>: borrowed"]
-signature = "(value: Value) -> Node"
+signature = "(keep value: Value) -> Node"
 
 [fn."nodes_in"]
 sync = true
@@ -732,7 +732,7 @@ keeps = ["kind"]
 panics = false
 touches = []
 views = ["n: borrowed", "ds: borrowed"]
-signature = "(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event"
+signature = "(keep kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event"
 
 [fn."pair_fits"]
 sync = true
@@ -750,7 +750,7 @@ keeps = ["input", "limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."place_of"]
 sync = true
@@ -811,7 +811,7 @@ keeps = ["t"]
 panics = false
 touches = []
 views = ["<result>: borrowed"]
-signature = "(t: String) -> Node"
+signature = "(keep t: String) -> Node"
 
 [fn."radix_value"]
 sync = true
@@ -871,7 +871,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed", "<result>: borrowed"]
-signature = "(n: ref Node) -> String"
+signature = "(keep n: ref Node) -> String"
 
 [fn."simple_key"]
 sync = true
@@ -894,7 +894,7 @@ keeps = ["t"]
 panics = false
 touches = []
 views = ["<result>: borrowed"]
-signature = "(t: String) -> Node"
+signature = "(keep t: String) -> Node"
 
 [fn."style_mark"]
 sync = true
@@ -946,7 +946,7 @@ keeps = ["n", "tag"]
 panics = false
 touches = []
 views = ["n: borrowed", "<result>: borrowed"]
-signature = "(n: Node, tag: String) -> Node"
+signature = "(keep n: Node, keep tag: String) -> Node"
 
 [fn."tags_fit"]
 sync = true
@@ -971,7 +971,7 @@ keeps = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
-signature = "(s: ref String) -> String"
+signature = "(keep s: ref String) -> String"
 
 [fn."uri_escaped"]
 sync = true
@@ -992,7 +992,7 @@ keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed", "ds: borrowed"]
-signature = "(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event])"
+signature = "(keep n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event])"
 
 [fn."write"]
 pub = true

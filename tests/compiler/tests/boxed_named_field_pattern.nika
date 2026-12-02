@@ -1,0 +1,69 @@
+// A pattern nested in a recursive variant's named field looks through the
+// box it is kept in (ADR-246 D5, #3075), as one in a tuple part does.
+
+enum Kind {
+    Small(i64),
+    Large,
+}
+
+enum Shape {
+    Leaf(i64),
+    Tagged(Kind),
+    Pair { left: Shape, right: Shape },
+}
+
+fn left_is_leaf(s: Shape) -> bool {
+    return match s {
+        Shape::Pair { left: Shape::Leaf(_), .. } => true,
+        else => false,
+    }
+}
+
+fn is_leaf(s: ref Shape) -> bool {
+    return match s {
+        Shape::Leaf(_) => true,
+        else => false,
+    }
+}
+
+fn describe(s: ref Shape) -> String {
+    return match s {
+        Shape::Pair { left: Shape::Leaf(x), .. } if x > 5 => f"big leaf {x}",
+        Shape::Pair { left: Shape::Leaf(x), right: Shape::Leaf(y) } => f"two leaves {x} {y}",
+        Shape::Pair { left: Shape::Tagged(Kind::Small(k)), .. } => f"small tag {k}",
+        Shape::Pair { left: Shape::Pair { left, right: inner }, right: Shape::Tagged(Kind::Large) } => f"pair in pair, {is_leaf(left)} {is_leaf(inner)}",
+        Shape::Pair { left, .. } => f"some pair, {is_leaf(left)}",
+        else => "no pair",
+    }
+}
+
+fn sum(s: ref Shape) -> i64 {
+    return match s {
+        Shape::Leaf(n) => n,
+        Shape::Tagged(_) => 0,
+        Shape::Pair { left, right } => sum(left) + sum(right),
+    }
+}
+
+// An arm that takes the parts out of a `mut` parameter.
+fn taken(mut t: Shape) -> i64 {
+    return match t {
+        Shape::Pair { left: Shape::Leaf(x), right } => x * 100 + sum(right),
+        else => -1,
+    }
+}
+
+fn main() throws {
+    let s = Shape::Pair { left: Shape::Leaf(1), right: Shape::Leaf(2) }
+    println(f"{left_is_leaf(s)}")
+    println(f"{left_is_leaf(Shape::Pair { left: Shape::Tagged(Kind::Large), right: Shape::Leaf(2) })}")
+    println(describe(Shape::Pair { left: Shape::Leaf(9), right: Shape::Leaf(2) }))
+    println(describe(Shape::Pair { left: Shape::Leaf(3), right: Shape::Leaf(4) }))
+    println(describe(Shape::Pair { left: Shape::Leaf(3), right: Shape::Tagged(Kind::Large) }))
+    println(describe(Shape::Pair { left: Shape::Tagged(Kind::Small(7)), right: Shape::Leaf(4) }))
+    let inner = Shape::Pair { left: Shape::Leaf(1), right: Shape::Leaf(2) }
+    println(describe(Shape::Pair { left: inner, right: Shape::Tagged(Kind::Large) }))
+    println(describe(Shape::Leaf(0)))
+    let mut whole = Shape::Pair { left: Shape::Leaf(1), right: Shape::Pair { left: Shape::Leaf(2), right: Shape::Leaf(3) } }
+    println(f"{taken(whole)}")
+}

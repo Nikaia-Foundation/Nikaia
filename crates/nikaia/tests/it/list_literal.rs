@@ -224,7 +224,7 @@ fn an_index_on_its_subjects_line_still_indexes() {
                   }\n";
     let rust = lowered(source);
     // **A read is `index::get` since
-    // [ADR-293](../../../docs/specification/adr/adr-293.md) D9**, so what this
+    // [ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D20**, so what this
     // asserts is the **subject** — that `xs [2]` on one line reads `xs` and is
     // not a list literal of its own.
     assert!(rust.contains("nikaia_std::index::get(&xs,"), "{rust}");

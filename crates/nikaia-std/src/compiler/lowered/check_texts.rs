@@ -544,16 +544,16 @@ impl CheckState {
             if first_byte.is_some() && first_scalar.is_some() {
                 let byte_at = nikaia_std::index::or(first_byte, || open.at.clone());
                 let scalar_at = nikaia_std::index::or(first_scalar, || open.at.clone());
-                let mut first = "scalar";
-                let mut second = "u8";
+                let mut first: String = String::from("scalar");
+                let mut second: String = String::from("u8");
                 let mut later = byte_at.clone();
                 if byte_at.start < scalar_at.start {
-                    first = "u8";
-                    second = "scalar";
+                    first = String::from("u8");
+                    second = String::from("scalar");
                     later = scalar_at.clone();
                 }
                 let note = "A `'…'` takes its type from how it's used, `u8` or `scalar`, and these uses want both.";
-                self.findings.push(check_refusal("NK1200", &later, format!("You're using `{}` as {} `{}` and here as {} `{}`.", open.name, an_or_a(first), first, an_or_a(second), second), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Declare its type, `let {}: u8 = '{}'`, and convert with `as` where the other one is needed.", open.name, open.written))));
+                self.findings.push(check_refusal("NK1200", &later, format!("You're using `{}` as {} `{}` and here as {} `{}`.", open.name, an_or_a(&first), first, an_or_a(&second), second), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Declare its type, `let {}: u8 = '{}'`, and convert with `as` where the other one is needed.", open.name, open.written))));
             } else if first_byte.is_some() { self.facts.byte_literals.insert(open.literal); } else if a_high_byte(&open.written).is_some() { self.findings.push(check_texts_a_byte_as_a_scalar(&open.written, Some(&nikaia_std::block::Text::from(open.name.to_string())), &open.at)); }
         }
         self.flow.open_chars.clear();

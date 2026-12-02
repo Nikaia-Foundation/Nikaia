@@ -44,8 +44,16 @@ pub fn same_name(a: &[u8], b: &[u8], windows: bool) -> bool {
 // this was written - see `contracts::sync`.
 pub fn merged(inherited: &[Bytes], clear: bool, remove: &[Bytes], set: &[Bytes], windows: bool) -> Vec<i64> {
     let mut kept: Vec<i64> = vec![];
-    if !clear { for (i, name) in inherited.iter().enumerate().map(|(at, item)| (at as i64, item)) { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in remove.iter() { if __nikaia_apply(__nikaia_item, |r| { same_name(name, r, windows) }) { __nikaia_found = true; break; } } __nikaia_found }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in set.iter() { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found }) { kept.push(i); } } }
-    for (j, name) in set.iter().enumerate().map(|(at, item)| (at as i64, item)) { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; let mut __nikaia_cursor = set.iter(); let __nikaia_skip: usize = nikaia_std::count::of(j + 1); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found }) { kept.push(inherited.len() as i64 + j); } }
+    if !clear {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match inherited.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, name) = __nikaia_item; 
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match remove.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { same_name(name, r, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(i); }
+        } } } }
+    }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (j, name) = __nikaia_item; 
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match set.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(j + 1); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(inherited.len() as i64 + j); }
+    } } } }
     kept
 }
 

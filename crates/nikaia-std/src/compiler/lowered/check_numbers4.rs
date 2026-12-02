@@ -129,6 +129,20 @@ impl CheckState {
                 if outer.1 < 2 { return None; }
                 return Some((outer.0, unsafe { nikaia_std::proven::sub::<i64>(outer.1, 1) }));
             },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if !args.is_empty() || world.words.resolve(method) != "get" { return None; }
+                let held: String = match receiver {
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                        nikaia_std::index::or(a_named_type(&local.ty), || "".into())
+                    },
+                    _ => return None,
+                };
+                if held != "SharedMut" && held != "Locked" { return None; }
+                return self.open_list_of(world, receiver);
+            },
             _ => { return None; },
         }
     }
@@ -280,6 +294,50 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn an_open_hull_bound(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, bound: &Ty, value: &Expr) -> bool {
+        match bound {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if !view && is_hull(name) && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() {
+                    return match value {
+                        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                            Expr::Variable(called, _) => { let called = *called; is_hull(world.words.resolve(called)) && args.len() == 1 && self.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                            _ => false,
+                        } },
+                        _ => false,
+                    };
+                }
+            },
+            _ => { },
+        }
+        bound.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_of_an_open_hull(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        match expr {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                self.flow.open_hulls.contains(&local.id) && !is_a_hull_type(&local.ty)
+            },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if !args.is_empty() || world.words.resolve(method) != "get" { return false; }
+                return match receiver {
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                        self.flow.open_hulls.contains(&local.id) && is_a_hull_type(&local.ty)
+                    },
+                    _ => false,
+                };
+            },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_method_of_a_number(&self, receiver: &Expr) -> bool {
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         calls.len() == 1 && *unsafe { nikaia_std::proven::read(&calls, (0) as usize) } == -1
@@ -375,6 +433,15 @@ pub(crate) fn number_map_key(ty: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn a_lit_int(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn is_a_hull_type(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, view, .. } => { let view = *view; !view && is_hull(name) },
+        _ => false,
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -507,7 +574,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl FnMut(&str, &str) -> String) -> bool {
-        if !found.is_unknown() || !self.number_shaped(world, value) || a_lit_int(value) || !self.no_integer_is(world, want) { return false; }
+        let hulled = found.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value);
+        if !hulled && (!found.is_unknown() || !self.number_shaped(world, value)) { return false; }
+        let asked = if hulled { want.unseen() } else { want.clone() };
+        if a_lit_int(value) || !self.no_integer_is(world, &asked) { return false; }
         let code = match number_position_code(what) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let hole: String = String::from("\u{0}");
         let wanted = want.shown();
@@ -712,8 +782,8 @@ impl CheckState {
         let mut at: i64 = 0;
         for arg in args.iter() {
             if at < arguments.len() as i64 {
-                match unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1 {
-                    Ty::Fn { params: ref types, .. } => {
+                match &unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1 {
+                    Ty::Fn { params: types, .. } => {
                         match arg {
                             Expr::Closure { params, .. } => {
                                 let mut index: i64 = 0;

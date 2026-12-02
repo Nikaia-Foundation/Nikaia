@@ -19,7 +19,7 @@ pub(crate) fn check_core_args_keepers(state: &CheckState, callee: Option<&FnCont
     let mut i: i64 = 0;
     for (name, _) in call_arguments(signature) {
         if i == at {
-            let impls = match state.call_keepers.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return general };
+            let impls = match state.call_keepers.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return general };
             if impls.is_empty() { return general; }
             return format!("{}, which keeps `{}` for the trait method's column (ADR-277 D17),", nikaia_std::block::Text::from(impls.join(", ")), name);
         }
@@ -57,6 +57,13 @@ pub(crate) fn check_core_args_lent(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     lends_in(contract, at, &vec![world.library])
 }
 
+pub(crate) fn check_core_args_lent_past_a_receiver(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, callee: Option<&FnContract>, at: i64, own: bool) -> bool {
+    let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !signature.takes_a_receiver() { return false; }
+    if own { lends_in_own(contract, at + 1, &vec![world.library]) } else { lends_in(contract, at + 1, &vec![world.library]) }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_taken_from_self<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, span: &Span) -> bool {
@@ -90,7 +97,7 @@ pub(crate) fn check_core_args_named(state: &CheckState, world: &CheckWorld<'_, '
 
 pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     match arg {
-        Expr::Variable(name, _) => { let name = *name; state.run_code.contains(world.words.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; state.run_code.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
         _ => false,
     }
 }
@@ -156,7 +163,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, span);
                     if pauses && declared_here {
                         state.facts.future_lambdas.insert(id);
-                        if runs { state.facts.run_lambdas.insert(id); }
+                        if runs {
+                            state.facts.run_lambdas.insert(id);
+                            state.a_run_lambdas_captures(world, id, params, body);
+                        }
                     }
                     if runs && fails && declared_here { state.facts.failing_lambdas.insert(id); }
                     if !runs {
@@ -270,6 +280,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_unknown() && !check_core_args_changes(callee, at) { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
     state.flow.lending_let = !wants_fn;
+    if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here)) && check_core_expr_makes_a_value(check_peeled(arg)) {
+        state.discarded.insert(id_of(arg) as i64);
+        state.discarded.insert(id_of(check_peeled(arg)) as i64);
+    }
     let found = check_core_expr(state, world, host, arg, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group"); }
     state.flow.lending_let = false;
@@ -291,7 +305,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     if declared_here && named && runs && wants_throwing_fn && found_fn && !found_throws { state.facts.infallible_fn_values.insert(id_of(arg) as i64, arity); }
     if named && wants_fn && found_fn {
         state.facts.named_fn_values.insert(id_of(arg) as i64, viewed);
-        if any_generic { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
+        if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
     }
     if declared_here && named && runs && wants_pausing_fn && found_fn { state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity); }
     if declared_here && wants_fn && found_fn && runs && !check_core_args_a_run_parameter(&state, world, arg) && !named {
@@ -589,10 +603,11 @@ pub(crate) fn door_view_handed_back(state: &mut CheckState, world: &CheckWorld<'
             let symbol = *symbol;
             let name = world.words.resolve(symbol);
             if name != world.words.resolve(param) { return; }
-            if content.is_unknown() || door_copies_out(content) {
+            if content.is_unknown() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64);
                 return;
             }
+            if door_copies_out(content) { return; }
             let given_away = match content {
                 Ty::Named { view, .. } => { let view = *view; !view },
                 Ty::Tuple(_) => true,
@@ -859,7 +874,7 @@ pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_a_field_called(state: &mut CheckState, current: &str, key: &str) {
-    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(current), || CheckMethodCalls::empty());
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     calls.fields_called.insert(nikaia_std::block::Text::from(key.to_string()));
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
 }
@@ -867,7 +882,7 @@ pub(crate) fn check_core_args_a_field_called(state: &mut CheckState, current: &s
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_code_said(state: &mut CheckState, current: &str, pauses: bool, fails: bool) {
-    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(current), || CheckMethodCalls::empty());
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     calls.code_pauses = calls.code_pauses || pauses;
     calls.code_fails = calls.code_fails || fails;
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
@@ -896,14 +911,14 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                         }, || "".into());
                         check_core_args_a_field_called(state, &current, &key);
                     }
-                    if world.own.code_locks.contains_key(&key) {
+                    if world.own.code_locks.contains_key(nikaia_std::index::as_text(&key)) {
                         let holds = match (*nikaia_std::index::get(&world.own.code_locks, &key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
                         let own = state.inside_a_door;
                         state.inside_a_door = outer_inside;
                         state.a_lock_inside_a_lock(&key, &holds, span);
                         state.inside_a_door = own;
                     }
-                    if world.own.code_throws.contains_key(&key) {
+                    if world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
                         let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         let mut contract = FnContract::empty();
                         contract.fails_with = set.copy_owned();

@@ -77,7 +77,7 @@ pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::B
             let mut entry: collections::BTreeSet<String> = reach_set_for(&reaches, key);
             let before = entry.len() as i64;
             for next in entry.copy_owned() {
-                let more = match reaches.get(&next) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let more = match reaches.get(nikaia_std::index::as_text(&next)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 entry.extend(more.iter().cloned());
             }
             if (entry.len() as i64) != before { changed = true; }
@@ -89,7 +89,7 @@ pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::B
     for key in reaches.keys() {
         if !pausing.contains(nikaia_std::index::as_text(&key)) { continue; }
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        for reached in reach_set_for(&reaches, key) { if pausing.contains(&reached) { seen.insert(reached); } }
+        for reached in reach_set_for(&reaches, key) { if pausing.contains(nikaia_std::index::as_text(&reached)) { seen.insert(reached); } }
         kept.insert(nikaia_std::block::Text::from(key.to_string()), seen);
     }
     kept
@@ -135,21 +135,21 @@ pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &
 
 pub(crate) fn reach_note(aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, written: &str, out: &mut collections::BTreeSet<String>) {
     let name = unaliased_in(aliases, written);
-    if pausing.contains(&name) {
+    if pausing.contains(nikaia_std::index::as_text(&name)) {
         out.insert(name);
         return;
     }
-    let keys = match by_last.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let keys = match by_last.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     out.extend(keys.iter().cloned());
 }
 
 pub(crate) fn reach_keys_for(by_last: &collections::BTreeMap<String, Vec<String>>, last: &str) -> Vec<String> {
-    let found = match by_last.get(last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let found = match by_last.get(nikaia_std::index::as_text(&last)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     found.copy_owned()
 }
 
 pub(crate) fn reach_set_for(reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, key: &str) -> collections::BTreeSet<String> {
-    let found = match reaches.get(key) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeSet::new() };
+    let found = match reaches.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeSet::new() };
     found.copy_owned()
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let fn_name = nikaia_std::block::Text::from(words.resolve(held).to_string());
-                if index.keys.contains(&fn_name) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
+                if index.keys.contains(nikaia_std::index::as_text(&fn_name)) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
             },
             Item::Impl { trait_name, target, methods } => {
                 let trait_name = *trait_name;
@@ -172,7 +172,7 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                         Item::Fn { name, body, .. } => {
                             let name = *name;
                             let method_key = format!("{}::{}", owner, reach_method_name(words, name));
-                            if index.keys.contains(&method_key) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
+                            if index.keys.contains(nikaia_std::index::as_text(&method_key)) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
                         },
                         _ => { },
                     }
@@ -185,9 +185,9 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
 }
 
 pub(crate) fn code_on_a_cycle(graph: &collections::BTreeMap<String, collections::BTreeSet<String>>, contracts: &Ledger, key: &str) -> bool {
-    let own = match contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let own = match contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !reach_runs_code(own) { return false; }
-    if !graph.contains_key(key) { return false; }
+    if !graph.contains_key(nikaia_std::index::as_text(&key)) { return false; }
     #[allow(unused_mut)] let mut pending: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for first in reach_set_for(graph, key) { pending.push(first); }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut pending = pending;
@@ -203,11 +203,11 @@ pub(crate) fn code_on_a_cycle(graph: &collections::BTreeMap<String, collections:
 
 pub(crate) fn reach_runs_code(contract: &FnContract) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in signature.params.iter() { if __nikaia_apply(__nikaia_item, |param| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| {
         match &param.1 {
             Ty::Fn { is_sync, .. } => { let is_sync = *is_sync; is_sync && !nikaia_std::list::contains(&contract.keeps, &param.0) },
             _ => false,
         }
-    }) { __nikaia_found = true; break; } } __nikaia_found })
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 

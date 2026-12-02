@@ -186,7 +186,7 @@ fn check_core_call_lent(mut state: CheckState, world: ref CheckWorld, args: ref 
 }
 
 /// **A parameter a function type keeps is given to it** (Part I 5.4 C,
-/// ADR-293 D29, #1990), as a named function's kept parameter is: a name
+/// ADR-collections-v4 D39, #1990), as a named function's kept parameter is: a name
 /// handed there is gone after the call (`NK2105` at a later use), and a view
 /// is no value of its own (`NK1102`, ADR-views-v4 D5). A text literal is text
 /// of its own there (`kept_arguments_are_its_own`).
@@ -650,6 +650,13 @@ fn check_core_call_unresolved[H: CheckHost](mut state: CheckState, world: ref Ch
         let here: String = state.current?.clone() ?? ""
         settled = world.own.code_throws.contains_key(f"{here}::{name}")
     }
+    // **The prelude's `panic` throws nothing** (ADR-async-v7 D35, #2952): it
+    // ends the program, or crashes the task it runs in, which the task's own
+    // walk counts as `task::Crashed`; its set is settled and empty, so a
+    // group around it still names what its `catch` takes.
+    if check_core_call_the_prelude_claim(state, world, func, "panic") {
+        settled = true
+    }
     if state.flow.guarded != null && !settled {
         let held: CheckGuarded? = state.flow.guarded?.clone()
         let mut guarded = held ?? CheckGuarded::nothing()
@@ -867,7 +874,7 @@ fn check_core_call_option_texts(mut state: CheckState, world: ref CheckWorld, co
     return out
 }
 
-/// **What an option keeps, it is given** (ADR-293 D29, #1595), as a
+/// **What an option keeps, it is given** (ADR-collections-v4 D39, #1595), as a
 /// parameter's is in `check_arguments`: an option the callee does not lend
 /// (`lowered_options`, ADR-282 D2) is passed by value below, so a name handed
 /// to it moves, and a later use is `NK2105`.
@@ -1115,6 +1122,20 @@ fn check_core_call_named_call[H: CheckHost](mut state: CheckState, world: ref Ch
             else => Ty::Unknown,
         }
         state.text_literal(world, lane, args[0], true)
+        // **And a whole number written out is a number of the lane's type**
+        // (#3082): `simd::splat(0x80808080)` for `u32` lanes is a `u32`, not
+        // the `i64` a literal beyond `i32` would be on its own.
+        let lane_name = match lane {
+            Ty::Named { name, .. } => name.clone(),
+            else => "",
+        }
+        let written_out = match args[0] {
+            Expr::LitInt { negative, .. } => !negative,
+            else => false,
+        }
+        if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") {
+            state.facts.unsigned_literals.insert(id_of(args[0]) as i64, lane_name)
+        }
     }
     // **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
     // proof, as a word read is (ADR-320 D12).
@@ -1139,7 +1160,17 @@ fn check_core_call_named_call[H: CheckHost](mut state: CheckState, world: ref Ch
     // no view of its own), read as the `i64?` it views.
     match made {
         Ty::Nullable(held) => {
-            if check_core_call_hands_back_a_variable(contract) && copies_as_a_view(view_of_type(held)) {
+            // An open number beside a `null`, `first(null, 2)`, is the
+            // copied word too (#2789), whose type its uses decide (#497).
+            let mut open_held = false
+            if held.is_unknown() {
+                for a in args {
+                    if state.number_shaped(world, a) {
+                        open_held = true
+                    }
+                }
+            }
+            if check_core_call_hands_back_a_variable(contract) && (copies_as_a_view(view_of_type(held)) || open_held) {
                 state.facts.copied_results.insert(id_of(func) as i64)
                 return Ty::Nullable(unviewed_type(held))
             }

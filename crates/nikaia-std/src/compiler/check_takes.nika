@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_takes.nika
 //
 // **What was taken, what was read after, and what a loop or a lambda takes
-// again** (ADR-293, ADR-094 D7; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
+// again** (ADR-collections-v4, ADR-094 D7; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
 // from the compiler's checker (ADR-294, #125, #558). A walk records each taking
 // and each read with the statement it stands in and the choices it is under; a
 // pass at the end of the body asks which reads come after which takings.
@@ -48,11 +48,12 @@ impl CheckState {
         self.cleanups_pending.push(CheckPendingCleanup { name: name.clone(), binding: null, depth: self.scope.len(), choices: self.branch.clone(), loops: self.flow.loops, from: span.end as i64, leaves: [], finding: finding, handed_on: true })
     }
 
-    /// **`return r`, or `r` as its block's value, hands a held `NK2202`'s
-    /// value on** (#1323): on the path the `let` stands on, it dies there,
-    /// not here. A `return` takes
-    /// nothing in `handed`, since nothing after it reads.
-    fn a_pausing_cleanup_returned(ref mut self, world: ref CheckWorld, value: ref Expr) {
+    /// **`return r`, or `r` as its block's value, hands a held value on**
+    /// (#1323, #2877): on the path the `let` (or the kept parameter) stands
+    /// on, it dies in the caller, not here, so neither its held `NK2202` nor
+    /// its held `NK2605` is this function's. A `return` takes nothing in
+    /// `handed`, since nothing after it reads.
+    fn a_held_cleanup_returned(ref mut self, world: ref CheckWorld, value: ref Expr) {
         let name = match value {
             Expr::Variable(name, _) => world.words.resolve(name).clone(),
             else => return,
@@ -60,7 +61,7 @@ impl CheckState {
         let binding = self.binding_id(name)
         let mut kept: Vec[CheckPendingCleanup] = []
         for held in self.cleanups_pending {
-            if !held.handed_on || held.name != name || held.binding != binding || held.choices != self.branch || held.leaves.len() > 0 {
+            if held.name != name || held.binding != binding || held.choices != self.branch || held.leaves.len() > 0 {
                 kept.push(held.clone())
             }
         }
@@ -105,10 +106,15 @@ impl CheckState {
         self.cleanups_pending = kept
     }
 
-    /// Where the function ends, a held `NK2605` no block settled is said.
+    /// Where the function ends, a held `NK2605` no block settled is said
+    /// (a kept parameter's, #2877), except of a value closed by hand on every
+    /// path to here.
     fn failing_cleanups_said(ref mut self) {
-        for held in self.cleanups_pending {
-            self.findings.push(held.finding.clone())
+        let pending = self.cleanups_pending.clone()
+        for held in pending {
+            if !self.closed_by_hand(held) {
+                self.findings.push(held.finding.clone())
+            }
         }
         self.cleanups_pending = []
     }
@@ -136,7 +142,7 @@ impl CheckState {
     }
 
     /// **A branch that leaves the function takes its takings with it**
-    /// (ADR-293 D30). What was taken inside such a branch is asked about reads up
+    /// (ADR-collections-v4 D40). What was taken inside such a branch is asked about reads up
     /// to the end of the statement the branch is in, and no further.
     fn a_branch_that_leaves(ref mut self, from: (i64, i64), exits: bool, span: ref Span) sync {
         if !exits {
@@ -335,8 +341,8 @@ impl CheckState {
         }
     }
 
-    /// **The first read after a taking, on a path that passes both** (ADR-293 D19,
-    /// D30, D31): in a later statement, or later in the same one; not in another
+    /// **The first read after a taking, on a path that passes both** (ADR-collections-v4 D30,
+    /// D40, D41): in a later statement, or later in the same one; not in another
     /// arm of a choice the taking stood in; not past a branch that left the
     /// function; and touching what was taken. Nothing where an assignment gave it
     /// back first - in the same statement too, since `name = f(name)` writes after
@@ -386,6 +392,20 @@ impl CheckState {
         }
         let found = self.binding(name) ?? return false
         return found.lent || found.ty.is_a_view()
+    }
+
+    /// Whether a name is a tuple a lending walk hands a `for` (#2597): its
+    /// parts are read in place, and one handed over is not this body's.
+    fn a_tuple_a_walk_lends(ref self, name: ref String) -> bool sync {
+        let found = self.binding(name) ?? return false
+        return self.flow.walk_lent_tuples.contains(found.id)
+    }
+
+    /// Whether an expression is a part of such a tuple, `p.1`: a `let` over
+    /// it is a view of the part, as the lowering binds it (`&p.1`).
+    fn a_part_of_a_tuple_a_walk_lends(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+        let path = dotted_path(world, value) ?? return false
+        return path.contains(".") && self.a_tuple_a_walk_lends(a_root_segment(path))
     }
 
     /// Whether an expression is a name a `let` over a place bound.
@@ -495,7 +515,7 @@ impl CheckState {
         if node >= 0 {
             stand_in = self.a_part_taken_out(world, path, ty)
         }
-        if path.contains(".") && self.lent_here(root) && stand_in == null {
+        if path.contains(".") && (self.lent_here(root) || self.a_tuple_a_walk_lends(root)) && stand_in == null {
             self.a_part_of_a_loan_handed_over(path, root, to, span)
             return
         }
@@ -838,7 +858,7 @@ impl CheckState {
             let used = self.first_read_after(taken) ?? continue
             let name = taken.path.clone()
             // The part read where the whole was taken, or the whole where a part
-            // was: the sentence says which (ADR-293 D32).
+            // was: the sentence says which (ADR-collections-v4 D42).
             let mut message: String = f"You're using `{used.path}`, but `{name}` was {taken.to}."
             if used.path == name {
                 message = f"You're using `{name}` again, but it was {taken.to}."

@@ -1,0 +1,21 @@
+// Wide's makers come out as casts, parenthesised only where a cast must be
+// (#2668): rustc warned `Unnecessary parentheses around assigned value.`
+// at each `let` below, though the program writes none.
+fn main() throws {
+	let a: i64 = 3
+	let b: i64 = -7
+	let n = Wide::of(a).narrow() ?? 0
+	println(n)
+	let w = Wide::of(a)
+	println(w.narrow() ?? 0)
+	let p = Wide::product(a, b).narrow() ?? 0
+	println(p)
+	let (low, high) = Wide::from_halves(5, 0).halves()
+	println(f"{low} {high}")
+	let h = Wide::from_halves(5, 1)
+	println(h.narrow() == null)
+	println(Wide::of(b) < Wide::of(a))
+	println(Wide::product(a, a) == Wide::of(9))
+	let sum = Wide::of(a).add(Wide::product(a, b)) ?? Wide::of(0)
+	println(sum.narrow() ?? 0)
+}

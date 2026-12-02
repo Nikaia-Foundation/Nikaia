@@ -1,0 +1,54 @@
+// #3002, ADR-270 D19: `tests/language`, built once from no book, is the
+// fixpoint. A walk with the book alone rejects a guess at the question the
+// search rejected it at, so it keeps the path the search kept, and its trace
+// is in the book: `--no-cache --locked` passes, and a rebuild from the book
+// writes the same book. Found after the fix for #2991, where the second build
+// added one trace and `--locked` failed on one question in
+// `tether_keep_pick` (`tests/language/src/tether_keep.nika`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref String, script: String) -> String throws {
+	return process::run("sh", ["-c", script.clone()]; dir: dir.clone()).stdout.trim().clone()
+}
+
+fn main() throws {
+	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let p = f"{tmp.path().to_text()}/language"
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run("mkdir", ["-p", p.clone()])
+	sh(
+		p,
+		f"cd {repo}/tests/language && tar --exclude=./target --exclude=./nikaia.proofs -cf - . | tar -xf - -C {p}",
+	)
+	let first = process::run(nikaia, ["build"]; dir: p.clone(), env: env.clone())
+	println(f"built from no book: {first.code}")
+	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.clone())
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.clone(),
+		env: env.clone(),
+	)
+	println(f"--locked: {locked.code}")
+	if locked.code != 0 {
+		for line in locked.stderr.lines() {
+			if line.contains("--locked") {
+				println(line.replace(p, "language"))
+			}
+		}
+	}
+	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env)
+	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes || echo no")}")
+}

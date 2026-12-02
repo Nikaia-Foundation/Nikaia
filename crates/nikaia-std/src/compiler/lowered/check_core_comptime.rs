@@ -32,8 +32,8 @@ pub(crate) fn check_core_comptime_tuple_parts(found: &Ty, evaluated: Option<&Bui
     out.reserve(tys.iter().size_hint().0); for t in tys.iter() {
         let mut one = t.clone();
         if t.is_unknown() {
-            match *unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(&n, false), args: vec![], view: false }; },
+            match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
+                BuildValue::Int(n) => { one = Ty::Named { name: check_core_comptime_first_type(n, false), args: vec![], view: false }; },
                 _ => { },
             }
         }
@@ -121,7 +121,7 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
                 let one: Option<BuildValue> = Some(part.clone());
                 let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 each.push(held);
-                at = at + 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return Some(tuple_spelled(&each));
         },
@@ -445,7 +445,7 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
     let owner = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
     let mut entry: String = String::from("");
     let mut any = false;
-    let entries = match state.grammars.get(&owner) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let entries = match state.grammars.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     for one in entries.iter() {
         if !any {
             entry = nikaia_std::block::Text::from(one.to_string());
@@ -469,7 +469,7 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
         let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.facts.comptime_values.insert(key, kept);
     }
-    let contract = match world.own.functions.get(&format!("{}::{}", owner, entry)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, entry)))) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     nikaia_std::index::or(match signature.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

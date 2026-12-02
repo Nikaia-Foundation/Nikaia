@@ -98,7 +98,7 @@ pub(crate) fn times(digits: &str, by: u64) -> String {
     while at > 0 {
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         if text.is_empty() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == 0u64 { continue; }
-        text.push((u8::try_from(*unsafe { nikaia_std::proven::read(&out, (at) as usize) } + '0' as u64).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as scalar);
+        text.push((u8::try_from(unsafe { nikaia_std::proven::add::<u64>(*nikaia_std::proven::read(&out, (at) as usize), '0' as u64) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as scalar);
     }
     if text.is_empty() { return String::from("0"); }
     text
@@ -183,7 +183,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
     if wrong.is_empty() && radix == 10 {
         let mut fraction: i64 = 0;
         if at < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '.' { while unsafe { nikaia_std::proven::add::<i64>(at, 1) } + fraction < c.len() as i64 && (an_ascii_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) }) || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) } == '_') { fraction = unsafe { nikaia_std::proven::add::<i64>(fraction, 1) }; } }
-        let after: i64 = at + 1 + fraction;
+        let after: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) } + fraction;
         if fraction > 0 && (scale_at(&c, after).is_some() || upper_exponent(&c, after) > 0) { wrong = String::from("a float takes no scale and writes its exponent `e`"); } else if scale_at(&c, at).is_some() { scale = scale_at(&c, at); } else if upper_exponent(&c, at) > 0 {
             let len = upper_exponent(&c, at);
             let mut sign = "";

@@ -30,7 +30,7 @@ pub(crate) fn print_throws_blocks(tokens: &[MigrateToken]) -> Vec<(i64, i64)> {
             }
             if j < tokens.len() as i64 && nikaia_std::index::get(&tokens, nikaia_std::index::at(j)).text == "{" { out.push((k, migrate_closing(tokens, j))); }
         }
-        k += 1;
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     out
 }
@@ -48,10 +48,10 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
     while k + 1 < tokens.len() as i64 {
         let declares = nikaia_std::index::get(&tokens, nikaia_std::index::at(k)).kind == MigrateKind::Word && unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text == "fn" && unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind == MigrateKind::Word && migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }) != ".";
         if !declares {
-            k += 1;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             continue;
         }
-        let name = nikaia_std::block::Text::from(nikaia_std::index::get(&tokens, nikaia_std::index::at(k + 1)).text.to_string());
+        let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.text.to_string());
         let mut method = false;
         for (word, end) in blocks.iter() {
             let word = nikaia_std::num::value(word);let end = nikaia_std::num::value(end);
@@ -66,7 +66,7 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
         let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
         if migrate_text_at(tokens, j) == "[" { j = migrate_closing(tokens, j) + 1; }
         if migrate_text_at(tokens, j) != "(" {
-            k += 1;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             continue;
         }
         j = migrate_closing(tokens, j) + 1;
@@ -119,7 +119,7 @@ pub(crate) fn print_throws_fails_at(tokens: &[MigrateToken], k: i64, free: &coll
     if nikaia_std::index::get(&tokens, nikaia_std::index::at(k)).kind != MigrateKind::Word || paren < 0 { return false; }
     let word = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
     let before = migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 1) });
-    let called = if before == "." { methods.contains(&word) } else if before == "::" { methods.contains(&word) || free.contains(&word) } else if before == "fn" { false } else { print_throws_is_print(&word) || free.contains(&word) };
+    let called = if before == "." { methods.contains(nikaia_std::index::as_text(&word)) } else if before == "::" { methods.contains(nikaia_std::index::as_text(&word)) || free.contains(nikaia_std::index::as_text(&word)) } else if before == "fn" { false } else { print_throws_is_print(&word) || free.contains(nikaia_std::index::as_text(&word)) };
     called && !print_throws_caught(tokens, paren)
 }
 
@@ -152,8 +152,8 @@ pub(crate) fn print_throws_names(fns: &[PrintThrowsFn], failing: &[bool], outsid
 pub(crate) fn print_throws_lambdas(tokens: &[MigrateToken]) -> Vec<(i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64)> = vec![];
     for k in 0..tokens.len() as i64 {
-        let next = migrate_text_at(tokens, k + 1);
-        if nikaia_std::index::get(&tokens, (k) as usize).kind != MigrateKind::Word || unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text != "fn" || next != "(" && next != "{" { continue; }
+        let next = migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) });
+        if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind != MigrateKind::Word || unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text != "fn" || next != "(" && next != "{" { continue; }
         let mut j = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         if next == "(" {
             j = migrate_closing(tokens, j) + 1;
@@ -215,7 +215,7 @@ pub(crate) fn print_throws_failing(tokens: &[MigrateToken], fns: &[PrintThrowsFn
         for i in 0..fns.len() as i64 {
             if *unsafe { nikaia_std::proven::read(&failing, (i) as usize) } { continue; }
             let f = unsafe { nikaia_std::proven::read(&fns, (i) as usize) };
-            let fails = if f.open < 0 { f.method && methods.contains(&f.name) } else { print_throws_body_fails(tokens, f.open, f.close, &free, &methods) };
+            let fails = if f.open < 0 { f.method && methods.contains(nikaia_std::index::as_text(&f.name)) } else { print_throws_body_fails(tokens, f.open, f.close, &free, &methods) };
             if fails {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut failing, (i) as usize, __nikaia_stored) }; }
                 changed = true;

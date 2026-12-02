@@ -241,7 +241,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 }
                 current = nikaia_std::block::Text::from(name.to_string());
                 if kind == "fn" {
-                    if ledger.functions.contains_key(&current) {
+                    if ledger.functions.contains_key(nikaia_std::index::as_text(&current)) {
                         function = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.functions, &current) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -250,7 +250,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     functions.push(nikaia_std::block::Text::from(current.to_string()));
                     section = Section::Function;
                 } else if kind == "type" {
-                    if ledger.types.contains_key(&current) {
+                    if ledger.types.contains_key(nikaia_std::index::as_text(&current)) {
                         a_type = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.types, &current) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -258,7 +258,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     }
                     section = Section::Kind;
                 } else if kind == "trait" {
-                    if !ledger.traits.contains_key(&current) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
+                    if !ledger.traits.contains_key(nikaia_std::index::as_text(&current)) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
                     traits.push(nikaia_std::block::Text::from(current.to_string()));
                     section = Section::Nothing;
                 } else {
@@ -350,6 +350,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let spelled = spelled_signature(&unquoted(value, n)?, name)?;
         if spelled.mutates { entry.mutates = true; }
         if !spelled.borrows.is_empty() { entry.borrows = spelled.borrows.copy_owned(); }
+        for kept in spelled.keeps.iter() { if !nikaia_std::list::contains(&entry.keeps, &kept) { entry.keeps.push(nikaia_std::block::Text::from(kept.to_string())); } }
         entry.signature = Some(spelled.signature);
     } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
         let said = value.trim();
@@ -515,7 +516,6 @@ pub(crate) fn provenance_of(value: &str, n: i64) -> Result<Provenance, nikaia_st
 }
 
 pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refused>> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let whole = written.trim();
     let c: Vec<scalar> = nikaia_std::list::scalars(whole.chars());
     let space = find_last(&c, ' ');
@@ -532,9 +532,9 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let mut parameter: Option<String> = None;
     if open >= 0 {
         if !resource.ends_with(')') { return Err(nikaia_std::error::throwing(Refused::Because(format!("a resource is `kind(parameter)`, and `{}` has no `)`", resource)), &"touch_of")); }
-        let named = __keep_frame.put(slice(&r, 0, open));
+        let named = slice(&r, 0, open);
         kind = nikaia_std::block::Text::from(named.trim().to_string());
-        let inside = __keep_frame.put(slice(&r, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(r.len() as i64, 1) }));
+        let inside = slice(&r, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(r.len() as i64, 1) });
         parameter = Some(nikaia_std::block::Text::from(inside.trim().to_string()));
     }
     if kind.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch needs a resource kind, found `{}`", whole)), &"touch_of")); }
@@ -615,12 +615,11 @@ pub fn variant_of(written: &str) -> VariantContract {
 }
 
 pub(crate) fn field_of(written: &str) -> FieldContract {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut field: String = nikaia_std::block::Text::from(written.trim().to_string());
     let mut public = false;
     if field.starts_with("pub ") {
         public = true;
-        let rest = __keep_frame.put(from_char(&field, 4));
+        let rest = from_char(&field, 4);
         field = nikaia_std::block::Text::from(rest.trim().to_string());
     }
     let c: Vec<scalar> = nikaia_std::list::scalars(field.chars());
@@ -645,13 +644,14 @@ pub struct Spelling {
     pub signature: Signature,
     pub borrows: Vec<String>,
     pub mutates: bool,
+    pub keeps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Piece<'a> {
-    Owner { view: bool, mutates: bool },
-    Typed { ty: &'a str, mutates: bool },
-    Named { name: &'a str, ty: &'a str, mutable: bool },
+    Owner { view: bool, mutates: bool, kept: bool },
+    Typed { ty: &'a str, mutates: bool, kept: bool },
+    Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -698,21 +698,27 @@ grammar! {
 
         rule part -> Piece<'a> =
             REF MUT SELF
-            -> { Piece::Owner { view: true, mutates: true } }
+            -> { Piece::Owner { view: true, mutates: true, kept: false } }
           | REF SELF
-            -> { Piece::Owner { view: true, mutates: false } }
+            -> { Piece::Owner { view: true, mutates: false, kept: false } }
           | MUT SELF COLON t:TYPE
-            -> { Piece::Typed { ty: t, mutates: true } }
+            -> { Piece::Typed { ty: t, mutates: true, kept: false } }
+          | KEEP SELF COLON t:TYPE
+            -> { Piece::Typed { ty: t, mutates: false, kept: true } }
+          | KEEP SELF
+            -> { Piece::Owner { view: false, mutates: false, kept: true } }
           | SELF COLON t:TYPE
-            -> { Piece::Typed { ty: t, mutates: false } }
+            -> { Piece::Typed { ty: t, mutates: false, kept: false } }
           | SELF
-            -> { Piece::Owner { view: false, mutates: false } }
+            -> { Piece::Owner { view: false, mutates: false, kept: false } }
           | MUT n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: true } }
+            -> { Piece::Named { name: n, ty: t, mutable: true, kept: false } }
+          | KEEP n:raw_ident COLON t:TYPE
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: true } }
           | n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false } }
           | t:TYPE
-            -> { Piece::Typed { ty: t, mutates: false } }
+            -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
         rule settings -> Vec<Setting<'a, 'a, 'a>> =
             ";" ss:__nikaia_list<Setting<'a, 'a, 'a>>(item = setting, sep = ",") TRAILING
@@ -768,6 +774,10 @@ grammar! {
 
         rule MUT =
             "mut" not(WORD_CHAR)
+            -> { }
+
+        rule KEEP =
+            "keep" not(WORD_CHAR)
             -> { }
 
         rule SELF =
@@ -904,7 +914,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
         Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("a signature is `[T](a: A; o: O = v) -> R`, found `{}`", written)), &"spelled_signature")) },
     };
     let mut variables: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut bounds: Vec<(String, Vec<String>)> = vec![];
+    #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![];
     for declared in parts.declared.iter() {
         variables.insert(nikaia_std::block::Text::from(declared.name.to_string()));
         if !declared.traits.is_empty() || key.is_empty() {
@@ -916,29 +926,33 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
             bounds.push(a_bound(declared.name, traits));
         }
     }
-    let mut params: Vec<(String, Ty)> = vec![];
-    #[allow(unused_mut)] let mut changed: Vec<String> = vec![];
-    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+    #[allow(unused_mut)] let mut changed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
     let mut receiver_changes = false;
+    #[allow(unused_mut)] let mut keeps: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
     let mut first = true;
     for part in parts.parts.iter() {
         match part {
-            Piece::Owner { view, mutates } => {
-                let mutates = *mutates; let view = *view;
+            Piece::Owner { view, mutates, kept } => {
+                let kept = *kept; let mutates = *mutates; let view = *view;
+                if kept { keeps.push(a_receiver()); }
                 let owner = nikaia_std::index::or(owner_of(key), || "?".into());
                 let written_type = if view { format!("ref {}", owner) } else { nikaia_std::block::Text::from(owner.to_string()) };
                 params.push(a_param("self", typed(&written_type, &variables)));
                 if mutates { receiver_changes = true; }
                 if first { order.push(a_receiver()); }
             },
-            Piece::Typed { ty, mutates } => {
-                let mutates = *mutates; let ty = *ty;
+            Piece::Typed { ty, mutates, kept } => {
+                let kept = *kept; let mutates = *mutates; let ty = *ty;
+                if kept { keeps.push(a_receiver()); }
                 params.push(a_param("self", typed(ty, &variables)));
                 if mutates { receiver_changes = true; }
                 if first { order.push(a_receiver()); }
             },
-            Piece::Named { name, ty, mutable } => {
-                let mutable = *mutable; let name = *name; let ty = *ty;
+            Piece::Named { name, ty, mutable, kept } => {
+                let kept = *kept; let mutable = *mutable; let name = *name; let ty = *ty;
+                if kept { keeps.push(nikaia_std::block::Text::from(name.to_string())); }
                 params.push(a_param(name, typed(ty, &variables)));
                 if mutable { changed.push(nikaia_std::block::Text::from(name.to_string())); }
                 order.push(nikaia_std::block::Text::from(name.to_string()));
@@ -949,13 +963,13 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    #[allow(unused_mut)] let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
-    let result_text = nikaia_std::index::or(parts.result, || ""); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut borrows = borrows;
+    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
     if parts.result.is_some() {
-        result = Some(typed(result_text, &variables));
-        borrows = pointed_into(result_text, &order);
+        let result_text = from_as_pointed(nikaia_std::index::or(parts.result, || ""));
+        result = Some(typed(&result_text, &variables));
+        borrows = pointed_into(&result_text, &order);
     }
-    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result }, borrows, mutates: receiver_changes })
+    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result }, borrows, mutates: receiver_changes, keeps })
 }
 
 pub(crate) fn typed(written: &str, variables: &collections::BTreeSet<String>) -> Ty {
@@ -1055,7 +1069,7 @@ pub struct Spelled {
     pub mutates_said: bool,
 }
 
-pub fn spell(text: &str, key: &str, borrows: &[String], mutates: bool) -> Spelled {
+pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutates: bool) -> Spelled {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.trim().chars());
     #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
     let mut open: i64 = 0;
@@ -1085,14 +1099,16 @@ pub fn spell(text: &str, key: &str, borrows: &[String], mutates: bool) -> Spelle
     let mut written_parameters: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
     for k in 0..parameters.len() as i64 {
         if k == 0 && !is_named(unsafe { nikaia_std::proven::read(&parameters, (0) as usize) }) {
-            written_parameters.push(receiver(unsafe { nikaia_std::proven::read(&parameters, (0) as usize) }, key, mutates));
+            let written = receiver(unsafe { nikaia_std::proven::read(&parameters, (0) as usize) }, key, mutates);
+            if nikaia_std::list::contains(&keeps, &"self") && (written == "self" || written.starts_with("self:")) { written_parameters.push(format!("keep {}", written)); } else { written_parameters.push(written); }
             mutates_said = mutates;
-        } else { written_parameters.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).to_string())); }
+        } else if nikaia_std::list::contains(&keeps, &parameter_name(unsafe { nikaia_std::proven::read(&parameters, (k) as usize) })) && !(*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).starts_with("mut ") { written_parameters.push(format!("keep {}", *unsafe { nikaia_std::proven::read(&parameters, (k) as usize) })); } else { written_parameters.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).to_string())); }
     }
     let mut borrows_said = false;
     if !borrows.is_empty() && !word_starts(&result, "ref").is_empty() {
         let pointed = joined_by(borrows, " | ");
-        result = replace_ref(&result, &format!("ref({})", pointed));
+        let whole = whole_view(&result);
+        if whole.is_some() { result = format!("{} from {}", nikaia_std::index::or(whole.as_deref(), || ""), pointed); } else { result = replace_ref(&result, &format!("ref({})", pointed)); }
         borrows_said = true;
     }
     #[allow(unused_mut)] let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
@@ -1114,6 +1130,54 @@ pub fn spell(text: &str, key: &str, borrows: &[String], mutates: bool) -> Spelle
         before = format!("[{}]", names);
     }
     Spelled { text: without_dollars(&format!("{}({}){}", before, body, result)), borrows_said, mutates_said }
+}
+
+pub(crate) fn whole_view(result: &str) -> Option<String> {
+    let c: Vec<scalar> = nikaia_std::list::scalars(result.chars());
+    let starts = word_starts(result, "ref");
+    if starts.len() != 1 || trimmed(&slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) })) != "->" { return None; }
+    let rest = trimmed(&slice(&c, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) } + 4, c.len() as i64));
+    if rest.starts_with("mut ") || rest.starts_with("fn(") || rest.starts_with("fn (") || top_level_from(&rest) >= 0 { return None; }
+    Some(format!("{}{}", slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) }), rest))
+}
+
+pub(crate) fn from_as_pointed(result: &str) -> String {
+    let text = trimmed(result);
+    if text.starts_with("fn(") || text.starts_with("fn (") { return text; }
+    let at = top_level_from(&text);
+    if at < 0 { return text; }
+    let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
+    let mut names: Vec<String> = vec![];
+    for part in slice(&c, at + 6, c.len() as i64).split('|') {
+        let name = part.trim();
+        let n: Vec<scalar> = nikaia_std::list::scalars(name.chars());
+        if n.is_empty() || !(is_lower(*unsafe { nikaia_std::proven::read(&n, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&n, (0) as usize) } == '_') { return text; }
+        for one in n.iter() {
+            let one = nikaia_std::num::value(one);
+            if !is_word_char(one) { return text; }
+        }
+        names.push(nikaia_std::block::Text::from(name.to_string()));
+    }
+    let ty = trimmed(&slice(&c, 0, at));
+    let pointed = joined_by(&names, " | ");
+    format!("ref({}) {}", pointed, ty)
+}
+
+pub(crate) fn top_level_from(text: &str) -> i64 {
+    let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
+    let mut depth = 0;
+    let mut found: i64 = -1;
+    for at in 0..c.len() as i64 { if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '[' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '(' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '{' { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ']' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ')' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '}' { if depth > 0 { depth -= 1; } } else if depth == 0 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ' ' && find_text(&c, at, " from ") == at { found = at; } }
+    found
+}
+
+pub(crate) fn parameter_name(part: &str) -> String {
+    let mut rest = trimmed(part);
+    while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
+    let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
+    let mut end: i64 = 0;
+    while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    slice(&c, 0, end)
 }
 
 pub(crate) fn as_written(text: &str) -> Spelled { Spelled { text: nikaia_std::block::Text::from(text.to_string()), borrows_said: false, mutates_said: false } }

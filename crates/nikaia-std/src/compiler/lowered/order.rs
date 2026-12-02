@@ -84,7 +84,7 @@ pub(crate) fn same_resource(kind: &str, named: Option<&str>, unnameable: bool) -
 
 pub fn verdict(earlier: &Operation, later: &Operation) -> Verdict {
     let bound = written_or_nothing((earlier.binds).as_deref());
-    if earlier.binds.is_some() && later.mentions.contains(&bound) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
+    if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
     if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(nikaia_std::block::Text::from(bound.to_string())); }
     for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) { return conflict(a, b); } } }
     Verdict::Overlap
@@ -176,10 +176,11 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
     if reduced.calls.is_empty() && !reduced.performs { return Accounted::NotAnOperation; }
     let mut reaches: Vec<Reached> = vec![];
     let mut named_by: Vec<String> = vec![];
-    for (at, call) in reduced.calls.iter().enumerate().map(|(at, item)| (at as i64, item)) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reduced.calls.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, call) = __nikaia_item; 
         let refused = a_call_reaches(call, beside || at < guarded, walking, &mut reaches, &mut named_by);
         if refused.is_some() { return nikaia_std::index::or(refused, || Accounted::NotAnOperation); }
-    }
+    } } } }
     for method in reduced.methods.iter() { if !reaches_nothing(method, walking) { return Accounted::NoTouches(nikaia_std::block::Text::from(method.to_string())); } }
     if reduced.refused.is_some() && (!beside || reduced.performs) {
         return nikaia_std::index::or(match reduced.refused.as_ref() {
@@ -203,11 +204,12 @@ pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_,
     if !crossed.may() { return Some(Accounted::MayNotCross { callee: nikaia_std::block::Text::from(key.to_string()), crossing: crossed }); }
     let parameters = call_parameters(&signature);
     reaches.reserve(contract.touches.iter().size_hint().0); for touch in contract.touches.iter() {
+        let lock = touch.kind == "lock";
         let named = nikaia_std::index::or_maybe(match touch.named.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || argument_named((touch.parameter).as_deref(), &parameters, &call.arguments));
-        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: touch.parameter.is_some() && named.is_none(), named, write: touch.write });
+        }, || argument_named((touch.parameter).as_deref(), &parameters, if lock { &call.bindings } else { &call.literals }));
+        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write });
     }
     named_by.push(key);
     None
@@ -240,12 +242,15 @@ pub(crate) fn call_parameters(signature: &Signature) -> Vec<String> {
     out
 }
 
-pub(crate) fn argument_named(parameter: Option<&str>, parameters: &[String], arguments: &[Expr]) -> Option<String> {
+pub(crate) fn argument_named(parameter: Option<&str>, parameters: &[String], handed: &[Option<String>]) -> Option<String> {
     let wanted = match parameter { Some(__nikaia_value) => __nikaia_value, None => return None };
     for at in 0..parameters.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&parameters, (at) as usize) } == wanted {
-            if ((at) as usize) >= arguments.len() { return None; }
-            return literal_text(unsafe { nikaia_std::proven::read(&arguments, (at) as usize) });
+            if ((at) as usize) >= handed.len() { return None; }
+            return match unsafe { nikaia_std::proven::read(&handed, (at) as usize) } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
         }
     }
     None
@@ -282,6 +287,8 @@ pub(crate) fn takes_a_subject(signature: Option<&Signature>) -> bool {
 pub struct OneCall {
     pub key: String,
     pub arguments: Vec<Expr>,
+    pub literals: Vec<Option<String>>,
+    pub bindings: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -325,7 +332,16 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
             }
             let key = match called_key(func, names) { Some(__nikaia_value) => __nikaia_value, None => return stopped(reduced, Accounted::Opaque(String::from("a call through something that is not a name"))) };
             for arg in args.iter() { reduce(arg, names, reduced); }
-            reduced.calls.push(OneCall { key, arguments: args.copy_owned() });
+            let mut literals: Vec<Option<String>> = vec![];
+            let mut bindings: Vec<Option<String>> = vec![];
+            for arg in args.iter() {
+                literals.push(literal_text(arg));
+                bindings.push(match arg {
+                    Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+                    _ => None,
+                });
+            }
+            reduced.calls.push(OneCall { key, arguments: args.copy_owned(), literals, bindings });
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },

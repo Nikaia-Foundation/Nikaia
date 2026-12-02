@@ -12,10 +12,10 @@ ahash = ["0.8.15"]
 aho-corasick = ["1.1.5"]
 allocator-api2 = ["0.2.22"]
 anstream = ["0.6.21"]
-anstyle = ["1.0.14"]
+anstyle = ["1.0.15"]
 anstyle-parse = ["0.2.7"]
-anstyle-query = ["1.1.5"]
-anstyle-wincon = ["3.0.11"]
+anstyle-query = ["1.1.6"]
+anstyle-wincon = ["3.0.12"]
 bitflags = ["2.13.2"]
 bumpalo = ["3.20.4"]
 byte-blocks = ["0.1.0"]
@@ -25,7 +25,7 @@ cc = ["1.12.0"]
 cfg-if = ["1.0.5"]
 checked-text = ["0.1.0"]
 child-usage = ["0.1.0"]
-colorchoice = ["1.0.5"]
+colorchoice = ["1.0.6"]
 concurrent-queue = ["2.5.0"]
 core-foundation = ["0.10.1"]
 core-foundation-sys = ["0.8.7"]
@@ -47,8 +47,9 @@ hashbrown = [
     "0.17.2",
 ]
 hermit-abi = ["0.5.3"]
-io-uring = ["0.7.16"]
+io-uring = ["0.7.17"]
 is_terminal_polyfill = ["1.70.2"]
+joined-borrow = ["0.1.0"]
 js-sys = ["0.3.107"]
 lasso = ["0.7.3"]
 libc = ["0.2.191"]
@@ -63,7 +64,7 @@ once_cell_polyfill = ["1.70.2"]
 openssl-probe = ["0.2.2"]
 parking_lot_core = ["0.9.12"]
 paste = ["1.0.15"]
-pin-project-lite = ["0.2.18"]
+pin-project-lite = ["0.2.19"]
 polled = ["0.1.0"]
 polling = ["3.11.0"]
 privileged-start = ["0.1.0"]
@@ -79,7 +80,7 @@ regex-automata = ["0.4.19"]
 regex-syntax = ["0.8.12"]
 ring = ["0.17.14"]
 rustix = ["1.1.6"]
-rustls = ["0.23.46"]
+rustls = ["0.23.47"]
 rustls-native-certs = ["0.8.5"]
 rustls-pki-types = ["1.16.0"]
 rustls-webpki = ["0.103.17"]
@@ -91,6 +92,7 @@ security-framework-sys = ["2.17.0"]
 serde = ["1.0.229"]
 serde_core = ["1.0.229"]
 serde_derive = ["1.0.229"]
+sha256-ni = ["0.1.0"]
 shared-bytes = ["0.1.0"]
 shlex = ["2.0.1"]
 simdutf8 = ["0.1.5"]
@@ -116,8 +118,12 @@ wasm-bindgen = ["0.2.130"]
 wasm-bindgen-macro = ["0.2.130"]
 wasm-bindgen-macro-support = ["0.2.130"]
 wasm-bindgen-shared = ["0.2.130"]
-windows-link = ["0.2.1"]
+windows-link = [
+    "0.101.0",
+    "0.2.1",
+]
 windows-sys = [
+    "0.101.0",
     "0.52.0",
     "0.61.2",
 ]
@@ -169,7 +175,7 @@ source = "430957313f5a64182a0c43cea6e0faad7ac1f493e72140e6bbbad8516bd56733"
 source = "150020b638281dd68179ef98221cbc9cefa596489e1d040ccfb833f0b9865e15"
 
 [units."src/main.nika"]
-source = "9e3c7c23c96b1657eda92333b3e4080b572b84efad4a4913eb02cd2d63092ba5"
+source = "5f647421a243403678a51d33cea3c437f884095dc31db1400a4024714ae1125b"
 
 [units."src/mut_bindings.nika"]
 source = "000c43c8efac39687a9685951038456f7bbf6493d3197aec5ada06a5a924bd09"
