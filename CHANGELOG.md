@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1582] — 2026-12-02
+
+**Builders' changes (#3042, #3076)**
+- Pool tasks start after a pause and share locks - a never-pausing task that borrows (also a `Shared`/`SharedMut` of a value that crosses) and is started before a pause starts right after it and runs on the pool for the stretch up to its first use; what it shares counts atomically and locks as a crossing; lent tasks in throwing functions run on the pool too (ADR-async-v7 D20, #3042)
+- Fixed: a task handle made by `async(detached)`, given where a written `TaskHandle[T]` is declared, is now refused with the error set its task can throw ("a `TaskHandle[i64]` whose task can throw `Bad`"), where before both sides printed as `TaskHandle[i64]`.
+
 ## [0.0.1581] — 2026-12-02
 
 **Builders' changes (#3003, #3030, #3079)**
