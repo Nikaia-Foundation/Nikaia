@@ -348,6 +348,12 @@ pub struct CheckFacts {
     /// by the receiver's id: each part's copy, `to_string` for text,
     /// `to_owned` for another view and `clone` for an owned part.
     pub tuple_copies: collections::BTreeMap[i64, Vec[String]],
+    /// **A copy of a declared struct** (owner, 2026-12-02,
+    /// ADR-grammar-typed-read-v2 D7), by the receiver's id: the struct's
+    /// name. Where the struct views a buffer and the copy is kept past it,
+    /// the copy is a buffer of its own, written `__copied(keep)` into the
+    /// keep the plan names (ADR-tether-v1 D9-D11, D24).
+    pub struct_copies: collections::BTreeMap[i64, String],
     /// Reads of a field declared `String` that holds static text (ADR-282
     /// D29), by the read's id: typed as the view it is below, said as the
     /// `String` the program wrote.
@@ -1168,6 +1174,7 @@ impl CheckFacts {
             door_copies: collections::BTreeSet(),
             text_copies: collections::BTreeSet(),
             tuple_copies: collections::BTreeMap(),
+            struct_copies: collections::BTreeMap(),
             static_field_reads: collections::BTreeSet(),
             text_as_is: collections::BTreeSet(),
             lent_coalesces: collections::BTreeMap(),

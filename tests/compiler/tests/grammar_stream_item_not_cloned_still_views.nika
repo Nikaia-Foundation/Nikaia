@@ -1,0 +1,23 @@
+// An item of a `@stream` walk that is not copied keeps viewing its input
+// (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): only a `.clone()` kept
+// past the turn copies; a `.clone()` that stays in the turn is the view, and
+// the item read in its turn is the engine's, never a copy.
+struct Item {
+	word: String,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = "[" w:until("]") "]" ";" -> { Item { word: w } }
+}
+
+fn main() throws {
+	let input = "[a];[bb];[ccc];"
+	let mut total = 0
+	for it in Words::items(input) {
+		let same = it.clone()
+		total += same.word.len() as i64
+		println(it.word)
+	}
+	println(f"{total} letters")
+}

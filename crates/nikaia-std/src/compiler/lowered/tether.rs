@@ -279,6 +279,7 @@ pub(crate) fn goes_in_the_callers_keep(keep: &KeepAt) -> bool { matches!(keep, K
 pub(crate) fn lives_in_a_local_keep(keep: &KeepAt) -> bool { matches!(keep, KeepAt::Local(_)) }
 
 pub(crate) fn an_argument(key: &str) -> String {
+    if key.starts_with("clone@") { return String::from("the copy `.clone()` makes of a struct of views"); }
     let parts: Vec<&str> = key.split('#').collect::<Vec<_>>();
     if parts.len() < 2 { return format!("what `{}` reads", key); }
     let place = nikaia_std::index::or(text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), || 0) + 1;
@@ -364,7 +365,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if callee.contains('#') && goes_in_the_callers_keep(&keep) { names.push(an_argument(&callee)); }
+            if (callee.contains('#') || callee.starts_with("clone@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(&callee)); }
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
@@ -378,7 +379,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if callee.contains('#') {
+            if callee.contains('#') || callee.starts_with("clone@") {
                 said.push(format!("    {} lives {}\n", an_argument(&callee), keep_words(&keep)));
                 continue;
             }
