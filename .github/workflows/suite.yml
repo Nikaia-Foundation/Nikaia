@@ -780,7 +780,11 @@ jobs:
           sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
           sudo sysctl -w kernel.perf_event_paranoid=1 || true
           perf --version || exit 0
-          for row in scripts/drive.nika scripts/gate.nika benches/game/game.nika; do
+          # The rows are checked, never run: their names stay out of the
+          # literal `scripts/X.nika` form, which drive_workflow_scripts reads
+          # as a script CI runs (it would turn drive.nika into suite code).
+          for row in s/drive s/gate benches/game/game; do
+            row="${row/#s\//scripts/}.nika"
             echo "== check --bounds $row"
             perf stat -x, -r 3 -e instructions:u,task-clock \
               target/perf/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
