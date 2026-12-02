@@ -16,7 +16,10 @@
 //     PERF <name> <count> <baseline> <delta %>
 //
 // a row whose count passes its baseline by more than its tolerance adds
-// `over <tolerance>%`, and a row whose Rust counterpart (`<base>.rust` beside
+// `over <tolerance>%`, one more than 10 % under it adds `under 10%` and is
+// named on a `Perf: stale <rows>` line before the verdict (#3079: a baseline
+// far above the count no longer guards the row, so it is re-recorded; the
+// notice fails nothing), and a row whose Rust counterpart (`<base>.rust` beside
 // `<base>.nikaia`) was counted too is followed by `RATIO <base> <x>`. Last
 // `Perf: green` (exit 0) or `Perf: red <rows>` (exit 1): a row over its
 // tolerance, with another output, or not yet recorded (count 0). A build or a
@@ -429,6 +432,7 @@ fn main() throws {
 	}
 	let mut counted: Vec[Counted] = []
 	let mut red: Vec[String] = []
+	let mut stale: Vec[String] = []
 	for row in rows {
 		if only.len() > 0 && !row.name.contains(only) { continue }
 		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool)
@@ -454,6 +458,9 @@ fn main() throws {
 		} else if c.instructions * 10000 > recorded * (10000 + hundredths(row.tolerance)) {
 			said = f"{said} over {row.tolerance}%"
 			red.push(row.name.clone())
+		} else if c.instructions * 10 < row.instructions * 9 {
+			said = f"{said} under 10%"
+			stale.push(row.name.clone())
 		}
 		println(said)
 		if row.name.ends_with(".rust") {
@@ -509,6 +516,9 @@ fn main() throws {
 		fs::write(baseline, fs::Root::Dir("."), lines.join("\n"))
 		println(f"Perf: blessed {counted.len()} rows")
 		return
+	}
+	if stale.len() > 0 {
+		println(f"Perf: stale {stale.join(" ")} (more than 10 % under the baseline: re-record them)")
 	}
 	if red.len() == 0 {
 		println("Perf: green")

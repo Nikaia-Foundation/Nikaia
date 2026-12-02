@@ -1,8 +1,9 @@
-// #2821: a name bound to a text literal, handed to a `String?` parameter of
-// a function another file of the package declares and keeps, is refused as
-// the same name handed to a `String` one is (NK1102, ADR-282 D3, D12): the
-// option takes text of its own. It was wrapped as the view it is, and rustc
-// refused the `Some(help)` (NK1343). Declared `let help: String`, it builds.
+// #2821, #2915: a name bound to a text literal, handed to a `String?`
+// parameter of a function another file of the package declares and keeps, is
+// declared `String` there (ADR-282 D17, D31), as the same name handed to a
+// `String` one is: the option takes text of its own. It was wrapped as the
+// view it is, and rustc refused the `Some(help)` (NK1343); #2821 then refused
+// it with NK1102, which D25 keeps only as a backstop. Both forms build.
 use std::env
 use std::fs
 use std::process

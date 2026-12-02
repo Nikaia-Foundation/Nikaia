@@ -6756,6 +6756,12 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
             if at < given.len() && given[at].still && !lent_at.contains(at) {
                 kept_unseen(arg, ask, walk)
             }
+            // **A name bound to a literal is kept there too** (ADR-282 D17,
+            // D25, #2915): no position says it is only read, so it is
+            // declared `String`, as a position handed there is.
+            if !lent_at.contains(at) {
+                owned_literal_lets(arg, ask, walk)
+            }
             // **A parameter handed on to another file's function** is not
             // one the body only reads (ADR-282 D29): once its callers hand it
             // only static text, the round after this one sees it handed on

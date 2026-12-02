@@ -5,7 +5,8 @@
 // differs from the recorded digest and one not recorded yet are red (exit 1);
 // `--bless` writes the counts and digests back, comments and build lines
 // kept, after which the same counts are green; a `.nikaia` row with its
-// `.rust` counterpart prints their ratio; `--only` counts the rows it
+// `.rust` counterpart prints their ratio; a row more than 10 % under its
+// baseline is named as stale and stays green (#3079); `--only` counts the rows it
 // names a part of; a failing build line is an error
 // (exit 2). Where the stand-in perf (`$PERFGATE_PERF`) says `<not supported>`
 // the gate counts under callgrind, basis `callgrind-x86_64`; where it counts,
@@ -128,6 +129,8 @@ exec \"$@\"
 	gate(nikaia, repo, work, "bless", ["--bless"], false)
 	println(sh(f"cat {work}/perf.baseline"))
 	gate(nikaia, repo, work, "within", [], false)
+	counts(work, "900", "460", "359")
+	gate(nikaia, repo, work, "under", [], false)
 	counts(work, "1031", "500", "407")
 	gate(nikaia, repo, work, "over", [], false)
 	gate(nikaia, repo, work, "only rust", ["--only", "rust"], false)

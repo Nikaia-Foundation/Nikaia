@@ -1,0 +1,19 @@
+/// Functions that keep the text they are given, called with a name bound to
+/// a literal only from `src/tier_literal_let_beside_caller.nika` (ADR-282
+/// D17, #2915).
+struct TierLiteralNote {
+	code: String,
+	help: String?,
+}
+
+fn tier_literal_note(code: String, help: String?) -> TierLiteralNote {
+	return TierLiteralNote { code: code.clone(), help: help }
+}
+
+fn tier_literal_kept(mut into: Vec[String], word: String) {
+	into.push(word)
+}
+
+fn tier_literal_length(word: String) -> i64 {
+	return word.len()
+}
