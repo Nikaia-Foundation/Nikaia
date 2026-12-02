@@ -339,11 +339,12 @@ jobs:
 
       - name: Count the baseline (perfgate)
         if: inputs.arch == 'arm64' && !cancelled()
+        # Incremental only on the compiler's build, as the suite's: in the
+        # step's env it would reach the programs' std builds too.
         env:
-          CARGO_INCREMENTAL: 1
           PERFGATE_METHOD: perf
         run: |
-          cargo build --quiet --release -p nikaia
+          CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
           target/release/nikaia run scripts/perfgate.nika
 
   # The `unsafe` crates' own tests on ARM, natively, beside the build (the

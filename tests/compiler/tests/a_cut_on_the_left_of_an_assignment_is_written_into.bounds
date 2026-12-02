@@ -1,0 +1,32 @@
+bounds in tests/a_cut_on_the_left_of_an_assignment_is_written_into.nika: 26 indexes, 20 proved; 4 operations, 4 proved
+    10  w + 4              proved
+    11  out[w..<(w + 4)]   proved
+    11  w + 4              proved
+    13  w += 4             proved
+    18  xs[at..<(at + 2)]  proved
+    18  at + 2             proved
+    22  out[0..<2]         checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    22  b[1..<3]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    28  out[1..<5]         proved
+    29  out[0]             proved
+    29  out[1]             proved
+    29  out[4]             proved
+    29  out[5]             proved
+    33  xs[1..<3]          proved
+    34  xs[1]              proved
+    34  xs[2]              proved
+    36  xs[3..4]           proved
+    37  xs[3]              proved
+    37  xs[4]              proved
+    39  xs[0]              proved
+    39  xs[1]              proved
+    43  out[0]             proved
+    43  out[1]             proved
+    47  buf[0]             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  buf[3]             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  buf[4]             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  buf[7]             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    51  ws[0..<2]          proved
+    52  ws[0]              proved
+    52  ws[1]              proved
+  derived  put_pair: 0 <= at, at <= xs.len(), at < xs.len(), at < xs.len() - 1, proved at the calls on lines 38

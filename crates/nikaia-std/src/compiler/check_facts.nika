@@ -926,6 +926,10 @@ pub struct CheckFacts {
     /// The written-out lists of plain values `extend` takes, copied in one run
     /// (#3072).
     pub slice_extends: collections::BTreeSet[i64],
+    /// The cuts written into, `xs[a..<b] = src` (ADR-collections-v4 D44,
+    /// #3093), by the cut's base: whether the items copy by value
+    /// (`copy_from_slice`), else they are cloned in.
+    pub cut_writes: collections::BTreeMap[i64, bool],
     /// The declared types whose `Hash` is derived from their fields (ADR-010 D11).
     pub hashes: collections::BTreeSet[String],
     pub copies: collections::BTreeSet[String],
@@ -1354,6 +1358,7 @@ impl CheckFacts {
             compares: collections::BTreeSet(),
             compares_totally: collections::BTreeSet(),
             slice_extends: collections::BTreeSet(),
+            cut_writes: collections::BTreeMap(),
             hashes: collections::BTreeSet(),
             copies: collections::BTreeSet(),
             uncloned: collections::BTreeSet(),
