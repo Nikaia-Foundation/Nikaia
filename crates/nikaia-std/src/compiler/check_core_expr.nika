@@ -588,6 +588,22 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
                         }
                     },
                 }
+                // **Or shares them for its run** (#3043): an owned `let` the
+                // main line reads again goes into an `Arc` at its start, a
+                // handle is copied, and the lowering runs it from its start
+                // across a pause.
+                match check_core_task_shares_in(state, world, reads_from, floor) {
+                    null => {},
+                    found => {
+                        let (owned, handles) = found
+                        if owned.len() > 0 {
+                            state.facts.async_pool_shared.insert(id_of(expr) as i64, owned)
+                        }
+                        if handles.len() > 0 {
+                            state.facts.async_pool_handles.insert(id_of(expr) as i64, handles)
+                        }
+                    },
+                }
             }
             value
         },
@@ -1242,6 +1258,48 @@ fn check_core_task_lends_in(state: ref CheckState, world: ref CheckWorld, from: 
         }
     }
     return true
+}
+
+/// **What a task shares with the main line for its run** (ADR-async-v7
+/// D20, #3043): each read its walk recorded since `from` resolves to a
+/// binding made in the task, to a word, to an owned local the task may take
+/// (`check_core_task_may_take`), which it shares through an `Arc`, or to a
+/// handle on a value threads may read at once, which it copies. The names of
+/// the two kinds, each once; `null` where a name is neither (a lent
+/// parameter, a view).
+fn check_core_task_shares_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> (Vec[String], Vec[String])? {
+    let mut owned: Vec[String] = []
+    let mut handles: Vec[String] = []
+    let mut at = from
+    while at < state.reads_on_paths.len() as i64 {
+        let read = state.reads_on_paths[at].clone()
+        at += 1
+        let bound = read.binding ?? return null
+        if bound > floor {
+            continue
+        }
+        let name = a_root_segment(read.path)
+        let ty: Ty = state.binding_type_if(name, bound) ?? return null
+        if state.a_word_by_its_kind(world, ty) {
+            continue
+        }
+        let handle = match ty {
+            Ty::Named { name: kind, args, view } => !view && (kind == "Shared" || kind == "SharedMut" || kind == "Locked") && args.len() == 1 && check_core_shares_freely(state, world, args[0]),
+            else => false,
+        }
+        if handle {
+            if !handles.contains(name) {
+                handles.push(name.clone())
+            }
+        } else if check_core_task_may_take(state, world, name, ty) {
+            if !owned.contains(name) {
+                owned.push(name.clone())
+            }
+        } else {
+            return null
+        }
+    }
+    return (owned, handles)
 }
 
 /// **A value threads may read at once** (ADR-async-v7 D20, #3042): one that

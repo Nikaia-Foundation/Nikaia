@@ -5,7 +5,9 @@
 // main line's, where no statement from its start to its first use pauses:
 // started after a pause it runs there too, and started before one it starts
 // after it where nothing before the pause leaves the block, fails or binds a
-// name it reads again (a `let s` stays in place, polled with its group). At `no` all run on the one thread. A pausing task
+// name it reads again (after a `let s` it shares the text for its run instead,
+// #3043, and runs on the pool from its start). At `no` all run on the one
+// thread. A pausing task
 // started before the stretch that crashes cancels the borrowing one and comes
 // back as `task::Crashed`; a crash of the main line inside the stretch waits
 // for the borrowing task and stops the program. The runtime config pins the

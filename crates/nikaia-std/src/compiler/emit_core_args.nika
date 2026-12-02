@@ -2326,6 +2326,13 @@ impl EmitState {
             let inner = body
             body = EmitOut::empty()
             body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
+        } else if pooled && walk.async_share_copies.contains_key(id) {
+            // Shared for its run (#3043): its own handles, moved in.
+            let copies = walk.async_share_copies.get(id) ?? ""
+            let views = walk.async_share_views.get(id) ?? ""
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"{{ {copies}nikaia_std::task::on_pool(move || {{ {views}{mark} }}).await }}", mark, inner)
         } else if pooled && walk.async_lent.contains(id) {
             let inner = body
             body = EmitOut::empty()
@@ -2789,6 +2796,8 @@ impl EmitState {
             // Whether the task can start after that pause: nothing before it
             // leaves the block, fails or names again what the task reads.
             let mut movable = true
+            // Whether a pause came where the start could not move over it.
+            let mut blocked = false
             while at < block.stmts.len() as i64 && !used {
                 let stmt = block.stmts[at].node
                 let mut named: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2810,11 +2819,12 @@ impl EmitState {
                     if !self.emit_async_movable_over(world, stmt, block.stmts[at].span.start as i64, reads) {
                         movable = false
                     }
-                    if paused {
+                    if paused && !blocked {
                         last_pause = at
                         if !movable {
-                            // Started in place: the pause stops its stretch.
-                            at = block.stmts.len() as i64
+                            // The pause stops its stretch: only sharing
+                            // what it reads lets it run on the pool.
+                            blocked = true
                         }
                     }
                     at += 1
@@ -2825,15 +2835,124 @@ impl EmitState {
             }
             if last_pause < 0 && at > task.2 + 1 {
                 walk.async_lent.insert(task.1)
-            } else if last_pause >= 0 && movable && at > last_pause + 1 {
+            } else if !blocked && last_pause >= 0 && movable && at > last_pause + 1 {
                 // **Started after the pause** (ADR-async-v7 D20, #3042): its
                 // captures cannot be moved, so it starts where the stretch up
                 // to its use has no pause in it. Nothing it reads changes on
                 // the way (NK2104), so starting later is not seen.
                 walk.async_moved.insert(block.stmts[task.2].span.start as i64, block.stmts[last_pause].span.start as i64)
                 walk.async_lent.insert(task.1)
+            } else if last_pause >= 0 {
+                self.emit_async_share(world, walk, block, task.1, task.2, at, started)
             }
         }
+    }
+
+    /// **A pool task shares what it reads for its run** (ADR-async-v7 D20
+    /// option b+, #3043): a task whose stretch a pause stops runs on the pool
+    /// from its start where each owned value it reads is a `let` of this
+    /// block before it and the statement that first uses it waits for it.
+    /// The value goes into an `Arc` before the task starts, the main line
+    /// reads it through its own handle and the task through a copy; after
+    /// the join, before the next write or move, the main line takes it out
+    /// again. A `Shared[T]` it reads is a handle already: the task copies it.
+    fn emit_async_share(ref self, world: ref EmitWorld, mut walk: EmitWalk, block: ref Block, id: i64, from: i64, to: i64, started: ref Vec[(String, i64, i64)]) sync {
+        if self.facts.async_shared.contains(id) || block.stmts[to].span.start as i64 != self.emit_async_waits_before(id) {
+            return
+        }
+        let mut owned: Vec[String] = []
+        match self.facts.async_pool_shared.get(id) {
+            null => {},
+            found => {
+                owned = found.clone()
+            },
+        }
+        let mut handles: Vec[String] = []
+        match self.facts.async_pool_handles.get(id) {
+            null => {},
+            found => {
+                handles = found.clone()
+            },
+        }
+        if owned.len() == 0 && handles.len() == 0 {
+            return
+        }
+        let mut prelude = ""
+        let mut copies = ""
+        let mut views = ""
+        let mut release = ""
+        for name in owned {
+            // Its `let`, a plain one of this block before the task.
+            let mut bound = false
+            let mut writable = false
+            let mut at = 0
+            while at < from {
+                match block.stmts[at].node {
+                    Stmt::Let { names, mutable, .. } => {
+                        if names.len() == 1 && emit_text(world, names[0]) == name {
+                            bound = true
+                            writable = mutable
+                        }
+                    },
+                    else => {},
+                }
+                at += 1
+            }
+            if !bound {
+                return
+            }
+            // No other task of the block reads it: their captures stay as
+            // they were.
+            for other in started {
+                if other.1 != id {
+                    let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+                    names_in_statement(block.stmts[other.2].node, world.words, named)
+                    if named.contains(name) {
+                        return
+                    }
+                }
+            }
+            // Bound again before the join: that binding is the main line's
+            // from there on, and the shared one is dropped with its handle.
+            let mut again = false
+            at = from + 1
+            while at <= to {
+                match block.stmts[at].node {
+                    Stmt::Let { names, .. } => {
+                        for each in names {
+                            if emit_text(world, each) == name {
+                                again = true
+                            }
+                        }
+                    },
+                    else => {},
+                }
+                at += 1
+            }
+            let rust = escaped_name(name)
+            let cell = f"__shared_{id}_{name}"
+            if writable {
+                prelude = f"{prelude}let {cell} = std::sync::Arc::new(std::mem::take(&mut {rust})); #[allow(unused_variables)] let {rust} = &*{cell}; "
+            } else {
+                prelude = f"{prelude}let {cell} = std::sync::Arc::new({rust}); #[allow(unused_variables)] let {rust} = &*{cell}; "
+            }
+            copies = f"{copies}let {rust} = {cell}.clone(); "
+            views = f"{views}let {rust} = &*{rust}; "
+            if !again {
+                let mark = if writable { "mut " } else { "" }
+                release = f"{release}#[allow(unused_mut)] let {mark}{rust} = std::sync::Arc::into_inner({cell}).unwrap(); "
+            }
+        }
+        for name in handles {
+            let rust = escaped_name(name)
+            copies = f"{copies}let {rust} = {rust}.clone(); "
+        }
+        let start = block.stmts[from].span.start as i64
+        walk.async_share_at.insert(start, prelude)
+        walk.async_share_copies.insert(id, copies)
+        walk.async_share_views.insert(id, views)
+        walk.async_share_out.insert(id, release)
+        walk.async_lent.insert(id)
     }
 
     /// Whether a lent task's start can be moved over `stmt`: it leaves no
@@ -3046,6 +3165,19 @@ impl EmitState {
             walk.async_handles.insert(named.clone(), inside[0].clone())
         }
         walk.async_pending.push((kept.buf.clone(), named, waits))
+        // What it shared for its run comes back to the main line after the
+        // join (#3043).
+        let mut release: String = ""
+        let nobody: String = ""
+        match walk.async_share_out.get(tasks[0].1) {
+            null => {},
+            found => {
+                release = found.clone()
+            },
+        }
+        if release != "" {
+            walk.async_pending.push((release, nobody, waits))
+        }
         return true
     }
 
@@ -3163,6 +3295,13 @@ impl EmitState {
             }
         }
         walk.async_pending = rest
+    }
+
+    /// What the tasks the statement at `start` begins share for their run
+    /// (#3043): each value into its `Arc`, read through the main line's handle.
+    fn emit_async_share_before(ref self, mut walk: EmitWalk, mut out: EmitOut, start: i64, pad: ref String) sync {
+        let prelude = walk.async_share_at.get(start) ?? return
+        out.push(f"{prelude}\n{pad}")
     }
 
     /// The scope that polls the tasks that pause (ADR-328 D10), where the lambda

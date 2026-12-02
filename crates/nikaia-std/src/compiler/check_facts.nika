@@ -443,6 +443,14 @@ pub struct CheckFacts {
     /// on the pool where no statement between its start and its first use
     /// pauses.
     pub async_pooled_lent: collections::BTreeSet[i64],
+    /// **What such a task shares for its run** (ADR-async-v7 D20, #3043),
+    /// by the `async` node, where everything it reads from outside is a
+    /// word, an owned `let` of the function or a handle: the owned `let`s,
+    /// which move into an `Arc` at its start and come out after its join.
+    pub async_pool_shared: collections::BTreeMap[i64, Vec[String]],
+    /// **And the handles it takes a copy of** (#3043): `Shared`,
+    /// `SharedMut` or `Locked` bindings, a parameter too.
+    pub async_pool_handles: collections::BTreeMap[i64, Vec[String]],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -1188,6 +1196,8 @@ impl CheckFacts {
             async_lone: collections::BTreeSet(),
             async_pooled: collections::BTreeSet(),
             async_pooled_lent: collections::BTreeSet(),
+            async_pool_shared: collections::BTreeMap(),
+            async_pool_handles: collections::BTreeMap(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),
