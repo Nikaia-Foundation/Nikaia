@@ -49,6 +49,13 @@
 // files do, none missing and none left over (what `build --locked` refuses
 // first), and is red naming `cd DIR && nikaia build`, which records them.
 // Neither staged: the line says `skipped`.
+//
+// `--only NAME,NAME` runs only the named checks after `index` (the names of
+// their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
+// `derived`, `page-examples`); the others print nothing and fail nothing.
+// For the tests of one check (pre_push_generated.nika runs `lowered-digest`
+// and `derived` five times): `fmt` and `adr-refs` are most of a run's time,
+// and a test of five whole runs passed the 300 s limit on CI (#2901).
 
 use std::cli
 use std::env
@@ -293,9 +300,13 @@ fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
     let mut copy: String = ""
+    let mut only: Vec[String] = []
     let mut i = 1
     while i + 1 < args.len() {
         if args[i] == "--in" { copy = args[i + 1].clone() }
+        if args[i] == "--only" {
+            for name in args[i + 1].split(",") { only.push(name.clone()) }
+        }
         i += 1
     }
     if copy == "" {
@@ -304,25 +315,41 @@ fn main() throws {
     }
     let mut ok = check("index", "git", ["checkout-index", "-a", f"--prefix={copy}/"], ".")
     if ok {
-        ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy.clone())
-        let exe = env::current_exe()?.display() ?? "nikaia"
-        ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy.clone()) && ok
+        let all = only.len() == 0
+        if all || only.contains("fmt") {
+            ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy.clone())
+        }
+        if all || only.contains("adr-refs") {
+            let exe = env::current_exe()?.display() ?? "nikaia"
+            ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy.clone()) && ok
+        }
         let mut strict = false
         for a in args { if a == "push" { strict = true } }
         let mut bump: Vec[String] = ["scripts/bump.py", "check"]
         if !strict { bump.push("--no-badges") }
-        if strict {
+        let badges = all || only.contains("badges")
+        if badges && strict {
             ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy.clone()) && ok
-        } else if process::run("python3", ["scripts/badges.py", "--check"]; dir: copy.clone()).code == 0 {
-            println("badges green")
-        } else {
-            println("badges stale (the driver's)")
+        } else if badges {
+            if process::run("python3", ["scripts/badges.py", "--check"]; dir: copy.clone()).code == 0 {
+                println("badges green")
+            } else {
+                println("badges stale (the driver's)")
+            }
         }
-        ok = check("version", "python3", bump, copy.clone()) && ok
+        if all || only.contains("version") {
+            ok = check("version", "python3", bump, copy.clone()) && ok
+        }
         let staged = staged_paths()
-        ok = lowered_digest(copy.clone(), staged) && ok
-        ok = derived_current(copy.clone(), staged) && ok
-        ok = page_examples(copy) && ok
+        if all || only.contains("lowered-digest") {
+            ok = lowered_digest(copy.clone(), staged) && ok
+        }
+        if all || only.contains("derived") {
+            ok = derived_current(copy.clone(), staged) && ok
+        }
+        if all || only.contains("page-examples") {
+            ok = page_examples(copy) && ok
+        }
     }
     if !ok { process::exit(1) }
 }
