@@ -415,7 +415,7 @@ impl CheckState {
                 let other = nikaia_std::num::value(other);
                 if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
             }
-            if !again { self.facts.async_pooled.insert(task); }
+            if !again { self.facts.async_pooled.insert(task); } else { self.facts.async_pooled_lent.insert(task); }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

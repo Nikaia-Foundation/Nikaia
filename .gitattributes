@@ -1,5 +1,11 @@
 # Append-only tables two drivers write at once: keep both sides
 docs/tokenspeed.md merge=union
+# The prover's book (ADR-270 D19-D21): keys are hashes, so two branches'
+# new entries land next to each other and conflict without touching. Keep
+# both sides: the reader takes traces into a set and the last line of a key,
+# checks every entry it reads (D20), and the next `lower-std` sorts the file
+# and drops what nothing asks.
+nikaia.proofs merge=union
 # The vendored yaml-test-suite (#1382): bytes as published, never rewritten
 # (no line-end conversion) and no whitespace complaints; its trailing blanks
 # and tabs are what the cases test.
