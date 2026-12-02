@@ -26,10 +26,10 @@ pub(crate) fn check_walks_clash(earlier: &Accounted, later: &Accounted) -> Optio
 
 pub(crate) fn check_walks_shared(changed_by: &[collections::BTreeSet<String>], mentioned: &[collections::BTreeSet<String>], i: i64, j: i64) -> Option<(String, bool)> {
     for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(i))).iter() {
-        if (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).contains(name) { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
-        if (*unsafe { nikaia_std::proven::read(&mentioned, (j) as usize) }).contains(name) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
+        if (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
+        if (*unsafe { nikaia_std::proven::read(&mentioned, (j) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
     }
-    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).iter() { if (*unsafe { nikaia_std::proven::read(&mentioned, (i) as usize) }).contains(name) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); } }
+    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).iter() { if (*unsafe { nikaia_std::proven::read(&mentioned, (i) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); } }
     None
 }
 
@@ -81,7 +81,7 @@ pub(crate) fn check_walks_named_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
         if index > at {
             let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, world.words, &mut seen);
-            for name in names.iter() { if seen.contains(name) { return index; } }
+            for name in names.iter() { if seen.contains(nikaia_std::index::as_text(&name)) { return index; } }
         }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
@@ -638,7 +638,7 @@ impl CheckState {
                 return;
             },
         }
-        let mut constructs = self.variant_parts.contains_key(&name) || self.declares_a_type(world, &name) || is_hull(&name);
+        let mut constructs = self.variant_parts.contains_key(nikaia_std::index::as_text(&name)) || self.declares_a_type(world, &name) || is_hull(&name);
         if !constructs {
             match nikaia_std::text::find_first(&name, &"::") {
                 None => { },
@@ -728,7 +728,7 @@ impl CheckState {
         while grew {
             grew = false;
             for (from, target) in hands.iter() {
-                if at_once.contains(target) && !at_once.contains(from) {
+                if at_once.contains(nikaia_std::index::as_text(&target)) && !at_once.contains(nikaia_std::index::as_text(&from)) {
                     at_once.insert(nikaia_std::block::Text::from(from.to_string()));
                     grew = true;
                 }
@@ -738,7 +738,7 @@ impl CheckState {
         let args: Vec<CheckCodeArg> = self.code_args.copy_owned();
         for arg in args.iter() {
             let target = format!("{}::{}", arg.callee, arg.param);
-            if at_once.contains(&target) {
+            if at_once.contains(nikaia_std::index::as_text(&target)) {
                 if arg.changes != "" {
                     let name = nikaia_std::block::Text::from(arg.changes.to_string());
                     let callee = nikaia_std::block::Text::from(arg.callee.to_string());
@@ -748,7 +748,7 @@ impl CheckState {
                 continue;
             }
             let from = format!("{}::{}", arg.caller, arg.handed);
-            let kind: i64 = if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(&from) { 2 } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
+            let kind: i64 = if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { 2 } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
             self.facts.changing_code_args.insert(arg.node, kind);
         }
         self.facts.code_at_once = at_once;
@@ -770,7 +770,7 @@ pub(crate) fn check_walks_share_in_traits(groups: &collections::BTreeMap<String,
     }
     let mut grew = false;
     for one in added.iter() {
-        if !marked.contains(one) {
+        if !marked.contains(nikaia_std::index::as_text(&one)) {
             marked.insert(nikaia_std::block::Text::from(one.to_string()));
             grew = true;
         }

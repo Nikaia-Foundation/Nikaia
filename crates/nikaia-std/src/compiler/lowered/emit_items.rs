@@ -96,14 +96,14 @@ pub(crate) fn dsl_name(words: &winnow_grammar::InternerContext, package: Option<
 
 pub(crate) fn error_kind(declared: &collections::BTreeSet<String>, library: &Ledger, name: &str) -> i64 {
     if name == "?" { return 0; }
-    if declared.contains(name) { return 1; }
-    if library.types.contains_key(name) { return 2; }
+    if declared.contains(nikaia_std::index::as_text(&name)) { return 1; }
+    if library.types.contains_key(nikaia_std::index::as_text(&name)) { return 2; }
     0
 }
 
 pub(crate) fn error_kind_known(declared: &collections::BTreeSet<String>, library: &Ledger, own: &Ledger, name: &str) -> i64 {
     let kind = error_kind(declared, library, name);
-    if kind == 0 && name.contains("::") && own.types.contains_key(name) { return 1; }
+    if kind == 0 && name.contains("::") && own.types.contains_key(nikaia_std::index::as_text(&name)) { return 1; }
     kind
 }
 

@@ -85,20 +85,20 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn resolve_call<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, name: &str) -> Option<CheckResolved<'r>> {
-    if world.own.functions.contains_key(name) {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match check_scope_found(&world.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(name.to_string()), contract });
     }
     let constructed = format!("{}::new", name);
-    if world.own.functions.contains_key(&constructed) {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&constructed)) {
         let contract = match check_scope_found(&world.own.functions, &constructed) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(constructed.to_string()), contract });
     }
-    if world.library.functions.contains_key(name) {
+    if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match check_scope_found(&world.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(name.to_string()), contract });
     }
-    if world.library.functions.contains_key(&constructed) {
+    if world.library.functions.contains_key(nikaia_std::index::as_text(&constructed)) {
         let contract = match check_scope_found(&world.library.functions, &constructed) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(constructed.to_string()), contract });
     }
@@ -108,13 +108,13 @@ pub(crate) fn resolve_call<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn resolve_method<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, key: &str) -> Option<CheckResolved<'r>> {
-    if world.own.functions.contains_key(key) {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) {
         let contract = match check_scope_found(&world.own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(key.to_string()), contract });
     }
     let mut best: String = String::from("");
     let mut have = false;
-    if world.library.functions.contains_key(key) {
+    if world.library.functions.contains_key(nikaia_std::index::as_text(&key)) {
         best = nikaia_std::block::Text::from(key.to_string());
         have = true;
     }
@@ -130,11 +130,11 @@ pub(crate) fn resolve_method<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 
     let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let without_the_module = nikaia_std::block::Text::from(key.after(at.end).to_string());
     if !without_the_module.contains("::") { return None; }
-    if world.own.functions.contains_key(&without_the_module) {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&without_the_module)) {
         let contract = match check_scope_found(&world.own.functions, &without_the_module) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(without_the_module.to_string()), contract });
     }
-    if world.library.functions.contains_key(&without_the_module) {
+    if world.library.functions.contains_key(nikaia_std::index::as_text(&without_the_module)) {
         let contract = match check_scope_found(&world.library.functions, &without_the_module) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(without_the_module.to_string()), contract });
     }

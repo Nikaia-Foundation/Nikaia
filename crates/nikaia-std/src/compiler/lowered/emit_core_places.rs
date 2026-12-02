@@ -56,7 +56,7 @@ impl EmitState {
         }
     }
     pub(crate) fn doc_text(&self, key: &str) -> String {
-        let found: String = nikaia_std::index::or(match self.facts.docs.get(key) {
+        let found: String = nikaia_std::index::or(match self.facts.docs.get(nikaia_std::index::as_text(&key)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
@@ -262,7 +262,7 @@ impl EmitState {
             let doc_of = walk.reflected(world, base, name, "doc");
             if doc_of.is_some() {
                 let owner: String = match base {
-                    Expr::Variable(binding, _) => { let binding = *binding; nikaia_std::index::or(match walk.field_owners.get(&emit_text(world, binding)) {
+                    Expr::Variable(binding, _) => { let binding = *binding; nikaia_std::index::or(match walk.field_owners.get(nikaia_std::index::as_text(&(emit_text(world, binding)))) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || nikaia_std::index::or(walk.specialised_to(), || "".into()).into()) },
@@ -491,7 +491,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_struct_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let owner = unaliased_in(world.aliases, &emit_text(world, name));
-        let cleaned = self.cleaned_types.contains(&owner);
+        let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
         if cleaned { out.push(&format!("{}::new(", emit_cleaned(host.overlaps_user_code()))); }
         out.push(&format!("{} {{ ", owner));
         let boxed_built: &'static str = if self.facts.placed_in_block.contains(&node_key(node)) { "placed" } else { "new" };
@@ -502,7 +502,7 @@ impl EmitState {
             i += 1;
             let written = escaped_name(&emit_text(world, field.name));
             let plain = emit_text(world, field.name);
-            walk.trusting = trusting || self.fast_slots.contains(&format!("f:{}.{}", owner, plain));
+            walk.trusting = trusting || self.fast_slots.contains(nikaia_std::index::as_text(&(format!("f:{}.{}", owner, plain))));
             out.push(&written);
             let wrapped = self.facts.nullable_fields.contains_key(&(node_key(node), nikaia_std::block::Text::from(plain.to_string())));
             let (around_before, around_after) = self.emit_place_around(node, &plain)?;

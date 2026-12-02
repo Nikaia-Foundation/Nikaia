@@ -219,7 +219,7 @@ pub(crate) fn handle_marker_set(marker: &Ty) -> collections::BTreeSet<String> {
 }
 
 pub(crate) fn set_within(inner: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>) -> bool {
-    for member in inner.iter() { if !outer.contains(member) { return false; } }
+    for member in inner.iter() { if !outer.contains(nikaia_std::index::as_text(&member)) { return false; } }
     true
 }
 
@@ -1443,7 +1443,7 @@ pub(crate) fn erased_each(parts: &[Ty], parameters: &collections::BTreeSet<Strin
 }
 
 pub(crate) fn erased_name(name: &str, args: &[Ty], view: bool, parameters: &collections::BTreeSet<String>) -> Ty {
-    if args.is_empty() && parameters.contains(name) { return Ty::Unknown; }
+    if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: erased_each(args, parameters), view }
 }
 
@@ -1454,14 +1454,14 @@ pub(crate) fn parameterised_each(parts: &[Ty], parameters: &collections::BTreeSe
 }
 
 pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters: &collections::BTreeSet<String>) -> Ty {
-    if args.is_empty() && parameters.contains(name) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
+    if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: parameterised_each(args, parameters), view }
 }
 
 pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
     match pattern {
         Ty::Var { name, .. } => {
-            let before = out.get(name);
+            let before = out.get(nikaia_std::index::as_text(&name));
             if before.is_none() { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } else if bind_only_null(match before { Some(__nikaia_value) => __nikaia_value, None => return }) && !actual.is_unknown() && !bind_only_null(actual) {
                 let held = match actual {
                     Ty::Nullable(_) => actual.clone(),
@@ -1565,7 +1565,7 @@ pub fn substitute(ty: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
 }
 
 pub(crate) fn substituted(name: &str, view: bool, bound: &collections::BTreeMap<String, Ty>) -> Ty {
-    if !bound.contains_key(name) { return Ty::Unknown; }
+    if !bound.contains_key(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
     let found = nikaia_std::index::or(match *nikaia_std::index::get(&bound, name) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1625,7 +1625,7 @@ pub fn qualify(ty: &Ty, module: &str, declared: &collections::BTreeSet<String>) 
 }
 
 pub(crate) fn qualified_name(name: &str, module: &str, declared: &collections::BTreeSet<String>) -> String {
-    if declared.contains(name) { return format!("{}::{}", module, name); }
+    if declared.contains(nikaia_std::index::as_text(&name)) { return format!("{}::{}", module, name); }
     nikaia_std::block::Text::from(name.to_string())
 }
 
@@ -1668,7 +1668,7 @@ pub(crate) fn renamed_path(name: &str, renames: &collections::BTreeMap<String, S
     for at in 0..c.len() as i64 {
         if unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' {
             let package = between(&c, 0, at);
-            if renames.contains_key(&package) {
+            if renames.contains_key(nikaia_std::index::as_text(&package)) {
                 let ours = nikaia_std::index::or(*nikaia_std::index::get(&renames, &package), || "");
                 let rest = between(&c, at, c.len() as i64);
                 return format!("{}{}", ours, rest);
@@ -1701,7 +1701,7 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
         let last = nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string());
-        let mut held = nikaia_std::index::or(keys.remove(&last), || vec![].into());
+        let mut held = nikaia_std::index::or(keys.remove(nikaia_std::index::as_text(&last)), || vec![].into());
         held.push(nikaia_std::block::Text::from(key.to_string()));
         keys.insert(last, held);
     }

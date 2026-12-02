@@ -47,12 +47,12 @@ impl CheckState {
     pub(crate) fn a_fatal_type_that_is_no_error(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &str, span: &Span) {
         let own = world.own.implementations.get("Error");
         if own.is_some() && nikaia_std::index::or(match own {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(target)),
+            Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&target))),
             None => None,
         }, || false) { return; }
         let library = world.library.implementations.get("Error");
         if library.is_some() && nikaia_std::index::or(match library {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(target)),
+            Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&target))),
             None => None,
         }, || false) { return; }
         self.findings.push(check_refusal("NK1164", span, format!("`{}` is made `Fatal`, but it has no `impl Error`.", target), vec![String::from("A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be.")], Some(format!("Add `impl Error for {} {{ fn message(ref self) -> String {{ … }} }}` beside it.", target))));
@@ -113,7 +113,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_constructor_nothing_describes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Expr], span: &Span) {
-        if !args.is_empty() || !world.library.types.contains_key(name) || resolve_call(world, name).is_some() { return; }
+        if !args.is_empty() || !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || resolve_call(world, name).is_some() { return; }
         self.findings.push(check_refusal("NK1190", span, format!("You can't call `{}(…)`: it has no constructor.", name), vec![format!("Calling `{}()` runs `{}::new` from the type's description, and that description has no `{}::new`.", name, name, name)], None));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -123,7 +123,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
             _ => return,
         };
-        let declared = self.lookup(&name).is_some() || resolve_call(world, &name).is_some() || self.structs.contains_key(&name) || self.enums.contains_key(&name) || world.own.types.contains_key(&name) || self.modules.contains(&name) || self.grammars.contains_key(&name);
+        let declared = self.lookup(&name).is_some() || resolve_call(world, &name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name));
         if declared { return; }
         let help = nikaia_std::index::or(reserved_elsewhere(&name), || format!("If `{}` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `{}`.", name, name).into());
         self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't declared anywhere.", name), vec![String::from("A word the language doesn't know is read as a name, and a name has to be declared before it's used.")], Some(help)));

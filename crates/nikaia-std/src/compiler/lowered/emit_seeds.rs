@@ -18,10 +18,10 @@ pub fn emit_seeds_tables() -> EmitSeedsTables { EmitSeedsTables { types: collect
 impl EmitSeedsTables {
     pub fn arity(&self, name: &str) -> i64 {
         let l = emit_seeds_last(name);
-        nikaia_std::index::or(self.types.get(&l), || 0)
+        nikaia_std::index::or(self.types.get(nikaia_std::index::as_text(&l)), || 0)
     }
     pub fn is_empty(&self) -> bool { self.types.is_empty() && !self.functions }
-    pub fn is_fixed(&self, name: &str) -> bool { self.fixed.contains(name) }
+    pub fn is_fixed(&self, name: &str) -> bool { self.fixed.contains(nikaia_std::index::as_text(&name)) }
     pub fn barrier_names(&self) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         out.extend(self.barriers.iter().cloned());
@@ -41,7 +41,7 @@ impl EmitSeedsTables {
         if (*ty.code).is_none() && !ty.is_tuple { if emit_seeds_is_map(&name) { own = 1; } else { own = self.arity(&name); } }
         if own > 0 {
             let k = emit_seeds_key(words, ty, true);
-            if seen.contains(&k) { return 0; }
+            if seen.contains(nikaia_std::index::as_text(&k)) { return 0; }
             seen.insert(k);
         }
         let mut sum: i64 = own;
@@ -61,13 +61,13 @@ impl EmitSeedsTables {
     }
     pub(crate) fn count_types(&mut self, declared: &[EmitSeedsDeclared]) {
         self.types.clear();
-        for d in declared.iter() { if !self.excluded.contains(&d.name) { self.types.insert(nikaia_std::block::Text::from(d.name.to_string()), 0); } }
+        for d in declared.iter() { if !self.excluded.contains(nikaia_std::index::as_text(&d.name)) { self.types.insert(nikaia_std::block::Text::from(d.name.to_string()), 0); } }
         for _ in 0..8 {
             let mut changed = false;
             for d in declared.iter() {
-                if self.excluded.contains(&d.name) { continue; }
+                if self.excluded.contains(nikaia_std::index::as_text(&d.name)) { continue; }
                 let n = self.count_words(&d.words);
-                if nikaia_std::index::or(self.types.get(&d.name), || -1) != n {
+                if nikaia_std::index::or(self.types.get(nikaia_std::index::as_text(&d.name)), || -1) != n {
                     self.types.insert(nikaia_std::block::Text::from(d.name.to_string()), n);
                     changed = true;
                 }
@@ -82,14 +82,14 @@ impl EmitSeedsTables {
         self.types = kept;
     }
     pub fn hands(&self, calls: &[EmitSeedsCall], held: &[String]) -> bool {
-        for c in calls.iter() { if self.barriers.contains(&c.callee) || self.fixed.contains(&c.callee) || self.private.contains(&c.callee) { for r in c.roots.iter() { if nikaia_std::list::contains(&held, &r) { return true; } } } }
+        for c in calls.iter() { if self.barriers.contains(nikaia_std::index::as_text(&c.callee)) || self.fixed.contains(nikaia_std::index::as_text(&c.callee)) || self.private.contains(nikaia_std::index::as_text(&c.callee)) { for r in c.roots.iter() { if nikaia_std::list::contains(&held, &r) { return true; } } } }
         false
     }
     pub(crate) fn close_barriers(&mut self, bodies: &[EmitSeedsBody]) {
         for _ in 0..4 {
             let mut changed = false;
             for b in bodies.iter() {
-                if !self.fixed.contains(&b.name) && self.hands(&b.calls, &b.held) {
+                if !self.fixed.contains(nikaia_std::index::as_text(&b.name)) && self.hands(&b.calls, &b.held) {
                     self.fixed.insert(nikaia_std::block::Text::from(b.name.to_string()));
                     self.functions = true;
                     changed = true;
@@ -184,10 +184,10 @@ pub fn emit_seeds_fill_calls(tables: &mut EmitSeedsTables, units: &[ParsedView<'
                         total += tables.distinct(unit.words, ret, &mut seen);
                     }
                     if total > 0 { tables.functions = true; }
-                    if tables.fixed.contains(&called) { continue; }
-                    if is_public && owns.contains_key(&called) {
-                        total = nikaia_std::index::or(owns.get(&called), || 0);
-                        fixed = nikaia_std::index::or(fixes.get(&called), || 0);
+                    if tables.fixed.contains(nikaia_std::index::as_text(&called)) { continue; }
+                    if is_public && owns.contains_key(nikaia_std::index::as_text(&called)) {
+                        total = nikaia_std::index::or(owns.get(nikaia_std::index::as_text(&called)), || 0);
+                        fixed = nikaia_std::index::or(fixes.get(nikaia_std::index::as_text(&called)), || 0);
                     }
                     if total > fixed {
                         let own = generics.len() as i64;

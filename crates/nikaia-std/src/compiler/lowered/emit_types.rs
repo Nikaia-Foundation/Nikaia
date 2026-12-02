@@ -17,7 +17,7 @@ pub(crate) fn emit_segments(world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_gr
 }
 
 pub(crate) fn emit_type_contract(own: &Ledger, library: &Ledger, owner: &str) -> Option<TypeContract> {
-    let found = own.types.get(owner);
+    let found = own.types.get(nikaia_std::index::as_text(&owner));
     if found.is_some() {
         return match found {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -37,15 +37,15 @@ pub(crate) fn emit_type_contract(own: &Ledger, library: &Ledger, owner: &str) ->
 impl EmitState {
     pub(crate) fn is_boxed(&self, owner: &str, member: &str) -> bool {
         let bare = emit_base(owner);
-        let members = match self.facts.boxed_members.get(&bare) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        members.contains(member)
+        let members = match self.facts.boxed_members.get(nikaia_std::index::as_text(&bare)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        members.contains(nikaia_std::index::as_text(&member))
     }
     pub(crate) fn is_boxed_field(&self, owner: &str, field: &str) -> bool {
         let parts: Vec<&str> = owner.split("::").collect::<Vec<_>>();
         if parts.len() >= 2 {
             let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
             let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-            if self.facts.boxed_members.contains_key(&ty) { return self.is_boxed(&ty, &boxed_member(&variant, -1, field)); }
+            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) { return self.is_boxed(&ty, &boxed_member(&variant, -1, field)); }
         } ::core::mem::drop(parts);
         self.is_boxed(owner, field)
     }
@@ -58,7 +58,7 @@ impl EmitState {
         let names = emit_segments(world, path);
         let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
         let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }).to_string());
-        self.facts.boxed_members.contains_key(&owner) && self.is_boxed(&owner, &boxed_member(&variant, at, ""))
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(&variant, at, ""))
     }
     pub(crate) fn looks_inside_a_box(&self, world: &EmitWorld<'_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
@@ -80,7 +80,7 @@ impl EmitState {
     }
     pub fn borrows(&self, world: &EmitWorld<'_, '_, '_, '_>, name: winnow_grammar::Symbol) -> bool {
         let text = world.words.resolve(name);
-        self.borrowing.contains(text) || self.tethered.contains(text)
+        self.borrowing.contains(nikaia_std::index::as_text(&text)) || self.tethered.contains(nikaia_std::index::as_text(&text))
     }
     pub(crate) fn carries_a_view(&self, world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
         let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return self.carries_a_written_view(world, ty) };
@@ -92,7 +92,7 @@ impl EmitState {
         for inner in ty.generics.iter() { if self.carries_a_view(world, inner) { return true; } }
         false
     }
-    pub(crate) fn declares_a_struct(&self, name: &str) -> bool { self.structs.contains(name) || self.structs_beside.contains(name) }
+    pub(crate) fn declares_a_struct(&self, name: &str) -> bool { self.structs.contains(nikaia_std::index::as_text(&name)) || self.structs_beside.contains(nikaia_std::index::as_text(&name)) }
     pub(crate) fn takes_a_handle(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str) -> Vec<bool> {
         let mut found = self.handles_in(&self.own_contracts, &self.own_methods, callee);
         if found.is_none() { found = self.handles_in(world.library, &self.library_methods, callee); }
@@ -100,12 +100,12 @@ impl EmitState {
     }
     pub(crate) fn handles_in(&self, ledger: &Ledger, index: &MethodIndex, callee: &str) -> Option<Vec<bool>> {
         let mut found: String = nikaia_std::block::Text::from(callee.to_string());
-        if !ledger.functions.contains_key(callee) {
+        if !ledger.functions.contains_key(nikaia_std::index::as_text(&callee)) {
             let ends = method_keys(index, callee);
             if ends.is_empty() { return None; }
             found = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&ends, (0) as usize) }).to_string());
         }
-        let held = match ledger.functions.get(&found) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let held = match ledger.functions.get(nikaia_std::index::as_text(&found)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match match held.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -120,7 +120,7 @@ impl EmitState {
         self.takes_a_handle(world, &name)
     }
     pub(crate) fn takes_a_size(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64) -> bool {
-        let params = match self.foreign_params.get(callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let params = match self.foreign_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if at < 0 || at >= params.len() as i64 { return false; }
         let ty = (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone();
         !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
@@ -128,14 +128,14 @@ impl EmitState {
     pub(crate) fn handle_named(&self, world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> Option<String> {
         if ty.is_view || ty.is_slice { return None; }
         let name = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
-        if self.opaque_handles.contains_key(&name) || emit_base(&name) == "CStr" { return Some(name); }
+        if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) || emit_base(&name) == "CStr" { return Some(name); }
         None
     }
     pub(crate) fn handle_from(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> Option<String> {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let declared = match self.foreign_results.get(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return self.handle_named(world, declared);
             },
             _ => { },
@@ -146,7 +146,7 @@ impl EmitState {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let declared = match self.foreign_results.get(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 return declared.is_nullable;
             },
             _ => { },
@@ -171,13 +171,13 @@ impl EmitState {
     pub fn derives(&self, world: &EmitWorld<'_, '_, '_, '_>, name: winnow_grammar::Symbol) -> String {
         let text = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         let mut parts: Vec<&'static str> = vec!["Debug"];
-        if !self.facts.uncloned.contains(&text) { parts.push("Clone"); }
-        if self.facts.copies.contains(&text) { parts.push("Copy"); }
-        if self.facts.compares.contains(&text) {
+        if !self.facts.uncloned.contains(nikaia_std::index::as_text(&text)) { parts.push("Clone"); }
+        if self.facts.copies.contains(nikaia_std::index::as_text(&text)) { parts.push("Copy"); }
+        if self.facts.compares.contains(nikaia_std::index::as_text(&text)) {
             parts.push("PartialEq");
-            if self.facts.compares_totally.contains(&text) {
+            if self.facts.compares_totally.contains(nikaia_std::index::as_text(&text)) {
                 parts.push("Eq");
-                if self.facts.hashes.contains(&text) { parts.push("Hash"); }
+                if self.facts.hashes.contains(nikaia_std::index::as_text(&text)) { parts.push("Hash"); }
             }
         }
         format!("#[derive({})]\n", nikaia_std::block::Text::from(parts.join(", ")))

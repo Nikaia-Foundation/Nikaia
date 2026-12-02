@@ -218,7 +218,7 @@ pub(crate) fn comptime_reads_any(words: &winnow_grammar::InternerContext, item: 
         Item::Bench { body, .. } => { names_in_block(body, words, &mut named); },
         _ => { return false; },
     }
-    for name in named.iter() { if gone.contains(name) { return true; } }
+    for name in named.iter() { if gone.contains(nikaia_std::index::as_text(&name)) { return true; } }
     false
 }
 
@@ -289,7 +289,7 @@ pub(crate) fn comptime_undeclared_callee(words: &winnow_grammar::InternerContext
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let name = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                    if !library.functions.contains_key(&name) && !declared_in_files(&name) { return Some(name); }
+                    if !library.functions.contains_key(nikaia_std::index::as_text(&name)) && !declared_in_files(&name) { return Some(name); }
                 },
                 _ => { },
             }; },
@@ -699,7 +699,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         let ahead = comptime_worked_out_ahead(host, bound, &absent, &mut &mut *known, &mut &mut *typed);
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ahead.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { known(name).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
         #[allow(unused_mut)] let mut known = |name: &str| {
-            nikaia_std::index::or_maybe(known(name), || match ahead.get(name) {
+            nikaia_std::index::or_maybe(known(name), || match ahead.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             })
@@ -798,7 +798,7 @@ pub(crate) fn comptime_rule_answer(contract: &FnContract) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_forbidden_because(derived: &Ledger) -> Option<String> {
-    let contract = match derived.functions.get(VALUE_FN) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let contract = match derived.functions.get(nikaia_std::index::as_text(&VALUE_FN)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     bt_may_not_run(contract)
 }
 
@@ -806,7 +806,7 @@ pub(crate) fn comptime_forbidden_because(derived: &Ledger) -> Option<String> {
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_forbidden_callee<H: ComptimeComputeHost>(host: &H, here: i64, value: &Expr, derived: &Ledger) -> Option<String> {
     comptime_culprit(host.file_words(here), value, derived, &mut |key| {
-        let contract = match derived.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => match host.library().functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        let contract = match derived.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match host.library().functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
         bt_may_not_run(&contract).is_some()
     })
 }
@@ -845,7 +845,7 @@ pub(crate) fn comptime_worked_out_ahead<H: ComptimeComputeHost>(host: &H, bound:
     for at in 0..host.file_count() {
         for item in host.comptimes_of(at) {
             let named = &item.name;
-            if !absent.contains(named) || host.is_ahead(named) { continue; }
+            if !absent.contains(nikaia_std::index::as_text(&named)) || host.is_ahead(named) { continue; }
             let folded = host.folded(at, &item.value, &mut &mut *known);
             let worked: Option<BuildValue> = match folded {
                 None => match item.ty {

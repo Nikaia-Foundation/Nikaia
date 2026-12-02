@@ -66,13 +66,13 @@ pub(crate) struct FbWidths<'a> {
 
 impl<'a> FbWidths<'a> {
     pub(crate) fn rule(&mut self, words: &'a winnow_grammar::InternerContext, name: &str, boundary: u64) -> u64 {
-        let found = self.known.get(name);
+        let found = self.known.get(nikaia_std::index::as_text(&name));
         if found.is_some() { return nikaia_std::index::or(found, || 0u64); }
-        if self.open.contains(name) { return 0u64; }
+        if self.open.contains(nikaia_std::index::as_text(&name)) { return 0u64; }
         self.open.insert(nikaia_std::block::Text::from(name.to_string()));
-        let held = self.rules.get(name).copied();
+        let held = self.rules.get(nikaia_std::index::as_text(&name)).copied();
         if held.is_none() {
-            self.open.remove(name);
+            self.open.remove(nikaia_std::index::as_text(&name));
             return 0u64;
         }
         let rule = match held { Some(__nikaia_value) => __nikaia_value, None => return 0u64 };
@@ -83,7 +83,7 @@ impl<'a> FbWidths<'a> {
             if first || here < w { w = here; }
             first = false;
         }
-        self.open.remove(name);
+        self.open.remove(nikaia_std::index::as_text(&name));
         if self.open.is_empty() { self.known.insert(nikaia_std::block::Text::from(name.to_string()), w); }
         w
     }
@@ -129,13 +129,13 @@ impl<'a> FbWidths<'a> {
             Pattern::Call { name, .. } => {
                 let name = *name;
                 let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                if self.rules.contains_key(&called) { return self.rule(words, &called, boundary); }
+                if self.rules.contains_key(nikaia_std::index::as_text(&called)) { return self.rule(words, &called, boundary); }
                 return 0u64;
             },
             Pattern::Ref { name, args, .. } => {
                 let name = *name;
                 let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                if self.rules.contains_key(&called) { return self.rule(words, &called, boundary); }
+                if self.rules.contains_key(nikaia_std::index::as_text(&called)) { return self.rule(words, &called, boundary); }
                 if args.is_empty() {
                     if called == "digit" || called == "hex_digit" || called == "any" || called == "char" || called == "alpha1" || called == "multispace1" { return 1u64; }
                     if called == "frame_end" { return boundary; }
@@ -160,7 +160,7 @@ pub fn fb_least_width(source: &FbSource<'_, '_>, named: &str, rule: &str) -> Opt
 pub(crate) fn fb_rule_width(source: &FbSource<'_, '_>, def: &GrammarDef, rule: &str) -> Option<u64> {
     let mut rules: collections::BTreeMap<String, &GrammarRule> = collections::BTreeMap::new();
     for r in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(source.words.resolve(r.name).to_string()), r); }
-    let element = match rules.get(rule) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let element = match rules.get(nikaia_std::index::as_text(&rule)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut boundary: u64 = 0u64;
     let written = element.frame.as_ref().and_then(|__nikaia_it| __nikaia_it.boundary.as_deref());
     if written.is_some() { boundary = fb_literal_bytes(match written { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -433,7 +433,7 @@ pub(crate) fn fb_kept_by(ix: &FbIndex<'_, '_, '_>, callees: &[i64], i: i64) -> b
 }
 
 pub(crate) fn fb_vec_of(m: &collections::BTreeMap<String, Vec<i64>>, key: &str) -> Vec<i64> {
-    nikaia_std::index::or(match m.get(key) {
+    nikaia_std::index::or(match m.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into())
@@ -498,21 +498,21 @@ impl<'a> FbIndex<'a, 'a, 'a> {
     }
     pub(crate) fn whole_fields(&self, name: &str) -> Vec<&FbField<'a>> {
         #[allow(unused_mut)] let mut out: Vec<&FbField<'_>> = vec![];
-        let held = self.structs.get(name); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+        let held = self.structs.get(nikaia_std::index::as_text(&name)); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
         if held.is_none() { return out; }
         let fields = match held { Some(__nikaia_value) => __nikaia_value, None => return out };
         for f in fields.iter() { if f.ty.args.is_empty() && fb_is_whole(&nikaia_std::block::Text::from(f.ty.name.to_string())) { out.push(f); } }
         out
     }
     pub(crate) fn field_type(&self, of: &'a FbTy, field: &str) -> Option<FbTy> {
-        let held = match self.structs.get(&of.name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let held = match self.structs.get(nikaia_std::index::as_text(&of.name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for f in held.iter() { if f.name == field { return Some(f.ty.clone()); } }
         None
     }
     pub(crate) fn methods_of(&self, ty: Option<&FbTy>, method: &str) -> Vec<i64> {
         if ty.is_none() { return fb_vec_of(&self.by_name, method); }
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        if self.impls.contains(&t.name) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(t.name.to_string()), method)); }
+        if self.impls.contains(nikaia_std::index::as_text(&t.name)) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(t.name.to_string()), method)); }
         vec![]
     }
     pub(crate) fn callees(&self, func: &Expr) -> Vec<i64> {
@@ -520,8 +520,8 @@ impl<'a> FbIndex<'a, 'a, 'a> {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let written = self.text(name);
-                if self.impls.contains(&written) || self.structs.contains_key(&written) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(written.to_string()), "")); }
-                let at = self.free.get(&written);
+                if self.impls.contains(nikaia_std::index::as_text(&written)) || self.structs.contains_key(nikaia_std::index::as_text(&written)) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(written.to_string()), "")); }
+                let at = self.free.get(nikaia_std::index::as_text(&written));
                 if at.is_none() { return vec![]; }
                 return vec![nikaia_std::index::or(at, || 0)];
             },
@@ -608,8 +608,8 @@ impl FbWalk {
     pub(crate) fn poison(&mut self, field: String) { self.dead.insert(field); }
     pub(crate) fn grow(&mut self, field: String, amount: u64, negative: bool) {
         if negative && amount > 0u64 { self.lowered.insert(nikaia_std::block::Text::from(field.to_string())); }
-        if self.dead.contains(&field) { return; }
-        let before = nikaia_std::index::or(self.k.get(&field), || 0u64);
+        if self.dead.contains(nikaia_std::index::as_text(&field)) { return; }
+        let before = nikaia_std::index::or(self.k.get(nikaia_std::index::as_text(&field)), || 0u64);
         let after = before.checked_add(amount);
         if after.is_none() {
             self.dead.insert(field);
@@ -633,7 +633,7 @@ impl FbWalk {
     }
     pub(crate) fn type_of(&self, ix: &FbIndex<'_, '_, '_>, expr: &Expr, env: &collections::BTreeMap<String, FbTy>) -> Option<FbTy> {
         match expr {
-            Expr::Variable(name, _) => { let name = *name; return match env.get(&ix.text(name)) {
+            Expr::Variable(name, _) => { let name = *name; return match env.get(nikaia_std::index::as_text(&(ix.text(name)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } },
@@ -653,7 +653,7 @@ impl FbWalk {
                 match func {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if ix.structs.contains_key(&ix.text(name)) { return Some(FbTy::named(ix.text(name))); }
+                        if ix.structs.contains_key(nikaia_std::index::as_text(&(ix.text(name)))) { return Some(FbTy::named(ix.text(name))); }
                         return None;
                     },
                     _ => return None,
@@ -711,7 +711,7 @@ impl FbWalk {
             Stmt::Let { names, ty, value, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    env.remove(&ix.text(name));
+                    env.remove(nikaia_std::index::as_text(&(ix.text(name))));
                 }
                 if names.len() == 1 {
                     let mut found: Option<FbTy> = None;
@@ -722,7 +722,7 @@ impl FbWalk {
             Stmt::For { bindings, .. } => {
                 for name in bindings.iter() {
                     let name = *name;
-                    env.remove(&ix.text(name));
+                    env.remove(nikaia_std::index::as_text(&(ix.text(name))));
                 }
             },
             _ => { },
@@ -802,7 +802,7 @@ impl FbWalk {
             Expr::Variable(name, _) => {
                 let name = *name;
                 if self.called.contains(&node_key(expr)) { return; }
-                if env.contains_key(&ix.text(name)) { return; }
+                if env.contains_key(nikaia_std::index::as_text(&(ix.text(name)))) { return; }
                 for at in ix.callees(expr) { self.function(host, ix, at, true); }
             },
             Expr::Path(..) => {
@@ -943,7 +943,7 @@ impl FbMerge {
             let field = self.sum_of_both(ix, &stmt.node, &nikaia_std::block::Text::from(other.to_string()));
             if field.is_some() {
                 let name = match field { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if summed.contains(&name) { self.bad.insert(nikaia_std::block::Text::from(name.to_string())); }
+                if summed.contains(nikaia_std::index::as_text(&name)) { self.bad.insert(nikaia_std::block::Text::from(name.to_string())); }
                 summed.insert(nikaia_std::block::Text::from(name.to_string()));
                 let mut here = fb_vec_of(&self.sites, &name);
                 here.push(stmt.span.start as i64);
@@ -1299,7 +1299,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     if !known { return none; }
     let steps = fb_most_steps(width);
     let acc_name = match fb_acc_name(words, &spec.init) { Some(__nikaia_value) => __nikaia_value, None => return none };
-    if !ix.structs.contains_key(&acc_name) { return none; }
+    if !ix.structs.contains_key(nikaia_std::index::as_text(&acc_name)) { return none; }
     let acc = FbTy::named(nikaia_std::block::Text::from(acc_name.to_string()));
     let mut init = fb_new_walk();
     match &spec.init {
@@ -1370,9 +1370,9 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
     while !queue.is_empty() {
         let name = match queue.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if seen.contains(&name) { continue; }
+        if seen.contains(nikaia_std::index::as_text(&name)) { continue; }
         seen.insert(nikaia_std::block::Text::from(name.to_string()));
-        let reached = nikaia_std::index::or(match ix.reached_by.get(&name) {
+        let reached = nikaia_std::index::or(match ix.reached_by.get(nikaia_std::index::as_text(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into());
@@ -1393,12 +1393,12 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     for (f, _) in init.sites.iter() { fields.insert(nikaia_std::block::Text::from(f.to_string())); }
     let mut out: Vec<i64> = vec![];
     for field in fields.iter() {
-        if step.dead.contains(field) || init.dead.contains(field) { continue; }
-        let k = nikaia_std::index::or(step.k.get(field), || 0u64);
-        let k0 = nikaia_std::index::or(init.k.get(field), || 0u64);
+        if step.dead.contains(nikaia_std::index::as_text(&field)) || init.dead.contains(nikaia_std::index::as_text(&field)) { continue; }
+        let k = nikaia_std::index::or(step.k.get(nikaia_std::index::as_text(&field)), || 0u64);
+        let k0 = nikaia_std::index::or(init.k.get(nikaia_std::index::as_text(&field)), || 0u64);
         if spec.parallel && k0 > 0u64 { continue; }
-        if merge.bad.contains(field) { continue; }
-        let owners = nikaia_std::index::or(match uses.touches.get(field) {
+        if merge.bad.contains(nikaia_std::index::as_text(&field)) { continue; }
+        let owners = nikaia_std::index::or(match uses.touches.get(nikaia_std::index::as_text(&field)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into());
@@ -1410,7 +1410,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         }
         if !alone { continue; }
         if !fb_invariant_checked(host, k, k0, spec.merge.is_some()) { continue; }
-        let lowered = step.lowered.contains(field) || init.lowered.contains(field);
+        let lowered = step.lowered.contains(nikaia_std::index::as_text(&field)) || init.lowered.contains(nikaia_std::index::as_text(&field));
         let mut pieces: u64 = 1u64;
         if spec.parallel { pieces = 0; }
         let grown = match k.checked_mul(steps) { Some(__nikaia_value) => __nikaia_value, None => continue };

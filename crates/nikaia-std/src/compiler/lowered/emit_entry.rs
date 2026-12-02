@@ -152,12 +152,12 @@ impl EmitState {
                 Item::Struct { name, generics, .. } => {
                     let name = *name;
                     let bare = world.words.resolve(name);
-                    if fatal.contains(bare) && generics.is_empty() && !self.borrowing.contains(bare) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
+                    if fatal.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
                 },
                 Item::Enum { name, .. } => {
                     let name = *name;
                     let bare = world.words.resolve(name);
-                    if fatal.contains(bare) && !self.borrowing.contains(bare) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
+                    if fatal.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
                 },
                 _ => { },
             }
@@ -180,7 +180,7 @@ impl EmitState {
                 },
                 _ => { },
             }
-            if !bare.is_empty() && errors.contains(&bare) && !self.borrowing.contains(&bare) { text = format!("{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", text, escaped_name(&bare)); }
+            if !bare.is_empty() && errors.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", text, escaped_name(&bare)); }
         }
         text
     }
@@ -194,7 +194,7 @@ impl EmitState {
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
                     let bare = world.words.resolve(name);
-                    if self.borrowing.contains(bare) && generics.is_empty() { text = format!("{}{}", text, self.emit_held_struct(world, &escaped_name(bare), &self.lifetime_args(bare, "'a"), &self.lifetime_args(bare, "'_"), &self.lifetime_args(bare, "'long"), &self.lifetime_args(bare, "'s"), fields)); }
+                    if self.borrowing.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() { text = format!("{}{}", text, self.emit_held_struct(world, &escaped_name(bare), &self.lifetime_args(bare, "'a"), &self.lifetime_args(bare, "'_"), &self.lifetime_args(bare, "'long"), &self.lifetime_args(bare, "'s"), fields)); }
                 },
                 _ => { },
             }

@@ -694,7 +694,7 @@ pub(crate) fn cx_variant_codes(words: &winnow_grammar::InternerContext, items: &
             Item::Enum { name, variants, .. } => {
                 let name = *name;
                 let error = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                if !thrown.contains(&error) { continue; }
+                if !thrown.contains(nikaia_std::index::as_text(&error)) { continue; }
                 let mut codes: Vec<CxCode> = vec![];
                 codes.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
                     let variant_name = nikaia_std::block::Text::from(words.resolve(variant.name).to_string());

@@ -380,7 +380,7 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
                     }, || "".into()),
                     Some(a) => nikaia_std::block::Text::from(names.resolve(a).to_string()),
                 };
-                let file = match own.files.get(&prefix) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let file = match own.files.get(nikaia_std::index::as_text(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let notes: Vec<String> = vec![format!("The package's Rust declares `mod {}` in `{}`, and this file names `{}` `{}`: a path such as `{}::f` would mean both.", prefix, file, nikaia_std::block::Text::from(parts.join("::")), prefix, prefix)];
                 out.push(check_refusal("NK2507", &item.span, format!("`{}` is both a Rust module of this package and a Nikaia one.", prefix), notes, Some(format!("Rename one of them: the Rust module in `{}`, or this `use` with `as`.", file))));
             },
@@ -392,16 +392,16 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
     for (name, span) in written.iter() {
         let span = *span;
         let head = match name.split("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if head == name || !own.heads.contains(head) || met.contains(name) { continue; }
+        if head == name || !own.heads.contains(nikaia_std::index::as_text(&head)) || met.contains(nikaia_std::index::as_text(&name)) { continue; }
         met.insert(nikaia_std::block::Text::from(name.to_string()));
-        if !own.described.contains(name) && own.narrow.contains(name) {
+        if !own.described.contains(nikaia_std::index::as_text(&name)) && own.narrow.contains(nikaia_std::index::as_text(&name)) {
             let head = nikaia_std::index::or(name.split("::").next(), || "");
-            let file = nikaia_std::block::Text::from(nikaia_std::index::or(own.files.get(head), || "its file").to_string());
+            let file = nikaia_std::block::Text::from(nikaia_std::index::or(own.files.get(nikaia_std::index::as_text(&head)), || "its file").to_string());
             let notes: Vec<String> = vec![String::from("The package's Nikaia code reaches its Rust from the crate root, so an item it calls must be visible there: `pub(crate)` or wider. A private or `pub(super)` item is not widened for the call.")];
             out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust, and it isn't visible at the crate root.", name), notes, Some(format!("Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", file))));
             continue;
         }
-        if !own.described.contains(name) {
+        if !own.described.contains(nikaia_std::index::as_text(&name)) {
             let notes: Vec<String> = vec![String::from("Nikaia needs to know what a Rust function does: whether it pauses, can fail, reaches locks, or moves values between threads."), String::from("`nikaia describe crate` drafts entries for the package's own Rust that its Nikaia code calls, for you to review and commit as `contracts/crate.contracts`.")];
             out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust and has no description yet.", name), notes, Some(String::from("Run `nikaia describe crate`."))));
             continue;

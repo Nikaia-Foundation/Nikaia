@@ -194,7 +194,7 @@ impl CheckState {
                 let base = check_base(name);
                 if !seen.insert(nikaia_std::block::Text::from(base.to_string())) { return None; }
                 let qualified = name.contains("::");
-                let declared_here = !qualified && world.own.types.contains_key(name);
+                let declared_here = !qualified && world.own.types.contains_key(nikaia_std::index::as_text(&name));
                 let mut owner = check_cleanup_in(world.own, name, &base, qualified);
                 if owner.is_none() && !declared_here { owner = check_cleanup_in(world.library, name, &base, qualified); }
                 if owner.is_some() {

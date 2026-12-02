@@ -294,7 +294,7 @@ pub(crate) fn sv_vars() -> SvVars { SvVars { names: vec![], index: collections::
 
 impl SvVars {
     pub(crate) fn column(&mut self, name: &str) -> Option<u32> {
-        let known: Option<u32> = self.index.get(name).copied();
+        let known: Option<u32> = self.index.get(nikaia_std::index::as_text(&name)).copied();
         if known.is_some() { return std::convert::identity(known); }
         let n = match u32::try_from(self.names.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.names.push(nikaia_std::block::Text::from(name.to_string()));

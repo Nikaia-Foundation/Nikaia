@@ -105,13 +105,13 @@ pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, 
     let mut pushed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for stmt in body.stmts.iter() {
         let list = match pushed_onto(&stmt.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let before = nikaia_std::index::or(pushed.get(&list), || 0);
+        let before = nikaia_std::index::or(pushed.get(nikaia_std::index::as_text(&list)), || 0);
         pushed.insert(list, before + 1);
     }
     let mut once: Vec<String> = vec![];
     for (list, count) in pushed.iter() {
         let count = nikaia_std::num::value(count);
-        if count != 1 || pinned.contains(list) { continue; }
+        if count != 1 || pinned.contains(nikaia_std::index::as_text(&list)) { continue; }
         let mut changes = tally();
         tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string()), collections::BTreeSet::new()), false, words, &mut changes);
         if changes.count == 1 && !rebinds(body, list, words) { once.push(nikaia_std::block::Text::from(list.to_string())); }
@@ -315,7 +315,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             },
             Expr::Call { func, args, .. } if names_the(args, list, words) => {
                 let func = nikaia_std::boxed::open(func);
-                if !readers.contains(&nikaia_std::index::or(variable_text(func, words), || "".into())) { tally.count += 2; }
+                if !readers.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(variable_text(func, words), || "".into())))) { tally.count += 2; }
             },
             _ => { },
         }; },
@@ -324,7 +324,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             Expr::Call { args, .. } => { if names_the(args, name, words) { tally.found = true; } },
             Expr::MethodCall { args, .. } => { if names_the(args, name, words) { tally.found = true; } },
             Expr::SafeMethod { args, .. } => { if names_the(args, name, words) { tally.found = true; } },
-            Expr::Match { arms, .. } => { for arm in arms.iter() { if assigned_in_expr(&arm.body, words).contains(name) { tally.found = true; } } },
+            Expr::Match { arms, .. } => { for arm in arms.iter() { if assigned_in_expr(&arm.body, words).contains(nikaia_std::index::as_text(&name)) { tally.found = true; } } },
             _ => { },
         }; },
         Ask::Untracked(readers) => { match expr {
@@ -333,16 +333,16 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
                 if deferred { add_variable(receiver, words, &mut tally.names); }
                 let on = nikaia_std::index::or(variable_text(receiver, words), || "".into());
                 let name = words.resolve(method);
-                if deferred || !readers.contains(&format!(".{}", name)) && (on == "" || !readers.contains(&format!("{}.{}", on, name))) { add_variables(args, words, &mut tally.names); }
+                if deferred || !readers.contains(nikaia_std::index::as_text(&(format!(".{}", name)))) && (on == "" || !readers.contains(nikaia_std::index::as_text(&(format!("{}.{}", on, name))))) { add_variables(args, words, &mut tally.names); }
             },
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
-                if deferred || !readers.contains(&format!(".{}", words.resolve(method))) { add_variables(args, words, &mut tally.names); }
+                if deferred || !readers.contains(nikaia_std::index::as_text(&(format!(".{}", words.resolve(method))))) { add_variables(args, words, &mut tally.names); }
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                if deferred || !readers.contains(&nikaia_std::index::or(body_callee_text(func, words), || "".into())) { add_variables(args, words, &mut tally.names); }
+                if deferred || !readers.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(body_callee_text(func, words), || "".into())))) { add_variables(args, words, &mut tally.names); }
             },
             _ => { },
         }; },

@@ -209,7 +209,7 @@ pub(crate) fn lone_texts_of(words: &winnow_grammar::InternerContext, body: &Bloc
         }
     }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for name in named.iter() { if !lent.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in named.iter() { if !lent.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out
 }
 
@@ -410,7 +410,7 @@ pub(crate) fn check_function_mixed_text(here: &ParsedView<'_, '_, '_, '_, '_, '_
     let mut both: collections::BTreeSet<String> = collections::BTreeSet::new();
     check_function_fielded_in(here, body, &mut fielded, &mut both);
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for name in fielded.iter() { if grown.contains(name) || both.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in fielded.iter() { if grown.contains(nikaia_std::index::as_text(&name)) || both.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out
 }
 
@@ -615,17 +615,17 @@ pub(crate) fn check_function_is_branching(expr: &Expr) -> bool {
 }
 
 pub(crate) fn check_function_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     lends_in_own(contract, at, &vec![world.library])
 }
 
 pub(crate) fn check_function_keeps(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     contract.keeps.copy_owned()
 }
 
 pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<ConfigContract> {
-    let contract = match world.own.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     lowered_options(contract)
 }
 
@@ -653,7 +653,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         state.nameable(&name, &arg.span, "a parameter");
         let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.is_empty() && (!arg.ty.is_view || arg.ty.either) && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable;
         let plain_option = arg.ty.is_nullable && !arg.ty.is_view && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable;
-        let type_parameter = arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable && state.type_parameters.contains_key(world.words.resolve(arg.ty.name));
+        let type_parameter = arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable && state.type_parameters.contains_key(nikaia_std::index::as_text(&(world.words.resolve(arg.ty.name))));
         let mut ty = Ty::Unknown;
         if (plain_text || plain_option || type_parameter) && check_function_lends(world, key, unsafe { nikaia_std::proven::add::<i64>(at, offset) }) {
             let mut viewed = arg.ty.clone();

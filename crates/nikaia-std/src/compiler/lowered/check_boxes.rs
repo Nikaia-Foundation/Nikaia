@@ -111,12 +111,12 @@ impl CheckState {
         if path.len() < 2 { return false; }
         let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
         let variant = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
-        if !self.facts.boxed_members.contains_key(&owner) { return false; }
+        if !self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return false; }
         let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &owner) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into());
-        members.contains(&boxed_member(&variant, at, ""))
+        members.contains(nikaia_std::index::as_text(&(boxed_member(&variant, at, ""))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -201,7 +201,7 @@ impl CheckState {
             }
             return;
         }
-        if !self.enums.contains_key(&name) {
+        if !self.enums.contains_key(nikaia_std::index::as_text(&name)) {
             for arm in arms.iter() { if arm.guard.is_none() && check_boxes_a_whole_struct(world, &arm.pattern, &name) { return; } }
             self.a_case_is_missing("else", span);
             return;
@@ -213,7 +213,7 @@ impl CheckState {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         for arm in arms.iter() { if arm.guard.is_none() && !self.looks_inside_a_box(world, &arm.pattern) { variants_named(world, &arm.pattern, &mut named); } }
         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        for variant in variants.iter() { if !named.contains(variant) { missing.push(format!("{}::{}", name, variant)); } }
+        for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&variant)) { missing.push(format!("{}::{}", name, variant)); } }
         if !missing.is_empty() {
             let text = nikaia_std::block::Text::from(missing.join("`, `"));
             self.a_case_is_missing(&text, span);
@@ -233,8 +233,8 @@ impl CheckState {
             _ => { return None; },
         }
         let written = nikaia_std::block::Text::from(parts.join("::"));
-        if self.structs.contains_key(&written) || self.enums.contains_key(&written) { return Some(written); }
-        if parts.len() >= 2 && (world.library.types.contains_key(&written) || world.own.types.contains_key(&written)) { return Some(written); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&written)) || self.enums.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }
+        if parts.len() >= 2 && (world.library.types.contains_key(nikaia_std::index::as_text(&written)) || world.own.types.contains_key(nikaia_std::index::as_text(&written))) { return Some(written); }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -248,8 +248,8 @@ impl CheckState {
                 Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
                 _ => continue,
             };
-            if named.contains(&name) { continue; }
-            if !self.enums.contains_key(&name) {
+            if named.contains(nikaia_std::index::as_text(&name)) { continue; }
+            if !self.enums.contains_key(nikaia_std::index::as_text(&name)) {
                 missing.push(nikaia_std::block::Text::from(name.to_string()));
                 continue;
             }
@@ -257,7 +257,7 @@ impl CheckState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into());
-            for variant in variants.iter() { if !named.contains(&format!("{}::{}", name, variant)) { missing.push(format!("{}::{}", name, variant)); } }
+            for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, variant)))) { missing.push(format!("{}::{}", name, variant)); } }
         }
         if !missing.is_empty() {
             let text = nikaia_std::block::Text::from(missing.join("`, `"));

@@ -86,7 +86,7 @@ impl EmitState {
         let main_ends = skip_free_at_exit && depth == 0 && key == "main" && self.user_main(world).is_some() && !leaves;
         let main_call = " nikaia_std::rt::exit::main_ends(); "; #[allow(unused_mut, clippy::redundant_locals)] let mut first = first;
         if !throws_ {
-            let settled = self.facts.settle_fns.contains_key(key);
+            let settled = self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key));
             if first.is_empty() && !main_ends {
                 self.emit_function_block(world, walk, out, host, body, depth, flow, &scope, &tail, settled)?;
                 return Ok(());

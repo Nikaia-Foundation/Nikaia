@@ -340,13 +340,13 @@ impl SvSimplex {
             let v: Option<i64> = self.col_var.get(unsafe { nikaia_std::proven::read(&form.cols, (0) as usize) }).copied();
             return nikaia_std::index::or(v, || -1);
         }
-        let s: Option<i64> = self.slack_of.get(&sv_row_text(form)).copied();
+        let s: Option<i64> = self.slack_of.get(nikaia_std::index::as_text(&(sv_row_text(form)))).copied();
         nikaia_std::index::or(s, || -1)
     }
     pub(crate) fn form_var(&mut self, form: &SvRow) -> Option<i64> {
         if form.cols.len() == 1 && *nikaia_std::index::get(&form.ks, 0) == 1 { return Some(self.column_var(*unsafe { nikaia_std::proven::read(&form.cols, (0) as usize) })); }
         let key = sv_row_text(form);
-        let known: Option<i64> = self.slack_of.get(&key).copied();
+        let known: Option<i64> = self.slack_of.get(nikaia_std::index::as_text(&key)).copied();
         if known.is_some() { return Some(nikaia_std::index::or(known, || 0)); }
         let mut terms: Vec<SvTerm> = vec![];
         let mut i: i64 = 0;

@@ -190,7 +190,7 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
     let mut out: String = String::from("");
     let mut nth: collections::HashMap<String, i64> = collections::HashMap::<_, _>::default();
     for v in lines.iter() {
-        let ordinal = nikaia_std::index::or(nth.get(&v.file), || 0) + 1;
+        let ordinal = nikaia_std::index::or(nth.get(nikaia_std::index::as_text(&v.file)), || 0) + 1;
         nth.insert(nikaia_std::block::Text::from(v.file.to_string()), ordinal);
         #[allow(unused_mut)] let mut notes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if v.discusses_a_refusal { notes.push(String::from("about-a-refusal")); }

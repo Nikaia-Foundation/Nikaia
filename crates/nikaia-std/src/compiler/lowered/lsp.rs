@@ -208,10 +208,10 @@ pub async fn lsp_serve<H: LspHost>(host: &H) -> Result<i64, __NikaiaThrows_LspRe
                     }
                     marked = lsp_publish(host, &path, &open, &uris, &marked, alone).await?;
                 } else if method == "textDocument/didSave" { marked = lsp_publish(host, &path, &open, &uris, &marked, alone).await?; } else if method == "textDocument/didClose" {
-                    open.remove(&path);
-                    uris.remove(&path);
-                    if marked.contains_key(&uri) {
-                        marked.remove(&uri);
+                    open.remove(nikaia_std::index::as_text(&path));
+                    uris.remove(nikaia_std::index::as_text(&path));
+                    if marked.contains_key(nikaia_std::index::as_text(&uri)) {
+                        marked.remove(nikaia_std::index::as_text(&uri));
                         lsp_notify_diagnostics(&uri, vec![])?;
                     }
                     if !alone {
@@ -314,7 +314,7 @@ pub(crate) async fn lsp_inlay_hints<H: LspHost>(host: &H, params: Option<&json::
 }
 
 pub(crate) async fn lsp_text_of(path: &str, open: &collections::BTreeMap<String, String>) -> String {
-    match open.get(path) {
+    match open.get(nikaia_std::index::as_text(&path)) {
         None => match fs::read_to_string(std::path::Path::new(&(path)), &fs::Root::Anywhere).await {
             Ok(value) => value,
             Err(_error) => { String::from("") },
@@ -350,8 +350,8 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
     by_file.insert(nikaia_std::block::Text::from(path.to_string()), vec![]);
     let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (file, shown) in found.iter() {
-        if !sources.contains_key(file) {
-            let text = match open.get(file) {
+        if !sources.contains_key(nikaia_std::index::as_text(&file)) {
+            let text = match open.get(nikaia_std::index::as_text(&file)) {
                 None => match fs::read_to_string(std::path::Path::new(&(file)), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
@@ -360,7 +360,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
             };
             sources.insert(nikaia_std::block::Text::from(file.to_string()), text);
         }
-        let source = match sources.get(file) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let source = match sources.get(nikaia_std::index::as_text(&file)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let uri = lsp_uri_of(file, uris);
         let diagnostic = lsp_diagnostic(shown, &source, &uri);
         by_file.entry(nikaia_std::block::Text::from(file.to_string())).or_insert(vec![]).push(diagnostic);
@@ -372,7 +372,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
         lsp_notify_diagnostics(&uri, list.copy_owned())?;
     }
     for (uri, of) in marked.iter() {
-        if now.contains_key(uri) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_file.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |file| { lsp_uri_of(file, uris) == *uri }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if now.contains_key(nikaia_std::index::as_text(&uri)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_file.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |file| { lsp_uri_of(file, uris) == *uri }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         if *of == package { lsp_notify_diagnostics(uri, vec![])?; } else { now.insert(nikaia_std::block::Text::from(uri.to_string()), nikaia_std::block::Text::from(of.to_string())); }
     }
     Ok(now)
@@ -396,7 +396,7 @@ pub(crate) fn lsp_notify_diagnostics(uri: &str, diagnostics: Vec<json::Value>) -
 }
 
 pub(crate) fn lsp_uri_of(path: &str, uris: &collections::BTreeMap<String, String>) -> String {
-    match uris.get(path) {
+    match uris.get(nikaia_std::index::as_text(&path)) {
         None => lsp_path_uri(path),
         Some(uri) => nikaia_std::block::Text::from(uri.to_string()),
     }

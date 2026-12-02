@@ -14,7 +14,7 @@ impl CheckState {
         for (entry_name, entry_value) in ledger.types.iter() {
             let name = entry_name;
             let contract = entry_value;
-            if contract.variants.is_empty() || self.enums.contains_key(name) { continue; }
+            if contract.variants.is_empty() || self.enums.contains_key(nikaia_std::index::as_text(&name)) { continue; }
             for variant in contract.variants.iter() {
                 let key = format!("{}::{}", name, variant.name);
                 self.variant_owner.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(name.to_string()));
@@ -59,9 +59,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_drivers_row(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::MethodCall { method, .. } => { let method = *method; self.dsl_drivers.contains(world.words.resolve(method)) },
+            Expr::MethodCall { method, .. } => { let method = *method; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(method)))) },
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(name, _) => { let name = *name; self.dsl_drivers.contains(world.words.resolve(name)) },
+                Expr::Variable(name, _) => { let name = *name; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
                 _ => false,
             } },
             _ => false,
@@ -90,7 +90,7 @@ impl CheckState {
         let name = nikaia_std::block::Text::from(written.join("::"));
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
         let owner = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        self.grammars.contains_key(&owner) && !world.own.functions.contains_key(&name)
+        self.grammars.contains_key(nikaia_std::index::as_text(&owner)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&name))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -200,7 +200,7 @@ pub(crate) fn names_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, trait_name: &str) -> String {
-    if world.own.traits.contains_key(trait_name) { return nikaia_std::block::Text::from(trait_name.to_string()); }
+    if world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { return nikaia_std::block::Text::from(trait_name.to_string()); }
     let segments: Vec<&str> = key.split("::").collect::<Vec<_>>();
     let mut take = unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) };
     while take >= 1 {
@@ -211,7 +211,7 @@ pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let qualified = format!("{}::{}", nikaia_std::block::Text::from(prefix.join("::")), trait_name);
-        if world.own.traits.contains_key(&qualified) { return qualified; }
+        if world.own.traits.contains_key(nikaia_std::index::as_text(&qualified)) { return qualified; }
         take = unsafe { nikaia_std::proven::sub::<i64>(take, 1) };
     }
     nikaia_std::block::Text::from(trait_name.to_string())
@@ -236,7 +236,7 @@ pub(crate) fn bounds_in_a_signature(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn ledger_function<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, key: &str) -> Option<&'r FnContract> {
-    if world.own.functions.contains_key(key) { return *nikaia_std::index::get(&world.own.functions, key); }
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return *nikaia_std::index::get(&world.own.functions, key); }
     *nikaia_std::index::get(&world.library.functions, key)
 }
 
@@ -244,8 +244,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn declares_a_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-        if self.structs.contains_key(name) || world.own.types.contains_key(name) { return true; }
-        if name == "Self" || self.enums.contains_key(name) { return true; }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { return true; }
+        if name == "Self" || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
         let suffix = format!("::{}", name);
         for (key, _) in world.library.types.iter() { if key == name || key.ends_with(AsRef::<str>::as_ref(&suffix)) { return true; } }
         false

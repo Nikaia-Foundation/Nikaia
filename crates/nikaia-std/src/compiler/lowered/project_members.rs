@@ -329,7 +329,7 @@ pub(crate) async fn project_members_located<H: ProjectMembersHost>(manifest: &Pr
     out.extend(project_members_taken_in(manifest, root, host).await);
     for (key, entry) in manifest.versions.iter() {
         let named = format!("nikaia_{}", key);
-        let at = match fetched.get(&named) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("`{}` is a Nikaia package by version, and Cargo found no crate `{}` for it in {}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{}` there.", key, named, nikaia_std::fs::path::display(&(root)), named)), &"project_members_located")) };
+        let at = match fetched.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("`{}` is a Nikaia package by version, and Cargo found no crate `{}` for it in {}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{}` there.", key, named, nikaia_std::fs::path::display(&(root)), named)), &"project_members_located")) };
         project_members_a_nikaia_package(&key, &named, &at)?;
         out.push((nikaia_std::block::Text::from(key.to_string()), nikaia_std::fs::path::clone(&(at))));
     }
@@ -417,7 +417,7 @@ pub(crate) async fn project_members_fetched_of<H: ProjectMembersHost>(manifest: 
         if !named.starts_with("nikaia_") { continue; }
         let manifest_path = cargo_json_path(match cargo_json_text((cargo_json_member((one).as_ref(), "manifest_path")).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => continue });
         let landed = match nikaia_std::fs::path::parent(&(manifest_path)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        match out.get(&named) {
+        match out.get(nikaia_std::index::as_text(&named)) {
             None => { },
             Some(first) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("Cargo found two versions of `{}`, at {} and {}.\nA package is one crate in a build: ask for versions of it that one version satisfies.", named, nikaia_std::fs::path::display(&(first)), nikaia_std::fs::path::display(&(landed)))), &"project_members_fetched_of")); },
         }
@@ -534,7 +534,7 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
         described.insert(nikaia_std::block::Text::from(name.to_string()));
         let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         for function in functions.iter() {
-            let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.described = true;
         }
         let differing = project_members_sources_that_moved(root, name, &ledger, host).await;
@@ -639,7 +639,7 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
     let mut ledger = match host.read_beside(&entries) { Some(__nikaia_value) => __nikaia_value, None => return own };
     let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for function in functions.iter() {
-        let contract = match ledger.functions.get_mut(function) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.described = true;
         if contract.public { own.published.insert(nikaia_std::block::Text::from(function.to_string()), project_members_entry_line(&written, function)); }
         contract.public = true;

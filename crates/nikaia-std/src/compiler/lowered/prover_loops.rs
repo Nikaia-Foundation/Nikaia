@@ -52,9 +52,9 @@ pub(crate) fn loop_after_name(name: &str, start: i64) -> String { format!("{}${}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn loop_record(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, gone: &mut impl FnMut(&Expr) -> bool) -> Option<LoopRecord> {
-    let condition = claim_term(cond, words, &mut |name| { ints.contains(name) }, &mut *pinned, &mut arena.nodes);
+    let condition = claim_term(cond, words, &mut |name| { ints.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes);
     if condition.is_some() { return loop_record_of(arena, start, state, facts, ints, &mut *pinned, std::convert::identity(condition), std::convert::identity(condition), "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone); }
-    let parts = claim_parts(cond, true, words, &mut |name| { ints.contains(name) }, &mut *pinned, &mut arena.nodes);
+    let parts = claim_parts(cond, true, words, &mut |name| { ints.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes);
     let mut turn: Option<i64> = None;
     if parts.len() == 1 { turn = Some(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if parts.len() > 1 { turn = Some(arena.and(parts)); }
     loop_record_of(arena, start, state, facts, ints, &mut *pinned, turn, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone)
@@ -144,7 +144,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
             if end.kind == "turn" {
                 let delta = loop_constant_step(arena, name, value);
                 if delta.is_none() { unsteady.insert(nikaia_std::block::Text::from(name.to_string())); } else {
-                    let mut seen = nikaia_std::index::or(steps.remove(name), || vec![].into());
+                    let mut seen = nikaia_std::index::or(steps.remove(nikaia_std::index::as_text(&name)), || vec![].into());
                     seen.push(nikaia_std::index::or(delta, || 0));
                     steps.insert(nikaia_std::block::Text::from(name.to_string()), seen);
                 }
@@ -155,7 +155,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
             exits.push(logic::LgExit { kind: nikaia_std::block::Text::from(end.kind.to_string()), relation: arena.and(parts) });
         }
     }
-    for name in unsteady.iter() { steps.remove(name); }
+    for name in unsteady.iter() { steps.remove(nikaia_std::index::as_text(&name)); }
     let mut step = arena.boolean(false);
     if !turns.is_empty() { step = arena.or(turns); }
     let mut asserts: Vec<i64> = vec![];
@@ -172,7 +172,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
                 if n.contains('~') { made_up = true; }
             }
             let text = arena.text(claim);
-            if reads_state && !made_up && !asserted_texts.contains(&text) {
+            if reads_state && !made_up && !asserted_texts.contains(nikaia_std::index::as_text(&text)) {
                 asserted_texts.insert(text);
                 asserts.push(claim);
             }
@@ -203,7 +203,7 @@ pub(crate) fn loop_constant_step(arena: &mut logic::TermArena, name: &str, value
 
 pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claim: bool) -> Option<i64> {
     let mut term: Option<i64> = None;
-    if claim { term = claim_term(expr, words, &mut |name| { path.values.contains_key(name) || ints.contains(name) && !path.unread.contains(name) }, &mut *pinned, &mut arena.nodes); } else { term = lin_term(expr, words, &mut |name| { path.values.contains_key(name) || ints.contains(name) && !path.unread.contains(name) }, &mut *pinned, &mut arena.nodes); }
+    if claim { term = claim_term(expr, words, &mut |name| { path.values.contains_key(nikaia_std::index::as_text(&name)) || ints.contains(nikaia_std::index::as_text(&name)) && !path.unread.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes); } else { term = lin_term(expr, words, &mut |name| { path.values.contains_key(nikaia_std::index::as_text(&name)) || ints.contains(nikaia_std::index::as_text(&name)) && !path.unread.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes); }
     let t = match term { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(arena.substitute(t, &path.values))
 }
@@ -274,14 +274,14 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                 Stmt::Return(_) => { ended = String::from("return"); },
                 Stmt::Let { names, ty, value, .. } => {
                     if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
-                    for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(&n) { loop_forget(arena, &mut p, &n); } }
+                    for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                     let mut term: Option<i64> = None;
                     if names.len() == 1 { term = loop_value(arena, value, &p, ints, &mut &mut *pinned, words); }
                     for name in names.iter() {
                         let name = *name;
                         let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
                         if nikaia_std::list::contains(&state, &n) || state.contains(&format!("{}.len()", n)) { return None; }
-                        p.values.remove(&n);
+                        p.values.remove(nikaia_std::index::as_text(&n));
                         p.unread.insert(nikaia_std::block::Text::from(n.to_string()));
                     }
                     if term.is_none() && names.len() == 1 && loop_whole_let((ty).as_ref(), value, words) {
@@ -290,7 +290,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     }
                     if term.is_some() {
                         let n = nikaia_std::block::Text::from(words.resolve(*nikaia_std::index::get(&names, 0)).to_string());
-                        p.unread.remove(&n);
+                        p.unread.remove(nikaia_std::index::as_text(&n));
                         p.values.insert(n, nikaia_std::index::or(term, || 0));
                     }
                 },
@@ -300,7 +300,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                         Expr::Variable(s, _) => { let s = *s; nikaia_std::block::Text::from(words.resolve(s).to_string()) },
                         _ => String::from(""),
                     };
-                    if name != "" && p.values.contains_key(&name) {
+                    if name != "" && p.values.contains_key(nikaia_std::index::as_text(&name)) {
                         let read = loop_value(arena, value, &p, ints, &mut &mut *pinned, words);
                         let old = nikaia_std::index::or(*nikaia_std::index::get(&p.values, &name), || arena.var(&name).into());
                         let mut updated: Option<i64> = None;
@@ -321,16 +321,16 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     let handled = match loop_expr_stmt(arena, expr, &stmt.span, &p, &mut next, ends, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     if handled { keep = false; } else {
                         if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
-                        for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(&n) { loop_forget(arena, &mut p, &n); } }
+                        for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                     }
                 },
                 Stmt::While { cond, body } => {
                     if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
-                    if loop_inner_while(arena, &stmt.node, cond, body, &p, &mut next, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone) { keep = false; } else { for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(&n) { loop_forget(arena, &mut p, &n); } } }
+                    if loop_inner_while(arena, &stmt.node, cond, body, &p, &mut next, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone) { keep = false; } else { for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } } }
                 },
                 _ => {
                     if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
-                    for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(&n) { loop_forget(arena, &mut p, &n); } }
+                    for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                 },
             }
             if ended != "" { ends.push(LoopEnd { kind: ended, path: p }); } else if keep { next.push(p); }
@@ -356,7 +356,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
     let assigned = assigned_in_statement(stmt, words);
     let mut head = path.clone();
-    for n in assigned.iter() { if head.values.contains_key(n) { loop_forget(arena, &mut head, n); } }
+    for n in assigned.iter() { if head.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut head, n); } }
     let mut entered = head.clone();
     for part in loop_read_parts(arena, cond, &head, ints, &mut &mut *pinned, words, true) { entered.constraints.push(part); }
     let mut inner: Vec<LoopEnd> = vec![];
@@ -366,7 +366,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
         let mut out = head.clone();
         for (name, value) in head.values.iter() {
             let value = nikaia_std::num::value(value);
-            if assigned.contains(name) { out.values.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&end.path.values, name), || value)); }
+            if assigned.contains(nikaia_std::index::as_text(&name)) { out.values.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&end.path.values, name), || value)); }
         }
         out.constraints = end.path.constraints.copy_owned();
         out.asserted = end.path.asserted.copy_owned();
@@ -636,7 +636,7 @@ pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) ->
             for f in projected.iter() { here.insert(loop_form_key(f), f.clone()); }
             if rises == 0 { common = here; } else {
                 let mut both: collections::BTreeMap<String, Form> = collections::BTreeMap::new();
-                for (key, f) in common.iter() { if here.contains_key(key) { both.insert(nikaia_std::block::Text::from(key.to_string()), f.clone()); } }
+                for (key, f) in common.iter() { if here.contains_key(nikaia_std::index::as_text(&key)) { both.insert(nikaia_std::block::Text::from(key.to_string()), f.clone()); } }
                 common = both;
             }
             rises += 1;
@@ -672,14 +672,14 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
     if gone.len() > 2 || reading > 8 {
         for f in facts.iter() {
             let mut reads = false;
-            for (name, _) in f.vars.iter() { if gone.contains(name) { reads = true; } }
+            for (name, _) in f.vars.iter() { if gone.contains(nikaia_std::index::as_text(&name)) { reads = true; } }
             if !reads { now.push(f.clone()); }
         }
         return now;
     }
     now = facts.copy_owned();
     now.reserve(gone.iter().size_hint().0); for name in gone.iter() {
-        let bound = match directions.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let bound = match directions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         now.push(bound.clone());
     }
     for x in gone.iter() {
@@ -687,17 +687,17 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
         let mut ups: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         let mut downs: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for f in now.iter() {
-            let cx = nikaia_std::index::or(f.vars.get(x), || 0);
+            let cx = nikaia_std::index::or(f.vars.get(nikaia_std::index::as_text(&x)), || 0);
             if cx > 0 { ups.push(f.clone()); } else if cx < 0 { downs.push(f.clone()); } else { kept.push(f.clone()); }
         }
         for u in ups.iter() {
             kept.reserve(downs.iter().size_hint().0); for d in downs.iter() {
-                let cu = nikaia_std::index::or(u.vars.get(x), || 0);
-                let cd = match nikaia_std::index::or(d.vars.get(x), || 0).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let cu = nikaia_std::index::or(u.vars.get(nikaia_std::index::as_text(&x)), || 0);
+                let cd = match nikaia_std::index::or(d.vars.get(nikaia_std::index::as_text(&x)), || 0).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let a = match scaled(u, cd) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let b = match scaled(d, cu) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut joined = match sum(&a, &b, 1) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                joined.vars.remove(x);
+                joined.vars.remove(nikaia_std::index::as_text(&x));
                 kept.push(joined);
             }
         }
@@ -852,7 +852,7 @@ pub(crate) fn loop_unrolled(arena: &mut logic::TermArena, record: &LoopRecord, s
     if paths.is_empty() { return found; }
     let here_counter = arena.var(&counter);
     for name in record.problem.state.iter() {
-        if *name == counter || record.steps.contains_key(name) { continue; }
+        if *name == counter || record.steps.contains_key(nikaia_std::index::as_text(&name)) { continue; }
         let x0 = match loop_known_value(&arena, &record.problem.fixed, &loop_before_name(name, start)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let here = arena.var(name);
         let mut lo = x0;
@@ -1177,7 +1177,7 @@ pub(crate) fn loop_raise(arena: &logic::TermArena, value: i64, flag: &str) -> i6
     if read.is_none() { return -1; }
     let form = nikaia_std::index::or(read, || Form { vars: collections::BTreeMap::new(), k: 0 });
     if form.vars.is_empty() { return 1; }
-    if form.vars.len() != 1 || nikaia_std::index::or(form.vars.get(flag), || 0) != 1 || form.k < 0 { return -1; }
+    if form.vars.len() != 1 || nikaia_std::index::or(form.vars.get(nikaia_std::index::as_text(&flag)), || 0) != 1 || form.k < 0 { return -1; }
     if form.k > 0 { 1 } else { 0 }
 }
 
@@ -1202,21 +1202,21 @@ pub(crate) fn loop_reads(arena: &logic::TermArena, facts: &[i64], claim: i64, re
             let fact = nikaia_std::num::value(fact);
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
-            for n in read.iter() { if flags.contains(n) { return true; } }
+            for n in read.iter() { if flags.contains(nikaia_std::index::as_text(&n)) { return true; } }
         }
     }
     let mut used: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut grew = true;
     while grew {
         grew = false;
-        for record in records.iter() { for s in record.problem.state.iter() { if names.contains(s) { return true; } } }
+        for record in records.iter() { for s in record.problem.state.iter() { if names.contains(nikaia_std::index::as_text(&s)) { return true; } } }
         for k in 0..facts.len() as i64 {
             if used.contains(&k) { continue; }
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(*unsafe { nikaia_std::proven::read(&facts, (k) as usize) }, &mut read);
             let mut ties = false;
             for n in read.iter() {
-                if names.contains(n) {
+                if names.contains(nikaia_std::index::as_text(&n)) {
                     ties = true;
                     break;
                 }
@@ -1224,7 +1224,7 @@ pub(crate) fn loop_reads(arena: &logic::TermArena, facts: &[i64], claim: i64, re
             if ties {
                 used.insert(k);
                 for n in read.iter() {
-                    if !names.contains(n) {
+                    if !names.contains(nikaia_std::index::as_text(&n)) {
                         names.insert(nikaia_std::block::Text::from(n.to_string()));
                         grew = true;
                     }

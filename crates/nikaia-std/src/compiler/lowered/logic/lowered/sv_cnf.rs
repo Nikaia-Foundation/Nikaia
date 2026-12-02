@@ -54,7 +54,7 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
     while c < columns {
-        if t.real_names.contains(nikaia_std::index::get(&t.vars.names, nikaia_std::index::at(c as i64))) { real_cols.push(c); }
+        if t.real_names.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&t.vars.names, nikaia_std::index::at(c as i64))))) { real_cols.push(c); }
         c += 1;
     }
     Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols }, names: t.vars.names, definition: t.definition })
@@ -77,7 +77,7 @@ impl SvTseitin {
         let normal = sv_row_tightened(&le);
         let key = sv_row_text(&normal);
         let missing: u32 = 4294967295u32;
-        let known: u32 = nikaia_std::index::or(self.known.get(&key), || missing);
+        let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
         if known != missing { return Some(sv_lit(known, false) as i64); }
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: normal, rel: SvRel::Le });
@@ -89,7 +89,7 @@ impl SvTseitin {
         if self.real_names.is_empty() { return false; }
         for c in row.cols.iter() {
             let c = nikaia_std::num::value(c);
-            if self.real_names.contains(nikaia_std::index::get(&self.vars.names, nikaia_std::index::at(c as i64))) { return true; }
+            if self.real_names.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&self.vars.names, nikaia_std::index::at(c as i64))))) { return true; }
         }
         false
     }
@@ -98,7 +98,7 @@ impl SvTseitin {
         let rel = if strict { SvRel::Lt } else { SvRel::Le };
         let key = format!("{} {}", sv_row_text(&normal), sv_rel_text(&rel));
         let missing: u32 = 4294967295u32;
-        let known: u32 = nikaia_std::index::or(self.known.get(&key), || missing);
+        let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
         if known != missing { return Some(sv_lit(known, false) as i64); }
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: normal, rel });
@@ -338,7 +338,7 @@ pub(crate) fn sv_cnf_overflow_lit(why: &mut LgWhy) -> Option<i64> {
 pub(crate) fn sv_cnf_test_int(arena: &TermArena, id: i64, env: &collections::BTreeMap<String, i64>) -> i64 {
     match arena.at(id) {
         SolverTerm::Int(n) => n,
-        SolverTerm::Var(ref name) => nikaia_std::index::or(env.get(name), || 0),
+        SolverTerm::Var(ref name) => nikaia_std::index::or(env.get(nikaia_std::index::as_text(&name)), || 0),
         SolverTerm::Add(a, b) => sv_cnf_test_int(arena, a, env) + sv_cnf_test_int(arena, b, env),
         SolverTerm::Sub(a, b) => sv_cnf_test_int(arena, a, env) - sv_cnf_test_int(arena, b, env),
         SolverTerm::Neg(a) => -sv_cnf_test_int(arena, a, env),

@@ -4,7 +4,7 @@
 impl EmitState {
     pub(crate) fn emit_program_instanced(&self, world: &EmitWorld<'_, '_, '_, '_>, item: &Item) -> bool {
         match item {
-            Item::Fn { name, receiver, .. } => { let name = *name; receiver.is_none() && name.is_some() && self.instancing.instances.contains(&emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return false })) },
+            Item::Fn { name, receiver, .. } => { let name = *name; receiver.is_none() && name.is_some() && self.instancing.instances.contains(nikaia_std::index::as_text(&(emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return false })))) },
             _ => false,
         }
     }
@@ -20,7 +20,7 @@ impl EmitState {
                 let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
                 for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push(nikaia_std::block::Text::from(on.to_string())); } }
                 for on in copies.iter() {
-                    let walked = nikaia_std::index::or(match self.facts.walks_fields.get(&shape) {
+                    let walked = nikaia_std::index::or(match self.facts.walks_fields.get(nikaia_std::index::as_text(&shape)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || nikaia_std::block::Text::from(self.walked_parameter(world, &item.node).to_string()).into());
@@ -90,9 +90,9 @@ impl EmitState {
                 self.emit_item(world, walk, out, host, item)?;
                 out.record(&item.span, st);
                 out.push("\n");
-                walk.field_names.remove(&parameter);
-                walk.field_types.remove(&parameter);
-                walk.field_owners.remove(&parameter);
+                walk.field_names.remove(nikaia_std::index::as_text(&parameter));
+                walk.field_types.remove(nikaia_std::index::as_text(&parameter));
+                walk.field_owners.remove(nikaia_std::index::as_text(&parameter));
                 walk.at_field = None;
                 walk.field_copy = None;
                 walk.specialising = None;

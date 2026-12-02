@@ -372,7 +372,7 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
         if text { state.facts.text_in_lists.insert(id_of(receiver) as i64); }
     }
     let key: String = match last { Some(__nikaia_value) => __nikaia_value, None => return };
-    let library = key.ends_with("::clone") && world.library.functions.contains_key(&key) && !world.own.functions.contains_key(&key);
+    let library = key.ends_with("::clone") && world.library.functions.contains_key(nikaia_std::index::as_text(&key)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if library && args.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if key == "String::clone" || key == "str::clone" { state.facts.text_copies.insert(id_of(receiver) as i64); }
@@ -384,7 +384,7 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
         }
     }
     let counts = ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::enumerate".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::enumerate")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() });
-    if counts && !world.own.functions.contains_key(&key) { state.facts.counted.insert(id_of(receiver) as i64); }
+    if counts && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { state.facts.counted.insert(id_of(receiver) as i64); }
 }
 
 pub(crate) fn check_core_method_collects_a_list(on: &Ty, value: &Ty) -> bool {
@@ -810,7 +810,7 @@ pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &Chec
         _ => return,
     };
     let named: String = format!("{}", world.words.resolve(symbol));
-    if !state.facts.comptime_names.contains(&named) { return; }
+    if !state.facts.comptime_names.contains(nikaia_std::index::as_text(&named)) { return; }
     let held: Ty = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return };
     let item: Ty = unviewed_type(&element_walked(&held, 1));
     let receiver_item: Ty = match on {
@@ -910,7 +910,7 @@ pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '
                     Expr::Variable(found, _) => {
                         let found = *found;
                         let name: String = nikaia_std::block::Text::from(world.words.resolve(found).to_string());
-                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(&name) { lines.insert(name); } else { sites.push((name, stmt.span.clone())); } }
+                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(nikaia_std::index::as_text(&name)) { lines.insert(name); } else { sites.push((name, stmt.span.clone())); } }
                     },
                     _ => { },
                 }
@@ -946,7 +946,7 @@ pub(crate) fn check_core_stream_stores_in_expr(world: &CheckWorld<'_, '_, '_, '_
 pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &collections::BTreeSet<String>) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
-    for n in read.iter() { if lines.contains(n) { return true; } }
+    for n in read.iter() { if lines.contains(nikaia_std::index::as_text(&n)) { return true; } }
     false
 }
 
@@ -985,7 +985,7 @@ pub(crate) fn check_core_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         _ => return false,
     };
     let named = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let contract = match world.library.functions.get(&named) { Some(__nikaia_value) => __nikaia_value, None => match world.own.functions.get(&named) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => match world.own.functions.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     contract.streams
 }
 
@@ -1028,7 +1028,7 @@ pub(crate) fn check_core_method_code_lent(state: &mut CheckState, world: &CheckW
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return };
             let key = format!("{}::{}", current, named);
-            let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(&key), || CheckStoredCode::empty());
+            let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
             entry.unresolved = true;
             state.stored_code.insert(key, entry);
         },
@@ -1056,7 +1056,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     let witness = check_core_method_witness(world, &name, config);
     let on_timeout = check_core_method_on_timeout(world, &name, config, witness);
-    let driver = state.dsl_drivers.contains(&name);
+    let driver = state.dsl_drivers.contains(nikaia_std::index::as_text(&name));
     let mut passed: Vec<(String, Ty, i64, bool, bool, String)> = vec![];
     let mut at: i64 = 0;
     while at < config.len() as i64 {

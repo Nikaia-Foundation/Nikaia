@@ -20,7 +20,7 @@ pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_gr
     let theirs = prover_std_properties(own);
     for (key, contract) in own.functions.iter() {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if key.contains("::") && !signature.takes_a_receiver() && theirs.contains(key) { walk.state.std_properties.insert(nikaia_std::block::Text::from(key.to_string())); }
+        if key.contains("::") && !signature.takes_a_receiver() && theirs.contains(nikaia_std::index::as_text(&key)) { walk.state.std_properties.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
     let readers = prover_readers(program, words);
     walk.state.value_readers = prover_value_readers(program, words, &readers, own, library);
@@ -73,7 +73,7 @@ pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_gr
 pub(crate) fn same_unwritten(now: &collections::BTreeMap<String, Vec<UnwrittenCheck>>, before: &collections::BTreeMap<String, Vec<UnwrittenCheck>>) -> bool {
     if (now.len() as i64) != before.len() as i64 { return false; }
     for (function, checks) in now.iter() {
-        let earlier = match before.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let earlier = match before.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if (earlier.len() as i64) != checks.len() as i64 { return false; }
         for (one, other) in checks.iter().zip(earlier.iter()) { if one.written != other.written || one.within != other.within || one.holds != other.holds { return false; } }
     }
@@ -83,7 +83,7 @@ pub(crate) fn same_unwritten(now: &collections::BTreeMap<String, Vec<UnwrittenCh
 pub(crate) fn same_sinks(now: &collections::BTreeMap<String, Vec<ParamSink>>, before: &collections::BTreeMap<String, Vec<ParamSink>>) -> bool {
     if (now.len() as i64) != before.len() as i64 { return false; }
     for (function, found) in now.iter() {
-        let earlier = match before.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let earlier = match before.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if (earlier.len() as i64) != found.len() as i64 { return false; }
         for (one, other) in found.iter().zip(earlier.iter()) { if !one.same(other) { return false; } }
     }
@@ -135,7 +135,7 @@ pub(crate) fn checked_entries(walk: &ProverWalk, escape: &mut impl FnMut(&str) -
 pub(crate) fn published_contracts(walk: &ProverWalk) -> collections::BTreeMap<String, Published> {
     let mut published: collections::BTreeMap<String, Published> = collections::BTreeMap::new();
     for (function, pre) in walk.state.preconditions.iter() {
-        let mut entry = nikaia_std::index::or(published.remove(function), || Published::nothing());
+        let mut entry = nikaia_std::index::or(published.remove(nikaia_std::index::as_text(&function)), || Published::nothing());
         for claim in pre.claims.iter() {
             entry.requires.push(ledger_term_text(&walk.arena, claim.term));
             entry.from.push(format!("assert({})", claim.written));
@@ -144,11 +144,11 @@ pub(crate) fn published_contracts(walk: &ProverWalk) -> collections::BTreeMap<St
     }
     for (function, posts) in walk.state.postconditions.iter() {
         if posts.is_empty() { continue; }
-        let mut entry = nikaia_std::index::or(published.remove(function), || Published::nothing());
+        let mut entry = nikaia_std::index::or(published.remove(nikaia_std::index::as_text(&function)), || Published::nothing());
         for post in posts.iter() { entry.ensures.push(ledger_term_text(&walk.arena, post.term)); }
         published.insert(nikaia_std::block::Text::from(function.to_string()), entry);
     }
-    for (function, _) in walk.state.summaries.iter() { if !published.contains_key(function) { published.insert(nikaia_std::block::Text::from(function.to_string()), Published::nothing()); } }
+    for (function, _) in walk.state.summaries.iter() { if !published.contains_key(nikaia_std::index::as_text(&function)) { published.insert(nikaia_std::block::Text::from(function.to_string()), Published::nothing()); } }
     let mut out: collections::BTreeMap<String, Published> = collections::BTreeMap::new();
     for (function, entry) in published.iter() {
         let mut full = entry.clone();
@@ -198,7 +198,7 @@ pub(crate) fn carried_to(state: &ProverState) -> collections::BTreeMap<String, c
     for (owner, pre) in state.preconditions.iter() {
         for claim in pre.claims.iter() {
             let site = match claim.site.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let mut callers = nikaia_std::index::or(out.remove(&site.callee), || collections::BTreeSet::new().into());
+            let mut callers = nikaia_std::index::or(out.remove(nikaia_std::index::as_text(&site.callee)), || collections::BTreeSet::new().into());
             callers.insert(nikaia_std::block::Text::from(owner.to_string()));
             out.insert(nikaia_std::block::Text::from(site.callee.to_string()), callers);
         }
@@ -212,7 +212,7 @@ pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carr
     let mut total: i64 = 0;
     while !todo.is_empty() {
         let next = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if seen.contains(&next) { continue; }
+        if seen.contains(nikaia_std::index::as_text(&next)) { continue; }
         let mut calls = nikaia_std::index::or(*nikaia_std::index::get(&checked, &next), || 0);
         if next != function { for found in findings.iter() { if found.code == "NK1207" && ::core::convert::identity(match (AsRef::<str>::as_ref(&(found.message)), AsRef::<str>::as_ref(&(next)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("`") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "`".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`'s precondition")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { calls -= 1; } } }
         if calls > 0 { total += calls; }

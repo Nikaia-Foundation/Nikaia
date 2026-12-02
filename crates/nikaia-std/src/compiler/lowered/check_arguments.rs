@@ -124,7 +124,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-                self.facts.comptime_names.contains(&name) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
+                self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
         }
@@ -323,7 +323,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if arm.ty.is_unknown() && literal && no_number { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }); } else { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }); }
         }
     }
-    let own = world.own.functions.contains_key(key);
+    let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
     let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     let mut nullable_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
@@ -361,7 +361,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
             let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if nullable_vars.contains(&var) && !ends_in_null(value) { state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor); }
+            if nullable_vars.contains(nikaia_std::index::as_text(&var)) && !ends_in_null(value) { state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor); }
         }
         if contract.described && !own && check_arguments_holds_text_inside(&declared, 0) && !state.check_arguments_a_comptime(world, given_here) {
             state.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).", key, name), vec![format!("It's declared as `{}{}`; a value built at run time lives only as long as its function.", key, signature.shown(&contract.keeps))], Some(nikaia_std::block::Text::from("Declare the value as `comptime` and pass it by name."))));
@@ -410,7 +410,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             },
         };
         let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*nikaia_std::index::get(&state.flow.call_expected, nikaia_std::index::at(at))).is_a_view();
-        if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(written) && given_here.is_some() {
+        if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
         }
@@ -449,7 +449,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if !found_here.is_a_view() || found_here == text_view { state.facts.lent_args.insert(id_of(value) as i64); }
             if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
             let var = match check_arguments_var_name(&declared) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if viewed_vars.contains(&var) {
+            if viewed_vars.contains(nikaia_std::index::as_text(&var)) {
                 state.facts.viewed_text_calls.insert(span.start as i64);
                 if found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }
             }
@@ -643,7 +643,7 @@ impl CheckState {
             _ => return false,
         };
         if self.binding(&name).is_some() { return false; }
-        let contract = match world.own.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let (params, result, is_sync, can_throw, spelled) = match found {
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; (params.copy_owned(), match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),

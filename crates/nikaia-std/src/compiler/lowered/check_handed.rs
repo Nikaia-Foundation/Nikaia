@@ -16,7 +16,7 @@ pub(crate) fn check_handed_follow(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
     for view in world.beside.iter() { check_handed_closed_in(view, &mut closed); }
     if alone { check_handed_valued_in(&world.here, &closed, &mut valued); }
     for view in world.beside.iter() { check_handed_valued_in(view, &closed, &mut valued); }
-    for name in valued.iter() { closed.remove(name); }
+    for name in valued.iter() { closed.remove(nikaia_std::index::as_text(&name)); }
     if alone { check_handed_seed_in(&world.here, &closed, &mut held); }
     for view in world.beside.iter() { check_handed_seed_in(view, &closed, &mut held); }
     let mut changed = true;
@@ -146,7 +146,7 @@ pub(crate) fn check_handed_valued_block(view: &ParsedView<'_, '_, '_, '_, '_, '_
                 Expr::Variable(name, id) => {
                     let id = *id; let name = *name;
                     let text = view.text(name);
-                    if closed.contains(&text) && !called.contains(&(id.get() as i64)) { valued.insert(text); }
+                    if closed.contains(nikaia_std::index::as_text(&text)) && !called.contains(&(id.get() as i64)) { valued.insert(text); }
                 },
                 _ => { },
             }
@@ -162,7 +162,7 @@ pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, i
         Item::Fn { name, is_public, .. } => {
             let is_public = *is_public; let name = *name;
             let key = check_handed_name(view, name, target);
-            if closed.contains(&key) { return; }
+            if closed.contains(nikaia_std::index::as_text(&key)) { return; }
             let origin = if is_public { format!("pub fn {}", key) } else { format!("fn {}", key) };
             for param in check_handed_params(view, item) { held.insert(check_handed_key(&key, &param), nikaia_std::block::Text::from(origin.to_string())); }
         },
@@ -180,7 +180,7 @@ pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             let mut changed = false;
             let mut state: collections::BTreeMap<String, String> = collections::BTreeMap::new();
             for param in check_handed_params(view, item) {
-                let origin = match held.get(&check_handed_key(&key, &param)) {
+                let origin = match held.get(nikaia_std::index::as_text(&(check_handed_key(&key, &param)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
@@ -202,7 +202,7 @@ pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_insert(held: &mut collections::BTreeMap<String, String>, function: &str, name: &str, origin: &str) -> bool {
     let at = check_handed_key(function, name);
-    let prior = match held.get(&at) {
+    let prior = match held.get(nikaia_std::index::as_text(&at)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -214,7 +214,7 @@ pub(crate) fn check_handed_insert(held: &mut collections::BTreeMap<String, Strin
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str, name: winnow_grammar::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
-    let at = match held.get(&check_handed_key(key, &format!("@{}", number))) {
+    let at = match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &format!("@{}", number))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -222,7 +222,7 @@ pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
         let origin = nikaia_std::index::or(at, || "".into());
         return if origin == "" { None } else { Some(origin) };
     }
-    match held.get(&check_handed_key(key, &format!("*{}", view.text(name)))) {
+    match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &format!("*{}", view.text(name)))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }
@@ -237,7 +237,7 @@ pub(crate) fn check_handed_mark(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, k
         match expr {
             Expr::Variable(name, id) => {
                 let id = *id; let name = *name;
-                let origin = nikaia_std::index::or(match state.get(&view.text(name)) {
+                let origin = nikaia_std::index::or(match state.get(nikaia_std::index::as_text(&(view.text(name)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
@@ -257,7 +257,7 @@ pub(crate) fn check_handed_bind(state: &mut collections::BTreeMap<String, String
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || "".into()));
-    } else { state.remove(name); }
+    } else { state.remove(nikaia_std::index::as_text(&name)); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -321,7 +321,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             _ => { },
         }
         for name in scoped.iter() {
-            let origin = match state.get(name) {
+            let origin = match state.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
@@ -338,7 +338,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
         }
         if looping && check_handed_mark(view, key, &exprs, &state, held) { changed = true; }
         for name in scoped.iter() {
-            check_handed_bind(state, name, (match before.get(name) {
+            check_handed_bind(state, name, (match before.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }).as_deref());
@@ -353,8 +353,8 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                 for bound in names.iter() {
                     let bound = *bound;
                     let text = view.text(bound);
-                    if !declared.contains(&text) {
-                        let shadowed = match state.get(&text) {
+                    if !declared.contains(nikaia_std::index::as_text(&text)) {
+                        let shadowed = match state.get(nikaia_std::index::as_text(&text)) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         };
@@ -385,11 +385,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
         }
     }
     let mut left: collections::BTreeMap<String, String> = outer.copy_owned();
-    for (name, origin) in state.iter() { if !declared.contains(name) && !left.contains_key(name) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
-    for (name, origin) in escaped.iter() { if !left.contains_key(name) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
+    for (name, origin) in state.iter() { if !declared.contains(nikaia_std::index::as_text(&name)) && !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
+    for (name, origin) in escaped.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for (name, _) in state.iter() { if !left.contains_key(name) { gone.push(nikaia_std::block::Text::from(name.to_string())); } }
-    for name in gone.iter() { state.remove(name); }
+    for (name, _) in state.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { gone.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in gone.iter() { state.remove(nikaia_std::index::as_text(&name)); }
     for (name, origin) in left.iter() { state.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); }
     changed
 }
@@ -402,7 +402,7 @@ pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = match check_handed_callee(view, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            if !closed.contains(&callee) { return false; }
+            if !closed.contains(nikaia_std::index::as_text(&callee)) { return false; }
             let params = check_handed_params_of(world, view, &callee);
             let mut j: i64 = 0;
             for arg in args.iter() {
@@ -661,8 +661,8 @@ pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = nikaia_std::index::or(check_handed_callee(view, func), || "".into());
-            if world.library.functions.contains_key(&callee) { return None; }
-            let contract = world.own.functions.get(&callee);
+            if world.library.functions.contains_key(nikaia_std::index::as_text(&callee)) { return None; }
+            let contract = world.own.functions.get(nikaia_std::index::as_text(&callee));
             if contract.is_some() && nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| __nikaia_it.described), || false) { return None; }
             for arg in args.iter() {
                 let origin = check_handed_carries(world, view, key, arg, held);

@@ -161,7 +161,7 @@ pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -
             while later < count {
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                 names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, words, &mut seen);
-                if seen.contains(&shared) {
+                if seen.contains(nikaia_std::index::as_text(&shared)) {
                     if diamond_starts_a_task(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node) { readers.push(later); } else {
                         main_line = true;
                         break;
@@ -180,7 +180,7 @@ pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -
                     while after < count && !named {
                         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                         names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.node, words, &mut seen);
-                        named = seen.contains(&waiter);
+                        named = seen.contains(nikaia_std::index::as_text(&waiter));
                         after = unsafe { nikaia_std::proven::add::<i64>(after, 1) };
                     }
                     if named { out.insert(reader, at); }
