@@ -481,6 +481,11 @@ struct Pool<K: crate::tether::Pooled> {
     /// stops early has checked little more than its lines, and one that reads
     /// on checks each chunk about once.
     reach: usize,
+    /// **The current chunk's checked stretch**, as its last check recorded
+    /// it: a line inside it needs no look at the chunk to know it is text.
+    /// [`UNCHECKED`] before the chunk's first check, and after a read, which
+    /// forgets the chunk's stretch.
+    checked: std::ops::Range<usize>,
     /// The stream is over: what is left after `at` is the last line.
     ended: bool,
     /// More chunks are held than the compiler counted, under `nikaia test`:
@@ -491,6 +496,10 @@ struct Pool<K: crate::tether::Pooled> {
     reply: std::sync::mpsc::SyncSender<(Vec<u8>, std::io::Result<usize>)>,
     answer: std::sync::mpsc::Receiver<(Vec<u8>, std::io::Result<usize>)>,
 }
+
+/// A checked stretch no line lies in, not even an empty one: nothing of the
+/// chunk is checked yet.
+const UNCHECKED: std::ops::Range<usize> = usize::MAX..usize::MAX;
 
 /// One buffer of a [`Pool`]: its keep, which the lines' holders count, and
 /// its bytes, shared with that keep while the keep holds them, with the
@@ -745,6 +754,7 @@ impl Lines {
             at: 0,
             newlines: Newlines::NONE,
             reach: 0,
+            checked: UNCHECKED,
             ended,
             over: false,
             reply,
@@ -779,7 +789,10 @@ impl<K: crate::tether::Pooled> Lines<K> {
                 return Some(Err(e));
             }
         };
-        let over = if std::mem::take(&mut pool.over) {
+        // Written only where the pool ran over, which is never in a run
+        // the compiler counted right.
+        let over = if pool.over {
+            pool.over = false;
             Some(pool.size)
         } else {
             None
@@ -792,9 +805,8 @@ impl<K: crate::tether::Pooled> Lines<K> {
         // byte that is not text, whose line is the step's failure, as the
         // check of that line alone was; the line after it checks again from
         // its own start.
-        match pool.chunks[pool.current].bytes.checked() {
-            Some(checked) if checked.start <= from && to <= checked.end => {}
-            _ => pool.check(from, to),
+        if from < pool.checked.start || to > pool.checked.end {
+            pool.check(from, to);
         }
         let chunk = &pool.chunks[pool.current];
         match chunk.bytes.text(from..to) {
@@ -960,9 +972,9 @@ impl<K: crate::tether::Pooled> Pool<K> {
     #[cold]
     fn check(&mut self, from: usize, to: usize) {
         let reach = (to - from).max(self.reach);
-        self.chunks[self.current]
-            .bytes
-            .check(from..from.saturating_add(reach));
+        let bytes = &mut self.chunks[self.current].bytes;
+        bytes.check(from..from.saturating_add(reach));
+        self.checked = bytes.checked().unwrap_or(UNCHECKED);
         self.reach = reach.max(1).saturating_mul(2);
     }
 
@@ -1014,6 +1026,8 @@ impl<K: crate::tether::Pooled> Pool<K> {
     /// flushed first, as [`refill`] does. Asked for where the cut found no
     /// newline after `at`, so that line is not searched again.
     async fn refill(&mut self) -> Result<(), IoError> {
+        // The read changes the bytes, and the chunk forgets its stretch.
+        self.checked = UNCHECKED;
         {
             use std::io::Write;
             let _ = std::io::stdout().flush();
