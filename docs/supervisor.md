@@ -382,6 +382,7 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   | `MERGE` | - | merge `origin/develop` by hand and resolve the sources the line names (`merge left open`: finish or abort it now); restart |
   | `BATCH` | - | no `ready` issue left in the lane (every focus area empty): decide or file the waiting ones (`ready`); restart |
   | `ESCALATE` | - | fix the cause the line names; restart |
+  | `BLAME` | - | develop is red from another lane's push and this lane pushed on (owner, 2026-12-02: who turned it red turns it green): send the sessions the line names (their Claude-Session trailers, `send_message`) the red run and ask them to fix it forward; a name without a session is asked on its push's issue; the driver goes on |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
   | (the driver's task ended, no `WAKE` line) | the log's last 20 lines | the driver crashed: fix or file the cause the lines show; restart |
 * **The cycle of one DIR.** `nikaia run scripts/drive.nika -- DIR` with

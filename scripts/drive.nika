@@ -161,9 +161,13 @@
 //    its own push's run (4). Each develop head this lane
 //    pushed, its release commit's too, is noted in DIR/develop-pushed.txt.
 //    A rejected push (another lane was first) merges `origin/develop` while
-//    it is green or pending and pushes the merge (drive_push_merges, #2008: at
-//    most 3 rounds, each regenerated and short-checked as below). Develop
-//    red from another lane's push, or unknown: nothing is merged or pushed,
+//    it is green, pending or red and pushes the merge (drive_push_merges,
+//    #2008: at most 3 rounds, each regenerated and short-checked as below).
+//    Develop red from another lane's push is landed onto the same way (owner,
+//    2026-12-02: push on and escalate, who turned it red turns it green):
+//    once per red head `BLAME develop red at <sha8> run <id> by <sessions>`
+//    and its WAKE line (drive_red_blame), the supervisor contacts the
+//    sessions. Develop unknown: nothing is merged or pushed,
 //    target/suite.lock/testing notes `<sha> <N> held` (`SUITE <sha8> short
 //    checks green, develop <state> at <sha8>: held`), the builders go on,
 //    and the landing runs again on HEAD before the next builder once develop
@@ -334,6 +338,7 @@ fn drive_wake(dir: String, line: String) throws {
 //     MERGE     read=-                do=resolve the named sources, restart
 //     BATCH     read=-                do=decide or file the waiting issues (ready), restart
 //     PROVED    read=DIR/proved.log   do=find and file the commit that lowered the proof figure
+//     BLAME     read=-                do=contact the sessions it names to turn develop green
 //     ESCALATE  read=-                do=fix the cause it names, restart
 //
 // The action holds no `: `, so the first one after `do=` ends it.
@@ -386,6 +391,9 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 	} else if body.contains("merge aborted") || body.contains("the fast-forward failed") {
 		kind = "MERGE"
 		act = "merge origin/develop by hand and resolve the sources it names, then restart the driver"
+	} else if body.starts_with("BLAME ") {
+		kind = "BLAME"
+		act = "send the sessions it names (send_message) the red run and ask them to turn develop green, their push made it red; the driver goes on"
 	} else if body.starts_with("PROVED FELL ") {
 		kind = "PROVED"
 		read = drive_wake_in(dir, "proved.log")
@@ -941,8 +949,9 @@ fn drive_say(dry: bool, line: String) throws {
 // went on while CI ran, owner 2026-11-06), a rejected push merges nothing: a
 // merge would push HEAD's untested commits; "none", and the next suite, on
 // HEAD, pushes them all. Rejected while develop is red from another lane's
-// push or unknown (drive_landable, owner 2026-12-02): nothing merged, "none",
-// and the landing is held (drive_land).
+// push: merged and pushed the same way, and blamed (drive_red_blame, owner
+// 2026-12-02); unknown (drive_landable): nothing merged, "none", and the
+// landing is held (drive_land).
 fn drive_push(dir: String, sha: String) -> String throws {
 	let before = process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone()
 	let first = process::run("git", ["push", "origin", f"{sha}:develop"])
@@ -954,13 +963,14 @@ fn drive_push(dir: String, sha: String) -> String throws {
 			println(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
 			return "none"
 		}
-		// Another lane pushed first: its push is merged while its run is green
-		// or still going (owner, 2026-12-02); red from another lane holds it.
+		// Another lane pushed first: its push is merged, green, still going or
+		// red (owner, 2026-12-02: red is blamed on who made it); unknown holds it.
 		let state = drive_develop_state()
 		if !drive_landable(dir.clone(), state.clone()) {
 			println(f"SUITE {drive_short(sha)} push rejected, develop {drive_develop_said(state)}: held")
 			return "none"
 		}
+		drive_red_blame(dir.clone(), state.clone(), sha.clone())
 		drive_merge_lock("push rejected")
 		let merge = drive_push_merges(sha.clone(), drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py", "")
 		if merge == "" { return "none" }
@@ -2253,16 +2263,49 @@ fn drive_develop_record(dir: String) -> String throws {
 }
 
 // Whether lane DIR may push onto develop in STATE (drive_develop_state): a
-// green develop, one whose run has not finished (owner, 2026-12-02:
-// responsibility without blockade - another lane's run still going is merged
-// and pushed onto, and this lane follows only its own push's run), or one red
-// from this lane's own push, which only its fix may land on (owner,
-// 2026-12-01).
+// green develop, one whose run has not finished, or a red one (owner,
+// 2026-12-02: responsibility without blockade - another lane's run still
+// going is merged and pushed onto, and this lane follows only its own push's
+// run; a red develop is pushed onto too, and who turned it red is told to
+// turn it green, drive_red_blame). Unknown: nothing is pushed on a guess.
 fn drive_landable(dir: String, state: String) -> bool throws {
 	let words = state.split(" ").collect()
 	if words.len() < 2 || words[1] == "" { return false }
-	if words[0] == "green" || words[0] == "pending" { return true }
-	return words[0] == "red" && words.len() > 1 && drive_develop_mine(dir.clone(), words[1].clone())
+	return words[0] == "green" || words[0] == "pending" || words[0] == "red"
+}
+
+// The develop heads whose red run lane DIR already blamed (drive_red_blame),
+// one sha a line.
+fn drive_develop_blamed(dir: String) -> String {
+	return f"{dir}/develop-blamed.txt"
+}
+
+// Develop red from another lane's push (STATE `red <sha> <run>`, its head not
+// in drive_develop_pushed), seen while lane DIR lands BASE (owner,
+// 2026-12-02: the driver pushes on and escalates, and who turned develop red
+// turns it green): once per red head, `BLAME develop red at <sha8> run <id>
+// by <sessions>` and its WAKE line, the sessions the Claude-Session trailers
+// of the commits develop holds and BASE lacks name (their author where a
+// commit has none). The supervisor contacts them; the driver goes on.
+fn drive_red_blame(dir: String, state: String, base: String) throws {
+	let words = state.split(" ").collect()
+	if words.len() < 3 || words[0] != "red" { return }
+	let head = words[1].clone()
+	if drive_develop_mine(dir.clone(), head.clone()) { return }
+	if drive_read(drive_develop_blamed(dir.clone())).contains(head.clone()) { return }
+	drive_append(drive_develop_blamed(dir.clone()), head.clone())
+	let log = process::run(
+		"git",
+		["log", "--no-merges", "--format=%an%x09%(trailers:key=Claude-Session,valueonly,separator=%x20)", f"{base}..{head}"],
+	)
+	let mut who: Vec[String] = []
+	for l in log.stdout.trim().split("\n") {
+		let parts = l.split("\t").collect()
+		let n = if parts.len() > 1 && parts[1] != "" { parts[1].clone() } else { parts[0].clone() }
+		if n != "" && !who.contains(n.clone()) { who.push(n) }
+	}
+	let by = if who.len() == 0 { "(no commit of develop missing here)" } else { who.join(" ") }
+	drive_wake(dir, f"BLAME develop red at {drive_short(head)} run {words[2]} by {by}")
 }
 
 // STATE (drive_develop_state) as `<word> <sha8>`, for the log.
@@ -2287,18 +2330,20 @@ fn drive_short_red(dir: String, sha: String, covered: i64, failed: String) throw
 // on develop (header, steps 3 and 4): onto a develop this lane may push to
 // (drive_landable), a green develop HEAD lacks merged in first and the short
 // checks run on what it brought; then pushed, the briefs dropped, and the
-// push's run followed in the background (`<head> 0 watch`). Develop pending
-// or red from another lane: `<sha> <covered> held`, nothing merged or pushed.
+// push's run followed in the background (`<head> 0 watch`). Develop red from
+// another lane: landed the same way, and blamed (drive_red_blame). Develop
+// unknown: `<sha> <covered> held`, nothing merged or pushed.
 fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let state = drive_develop_state()
 	if !drive_landable(dir.clone(), state.clone()) {
 		fs::write(drive_lock_dir() + "/testing", drive_here(), f"{sha} {covered} held\n")
-		println(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop is green or pending")
+		println(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop's state is known")
 		return
 	}
+	drive_red_blame(dir.clone(), state.clone(), sha.clone())
 	let mut push = sha.clone()
 	let head = state.split(" ").collect()[1].clone()
-	if !state.starts_with("red ") && !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
+	if !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		let failed = drive_merge_check(sha.clone(), push.clone())
@@ -3367,11 +3412,11 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		f"develop green, or red from this lane's own push ({drive_develop_pushed(dir)}): a green origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty {dir}/unpushed.txt, then unless --no-bump {exe} run scripts/release.nika -- {dir} (RELEASE lines) and WAKE PUSHED; the new develop head noted in {drive_develop_pushed(dir)}",
+		f"develop green, pending or red: an origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty {dir}/unpushed.txt, then unless --no-bump {exe} run scripts/release.nika -- {dir} (RELEASE lines) and WAKE PUSHED; the new develop head noted in {drive_develop_pushed(dir)}",
 	)
 	drive_say(
 		dry,
-		"develop red from another lane or unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop is green or pending",
+		f"develop red from another lane's push: landed the same way, once per red head BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits> and WAKE BLAME ({drive_develop_blamed(dir)}); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known",
 	)
 	drive_say(
 		dry,
