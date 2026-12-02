@@ -473,6 +473,11 @@ struct Pool<K: crate::tether::Pooled> {
     current: usize,
     /// How far into it the lines already handed out reach.
     at: usize,
+    /// **How far past a line's start a check as UTF-8 reaches**: the line
+    /// alone the first time, twice as far with each check after. A loop that
+    /// stops early has checked little more than its lines, and one that reads
+    /// on checks each chunk about once.
+    reach: usize,
     /// The stream is over: what is left after `at` is the last line.
     ended: bool,
     /// More chunks are held than the compiler counted, under `nikaia test`:
@@ -485,10 +490,11 @@ struct Pool<K: crate::tether::Pooled> {
 }
 
 /// One buffer of a [`Pool`]: its keep, which the lines' holders count, and
-/// its bytes, shared with that keep while the keep holds them.
+/// its bytes, shared with that keep while the keep holds them, with the
+/// stretch of them checked as UTF-8 (a stretch at a time, not line by line).
 struct Chunk<K> {
     keep: K,
-    bytes: std::sync::Arc<Vec<u8>>,
+    bytes: checked_text::CheckedRun<ChunkBytes>,
     place: crate::tether::Place,
 }
 
@@ -496,7 +502,14 @@ struct Chunk<K> {
 /// pool's, which changes them only once this one is dropped
 /// ([`std::sync::Arc::get_mut`]), so they stay where they are while a view of
 /// them lives.
+#[derive(Clone)]
 struct ChunkBytes(std::sync::Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for ChunkBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
 
 impl crate::tether::Viewed for ChunkBytes {
     fn bytes(&self) -> &[u8] {
@@ -617,6 +630,7 @@ impl Lines {
             counts: K::pool(size),
             current: 0,
             at: 0,
+            reach: 0,
             ended,
             over: false,
             reply,
@@ -656,18 +670,27 @@ impl<K: crate::tether::Pooled> Lines<K> {
         } else {
             None
         };
+        // **The chunk is checked as UTF-8 a stretch at a time**, from the
+        // first line that reaches past the checked stretch and as far as
+        // `reach` says, and each line is cut from that stretch without a check
+        // of its own. The stretch stops short of a character the read cut in
+        // two, whose line is unfinished and moves into the next read, and of a
+        // byte that is not text, whose line is the step's failure, as the
+        // check of that line alone was; the line after it checks again from
+        // its own start.
+        match pool.chunks[pool.current].bytes.checked() {
+            Some(checked) if checked.start <= from && to <= checked.end => {}
+            _ => pool.check(from, to),
+        }
         let chunk = &pool.chunks[pool.current];
-        match std::str::from_utf8(&chunk.bytes[from..to]) {
-            Ok(text) => Some(Ok(Line {
+        match chunk.bytes.text(from..to) {
+            Some(text) => Some(Ok(Line {
                 text,
                 keep: &chunk.keep,
                 place: chunk.place,
                 over,
             })),
-            Err(e) => Some(Err(IoError::of(
-                std::io::Error::new(std::io::ErrorKind::InvalidData, e),
-                STDIN,
-            ))),
+            None => Some(Err(IoError::NotText(STDIN.to_string()))),
         }
     }
 
@@ -806,17 +829,32 @@ impl<K: crate::tether::Pooled> Pool<K> {
 
     /// `bytes` put into a keep of their own.
     fn chunk(&mut self, bytes: Vec<u8>) -> Chunk<K> {
-        let bytes = std::sync::Arc::new(bytes);
+        let bytes = ChunkBytes(std::sync::Arc::new(bytes));
         let keep = K::fresh(&mut self.counts);
-        let (_, place) = keep.put_viewed_at(ChunkBytes(std::sync::Arc::clone(&bytes)));
-        Chunk { keep, bytes, place }
+        let (_, place) = keep.put_viewed_at(bytes.clone());
+        Chunk {
+            keep,
+            bytes: checked_text::CheckedRun::new(bytes),
+            place,
+        }
+    }
+
+    /// **Check the current chunk as UTF-8** from the line `from..to` on, as
+    /// far as `reach` says, and reach twice as far the next time.
+    #[cold]
+    fn check(&mut self, from: usize, to: usize) {
+        let reach = (to - from).max(self.reach);
+        self.chunks[self.current]
+            .bytes
+            .check(from..from.saturating_add(reach));
+        self.reach = reach.max(1).saturating_mul(2);
     }
 
     /// The next whole line of the current chunk, as the range of its bytes
     /// without the line ending, where it holds one; at the end of the stream
     /// the rest is a line too.
     fn cut(&mut self) -> Option<(usize, usize)> {
-        let bytes = &self.chunks[self.current].bytes;
+        let bytes = self.chunks[self.current].bytes.bytes();
         let rest = &bytes[self.at..];
         let (len, step) = match rest.iter().position(|b| *b == b'\n') {
             Some(at) => (at, at + 1),
@@ -876,7 +914,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
                 *keep = crate::tether::Keep::new();
             }
             let mut bytes = std::mem::take(
-                std::sync::Arc::get_mut(&mut chunk.bytes)
+                std::sync::Arc::get_mut(&mut chunk.bytes.get_mut().0)
                     .expect("a free chunk's bytes are the pool's alone"),
             );
             match current {
@@ -885,7 +923,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
                 }
                 Some(current) => {
                     bytes.clear();
-                    bytes.extend_from_slice(&current.bytes[self.at..]);
+                    bytes.extend_from_slice(&current.bytes.bytes()[self.at..]);
                 }
             }
             bytes
@@ -906,13 +944,13 @@ impl<K: crate::tether::Pooled> Pool<K> {
             self.ended = true;
         }
         let chunk = &mut self.chunks[into];
-        *std::sync::Arc::get_mut(&mut chunk.bytes)
+        *std::sync::Arc::get_mut(&mut chunk.bytes.get_mut().0)
             .expect("a free chunk's bytes are the pool's alone") = back;
         let keep = chunk
             .keep
             .renew(&self.counts)
             .expect("a free chunk's keep is the pool's alone");
-        let (_, place) = keep.put_viewed_at(ChunkBytes(std::sync::Arc::clone(&chunk.bytes)));
+        let (_, place) = keep.put_viewed_at(chunk.bytes.get_ref().clone());
         chunk.place = place;
         self.current = into;
         self.at = 0;
@@ -928,7 +966,7 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
         let Some(pool) = self.pool.take() else {
             return;
         };
-        let rest = &pool.chunks[pool.current].bytes[pool.at..];
+        let rest = &pool.chunks[pool.current].bytes.bytes()[pool.at..];
         let ended = pool.ended;
         with_held(|held| {
             let mut back = rest.to_vec();
