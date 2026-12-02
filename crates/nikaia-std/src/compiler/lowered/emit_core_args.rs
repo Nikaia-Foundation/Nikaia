@@ -53,8 +53,8 @@ pub(crate) fn emit_rust_owner_word(ty: &Ty) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn emit_ty_holds_text(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args, .. } => name == "String" || name == "Vec" || args.iter().any(|a| { emit_ty_holds_text(a) }),
-        Ty::Tuple(parts) => parts.iter().any(|a| { emit_ty_holds_text(a) }),
+        Ty::Named { name, args, .. } => name == "String" || name == "Vec" || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in args.iter() { if __nikaia_apply(__nikaia_item, |a| { emit_ty_holds_text(a) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |a| { emit_ty_holds_text(a) }) { __nikaia_found = true; break; } } __nikaia_found }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); emit_ty_holds_text(inner) },
         _ => true,
     }
@@ -270,12 +270,12 @@ impl EmitState {
         };
         let contract = match self.own_contracts.functions.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let is_code = signature.params.iter().any(|param| {
+        let is_code = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in signature.params.iter() { if __nikaia_apply(__nikaia_item, |param| {
             param.0 == name && match &param.1 {
                 Ty::Fn { is_sync, .. } => { let is_sync = *is_sync; is_sync },
                 _ => false,
             }
-        });
+        }) { __nikaia_found = true; break; } } __nikaia_found });
         is_code && !nikaia_std::list::contains(&contract.keeps, &name)
     }
     pub(crate) fn emit_arg_only_read(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, method_callee: Option<&str>, i: i64) -> bool {
@@ -1362,7 +1362,7 @@ impl EmitState {
         let mut hold: String = String::from("");
         match task {
             Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); match guarded {
-                Expr::Block(_, _) => { if kind == "handle" && walk.async_pausing && !bound_inside && !fallback && !deferred && self.task_holds_failure(world, &scope.function, id, &own) { hold = format!("__hold_{}", id); } },
+                Expr::Block(_, _) => { if kind == "handle" && walk.async_pausing && !fallback && self.task_holds_failure(world, &scope.function, id, &own) && (!bound_inside || self.task_holds_a_timeout(world, &scope.function, &own)) { hold = format!("__hold_{}", id); } },
                 _ => { },
             }; },
             _ => { },
@@ -1429,7 +1429,8 @@ impl EmitState {
             } else if admission != "" { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(deferred, admission: s)` outside a group's gate yet."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
             walk.async_kept.push(nikaia_std::block::Text::from(cell.to_string()));
             if line != "" { walk.async_gated.insert(cell); }
-            let made_text = format!("{}.{}{}async || -> {}<_, {}> {{ {}let __value = {}; Ok(__value) }}{})", name, made, open, self.rust_result(), channel, unpack, mark, close);
+            let mut made_text = format!("{}.{}{}async || -> {}<_, {}> {{ {}let __value = {}; Ok(__value) }}{})", name, made, open, self.rust_result(), channel, unpack, mark, close);
+            if hold != "" { made_text = emit_async_holding(&hold, &made_text); }
             if line != "" { out.push_around(&format!("{}.keep({})", line, made_text), &mark, &body); } else { out.push_around(&made_text, &mark, &body); }
             return Ok(());
         }

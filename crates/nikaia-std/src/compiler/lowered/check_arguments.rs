@@ -284,7 +284,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if !known { state.no_such_option(key, name, signature, span); }
     }
-    if contract.interns && !passed.iter().any(|p| { p.0 == "words" }) && !signature.config.iter().any(|o| { o.name == "words" }) {
+    if contract.interns && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in passed.iter() { if __nikaia_apply(__nikaia_item, |p| { p.0 == "words" }) { __nikaia_found = true; break; } } __nikaia_found }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in signature.config.iter() { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found }) {
         let result = signature.result_or_unit();
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, format!("`{}` hands back `{}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.", key, result.shown()), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(format!("Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", key)))); }
@@ -374,7 +374,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 }
             }
         }
-        let moved = keeps.iter().find(|k| { k.0 == name });
+        let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in keeps.iter() { if __nikaia_apply(&__nikaia_item, |k| { k.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found });
         if moved.is_some() {
             let kept_now = match moved { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_cleanup_that_moved(world, key, &name, kept_now.1, &kept_now.2, &want, given_here, span);

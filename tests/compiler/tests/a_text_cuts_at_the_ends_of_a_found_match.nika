@@ -1,6 +1,6 @@
 // The probe of #2410: a text built at run time is cut at the ends of a
 // `find` match, before its start and after its end, and between two
-// positions, its own `start()` and `end()` among them (ADR-374 D1-D3).
+// positions, its own `start()` and `end()` among them (ADR-text-positions-v1 D1-D3).
 // Built under #743 (commits "A text position is a text::Pos ..." and
 // "A text search gives a text::Match ...").
 fn main() throws {

@@ -335,7 +335,7 @@ pub fn test_dispatcher(cli: &str, with_use: bool, count: i64, dispatch: &str) ->
     text
 }
 
-pub fn modules_test_count(items: &[Spanned<Item>]) -> i64 { items.iter().filter(|&item| { matches!(item.node, Item::Test { .. }) }).count() as i64 }
+pub fn modules_test_count(items: &[Spanned<Item>]) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in items.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |&item| { matches!(item.node, Item::Test { .. }) }) as i64; } __nikaia_count }) }
 
 pub fn modules_cli_word(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Option<String> {
     for item in items.iter() {
@@ -802,7 +802,7 @@ pub fn modules_program_of<H: ModulesProgramHost>(host: &H, described: &Ledger, p
     let mut library = host.std_library();
     let as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |from, to| { host.package_ledger(from, to) });
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
-    let own_units = packages.iter().filter(|p| { p.is_none() }).count() as i64;
+    let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_count = 0_i64; for __nikaia_item in packages.iter() { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count });
     let mut own_checked_from: Option<i64> = None;
     let mut own_groups = 0;
     for (from, to) in groups(packages) {
@@ -842,7 +842,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         }
         for name in names.iter() {
             let keyed = host.keyed_functions(name);
-            if keyed.iter().any(|key| { called.contains(&nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(key)).to_string())) }) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in keyed.iter() { if __nikaia_apply(__nikaia_item, |key| { called.contains(&nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(key)).to_string())) }) { __nikaia_found = true; break; } } __nikaia_found }) {
                 provenance = Provenance::Untrusted;
                 break;
             }

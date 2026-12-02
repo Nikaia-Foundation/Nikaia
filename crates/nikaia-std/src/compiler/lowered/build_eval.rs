@@ -421,14 +421,14 @@ pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name
     None
 }
 
-pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { bt_reach(units, unit).iter().copied().any(|at| { bt_declares_variant(nikaia_std::index::get(&units, nikaia_std::index::at(at)), ty, variant) }) }
+pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in bt_reach(units, unit).iter().copied() { if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant(nikaia_std::index::get(&units, nikaia_std::index::at(at)), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found }) }
 
 pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
     for item in file.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if file.text(name) == ty && variants.iter().any(|held| { file.text(held.name) == variant }) { return true; }
+                if file.text(name) == ty && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in variants.iter() { if __nikaia_apply(__nikaia_item, |held| { file.text(held.name) == variant }) { __nikaia_found = true; break; } } __nikaia_found }) { return true; }
             },
             _ => { },
         }

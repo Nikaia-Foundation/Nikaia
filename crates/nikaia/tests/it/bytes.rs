@@ -5,12 +5,10 @@
 //! bare, like `Vec` and `String`, lowered to one shared buffer (D2), and what
 //! `fs::read` hands back (D3) — which is what Part III 17.2 has said all along.
 //!
-//! And the mechanism it hangs on is **not built**: a view that outlives the
-//! buffer it points into is Part I 6.6's `Tethered`, which is
-//! [ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md)'s unbuilt state. D4 is
-//! what happens meanwhile — `NK2303`, on the Nikaia line, naming the buffer.
-//! The alternative was lowering the function and letting `rustc` explain a file
-//! the author never wrote ([Part III C.1](../../../docs/specification/30-nikaia-tooling.md)).
+//! And the mechanism it hangs on is built: a view that outlives the buffer it
+//! points into is Part I 6.6's `Tethered` (ADR-tether-v1 D23), so `NK2303` no
+//! longer refuses; what is still refused is `NK2304` and `NK2308`, which the
+//! toolchain's own corpus tests check per file.
 
 use crate::common;
 use nikaia::check::Finding;
@@ -254,62 +252,6 @@ fn an_owned_result_is_left_alone() {
                   }\n\
                   fn main() { }\n";
     assert!(refusals(source).is_empty(), "{:#?}", refusals(source));
-}
-
-/// **And nothing in the corpus reaches it**, which is the claim that makes this
-/// change safe to make at all: the whole tree is the free case.
-///
-/// The crossing guard (Part III C.4) is the toolchain's to answer: a file parsed
-/// alone here reads no project's `contracts/`, and the two ADR-303 D7 projects
-/// that hand a value to a foreign runtime are refused NK2502 on purpose, as
-/// tests/compiler/tests/corpus_crossings_and_counters_are_the_toolchains pins
-/// (#2873).
-#[test]
-fn the_corpus_needs_no_tether() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let library = Ledger::parse(STD).expect("std's ledger");
-    let mut programs = Vec::new();
-    let mut walk = vec![root.clone()];
-    while let Some(dir) = walk.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_text();
-            if path.is_dir() {
-                if !matches!(name.as_str(), "target" | ".git" | "vendor" | "node_modules") {
-                    walk.push(path);
-                }
-                continue;
-            }
-            if path.extension().and_then(|e| e.to_str()) != Some("nika") {
-                continue;
-            }
-            programs.push(path);
-        }
-    }
-    // Each program is checked on its own, so on every core (CI speed,
-    // 2026-11-14). `None` for a file that does not read or parse (a probe
-    // meant not to).
-    let said: Vec<Option<Vec<String>>> = common::in_parallel(&programs, |path| {
-        let text = std::fs::read_to_string(path).ok()?;
-        let parsed = parse_to_ast(&text).ok()?;
-        let own = Ledger::infer(&parsed);
-        let mut tethered = Vec::new();
-        for finding in nikaia::check::check(&parsed, &own, &library).findings {
-            if finding.code == "NK2303" {
-                tethered.push(format!("{}: {}", path.display(), finding.message));
-            }
-        }
-        Some(tethered)
-    });
-    let refused: Vec<String> = said.into_iter().flatten().flatten().collect();
-    assert!(refused.is_empty(), "tethered:\n{}", refused.join("\n"));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-// A text is cut by name at its own positions (ADR-374 D1-D3): a match's
+// A text is cut by name at its own positions (ADR-text-positions-v1 D1-D3): a match's
 // `start` and `end`, `t.start()` and `t.end()`; `before`, `after` and
 // `between` are views of the text, and two positions of one text compare.
 use std::regex

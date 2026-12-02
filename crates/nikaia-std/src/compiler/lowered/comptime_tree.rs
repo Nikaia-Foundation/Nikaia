@@ -298,7 +298,7 @@ pub(crate) fn comptime_undeclared_callee(words: &winnow_grammar::InternerContext
     None
 }
 
-pub(crate) fn comptime_declares(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, name: &str) -> bool { items.iter().any(|item| { comptime_declared_as(&item.node, words) == name }) }
+pub(crate) fn comptime_declares(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in items.iter() { if __nikaia_apply(__nikaia_item, |item| { comptime_declared_as(&item.node, words) == name }) { __nikaia_found = true; break; } } __nikaia_found }) }
 
 pub(crate) fn comptime_declared_as(item: &Item, words: &winnow_grammar::InternerContext) -> String {
     match item {

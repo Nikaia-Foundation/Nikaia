@@ -325,7 +325,7 @@ pub fn sysroot_inlined(files: &[(String, String)]) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_contains(files: &[(String, String)], needle: &str) -> bool { files.iter().any(|file| { file.1.contains(AsRef::<str>::as_ref(needle)) }) }
+pub fn sysroot_contains(files: &[(String, String)], needle: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in files.iter() { if __nikaia_apply(__nikaia_item, |file| { file.1.contains(AsRef::<str>::as_ref(needle)) }) { __nikaia_found = true; break; } } __nikaia_found }) }
 
 pub(crate) async fn sysroot_holds(path: &std::path::Path, text: &str) -> bool {
     let now = match fs::read_to_string(path, &fs::Root::Anywhere).await {
@@ -341,6 +341,11 @@ pub async fn sysroot_drift(files: &[(String, String)], dir: &std::path::Path) ->
     let kept: Vec<String> = files.iter().map(|file| { nikaia_std::block::Text::from(file.0.to_string()) }).collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut drifted = drifted;
     drifted.extend(sysroot_stale(dir, &kept));
     drifted
+}
+
+pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> Vec<String> {
+    if proofs_book_as_recorded(book, dir).await { return vec![]; }
+    vec![nikaia_std::block::Text::from(PROOFS_FILE.to_string())]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

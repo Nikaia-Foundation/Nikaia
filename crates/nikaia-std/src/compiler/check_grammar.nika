@@ -319,7 +319,7 @@ impl CheckState {
                 return pattern_named("Bytes", true)
             }
             // **`span(p)` is the range `p` covered, `here` the position**
-            // (ADR-grammar-syntax-v1 D16, ADR-374 D7): over text a
+            // (ADR-grammar-syntax-v1 D16, ADR-text-positions-v1 D7): over text a
             // `text::Match` and a `text::Pos` of the input, over a `Bytes` a
             // `text::Span` of two `u32` and a `u32`.
             if called == "span" && args.len() == 1 {
@@ -472,7 +472,7 @@ fn grammar_position_in_view(world: ref CheckWorld, view: ref ParsedView, named: 
     return ""
 }
 
-/// **`span(p)` and `here` take the kind of the input** (ADR-374 D7,
+/// **`span(p)` and `here` take the kind of the input** (ADR-text-positions-v1 D7,
 /// ADR-grammar-syntax-v1 D16): over text a `text::Match` and a `text::Pos` of
 /// it, over a `Bytes` a `text::Span` and a `u32`. An action is checked once,
 /// so a grammar that writes one of them and is entered with both kinds is
@@ -483,12 +483,12 @@ fn grammar_positions_over_both(world: ref CheckWorld, key: ref String, named: re
     if written == "" {
         return null
     }
-    let notes: Vec[String] = [f"Over text `{written}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-374 D7); an action of the grammar is checked for one of them."]
+    let notes: Vec[String] = [f"Over text `{written}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v1 D7); an action of the grammar is checked for one of them."]
     return check_refusal("NK1187", span, f"`{key}` is handed text and a `Bytes`, and its grammar uses `{written}`, whose type depends on which.", notes, f"Hand the entries of `{named}` one kind of input.")
 }
 
 impl CheckState {
-    /// **Whether the grammar being walked reads text** (ADR-374 D7): every
+    /// **Whether the grammar being walked reads text** (ADR-text-positions-v1 D7): every
     /// grammar does but one entered with a `Bytes` only, whose `here` and
     /// `span(p)` stay offsets.
     fn a_grammar_over_text(ref self) -> bool sync {

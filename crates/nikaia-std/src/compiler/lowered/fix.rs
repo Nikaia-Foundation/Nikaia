@@ -79,9 +79,9 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
         group = unsafe { nikaia_std::proven::add::<i64>(group, 1) };
         let mut parts: Vec<FixEdit> = vec![FixEdit { start: edit.span.start as i64, end: edit.span.end as i64, text: nikaia_std::block::Text::from(edit.text.to_string()), code: nikaia_std::block::Text::from(shown.code.to_string()), group }];
         parts.reserve(edit.also.iter().size_hint().0); for part in edit.also.iter() { parts.push(FixEdit { start: part.span.start as i64, end: part.span.end as i64, text: nikaia_std::block::Text::from(part.text.to_string()), code: nikaia_std::block::Text::from(shown.code.to_string()), group }); }
-        if parts.iter().any(|one| { one.start > one.end || one.end > size }) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |one| { one.start > one.end || one.end > size }) { __nikaia_found = true; break; } } __nikaia_found }) { continue; }
         let first = (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone();
-        if !edits.iter().any(|e| { e.start == first.start && e.end == first.end && e.text == first.text }) { edits.extend(parts); }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in edits.iter() { if __nikaia_apply(__nikaia_item, |e| { e.start == first.start && e.end == first.end && e.text == first.text }) { __nikaia_found = true; break; } } __nikaia_found }) { edits.extend(parts); }
     }
     edits.sort_by_key(|e| { e.start });
     let mut left: collections::BTreeSet<i64> = collections::BTreeSet::new();

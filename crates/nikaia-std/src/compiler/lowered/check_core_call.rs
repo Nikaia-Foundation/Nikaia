@@ -667,7 +667,7 @@ pub(crate) fn check_core_call_options_handed_over(state: &mut CheckState, world:
     let moved = check_core_call_moving_options(&state, contract, written, passed);
     for option in config.iter() {
         let name = world.words.resolve(option.name);
-        let found = match moved.iter().find(|m| { m.0 == name }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in moved.iter() { if __nikaia_apply(&__nikaia_item, |m| { m.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.hands_over(world, &option.value, &found.1, &format!("passed as the option `{}` of `{}`, which keeps it", name, written), span);
     }
 }
@@ -680,7 +680,7 @@ pub(crate) fn check_core_call_moving_options(state: &CheckState, contract: &FnCo
     let options = lowered_options(contract);
     let mut out: Vec<(String, Ty)> = vec![];
     out.reserve(passed.iter().size_hint().0); for (name, ty) in passed.iter() {
-        let declared = match options.iter().find(|&o| { o.name == *name }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let declared = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = None; for __nikaia_item in options.iter() { if __nikaia_apply(&__nikaia_item, |&o| { o.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if declared.ty.is_a_view() || nikaia_std::list::contains(&signature.mutable, &name) { continue; }
         out.push((nikaia_std::block::Text::from(name.to_string()), ty.clone()));
     }

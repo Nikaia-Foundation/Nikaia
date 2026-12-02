@@ -361,7 +361,7 @@ pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 pub(crate) fn grammar_positions_over_both(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, named: &str, span: &Span) -> Option<CheckFinding> {
     let written = grammar_position_of(world, named);
     if written == "" { return None; }
-    let notes: Vec<String> = vec![format!("Over text `{}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-374 D7); an action of the grammar is checked for one of them.", written)];
+    let notes: Vec<String> = vec![format!("Over text `{}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v1 D7); an action of the grammar is checked for one of them.", written)];
     Some(check_refusal("NK1187", span, format!("`{}` is handed text and a `Bytes`, and its grammar uses `{}`, whose type depends on which.", key, written), notes, Some(format!("Hand the entries of `{}` one kind of input.", named))))
 }
 
@@ -680,8 +680,8 @@ pub(crate) fn grammar_can_fail(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_can_fail(world, &inner.node) },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_can_fail(world, &pat.node) },
-        Pattern::Seq(parts) => parts.iter().any(|part| { grammar_can_fail(world, &part.node) }),
-        Pattern::Choice(parts) => parts.iter().all(|part| { grammar_can_fail(world, &part.node) }),
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = false; for __nikaia_item in parts.iter() { if __nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = true; break; } } __nikaia_found }),
+        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_found = true; for __nikaia_item in parts.iter() { if !__nikaia_apply(__nikaia_item, |part| { grammar_can_fail(world, &part.node) }) { __nikaia_found = false; break; } } __nikaia_found }),
         _ => true,
     }
 }

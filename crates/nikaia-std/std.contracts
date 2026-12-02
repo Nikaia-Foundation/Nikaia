@@ -5569,7 +5569,7 @@ touches = []
 signature = "(self: ref String, suffix: ?) -> ref(self) String?"
 
 # **The first match at or after `from`**, a `text::Match` of the text, or
-# nothing ([ADR-374](../../docs/specification/adr/adr-374.md) D2): its `start`
+# nothing ([ADR-text-positions-v1](../../docs/specification/adr/adr-text-positions-v1.md) D2): its `start`
 # and `end` are positions of the text, `end` where a scanner goes on. `from` is
 # a position of the text, its start where none is written. A one-byte needle
 # is a byte search of the kind `memchr` does. **`needle` is a text or one
@@ -5583,7 +5583,7 @@ touches = []
 returns = "ref(self)"
 signature = "(self: ref String, needle: ?; from: text::Pos = self.start()) -> text::Match?"
 
-# **The last match**, a `text::Match` of the text, or nothing (ADR-374 D2).
+# **The last match**, a `text::Match` of the text, or nothing (ADR-text-positions-v1 D2).
 [fn."str::rfind"]
 pub = true
 panics = false
@@ -5624,7 +5624,7 @@ touches = []
 ensures = ["result.len() >= 1"]
 signature = "(self: ref String, sep: ?) -> Seq[ref(self) String] sync ends"
 
-# **The position before the text's first scalar** (ADR-374 D1).
+# **The position before the text's first scalar** (ADR-text-positions-v1 D1).
 [fn."str::start"]
 pub = true
 panics = false
@@ -5632,7 +5632,7 @@ sync = true
 touches = []
 signature = "(self: ref String) -> text::Pos"
 
-# **The position after the text's last scalar** (ADR-374 D1).
+# **The position after the text's last scalar** (ADR-text-positions-v1 D1).
 [fn."str::end"]
 pub = true
 panics = false
@@ -5640,7 +5640,7 @@ sync = true
 touches = []
 signature = "(self: ref String) -> text::Pos"
 
-# **The text up to `p`**, a view of it (ADR-374 D3). `p` is a position of this
+# **The text up to `p`**, a view of it (ADR-text-positions-v1 D3). `p` is a position of this
 # text; until the compiler tracks that (D5), the cut checks its end.
 [fn."str::before"]
 pub = true
@@ -5650,7 +5650,7 @@ touches = []
 ensures = ["result.len() <= self.len()"]
 signature = "(self: ref String, p: text::Pos) -> ref(self) String"
 
-# **The text from `p` on**, a view of it (ADR-374 D3).
+# **The text from `p` on**, a view of it (ADR-text-positions-v1 D3).
 [fn."str::after"]
 pub = true
 panics = true
@@ -5659,7 +5659,7 @@ touches = []
 ensures = ["result.len() <= self.len()"]
 signature = "(self: ref String, p: text::Pos) -> ref(self) String"
 
-# **The text from `p` up to `q`**, a view of it (ADR-374 D3); `q` before `p`
+# **The text from `p` up to `q`**, a view of it (ADR-text-positions-v1 D3); `q` before `p`
 # stops the program.
 [fn."str::between"]
 pub = true
@@ -5669,7 +5669,7 @@ touches = []
 ensures = ["result.len() <= self.len()"]
 signature = "(self: ref String, p: text::Pos, q: text::Pos) -> ref(self) String"
 
-# **The text cut in two at `at`** (ADR-374 D3): `before(at)` and `after(at)`
+# **The text cut in two at `at`** (ADR-text-positions-v1 D3): `before(at)` and `after(at)`
 # at once, both views of it.
 [fn."str::split_at"]
 pub = true
@@ -8632,7 +8632,7 @@ signature = "(self) -> bool"
 # `meta::Regex` (D8, `src/regex.rs`). The engines a pattern the build knows is
 # compiled to come later as types beside `Dynamic`, which is why the type has
 # its parameter from the start (D3). No positions yet: a match is its text,
-# and `start`, `end` and `from:` come with ADR-374.
+# and `start`, `end` and `from:` come with ADR-text-positions-v1.
 
 # What a regular expression runs on: one type per engine, and each engine's
 # calls are its own.
@@ -8673,7 +8673,7 @@ copies = true
 compares = true
 fields = ["pub start: u32", "pub end: u32"]
 
-# **A boundary in one text** ([ADR-374](../../docs/specification/adr/adr-374.md)
+# **A boundary in one text** ([ADR-text-positions-v1](../../docs/specification/adr/adr-text-positions-v1.md)
 # D1): between two scalars or at either end, handed out by the text itself
 # (`start()`, `end()`, a match). No number becomes one and it takes no
 # arithmetic; two positions of one text compare. Below the language a byte
@@ -8687,7 +8687,7 @@ orders = true
 hashes = true
 copies = true
 
-# **The position `n` units on, in the one unit written** (ADR-374 D4):
+# **The position `n` units on, in the one unit written** (ADR-text-positions-v1 D4):
 # `scalars:`, `graphemes:` or `bytes:`, exactly one (`NK1285`); `null` past the
 # end, and for `bytes:` inside a scalar. A position of the same text, which the
 # compiler finds the move by (D5, `NK1214`).
@@ -8698,7 +8698,7 @@ sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"
 
-# **The position `n` units back**, as `forward` (ADR-374 D4): `null` before the
+# **The position `n` units back**, as `forward` (ADR-text-positions-v1 D4): `null` before the
 # start, and for `bytes:` inside a scalar.
 [fn."text::Pos::back"]
 pub = true
@@ -8707,7 +8707,7 @@ sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"
 
-# **A text and a position in it** (ADR-374 D6), a view of the text: what a
+# **A text and a position in it** (ADR-text-positions-v1 D6), a view of the text: what a
 # scanner that keeps its place holds, since a position is no field.
 [type."text::Cursor"]
 pub = true
@@ -8763,7 +8763,7 @@ sync = true
 touches = []
 signature = "(ref self) -> ref(self) String"
 
-# One match of a search, a view of the searched text (ADR-374 D2): `start` and
+# One match of a search, a view of the searched text (ADR-text-positions-v1 D2): `start` and
 # `end` are positions of that text, `end` where a scanner goes on.
 [type."text::Match"]
 pub = true

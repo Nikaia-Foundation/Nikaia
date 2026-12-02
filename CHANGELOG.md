@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1566] — 2026-11-29
+
+**Builders' changes (#2940)**
+- A catch around join_within, around the join of a deferred handle, or around the join of a deadline-bound task takes the task's held failure; without one the task's fallback runs at the join.
+- A task bound by a deadline (`async(within: d) ... catch`) whose body fails compiles and runs its fallback.
+
 ## [0.0.1565] — 2026-11-29
 
 **async: hold a handle's failure until its join; the fallback runs there or on detach/drop (ADR-async-v6 D22, D40) (#2808)**

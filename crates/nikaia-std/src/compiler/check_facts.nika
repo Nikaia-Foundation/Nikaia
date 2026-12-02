@@ -62,7 +62,7 @@ pub enum FactPausing {
     Method(String),
 }
 
-/// **Which text a position belongs to** (ADR-374 D5): the text as
+/// **Which text a position belongs to** (ADR-text-positions-v1 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
 pub struct CheckPosText {
@@ -403,6 +403,10 @@ pub struct CheckFacts {
     /// **The `join`s under a `catch`** (D22, #2808), by their receiver's
     /// node: the handle hands its task's failure over (`handing()`).
     pub handed_joins: collections::BTreeSet[i64],
+    /// **The functions with a `join(within:)` under a `catch`** (D22,
+    /// #2940): a held failure there may be `task::TimedOut`, which their
+    /// group carries to it.
+    pub timed_handed_joins: collections::BTreeSet[String],
     /// **The `async e` bindings only other tasks name, two or more of them**
     /// (ADR-async-v7 D8, a diamond, #986), by the `async` node: they read the
     /// one value, so the lowering keeps it for all (`task::Read`). One that
@@ -536,9 +540,9 @@ pub struct CheckFacts {
     /// `let` names no type, so its closure is cast to the `dyn Fn` below.
     pub let_kept_lambdas: collections::BTreeSet[i64],
     /// **Which text a position or a match a `let` holds belongs to**
-    /// (ADR-374 D5), by the binding.
+    /// (ADR-text-positions-v1 D5), by the binding.
     pub pos_texts: collections::BTreeMap[i64, CheckPosText],
-    /// **A position moved in a named unit** (ADR-374 D4), by the call: the
+    /// **A position moved in a named unit** (ADR-text-positions-v1 D4), by the call: the
     /// text it belongs to, which the move is handed below the language.
     pub pos_moves: collections::BTreeMap[i64, Expr],
     /// **The key of `entry` on a map keyed by owned text, given a literal or
@@ -721,7 +725,7 @@ pub struct CheckFacts {
     pub bytes_grammars: collections::BTreeSet[String],
     /// **A grammar of this file entered with text**, by its name: its `here`
     /// is a `text::Pos` and its `span(p)` a `text::Match` of the input
-    /// (ADR-374 D7).
+    /// (ADR-text-positions-v1 D7).
     pub text_grammars: collections::BTreeSet[String],
     pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
     pub lent_args: collections::BTreeSet[i64],
@@ -1093,6 +1097,7 @@ impl CheckFacts {
             task_sets: collections::BTreeMap(),
             held_tasks: collections::BTreeSet(),
             handed_joins: collections::BTreeSet(),
+            timed_handed_joins: collections::BTreeSet(),
             async_shared: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
