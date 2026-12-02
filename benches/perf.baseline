@@ -10,23 +10,25 @@
 # `decision` issue with its measurement. Lowering a count, a new row, a
 # changed digest the change meant, or a toolchain update are blessed as
 # before. The format is in the
-# script's header. Every binary is built with one codegen unit, not
-# incremental (`[profile.perf]` in Cargo.toml, `codegen-units = 1` in the
-# Nikaia projects), so a count moves only with the code.
+# script's header. The compiler and brc's Rust entry are the release build
+# CI's suite makes anyway, incremental (`CARGO_INCREMENTAL=1`, 256 codegen
+# units, as `fast`): their counts move a little with rustc's partition, which
+# the owner accepts (2026-12-02) over a second build. The Nikaia projects and
+# the game's references are built with one codegen unit.
 #
 # The compiler, the measured one.
-build cargo build --quiet --profile perf -p nikaia --manifest-path {repo}/Cargo.toml
-# The Rust references, at the same setting: brc's in the workspace, the
+build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
+# The Rust references: brc's in the workspace, the
 # game's entries in a workspace of their own, the solver kernels by rustc.
 # The game and the kernels only on `callgrind-x86_64`: their x86 SIMD does
 # not build on aarch64, where only the Nikaia rows are counted.
-build cargo build --quiet --profile perf -p brc-bench --manifest-path {repo}/Cargo.toml
+build CARGO_INCREMENTAL=1 cargo build --quiet --release -p brc-bench --manifest-path {repo}/Cargo.toml
 on callgrind-x86_64 build CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_TARGET_DIR={work}/game-target cargo build --quiet --release --manifest-path {repo}/benches/game/Cargo.toml --bin n-body --bin spectral-norm --bin fannkuch-redux --bin binary-trees
 on callgrind-x86_64 build mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/kernels.rust {repo}/benches/solver-workload/kernels.rs
 # brc's input, 100 000 rows from the fixed generator. `examples/1brc.nika`
 # beside the naive Rust entry: `benches/brc/fast.nika`, the tuned one, does
 # not build at 0.0.1556 (NK1300 on `Table::slot_of` and `Table::run`).
-build {repo}/target/perf/gen 100000 {work}/measurements.txt
+build {repo}/target/release/gen 100000 {work}/measurements.txt
 # The Nikaia programs, each a project of its own.
 nikaia brc examples/1brc.nika
 nikaia n-body benches/game/n-body/speed.nika
@@ -49,7 +51,7 @@ count perf-aarch64 check.game 747080570
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 row brc.nikaia run 46687694 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt
 count perf-aarch64 brc.nikaia 22315376
-on callgrind-x86_64 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/perf/naive {work}/measurements.txt
+on callgrind-x86_64 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
 row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
 count perf-aarch64 n-body.nikaia 65089974
 on callgrind-x86_64 row n-body.rust run 1038643736 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
