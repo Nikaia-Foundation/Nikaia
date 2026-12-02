@@ -47,6 +47,14 @@ fn emit_place_an_index(node: ref Expr) -> bool {
     }
 }
 
+/// Whether a node is itself a `?.` after a method, whose Rust is a `match`.
+fn emit_place_a_safe_call(node: ref Expr) -> bool {
+    return match node {
+        Expr::SafeMethod { .. } => true,
+        else => false,
+    }
+}
+
 /// Whether a reach's receiver is a read that already lends what it finds
 /// (`get`, `first`, `last` and `find` over `iter()` answer an `Option<&T>`,
 /// #1163): one more `.as_ref()` would
@@ -176,6 +184,11 @@ impl EmitState {
             if self.a_list_read(receiver) {
                 out.push("&")
             }
+            self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+        } else if lent == "" && emit_place_a_safe_call(receiver) {
+            // **A link after a link is the `match` of a `match`**: nothing is
+            // called on the inner one, so it needs no parentheses, which
+            // rustc would warn of (`unused_parens`).
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
         } else {
             self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)

@@ -245,10 +245,10 @@ fn a_break_in_a_for_keeps_the_end_value_from_being_claimed() {
     assert!(at_run_time(&found[2]), "{found:#?}");
 }
 
-/// A `for` over a list is no counter the prover follows: the claim stays
-/// open.
+/// A `for` over a list counts its turns like a range (ADR-361 D13, #2888):
+/// the claim about the count is proved through the loop.
 #[test]
-fn a_for_over_a_list_stays_open() {
+fn a_for_over_a_list_is_proved_through_its_turns() {
     let source = "fn main() {\n\
                   \x20   let xs = [1, 2, 3]\n\
                   \x20   let mut total = 0\n\
@@ -258,7 +258,7 @@ fn a_for_over_a_list_stays_open() {
                   \x20   assert(total == 3)\n\
                   }\n";
     let found = held(source);
-    assert!(found.iter().all(at_run_time), "{found:#?}");
+    assert!(found.iter().all(through), "{found:#?}");
 }
 
 /// A claim the loop makes false is never proved through it.

@@ -567,14 +567,6 @@ impl CheckState {
         self.findings.push(check_refusal("NK2204", span, f"You can't assign to `{bound}` directly: it holds shared mutable state.", [note], f"Write `{bound}.set({written})`."))
     }
 
-    /// **A cleanup that can fail where the function cannot** (`NK2605`,
-    /// ADR-297 D2, D3): the value `name` of type `ty` dies here, and `owner`'s
-    /// cleanup can fail.
-    fn a_failing_cleanup_undeclared(ref mut self, name: ref String, ty: ref Ty, owner: ref String, span: ref Span) {
-        let finding = self.a_failing_cleanup_refusal(name, ty, owner, span) ?? return
-        self.findings.push(finding)
-    }
-
     /// `NK2605` as it would be said here, where the function can fail neither
     /// by declaring it nor inside a `catch`.
     fn a_failing_cleanup_refusal(ref self, name: ref String, ty: ref Ty, owner: ref String, span: ref Span) -> CheckFinding? {

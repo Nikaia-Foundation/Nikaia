@@ -1,0 +1,37 @@
+error[NK2202]: `field` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:38:5
+    |
+ 38 |     let _n = Res { name: "b" }.name.len()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `field`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `field`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `field` and pass it in.
+error[NK2202]: `called_field` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:42:5
+    |
+ 42 |     let _n = res().name.len()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `called_field`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `called_field`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `called_field` and pass it in.
+error[NK2202]: `sized` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:46:5
+    |
+ 46 |     let _n = Res { name: "c" }.size()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `sized`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `sized`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `sized` and pass it in.
+error[NK2202]: `counted` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
+   --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:50:5
+    |
+ 50 |     let _n = Res { name: "d" }.count()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Res` is cleaned up where it dies in `counted`, and `Res::cleanup` doesn't say `sync`.
+    = help: Remove `sync` from `counted`, write `sync` after the signature of `Res::cleanup` if it never pauses, or create `Res` outside `counted` and pass it in.
+4 calls a `sync` function may not make

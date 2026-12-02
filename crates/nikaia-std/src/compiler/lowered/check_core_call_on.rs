@@ -1071,6 +1071,7 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
 pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
+    if check_core_expr_makes_a_value(check_peeled(receiver)) && !nikaia_std::list::contains(&contract.keeps, &"self") { check_crossings_a_value_with_a_cleanup_dies_here(state, world, on, span); }
     let joined_set: Option<collections::BTreeSet<String>> = check_core_call_on_joined_set(&state, on, key);
     if joined_set.is_some() && state.flow.caught && !state.flow.task_held {
         state.facts.handed_joins.insert(node);

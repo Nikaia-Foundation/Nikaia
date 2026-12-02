@@ -23,7 +23,23 @@ pub(crate) fn check_core_stmt_a_fn_type(ty: &Ty) -> bool { matches!(ty, Ty::Fn {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_map_read(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::MethodCall { .. }) }
+pub(crate) fn check_core_stmt_a_map_read(state: &CheckState, value: &Expr) -> bool {
+    match value {
+        Expr::Index { .. } => true,
+        Expr::MethodCall { .. } => true,
+        Expr::SafeMethod { .. } => check_core_stmt_a_safe_get(state, value),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_safe_get(state: &CheckState, value: &Expr) -> bool {
+    match value {
+        Expr::SafeMethod { .. } => state.facts.map_gets.contains(&(id_of(value) as i64)),
+        _ => false,
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -928,7 +944,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     state.a_narrowed_read_given_up(value);
     let was_read = state.flow.read_a_map;
     state.flow.read_a_map = outer_read;
-    let of_a_map = was_read && (check_core_stmt_a_map_read(value) || check_core_stmt_arms_all_reads(&state, value));
+    let of_a_map = was_read && (check_core_stmt_a_map_read(&state, value) || check_core_stmt_arms_all_reads(&state, value));
     let element_read = check_core_stmt_element_read(&state, world, value);
     let got = check_core_stmt_got(&state, world, value);
     let got_by_a_match = !got && check_core_stmt_got_by_a_match(&state, world, value);
@@ -1272,6 +1288,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             _ => { },
         }
     }
+    let safe_copied = of_a_map && check_core_stmt_a_safe_get(&state, value) && match bound {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); a_copy_by_value(inner) || state.a_word_by_its_kind(world, inner) || check_core_stmt_a_tuple(inner) && !state.takes_away(world, inner) },
+        _ => false,
+    };
+    if safe_copied { let added = state.facts.copied_reads.insert(id_of(value) as i64); }
     let word_copied = match bound {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); (!a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) || check_core_stmt_a_tuple(inner)) && (state.facts.copied_walks.contains(&(id_of(value) as i64)) || state.facts.copied_reads.contains(&(id_of(value) as i64))) },
         _ => false,
@@ -1280,7 +1301,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); !inner.is_a_view() && state.a_package_copy(world, inner) },
         _ => false,
     };
-    if of_a_map && !word_copied && !declared_copy && !state.facts.copied_walks.contains(&(id_of(value) as i64)) {
+    if of_a_map && !word_copied && !declared_copy && !safe_copied && !state.facts.copied_walks.contains(&(id_of(value) as i64)) {
         let kept: Ty = match bound {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
@@ -2129,7 +2150,7 @@ pub(crate) fn check_core_stmt_return<H: CheckHost>(state: &mut CheckState, world
         let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.narrowed_reads_given_back(returned);
         state.place_clones_handed_back(world, returned);
-        state.a_pausing_cleanup_returned(world, returned);
+        state.a_held_cleanup_returned(world, returned);
     }
     state.a_way_out("return", "", span);
     Ty::Unknown
@@ -2423,7 +2444,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_crossings_a_deferred_handle_starts(state, world, block);
     if count > 0 {
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
-            Stmt::Expr(value) => { state.a_pausing_cleanup_returned(world, value); },
+            Stmt::Expr(value) => { state.a_held_cleanup_returned(world, value); },
             _ => { },
         }
     }

@@ -1542,6 +1542,15 @@ fn check_core_method_walked[H: CheckHost](mut state: CheckState, world: ref Chec
         let mut plain = true
         match on {
             Ty::Nullable(inner) => {
+                // **`x?.get(k)` reads the map or the list as `x.get(k)`
+                // does** (#2845): the link hands back the same view.
+                if name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner)) {
+                    state.flow.read_a_map = true
+                    state.facts.map_gets.insert(id_of(expr) as i64)
+                    if check_core_method_a_list(inner) {
+                        state.flow.list_gets.insert(id_of(expr) as i64)
+                    }
+                }
                 return check_core_a_safe_call(state, world, host, inner.clone(), receiver, method, args, config, witness, span)
             },
             Ty::Unknown => {

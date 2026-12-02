@@ -1390,6 +1390,13 @@ fn check_core_call_on_joined(mut state: CheckState, key: ref String, set: ref co
 fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, on: ref Ty, receiver: ref Expr, method: winnow_grammar::Symbol, args: ref Vec[Expr], entry: ref String, key: ref String, contract: ref FnContract, span: ref Span) -> Ty sync {
     let node = id_of(receiver) as i64
     state.facts.method_callees.insert(node, key.clone())
+    // **A value made as the receiver of a method that does not keep it dies
+    // in this function** (ADR-297 D3, #2866): the method is handed a view
+    // (`Res { .. }.size()`), so its cleanup is settled here, as an unused
+    // value's is (#2588).
+    if check_core_expr_makes_a_value(check_peeled(receiver)) && !contract.keeps.contains("self") {
+        check_crossings_a_value_with_a_cleanup_dies_here(state, world, on, span)
+    }
     // **A handle's `join` throws the set its type carries** (ADR-async-v7
     // D40), not its contract's; `null` for any other call.
     let joined_set: collections::BTreeSet[String]? = check_core_call_on_joined_set(state, on, key)

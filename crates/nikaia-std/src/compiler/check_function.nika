@@ -1116,19 +1116,6 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.flow.throwing = can_throw
 
     let keeps: Vec[String] = check_function_keeps(world, key)
-    // A parameter the function keeps dies in it, unless it is handed on, as a
-    // value bound by a `let` does (ADR-297 D2).
-    for arg in args {
-        let named = world.words.resolve(arg.name).clone()
-        if keeps.contains(named) {
-            for local in frame {
-                if local.name == named {
-                    check_crossings_a_value_with_a_cleanup_dying(state, world, named, local.ty, arg.span)
-                    break
-                }
-            }
-        }
-    }
     let mut run_code: collections::BTreeSet[String] = collections::BTreeSet()
     for local in frame {
         match local.ty {
@@ -1142,7 +1129,26 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     }
     let outer_run_code = state.run_code.clone()
     state.run_code = run_code
+    // A parameter the function keeps dies in it, unless it is handed on, as a
+    // value bound by a `let` does (ADR-297 D2, #2877): asked once its frame
+    // is pushed, so what it holds is bound to the parameter.
+    let mut kept_args: Vec[(String, Ty, Span)] = []
+    for arg in args {
+        let named = world.words.resolve(arg.name).clone()
+        if keeps.contains(named) {
+            for local in frame {
+                if local.name == named {
+                    kept_args.push((named.clone(), local.ty.clone(), arg.span.clone()))
+                    break
+                }
+            }
+        }
+    }
     state.scope.push(frame)
+    for (named, ty, span) in kept_args {
+        check_crossings_a_kept_parameter_with_a_cleanup(state, world, named, ty, span)
+    }
+    state.failing_cleanups_bound()
     let tail_span = check_function_last_span(body)
     let outer_lists = state.flow.empty_lists.clone()
     state.flow.empty_lists.clear()

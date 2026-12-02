@@ -50,10 +50,21 @@ fn check_core_stmt_a_fn_type(ty: ref Ty) -> bool sync {
 }
 
 /// An index or a method call: the reads of a map a name is bound to.
-fn check_core_stmt_a_map_read(value: ref Expr) -> bool sync {
+fn check_core_stmt_a_map_read(state: ref CheckState, value: ref Expr) -> bool sync {
     return match value {
         Expr::Index { .. } => true,
         Expr::MethodCall { .. } => true,
+        // **A `get` reached through `?.`** (#2845): `v?.get(0)` is the view
+        // `v.get(0)` is; any other link (`m[k]?.clone()`) is not a read.
+        Expr::SafeMethod { .. } => check_core_stmt_a_safe_get(state, value),
+        else => false,
+    }
+}
+
+/// Whether a value is a map's or a list's `get` reached through `?.` (#2845).
+fn check_core_stmt_a_safe_get(state: ref CheckState, value: ref Expr) -> bool sync {
+    return match value {
+        Expr::SafeMethod { .. } => state.facts.map_gets.contains(id_of(value) as i64),
         else => false,
     }
 }
@@ -1190,7 +1201,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // **A name bound to a map read is a view of the map** (#297).
     let was_read = state.flow.read_a_map
     state.flow.read_a_map = outer_read
-    let of_a_map = was_read && (check_core_stmt_a_map_read(value) || check_core_stmt_arms_all_reads(state, value))
+    let of_a_map = was_read && (check_core_stmt_a_map_read(state, value) || check_core_stmt_arms_all_reads(state, value))
     let element_read = check_core_stmt_element_read(state, world, value)
     // **A value `get` hands back past a jump is a reference** (D30).
     let got = check_core_stmt_got(state, world, value)
@@ -1741,6 +1752,16 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             else => {},
         }
     }
+    // **A `let` of a `get` reached through `?.` holds a value that copies**
+    // (#2845): `let x = v?.get(0)` holds the number, as `let x = v.get(0)`
+    // does, typed or not.
+    let safe_copied = of_a_map && check_core_stmt_a_safe_get(state, value) && match bound {
+        Ty::Nullable(inner) => a_copy_by_value(inner) || state.a_word_by_its_kind(world, inner) || (check_core_stmt_a_tuple(inner) && !state.takes_away(world, inner)),
+        else => false,
+    }
+    if safe_copied {
+        let added = state.facts.copied_reads.insert(id_of(value) as i64)
+    }
     let word_copied = match bound {
         Ty::Nullable(inner) => ((!a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner)) || check_core_stmt_a_tuple(inner)) && (state.facts.copied_walks.contains(id_of(value) as i64) || state.facts.copied_reads.contains(id_of(value) as i64)),
         else => false,
@@ -1753,7 +1774,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         Ty::Nullable(inner) => !inner.is_a_view() && state.a_package_copy(world, inner),
         else => false,
     }
-    if of_a_map && !word_copied && !declared_copy && !state.facts.copied_walks.contains(id_of(value) as i64) {
+    if of_a_map && !word_copied && !declared_copy && !safe_copied && !state.facts.copied_walks.contains(id_of(value) as i64) {
         let kept: Ty = match bound {
             Ty::Nullable(inner) => {
                 if inner.is_a_view() {
@@ -3049,7 +3070,7 @@ fn check_core_stmt_return[H: CheckHost](mut state: CheckState, world: ref CheckW
         let returned = value ?? return Ty::Unknown
         state.narrowed_reads_given_back(returned)
         state.place_clones_handed_back(world, returned)
-        state.a_pausing_cleanup_returned(world, returned)
+        state.a_held_cleanup_returned(world, returned)
     }
     state.a_way_out("return", "", span)
     return Ty::Unknown
@@ -3411,7 +3432,7 @@ fn check_core_block[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
     // on as `return r` does.
     if count > 0 {
         match block.stmts[count - 1].node {
-            Stmt::Expr(value) => state.a_pausing_cleanup_returned(world, value),
+            Stmt::Expr(value) => state.a_held_cleanup_returned(world, value),
             else => {},
         }
     }

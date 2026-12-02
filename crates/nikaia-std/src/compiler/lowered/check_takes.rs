@@ -26,14 +26,14 @@ impl CheckState {
     }
     pub(crate) fn a_failing_cleanup_held(&mut self, name: &str, finding: CheckFinding, span: &Span) { self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding, handed_on: false }); }
     pub(crate) fn a_pausing_cleanup_held(&mut self, name: &str, finding: CheckFinding, span: &Span) { self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding, handed_on: true }); }
-    pub(crate) fn a_pausing_cleanup_returned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+    pub(crate) fn a_held_cleanup_returned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
         let name = match value {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
             _ => return,
         };
         let binding = self.binding_id(&name);
         let mut kept: Vec<CheckPendingCleanup> = vec![];
-        for held in self.cleanups_pending.iter() { if !held.handed_on || held.name != name || held.binding != binding || held.choices != self.branch || !held.leaves.is_empty() { kept.push(held.clone()); } }
+        for held in self.cleanups_pending.iter() { if held.name != name || held.binding != binding || held.choices != self.branch || !held.leaves.is_empty() { kept.push(held.clone()); } }
         self.cleanups_pending = kept;
     }
     pub(crate) fn failing_cleanups_bound(&mut self) {
@@ -54,7 +54,8 @@ impl CheckState {
         self.cleanups_pending = kept;
     }
     pub(crate) fn failing_cleanups_said(&mut self) {
-        for held in self.cleanups_pending.iter() { self.findings.push(held.finding.clone()); }
+        let pending = self.cleanups_pending.copy_owned();
+        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = vec![];
     }
     pub(crate) fn closed_by_hand(&self, held: &CheckPendingCleanup) -> bool {

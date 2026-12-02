@@ -1,0 +1,45 @@
+use std::collections
+
+// A `get` reached through `?.` hands back the view a plain `get` does
+// (#2845): where a `T?` of its own is wanted, a value that copies is copied
+// out, in a `return`, a typed `let`, an untyped `let` handed back, past a
+// `??`, and through a map in the chain.
+
+fn returned(v: Vec[(i64, bool)]?) -> (i64, bool)? {
+	return v?.get(0)
+}
+
+fn bound(v: Vec[i64]?) -> i64? {
+	let x = v?.get(0)
+	return x
+}
+
+fn typed(v: Vec[i64]?) -> i64? {
+	let x: i64? = v?.get(1)
+	return x
+}
+
+fn chained(m: collections::HashMap[String, Vec[i64]], k: String) -> i64? {
+	return m.get(k)?.get(0)
+}
+
+fn names(v: Vec[String]?) -> String? {
+	return v?.get(0)?.clone()
+}
+
+fn main() throws {
+	println(returned([(1, true)])?.0 ?? 0)
+	println(bound([2]) ?? 0)
+	println(typed([0, 3]) ?? 0)
+	let mut m: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	m.insert("a", [4])
+	println(chained(m, "a") ?? 0)
+	let v: Vec[i64]? = [5, 6]
+	println(v?.get(1) ?? 0)
+	let mut pairs: collections::HashMap[String, (i64, i64)] = collections::HashMap()
+	pairs.insert("k", (7, 8))
+	let o: collections::HashMap[String, (i64, i64)]? = pairs
+	let t: (i64, i64)? = o?.get("k")
+	println(t?.0 ?? 0)
+	println(names(["x"]) ?? "")
+}

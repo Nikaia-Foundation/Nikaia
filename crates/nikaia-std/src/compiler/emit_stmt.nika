@@ -675,7 +675,7 @@ impl EmitState {
     fn emit_stmt_held_place(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> (i64, bool)? {
         let key = self.keep_plan_key(walk, function) ?? return null
         let plan = self.keep_plans.get(key) ?? return null
-        return plan.places.get((at, bound.clone()))?.get(0)?.clone()
+        return plan.places.get((at, bound.clone()))?.get(0)
     }
 
     fn emit_stmt_held_keeps(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> String? {

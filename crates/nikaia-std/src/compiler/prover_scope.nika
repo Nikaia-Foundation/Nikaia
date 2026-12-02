@@ -349,11 +349,22 @@ impl ProverScope {
         if at != null {
             self.entry.insert(earlier.clone(), at ?? 0)
         }
-        // What a loop or a call's summary said of the old value is not
-        // carried over.
+        // What a call's summary said of the old value is not carried over;
+        // what a loop said of it stands, of the earlier name (ADR-361 D2,
+        // #2888): `for c in b { t.push(c) }; t.push(0)` keeps `t.len()`
+        // from the loop as `t.len()#p`.
+        let mut kept_loops: Vec[LoopRecord] = []
+        for record in self.loops {
+            if record.problem.state.contains(name) && !record.past.contains_key(name) {
+                let mut moved = record.clone()
+                moved.past.insert(name.clone(), earlier.clone())
+                kept_loops.push(moved)
+            }
+        }
         let ints = self.ints.clone()
         self.rebind(arena, name)
         self.ints = ints
+        self.loops.extend(kept_loops)
     }
 
     /// **The guard that proves `goal`, where one does** (ADR-prover-refusals-v1 D10): the

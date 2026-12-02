@@ -263,7 +263,10 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
             Expr::Variable(_, _) => {
                 let named = match state.facts.declared.get(&node_key(value)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 match named {
-                    CheckDeclared::Binding(id) => { if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); } },
+                    CheckDeclared::Binding(id) => {
+                        let id = *id;
+                        if state.facts.given_names.contains(&id) { state.facts.shrunk_leaves.insert(node_key(value)); }
+                    },
                     _ => { },
                 }
             },
@@ -871,17 +874,6 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_throwing = state.flow.throwing;
     state.flow.throwing = can_throw;
     let keeps: Vec<String> = check_function_keeps(world, &key);
-    for arg in args.iter() {
-        let named = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
-        if nikaia_std::list::contains(&keeps, &named) {
-            for local in frame.iter() {
-                if local.name == named {
-                    check_crossings_a_value_with_a_cleanup_dying(state, world, &named, &local.ty, &arg.span);
-                    break;
-                }
-            }
-        }
-    }
     let mut run_code: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let keeps = keeps;
     for local in frame.iter() {
         match &local.ty {
@@ -891,7 +883,24 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     let outer_run_code = state.run_code.copy_owned();
     state.run_code = run_code;
+    let mut kept_args: Vec<(String, Ty, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let keeps = keeps;
+    for arg in args.iter() {
+        let named = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+        if nikaia_std::list::contains(&keeps, &named) {
+            for local in frame.iter() {
+                if local.name == named {
+                    kept_args.push((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span.clone()));
+                    break;
+                }
+            }
+        }
+    }
     state.scope.push(frame);
+    for (named, ty, span) in kept_args.iter() {
+        let span = *span;
+        check_crossings_a_kept_parameter_with_a_cleanup(state, world, named, ty, &span);
+    }
+    state.failing_cleanups_bound();
     let tail_span = check_function_last_span(body);
     let outer_lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists.clear();
