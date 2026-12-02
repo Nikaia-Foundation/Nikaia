@@ -2726,16 +2726,25 @@ impl EmitState {
             if !self.facts.async_pooled_lent.contains(task.1) {
                 continue
             }
+            // What the task reads: a `let` it is moved over must not bind
+            // one of these names again.
+            let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
+            names_in_statement(block.stmts[task.2].node, world.words, reads)
             let mut at = task.2 + 1
             let mut used = false
-            let mut paused = false
-            while at < block.stmts.len() as i64 && !used && !paused {
+            // The last statement before the use that pauses, `-1` for none.
+            let mut last_pause = -1
+            // Whether the task can start after that pause: nothing before it
+            // leaves the block, fails or names again what the task reads.
+            let mut movable = true
+            while at < block.stmts.len() as i64 && !used {
                 let stmt = block.stmts[at].node
                 let mut named: collections::BTreeSet[String] = collections::BTreeSet()
                 names_in_statement(stmt, world.words, named)
                 if named.contains(task.0) {
                     used = true
                 } else {
+                    let mut paused = false
                     for each in visited_in_stmt(stmt) {
                         if self.expr_pauses(world, each) {
                             paused = true
@@ -2746,13 +2755,64 @@ impl EmitState {
                             paused = true
                         }
                     }
+                    if !self.emit_async_movable_over(world, stmt, block.stmts[at].span.start as i64, reads) {
+                        movable = false
+                    }
+                    if paused {
+                        last_pause = at
+                        if !movable {
+                            // Started in place: the pause stops its stretch.
+                            at = block.stmts.len() as i64
+                        }
+                    }
                     at += 1
                 }
             }
-            if used && !paused && at > task.2 + 1 {
+            if !used {
+                continue
+            }
+            if last_pause < 0 && at > task.2 + 1 {
+                walk.async_lent.insert(task.1)
+            } else if last_pause >= 0 && movable && at > last_pause + 1 {
+                // **Started after the pause** (ADR-async-v7 D20, #3042): its
+                // captures cannot be moved, so it starts where the stretch up
+                // to its use has no pause in it. Nothing it reads changes on
+                // the way (NK2104), so starting later is not seen.
+                walk.async_moved.insert(block.stmts[task.2].span.start as i64, block.stmts[last_pause].span.start as i64)
                 walk.async_lent.insert(task.1)
             }
         }
+    }
+
+    /// Whether a lent task's start can be moved over `stmt`: it leaves no
+    /// block, cannot fail and binds none of the names the task `reads` again.
+    fn emit_async_movable_over(ref self, world: ref EmitWorld, stmt: ref Stmt, start: i64, reads: ref collections::BTreeSet[String]) -> bool {
+        if exits_in(stmt) {
+            return false
+        }
+        match stmt {
+            Stmt::Let { names, .. } => {
+                for name in names {
+                    if reads.contains(emit_text(world, name)) {
+                        return false
+                    }
+                }
+            },
+            else => {},
+        }
+        for each in visited_in_stmt(stmt) {
+            let leaves = match each {
+                Expr::Try(_, _) => true,
+                Expr::Return(_, _) => true,
+                Expr::Break(_) => true,
+                Expr::Continue(_) => true,
+                else => self.branch_can_fail(world, start, each),
+            }
+            if leaves {
+                return false
+            }
+        }
+        return true
     }
 
     /// The binding of `async e` the statement `let` at `start` binds, written

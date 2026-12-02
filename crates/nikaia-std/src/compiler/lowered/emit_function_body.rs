@@ -105,8 +105,16 @@ impl EmitState {
         let last = if count == 0 { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;
+        self.emit_async_stretches(world, walk, body);
+        let mut written: Vec<i64> = vec![];
+        let mut at: i64 = 0;
+        while at < count {
+            written.push(at as i64);
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
         let mut i: i64 = 0;
-        for stmt in body.stmts.iter() {
+        for index in emit_async_moved_order(&walk, body, written) {
+            let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
             out.push(&inner_pad);
             let here = tail.at(i, last);
             let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node);
@@ -129,7 +137,7 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
             out.push("\n");
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            i += 1;
         }
         walk.async_keeps = keeps;
         let finished = emit_stmt_finish_rests(walk, rests, &inner_pad);

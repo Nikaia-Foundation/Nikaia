@@ -1329,16 +1329,19 @@ pub struct SharingMoves {
     pub stored_fields: collections::BTreeSet[(i64, String)],
     /// The handles each task duplicates, by its lambda.
     pub task_handles: collections::BTreeSet[(i64, String)],
+    /// **The child tasks that may run on the pool** (ADR-async-v7 D20,
+    /// #3042), by their `async` node: what one uses crosses a thread.
+    pub pooled: collections::BTreeSet[i64],
 }
 
 /// No check ran: every handover by value counts as a duplication site.
 pub fn sharing_moves_unknown() -> SharingMoves {
-    return SharingMoves { known: false, moved: collections::BTreeSet(), stored: collections::BTreeSet(), stored_fields: collections::BTreeSet(), task_handles: collections::BTreeSet() }
+    return SharingMoves { known: false, moved: collections::BTreeSet(), stored: collections::BTreeSet(), stored_fields: collections::BTreeSet(), task_handles: collections::BTreeSet(), pooled: collections::BTreeSet() }
 }
 
 /// What the check of a unit decided about its handles.
 pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
-    return SharingMoves { known: true, moved: facts.moved_handles.clone(), stored: facts.stored_handles.clone(), stored_fields: facts.stored_handle_fields.clone(), task_handles: facts.task_handles.clone() }
+    return SharingMoves { known: true, moved: facts.moved_handles.clone(), stored: facts.stored_handles.clone(), stored_fields: facts.stored_handle_fields.clone(), task_handles: facts.task_handles.clone(), pooled: facts.async_pooled.iter().chain(facts.async_pooled_lent.iter()).collect() }
 }
 
 /// Every `Shared` value in a unit, which count each would get, and the
@@ -1827,9 +1830,19 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
         }
         Expr::Unary { expr, .. } => sharing_expression(expr, asked, holes_of, ty_of, walk),
         Expr::Try(inner, _) => sharing_expression(inner, asked, holes_of, ty_of, walk),
-        Expr::Async(inner, _, within, admission) => {
+        Expr::Async(inner, id, within, admission) => {
             sharing_option(within, asked, holes_of, ty_of, walk)
             sharing_option(admission, asked, holes_of, ty_of, walk)
+            // **A child task that may run on the pool is a crossing**
+            // (ADR-async-v7 D20, #3040, #3042): what it uses, a thread of the
+            // pool reads beside the main line, so a `Shared` it reaches gets
+            // an atomic count and its lock a crossing one (ADR-037 D7,
+            // ADR-threads-v1 D3).
+            if walk.moves.pooled.contains(id.get() as i64) {
+                for named in names_used_by(inner, asked) {
+                    a_crossing_reaches(named, "a child task that runs on the pool uses it", null, asked, walk)
+                }
+            }
             // **A child task borrows what outlives its group** (ADR-async-v7
             // D2), and a plain count read from two threads is a race: a view
             // of a keep a child task uses is a crossing (ADR-tether-v1 D28).

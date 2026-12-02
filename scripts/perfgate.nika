@@ -458,7 +458,7 @@ fn main() throws {
 		} else if c.instructions * 10000 > recorded * (10000 + hundredths(row.tolerance)) {
 			said = f"{said} over {row.tolerance}%"
 			red.push(row.name.clone())
-		} else if c.instructions * 10 < row.instructions * 9 {
+		} else if c.instructions * 10 < recorded * 9 {
 			said = f"{said} under 10%"
 			stale.push(row.name.clone())
 		}

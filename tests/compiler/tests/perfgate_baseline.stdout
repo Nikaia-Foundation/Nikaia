@@ -82,6 +82,12 @@ PERF a 1031 1010 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00
 Perf: red a
 exit 1
+== counter: higher row line
+Perf: basis perf-aarch64
+PERF a 1000 1010 -0.99
+PERF b.nikaia 460 500 -8.00
+Perf: green
+exit 0
 == callgrind after the counter's bless
 Perf: basis callgrind-x86_64
 PERF a 1010 1010 +0.00

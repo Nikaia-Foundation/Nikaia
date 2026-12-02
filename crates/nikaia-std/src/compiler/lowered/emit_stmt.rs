@@ -222,7 +222,7 @@ impl EmitState {
         let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;
-        let order = host.order_of(block);
+        let order = emit_async_moved_order(&walk, block, host.order_of(block));
         let mut pos: i64 = 0;
         while ((pos) as usize) < order.len() {
             let i = *unsafe { nikaia_std::proven::read(&order, (pos) as usize) };
@@ -1608,5 +1608,22 @@ pub(crate) fn emit_stmt_replaced(plan: &BufferPlan, at: i64) -> bool {
         if buffer == at { return true; }
     }
     false
+}
+
+pub(crate) fn emit_async_moved_order(walk: &EmitWalk, block: &Block, order: Vec<i64>) -> Vec<i64> {
+    if walk.async_moved.is_empty() { return order; }
+    let mut out: Vec<i64> = vec![];
+    out.reserve(order.iter().size_hint().0); for i in order.iter() {
+        let i = nikaia_std::num::value(i);
+        if walk.async_moved.contains_key(&(nikaia_std::index::get(&block.stmts, nikaia_std::index::at(i)).span.start as i64)) { continue; }
+        out.push(i);
+        let here = unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64;
+        let mut task: i64 = 0;
+        for each in block.stmts.iter() {
+            if nikaia_std::index::or(walk.async_moved.get(&(each.span.start as i64)), || -1) == here { out.push(task); }
+            task = unsafe { nikaia_std::proven::add::<i64>(task, 1) };
+        }
+    }
+    out
 }
 

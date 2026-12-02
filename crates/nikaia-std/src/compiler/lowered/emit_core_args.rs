@@ -1661,21 +1661,57 @@ impl EmitState {
         }
         for task in started.iter() {
             if !self.facts.async_pooled_lent.contains(&task.1) { continue; }
-            let mut at = task.2 + 1;
+            let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new();
+            names_in_statement(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(task.2)).node, world.words, &mut reads);
+            let mut at = unsafe { nikaia_std::proven::add::<i64>(task.2, 1) };
             let mut used = false;
-            let mut paused = false;
-            while at < block.stmts.len() as i64 && !used && !paused {
-                let stmt = &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(at)).node;
+            let mut last_pause: i64 = -1;
+            let mut movable = true;
+            while at < block.stmts.len() as i64 && !used {
+                let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;
                 let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
                 names_in_statement(stmt, world.words, &mut named);
                 if named.contains(nikaia_std::index::as_text(&task.0)) { used = true; } else {
+                    let mut paused = false;
                     for each in visited_in_stmt(stmt) { if self.expr_pauses(world, each) { paused = true; } }
                     for other in started.iter() { if other.1 != task.1 && other.2 < at && named.contains(nikaia_std::index::as_text(&other.0)) && !self.facts.async_pooled.contains(&other.1) && !self.facts.async_pooled_lent.contains(&other.1) { paused = true; } }
+                    if !self.emit_async_movable_over(world, stmt, unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64, &reads) { movable = false; }
+                    if paused {
+                        last_pause = at;
+                        if !movable { at = block.stmts.len() as i64; }
+                    }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
             }
-            if used && !paused && at > unsafe { nikaia_std::proven::add::<i64>(task.2, 1) } { walk.async_lent.insert(task.1); }
+            if !used { continue; }
+            if last_pause < 0 && at > unsafe { nikaia_std::proven::add::<i64>(task.2, 1) } { walk.async_lent.insert(task.1); } else if last_pause >= 0 && movable && at > last_pause + 1 {
+                walk.async_moved.insert(unsafe { nikaia_std::proven::read(&block.stmts, (task.2) as usize) }.span.start as i64, unsafe { nikaia_std::proven::read(&block.stmts, (last_pause) as usize) }.span.start as i64);
+                walk.async_lent.insert(task.1);
+            }
         }
+    }
+    pub(crate) fn emit_async_movable_over(&self, world: &EmitWorld<'_, '_, '_, '_>, stmt: &Stmt, start: i64, reads: &collections::BTreeSet<String>) -> bool {
+        if exits_in(stmt) { return false; }
+        match stmt {
+            Stmt::Let { names, .. } => {
+                for name in names.iter() {
+                    let name = *name;
+                    if reads.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { return false; }
+                }
+            },
+            _ => { },
+        }
+        for each in visited_in_stmt(stmt) {
+            let leaves = match each {
+                Expr::Try(_, _) => true,
+                Expr::Return(_, _) => true,
+                Expr::Break(_) => true,
+                Expr::Continue(_) => true,
+                _ => self.branch_can_fail(world, start, each),
+            };
+            if leaves { return false; }
+        }
+        true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
