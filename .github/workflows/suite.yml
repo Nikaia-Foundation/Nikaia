@@ -234,31 +234,6 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-      # **Probe: perfgate on the release build** (owner, 2026-12-02, an
-      # experiment): the same `check` rows as the perf job's probe, counted
-      # with `instructions:u` on this job's incremental release binary
-      # instead of the one-unit `perf` build. Read per commit against the perf
-      # job's probe: whether the release count jumps between commits more than
-      # the rows' tolerance. After the upload, so the shards do not wait. It
-      # never fails the job.
-      - name: Probe perf stat on the release build
-        if: inputs.arch == 'x64'
-        continue-on-error: true
-        run: |
-          grep -m1 'model name' /proc/cpuinfo || true
-          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
-          sudo sysctl -w kernel.perf_event_paranoid=1 || true
-          perf --version || exit 0
-          # Row names kept out of the literal script-path form, as in the
-          # perf job's probe (drive_workflow_scripts reads that form).
-          for row in s/drive s/gate benches/game/game; do
-            row="${row/#s\//scripts/}.nika"
-            echo "== check --bounds $row"
-            perf stat -x, -r 3 -e instructions:u,task-clock \
-              target/release/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
-            cat probe.txt
-          done
-
       # On `develop` only, as the build (#2087).
       - name: Save the solver's rustc store
         if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
