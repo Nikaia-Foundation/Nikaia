@@ -2316,7 +2316,7 @@ signature = "(a: ref Vec[i64], b: ref Vec[i64]) -> i64"
 
 [fn."lg_form_coefficient"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["form: borrowed"]
 signature = "(form: ref Vec[i64], rank: i64) -> i64"
