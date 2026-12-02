@@ -722,15 +722,24 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
             Expr::ListLit { items, .. } => items.len() > 0,
             else => false,
         }
+        // **And a cut of a list of plain values** (#3072): `out.extend(xs[a..<b])`
+        // is one copy of the run, not a push per item.
+        let a_cut = match args[0] {
+            Expr::Index { index: Expr::Range { .. }, .. } => true,
+            else => false,
+        }
+        let plain_items = match on {
+            Ty::Named { args: held, .. } => held.len() == 1 && a_copy_by_value(held[0]),
+            else => false,
+        }
+        if a_cut && plain_items {
+            state.facts.slice_extends.insert(id_of(args[0]) as i64)
+        }
         if written_out {
             state.facts.array_literals.insert(id_of(args[0]) as i64)
             // Of numbers, `bool`s or characters it is copied in one run
             // (`extend_from_slice`): one check of the room, one length.
-            let plain = match on {
-                Ty::Named { args: held, .. } => held.len() == 1 && a_copy_by_value(held[0]),
-                else => false,
-            }
-            if plain {
+            if plain_items {
                 state.facts.slice_extends.insert(id_of(args[0]) as i64)
             }
         }

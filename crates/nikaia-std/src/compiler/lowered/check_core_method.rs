@@ -526,13 +526,18 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             Expr::ListLit { items, .. } => !items.is_empty(),
             _ => false,
         };
+        let a_cut = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
+            _ => false,
+        };
+        let plain_items = match on {
+            Ty::Named { args: ref held, .. } => held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
+            _ => false,
+        };
+        if a_cut && plain_items { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
         if written_out {
             state.facts.array_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64);
-            let plain = match on {
-                Ty::Named { args: ref held, .. } => held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
-                _ => false,
-            };
-            if plain { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+            if plain_items { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
         }
     }
     let bytes = match on {

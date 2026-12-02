@@ -875,9 +875,10 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
             if alts.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(alts, || vec![].into())); }
         },
-        Expr::MethodCall { args, config, receiver, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
+        Expr::MethodCall { args, config, receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             for arg in args.iter() { prover_call_results(walk, arg, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of); }
+            if config.is_empty() && prover_min_max(walk, expr, receiver, method, args, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of) { return; }
             if top { return; }
             let callee = match prover_method_callee(&walk, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
             let target = match prover_summed_function(program, words, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -891,6 +892,24 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
         },
         _ => { },
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prover_min_max(walk: &mut ProverWalk, expr: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn FnMut(&str) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn FnMut(&Expr) -> String) -> bool {
+    let picked = words.resolve(method);
+    if args.len() != 1 || picked != "min" && picked != "max" { return false; }
+    let callee = prover_method_callee(&walk, receiver);
+    if callee.is_some() && prover_summed_function(program, words, nikaia_std::index::or(callee.as_deref(), || "")).is_some() { return false; }
+    prover_call_results(walk, receiver, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of);
+    let a = match lin_term(receiver, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let b = match lin_term(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let name = call_result_name(expr);
+    scope.rebind(&walk.arena, &name);
+    let result = walk.arena.var(&name);
+    for fact in min_max_facts(&mut walk.arena, picked, result, a, b) { scope.facts.push(fact); }
+    scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+    true
 }
 
 pub(crate) fn prover_method_callee(walk: &ProverWalk, receiver: &Expr) -> Option<String> {
@@ -3147,7 +3166,7 @@ pub(crate) fn prover_a_call(walk: &mut ProverWalk, callee: &str, call: i64, args
     let caller = carrying_function((at.function).as_deref());
     if caller.is_some() { walk.state.edges.insert((nikaia_std::index::or(caller, || "".into()), nikaia_std::block::Text::from(callee.to_string()))); }
     let told = walk.findings.len() as i64;
-    if !walk.state.in_test && prover_an_argument_calls(args) {
+    if !walk.state.in_test && prover_an_argument_calls(args, words) {
         let mut here = scope.clone();
         for arg in args.iter() { prover_call_results(walk, arg, false, &mut here, program, words, own, &mut *unaliased, &mut *condition, &mut *written_of); }
         prover_call_precondition(walk, callee, call, args, config, span, &here, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *written_of, &mut *condition);
@@ -3165,17 +3184,18 @@ pub(crate) fn prover_a_call(walk: &mut ProverWalk, callee: &str, call: i64, args
     }
 }
 
-pub(crate) fn prover_an_argument_calls(args: &[Expr]) -> bool {
-    for arg in args.iter() { if prover_reads_a_call(arg) { return true; } }
+pub(crate) fn prover_an_argument_calls(args: &[Expr], words: &winnow_grammar::InternerContext) -> bool {
+    for arg in args.iter() { if prover_reads_a_call(arg, words) { return true; } }
     false
 }
 
-pub(crate) fn prover_reads_a_call(expr: &Expr) -> bool {
+pub(crate) fn prover_reads_a_call(expr: &Expr, words: &winnow_grammar::InternerContext) -> bool {
     match expr {
         Expr::Call { .. } => true,
-        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); prover_reads_a_call(lhs) || prover_reads_a_call(rhs) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr) },
+        Expr::MethodCall { method, args, .. } => { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") },
+        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr, words) },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr, words) },
         _ => false,
     }
 }

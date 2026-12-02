@@ -1,0 +1,9 @@
+error[NK1193]: This pattern looks inside field `left` of `Shape::Pair`, which holds its own type, inside a part that is itself behind a pointer, and patterns can't look that far yet.
+   --> tests/boxed_named_field_pattern_too_deep.nika:11:5
+    |
+ 11 |     return match s {
+    |     ^^^^^^^^^^^^^^^^
+    |
+    = note: A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`.
+    = help: Bind the part to a name here, and `match` on that name inside the arm.
+1 type error
