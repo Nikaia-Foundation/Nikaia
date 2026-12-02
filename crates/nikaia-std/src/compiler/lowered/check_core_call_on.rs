@@ -970,6 +970,10 @@ pub(crate) fn check_core_call_on_names_fit(name: &str, args: &[Ty], wanted: &str
         return check_core_call_on_may_fit(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&wanted_args, (0) as usize) });
     }
     if name != wanted && !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) { return true; }
+    if name == wanted && a_handle_name(name) && (args.len() as i64) != wanted_args.len() as i64 {
+        let made = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false };
+        return made.fits(&Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: wanted_args.copy_owned(), view: false });
+    }
     if name != wanted || (args.len() as i64) != wanted_args.len() as i64 { return false; }
     for (one, other) in args.iter().zip(wanted_args.iter()) { if !check_core_call_on_may_fit(one, other) { return false; } }
     true

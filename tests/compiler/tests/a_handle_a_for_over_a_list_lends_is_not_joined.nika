@@ -1,0 +1,13 @@
+// A `for` over a list lends its elements (ADR-094 D4): `join()` takes the
+// handle itself, and the list still holds it, so it is `NK2106` (#2913),
+// not rustc's move out of a borrow. The handles are taken out by `pop`.
+
+fn main() throws {
+    let mut handles: Vec[TaskHandle[i64]] = []
+    let t: TaskHandle[i64] = async(detached) fn { 10 }
+    handles.push(t)
+    for h in handles {
+        let v: i64 = h.join()
+        println(v)
+    }
+}
