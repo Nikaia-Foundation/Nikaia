@@ -1206,9 +1206,16 @@ fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scop
         // **A method of this program's own `impl` in a value** (ADR-359
         // D14): its result a name of its own with the method's summary, as
         // a call by name's, `self.kind(t) == 0` as `kind(t) == 0`.
-        Expr::MethodCall { args, config, receiver, .. } => {
+        Expr::MethodCall { args, config, receiver, method, .. } => {
             for arg in args {
                 prover_call_results(walk, arg, false, scope, program, words, own, unaliased, condition, written_of)
+            }
+            // **`a.min(b)` and `a.max(b)` of whole numbers** (#3068), as the
+            // bounds walk reads them (#1516, #1514), the value's own too:
+            // `let take = (n - pos).min(4)` is at most 4 and at least 1
+            // where `pos < n`.
+            if config.is_empty() && prover_min_max(walk, expr, receiver, method, args, scope, program, words, own, unaliased, condition, written_of) {
+                return
             }
             if top {
                 return
@@ -1229,6 +1236,33 @@ fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scop
         },
         else => {},
     }
+}
+
+/// **The result of `a.min(b)` or `a.max(b)` a name of its own** (#3068),
+/// with what `min_max_facts` says of it, where both numbers are terms of
+/// whole numbers; `false`, and nothing known, for any other call.
+fn prover_min_max(mut walk: ProverWalk, expr: ref Expr, receiver: ref Expr, method: winnow_grammar::Symbol, args: ref Vec[Expr], mut scope: ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, unaliased: fn(ref String) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync, written_of: fn(ref Expr) -> String sync) -> bool {
+    let picked = words.resolve(method)
+    if args.len() != 1 || (picked != "min" && picked != "max") {
+        return false
+    }
+    // A method of this program's own is its own summary's.
+    let callee = prover_method_callee(walk, receiver)
+    if callee != null && prover_summed_function(program, words, callee ?? "") != null {
+        return false
+    }
+    prover_call_results(walk, receiver, false, scope, program, words, own, unaliased, condition, written_of)
+    let a = lin_term(receiver, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return false
+    let b = lin_term(args[0], words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return false
+    let name = call_result_name(expr)
+    scope.rebind(walk.arena, name)
+    let result = walk.arena.var(name)
+    for fact in min_max_facts(walk.arena, picked, result, a, b) {
+        scope.facts.push(fact)
+    }
+    scope.ints.insert(name.clone())
+    scope.loose.insert(name.clone())
+    return true
 }
 
 /// **The method a call `x.m(…)` reaches, as the checker resolved it**
@@ -4402,7 +4436,7 @@ fn prover_a_call(mut walk: ProverWalk, callee: ref String, call: i64, args: ref 
     // an `assert` (ADR-314 D3): what its callee ensures holds of it, and its
     // summary answers a precondition what is known leaves open (ADR-359 D2,
     // D14) - `need(kind(m) + 1)`.
-    if !walk.state.in_test && prover_an_argument_calls(args) {
+    if !walk.state.in_test && prover_an_argument_calls(args, words) {
         let mut here = scope.clone()
         for arg in args {
             prover_call_results(walk, arg, false, here, program, words, own, unaliased, condition, written_of)
@@ -4425,21 +4459,23 @@ fn prover_a_call(mut walk: ProverWalk, callee: ref String, call: i64, args: ref 
 }
 
 /// Whether an argument holds a call, in the arithmetic the prover reads.
-fn prover_an_argument_calls(args: ref Vec[Expr]) -> bool {
+fn prover_an_argument_calls(args: ref Vec[Expr], words: ref winnow_grammar::InternerContext) -> bool {
     for arg in args {
-        if prover_reads_a_call(arg) {
+        if prover_reads_a_call(arg, words) {
             return true
         }
     }
     return false
 }
 
-fn prover_reads_a_call(expr: ref Expr) -> bool {
+fn prover_reads_a_call(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
     return match expr {
         Expr::Call { .. } => true,
-        Expr::Binary { lhs, rhs, .. } => prover_reads_a_call(lhs) || prover_reads_a_call(rhs),
-        Expr::Unary { expr, .. } => prover_reads_a_call(expr),
-        Expr::Cast { expr, .. } => prover_reads_a_call(expr),
+        // `a.min(b)` and `a.max(b)` are names of their own there (#3068).
+        Expr::MethodCall { method, args, .. } => args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max"),
+        Expr::Binary { lhs, rhs, .. } => prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words),
+        Expr::Unary { expr, .. } => prover_reads_a_call(expr, words),
+        Expr::Cast { expr, .. } => prover_reads_a_call(expr, words),
         else => false,
     }
 }

@@ -1,0 +1,34 @@
+// The precondition prover reads `a.min(b)` and `a.max(b)` of whole numbers
+// as the bounds walk does (#3068, #1516, #1514): at most (at least) each of
+// the two, and one of them. `(n - pos).min(4)` inside `while pos < n` is
+// between 1 and 4, bound to a name or handed on directly, and
+// `(pos - 2).max(0)` is not below 0.
+
+fn put(mut out: Vec[u8], take: i64) {
+    assert(1 <= take && take <= 4)
+    out.push(take as u8)
+}
+
+fn back(mut out: Vec[u8], at: i64) {
+    assert(0 <= at)
+    out.push(at as u8)
+}
+
+fn grows(data: Vec[u8]) -> i64 {
+    let mut out: Vec[u8] = []
+    let n = data.len()
+    let mut pos = 0
+    while pos < n {
+        let take = (n - pos).min(4)
+        put(out, take)
+        put(out, (n - pos).min(4))
+        back(out, (pos - 2).max(0))
+        pos += take
+    }
+    return out.len()
+}
+
+fn main() throws {
+    let d: Vec[u8] = [1, 2, 3, 4, 5]
+    println(f"{grows(d)}")
+}
