@@ -63,6 +63,32 @@ where
     }
 }
 
+/// A task's body that runs on another thread, boxed, with no lifetime of
+/// what it borrows.
+pub type Sent<R> = Box<dyn FnOnce() -> R + Send>;
+
+/// `body`, a task's body for another thread, with the lifetime `'b` of what
+/// it borrows erased (ADR-async-v7 D20, #3042).
+///
+/// # Safety
+///
+/// The returned body has been called and has returned, or has been dropped,
+/// before anything it borrows for `'b` is changed, moved or dropped. The
+/// generated code upholds it so: it hands the body to
+/// `nikaia_std::task::on_pool_lent` at once, whose handle waits for the body
+/// to end where it is dropped (its value read, or the stretch left by a
+/// crash or a cancel); the handle lives in the task's group, which ends
+/// before the bindings the task names; and the checker refuses every change
+/// or move of a binding the task names until its join (D8).
+pub unsafe fn erase_sent<'b, R>(body: impl FnOnce() -> R + Send + 'b) -> Sent<R> {
+    let made: Box<dyn FnOnce() -> R + Send + 'b> = Box::new(body);
+    // SAFETY: both types are the same box of the same trait object, apart
+    // from the lifetime bound; a vtable does not depend on lifetimes, so the
+    // layout is the same. That nothing borrowed for `'b` is used after `'b`
+    // ends is the caller's guarantee.
+    unsafe { core::mem::transmute::<Box<dyn FnOnce() -> R + Send + 'b>, Sent<R>>(made) }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -163,5 +189,19 @@ mod tests {
             drop(task);
         }
         assert_eq!(total, 5);
+    }
+
+    #[test]
+    fn a_body_sent_to_a_thread_reads_until_it_is_joined() {
+        let mut items = vec![1, 2, 3];
+        {
+            let read = &items;
+            // SAFETY: the thread is joined before `items` changes.
+            let body = unsafe { erase_sent(move || read.len()) };
+            let len = std::thread::spawn(body).join().unwrap_or(0);
+            assert_eq!(len, 3);
+        }
+        items.push(4);
+        assert_eq!(items, vec![1, 2, 3, 4]);
     }
 }

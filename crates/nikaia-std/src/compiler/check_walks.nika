@@ -606,6 +606,9 @@ impl CheckState {
             }
             if !again {
                 self.facts.async_pooled.insert(task)
+            } else {
+                // **Read again: borrowed for one stretch** (#3042).
+                self.facts.async_pooled_lent.insert(task)
             }
         }
     }

@@ -3075,6 +3075,114 @@ impl<T> std::future::Future for OnPool<T> {
     }
 }
 
+/// **A child task that never pauses and borrows from the main line, on the
+/// pool from its start**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
+/// #3042): at `user_parallelism = yes` the lowering hands it here where it
+/// reads the main line's values in place, and only where no statement from
+/// its start to its first use pauses (the stretch the task runs beside). Its
+/// value arrives as a future like [`on_pool`]'s. Its body comes with the
+/// lifetime of what it borrows erased (`joined::erase_sent`, ADR-218), and
+/// this handle upholds that erase: dropped before the task ended (a crash of
+/// the main line inside the stretch, a cancel), it waits for it, so no
+/// borrowed value is gone while the task still reads it.
+pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLent<T> {
+    let lent = std::sync::Arc::new(Lent {
+        landing: std::sync::Mutex::new(LentLanding {
+            value: None,
+            waker: None,
+            done: false,
+        }),
+        ended: std::sync::Condvar::new(),
+    });
+    if rayon::current_thread_index().is_some() {
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        let mut held = locked(&lent.landing);
+        held.value = Some(value);
+        held.done = true;
+        drop(held);
+        return OnPoolLent { lent };
+    }
+    let budget = task_block::budget_of_running();
+    let theirs = lent.clone();
+    rayon::spawn(move || {
+        let value = pooled(budget, body);
+        let waker = {
+            let mut held = locked(&theirs.landing);
+            held.value = Some(value);
+            held.done = true;
+            theirs.ended.notify_all();
+            held.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    });
+    OnPoolLent { lent }
+}
+
+/// Where a task of [`on_pool_lent`] leaves its value, and whether it ended.
+struct LentLanding<T> {
+    value: Option<Result<(T, usize), PoolCrash>>,
+    waker: Option<std::task::Waker>,
+    done: bool,
+}
+
+/// A task of [`on_pool_lent`]'s landing and the signal of its end.
+struct Lent<T> {
+    landing: std::sync::Mutex<LentLanding<T>>,
+    ended: std::sync::Condvar,
+}
+
+/// The value of a task of [`on_pool_lent`], once it has ended.
+pub struct OnPoolLent<T> {
+    lent: std::sync::Arc<Lent<T>>,
+}
+
+impl<T> std::future::Future for OnPoolLent<T> {
+    type Output = T;
+
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<T> {
+        let mut held = locked(&self.lent.landing);
+        match held.value.take() {
+            Some(Ok((value, held_outside))) => {
+                drop(held);
+                if !crate::block::take_over(held_outside) {
+                    crate::block::full()
+                }
+                std::task::Poll::Ready(value)
+            }
+            Some(Err((crash, site))) => {
+                drop(held);
+                panicked_at(site);
+                std::panic::resume_unwind(crash)
+            }
+            None => {
+                held.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+
+impl<T> Drop for OnPoolLent<T> {
+    fn drop(&mut self) {
+        let mut held = locked(&self.lent.landing);
+        while !held.done {
+            held = self
+                .lent
+                .ended
+                .wait(held)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        let rest = held.value.take();
+        drop(held);
+        drop(rest);
+    }
+}
+
 /// A scope's lock: a task that panicked holding it changed nothing it guards.
 fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
