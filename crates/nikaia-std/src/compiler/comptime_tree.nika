@@ -8,6 +8,7 @@
 use std::collections
 use std::fs
 use std::hash
+use std::text
 
 /// The name the sub-program hands the value back under.
 pub comptime VALUE_FN: ref String = "__nikaia_comptime_value"
@@ -767,6 +768,80 @@ pub enum ComptimeDriven {
     NoHandBack,
 }
 
+/// **The words a rustc refusal of a build-time program is handed on in**
+/// (#3087): the checker says it as `NK1343` at its place.
+pub comptime COMPTIME_RUSTC_SAID: ref String = "rustc output: "
+
+/// **What rustc refused in a build-time program, and where** (#3087): its
+/// first error, as `rustc output: …`, and the byte of the unit `unit` the
+/// line it names maps to in the program's site table (`cr_with_driver`), the
+/// run's file `unit` by its place among the run's files; `-1` where it maps
+/// to another file. Nothing where rustc named no line of the
+/// program's own code: one of the driver's `main` or its helpers, or none.
+fn comptime_rustc_refusal(program: ref String, detail: ref String, unit: i64) -> (String, i64)? sync {
+    let mut said: String = ""
+    let mut line = -1
+    for one in detail.lines() {
+        if said == "" {
+            if one.starts_with("error") {
+                let colon = one.find(": ") ?? continue
+                said = one.after(colon.end).clone()
+            }
+            continue
+        }
+        let arrow = one.find("--> ") ?? continue
+        let place = one.after(arrow.end)
+        let parts: Vec[ref String] = place.split(":").collect()
+        if parts.len() < 3 {
+            return null
+        }
+        line = text::parse_i64(parts[parts.len() - 2]) ?? return null
+        break
+    }
+    if said == "" || line < 1 {
+        return null
+    }
+    // The driver's `main` and the helpers after the program map nothing.
+    let opened = program.find("\nfn main() {\n") ?? return null
+    let first = cr_lines(program.before(opened.start).clone()) + 2
+    let close = program.find("\n}\n"; from: opened.start) ?? return null
+    let last = cr_lines(program.before(close.end).clone())
+    if line >= first && line <= last {
+        return null
+    }
+    let helpers = program.find(gr_dump_helpers())
+    if helpers != null && line > cr_lines(program.before((helpers ?? return null).start).clone()) {
+        return null
+    }
+    // The last row of the site table at or above the line.
+    let table = program.find("const __NIKAIA_SITES") ?? return null
+    let shut = program.find("];\n"; from: table.start) ?? return null
+    let mut best = -1
+    let mut at = -1
+    let mut in_unit = -1
+    for row in program.between(table.start, shut.start).lines() {
+        let open = row.find("(") ?? continue
+        let fields: Vec[ref String] = row.after(open.end).split(", ").collect()
+        if fields.len() < 3 {
+            continue
+        }
+        let row_line = text::parse_i64(fields[0]) ?? continue
+        let quoted = fields[1].strip_prefix("\"") ?? continue
+        let named = quoted.strip_prefix(COMPTIME_STOPPED_AT) ?? continue
+        let row_unit = text::parse_i64(named.strip_suffix("\"") ?? continue) ?? continue
+        let byte = text::parse_i64(fields[2].strip_suffix("),") ?? continue) ?? continue
+        if row_line <= line && row_line > best {
+            best = row_line
+            at = byte
+            in_unit = row_unit
+        }
+    }
+    if best < 0 {
+        return null
+    }
+    return (f"{COMPTIME_RUSTC_SAID}{said}", if in_unit == unit { at } else { -1 })
+}
+
 /// What a stop's row names instead of a file (`cr_with_driver`): the file's
 /// place among the program's follows it, and then the byte.
 pub comptime COMPTIME_STOPPED_AT: ref String = "@"
@@ -1059,7 +1134,13 @@ fn comptime_computed[H: ComptimeComputeHost](host: ref H, here: i64, bound: Stri
         CheckWall::NowhereToBuild => not_here(NOWHERE),
         CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
         CheckWall::NoCrossedForm { ty, because } => CheckComputed::NotHere(f"`{ty}` has no form that crosses from build time: {because}"),
-        CheckWall::DidNotBuild { .. } => not_here(COMPTIME_NOT_LOWERED),
+        // **A rustc refusal of the program's own code is said as the
+        // program's** (#3087): at the place of this file it maps to, not as
+        // `NK1127` on each `comptime` of the file.
+        CheckWall::DidNotBuild { detail } => match comptime_rustc_refusal(program, detail, here) {
+            null => not_here(COMPTIME_NOT_LOWERED),
+            (message, at) => CheckComputed::Refused { message: message, at: at },
+        },
         CheckWall::Unwritable { dir } => CheckComputed::NotHere(f"The build-time directory `{dir}` can't be created or written, and a value that runs code is computed only by compiling it and running it"),
         CheckWall::Unreadable { .. } => not_here(COMPTIME_NOT_READ),
     }
