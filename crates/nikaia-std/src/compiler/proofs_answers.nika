@@ -617,7 +617,7 @@ fn proofs_ask_as(
 		if again != null {
 			return again ?? ProofsAsked::Unknown
 		}
-		let found = proofs_search(normal)
+		let found = proofs_search(normal, key)
 		proofs_dump(normal, found.asked)
 		proofs_remember(t, key, found.asked, found.entry)
 		return found.asked
@@ -676,7 +676,7 @@ fn proofs_ask_as(
 		}
 		return ProofsAsked::Unknown
 	}
-	let found = proofs_search(normal)
+	let found = proofs_search(normal, key)
 	proofs_dump(normal, found.asked)
 	proofs_remember(t, key, found.asked, found.entry)
 	let entry = found.entry?.clone()
@@ -942,12 +942,113 @@ pub struct ProofsSearch {
 	pub entry: ProofsEntry?,
 }
 
+/// **The answer to the normal form `key`, from the user cache where it
+/// checks** (ADR-021 D12): one file per question under the cache's `proofs/`,
+/// named by the key in hex, holding the entry as `nikaia.proofs` writes it.
+/// An entry read there is checked as a book's is (D20), so a wrong or torn
+/// file is searched again, and a hit gives what the search would: the same
+/// answer, entry and count of searched questions. Off where `CI` or
+/// `NIKAIA_NO_CACHE` is set, so that CI and its measurements search each.
+fn proofs_search(normal: ref logic::LgNormal, key: ref String) -> ProofsSearch {
+	let path = proofs_cached_path(key) ?? return proofs_solve(normal)
+	let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
+	if held != null {
+		let text = held ?? ""
+		let entry = proofs_cached_entry(text)
+		if entry != null {
+			let read = entry?.clone() ?? ProofsEntry::Unknown("")
+			let asked = proofs_read(normal, read)
+			if asked != null {
+				return ProofsSearch { asked: asked ?? ProofsAsked::Unknown, entry: entry }
+			}
+		}
+	}
+	let found = proofs_solve(normal)
+	let entry = found.entry?.clone() ?? return found
+	let (kind, body) = proofs_entry_text(entry)
+	let dir = path.parent() ?? return found
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return found }
+	// Written whole or not at all: a build beside this one may read it.
+	let partial: fs::Path = f"{path.display()}.part"
+	fs::write(partial, fs::Root::Anywhere, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch { return found }
+	fs::rename(partial, path, fs::Root::Anywhere) catch { fs::remove(partial, fs::Root::Anywhere) catch {} }
+	return found
+}
+
+/// The first line of a file of the user cache's `proofs/`, its format's mark.
+pub comptime PROOFS_CACHED_FORMAT: ref String = "# nikaia.proofs.cached 1"
+
+/// **Where the user cache keeps the answer to `key`**: `$NIKAIA_CACHE_DIR`,
+/// else `$XDG_CACHE_HOME/nikaia`, else `$HOME/.cache/nikaia` (ADR-021 D12),
+/// then `proofs/`, the key's first two hex digits and the key in hex. None
+/// where `CI` or `NIKAIA_NO_CACHE` is set or no directory is known.
+fn proofs_cached_path(key: ref String) -> fs::Path? {
+	if env::var("CI") != null || env::var("NIKAIA_NO_CACHE") != null {
+		return null
+	}
+	let hex = hash::base85n_hex(key) ?? return null
+	let mut dir = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if dir == "" {
+		let xdg = env::var("XDG_CACHE_HOME") ?? ""
+		if xdg != "" {
+			dir = f"{xdg}/nikaia"
+		} else {
+			let home = env::var("HOME") ?? return null
+			dir = f"{home}/.cache/nikaia"
+		}
+	}
+	let shard: String = hex.scalars.take(2).collect()
+	let path: fs::Path = f"{dir}/proofs/{shard}/{hex}"
+	return path
+}
+
+/// The entry a file of the user cache holds, or none where it does not read.
+fn proofs_cached_entry(text: ref String) -> ProofsEntry? {
+	let (first, rest) = text.split_once("\n") ?? return null
+	if first != PROOFS_CACHED_FORMAT {
+		return null
+	}
+	let (kind, body) = rest.trim().split_once(" ") ?? return null
+	return proofs_entry_of(kind, body)
+}
+
+/// **An entry from its kind and body**, as `nikaia.proofs` writes them; none
+/// for a log of the untrimmed format (#2939) or a kind it does not know.
+fn proofs_entry_of(kind: ref String, body: ref String) -> ProofsEntry? {
+	if kind == "proved" && logic::sv_log_untrimmed(body) {
+		return null
+	}
+	if kind == "proved" && logic::sv_log_written(body) {
+		return ProofsEntry::ProvedLog(body.clone())
+	}
+	if kind == "proved" {
+		return ProofsEntry::Proved(body.clone())
+	}
+	if kind == "refuted" {
+		return ProofsEntry::Refuted(body.clone())
+	}
+	if kind == "unknown" {
+		return ProofsEntry::Unknown(body.clone())
+	}
+	return null
+}
+
+/// **An entry's kind and body**, as `nikaia.proofs` writes them.
+fn proofs_entry_text(entry: ref ProofsEntry) -> (String, String) {
+	return match entry {
+		ProofsEntry::Proved(text) => ("proved", text.clone()),
+		ProofsEntry::ProvedLog(text) => ("proved", text.clone()),
+		ProofsEntry::Refuted(text) => ("refuted", text.clone()),
+		ProofsEntry::Unknown(solver) => ("unknown", solver.clone()),
+	}
+}
+
 /// The solvers' answer to the normal form (`sv_ask`: Fourier-Motzkin, then
 /// the new engine where it gives up), and what to record of it. A proof that
 /// does not check is not recorded; the new engine's log is trimmed back
 /// from the empty clause (ADR-270 D19 as amended, #2939) and checked through
 /// its text, as a later build reads it.
-fn proofs_search(normal: ref logic::LgNormal) -> ProofsSearch {
+fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
 	let answer = match logic::sv_ask(normal.arena, normal.facts, normal.goal, logic::lg_budget()) {
 		logic::SvDriven::Answer(answer) => answer,
 		logic::SvDriven::Proved(_, steps) => {
@@ -1309,14 +1410,9 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 		}
 		if line.kind == "proved" && logic::sv_log_untrimmed(line.body) {
 			untrimmed = true
-		} else if line.kind == "proved" && logic::sv_log_written(line.body) {
-			book.entries.insert(line.key.clone(), ProofsEntry::ProvedLog(line.body.clone()))
-		} else if line.kind == "proved" {
-			book.entries.insert(line.key.clone(), ProofsEntry::Proved(line.body.clone()))
-		} else if line.kind == "refuted" {
-			book.entries.insert(line.key.clone(), ProofsEntry::Refuted(line.body.clone()))
 		} else {
-			book.entries.insert(line.key.clone(), ProofsEntry::Unknown(line.body.clone()))
+			let entry = proofs_entry_of(line.kind, line.body) ?? continue
+			book.entries.insert(line.key.clone(), entry)
 		}
 	}
 	if untrimmed {
@@ -1334,28 +1430,8 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 		if !book.asked.contains(key) {
 			continue
 		}
-		let line = match entry {
-			ProofsEntry::Proved(text) => PbLine {
-				key: key.clone(),
-				kind: "proved",
-				body: text.clone(),
-			},
-			ProofsEntry::ProvedLog(text) => PbLine {
-				key: key.clone(),
-				kind: "proved",
-				body: text.clone(),
-			},
-			ProofsEntry::Refuted(text) => PbLine {
-				key: key.clone(),
-				kind: "refuted",
-				body: text.clone(),
-			},
-			ProofsEntry::Unknown(solver) => PbLine {
-				key: key.clone(),
-				kind: "unknown",
-				body: solver.clone(),
-			},
-		}
+		let (kind, body) = proofs_entry_text(entry)
+		let line = PbLine { key: key.clone(), kind: kind, body: body }
 		lines.push(line)
 	}
 	for (place, parts) in book.invariants.iter() {
