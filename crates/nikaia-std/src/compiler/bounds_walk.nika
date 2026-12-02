@@ -415,6 +415,13 @@ struct BoundsWalk {
 	/// byte each starts at, on the visit being walked: a check after one is
 	/// not asked through it again (ADR-361 D4, #1383).
 	settled_loops: collections::BTreeSet[i64],
+	/// **How deep the walk is in a trial walk past a loop** (ADR-361 D10,
+	/// #2918): a walk past a loop inside one does not walk its statements
+	/// again with that loop's invariant, so each recurses once, not twice.
+	past_trial: i64,
+	/// **How many invariant searches past a loop a trial walk left out**:
+	/// where one did, the walk that stands is walked again in full.
+	past_skipped: i64,
 	/// **What held where a `bool` name was set `true`** (ADR-361 D4, #1634),
 	/// by the name: a loop that sets a flag offers `!flag || fact` for each
 	/// fact that reads a name it changes, so what held where the flag went up
@@ -1000,6 +1007,8 @@ fn bounding_new(
 		turns: [],
 		leaving: collections::BTreeSet(),
 		settled_loops: collections::BTreeSet(),
+		past_trial: 0,
+		past_skipped: 0,
 		flagged: collections::BTreeMap(),
 		typed: collections::BTreeMap(),
 		rules: [],
@@ -6639,6 +6648,12 @@ fn bounding_held_same(map: ref collections::BTreeMap[String, Vec[i64]], key: ref
 /// names (the same portfolio as for a goal inside it), and the statements
 /// after it are walked again from what holds past the loop with it. That
 /// walk stands only where it proves more.
+///
+/// Both walks of the statements after the loop are trials (#2918): a loop
+/// among them whose invariant settles is walked past once, without the
+/// walk with it (`past_trial`), and only the walk that stands is walked
+/// again in full where a trial left such a walk out (`past_skipped`). So each loop's statements after it recurse
+/// once, and loops in a row cost their square, not 2^n.
 fn bounding_past_loop(
 	mut walk: BoundsWalk,
 	block: ref Block,
@@ -6657,9 +6672,13 @@ fn bounding_past_loop(
 	let poisoned = walk.poisoned.clone()
 	bounding_stmt(walk, stmt, facts, context, program, words, ask)
 	let past = bounding_mark(walk, facts, bound)
+	let skipped = walk.past_skipped
+	walk.past_trial += 1
 	let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
+	walk.past_trial -= 1
+	let plain_whole = walk.past_skipped == skipped
 	if walk.open == past.open || walk.settled_loops.contains(start) {
-		return leaves
+		return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
 	}
 	let changed = bounding_loop_changed(stmt, context, words)
 	let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
@@ -6693,7 +6712,7 @@ fn bounding_past_loop(
 		only_flags = past.open
 	}
 	if wanted.is_empty() {
-		return leaves
+		return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
 	}
 	let end = bounding_mark(walk, facts, bound)
 	let found = bounding_loop_invariant(
@@ -6713,6 +6732,13 @@ fn bounding_past_loop(
 	)
 	if found != null {
 		let invariant = found ?? return leaves
+		if invariant.settled && walk.past_trial > 0 {
+			// A trial walks the statements after this loop once: the walk
+			// that stands walks them with the invariant (#2918).
+			bounding_back(walk, facts, bound, end)
+			walk.past_skipped += 1
+			return leaves
+		}
 		if invariant.settled {
 			// The walk past the loop without its invariant does not stand
 			// here: what it joined and added goes, what the search added
@@ -6723,15 +6749,58 @@ fn bounding_past_loop(
 			facts.facts = invariant.past.facts.clone()
 			facts.ints = invariant.past.ints.clone()
 			bounding_loop_left(walk, facts, invariant.guesses, changed)
+			let base = bounding_mark(walk, facts, bound)
+			let skipped_again = walk.past_skipped
+			walk.past_trial += 1
 			let again = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
+			walk.past_trial -= 1
 			if bounding_proven_count(walk.proven) > bounding_proven_count(end.proven) {
+				let whole = bounding_past_whole(
+					walk,
+					block,
+					from,
+					facts,
+					bound,
+					base,
+					again,
+					walk.past_skipped == skipped_again,
+					context,
+					program,
+					words,
+					ask,
+				)
 				bounding_loop_found(walk, start, invariant)
-				return again
+				return whole
 			}
 		}
 	}
 	bounding_back(walk, facts, bound, end)
-	return leaves
+	return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
+}
+
+/// **The statements after a loop, as the walk that stands walks them**
+/// (#2918): a trial's result `leaves` where it left no search out
+/// (`whole`) or the walk is itself a trial, else walked again in full from
+/// `mark`.
+fn bounding_past_whole(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	from: i64,
+	mut facts: BoundsFacts,
+	mut bound: Vec[String],
+	mark: ref BoundsMark,
+	leaves: bool,
+	whole: bool,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	if whole || walk.past_trial > 0 {
+		return leaves
+	}
+	bounding_back(walk, facts, bound, mark)
+	return bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
 }
 
 /// **Whether `guesses` could pay for a walk**: a goal left open since the
