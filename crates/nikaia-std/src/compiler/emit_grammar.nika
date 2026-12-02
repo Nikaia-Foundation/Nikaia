@@ -799,8 +799,17 @@ impl EmitState {
                     // (#2254). Through `Ctx::cx_mut` as the backend does,
                     // since in a grammar with a `@stream` entry `input.state`
                     // is the generic context `C: Ctx` (winnow-grammar d5eb090).
+                    // **A rule that emits binds it as the backend does**
+                    // (winnow-grammar ADR 28, 3e6ec7d): an `Act` over the
+                    // input's context, whose `emit` reaches the step's typed
+                    // sink; the context itself drops an emit, and panics
+                    // while an `_each` parse runs.
                     if as_texts.len() > 0 || (positions && as_spans.len() > 0) {
-                        prelude = f"{prelude}let _state = ::winnow_grammar::Ctx::cx_mut(&mut input.state); "
+                        if grammar_rule_emits(rule) {
+                            prelude = f"{prelude}let _state = &mut ::winnow_grammar::Act(&mut input.state); "
+                        } else {
+                            prelude = f"{prelude}let _state = ::winnow_grammar::Ctx::cx_mut(&mut input.state); "
+                        }
                     }
                     // A grammar action is the rule's own body: what it ends
                     // in is what the rule hands back, so a `return` there is
