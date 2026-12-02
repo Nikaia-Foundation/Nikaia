@@ -1046,6 +1046,10 @@ impl EmitState {
         if op == null {
             match target {
                 Expr::Index { base, index, .. } => {
+                    if self.facts.cut_writes.contains_key(node_key(base)) {
+                        self.emit_stmt_cut_write(world, walk, out, host, base, index, value, depth, flow, scope)
+                        return
+                    }
                     self.emit_stmt_assign_index(world, walk, out, host, base, index, value, span, depth, flow, scope)
                     return
                 },
@@ -1220,6 +1224,112 @@ impl EmitState {
             out.push("; __nikaia_value }")
         }
         out.push(";")
+    }
+
+    /// **`xs[a..<b] = src` copies `src`'s items into the cut**
+    /// (ADR-collections-v4 D44, #3093): `copy_from_slice` (`clone_from_slice`
+    /// where they do not copy by value), which stops the program where the
+    /// lengths differ, on the cut, which stops it where the cut lies outside.
+    /// A cut and a length the walk proved are `proven::copy`, without either
+    /// check. The value first, lent, as it reads (a `Bytes` cut is its
+    /// slice), then the cut's ends, so neither reads the list while it is
+    /// lent `mut` (ADR-collections-v4 D13). A cut of the same list is
+    /// `copy_within`, after the same two checks.
+    fn emit_stmt_cut_write[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, base: ref Expr, index: ref Expr, value: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        let copies = self.facts.cut_writes.get(node_key(base)) ?? true
+        let mut lent_on = false
+        match base {
+            Expr::Variable(name, _) => {
+                lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+            },
+            else => {}
+        }
+        let own = match value {
+            Expr::Index { base: from, index: Expr::Range { .. }, .. } => copies && emit_stmt_same_place(world, base, from),
+            else => false,
+        }
+        let proven = copies && !own && self.proven_indices.contains(node_key(base))
+        out.push("{ ")
+        if !own {
+            out.push("let __nikaia_stored = &")
+            self.emit_expr_written(world, walk, out, host, value, depth, flow, scope)
+            out.push("; ")
+        } else {
+            match value {
+                Expr::Index { index: from, .. } => self.emit_stmt_cut_ends(world, walk, out, host, from, "__nikaia_from", false, depth, flow, scope),
+                else => {},
+            }
+        }
+        self.emit_stmt_cut_ends(world, walk, out, host, index, "__nikaia_cut", proven, depth, flow, scope)
+        if own {
+            // `copy_within` stops where the run read lies outside, or the
+            // place it goes to; the lengths are compared first.
+            out.push("let __nikaia_count = ")
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)
+            out.push("[__nikaia_cut_start..__nikaia_cut_end].len(); let __nikaia_given = ")
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)
+            out.push("[__nikaia_from_start..__nikaia_from_end].len(); if __nikaia_given != __nikaia_count { panic!(\"copy_from_slice: source slice length ({__nikaia_given}) does not match destination slice length ({__nikaia_count})\") } ")
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)
+            out.push(".copy_within(__nikaia_from_start..__nikaia_from_end, __nikaia_cut_start); }")
+            return
+        }
+        if proven {
+            out.open_unsafe()
+            if lent_on {
+                out.push("nikaia_std::proven::copy(&mut *")
+            } else {
+                out.push("nikaia_std::proven::copy(&mut ")
+            }
+            self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
+            out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)")
+            out.close_unsafe()
+            out.push("; }")
+            return
+        }
+        self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)
+        if copies {
+            out.push("[__nikaia_cut_start..__nikaia_cut_end].copy_from_slice(__nikaia_stored); }")
+        } else {
+            out.push("[__nikaia_cut_start..__nikaia_cut_end].clone_from_slice(__nikaia_stored); }")
+        }
+    }
+
+    /// The ends of the cut `index` as `usize`s, bound as `{name}_start` and
+    /// `{name}_end` (the end past the last item): a negative end stops the
+    /// program as a negative index does (`index::at`), unless it is a
+    /// literal.
+    fn emit_stmt_cut_ends[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, index: ref Expr, name: ref String, proven: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        match index {
+            Expr::Range { start, end, inclusive, .. } => {
+                out.push(f"let {name}_start: usize = ")
+                self.emit_stmt_cut_end(world, walk, out, host, start, proven, depth, flow, scope)
+                out.push(f"; let {name}_end: usize = ")
+                self.emit_stmt_cut_end(world, walk, out, host, end, proven, depth, flow, scope)
+                if inclusive {
+                    out.push(" + 1")
+                }
+                out.push("; ")
+            },
+            else => {},
+        }
+    }
+
+    /// One end: proved (`proven`) or never negative, as it is; else
+    /// through `index::at`.
+    fn emit_stmt_cut_end[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, end: ref Expr, proven: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        if only_literals(end) {
+            out.push("(")
+            self.emit_expr(world, walk, out, host, end, depth, flow.inferred(), scope)
+            out.push(") as usize")
+        } else if proven || walk.never_negative(world, scope.function, end) {
+            out.push("(")
+            self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+            out.push(") as usize")
+        } else {
+            out.push("nikaia_std::index::at(")
+            self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+            out.push(")")
+        }
     }
 
     /// `m[k] = v`: **a write through the brackets is not an index** (ADR-080
@@ -2297,4 +2407,20 @@ fn emit_async_moved_order(walk: ref EmitWalk, block: ref Block, order: Vec[i64])
         }
     }
     return out
+}
+
+/// **Whether two places are the same path of names and fields** (#3093):
+/// `out` and `out`, `self.buf` and `self.buf`.
+fn emit_stmt_same_place(world: ref EmitWorld, a: ref Expr, b: ref Expr) -> bool {
+    return match a {
+        Expr::Variable(x, _) => match b {
+            Expr::Variable(y, _) => emit_text(world, x) == emit_text(world, y),
+            else => false,
+        },
+        Expr::Field { base: x, name: f, .. } => match b {
+            Expr::Field { base: y, name: g, .. } => emit_text(world, f) == emit_text(world, g) && emit_stmt_same_place(world, x, y),
+            else => false,
+        },
+        else => false,
+    }
 }
