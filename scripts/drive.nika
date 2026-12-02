@@ -786,6 +786,19 @@ fn drive_merge_wait() -> i64 throws {
 	return text::parse_i64(env::var("NIKAIA_DRIVE_MERGE_WAIT") ?? "") ?? 1800
 }
 
+// One wait step of drive_merge_lock: SECONDS of sleep, or the shell command
+// NIKAIA_DRIVE_MERGE_STEP when it is set, run in place of the sleep. A test
+// names there what the other side does next (removes the lock it holds), so
+// it waits on that event and not on a clock.
+fn drive_merge_step(seconds: String) throws {
+	let step = env::var("NIKAIA_DRIVE_MERGE_STEP") ?? ""
+	if step != "" {
+		process::run("sh", ["-c", step])
+		return
+	}
+	process::run("sleep", [seconds])
+}
+
 // Takes the merge lock for WHAT (`merging origin/develop ...`): waits in 5 s
 // steps while another live driver holds it (printing `MERGE waiting for
 // target/merge.lock: <owner>` once), takes over a dead one's; an owner file
@@ -793,6 +806,7 @@ fn drive_merge_wait() -> i64 throws {
 // `index.lock` and `MERGE_HEAD` to go (another tool's commit, a builder's
 // `git add`), printing `MERGE waiting for .git/<file>` once, and escalates
 // only after drive_merge_wait seconds. Already held by this driver: returns.
+// Each wait step is drive_merge_step's.
 fn drive_merge_lock(what: String) throws {
 	let me = drive_pid()
 	let dir = drive_merge_lock_dir()
@@ -817,7 +831,7 @@ fn drive_merge_lock(what: String) throws {
 			drive_log(f"MERGE waiting for {dir}: {owner}")
 			said = true
 		}
-		process::run("sleep", ["5"])
+		drive_merge_step("5")
 	}
 	let git_dir = process::run("git", ["rev-parse", "--git-dir"]).stdout.trim().clone()
 	let limit = drive_merge_wait()
@@ -829,14 +843,14 @@ fn drive_merge_lock(what: String) throws {
 			if busy == "" && fs::exists(f"{git_dir}/{f}", drive_here()) { busy = f.clone() }
 		}
 		if busy == "" { return }
+		if !told.contains(busy.clone()) {
+			drive_log(f"MERGE waiting for .git/{busy}")
+			told.push(busy.clone())
+		}
 		if drive_now() - start >= limit {
 			drive_escalate(f"{what}: .git/{busy} stayed for {limit} s; another merge or commit in this checkout did not finish")
 		}
-		if !told.contains(busy.clone()) {
-			drive_log(f"MERGE waiting for .git/{busy}")
-			told.push(busy)
-		}
-		process::run("sleep", ["1"])
+		drive_merge_step("1")
 	}
 }
 

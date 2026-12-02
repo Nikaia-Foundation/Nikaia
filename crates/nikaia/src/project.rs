@@ -893,12 +893,7 @@ fn ran_key(settings: &Settings, allowlist: Option<&Path>) -> Option<std::string:
         bundle.stamp,
     );
     let mut vars: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os()
-        .filter(|(name, _)| {
-            let name = name.to_string_lossy();
-            ["NIKAIA_", "RUST", "CARGO"]
-                .iter()
-                .any(|start| name.starts_with(start))
-        })
+        .filter(|(name, _)| project_drive::project_drive_ran_var(&name.to_string_lossy()))
         .collect();
     vars.sort();
     for (name, value) in vars {
