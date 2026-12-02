@@ -40,19 +40,28 @@ nikaia kernels benches/solver-kernels.nika
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
 row check.drive compile 122251832252 2 9c9c4d8fc908ada4 {nikaia} check --bounds scripts/drive.nika
+count perf-aarch64 check.drive 60637427980
 row check.gate compile 2798989770 2 2fde1241626c4a87 {nikaia} check --bounds scripts/gate.nika
+count perf-aarch64 check.gate 1509314584
 row check.game compile 1396571794 2 22de4877e15a984d {nikaia} check --bounds benches/game/game.nika
+count perf-aarch64 check.game 747080570
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 row brc.nikaia run 46938200 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt
+count perf-aarch64 brc.nikaia 22315376
 on callgrind-x86_64 row brc.rust run 130077302 1 7d24c091bebf342a {repo}/target/perf/naive {work}/measurements.txt
 row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
+count perf-aarch64 n-body.nikaia 65089974
 on callgrind-x86_64 row n-body.rust run 1048453866 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
 row spectral-norm.nikaia run 122480374 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
+count perf-aarch64 spectral-norm.nikaia 58003286
 on callgrind-x86_64 row spectral-norm.rust run 79374438 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 619300260 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
+count perf-aarch64 fannkuch-redux.nikaia 239993107
 on callgrind-x86_64 row fannkuch-redux.rust run 72039520 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 893533370 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
+count perf-aarch64 binary-trees.nikaia 431999116
 on callgrind-x86_64 row binary-trees.rust run 275393182 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
 row kernels.nikaia run 1718731996 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
+count perf-aarch64 kernels.nikaia 900390229
 on callgrind-x86_64 row kernels.rust run 2317409654 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
