@@ -716,6 +716,15 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     // constant's items are `&str` below.
     if collection && name == "extend" && args.len() == 1 {
         check_core_method_text_extend(state, world, on, args[0])
+        // **A list written out for `extend` is an array** (#3072): its items
+        // are appended where they stand, and no list is made to hold them.
+        let written_out = match args[0] {
+            Expr::ListLit { items, .. } => items.len() > 0,
+            else => false,
+        }
+        if written_out {
+            state.facts.array_literals.insert(id_of(args[0]) as i64)
+        }
     }
     // **A `Bytes` is cut by a set through `std`'s own `split`** (ADR-375 D3).
     let bytes = match on {
