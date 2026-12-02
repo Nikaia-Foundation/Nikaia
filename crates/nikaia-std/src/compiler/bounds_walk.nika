@@ -11401,42 +11401,56 @@ fn bounding_method(
 		bounding_shift(walk, facts, length, one)
 		return
 	}
-	// **`truncate(n)` with `n` at most the length leaves `n`** (ADR-prover-found-facts-v1
-	// D9): `heap.truncate(last)` after `last = heap.len() - 1`. An `n`
-	// that reads the length itself is not carried past it.
-	if method == "truncate" && count == 1 {
+	// **`truncate(n)` leaves `min(len, n)`, `clear()` 0, `resize(m, v)`
+	// `m`** (ADR-prover-found-facts-v1 D9, #3097): `heap.truncate(last)`
+	// after `last = heap.len() - 1`; `out.resize(w0 + 4 * groups, 0)` after
+	// `w0 = out.len()`. What held of the old length is kept, read of a fresh
+	// name for it that is never negative, so `w0` stays known; a count that
+	// reads the length reads the old one.
+	if (method == "truncate" && count == 1) || (method == "resize" && count == 2) {
 		let to = bounding_lin(walk, args[0], facts, context, program, words)
-		if to != null {
-			let n = to ?? 0
-			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-			walk.arena.variables(n, read)
-			let len = walk.arena.var(length)
-			let within = walk.arena.le(n, len)
-			if !read.contains(length) && bounding_proves(walk, facts, within, ask) {
-				bounding_forget_length(walk, facts, name)
-				let now = walk.arena.var(length)
-				let fact = walk.arena.equal(now, n)
-				bounding_push(walk, facts, fact)
-				return
-			}
+		let old = bounding_new_length(walk, facts, name)
+		let len = walk.arena.var(length)
+		let zero = walk.arena.int(0)
+		let least = walk.arena.ge(len, zero)
+		bounding_push(walk, facts, least)
+		if method == "truncate" {
+			let most = walk.arena.le(len, old)
+			bounding_push(walk, facts, most)
 		}
+		if to == null {
+			return
+		}
+		let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		renamed.insert(length.clone(), old)
+		let n = walk.arena.substitute(to ?? 0, renamed)
+		let cut = walk.arena.equal(len, n)
+		if method == "resize" {
+			// A negative `m` stops the program in the call.
+			bounding_push(walk, facts, cut)
+			return
+		}
+		let within = walk.arena.le(n, old)
+		if bounding_proves(walk, facts, within, ask) {
+			bounding_push(walk, facts, cut)
+			return
+		}
+		let counted = walk.arena.ge(n, zero)
+		if bounding_proves(walk, facts, counted, ask) {
+			let below = walk.arena.le(len, n)
+			bounding_push(walk, facts, below)
+			let kept = walk.arena.equal(len, old)
+			let either = walk.arena.or([cut, kept])
+			bounding_push(walk, facts, either)
+		}
+		return
 	}
 	if method == "clear" && count == 0 {
-		bounding_forget_length(walk, facts, name)
+		bounding_new_length(walk, facts, name)
 		let len = walk.arena.var(length)
 		let zero = walk.arena.int(0)
 		let fact = walk.arena.equal(len, zero)
 		bounding_push(walk, facts, fact)
-		return
-	}
-	if method == "resize" && count == 2 {
-		let to = bounding_lin(walk, args[0], facts, context, program, words)
-		bounding_forget_length(walk, facts, name)
-		if to != null {
-			let len = walk.arena.var(length)
-			let fact = walk.arena.equal(len, to ?? 0)
-			bounding_push(walk, facts, fact)
-		}
 		return
 	}
 	// **`extend(other)` adds `other`'s length** (#383): a name only, whose
@@ -11504,6 +11518,19 @@ fn bounding_method(
 		let fact = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, fact)
 	}
+}
+
+/// **A length about to be set anew** (#3097): what held of it is kept, read
+/// of a fresh name for the old length, which is never negative; the facts
+/// of the length itself are forgotten. Hands back the old length's term.
+fn bounding_new_length(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String) -> i64 {
+	let length = length_of(name)
+	let old = bounding_rename(walk, facts, length)
+	bounding_forget_length(walk, facts, name)
+	let zero = walk.arena.int(0)
+	let fact = walk.arena.ge(old, zero)
+	bounding_push(walk, facts, fact)
+	return old
 }
 
 /// **`xs[a..<b] = src` writes inside, and as many items as the cut holds**
