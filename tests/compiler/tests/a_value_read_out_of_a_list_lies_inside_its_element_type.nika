@@ -1,0 +1,48 @@
+/// A value read out of a list lies inside its element type (#3060), as a
+/// method result does (ADR-270 D29): `bytes[k]` of a `Vec[u8]` is in
+/// `0..=255`, so `T[bytes[k] as i64]` into a table of 256 entries is proved.
+/// A byte of a `Bytes` too, as Base85N's `VALUE[chars[i + g] as i64]`.
+/// A `u32` element is not: it may be past the table's end, and stays checked.
+fn table() -> Vec[i64] {
+	let mut t: Vec[i64] = []
+	for b in 0..<256 {
+		t.push(b * 2)
+	}
+	return t
+}
+
+comptime T: Array[i64, 256] = table()
+
+fn look(bytes: Vec[u8], k: i64) -> i64 {
+	assert(0 <= k && k < bytes.len())
+	return T[bytes[k] as i64]
+}
+
+fn on_bytes(chars: Bytes, i: i64, g: i64) -> i64 {
+	assert(0 <= i && 0 <= g && i + g < chars.len())
+	return T[chars[i + g] as i64]
+}
+
+fn look_wide(words: Vec[u32], k: i64) -> i64 {
+	assert(0 <= k && k < words.len())
+	return T[words[k] as i64]
+}
+
+fn sum(bytes: Vec[u8]) -> i64 {
+	let mut s = 0
+	let mut i = 0
+	while i < bytes.len() {
+		let c = bytes[i]
+		s = s.wrapping_add(T[c as i64])
+		i += 1
+	}
+	return s
+}
+
+fn main() throws {
+	let b: Vec[u8] = [1, 2, 3]
+	let w: Vec[u32] = [1, 2, 3]
+	println(f"{look(b, 1)} {look_wide(w, 1)} {sum(b)}")
+	let more: Vec[u8] = [7, 8, 9]
+	println(f"{on_bytes(Bytes(more), 1, 1)}")
+}

@@ -70,7 +70,9 @@ reports under *Briefs and reports*.
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. The full suite runs again only for red short
   checks, a conflict outside `lowered/*.rs`, or an overlap in topic. CI on
-  `develop` stays the final gate; a red `develop` is fixed forward.
+  `develop` stays the final gate; a red `develop` is fixed forward by
+  whoever turned it red, at once; the others push nothing until it is green
+  (owner, 2026-12-02).
 
 ## Watching CI
 
@@ -612,8 +614,11 @@ the suite. Red short checks, or a red run of its own push, write
   2026-11-30), as a time limit. No builder, QA or supervisor raises a line
   of `benches/work.baseline` or `benches/perf.baseline`, by hand or with
   `--bless`, to make the work or perf gate pass: more work is a regression,
-  fixed in the code. A raise that seems needed goes to the owner as a
-  `decision` issue with its measurement. Lowering is always allowed. The
+  fixed in the code: whoever turned the gate red looks for an optimization
+  that wins the figure back, anywhere in the compiler or the measured code,
+  not only in the change that tipped it (owner, 2026-12-02). A raise that
+  seems needed goes to the owner as a `decision` issue with its measurement.
+  Lowering is always allowed. The
   supervisor checks every QA commit for a raised line before it pushes it
   (3e2ff06b7 raised `grammar_at_build_time.nika` 4644 to 6966 walks and was
   dropped before its push).

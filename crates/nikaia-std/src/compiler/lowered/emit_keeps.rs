@@ -116,13 +116,41 @@ impl EmitState {
         }
         String::from("")
     }
-    pub(crate) fn stream_held_type(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
-        let counting = self.stream_counting_of(walk, function, name);
+    pub(crate) fn received_held_type(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, value: &Expr) -> Option<String> {
+        let receiver = match emit_keeps_received_on(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for stream in plan.streams.iter() {
+            for channel in stream.channels.iter() {
+                if channel.receiver == receiver {
+                    let held = self.held_type_counted(walk, &stream.counting);
+                    return Some(match value {
+                        Expr::Coalesce { .. } => held,
+                        _ => format!("Option<{}>", held),
+                    });
+                }
+            }
+        }
+        None
+    }
+    pub(crate) fn made_channel_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, function: &str, callee: &Expr) -> String {
+        let at = node_key(callee);
+        let item: &Ty = match self.facts.channel_items.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let key = self.keep_plan_key(&walk, function);
+        if key.is_some() {
+            let plan = match self.keep_plans.get(nikaia_std::index::or(key.as_deref(), || "")) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            for stream in plan.streams.iter() { for channel in stream.channels.iter() { if channel.made == at { return format!("::<{}>", self.held_type_counted(&walk, &stream.counting)); } } }
+        }
+        let written = match tier_written_type(item, world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        format!("::<{}>", self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &written, &EmitLifetimes::Elided))
+    }
+    pub(crate) fn held_type_counted(&self, walk: &EmitWalk, counting: &str) -> String {
         if counting == "Cursor" { return String::from("nikaia_std::tether::Held<nikaia_std::tether::Turn>"); }
         if counting == "Plain" { return String::from("nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"); }
         if counting == "Shared" { return String::from("nikaia_std::tether::Held"); }
         self.held_type(walk)
     }
+    pub(crate) fn stream_held_type(&self, walk: &EmitWalk, function: &str, name: &str) -> String { self.held_type_counted(walk, &self.stream_counting_of(walk, function, name)) }
     pub(crate) fn stream_pool(&self, walk: &EmitWalk, function: &str, at: i64) -> Option<i64> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -441,6 +469,21 @@ impl EmitState {
         for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push(String::from("nikaia_std::tether::At::Found")); } else if sure { at.push(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer)); } else { at.push(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer)); } }
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(format!("[{}]", joined))
+    }
+}
+
+pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    match value {
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return emit_keeps_received_on(world, value) },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if emit_text(world, method) != "recv" || !args.is_empty() { return None; }
+            return match receiver {
+                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(emit_text(world, name).to_string())) },
+                _ => None,
+            };
+        },
+        _ => return None,
     }
 }
 

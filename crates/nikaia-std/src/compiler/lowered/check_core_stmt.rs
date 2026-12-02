@@ -1014,7 +1014,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             state.view_places.insert((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&bound_names, (0) as usize) }).to_string()), depth), nikaia_std::block::Text::from(nikaia_std::index::or(place.as_deref(), || "").to_string()));
         }
     }
-    if names.len() >= 2 || !shape.is_empty() { return state.tuple_let(world, names, shape, mutable, mut_names, ty.is_some(), &found, value, span); }
+    if names.len() >= 2 || !shape.is_empty() {
+        let tupled = state.tuple_let(world, names, shape, mutable, mut_names, ty.is_some(), &found, value, span);
+        check_core_stmt_channel_made(state, world, names, shape, &found, value);
+        return tupled;
+    }
     let name: String = format!("{}", world.words.resolve(*nikaia_std::index::get(&names, 0)));
     if name == "_" { state.a_let_that_binds_nothing(span); }
     state.nameable(&name, span, "a `let`");
@@ -1345,6 +1349,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         _ => { },
     }
     state.declared_binding(id, span, &name);
+    if ty.is_none() && names.len() == 1 && shape.is_empty() && found.is_unknown() {
+        let pair = check_core_stmt_received_on(&state, world, value);
+        if pair.is_some() { state.flow.received_items.insert(id, nikaia_std::index::or(pair, || -1)); }
+    }
     let mut local = CheckLocal::free(name, bound, id);
     if !mutable && element_read.is_some() && (state.does_not_copy(world, &local.ty) || viewed_past_a_jump) { local.view_of = nikaia_std::block::Text::from(nikaia_std::index::or(element_read.as_deref(), || "").to_string()); }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.an_element_of_a_made_list(world, value) { state.flow.made_elements.insert(local.id); }
@@ -3964,5 +3972,53 @@ pub(crate) fn check_core_stmt_listed_texts(value: &Expr) -> Vec<(i64, i64)> {
         }
     }
     out.iter().filter(|&found| { !other.contains(&found.0) }).cloned().collect::<Vec<_>>()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_channel_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], found: &Ty, value: &Expr) {
+    if names.len() != 2 || !shape.is_empty() { return; }
+    let pair = match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); id_of(func) as i64 },
+        _ => return,
+    };
+    let open = match found {
+        Ty::Tuple(parts) => parts.len() == 2 && check_core_stmt_open_end(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, "channel::Sender") && check_core_stmt_open_end(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, "channel::Receiver"),
+        _ => false,
+    };
+    if !open { return; }
+    for each in names.iter() {
+        let each = *each;
+        let local: CheckLocal = match state.binding(world.words.resolve(each)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        state.flow.channel_ends.insert(local.id, pair);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_open_end(ty: &Ty, end: &str) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => name == end && (args.is_empty() || args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown()),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_received_on(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+    match value {
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return check_core_stmt_received_on(state, world, value) },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if world.words.resolve(method) != "recv" || !args.is_empty() { return None; }
+            let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return match state.flow.channel_ends.get(&local.id) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        },
+        _ => return None,
+    }
 }
 

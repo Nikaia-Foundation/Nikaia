@@ -1,0 +1,21 @@
+/// `text::from_utf8(v)` takes a `Vec[u8]` over as text, checks it once and
+/// copies nothing (ADR-373 D5, #3061); bytes that are not UTF-8 throw
+/// `NotText`, as `b.text()` does.
+use std::text
+
+fn main() throws {
+	let mut out: Vec[u8] = Vec(capacity: 4)
+	out.push(72)
+	out.push(105)
+	let s = text::from_utf8(out)
+	println(f"{s} {s.len()}")
+	let bad: Vec[u8] = [104, 255]
+	let t = text::from_utf8(bad) catch { "refused" }
+	println(t)
+	let none: Vec[u8] = []
+	let empty = text::from_utf8(none)
+	println(f"[{empty}] {empty.len()}")
+	let two: Vec[u8] = [195, 164]
+	let umlaut = text::from_utf8(two)
+	println(f"{umlaut} {umlaut.len()}")
+}

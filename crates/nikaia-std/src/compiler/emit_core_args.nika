@@ -1808,9 +1808,13 @@ fn emit_call_owned_text(ty: ref Ty) -> bool {
 impl EmitState {
     /// The call itself, without ADR-023 D8's propagation.
     fn emit_core_called[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, func: ref Expr, args: ref Vec[Expr], config: ref Vec[ConfigArg], unchecked: bool, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        // The types `path::f[T](…)` wrote, for this call alone.
-        let path_types = walk.path_types.clone()
+        // The types `path::f[T](…)` wrote, for this call alone, or the item
+        // type of a channel made without one.
+        let mut path_types = walk.path_types.clone()
         walk.path_types = ""
+        if path_types == "" {
+            path_types = self.made_channel_types(world, walk, host, scope.function, func)
+        }
         // **A file read into its loop's spare** (#2859), for this call alone:
         // a call written inside its arguments reads into a new buffer.
         let read_into = emit_call_read_into(world, func, walk.read_into)

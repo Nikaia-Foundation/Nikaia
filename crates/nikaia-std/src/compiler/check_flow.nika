@@ -381,6 +381,22 @@ pub struct CheckFlow {
     /// (#1303), by the binding: each one's tuple part (-1 for a plain item)
     /// and its node, built as text of its own where such text is put in.
     pub listed_texts: collections::BTreeMap[i64, Vec[(i64, i64)]],
+    /// **A channel made without its item type takes it from its first
+    /// `send`** (ADR-135 D2's rule for a channel, ADR-149 D1, #3051): each
+    /// end's binding and the pair it belongs to, by the node of the callee
+    /// that makes it.
+    pub channel_ends: collections::BTreeMap[i64, i64],
+    /// The item type the first `send` with a known type gave each pair.
+    pub channel_items: collections::BTreeMap[i64, Ty],
+    /// The number whose uses decide its type (ADR-285) a pair's first
+    /// `send` gave it where none gave a known type, by its entry.
+    pub channel_numbers: collections::BTreeMap[i64, i64],
+    /// The names bound to an item received on such a pair, by binding.
+    pub received_items: collections::BTreeMap[i64, i64],
+    /// A print of a received item, asked once the body is walked, as the
+    /// `send` that gives its type stands later: the argument's node and its
+    /// pair.
+    pub received_prints: Vec[(i64, i64)],
     /// **A list of lists written in numbers** (#938): the binding and how
     /// many lists stand around the number in it, where more than one; its
     /// number is in `open_elements`. An index or a walk of it hands on one
@@ -709,6 +725,11 @@ impl CheckFlow {
             chars_refused: collections::BTreeSet(),
             open_elements: collections::BTreeMap(),
             listed_texts: collections::BTreeMap(),
+            channel_ends: collections::BTreeMap(),
+            channel_items: collections::BTreeMap(),
+            channel_numbers: collections::BTreeMap(),
+            received_items: collections::BTreeMap(),
+            received_prints: [],
             open_levels: collections::BTreeMap(),
             open_keys: collections::BTreeMap(),
             open_parts: collections::BTreeMap(),

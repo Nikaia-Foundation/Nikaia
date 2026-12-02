@@ -754,6 +754,26 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, key: &str, args: &[Expr], found: &[Ty]) {
+    if key != "channel::Sender::send" || found.len() != 1 || args.len() != 1 { return; }
+    let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let pair: i64 = match match state.flow.channel_ends.get(&local.id) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if state.flow.channel_items.contains_key(&pair) { return; }
+    if !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_unknown() {
+        state.flow.channel_items.insert(pair, (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone());
+        return;
+    }
+    let numbers = state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+    if numbers.is_empty() || !state.open_number_typed(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { return; }
+    if !state.flow.channel_numbers.contains_key(&pair) { state.flow.channel_numbers.insert(pair, state.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) })); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, args: &[Expr], found: &[Ty], span: &Span) {
     if state.flow.pushed_into.is_none() || state.flow.pushed_receiver != id_of(receiver) as i64 { return; }
     let pushed_name: String = nikaia_std::index::or(match state.flow.pushed_into.as_ref() {
@@ -1347,6 +1367,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") && args.len() == 1 { check_core_call_on_key_read(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     check_core_call_on_pushed(state, world, receiver, entry, args, &found, span);
     check_core_call_on_listed_texts(state, world, receiver, entry, &found);
+    check_core_call_on_sent(state, world, receiver, key, args, &found);
     expected = check_core_call_on_now_expected(&state, world, receiver, entry, expected);
     let paused_here: Vec<i64> = state.flow.paused_args.copy_owned();
     state.flow.paused_args = outer_paused;

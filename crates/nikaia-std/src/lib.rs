@@ -174,6 +174,7 @@ pub mod text {
     }
     pub use lowered::*;
     include!("text_float.rs");
+    include!("text_utf8.rs");
     include!("text_normal.rs");
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).

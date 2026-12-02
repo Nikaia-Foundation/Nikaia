@@ -937,7 +937,7 @@ impl SvSimplex {
             let a = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.var_atoms, (v) as usize) }, (k) as usize);
             k += 1;
             if *nikaia_std::index::get(&self.atom_at, nikaia_std::index::at(a as i64)) != call {
-                { let __nikaia_stored = call; nikaia_std::index::set(&mut self.atom_at, nikaia_std::index::at(a as i64), __nikaia_stored); }
+                { let __nikaia_stored = call; unsafe { nikaia_std::proven::write(&mut self.atom_at, (a as i64) as usize, __nikaia_stored) }; }
                 out.push(a);
             }
         }

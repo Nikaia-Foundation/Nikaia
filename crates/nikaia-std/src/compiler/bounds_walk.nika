@@ -2438,9 +2438,18 @@ fn bounding_range_shaped(
 				return found.range?.clone()
 			}
 		},
+		// **A value read out of a list lies inside its element type** (ADR-270
+		// D29, #3060), narrowed by what every value put into the list is
+		// found to lie in: `chars[i + g]` of a `Vec[u8]` in `0..=255`.
 		Expr::Index { base, .. } => {
-			let key = elements_key(walk.shape, base, words) ?? return null
-			return bounding_assumed(walk, key)
+			let mut held: Range? = null
+			let ty = context.whole_types[node_key(expr)]?.clone() ?? ""
+			if ty != "i64" && ty != "isize" {
+				held = Range::held_by_type(ty)
+			}
+			let key = elements_key(walk.shape, base, words) ?? return held
+			let assumed = bounding_assumed(walk, key) ?? return held
+			return assumed.meet(held ?? Range::open())
 		},
 		// **A call's value lies where the callee's every return is found
 		// to** (ADR-prover-found-facts-v1 D4, ADR-prover-walk-v1 D8): `hex_value(c)` in `0..=156678`.
@@ -3932,7 +3941,8 @@ fn bounding_lin(
 		Expr::Index { base, .. } => {
 			if context.whole_fields.contains(node_key(expr)) {
 				let path = bounding_place_path(expr, words) ?? return null
-				return bounding_element_var(walk, path, base, words)
+				let ty = context.whole_types[node_key(expr)]?.clone() ?? ""
+				return bounding_element_var(walk, path, base, ty, words)
 			}
 		},
 		Expr::Unary { op, expr, .. } => {
@@ -4737,11 +4747,28 @@ fn bounding_fresh(mut walk: BoundsWalk) -> i64 {
 
 /// **An element as a name** (ADR-prover-walk-v1 D5): what the walk assumes of every
 /// element of its list (D7) is handed to every proof, as a length's bounds.
-fn bounding_element_var(mut walk: BoundsWalk, path: ref String, base: ref Expr, words: ref winnow_grammar::InternerContext) -> i64 {
+fn bounding_element_var(mut walk: BoundsWalk, path: ref String, base: ref Expr, ty: ref String, words: ref winnow_grammar::InternerContext) -> i64 {
 	let v = walk.arena.var(path)
 	walk.axioms.remove(path)
-	let key = elements_key(walk.shape, base, words) ?? return v
-	let bound = bounding_assumed(walk, key) ?? return v
+	// **An element lies inside its type** (ADR-270 D29, ADR-prover-found-facts-v1
+	// D9, #3060), as a method result does: `bytes[k]` of a `Vec[u8]` is in
+	// `0..=255`, so `T[bytes[k] as i64]` into 256 entries is proved. A
+	// `u64`'s has no upper end the solver states (`held_by_type`), and an
+	// `i64`'s ends bound nothing the solver's window does not.
+	let mut bound = Range::open()
+	if ty != "i64" && ty != "isize" {
+		bound = Range::held_by_type(ty) ?? Range::open()
+	}
+	let key = elements_key(walk.shape, base, words)
+	if key != null {
+		let assumed = bounding_assumed(walk, key ?? "")
+		if assumed != null {
+			bound = bound.meet(assumed ?? Range::open())
+		}
+	}
+	if bound.lo == null && bound.hi == null {
+		return v
+	}
 	let mut held: Vec[i64] = []
 	if bound.lo != null {
 		let lo = walk.arena.int(bound.lo ?? 0)

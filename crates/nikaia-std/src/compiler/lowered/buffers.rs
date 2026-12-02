@@ -73,6 +73,7 @@ pub struct StreamLoop {
 pub struct StreamChannel {
     pub sender: String,
     pub receiver: String,
+    pub made: i64,
     pub capacity: i64,
     pub held: i64,
     pub kept: Vec<String>,
@@ -828,7 +829,7 @@ pub(crate) fn exits_in_expression(value: &Expr) -> bool {
 pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> (Option<StreamChannel>, Option<(String, Span)>) {
     let made = channel_made(sender, body, ask, &mut *unaliased);
     if made.is_none() { return (None, Some((format!("`{}` is no channel this function makes with a capacity written as a number, so the compiler cannot count what it holds.", sender), Span { start: 0, end: 0 }))); }
-    let (receiver, capacity) = match made { Some(__nikaia_value) => __nikaia_value, None => return (None, None) };
+    let (receiver, capacity, callee_at) = match made { Some(__nikaia_value) => __nikaia_value, None => return (None, None) };
     for one in seen_in(body, ask.names, &mut name_as_it_is, &mut *holes_of, &mut no_root, true) {
         match one {
             Seen::Name(ref name) => { if *name == receiver { return (None, Some((format!("`{}` receives on the channel `{}` sends on, in the same task, so what is sent waits for a receive that only this task can make: a list in disguise.", receiver, sender), Span { start: 0, end: 0 }))); } },
@@ -858,10 +859,10 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
     let mut names: Vec<String> = vec![];
     names.reserve(kept.iter().size_hint().0); for one in kept.iter() { names.push(nikaia_std::block::Text::from(one.to_string())); }
     let in_order = received_in_order(&receiver, task_body, &kept, ask);
-    (Some(StreamChannel { sender: nikaia_std::block::Text::from(sender.to_string()), receiver: nikaia_std::block::Text::from(receiver.to_string()), capacity, held: unsafe { nikaia_std::proven::add::<i64>(1, kept.len() as i64) }, kept: names, in_order }), None)
+    (Some(StreamChannel { sender: nikaia_std::block::Text::from(sender.to_string()), receiver: nikaia_std::block::Text::from(receiver.to_string()), made: callee_at, capacity, held: unsafe { nikaia_std::proven::add::<i64>(1, kept.len() as i64) }, kept: names, in_order }), None)
 }
 
-pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<(String, i64)> {
+pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<(String, i64, i64)> {
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => { if names.len() == 2 && ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == sender { return channel_capacity(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }), value, ask, &mut *unaliased); } },
@@ -871,7 +872,7 @@ pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '
     None
 }
 
-pub(crate) fn channel_capacity(receiver: &str, value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<(String, i64)> {
+pub(crate) fn channel_capacity(receiver: &str, value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<(String, i64, i64)> {
     match value {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -880,7 +881,7 @@ pub(crate) fn channel_capacity(receiver: &str, value: &Expr, ask: &BufferAsk<'_,
                 Expr::LitInt { value, negative, .. } => {
                     let negative = *negative; let value = *value;
                     if negative { return None; }
-                    return Some((nikaia_std::block::Text::from(receiver.to_string()), i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))));
+                    return Some((nikaia_std::block::Text::from(receiver.to_string()), i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")), id_of(func) as i64));
                 },
                 _ => return None,
             }

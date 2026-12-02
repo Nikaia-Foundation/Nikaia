@@ -127,7 +127,7 @@ impl SvAssumes {
             let step = *nikaia_std::index::get(&self.made_by, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)) as i64;
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             if step >= steps.len() as i64 { return None; }
-            match nikaia_std::index::get(&steps, nikaia_std::index::at(step)) {
+            match unsafe { nikaia_std::proven::read(&steps, (step) as usize) } {
                 SvStep::Combine(srcs, ms) => {
                     let mut j: i64 = 0;
                     while ((j) as usize) < srcs.len() {

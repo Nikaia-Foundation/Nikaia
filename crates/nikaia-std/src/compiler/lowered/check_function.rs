@@ -904,6 +904,16 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let tail_span = check_function_last_span(body);
     let outer_lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists.clear();
+    let outer_ends = state.flow.channel_ends.copy_owned();
+    state.flow.channel_ends.clear();
+    let outer_items = state.flow.channel_items.copy_owned();
+    state.flow.channel_items.clear();
+    let outer_channel_numbers = state.flow.channel_numbers.copy_owned();
+    state.flow.channel_numbers.clear();
+    let outer_received = state.flow.received_items.copy_owned();
+    state.flow.received_items.clear();
+    let outer_prints = state.flow.received_prints.copy_owned();
+    state.flow.received_prints.clear();
     let outer_numbers = state.flow.open_numbers.copy_owned();
     state.flow.open_numbers.clear();
     let outer_chars = state.flow.open_chars.copy_owned();
@@ -932,6 +942,12 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists = outer_lists;
     for (_, held) in lists.iter() { state.an_empty_list_with_no_element_type(&held.0, &held.1); }
+    check_function_channel_items(state);
+    state.flow.channel_ends = outer_ends;
+    state.flow.channel_items = outer_items;
+    state.flow.channel_numbers = outer_channel_numbers;
+    state.flow.received_items = outer_received;
+    state.flow.received_prints = outer_prints;
     let ends = !a_body_never_ends(body);
     match expected {
         Some(ref want) => {
@@ -970,5 +986,27 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.current = outer_current;
     state.inside_a_sync_function = outer_sync;
     state.run_code = outer_run_code;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_channel_items(state: &mut CheckState) {
+    for (pair, number) in state.flow.channel_numbers.iter() {
+        let pair = nikaia_std::num::value(pair);let number = nikaia_std::num::value(number);
+        let decided: String = match match state.facts.number_lets.get(&number) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !state.flow.channel_items.contains_key(&pair) { state.flow.channel_items.insert(pair, Ty::Named { name: decided, args: vec![], view: false }); }
+    }
+    for (pair, item) in state.flow.channel_items.iter() {
+        let pair = nikaia_std::num::value(pair);
+        state.facts.channel_items.insert(pair, item.clone());
+    }
+    for (node, pair) in state.flow.received_prints.iter() {
+        let node = nikaia_std::num::value(node);let pair = nikaia_std::num::value(pair);
+        let item: &Ty = match state.flow.channel_items.get(&pair) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if check_arguments_text(item) { state.facts.printed_text.insert(node); }
+    }
 }
 
