@@ -1058,13 +1058,13 @@ fn prover_start(value: ref Expr, tainted: ref collections::BTreeSet[String], pro
                 if raw_sink_scratch(base, words) {
                     return -1
                 }
-                match base {
-                    Expr::Path(segments, _) => {
-                        if path_text(segments, words).ends_with("Root::Anywhere") {
-                            return -1
-                        }
-                    },
-                    else => {},
+                if raw_sink_anywhere(base, words, fn(e) { "" }) {
+                    let mut joins: Vec[Expr] = []
+                    proof_root_base(receiver, words, joins)
+                    if joins.is_empty() {
+                        return -1
+                    }
+                    return prover_start(joins[0], tainted, proof, words, library, state, holes_of)
                 }
                 match raw_sink_dir(base, words) {
                     null => {},

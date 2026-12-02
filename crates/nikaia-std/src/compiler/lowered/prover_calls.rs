@@ -793,9 +793,11 @@ pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>
             if args.is_empty() && words.resolve(method) == "path" {
                 let base = prover_root_base(receiver);
                 if raw_sink_scratch(&base, words) { return Some(-1); }
-                match base {
-                    Expr::Path(ref segments, _) => { if path_text(segments, words).ends_with("Root::Anywhere") { return Some(-1); } },
-                    _ => { },
+                if raw_sink_anywhere(&base, words, &mut |e| { String::from("") }) {
+                    let mut joins: Vec<Expr> = vec![];
+                    proof_root_base(receiver, words, &mut joins);
+                    if joins.is_empty() { return Some(-1); }
+                    return prover_start(unsafe { nikaia_std::proven::read(&joins, (0) as usize) }, tainted, proof, words, library, state, &mut &mut *holes_of);
                 }
                 match raw_sink_dir(&base, words) {
                     None => { },
@@ -939,7 +941,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_62384 = nikaia_std::tether::Keep::new();
+        let __keep_62476 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }
