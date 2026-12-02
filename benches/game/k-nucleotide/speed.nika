@@ -69,8 +69,7 @@ fn report_frequencies(codes: Vec[u64], k: i64) throws {
 		total += n
 		rows.push((letters(key, k), n))
 	}
-	rows.sort_by fn (a, b) { a.0.compare(b.0) }
-	rows.sort_by fn (a, b) { b.1.compare(a.1) }
+	rows.sort_by fn (a, b) { b.1.compare(a.1).then(a.0.compare(b.0)) }
 	for row in rows {
 		let percent = (row.1 as f64) * 100.0 / (total as f64)
 		println(f"{row.0} {percent:.3}")
