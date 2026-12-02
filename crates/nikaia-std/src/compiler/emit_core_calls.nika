@@ -2024,6 +2024,17 @@ impl EmitState {
                 else => {}
             }
         }
+        // **A written-out list of plain values for `extend` is copied in one
+        // run** (#3072): `extend_from_slice` checks the room once and sets the
+        // length once, where `extend` pushes item by item.
+        if name == "extend" && args.len() == 1 && receiver != null && self.facts.slice_extends.contains(node_key(args[0])) {
+            let target = receiver ?? return
+            self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+            out.push(".extend_from_slice(&")
+            self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+            out.push(")")
+            return
+        }
         // **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
         // each pair is the copy, and no map is built in between.
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.map_clones.contains(node_key(args[0])) {
