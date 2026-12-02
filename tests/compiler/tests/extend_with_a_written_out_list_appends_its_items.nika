@@ -16,6 +16,15 @@ fn main() throws {
     put(bytes, 4, 5, 6)
     println(f"{bytes.len()} {bytes[0]} {bytes[5]}")
 
+    // A cut of a list of plain values is copied in one run as well.
+    let source: Vec[u8] = [10, 20, 30, 40]
+    bytes.extend(source[1..<3])
+    println(f"{bytes.len()} {bytes[6]} {bytes[7]}")
+    // And a cut of a `Bytes`.
+    let held = Bytes(source)
+    bytes.extend(held[2..<4])
+    println(f"{bytes.len()} {bytes[8]} {bytes[9]}")
+
     let mut words: Vec[String] = ["a"]
     let b = "b"
     words.extend([b, "c"])

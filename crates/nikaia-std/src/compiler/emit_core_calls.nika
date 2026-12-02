@@ -2030,6 +2030,8 @@ impl EmitState {
         if name == "extend" && args.len() == 1 && receiver != null && self.facts.slice_extends.contains(node_key(args[0])) {
             let target = receiver ?? return
             self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+            // A written-out list is an array and a cut a run of the list or
+            // of a `Bytes`: lent, either reads as a slice.
             out.push(".extend_from_slice(&")
             self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
             out.push(")")
