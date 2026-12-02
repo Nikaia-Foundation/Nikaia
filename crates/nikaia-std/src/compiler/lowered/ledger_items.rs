@@ -266,10 +266,11 @@ pub struct ComputedAt {
 
 pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], ledger: &mut Ledger) -> Vec<ComputedAt> {
     let declared: collections::BTreeSet<String> = units.iter().flat_map(|u| { types_declared_in(u.items, u.words) }).collect();
+    let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
-        let borrowing_names = nikaia_std::index::get(&borrowing, nikaia_std::index::at(u));
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, item) = __nikaia_item; 
             match &item.node {
@@ -307,7 +308,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                 },
                 Item::Enum { name, variants, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
-                    ledger.types.insert(view.text(name), declared_enum(view.words, view.aliases, variants, is_public, borrowing_names));
+                    ledger.types.insert(view.text(name), declared_enum(view.words, view.aliases, variants, is_public, &borrowing_names));
                 },
                 Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
                     let is_extern = *is_extern; let is_public = *is_public; let name = *name;
@@ -315,7 +316,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     let mut contract = TypeContract::empty();
                     contract.public = is_public;
                     if is_public { contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { written_expression(view.words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
-                    contract.tethered = tethered_fields(view.words, fields, borrowing_names);
+                    contract.tethered = tethered_fields(view.words, fields, &borrowing_names);
                     contract.fields = declared_fields(view.words, view.aliases, generics, fields, is_extern);
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, f) = __nikaia_item; 
