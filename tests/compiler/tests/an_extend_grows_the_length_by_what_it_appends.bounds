@@ -1,0 +1,14 @@
+bounds in tests/an_extend_grows_the_length_by_what_it_appends.nika: 8 indexes, 4 proved; 4 operations, 4 proved
+    10  data[i]          proved
+    11  out[at + i - a]  proved
+    11  at + i - a       proved
+    11  at + i           proved
+    19  out[at + 2]      proved
+    19  at + 2           proved
+    25  out[at + 3]      proved
+    25  at + 3           proved
+    32  out[1]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    32  out[3]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    34  out[6]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    37  out[10]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+  derived  copy_and_mark: 0 <= a, a <= out.len(), a <= data.len(), a < data.len(), a <= b, a < b, 0 <= b, b <= data.len(), proved at the calls on lines 31

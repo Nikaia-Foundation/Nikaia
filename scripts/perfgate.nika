@@ -81,7 +81,7 @@
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
 // directory (default `target/perfgate`), `{nikaia}` the compiler the gate
-// counts (`target/perf/nikaia`). `$PERFGATE_VALGRIND` replaces `valgrind`
+// counts (`target/release/nikaia`). `$PERFGATE_VALGRIND` replaces `valgrind`
 // and `$PERFGATE_PERF` replaces `perf`, `$PERFGATE_MACHINE` the machine
 // (the gate's own test counts through stand-ins, on either machine).
 use std::cli
@@ -371,7 +371,7 @@ fn main() throws {
 			process::exit(2)
 		}
 	}
-	let nikaia = f"{repo}/target/perf/nikaia"
+	let nikaia = f"{repo}/target/release/nikaia"
 	process::run("mkdir", ["-p", f"./{at}/out", f"./{at}/bin"])
 	let work = process::run("realpath", [f"./{at}"]).stdout.trim().clone()
 	// The way to count: the hardware counter where it counts, callgrind
@@ -458,7 +458,7 @@ fn main() throws {
 		} else if c.instructions * 10000 > recorded * (10000 + hundredths(row.tolerance)) {
 			said = f"{said} over {row.tolerance}%"
 			red.push(row.name.clone())
-		} else if c.instructions * 10 < row.instructions * 9 {
+		} else if c.instructions * 10 < recorded * 9 {
 			said = f"{said} under 10%"
 			stale.push(row.name.clone())
 		}

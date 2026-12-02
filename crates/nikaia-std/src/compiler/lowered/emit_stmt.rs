@@ -300,19 +300,21 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mark = out.buf.len() as i64;
+        let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark };
+        walk.declare_at = -1;
         let kept = walk.async_kept.len() as i64;
         let slots = walk.slots.len() as i64;
         walk.statements_open += 1;
         if self.emit_async_binding(world, walk, out, host, node, span, depth, &tail, flow, scope)? {
             walk.statements_open -= 1;
-            emit_stmt_declare_rests(walk, out, mark, kept);
-            emit_stmt_declare_slots(walk, out, mark, slots);
+            emit_stmt_declare_rests(walk, out, declare, kept);
+            emit_stmt_declare_slots(walk, out, declare, slots);
             return Ok(());
         }
         self.emit_stmt_written(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
         walk.statements_open -= 1;
-        emit_stmt_declare_rests(walk, out, mark, kept);
-        emit_stmt_declare_slots(walk, out, mark, slots);
+        emit_stmt_declare_rests(walk, out, declare, kept);
+        emit_stmt_declare_slots(walk, out, declare, slots);
         match node {
             Stmt::Let { names, value, .. } => {
                 match value {

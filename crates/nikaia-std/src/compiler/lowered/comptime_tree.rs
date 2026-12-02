@@ -558,6 +558,60 @@ pub enum ComptimeDriven {
     NoHandBack,
 }
 
+pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> Option<(String, i64)> {
+    let mut said: String = String::from("");
+    let mut line: i64 = -1;
+    for one in detail.lines() {
+        if said == "" {
+            if one.starts_with("error") {
+                let colon = match nikaia_std::text::find_first(&one, &": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+                said = nikaia_std::block::Text::from(one.after(colon.end).to_string());
+            }
+            continue;
+        }
+        let arrow = match nikaia_std::text::find_first(&one, &"--> ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let place = one.after(arrow.end);
+        let parts: Vec<&str> = place.split(':').collect::<Vec<_>>();
+        if parts.len() < 3 { return None; }
+        line = match text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        break;
+    }
+    if said == "" || line < 1 { return None; }
+    let opened = match nikaia_std::text::find_first(&program, &"\nfn main() {\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let first = cr_lines(&nikaia_std::block::Text::from(program.before(opened.start).to_string())) + 2;
+    let close = match nikaia_std::text::find(&program, &"\n}\n", opened.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let last = cr_lines(&nikaia_std::block::Text::from(program.before(close.end).to_string()));
+    if line >= first && line <= last { return None; }
+    let helpers = nikaia_std::text::find_first(&program, &gr_dump_helpers());
+    if helpers.is_some() && line > cr_lines(&nikaia_std::block::Text::from(program.before(match helpers { Some(__nikaia_value) => __nikaia_value, None => return None }.start).to_string())) { return None; }
+    let table = match nikaia_std::text::find_first(&program, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let shut = match nikaia_std::text::find(&program, &"];\n", table.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut best: i64 = -1;
+    let mut at: i64 = -1;
+    let mut in_unit: i64 = -1;
+    for row in program.between(table.start, shut.start).lines() {
+        let open = match nikaia_std::text::find_first(&row, &"(") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let fields: Vec<&str> = row.after(open.end).split(", ").collect::<Vec<_>>();
+        if fields.len() < 3 { continue; }
+        let row_line = match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let quoted = match (*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }).strip_prefix("\"") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let named = match quoted.strip_prefix(AsRef::<str>::as_ref(COMPTIME_STOPPED_AT)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let row_unit = match text::parse_i64(match named.strip_suffix("\"") { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let byte = match text::parse_i64(match (*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }).strip_suffix("),") { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if row_line <= line && row_line > best {
+            best = row_line;
+            at = byte;
+            in_unit = row_unit;
+        }
+    }
+    if best < 0 { return None; }
+    Some((format!("{}{}", COMPTIME_RUSTC_SAID, said), if in_unit == unit { at } else { -1 }))
+}
+
 pub const COMPTIME_STOPPED_AT: &str = "@";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -745,7 +799,10 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         CheckWall::NowhereToBuild => not_here(NOWHERE),
         CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
         CheckWall::NoCrossedForm { ref ty, ref because } => CheckComputed::NotHere(format!("`{}` has no form that crosses from build time: {}", ty, because)),
-        CheckWall::DidNotBuild { .. } => not_here(COMPTIME_NOT_LOWERED),
+        CheckWall::DidNotBuild { ref detail } => match comptime_rustc_refusal(&program, detail, here) {
+            None => not_here(COMPTIME_NOT_LOWERED),
+            Some((message, at)) => CheckComputed::Refused { message, at },
+        },
         CheckWall::Unwritable { ref dir } => CheckComputed::NotHere(format!("The build-time directory `{}` can't be created or written, and a value that runs code is computed only by compiling it and running it", dir)),
         CheckWall::Unreadable { .. } => not_here(COMPTIME_NOT_READ),
     }
