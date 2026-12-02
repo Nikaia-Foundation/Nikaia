@@ -777,6 +777,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
+          grep -m1 'model name' /proc/cpuinfo || true
           sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
           sudo sysctl -w kernel.perf_event_paranoid=1 || true
           perf --version || exit 0

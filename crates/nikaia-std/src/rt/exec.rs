@@ -50,9 +50,16 @@ type Task = Pin<Box<dyn Future<Output = ()>>>;
 /// made the alarm, which is the one whose executor polls it.
 struct Alarm(AtomicBool, std::thread::ThreadId);
 
+thread_local! {
+    /// **This thread's id, asked once**: `std::thread::current()` hands out
+    /// a counted handle on the thread each time it is asked, and a wake asks
+    /// which thread it is on at every value a channel hands over.
+    static HERE: std::thread::ThreadId = std::thread::current().id();
+}
+
 impl Alarm {
     fn woken() -> Arc<Alarm> {
-        Arc::new(Alarm(AtomicBool::new(true), std::thread::current().id()))
+        Arc::new(Alarm(AtomicBool::new(true), HERE.with(|here| *here)))
     }
 
     fn ring(self: &Arc<Self>) {
@@ -62,7 +69,9 @@ impl Alarm {
     /// [`Alarm::ring`], and the bell when the waker is on another thread.
     fn wake_up(self: &Arc<Self>) {
         self.ring();
-        if std::thread::current().id() != self.1 {
+        // A thread whose locals are gone (its own teardown) is not the
+        // executor's either: it rings.
+        if HERE.try_with(|here| *here != self.1).unwrap_or(true) {
             crate::rt::ring_the_bell();
         }
     }
