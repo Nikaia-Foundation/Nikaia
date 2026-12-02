@@ -95,7 +95,7 @@ jobs:
       # 44814968025), restored and saved on every push. A new rustc now
       # starts a fresh tree; no restore key falls back across versions.
       - name: Restore the build of an earlier commit
-        if: inputs.tests
+        if: inputs.tests || inputs.arch == 'arm64'
         id: incr
         uses: actions/cache/restore@v4
         with:
@@ -119,7 +119,7 @@ jobs:
       # one would then look older than its stale output. Only that commit is
       # fetched, by sha, at depth 1: two trees are all `git diff` needs.
       - name: Date the sources the restored build was made from
-        if: inputs.tests && steps.incr.outputs.cache-matched-key != ''
+        if: (inputs.tests || inputs.arch == 'arm64') && steps.incr.outputs.cache-matched-key != ''
         env:
           KEY: ${{ steps.incr.outputs.cache-matched-key }}
         run: |
@@ -320,13 +320,16 @@ jobs:
       # **The performance gate** (#2811, owner 2026-12-02): every row of
       # `benches/perf.baseline` the basis `perf-aarch64` reads - the three
       # compile rows and the six Nikaia programs - counted with
-      # `perf stat -e instructions:u`, natively, by the compiler built with
-      # one codegen unit (`[profile.perf]`). A row over its tolerance, or
-      # whose output changed, fails this job and so the suite. The Rust
-      # references are counted on `callgrind-x86_64` only (their x86 SIMD
-      # does not build here). After the build is saved, so `target/perf` is
-      # not in that cache; it has one of its own. On every push but a
-      # docs-only one: `tests: false` skips everything above but this.
+      # `perf stat -e instructions:u`, natively, by the compiler the build
+      # above made (`--release`, incremental, as `fast`): the baseline's build
+      # lines find it fresh, nothing is built twice. Its partition into 256
+      # codegen units moves the compile rows a little from build to build;
+      # the owner accepts that (2026-12-02) over a second build in one unit.
+      # A row over its tolerance, or whose output changed, fails this job and
+      # so the suite. The Rust references are counted on `callgrind-x86_64`
+      # only (their x86 SIMD does not build here). On every push but a
+      # docs-only one: `tests: false` skips the tests above, the gate builds
+      # the compiler itself from the restored build.
       - name: Install perf
         if: inputs.arch == 'arm64' && !cancelled()
         run: |
@@ -334,40 +337,14 @@ jobs:
           sudo sysctl -w kernel.perf_event_paranoid=1
           perf stat -x, -e instructions:u true
 
-      - name: Restore the cargo registry
-        if: inputs.arch == 'arm64' && !inputs.tests
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-ARM64-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: ${{ runner.os }}-ARM64-cargo-stable-
-
-      - name: Restore the perf build
-        if: inputs.arch == 'arm64' && !cancelled()
-        uses: actions/cache/restore@v4
-        with:
-          path: target/perf
-          key: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-
-
-      - name: Build the measured compiler
-        if: inputs.arch == 'arm64' && !cancelled()
-        run: cargo build --quiet --profile perf -p nikaia
-
       - name: Count the baseline (perfgate)
         if: inputs.arch == 'arm64' && !cancelled()
         env:
+          CARGO_INCREMENTAL: 1
           PERFGATE_METHOD: perf
-        run: target/perf/nikaia run scripts/perfgate.nika
-
-      - name: Save the perf build
-        if: inputs.arch == 'arm64' && !cancelled() && github.ref == 'refs/heads/develop'
-        uses: actions/cache/save@v4
-        with:
-          path: target/perf
-          key: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+        run: |
+          cargo build --quiet --release -p nikaia
+          target/release/nikaia run scripts/perfgate.nika
 
   # The `unsafe` crates' own tests on ARM, natively, beside the build (the
   # memory-model check; lints and Miri run on x86 in nikaia.yml).
