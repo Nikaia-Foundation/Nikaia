@@ -11,7 +11,10 @@
 // the gate counts under callgrind, basis `callgrind-x86_64`; where it counts,
 // on `aarch64`, the basis is `perf-aarch64`: its rows are not recorded until
 // `--bless` adds a `count` line after each row line, the row lines' counts
-// kept, and the callgrind basis stays green.
+// kept, and the callgrind basis stays green. A line after `on <basis>` is
+// read on that basis only: the `.rust` row, kept to `callgrind-x86_64`, is
+// neither counted nor given a `count` line on `perf-aarch64`, and a build
+// line of a third basis never runs.
 use std::env
 use std::fs
 use std::process
@@ -118,7 +121,7 @@ exec \"$@\"
 	fs::write(
 		f"{work}/perf.baseline",
 		fs::Root::Anywhere,
-		f"# a stand-in baseline\nbuild touch {{work}}/built\nrow a compile 1000 2 - echo one\nrow b.nikaia run 0 1 - echo two\nrow b.rust run 0 1.5 - echo three\n",
+		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
 	)
 	counts(work, "1010", "500", "400")
 	gate(nikaia, repo, work, "not recorded", [], false)

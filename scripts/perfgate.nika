@@ -52,6 +52,7 @@
 //     nikaia <name> <source.nika> [<package>]
 //     row <name> <kind> <instructions> <tolerance %> <digest> <command>
 //     count <basis> <name> <instructions>
+//     on <basis> <build, nikaia or row line>
 //
 // `build` runs a shell command from the repository's root. `nikaia` builds
 // the program `source` (from the root) as a project of its own under
@@ -71,7 +72,9 @@
 // invocation to put where the counted process runs (a `RUSTC` shim that
 // counts only the program's crate, docs/measuring.md #2016). Every counted
 // process of the row is summed. A `count` line holds a row's count on a basis
-// other than the first.
+// other than the first. `on <basis>` before a `build`, `nikaia` or `row`
+// line keeps that line to the one basis: the Rust references whose x86 SIMD
+// builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
 // directory (default `target/perfgate`), `{nikaia}` the compiler the gate
@@ -303,6 +306,25 @@ fn count(
 	return Counted { name: row.name.clone(), instructions: total[0], digest: digest }
 }
 
+// The words of a baseline line without its `on <basis>` prefix; empty when
+// the prefix names another basis.
+fn on_basis(words: Vec[String], basis: String) -> Vec[String] throws {
+	let mut kept: Vec[String] = []
+	let prefixed = words.len() >= 3 && words[0] == "on"
+	if prefixed && words[1] != basis {
+		return kept
+	}
+	let skip = if prefixed { 2 } else { 0 }
+	let mut i = 0
+	for w in words {
+		if i >= skip {
+			kept.push(w.clone())
+		}
+		i += 1
+	}
+	return kept
+}
+
 fn row_line(row: Row, instructions: i64, digest: String) -> String {
 	return f"row {row.name} {row.kind} {instructions} {row.tolerance} {digest} {row.command}"
 }
@@ -373,8 +395,10 @@ fn main() throws {
 	let mut names: Vec[String] = []
 	let mut basis_counts: Vec[i64] = []
 	for line in text.split("\n") {
-		let words: Vec[String] = line.split_whitespace().collect()
-		if words.len() == 0 || words[0].starts_with("#") { continue }
+		let all: Vec[String] = line.split_whitespace().collect()
+		if all.len() > 0 && all[0].starts_with("#") { continue }
+		let words = on_basis(all, basis)
+		if words.len() == 0 { continue }
 		if words[0] == "build" {
 			let command = fill(rest(words, 1), repo, work, nikaia)
 			let built = sh(f"cd {repo} && {command}")
@@ -445,7 +469,12 @@ fn main() throws {
 	if bless {
 		let mut lines: Vec[String] = []
 		for line in text.split("\n") {
-			let words: Vec[String] = line.split_whitespace().collect()
+			let all: Vec[String] = line.split_whitespace().collect()
+			let words = on_basis(all, basis)
+			let mut prefix = ""
+			if words.len() < all.len() {
+				prefix = f"on {basis} "
+			}
 			let mut kept = line.clone()
 			// A count line of this basis to add after the row line: the
 			// row has none yet.
@@ -456,9 +485,9 @@ fn main() throws {
 					for c in counted {
 						if c.name != row.name { continue }
 						if first {
-							kept = row_line(row, c.instructions, c.digest)
+							kept = f"{prefix}{row_line(row, c.instructions, c.digest)}"
 						} else {
-							kept = row_line(row, row.instructions, c.digest)
+							kept = f"{prefix}{row_line(row, row.instructions, c.digest)}"
 							if !names.contains(row.name) {
 								added = f"count {basis} {row.name} {c.instructions}"
 							}

@@ -340,10 +340,14 @@ jobs:
       arch: x64
       runner: ubuntu-latest
 
+  # The ARM leg runs on every push but a docs-only one: its build counts the
+  # performance gate (owner, 2026-12-02); its tests and shards only where
+  # `arm64` says the change can differ there.
   suite_arm64:
     needs: changes
-    if: needs.changes.outputs.docs != 'true' && needs.changes.outputs.arm64 == 'true'
+    if: needs.changes.outputs.docs != 'true'
     uses: ./.github/workflows/suite.yml
     with:
       arch: arm64
       runner: ubuntu-24.04-arm
+      tests: ${{ needs.changes.outputs.arm64 == 'true' }}

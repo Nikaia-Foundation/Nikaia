@@ -16,9 +16,10 @@ Perf: blessed 3 rows
 exit 0
 # a stand-in baseline
 build touch {work}/built
+on nobasis build false
 row a compile 1010 2 2c8b08da5ce60398 echo one
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
-row b.rust run 400 1.5 f6936912184481f5 echo three
+on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
 == within
 Perf: basis callgrind-x86_64
 PERF a 1010 1010 +0.00
@@ -44,40 +45,32 @@ exit 1
 Perf: basis perf-aarch64
 PERF a 1010 0 new not recorded
 PERF b.nikaia 500 0 new not recorded
-PERF b.rust 400 0 new not recorded
-RATIO b 1.25
-Perf: red a b.nikaia b.rust
+Perf: red a b.nikaia
 exit 1
 == counter: bless
 Perf: basis perf-aarch64
 PERF a 1010 0 new not recorded
 PERF b.nikaia 500 0 new not recorded
-PERF b.rust 400 0 new not recorded
-RATIO b 1.25
-Perf: blessed 3 rows
+Perf: blessed 2 rows
 exit 0
 # a stand-in baseline
 build touch {work}/built
+on nobasis build false
 row a compile 1010 2 2c8b08da5ce60398 echo one
 count perf-aarch64 a 1010
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
 count perf-aarch64 b.nikaia 500
-row b.rust run 400 1.5 f6936912184481f5 echo three
-count perf-aarch64 b.rust 400
+on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
 == counter: within
 Perf: basis perf-aarch64
 PERF a 1010 1010 +0.00
 PERF b.nikaia 500 500 +0.00
-PERF b.rust 400 400 +0.00
-RATIO b 1.25
 Perf: green
 exit 0
 == counter: over
 Perf: basis perf-aarch64
 PERF a 1031 1010 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00
-PERF b.rust 400 400 +0.00
-RATIO b 1.25
 Perf: red a
 exit 1
 == callgrind after the counter's bless
