@@ -32,6 +32,7 @@ call is the proof; this crate holds the one operation the proof licenses.
 | `Whole::unchecked`, through `add`, `sub`, `mul` | `unchecked_add`, `unchecked_sub`, `unchecked_mul` | the caller guarantees the operation does not overflow its type; a debug build asserts it with `checked_*` |
 | `Whole::unchecked_shift`, through `shl`, `shr` | `assert_unchecked(k < BITS)` before `wrapping_shl`, `wrapping_shr` | the caller guarantees the count is below the type's width; a debug build asserts it |
 | `Signed::unchecked_negation`, through `neg` | `0.unchecked_sub(a)` | the caller guarantees `a` is not the type's least value, so `0 - a` does not overflow; a debug build asserts it with `checked_neg` |
+| `copy` | `copy_nonoverlapping` of `end - start` items to `start` | the caller guarantees `start <= end <= into.len()` and `items.len() == end - start`; `into` is `&mut` and `items` `&`, so they do not overlap; a debug build asserts the bounds |
 | `write` | a store through `slot` | `slot`'s guarantee; the old element is dropped by the assignment, as `items[at] = value` drops it |
 
 ## How it is checked

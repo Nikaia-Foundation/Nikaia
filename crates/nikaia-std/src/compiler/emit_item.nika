@@ -304,6 +304,7 @@ impl EmitState {
                 let mut body = EmitOut::empty()
                 // **One lifetime per view field** (ADR-views-v4 D8): `'a`, `'a1`, ...
                 let slots = self.emit_item_slots(text)
+                let mut lowered_fields: Vec[(String, String)] = []
                 for field in fields {
                     let field_text = emit_text(world, field.name)
                     let slot = f"{text}.{field_text}"
@@ -331,7 +332,9 @@ impl EmitState {
                         position += 1
                     }
                     let field_vis = if field.is_public || is_extern || self.every_item_public { "pub " } else { "" }
-                    body.push(f"    {field_vis}{escaped_name(field_text)}: {self.boxed_ty(text, field_text, lowered)},\n")
+                    let written = self.boxed_ty(text, field_text, lowered)
+                    lowered_fields.push((escaped_name(field_text), written.clone()))
+                    body.push(f"    {field_vis}{escaped_name(field_text)}: {written},\n")
                 }
                 let mut hidden = 0
                 if seeded {
@@ -358,6 +361,14 @@ impl EmitState {
                 out.push(f"{vis}struct {escaped_name(text)}{emit_angled(parts)} {{\n")
                 out.append(body)
                 out.push("}\n")
+                // **A copy kept past its buffer is a buffer of its own**
+                // (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): written
+                // for a struct of text views a copy of reaches, and for a
+                // published one, which another package may copy.
+                let copied_by = is_public || self.facts.struct_copies.len() > 0
+                if self.borrowing.contains(text) && generics.is_empty() && !self.is_std && !is_extern && copied_by {
+                    out.push(emit_item_copied(escaped_name(text), slots.len(), lowered_fields, vis, emit_item_copied_structs(world, self.borrowing)))
+                }
                 if by_hand {
                     let declares = emit_angled(emit_seeds_declared(0, hidden, false))
                     let applied = emit_angled(emit_seeds_applied(0, hidden))
@@ -901,4 +912,85 @@ fn emit_item_package_traits(world: ref EmitWorld, own: ref Ledger, package: ref 
         }
     }
     return names.iter().cloned().collect()
+}
+
+/// **`__copied`, a copy of a struct of text views into a keep** (owner,
+/// 2026-12-02, ADR-grammar-typed-read-v2 D7, ADR-tether-v1 D9-D11, D24): each
+/// view field's text copied once with `Keep::copied`, a struct of views
+/// copied by its own `__copied`, every other field cloned. Nothing where a
+/// field holds a view of something that is not text, which has no copy into
+/// a keep.
+fn emit_item_copied(name: String, lifetimes: i64, fields: ref Vec[(String, String)], vis: ref String, borrowing: ref collections::BTreeSet[String]) -> String {
+    let count = if lifetimes > 0 { lifetimes } else { 1 }
+    let mut own: Vec[String] = []
+    let mut kept: Vec[String] = []
+    let mut k = 0
+    while k < count {
+        own.push(if k == 0 { "'a" } else { f"'a{k}" })
+        kept.push("'k")
+        k += 1
+    }
+    let mut parts: Vec[String] = []
+    for (field, ty) in fields {
+        let mut plain = ty.clone()
+        let mut n = 1
+        while n < count {
+            plain = emit_renamed_lifetime(plain, f"'a{n}", "'a")
+            n += 1
+        }
+        let copied = emit_item_copied_field(f"self.{field}", plain, borrowing) ?? return ""
+        parts.push(f"{field}: {copied}")
+    }
+    let a = own.join(", ")
+    let target = kept.join(", ")
+    return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    {vis}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {name}<{target}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
+}
+
+/// One field's copy for `__copied`, or nothing where it has none.
+fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BTreeSet[String]) -> String? {
+    if !ty.contains("'a") {
+        return f"{at}.clone()"
+    }
+    if ty == "&'a str" {
+        return f"keep.copied({at})"
+    }
+    let either = "nikaia_std::either_text::EitherText<'a>"
+    if ty == either {
+        return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
+    }
+    let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
+    if inner.len() > 0 {
+        let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
+        let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
+        let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
+        return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
+    }
+    let named = ty.strip_suffix("<'a>") ?? return null
+    if borrowing.contains(named) {
+        return f"{at}.__copied(keep)"
+    }
+    return null
+}
+
+fn emit_item_copied_inner(ty: ref String, open: ref String) -> String? {
+    let rest = ty.strip_prefix(open) ?? return null
+    return (rest.strip_suffix(">") ?? return null).clone()
+}
+
+/// The structs of the unit that hold a view and have no type parameters:
+/// those `__copied` is written for, which a field of one may call.
+fn emit_item_copied_structs(world: ref EmitWorld, borrowing: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+    let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+    for item in world.items {
+        match item.node {
+            Item::Struct { name, generics, is_extern, .. } => {
+                let text = emit_text(world, name)
+                if borrowing.contains(text) && generics.is_empty() && !is_extern {
+                    out.insert(text)
+                }
+            },
+            else => {},
+        }
+    }
+    return out
 }

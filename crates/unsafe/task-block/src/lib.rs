@@ -834,17 +834,27 @@ pub fn count(bytes: isize) {
 /// into a shared value, or handed to a Rust owner.
 #[inline]
 pub fn hand_over(size: usize) {
-    count(-isize::try_from(size).unwrap_or(isize::MAX));
+    // A value of no size changes no count, and needs no block looked up.
+    if size != 0 {
+        count(-isize::try_from(size).unwrap_or(isize::MAX));
+    }
 }
 
 /// **A value of `size` bytes reaches the running task or shared value**
 /// (D9): counted, and whether its block still holds what it holds within its
 /// budget. Where it does not, the caller panics (D6): the value is the
-/// receiver's now, and its free counts there.
+/// receiver's now, and its free counts there. The block is looked up once,
+/// and a value of no size changes no count.
 #[inline]
 pub fn take_over(size: usize) -> bool {
-    count(isize::try_from(size).unwrap_or(isize::MAX));
-    current().is_none_or(Block::within)
+    let Some(block) = current() else {
+        return true;
+    };
+    if size != 0 {
+        let size = isize::try_from(size).unwrap_or(isize::MAX);
+        block.outside.set(block.outside.get().wrapping_add(size));
+    }
+    block.within()
 }
 
 /// **What the running task still holds outside** (D9) as it ends, taken

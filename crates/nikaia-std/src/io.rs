@@ -389,6 +389,7 @@ static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
     held: Vec::new(),
     at: 0,
     ended: false,
+    newlines: Newlines::NONE,
 });
 
 /// `step` on the process's buffer. The lock is never held across an `await`.
@@ -473,11 +474,18 @@ struct Pool<K: crate::tether::Pooled> {
     current: usize,
     /// How far into it the lines already handed out reach.
     at: usize,
+    /// The newlines of the current chunk found ahead of `at`.
+    newlines: Newlines,
     /// **How far past a line's start a check as UTF-8 reaches**: the line
     /// alone the first time, twice as far with each check after. A loop that
     /// stops early has checked little more than its lines, and one that reads
     /// on checks each chunk about once.
     reach: usize,
+    /// **The current chunk's checked stretch**, as its last check recorded
+    /// it: a line inside it needs no look at the chunk to know it is text.
+    /// [`UNCHECKED`] before the chunk's first check, and after a read, which
+    /// forgets the chunk's stretch.
+    checked: std::ops::Range<usize>,
     /// The stream is over: what is left after `at` is the last line.
     ended: bool,
     /// More chunks are held than the compiler counted, under `nikaia test`:
@@ -488,6 +496,10 @@ struct Pool<K: crate::tether::Pooled> {
     reply: std::sync::mpsc::SyncSender<(Vec<u8>, std::io::Result<usize>)>,
     answer: std::sync::mpsc::Receiver<(Vec<u8>, std::io::Result<usize>)>,
 }
+
+/// A checked stretch no line lies in, not even an empty one: nothing of the
+/// chunk is checked yet.
+const UNCHECKED: std::ops::Range<usize> = usize::MAX..usize::MAX;
 
 /// One buffer of a [`Pool`]: its keep, which the lines' holders count, and
 /// its bytes, shared with that keep while the keep holds them, with the
@@ -571,6 +583,115 @@ struct Held {
     /// The stream is over: no further chunk is asked for, and what is left in
     /// `held` is the last line if it is not empty.
     ended: bool,
+    /// The newlines of `held` found ahead of `at`; forgotten wherever `held`
+    /// changes.
+    newlines: Newlines,
+}
+
+/// **The newlines of a buffer, found a block of 64 bytes at a time**
+/// ([ADR-375](../../../docs/specification/adr/adr-375.md) D1's masks, one
+/// bit a byte, at the build's vector width): one compare finds the ends of
+/// every line in its block, and each line after the first takes a bit off the
+/// mask instead of a search of its own. **A long line goes to `memchr`**
+/// (ADR-320 D6), which reads at its full width without a mask a block: a line
+/// that has not ended after [`Newlines::LONG`] bytes of masks is looked for
+/// with it, and so is the line after a long one, until a line is short again.
+/// So a buffer of long lines costs one search a line, and one of short lines a
+/// compare a block and a few instructions a line.
+///
+/// It holds positions in one buffer: whoever changes the bytes or moves back
+/// in them [`forget`](Newlines::forget)s first, or says how far the bytes
+/// are known to hold no newline ([`none_before`](Newlines::none_before)), so
+/// that the rest of a line a read cut short is not searched again after the
+/// next read. Moving forward needs nothing, since a newline before the place
+/// asked from is passed over.
+struct Newlines {
+    /// The end of the bytes looked at. Every newline before it and not yet
+    /// handed out is a bit of `bits`, bit `i` the byte at `upto - 64 + i`;
+    /// none lies before that block.
+    upto: usize,
+    bits: u64,
+    /// The last line found was [`Newlines::LONG`] bytes long or longer.
+    long: bool,
+}
+
+impl Newlines {
+    /// Nothing looked at yet.
+    const NONE: Newlines = Newlines {
+        upto: 0,
+        bits: 0,
+        long: false,
+    };
+
+    /// **How long a line is read in masks before `memchr` takes over**: two
+    /// blocks. Below that a mask costs less than a search (each about 20
+    /// instructions, against about 50 for a call of `memchr`), above it
+    /// `memchr`'s wider reads cost less.
+    const LONG: usize = 2 * crate::byteset::BLOCK;
+
+    /// The bytes changed, or the place moves back: look again. Whether the
+    /// last line was long is kept, as the guess for the next.
+    fn forget(&mut self) {
+        self.none_before(0);
+    }
+
+    /// The bytes changed, and the first `at` of them hold no newline.
+    fn none_before(&mut self, at: usize) {
+        self.upto = at;
+        self.bits = 0;
+    }
+
+    /// **The first newline at or after `from`** in `bytes`, or `None` where
+    /// they hold none from there.
+    #[inline]
+    fn find(&mut self, bytes: &[u8], from: usize) -> Option<usize> {
+        use crate::byteset::Blocks;
+        const BLOCK: usize = crate::byteset::BLOCK;
+        let mut start = from;
+        if from < self.upto {
+            // The bytes up to `upto` were looked at, and what is left of
+            // their newlines is `bits`, those before `from` passed over.
+            self.bits &= u64::MAX << (from + BLOCK).saturating_sub(self.upto);
+            if self.bits != 0 {
+                let at = self.upto - BLOCK + self.bits.trailing_zeros() as usize;
+                self.bits &= self.bits - 1;
+                self.long = false;
+                return Some(at);
+            }
+            start = self.upto;
+        } else {
+            self.bits = 0;
+        }
+        if !self.long {
+            while start - from < Newlines::LONG {
+                let Some(block) = bytes.get(start..start + BLOCK) else {
+                    break;
+                };
+                let bits = crate::byteset::Few(*b"\n").mask(block.try_into().expect("a block"));
+                self.upto = start + BLOCK;
+                if bits != 0 {
+                    let at = start + bits.trailing_zeros() as usize;
+                    self.bits = bits & (bits - 1);
+                    self.long = at - from >= Newlines::LONG;
+                    return Some(at);
+                }
+                start = self.upto;
+            }
+        }
+        // `memchr` from `start`: no newline lies between `from` and it.
+        match memchr::memchr(b'\n', bytes.get(start..).unwrap_or_default()) {
+            Some(found) => {
+                let at = start + found;
+                self.upto = at + 1;
+                self.long = at - from >= Newlines::LONG;
+                Some(at)
+            }
+            None => {
+                self.upto = start.max(bytes.len());
+                None
+            }
+        }
+    }
 }
 
 /// How much of standard input one hop to a worker asks for.
@@ -621,6 +742,7 @@ impl Lines {
             let rest = held.held.split_off(held.at);
             held.held.clear();
             held.at = 0;
+            held.newlines.forget();
             (rest, held.ended)
         });
         let (reply, answer) = std::sync::mpsc::sync_channel(1);
@@ -630,7 +752,9 @@ impl Lines {
             counts: K::pool(size),
             current: 0,
             at: 0,
+            newlines: Newlines::NONE,
             reach: 0,
+            checked: UNCHECKED,
             ended,
             over: false,
             reply,
@@ -665,7 +789,10 @@ impl<K: crate::tether::Pooled> Lines<K> {
                 return Some(Err(e));
             }
         };
-        let over = if std::mem::take(&mut pool.over) {
+        // Written only where the pool ran over, which is never in a run
+        // the compiler counted right.
+        let over = if pool.over {
+            pool.over = false;
             Some(pool.size)
         } else {
             None
@@ -678,9 +805,8 @@ impl<K: crate::tether::Pooled> Lines<K> {
         // byte that is not text, whose line is the step's failure, as the
         // check of that line alone was; the line after it checks again from
         // its own start.
-        match pool.chunks[pool.current].bytes.checked() {
-            Some(checked) if checked.start <= from && to <= checked.end => {}
-            _ => pool.check(from, to),
+        if from < pool.checked.start || to > pool.checked.end {
+            pool.check(from, to);
         }
         let chunk = &pool.chunks[pool.current];
         match chunk.bytes.text(from..to) {
@@ -781,6 +907,7 @@ impl Held {
         self.held.drain(..self.at);
         self.at = 0;
         self.held.extend_from_slice(chunk);
+        self.newlines.forget();
     }
 
     /// The next `want` bytes, where that many are held.
@@ -801,10 +928,9 @@ impl Held {
     /// left at all.
     fn take_a_line(&mut self) -> Option<Result<crate::block::Text, IoError>> {
         let rest = &self.held[self.at..];
-        // A word-wide search for the newline, never a loop over the bytes
-        // (ADR-320 D6's `memchr`).
-        let (line, step) = match memchr::memchr(b'\n', rest) {
-            Some(at) => (&rest[..at], at + 1),
+        // The newlines found a block at a time, never a loop over the bytes.
+        let (line, step) = match self.newlines.find(&self.held, self.at) {
+            Some(end) => (&rest[..end - self.at], end - self.at + 1),
             None if self.ended && !rest.is_empty() => (rest, rest.len()),
             None => return None,
         };
@@ -846,9 +972,9 @@ impl<K: crate::tether::Pooled> Pool<K> {
     #[cold]
     fn check(&mut self, from: usize, to: usize) {
         let reach = (to - from).max(self.reach);
-        self.chunks[self.current]
-            .bytes
-            .check(from..from.saturating_add(reach));
+        let bytes = &mut self.chunks[self.current].bytes;
+        bytes.check(from..from.saturating_add(reach));
+        self.checked = bytes.checked().unwrap_or(UNCHECKED);
         self.reach = reach.max(1).saturating_mul(2);
     }
 
@@ -857,12 +983,12 @@ impl<K: crate::tether::Pooled> Pool<K> {
     /// the rest is a line too.
     fn cut(&mut self) -> Option<(usize, usize)> {
         let bytes = self.chunks[self.current].bytes.bytes();
-        let rest = &bytes[self.at..];
-        // A word-wide search for the newline, never a loop over the bytes
-        // (ADR-320 D6's `memchr`).
-        let (len, step) = match memchr::memchr(b'\n', rest) {
-            Some(at) => (at, at + 1),
-            None if self.ended && !rest.is_empty() => (rest.len(), rest.len()),
+        // The newlines found a block at a time, never a loop over the bytes.
+        let (len, step) = match self.newlines.find(bytes, self.at) {
+            Some(end) => (end - self.at, end - self.at + 1),
+            None if self.ended && self.at < bytes.len() => {
+                (bytes.len() - self.at, bytes.len() - self.at)
+            }
             None => return None,
         };
         let from = self.at;
@@ -897,8 +1023,11 @@ impl<K: crate::tether::Pooled> Pool<K> {
 
     /// **One more read of standard input**, into a free buffer whose start is
     /// the line the current chunk ends in unfinished (D8): standard output
-    /// flushed first, as [`refill`] does.
+    /// flushed first, as [`refill`] does. Asked for where the cut found no
+    /// newline after `at`, so that line is not searched again.
     async fn refill(&mut self) -> Result<(), IoError> {
+        // The read changes the bytes, and the chunk forgets its stretch.
+        self.checked = UNCHECKED;
         {
             use std::io::Write;
             let _ = std::io::stdout().flush();
@@ -932,6 +1061,9 @@ impl<K: crate::tether::Pooled> Pool<K> {
             }
             bytes
         };
+        // What moved to the buffer's start is the rest of a line whose
+        // newline the cut did not find.
+        let unfinished = bytes.len();
         let (back, read) =
             crate::rt::io::stdin_into(std::mem::take(&mut bytes), CHUNK, &self.reply, &self.answer)
                 .await;
@@ -958,6 +1090,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
         chunk.place = place;
         self.current = into;
         self.at = 0;
+        self.newlines.none_before(unfinished);
         Ok(())
     }
 }
@@ -977,6 +1110,7 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
             back.extend_from_slice(&held.held[held.at..]);
             held.held = back;
             held.at = 0;
+            held.newlines.forget();
             held.ended = held.ended || ended;
         });
     }

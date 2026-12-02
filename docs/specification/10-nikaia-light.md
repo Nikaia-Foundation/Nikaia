@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1582 (Draft)
+**Version:** 0.0.1583 (Draft)
 **Date:** 2026-12-02
 
 ---
@@ -351,7 +351,13 @@ Nikaia provides basic types to represent simple values.
       `swap(i, j)`, `sort()`, `sort_by_key(f)`, `reverse()` and `fill(v)`;
       while a part `xs[a..<b]` is handed out as `mut`, the list is not read or
       changed otherwise (`NK2305`), so two changeable parts of one list never
-      overlap. Two changeable parts of one list at once are not decided. A `keep`
+      overlap. Two changeable parts of one list at once are not decided. **A
+      part on the left of `=` is written into**: `xs[a..<b] = src` copies the
+      items of `src` (a list, an `Array[T, N]`, a part of either, or a `Bytes`
+      part where `xs` holds `u8`) over the ones the part names, keeps nothing
+      of `src`, and never changes the list's length; a `src` of another length
+      stops the program, as an index out of range does
+      ([ADR-collections-v4](adr/adr-collections-v4.md) D44). A `keep`
       parameter owns what it is given and is generic over its length: the call
       says which, and two such arrays in one signature are two lengths.
     * A **field**, an **element** or a **result** of type `Array[T]` is a view

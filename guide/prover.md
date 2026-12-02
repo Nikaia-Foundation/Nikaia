@@ -390,8 +390,8 @@ In order, the prover today does not reason about:
   `is_sorted(xs)`.
 
 Some shapes stop a proof even where every value is a whole number. A precondition is not
-carried back through a function that calls itself, and a counter that moves by two each turn
-is not tied to the length its loop tests: the walk proves `xs[i + 1]` inside the loop, but not
+carried back through a function that calls itself, and a counter that doubles each turn is
+not tied to the length its loop tests: the walk proves `xs[i + 1]` inside the loop, but not
 the `i + 1` of the loop's own test (the warning's notes are left out of the output):
 
 ```nika
@@ -410,7 +410,7 @@ fn last_odd(xs: Vec[int]) -> int {
     let mut s = 0
     while i + 1 < xs.len() {
         s = xs[i + 1]
-        i += 2
+        i = i * 2 + 1
     }
     return s
 }
@@ -424,14 +424,15 @@ fn main() throws {
 $ nikaia check --asserts --bounds --unproved-claims=warn shapes.nika
 asserts in shapes.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
   shapes.nika:2  assert(whole > 0)  precondition of `percent`: one call checks it when it runs; any other call proves it or reaches the entry that checks it
-bounds in shapes.nika: 1 indexes, 1 proved; 6 operations, 3 proved - written without their check: indexes on, operations on
+bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - written without their check: indexes on, operations on
      3  part * 100 / whole  proved
      3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
      8  depth - 1           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    14  i + 1               checked: a counter the loop on line 14 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    14  i + 1               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     15  xs[i + 1]           proved
     15  i + 1               proved
-    16  i += 2              proved
+    16  i * 2 + 1           proved
+    16  i * 2               proved
 warning[NK1300]: `assert(whole > 0)`, the precondition of `percent`, is not proved: one call does not prove it.
 ...
 Checked shapes.nika
