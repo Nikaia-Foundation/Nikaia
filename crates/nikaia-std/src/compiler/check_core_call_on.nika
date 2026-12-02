@@ -1260,6 +1260,13 @@ fn check_core_call_on_names_fit(name: ref String, args: ref Vec[Ty], wanted: ref
     if name != wanted && !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) {
         return true
     }
+    // **A handle the checker made carries its error sets** (ADR-async-v7
+    // D40, #2913): two arguments a written `TaskHandle[T]` lacks, so it fits
+    // as a `let` of that type takes it, by the handle's own rule.
+    if name == wanted && a_handle_name(name) && args.len() != wanted_args.len() {
+        let made = Ty::Named { name: name.clone(), args: args.clone(), view: false }
+        return made.fits(ref Ty::Named { name: wanted.clone(), args: wanted_args.clone(), view: false })
+    }
     if name != wanted || args.len() != wanted_args.len() {
         return false
     }

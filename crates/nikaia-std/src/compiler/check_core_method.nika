@@ -1784,9 +1784,18 @@ fn check_core_method_a_handle_taken(mut state: CheckState, world: ref CheckWorld
         Expr::Variable(_, _) => true,
         else => false,
     }
-    if plain {
-        state.hands_over(world, receiver, on, f"taken by its `{name}()`", span)
+    if !plain {
+        return
     }
+    // **A handle only lent here is not this body's to take** (Part III
+    // `NK2106`, #2913): a `for` over a list of handles, a `let` over an
+    // element. Its `join()` was rustc's move out of a borrow.
+    let held: String = dotted_path(world, receiver) ?? ""
+    if state.lent_here(held) {
+        state.findings.push(check_refusal("NK2106", span, f"`{held}` is taken by its `{name}()`, but `{held}` is only borrowed here.", [f"`{held}` belongs to whoever lent it (a `for` over a list, a `let` over a place), and `{name}()` takes the handle itself: the list would still hold it.", "A task's handle has no copy."], f"Take each handle out of its list instead, in a `while true` loop: `let {held} = ….pop() ?? break`."))
+        return
+    }
+    state.hands_over(world, receiver, on, f"taken by its `{name}()`", span)
 }
 
 /// Which argument of a text method is its pattern, or -1 (#617).
