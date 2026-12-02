@@ -5827,6 +5827,19 @@ sync = true
 touches = []
 signature = "(code: i64) -> bool"
 
+# A `Vec[u8]` taken over as text (ADR-373 D5): the bytes are checked once to
+# be UTF-8, and the vector's memory becomes the text; nothing is copied.
+# Where they are not UTF-8 it throws `NotText` at the earliest byte that is
+# not, as `b.text()` does. It **keeps** `bytes`, which becomes the text.
+[fn."text::from_utf8"]
+pub = true
+panics = false
+throws = ["io::IoError"]
+keeps = ["bytes"]
+sync = true
+touches = []
+signature = "(bytes: Vec[u8]) -> String"
+
 # The number this text writes as an `f64`, or nothing where it writes none.
 #
 # An optional `-` or `+`, decimal digits, an optional `.` followed by digits,
