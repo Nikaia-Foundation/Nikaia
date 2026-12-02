@@ -83,11 +83,24 @@ impl EmitState {
         return self.facts.boxed_members.contains_key(owner) && self.is_boxed(owner, boxed_member(variant, at, ""))
     }
 
+    /// Whether the named field `field` of the variant a pattern's path names is
+    /// boxed (#3075).
+    fn boxed_field(ref self, world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
+        if path.len() < 2 {
+            return false
+        }
+        let names = emit_segments(world, path)
+        let owner = names[names.len() - 2].clone()
+        let variant = names[names.len() - 1].clone()
+        return self.facts.boxed_members.contains_key(owner) && self.is_boxed(owner, boxed_member(variant, -1, emit_text(world, field)))
+    }
+
     /// Whether a pattern reaches into a boxed part, other than by binding the
     /// whole of it.
     fn looks_inside_a_box(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> bool {
         return match pattern {
             MatchPattern::Tuple { path, parts } => self.looks_inside_parts(world, path, parts),
+            MatchPattern::Named { path, fields, .. } => self.looks_inside_fields(world, path, fields),
             MatchPattern::Or(alternatives) => self.looks_inside_any(world, alternatives),
             else => false,
         }
@@ -99,6 +112,18 @@ impl EmitState {
                 return true
             }
             if self.looks_inside_a_box(world, parts[at]) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fn looks_inside_fields(ref self, world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol], fields: ref Vec[PatternField]) -> bool {
+        for field in fields {
+            if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+                return true
+            }
+            if self.looks_inside_a_box(world, field.pat) {
                 return true
             }
         }

@@ -121,6 +121,23 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn min_max_facts(arena: &mut logic::TermArena, picked: &str, result: i64, a: i64, b: i64) -> Vec<i64> {
+    let mut held: Vec<i64> = vec![];
+    if picked == "min" {
+        held.push(arena.le(result, a));
+        held.push(arena.le(result, b));
+    } else {
+        held.push(arena.ge(result, a));
+        held.push(arena.ge(result, b));
+    }
+    let is_a = arena.equal(result, a);
+    let is_b = arena.equal(result, b);
+    held.push(arena.or(vec![is_a, is_b]));
+    held
+}
+
 pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {
     let text = match expr {
         Expr::LitStr { text, .. } => text,

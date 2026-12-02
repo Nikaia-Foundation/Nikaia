@@ -193,6 +193,24 @@ fn lin_term_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, var: 
     }
 }
 
+/// **What `a.min(b)` and `a.max(b)` of whole numbers are** (#1516, #1514):
+/// `result` is at most (at least) each of the two, and it is one of them.
+/// The facts of the bounds walk and of the precondition prover (#3068).
+fn min_max_facts(mut arena: logic::TermArena, picked: ref String, result: i64, a: i64, b: i64) -> Vec[i64] sync {
+    let mut held: Vec[i64] = []
+    if picked == "min" {
+        held.push(arena.le(result, a))
+        held.push(arena.le(result, b))
+    } else {
+        held.push(arena.ge(result, a))
+        held.push(arena.ge(result, b))
+    }
+    let is_a = arena.equal(result, a)
+    let is_b = arena.equal(result, b)
+    held.push(arena.or([is_a, is_b]))
+    return held
+}
+
 /// **The bytes a text literal stands for**, its escapes read (Part I 2.5):
 /// nothing where `expr` is no literal, or holds a `\x` or `\u{…}`.
 fn text_literal_length(expr: ref Expr) -> i64? {

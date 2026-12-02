@@ -60,9 +60,17 @@ impl EmitState {
         let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }).to_string());
         self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(&variant, at, ""))
     }
+    pub(crate) fn boxed_field(&self, world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
+        if path.len() < 2 { return false; }
+        let names = emit_segments(world, path);
+        let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
+        let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }).to_string());
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(&variant, -1, &emit_text(world, field)))
+    }
     pub(crate) fn looks_inside_a_box(&self, world: &EmitWorld<'_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
             MatchPattern::Tuple { path, parts } => self.looks_inside_parts(world, path, parts),
+            MatchPattern::Named { path, fields, .. } => self.looks_inside_fields(world, path, fields),
             MatchPattern::Or(alternatives) => self.looks_inside_any(world, alternatives),
             _ => false,
         }
@@ -71,6 +79,13 @@ impl EmitState {
         for at in 0..parts.len() as i64 {
             if self.boxed_part(world, path, at) && !binds_a_part(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { return true; }
             if self.looks_inside_a_box(world, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { return true; }
+        }
+        false
+    }
+    pub(crate) fn looks_inside_fields(&self, world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol], fields: &[PatternField]) -> bool {
+        for field in fields.iter() {
+            if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { return true; }
+            if self.looks_inside_a_box(world, &field.pat) { return true; }
         }
         false
     }

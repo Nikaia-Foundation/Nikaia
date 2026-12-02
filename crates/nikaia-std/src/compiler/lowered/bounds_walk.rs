@@ -2226,17 +2226,7 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
                 let name = format!("result#{}", walk.codes);
                 walk.codes += 1;
                 let result = walk.arena.var(&name);
-                let mut held: Vec<i64> = vec![];
-                if picked == "min" {
-                    held.push(walk.arena.le(result, a));
-                    held.push(walk.arena.le(result, b));
-                } else {
-                    held.push(walk.arena.ge(result, a));
-                    held.push(walk.arena.ge(result, b));
-                }
-                let is_a = walk.arena.equal(result, a);
-                let is_b = walk.arena.equal(result, b);
-                held.push(walk.arena.or(vec![is_a, is_b]));
+                let held = min_max_facts(&mut walk.arena, picked, result, a, b);
                 walk.axioms.insert(name, held);
                 return Some(result);
             }

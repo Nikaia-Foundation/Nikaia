@@ -493,6 +493,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
+            if nikaia_std::list::contains(&vec!["bytes", "scalars", "graphemes"], &interner.resolve(name)) && keeps_a_text_parameter(base, interner, context) { return; }
             let parameter = parameter_named(base, interner, context);
             if parameter.is_none() || !a_field_that_copies(nikaia_std::index::or(parameter.as_deref(), || ""), interner.resolve(name), context) { keep_named(base, interner, context, own, library, walk); }
         },
@@ -609,19 +610,22 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
 
 pub(crate) fn keeps_text_view(receiver: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>) -> bool {
     match receiver {
-        Expr::Field { base, name, .. } => {
-            let base = nikaia_std::boxed::open(base); let name = *name;
-            let field = interner.resolve(name);
-            if field == "scalars" || field == "graphemes" { return true; }
-            if field != "bytes" { return false; }
-            match base {
-                Expr::Variable(ident, _) => {
-                    let ident = *ident;
-                    let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return ty == "String" || ty == "str";
-                },
-                _ => return false,
-            }
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; return keeps_view_of_a_text(base, interner.resolve(name), interner, context) },
+        _ => return false,
+    }
+}
+
+pub(crate) fn keeps_view_of_a_text(base: &Expr, field: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>) -> bool {
+    if field == "scalars" || field == "graphemes" { return true; }
+    field == "bytes" && keeps_a_text_parameter(base, interner, context)
+}
+
+pub(crate) fn keeps_a_text_parameter(base: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>) -> bool {
+    match base {
+        Expr::Variable(ident, _) => {
+            let ident = *ident;
+            let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return ty == "String" || ty == "str";
         },
         _ => return false,
     }
@@ -1816,6 +1820,7 @@ pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item:
                     for g in generics.iter() { if g.name == a.ty.name && !g.bounds.is_empty() { bounds.insert(view.text(a.name), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); } }
                 }
             }
+            for c in config.iter() { if !c.ty.is_slice && !types.contains_key(nikaia_std::index::as_text(&(view.text(c.name)))) { types.insert(view.text(c.name), view.text(c.ty.name)); } }
             if is_method { types.insert(String::from("self"), nikaia_std::block::Text::from(target_name.to_string())); }
             let mut cloned_keeps: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut plain_bytes: collections::BTreeSet<String> = collections::BTreeSet::new();

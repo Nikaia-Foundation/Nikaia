@@ -1,0 +1,29 @@
+// A program that declares its own `Ordering` keeps its own methods
+// (ADR-traits-order-v1 D1, D9; Part I 4.7; #1873): `then` and `reverse` here
+// are the program's, not `std`'s.
+enum Ordering {
+    Less,
+    Equal,
+    Greater,
+}
+
+impl Ordering {
+    fn then(self, _other: Ordering) -> String {
+        "own then"
+    }
+
+    fn reverse(self) -> i64 {
+        match self {
+            Ordering::Less => 1,
+            Ordering::Equal => 2,
+            Ordering::Greater => 3,
+        }
+    }
+}
+
+fn main() throws {
+    println(Ordering::Less.then(Ordering::Equal))
+    for o in [Ordering::Less, Ordering::Equal, Ordering::Greater] {
+        println(f"{o.reverse()}")
+    }
+}

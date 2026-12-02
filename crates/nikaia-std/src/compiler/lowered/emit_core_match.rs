@@ -275,7 +275,10 @@ impl EmitState {
                     }
                     if !first { out.push(", "); }
                     first = false;
-                    if shorthand { out.push(&self.emit_match_bound(world, field.name, wild, lent_key)); } else {
+                    if shorthand { out.push(&self.emit_match_bound(world, field.name, wild, lent_key)); } else if collect && self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) {
+                        out.push(&format!("{}: __nikaia_box{}", emit_text(world, field.name), n));
+                        n += 1;
+                    } else {
                         out.push(&format!("{}: ", emit_text(world, field.name)));
                         n = self.emit_core_pattern_written(world, walk, out, host, &field.pat, wild, lent_key, collect, n, depth, flow, scope)?;
                     }
@@ -391,6 +394,11 @@ impl EmitState {
                         out.push(&self.emit_match_bound(world, field.name, wild, lent_key));
                         continue;
                     }
+                    if !some && collect && self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) {
+                        out.push(&format!("{}: __nikaia_box{}", emit_text(world, field.name), n));
+                        n += 1;
+                        continue;
+                    }
                     out.push(&format!("{}: ", emit_text(world, field.name)));
                     if some { out.push("Some("); }
                     n = self.emit_core_pattern_written(world, walk, out, host, &field.pat, wild, lent_key, collect, n, depth, flow, scope)?;
@@ -425,7 +433,17 @@ impl EmitState {
                     n = self.emit_core_nest_written(world, walk, out, host, part, wanted, n, wild, depth, flow, scope)?;
                 }
             },
-            MatchPattern::Named { fields, .. } => { for field in fields.iter() { if !emit_match_shorthand(world, field) { n = self.emit_core_nest_written(world, walk, out, host, &field.pat, wanted, n, wild, depth, flow, scope)?; } } },
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields.iter() {
+                    if emit_match_shorthand(world, field) { continue; }
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) {
+                        if n == wanted { self.emit_core_pattern_written(world, walk, out, host, &field.pat, wild, -1, false, 0, depth, flow, scope)?; }
+                        n += 1;
+                        continue;
+                    }
+                    n = self.emit_core_nest_written(world, walk, out, host, &field.pat, wanted, n, wild, depth, flow, scope)?;
+                }
+            },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { n = self.emit_core_nest_written(world, walk, out, host, alternative, wanted, n, wild, depth, flow, scope)?; } },
             _ => { },
         }

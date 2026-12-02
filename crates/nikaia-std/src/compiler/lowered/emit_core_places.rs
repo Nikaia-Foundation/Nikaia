@@ -334,6 +334,13 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_safe_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let field = emit_text(world, name);
+        if self.facts.text_bytes.contains(&node_key(node)) {
+            let mut lent_text = ".as_ref()";
+            if emit_place_already_lent(world, base) { lent_text = ""; }
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+            out.push(&format!("{}.map(|__nikaia_it| __nikaia_it.as_bytes())", lent_text));
+            return Ok(());
+        }
         let flattens = self.facts.flattened_reaches.contains(&node_key(base));
         let mut how: &'static str = "map";
         if flattens { how = "and_then"; }

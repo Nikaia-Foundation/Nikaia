@@ -1,0 +1,4 @@
+asserts in tests/a_min_or_max_result_proves_a_precondition.nika: 2 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 2 (proved 0, preconditions proved at every call 2); derived from the callers 1
+  tests/a_min_or_max_result_proves_a_precondition.nika:8  assert(1 <= take && take <= 4)  precondition of `put`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_min_or_max_result_proves_a_precondition.nika:13  assert(0 <= at)  precondition of `back`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_min_or_max_result_proves_a_precondition.nika  derived  put: 0 <= take, proved at the calls on lines 23, 24

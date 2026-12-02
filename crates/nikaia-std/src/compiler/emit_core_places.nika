@@ -492,6 +492,18 @@ impl EmitState {
     /// field that is *itself* a `T?` `map` would make an `Option<Option<T>>`.
     fn emit_core_safe_field[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, base: ref Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let field = emit_text(world, name)
+        // **`s?.bytes` is the text's own bytes, borrowed** (ADR-320 D11,
+        // #2911): the option lent and the text read in place, as `s.bytes`
+        // is.
+        if self.facts.text_bytes.contains(node_key(node)) {
+            let mut lent_text = ".as_ref()"
+            if emit_place_already_lent(world, base) {
+                lent_text = ""
+            }
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+            out.push(f"{lent_text}.map(|__nikaia_it| __nikaia_it.as_bytes())")
+            return
+        }
         let flattens = self.facts.flattened_reaches.contains(node_key(base))
         let mut how: String = "map"
         if flattens {
