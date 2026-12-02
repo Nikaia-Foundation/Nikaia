@@ -857,6 +857,15 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             _ => Ty::Unknown,
         };
         state.text_literal(world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, true);
+        let lane_name = match lane {
+            Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => String::from(""),
+        };
+        let written_out = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
+            _ => false,
+        };
+        if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") { state.facts.unsigned_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, lane_name); }
     }
     if lanes && name == "simd::load" && args.len() == 2 {
         let read = check_simd_bytes(&made);

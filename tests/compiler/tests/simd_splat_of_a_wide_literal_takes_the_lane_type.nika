@@ -1,0 +1,20 @@
+// A literal handed to `simd::splat` takes the lane type, beyond `i32` too
+// (#3082): `0x80808080` on `u32` lanes is a `u32`.
+use std::simd
+
+fn gate(data: Bytes) -> bool {
+    let g: simd::Fixed[u32, 8] = simd::load(data, 0)
+    let z: simd::Fixed[u32, 8] = simd::splat(0)
+    let tops: simd::Fixed[u32, 8] = simd::splat(0x80808080)
+    return (g & tops).eq(z).any()
+}
+
+fn main() throws {
+    let mut v: Vec[u8] = []
+    for i in 0..<40 {
+        v.push(1)
+    }
+    println(f"{gate(Bytes(v))}")
+    let all: simd::Fixed[u32, 4] = simd::splat(0xFFFFFFFF)
+    println(f"{all.lane(0)}")
+}

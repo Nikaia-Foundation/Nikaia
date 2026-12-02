@@ -440,7 +440,7 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_constant(value: &Expr) -> Option<i64> {
     match value {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { None } else { Some(i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative || value > 9223372036854775807u64 { None } else { Some(i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))) } },
         _ => None,
     }
 }

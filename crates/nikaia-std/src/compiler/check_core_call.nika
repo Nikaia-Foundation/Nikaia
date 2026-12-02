@@ -1122,6 +1122,20 @@ fn check_core_call_named_call[H: CheckHost](mut state: CheckState, world: ref Ch
             else => Ty::Unknown,
         }
         state.text_literal(world, lane, args[0], true)
+        // **And a whole number written out is a number of the lane's type**
+        // (#3082): `simd::splat(0x80808080)` for `u32` lanes is a `u32`, not
+        // the `i64` a literal beyond `i32` would be on its own.
+        let lane_name = match lane {
+            Ty::Named { name, .. } => name.clone(),
+            else => "",
+        }
+        let written_out = match args[0] {
+            Expr::LitInt { negative, .. } => !negative,
+            else => false,
+        }
+        if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") {
+            state.facts.unsigned_literals.insert(id_of(args[0]) as i64, lane_name)
+        }
     }
     // **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
     // proof, as a word read is (ADR-320 D12).
