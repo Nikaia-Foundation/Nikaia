@@ -1,0 +1,16 @@
+error[NK1103]: This value is a `TaskHandle[i64]` whose task can throw `Bad`, but the `let` declares `TaskHandle[i64]`.
+   --> tests/a_written_task_handle_refusal_names_the_tasks_errors.nika:30:30
+    |
+ 30 |     let h: TaskHandle[i64] = async(detached) fn { risky(10) }
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: A written `TaskHandle[i64]` names no error set, so it takes only a task that cannot fail, and this task can throw `Bad`; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).
+error[NK1102]: `take` expects `h` to be `TaskHandle[i64]`, but you're passing a `TaskHandle[i64]` whose task can throw any error.
+   --> tests/a_written_task_handle_refusal_names_the_tasks_errors.nika:32:10
+    |
+ 32 |     take(async(detached) fn { plain(1) })
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `take(keep h: TaskHandle[i64])`.
+    = help: A written `TaskHandle[i64]` names no error set, so it takes only a task that cannot fail, and this task can throw any error; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).
+2 type errors
