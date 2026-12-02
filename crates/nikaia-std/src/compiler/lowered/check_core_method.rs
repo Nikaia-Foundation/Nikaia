@@ -531,7 +531,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             _ => false,
         };
         let plain_items = match on {
-            Ty::Named { args: ref held, .. } => held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
+            Ty::Named { name: ref list, args: ref held, .. } => (list == "Vec" || list == "List") && held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
             _ => false,
         };
         if a_cut && plain_items { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }

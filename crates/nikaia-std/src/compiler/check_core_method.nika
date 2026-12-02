@@ -728,8 +728,10 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
             Expr::Index { index: Expr::Range { .. }, .. } => true,
             else => false,
         }
+        // Into a list: a set has no `extend_from_slice`, and takes them one
+        // by one.
         let plain_items = match on {
-            Ty::Named { args: held, .. } => held.len() == 1 && a_copy_by_value(held[0]),
+            Ty::Named { name: list, args: held, .. } => (list == "Vec" || list == "List") && held.len() == 1 && a_copy_by_value(held[0]),
             else => false,
         }
         if a_cut && plain_items {
