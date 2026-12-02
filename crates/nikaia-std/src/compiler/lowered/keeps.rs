@@ -669,6 +669,11 @@ pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str
     let owner = keeps_owner_of(receiver, method, interner, context, own, library);
     let ours = candidate_keys(own, context.own_methods, method, (owner).as_deref(), args.len() as i64);
     for k in 0..args.len() as i64 {
+        let a_cut = match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
+            Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
+            _ => false,
+        };
+        if a_cut && method == "extend" && ours.is_empty() { continue; }
         let theirs = keeps_at_in(library, context.library_methods, method, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, (owner).as_deref());
         let mut handed = keeps_handed(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, interner, context, own, library, &walk);
         handed.extend(keeps_named_by_a_lambda(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, interner, &mut *holes_of, context, &walk));

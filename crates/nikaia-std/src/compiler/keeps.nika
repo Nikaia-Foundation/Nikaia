@@ -1120,6 +1120,16 @@ fn keep_method_arguments(receiver: ref Expr, args: ref Vec[Expr], method: ref St
     let owner = keeps_owner_of(receiver, method, interner, context, own, library)
     let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
     for k in 0..<args.len() {
+        // **A cut handed to `extend` is copied, not kept** (#3072): its
+        // items go into the list and the cut ends with the call, so
+        // `out.extend(b[i..<j])` reads `b` and leaves it lent.
+        let a_cut = match args[k] {
+            Expr::Index { index: Expr::Range { .. }, .. } => true,
+            else => false,
+        }
+        if a_cut && method == "extend" && ours.len() == 0 {
+            continue
+        }
         let theirs = keeps_at_in(library, context.library_methods, method, k + 1, owner)
         let mut handed = keeps_handed(args[k], interner, context, own, library, walk)
         handed.extend(keeps_named_by_a_lambda(args[k], interner, holes_of, context, walk))
