@@ -307,7 +307,7 @@ impl CheckState {
 
 /// **A wall the program's own error explains**: a parser that did not
 /// build (`NK1178`), or a default or `comptime` whose program this compiler
-/// could not lower (`NK1127`, #1507): a program that is refused elsewhere
+/// could not lower (`NK1127`, #1507), or that rustc refused (`NK1343`, #3087): a program that is refused elsewhere
 /// lowers to nothing, and each `= default_limits()` said so again.
 fn did_not_build(found: ref CheckFinding) -> bool sync {
     if found.notes.len() == 0 {
@@ -315,6 +315,11 @@ fn did_not_build(found: ref CheckFinding) -> bool sync {
     }
     if found.code == "NK1127" {
         return found.notes[0].starts_with(COMPTIME_NOT_LOWERED)
+    }
+    // rustc's refusal of the build-time program (#3087) beside another
+    // error is that error's: the program held the type error.
+    if found.code == "NK1343" {
+        return found.notes[0].starts_with(COMPTIME_RUSTC_SAID)
     }
     if found.code != "NK1178" {
         return false

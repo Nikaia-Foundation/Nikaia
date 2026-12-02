@@ -144,6 +144,7 @@ impl CheckState {
 pub(crate) fn did_not_build(found: &CheckFinding) -> bool {
     if found.notes.is_empty() { return false; }
     if found.code == "NK1127" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(AsRef::<str>::as_ref(COMPTIME_NOT_LOWERED)); }
+    if found.code == "NK1343" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(AsRef::<str>::as_ref(COMPTIME_RUSTC_SAID)); }
     if found.code != "NK1178" { return false; }
     (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with("This is a bug in the compiler")
 }
