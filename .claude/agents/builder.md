@@ -174,12 +174,8 @@ You build one small slice of an issue in the Nikaia repository and end.
 * **Never raise a baseline or a time limit** (owner, 2026-11-28 and
   2026-11-30; `docs/supervisor.md`, *Driver, suite and QA*): a line of
   `benches/work.baseline` or `benches/perf.baseline` is never raised, by hand
-  or `--bless`; more work is fixed in the code: look for an optimization that
-  wins the figure back, anywhere in the compiler or the measured code, not
-  only in your change (owner, 2026-12-02), or `Result: blocked` with the
+  or `--bless`; more work is fixed in the code, or `Result: blocked` with the
   measurement and `Needs: owner decision`.
-* **Who turns `develop` red fixes it forward** (owner, 2026-12-02), with the
-  next commit, at once.
 * **Never run the full suite yourself**: the driver does, once per commit.
   Measure (callgrind, counts) only when your order has a *Measure* line, and
   then on one file or a small program, never on a whole `lower-std` or a test

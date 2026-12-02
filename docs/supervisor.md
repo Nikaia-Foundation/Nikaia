@@ -70,7 +70,9 @@ reports under *Briefs and reports*.
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. The full suite runs again only for red short
   checks, a conflict outside `lowered/*.rs`, or an overlap in topic. CI on
-  `develop` stays the final gate; a red `develop` is fixed forward.
+  `develop` stays the final gate; a red `develop` is fixed forward by
+  whoever turned it red, at once; the others push nothing until it is green
+  (owner, 2026-12-02).
 
 ## Watching CI
 

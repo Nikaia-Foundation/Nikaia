@@ -22,14 +22,6 @@ The rules every session and agent needs. What only the main session does
 * **Agents commit, the supervisor pushes.** A builder or QA agent
   commits locally; the driver or the main session tests and pushes
   (`docs/supervisor.md`).
-* **Who turns `develop` red fixes it forward** (owner, 2026-12-02): with the
-  next commit, at once; the others push nothing until it is green again.
-* **A red perf or work gate is answered with an optimization** (owner,
-  2026-12-02): whoever turned it red looks for one that wins the figure back,
-  anywhere in the compiler or the measured code, not only in the change that
-  tipped it. The baseline is not raised (`docs/supervisor.md`, *Driver, suite
-  and QA*); a digest that changed with its source alone (the line numbers of
-  `check.drive`) is re-recorded, the count from the optimized code.
 * **Version raises and new error codes are the supervisor's.** An agent
   commits without touching the version lines, `CHANGELOG.md` or the badges,
   names in its report what the change decided, and takes a new `NK` code only
