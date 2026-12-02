@@ -1,0 +1,4 @@
+NIKAIA_DRIVE_STEP=1: ran, read again: true
+NIKAIA_DRIVE_STEP=2: ran, read again: false
+NIKAIA_DRIVE_OTHER=3: ran, read again: false
+NIKAIA_OPTIMIZATION=skip-free-at-exit:on: ran, read again: true
