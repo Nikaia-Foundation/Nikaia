@@ -34,14 +34,14 @@ throws = ["ParseError"]
 keeps = ["input"]
 views = ["input: borrowed", "<result>: borrowed"]
 pieces = true
-signature = "(input: ?) -> Report"
+signature = "(keep input: ?) -> Report"
 
 [fn."Report::merge"]
 sync = true
 keeps = ["other"]
 panics = true
 views = ["self: borrowed", "other: borrowed"]
-signature = "(ref mut self, other: Report)"
+signature = "(ref mut self, keep other: Report)"
 
 [fn."Report::new"]
 pub = true

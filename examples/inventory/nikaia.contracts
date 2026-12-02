@@ -15,7 +15,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[Entry]"
+signature = "(keep input: ?) -> Vec[Entry]"
 
 [fn."main"]
 throws = ["io::IoError"]
@@ -31,7 +31,7 @@ returns = "ref(data)"
 keeps = ["data"]
 touches = []
 views = ["data: borrowed", "<result>: borrowed"]
-signature = "(data: ref String) -> Vec[Entry]"
+signature = "(keep data: ref String) -> Vec[Entry]"
 
 [fn."render"]
 pub = true

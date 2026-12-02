@@ -13,7 +13,7 @@ version = 4
 pub = true
 throws = ["?"]
 keeps = ["parameters", "text"]
-signature = "(ref self, text: String, parameters: collections::HashMap[String, Value]) -> Vec[Row]"
+signature = "(ref self, keep text: String, keep parameters: collections::HashMap[String, Value]) -> Vec[Row]"
 
 [fn."NullInField::message"]
 sync = "inferred"
