@@ -460,7 +460,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if state.facts.async_shared.contains(&(id_of(expr) as i64)) && copies_plainly(&value) { state.facts.async_shared_copies.insert(id_of(expr) as i64); }
             if !check_core_task_small(inner) && check_core_crosses_freely(&state, world, &value) {
                 match check_core_task_moves_in(&state, world, reads_from, floor) {
-                    None => { },
+                    None => { if check_core_task_lends_in(&state, world, reads_from, floor) { state.facts.async_pooled_lent.insert(id_of(expr) as i64); } },
                     Some(moved) => { if moved.is_empty() { state.facts.async_pooled.insert(id_of(expr) as i64); } else { state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved)); } },
                 }
             }
@@ -918,6 +918,28 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
         if !moved.contains(&bound) { moved.push(bound); }
     }
     Some(moved)
+}
+
+pub(crate) fn check_core_task_lends_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> bool {
+    let mut at = from;
+    while at < state.reads_on_paths.len() as i64 {
+        let read = (*nikaia_std::index::get(&state.reads_on_paths, nikaia_std::index::at(at))).clone();
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if bound > floor { continue; }
+        let name = a_root_segment(&read.path);
+        let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if state.a_word_by_its_kind(world, &ty) { continue; }
+        if !check_core_shares_freely(state, world, &ty) { return false; }
+    }
+    true
+}
+
+pub(crate) fn check_core_shares_freely(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; if view { name == "str" || check_core_crosses_freely(state, world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) } else { check_core_crosses_freely(state, world, ty) } },
+        _ => check_core_crosses_freely(state, world, ty),
+    }
 }
 
 pub(crate) fn check_core_task_may_take(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty) -> bool {

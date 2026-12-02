@@ -1391,10 +1391,15 @@ impl EmitState {
         walk.async_gates = gates.copy_owned();
         walk.async_hold = String::from("");
         if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
-        if host.overlaps_user_code() && walk.async_pausing && self.facts.async_pooled.contains(&id) && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains('?') && !body.buf.contains("__group") && !body.buf.contains("self") {
+        let pooled = host.overlaps_user_code() && walk.async_pausing && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains('?') && !body.buf.contains("__group") && !body.buf.contains("self");
+        if pooled && self.facts.async_pooled.contains(&id) {
             let inner = body;
             body = EmitOut::empty();
             body.push_around(&format!("nikaia_std::task::on_pool(move || {{ {} }}).await", mark), &mark, &inner);
+        } else if pooled && walk.async_lent.contains(&id) {
+            let inner = body;
+            body = EmitOut::empty();
+            body.push_around(&format!("nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {} }}) }}).await", mark), &mark, &inner);
         }
         let bound = deadline != "" && body.buf.contains(".await");
         if fallback {
@@ -1633,6 +1638,43 @@ impl EmitState {
         if plain { out.push_around(&format!("{}nikaia_std::error::arrived(nikaia_std::task::group_raised(|{}| -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }}), {}){}", lead, name, self.rust_result(), outer, mark, emit_async_site(scope), leave), &mark, &body); } else if channel == "nikaia_std::task::Crashed" { out.push_around(&format!("nikaia_std::task::group_plain(|{}| {})", name, mark), &mark, &body); } else { out.push_around(&format!("{}nikaia_std::error::arrived(nikaia_std::task::group::<_, {}>(|{}| -> {}<_, {}> {{ #[allow(unused_braces)] let __value = {}; Ok(__value) }}), {}){}", lead, channel, name, self.rust_result(), channel, mark, emit_async_site(scope), leave), &mark, &body); }
         if opened != "" { out.push(" }"); }
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_async_stretches(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block) {
+        if self.facts.async_pooled_lent.is_empty() { return; }
+        let mut started: Vec<(String, i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut index = 0;
+        for each in block.stmts.iter() {
+            match &each.node {
+                Stmt::Let { names, value, .. } => { match value {
+                    Expr::Async(_, id, _, _) => {
+                        let id = *id;
+                        if names.len() == 1 { started.push((emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }), id.get() as i64, index)); }
+                    },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+            index += 1;
+        }
+        for task in started.iter() {
+            if !self.facts.async_pooled_lent.contains(&task.1) { continue; }
+            let mut at = task.2 + 1;
+            let mut used = false;
+            let mut paused = false;
+            while at < block.stmts.len() as i64 && !used && !paused {
+                let stmt = &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(at)).node;
+                let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+                names_in_statement(stmt, world.words, &mut named);
+                if named.contains(&task.0) { used = true; } else {
+                    for each in visited_in_stmt(stmt) { if self.expr_pauses(world, each) { paused = true; } }
+                    for other in started.iter() { if other.1 != task.1 && other.2 < at && named.contains(&other.0) && !self.facts.async_pooled.contains(&other.1) && !self.facts.async_pooled_lent.contains(&other.1) { paused = true; } }
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                }
+            }
+            if used && !paused && at > unsafe { nikaia_std::proven::add::<i64>(task.2, 1) } { walk.async_lent.insert(task.1); }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

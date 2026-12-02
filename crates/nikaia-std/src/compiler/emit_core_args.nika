@@ -2263,10 +2263,17 @@ impl EmitState {
         // waits for its value where it is needed, as for a pausing task. A
         // body that throws (`?`) stays, its failure is the group's; a panic
         // comes back to the group as a crash.
-        if host.overlaps_user_code() && walk.async_pausing && self.facts.async_pooled.contains(id) && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self") {
+        // One that borrows from the main line (#3042) runs there for the
+        // stretch up to its first use, where no statement pauses.
+        let pooled = host.overlaps_user_code() && walk.async_pausing && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self")
+        if pooled && self.facts.async_pooled.contains(id) {
             let inner = body
             body = EmitOut::empty()
             body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
+        } else if pooled && walk.async_lent.contains(id) {
+            let inner = body
+            body = EmitOut::empty()
+            body.push_around(f"nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {mark} }}) }}).await", mark, inner)
         }
         // **A task bound by a deadline** (D16) is cancelled where it pauses
         // once the deadline has passed, and ends with `task::TimedOut`; one
@@ -2682,6 +2689,65 @@ impl EmitState {
         }
         if opened != "" {
             out.push(" }")
+        }
+    }
+
+    /// **The stretches a borrowing task runs beside** (ADR-async-v7 D20,
+    /// #3042): a task of this block the checker found reading the main
+    /// line's values in place runs on the pool where at least one statement
+    /// lies between its start and its first use and none of them pauses or
+    /// waits for another task; else it stays in place, polled with the group.
+    fn emit_async_stretches(ref self, world: ref EmitWorld, mut walk: EmitWalk, block: ref Block) sync {
+        if self.facts.async_pooled_lent.len() == 0 {
+            return
+        }
+        // Each task bound by one name: its name, its node, its statement.
+        let mut started: Vec[(String, i64, i64)] = []
+        let mut index = 0
+        for each in block.stmts {
+            match each.node {
+                Stmt::Let { names, value, .. } => match value {
+                    Expr::Async(_, id, _, _) => {
+                        if names.len() == 1 {
+                            started.push((emit_text(world, names[0]), id.get() as i64, index))
+                        }
+                    },
+                    else => {},
+                },
+                else => {},
+            }
+            index += 1
+        }
+        for task in started {
+            if !self.facts.async_pooled_lent.contains(task.1) {
+                continue
+            }
+            let mut at = task.2 + 1
+            let mut used = false
+            let mut paused = false
+            while at < block.stmts.len() as i64 && !used && !paused {
+                let stmt = block.stmts[at].node
+                let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+                names_in_statement(stmt, world.words, named)
+                if named.contains(task.0) {
+                    used = true
+                } else {
+                    for each in visited_in_stmt(stmt) {
+                        if self.expr_pauses(world, each) {
+                            paused = true
+                        }
+                    }
+                    for other in started {
+                        if other.1 != task.1 && other.2 < at && named.contains(other.0) && !self.facts.async_pooled.contains(other.1) && !self.facts.async_pooled_lent.contains(other.1) {
+                            paused = true
+                        }
+                    }
+                    at += 1
+                }
+            }
+            if used && !paused && at > task.2 + 1 {
+                walk.async_lent.insert(task.1)
+            }
         }
     }
 

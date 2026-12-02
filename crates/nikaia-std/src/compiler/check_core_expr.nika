@@ -553,7 +553,14 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             // again is known where the body ends (`pool_moves_decided`).
             if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
                 match check_core_task_moves_in(state, world, reads_from, floor) {
-                    null => {},
+                    // **Or borrows them for one stretch** (#3042): where all
+                    // it reads from outside is shared freely, the lowering
+                    // may run it beside the statements up to its first use.
+                    null => {
+                        if check_core_task_lends_in(state, world, reads_from, floor) {
+                            state.facts.async_pooled_lent.insert(id_of(expr) as i64)
+                        }
+                    },
                     moved => {
                         if moved.len() == 0 {
                             state.facts.async_pooled.insert(id_of(expr) as i64)
@@ -1191,6 +1198,40 @@ fn check_core_task_moves_in(state: ref CheckState, world: ref CheckWorld, from: 
         }
     }
     return moved
+}
+
+/// **A task's outer names are read in place** (ADR-async-v7 D20, #3042):
+/// each read its walk recorded since `from` resolves to a binding made in
+/// the task, to a word, or to a value threads may read at once
+/// (`check_core_shares_freely`).
+fn check_core_task_lends_in(state: ref CheckState, world: ref CheckWorld, from: i64, floor: i64) -> bool {
+    let mut at = from
+    while at < state.reads_on_paths.len() as i64 {
+        let read = state.reads_on_paths[at].clone()
+        at += 1
+        let bound = read.binding ?? return false
+        if bound > floor {
+            continue
+        }
+        let name = a_root_segment(read.path)
+        let ty: Ty = state.binding_type_if(name, bound) ?? return false
+        if state.a_word_by_its_kind(world, ty) {
+            continue
+        }
+        if !check_core_shares_freely(state, world, ty) {
+            return false
+        }
+    }
+    return true
+}
+
+/// **A value threads may read at once** (ADR-async-v7 D20, #3042): one that
+/// crosses threads as it is, or a view of text or of such a value.
+fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, args, view } => if view { name == "str" || check_core_crosses_freely(state, world, Ty::Named { name: name.clone(), args: args.clone(), view: false }) } else { check_core_crosses_freely(state, world, ty) },
+        else => check_core_crosses_freely(state, world, ty),
+    }
 }
 
 /// **An outer binding a pool task may take at its last use** (ADR-async-v7

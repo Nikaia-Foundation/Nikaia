@@ -8,7 +8,7 @@ changed after: false other 1
 yes, exit 0:
 moved text: true
 moved list: true
-read again: false 5 1
-two tasks: false false 1
-changed after: false other 1
+read again: true 5 1
+two tasks: true true 1
+changed after: true other 1
 

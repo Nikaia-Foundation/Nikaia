@@ -438,6 +438,11 @@ pub struct CheckFacts {
     /// threads, it cannot fail, and it is no small task. Where its body never
     /// pauses, the lowering at `user_parallelism = yes` runs it there.
     pub async_pooled: collections::BTreeSet[i64],
+    /// **Such a task that reads the main line's values in place**
+    /// (ADR-async-v7 D20, #3042), by the `async` node: the lowering runs it
+    /// on the pool where no statement between its start and its first use
+    /// pauses.
+    pub async_pooled_lent: collections::BTreeSet[i64],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -1170,6 +1175,7 @@ impl CheckFacts {
             async_shared_copies: collections::BTreeSet(),
             async_lone: collections::BTreeSet(),
             async_pooled: collections::BTreeSet(),
+            async_pooled_lent: collections::BTreeSet(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),
