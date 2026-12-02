@@ -226,6 +226,13 @@ impl CheckState {
                     let contract = world.library.types[name] ?? return false
                     return contract.copies
                 }
+                // **A view of a vector is the vector** (ADR-279 D8, ADR-377,
+                // #3084): a described type that copies does so whatever its
+                // arguments, `simd::Fixed[u8, 4]` as `simd::Fixed`.
+                if view {
+                    let contract = world.library.types[name] ?? return false
+                    return contract.copies
+                }
                 false
             }
             else => false,
