@@ -88,7 +88,7 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
         }
         record(&walked.walk.state.loops_used);
         counted(&walked.walk.state);
-        round += 1;
+        round = unsafe { nikaia_std::proven::add::<i64>(round, 1) };
         let wanted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walked.walk.state.wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&call| { !pinned.contains_key(nikaia_std::index::as_text(&call)) && !not_run.contains_key(nikaia_std::index::as_text(&call)) && !stopped.contains_key(nikaia_std::index::as_text(&call)) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Text::from(call.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run.is_none() {
             walked.summaries = prove_summaries(&walked.walk, program, words);

@@ -1,0 +1,26 @@
+bounds in tests/a_resize_sets_the_length_the_bounds_walk_knows.nika: 10 indexes, 3 proved; 11 operations, 8 proved
+     8  w0 + 4 * groups   checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     8  4 * groups        checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    11  w0 + 4 * k        proved
+    11  4 * k             proved
+    12  out[w..<(w + 4)]  proved
+    12  w + 4             proved
+    13  k += 1            proved
+    20  w0 + 4 * groups   checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    20  4 * groups        proved
+    23  w0 + 4 * groups   proved
+    23  4 * groups        proved
+    24  out[w..<(w + 4)]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    24  w + 4             proved
+    33  out[0]            proved
+    41  out[0]            proved
+    47  out[1]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  out[12]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    52  out[0]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    52  out[1]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    55  short[0]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    57  out[0]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+  derived  cut_short: 0 <= m, 0 < out.len(), proved at the calls on lines 51, 54
+  derived  emptied: 0 < out.len(), proved at the calls on lines 56
+  derived  fill: 0 <= groups, proved at the calls on lines 46
+  derived  one_past: 0 <= groups, groups <= out.len(), proved at the calls on lines 49
