@@ -281,6 +281,14 @@
 // goes, and ends with that run's exit code (drive_restart); exit 3 is left only
 // where the new run cannot be started. `--changed` prints that line, the old script on standard input, or
 // `same` (for tests).
+// Standard output holds only what someone must act on (#3069): the WAKE lines
+// but `WAKE PUSHED`, a dry run's last `DRY-RUN ...` line, and the line a run
+// that cannot start ends with. Every other line, the output of the git, cargo,
+// compiler and builder runs among them, goes to the driver's log
+// (drive_log): DIR/drive.log on a lane, docs/briefs/drive.log under
+// `--focus`, kept for debugging and ignored by git. A subcommand (`--wake`,
+// `--cleanup`, ...) still prints to standard output: what it prints is its
+// answer.
 // The scripts are run as programs: a script cannot `use` another.
 
 use std::cli
@@ -303,8 +311,9 @@ fn drive_exe() -> String throws {
 // A line the main session must act on (owner, 2026-11-15: woken only for
 // what matters): the line itself, then its WAKE line (drive_wake_line), which
 // names its kind, the one file to read and what to do, so the session reads
-// nothing else on a wake (#1821). The session's watcher on the log greps
-// `^WAKE ` and nothing else; the end of the background task wakes it anyway.
+// nothing else on a wake (#1821). The line goes to the log (drive_log), the
+// WAKE line to standard output, which the session watches (#3069), but
+// WAKE PUSHED; the end of the background task wakes it anyway.
 // Only ESCALATE, STOP, PUSHED and PROVED FELL go through here; DIR is the lane the line
 // comes from ("" where none is known).
 // An ESCALATE line ends with the commit of the scripts/drive.nika this run
@@ -319,8 +328,52 @@ fn drive_wake(dir: String, line: String) throws {
 		let sha = drive_script_commit()
 		if sha != "" { said = f"{line} (drive.nika {sha})" }
 	}
-	println(said)
-	println(drive_wake_line(dir, said))
+	drive_log(said)
+	let wake = drive_wake_line(dir, said)
+	// The log holds every WAKE line; standard output all but PUSHED, which
+	// asks nothing of the reader (#3069).
+	if wake.starts_with("WAKE PUSHED ") { drive_log(wake) } else {
+		if drive_log_path() != "" { drive_log(wake) }
+		println(wake)
+	}
+}
+
+// The driver's log (#3069): DIR/drive.log for a run on the lane DIR,
+// docs/briefs/drive.log for `--focus`, "" for a subcommand (its standard
+// output is its answer) or a lane directory drive refuses. Read from the
+// arguments as main reads them, so no function needs DIR passed in.
+fn drive_log_path() -> String throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() < 2 { return "" }
+	let flags = ["--dry-run", "--ignore-ci-red", "--focus", "--no-bump", "--max", "--lines"]
+	let mut known = false
+	for f in flags { if args[1] == f { known = true } }
+	if args[1].starts_with("--") && !known { return "" }
+	let mut dir: String = ""
+	let mut i = 1
+	while i < args.len() {
+		if args[i] == "--focus" { return "docs/briefs/drive.log" }
+		if args[i] == "--max" || args[i] == "--lines" {
+			i += 1
+		} else if !args[i].starts_with("--") {
+			dir = args[i].clone()
+		}
+		i += 1
+	}
+	if dir == "" || !path::is_below(dir) { return "" }
+	return dir.trim_end_matches("/") + "/drive.log"
+}
+
+// One line of the driver's log (drive_log_path), appended; standard output
+// where there is no log (a subcommand).
+fn drive_log(line: String) throws {
+	let log = drive_log_path()
+	if log == "" {
+		println(line)
+		return
+	}
+	fs::write(log, drive_here(), line + "\n"; append: true)
 }
 
 // The WAKE line of a line that wakes the session (#1821), one self-contained
@@ -437,7 +490,7 @@ fn drive_script_commit() -> String throws {
 fn drive_escalate(why: String) throws {
 	let lane = drive_lock_lane()
 	if lane != "" && drive_testing() != "" {
-		println(f"SUITE before escalating: {why}")
+		drive_log(f"SUITE before escalating: {why}")
 		let exe = drive_exe()
 		drive_settle_or_drop(exe, lane)
 	}
@@ -456,7 +509,7 @@ fn drive_escalate(why: String) throws {
 // script with NK1245 and the driver ended with 1, unseen); a compiler that
 // does not build, or a script it refuses, escalates with the first error.
 fn drive_restart(line: String) throws {
-	println(line)
+	drive_log(line)
 	let child = drive_child_exe()
 	if child == "" { drive_escalate(f"{line}, but the compiler of HEAD did not build (the lines above): build it, restart the driver") }
 	let checked = process::run(child.clone(), ["check", "scripts/drive.nika"])
@@ -656,7 +709,7 @@ fn drive_adopt() throws {
 	fs::write(drive_lock_dir() + "/owner", drive_here(), f"{drive_pid()} {lane}\n")
 	process::run("rm", ["-f", handover])
 	let sha = drive_testing().split(" ").collect()[0].clone()
-	println(f"SUITE {drive_short(sha)} taken over from the last run")
+	drive_log(f"SUITE {drive_short(sha)} taken over from the last run")
 }
 
 // The suite lock of this checkout (drive_suite).
@@ -707,7 +760,7 @@ fn drive_lock(dir: String) throws {
 			continue
 		}
 		if !said {
-			println(f"SUITE waiting for target/suite.lock: {owner}")
+			drive_log(f"SUITE waiting for target/suite.lock: {owner}")
 			said = true
 		}
 		process::run("sleep", ["60"])
@@ -758,7 +811,7 @@ fn drive_merge_lock(what: String) throws {
 			continue
 		}
 		if !said {
-			println(f"MERGE waiting for {dir}: {owner}")
+			drive_log(f"MERGE waiting for {dir}: {owner}")
 			said = true
 		}
 		process::run("sleep", ["5"])
@@ -777,7 +830,7 @@ fn drive_merge_lock(what: String) throws {
 			drive_escalate(f"{what}: .git/{busy} stayed for {limit} s; another merge or commit in this checkout did not finish")
 		}
 		if !told.contains(busy.clone()) {
-			println(f"MERGE waiting for .git/{busy}")
+			drive_log(f"MERGE waiting for .git/{busy}")
 			told.push(busy)
 		}
 		process::run("sleep", ["1"])
@@ -937,7 +990,7 @@ fn drive_rewrite(report: String, log: String) -> String {
 }
 
 fn drive_say(dry: bool, line: String) throws {
-	if dry { println(f"would run: {line}") }
+	if dry { drive_log(f"would run: {line}") }
 }
 
 // Pushes the tested commit; rejected, merges `origin/develop` and pushes the
@@ -960,14 +1013,14 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	if !first.ok {
 		let now = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		if now != sha {
-			println(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
+			drive_log(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
 			return "none"
 		}
 		// Another lane pushed first: its push is merged, green, still going or
 		// red (owner, 2026-12-02: red is blamed on who made it); unknown holds it.
 		let state = drive_develop_state()
 		if !drive_landable(dir.clone(), state.clone()) {
-			println(f"SUITE {drive_short(sha)} push rejected, develop {drive_develop_said(state)}: held")
+			drive_log(f"SUITE {drive_short(sha)} push rejected, develop {drive_develop_said(state)}: held")
 			return "none"
 		}
 		drive_red_blame(dir.clone(), state.clone(), sha.clone())
@@ -1010,9 +1063,9 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 			let done = process::run("gh", ["api", "-X", "PATCH", f"repos/{repo}/issues/{n}", "-f", "state=closed", "-f", "state_reason=completed"])
 			if done.ok {
 				drive_label_remove(n.clone(), "wip")
-				println(f"CLOSED #{n} on develop")
+				drive_log(f"CLOSED #{n} on develop")
 			} else {
-				println(f"CLOSE FAILED #{n}: {done.stderr.trim()}")
+				drive_log(f"CLOSE FAILED #{n}: {done.stderr.trim()}")
 			}
 		}
 		if words[0] == "reopen" && state == "closed" {
@@ -1020,9 +1073,9 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 			if done.ok {
 				drive_label_add(n.clone(), "ready")
 				drive_comment(n.clone(), f"Driver: reopened, a `Reopens` line in {short} on `develop` takes its `Fixes` back (#2152).{drive_footer()}")
-				println(f"REOPENED #{n} on develop")
+				drive_log(f"REOPENED #{n} on develop")
 			} else {
-				println(f"REOPEN FAILED #{n}: {done.stderr.trim()}")
+				drive_log(f"REOPEN FAILED #{n}: {done.stderr.trim()}")
 			}
 		}
 	}
@@ -1085,7 +1138,7 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 		// would push their untested commits; the next suite pushes them all.
 		let before = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		if before != expect {
-			println(f"SUITE {drive_short(sha.clone())} green, push rejected and HEAD moved on: the next suite pushes")
+			drive_log(f"SUITE {drive_short(sha.clone())} green, push rejected and HEAD moved on: the next suite pushes")
 			return ""
 		}
 		// The shared checkout holds other agents' unfinished files and build locks:
@@ -1101,7 +1154,7 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 		// them left develop red (`lowered/sv_smtlib.rs`, `self-hosted.svg`).
 		drive_merge_fetched("push rejected", lower.clone(), build.clone(), badges.clone())
 		let merge = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
-		println(f"MERGE {drive_short(merge.clone())} round {k}")
+		drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
 		let mut failed: String = ""
 		if check == "" {
 			failed = drive_merge_check(base, merge.clone())
@@ -1110,15 +1163,15 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 			if !run.ok { failed = check.clone() + "\n" + run.stdout + run.stderr }
 		}
 		if failed != "" {
-			println(f"SUITE {drive_short(sha.clone())} green, merged with origin/develop red in the short checks: not pushed, the next suite tests the merge")
-			println(drive_tail(failed, 40))
+			drive_log(f"SUITE {drive_short(sha.clone())} green, merged with origin/develop red in the short checks: not pushed, the next suite tests the merge")
+			drive_log(drive_tail(failed, 40))
 			return ""
 		}
 		if process::run("git", ["push", "origin", f"{merge}:develop"]).ok { return merge }
 		expect = merge
 		k += 1
 	}
-	println(f"SUITE {drive_short(sha)} green, push rejected after {rounds} merge rounds: the next suite pushes")
+	drive_log(f"SUITE {drive_short(sha)} green, push rejected after {rounds} merge rounds: the next suite pushes")
 	return ""
 }
 
@@ -1135,7 +1188,7 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 fn drive_release(dir: String, pushed: String) -> String throws {
 	if drive_no_bump() {
 		let rows = process::run(drive_exe(), ["run", "scripts/release.nika", "--", "--rows"]).stdout.trim().clone()
-		println(f"RELEASE {rows}")
+		drive_log(f"RELEASE {rows}")
 		return f"release left to the main lane (--no-bump), {rows}"
 	}
 	let head = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
@@ -1144,7 +1197,7 @@ fn drive_release(dir: String, pushed: String) -> String throws {
 	let mut last: String = "release.nika printed nothing"
 	for l in rel.stdout.trim().split("\n") {
 		if l.trim() == "" { continue }
-		println(f"RELEASE {l.trim()}")
+		drive_log(f"RELEASE {l.trim()}")
 		last = l.trim().clone()
 	}
 	return f"release {last}"
@@ -1202,10 +1255,10 @@ fn drive_proved_start(dir: String, pushed: String) throws {
 	let run = f"'{exe}' run '{script}' -- --proved '{lane}' {sha}"
 	let started = process::run("sh", ["-c", f"( {run} ) < /dev/null > /dev/null 2>&1 &"])
 	if !started.ok {
-		println(f"PROVED {drive_short(sha)} not measured: the measurement did not start: {started.stderr.trim()}")
+		drive_log(f"PROVED {drive_short(sha)} not measured: the measurement did not start: {started.stderr.trim()}")
 		return
 	}
-	println(f"PROVED {drive_short(sha)} measuring beside the next batch, {from}")
+	drive_log(f"PROVED {drive_short(sha)} measuring beside the next batch, {from}")
 }
 
 // The directory one measurement of the proof figure works in.
@@ -1405,7 +1458,7 @@ fn drive_proved_report(dir: String) throws {
 		if l.trim().starts_with("PROVED FELL ") {
 			drive_wake(dir, l.trim().clone())
 		} else {
-			println(l.trim())
+			drive_log(l.trim())
 		}
 	}
 	process::run("rm", ["-f", taken])
@@ -1417,7 +1470,7 @@ fn drive_proved_report(dir: String) throws {
 // on either side since BASE and the tests changed themselves. Red: the output,
 // else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
-	println(f"MERGE {drive_short(merge.clone())} short checks")
+	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
 	let built = process::run("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"])
 	if !built.ok { return "cargo build --profile fast -p nikaia\n" + built.stdout + built.stderr }
 	let mut paths: Vec[String] = []
@@ -1438,7 +1491,7 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	if names.len() == 0 { return "" }
 	let mut args: String = ""
 	for n in names { args = args + f" --filter '{n}'" }
-	println(f"LOCAL tests {names.join(" ")}")
+	drive_log(f"LOCAL tests {names.join(" ")}")
 	return drive_tests_run(args)
 }
 
@@ -1464,7 +1517,7 @@ fn drive_pull(cause: String, lower: String, build: String, badges: String) -> St
 fn drive_pull_locked(cause: String, lower: String, build: String, badges: String) -> String throws {
 	let fetched = process::run("git", ["fetch", "-q", "origin", "develop"])
 	if !fetched.ok {
-		println("MERGE skipped: git fetch origin develop failed")
+		drive_log("MERGE skipped: git fetch origin develop failed")
 		return ""
 	}
 	let count = process::run(
@@ -1494,7 +1547,7 @@ fn drive_pull_locked(cause: String, lower: String, build: String, badges: String
 		drive_autostash_settle(cause)
 	}
 	let head = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
-	println(f"MERGE {drive_short(head)} pulled {count} commits")
+	drive_log(f"MERGE {drive_short(head)} pulled {count} commits")
 	return scripts.join(" ")
 }
 
@@ -1508,7 +1561,7 @@ fn drive_pull_or_restart(exe: String, when: String) throws {
 	// and 2026-12-02): a red one is merged once its run passed.
 	let state = drive_develop_state()
 	if !state.starts_with("green ") && !state.starts_with("pending ") {
-		println(f"MERGE skipped {when}: develop {drive_develop_said(state)}")
+		drive_log(f"MERGE skipped {when}: develop {drive_develop_said(state)}")
 		return
 	}
 	let cause = f"merging origin/develop {when}"
@@ -1608,7 +1661,7 @@ fn drive_autostash_settle(cause: String) throws {
 		for p in staged.split("\n") { unstage.push(p.clone()) }
 		process::run("git", unstage)
 	}
-	println(f"MERGE autostash conflicted in {lowered.join(" ")}, took HEAD's copy, stash {stash} keeps theirs")
+	drive_log(f"MERGE autostash conflicted in {lowered.join(" ")}, took HEAD's copy, stash {stash} keeps theirs")
 }
 
 // drive_merge_fetched once; RETRY says whether generated files in the way may
@@ -1635,7 +1688,7 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 		let in_way = drive_merge_in_way(said.clone())
 		if retry && in_way.len() > 0 && drive_all_generated(in_way.clone()) {
 			let aside = drive_move_aside(in_way.clone())
-			println(f"MERGE moved aside {in_way.join(" ")} into {aside}, merging again")
+			drive_log(f"MERGE moved aside {in_way.join(" ")} into {aside}, merging again")
 			drive_merge_try(cause, lower, build, badges, false)
 			return
 		}
@@ -1912,7 +1965,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			times.push(f"{which} {drive_now() - at}s")
 			if !old_lowered.ok {
 				failed = "lower-std before the build"
-				println(drive_tail(said + old_lowered.stdout, 30))
+				drive_log(drive_tail(said + old_lowered.stdout, 30))
 			}
 		}
 		let mut rounds = 0
@@ -1928,7 +1981,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			times.push(f"round {rounds} build {drive_now() - at}s")
 			if !built.ok {
 				failed = "the build of the re-lowered files"
-				println(drive_tail(built.stdout, 30))
+				drive_log(drive_tail(built.stdout, 30))
 				break
 			}
 			let old = drive_lowered_print(wt.clone())
@@ -1937,7 +1990,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			times.push(f"lower-std {drive_now() - at}s")
 			if !lowered.ok {
 				failed = "lower-std"
-				println(drive_tail(lowered.stdout, 30))
+				drive_log(drive_tail(lowered.stdout, 30))
 				break
 			}
 			settled = drive_lowered_print(wt.clone()) == old
@@ -1950,7 +2003,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			// conflicted lowered paths take their side again, the compiler of
 			// their commit is built in the tree target, where LOWER finds it, and
 			// the regeneration starts again with it.
-			println(f"MERGE re-lowering from ours failed ({failed}), trying their emitter")
+			drive_log(f"MERGE re-lowering from ours failed ({failed}), trying their emitter")
 			failed_ours = failed
 			failed = ""
 			side = "emitter"
@@ -1969,7 +2022,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			let exe = if their_tree == "" { "" } else { drive_tree_exe(their_tree) }
 			times.push(f"their build {drive_now() - at}s")
 			if exe == "" {
-				println(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
+				drive_log(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
 				drive_merge_abort_paths(cause, unmerged, f"re-lowering failed ({failed_theirs} from theirs, {failed_ours} from ours, and the compiler of theirs did not build)")
 			}
 			continue
@@ -1977,7 +2030,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		// Their side failed: the conflicted lowered paths take our side (HEAD's
 		// copy, or none where HEAD has none) into the index and the checkout,
 		// and the regeneration starts again from that tree.
-		println(f"MERGE re-lowering from theirs failed ({failed}), trying ours")
+		drive_log(f"MERGE re-lowering from theirs failed ({failed}), trying ours")
 		failed_theirs = failed
 		failed = ""
 		side = "ours"
@@ -1993,7 +2046,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		}
 	}
 	if failed != "" {
-		println(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
+		drive_log(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
 		let why = if failed_theirs == "" {
 			failed
 		} else if failed_ours == "" {
@@ -2075,15 +2128,15 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	}
 	let done = process::run("git", ["commit", "-q", "--no-edit"])
 	if !done.ok { drive_merge_abort_paths(cause, unmerged, "the merge commit failed") }
-	println(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
+	drive_log(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
 	let merge = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 	if unmerged != "" {
 		let from = if side == "ours" { "from ours " } else if side == "emitter" { "with their emitter " } else { "" }
-		println(f"MERGE {drive_short(merge)} re-lowered {from}{unmerged}")
+		drive_log(f"MERGE {drive_short(merge)} re-lowered {from}{unmerged}")
 		return
 	}
 	let what = if changed.len() == 0 { "nothing changed" } else { changed.join(" ") }
-	println(f"MERGE {drive_short(merge)} regenerated {what}")
+	drive_log(f"MERGE {drive_short(merge)} regenerated {what}")
 }
 
 // A failed merge must not leave the shared checkout mid-merge: the conflicted
@@ -2323,7 +2376,7 @@ fn drive_short_red(dir: String, sha: String, covered: i64, failed: String) throw
 	fs::write(log, drive_here(), "Gate: red short-checks\n" + drive_tail(failed, 200) + "\n")
 	fs::write(f"{drive_lock_dir()}/exit-{sha}", drive_here(), "1\n")
 	fs::write(drive_lock_dir() + "/testing", drive_here(), f"{sha} {covered} local\n")
-	println(f"SUITE {drive_short(sha)} red in the short checks, not pushed")
+	drive_log(f"SUITE {drive_short(sha)} red in the short checks, not pushed")
 }
 
 // Lands SHA (HEAD, its short checks green, COVERED lines of unpushed.txt)
@@ -2337,7 +2390,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let state = drive_develop_state()
 	if !drive_landable(dir.clone(), state.clone()) {
 		fs::write(drive_lock_dir() + "/testing", drive_here(), f"{sha} {covered} held\n")
-		println(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop's state is known")
+		drive_log(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop's state is known")
 		return
 	}
 	drive_red_blame(dir.clone(), state.clone(), sha.clone())
@@ -2352,7 +2405,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 			return
 		}
 	}
-	println(f"SUITE {drive_short(push)} short checks green, develop {drive_develop_said(state)}: pushed")
+	drive_log(f"SUITE {drive_short(push)} short checks green, develop {drive_develop_said(state)}: pushed")
 	let how = drive_push(dir.clone(), push.clone())
 	if how == "none" {
 		fs::write(drive_lock_dir() + "/testing", drive_here(), f"{push} {covered} held\n")
@@ -2365,7 +2418,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let why = drive_waiter_start(dir.clone(), watched.clone(), "develop")
 	if why != "" { drive_escalate(f"the CI waiter of {drive_short(watched)} on develop did not start: {why}") }
 	fs::write(drive_lock_dir() + "/testing", drive_here(), f"{watched} 0 watch\n")
-	println(f"SUITE {drive_short(watched)} on develop, its CI run followed")
+	drive_log(f"SUITE {drive_short(watched)} on develop, its CI run followed")
 }
 
 // drive_settle's wait for a held landing of lane DIR: develop polled every
@@ -2378,7 +2431,7 @@ fn drive_held_wait(dir: String) throws {
 		if drive_landable(dir.clone(), state.clone()) { return }
 		let now = drive_develop_said(state)
 		if now != said {
-			println(f"SUITE held: develop {now}, waiting")
+			drive_log(f"SUITE held: develop {now}, waiting")
 			said = now
 		}
 		let why = drive_time_check(dir.clone())
@@ -2418,7 +2471,7 @@ fn drive_badges() throws {
 	for attempt in 1..<4 {
 		drive_badges_once()
 		if drive_badges_check() { return }
-		println(f"BADGES check red after attempt {attempt}, again")
+		drive_log(f"BADGES check red after attempt {attempt}, again")
 	}
 	drive_escalate("the badges stay red under `badges.py --check` after three regenerations")
 }
@@ -2465,7 +2518,7 @@ fn drive_badges_once() throws {
 		],
 	)
 	if !done.ok { drive_escalate(f"committing the badges failed: {done.stderr.trim()}") }
-	println("BADGES regenerated and committed")
+	drive_log("BADGES regenerated and committed")
 }
 
 // The committed ledgers of the examples and packages (`nikaia.contracts`,
@@ -2481,8 +2534,8 @@ fn drive_badges_once() throws {
 fn drive_ledgers(build: String) throws {
 	let built = process::run("sh", ["-c", f"{build} 2>&1"])
 	if !built.ok {
-		println("LEDGERS not refreshed: the compiler did not build")
-		println(drive_tail(built.stdout, 20))
+		drive_log("LEDGERS not refreshed: the compiler did not build")
+		drive_log(drive_tail(built.stdout, 20))
 		return
 	}
 	// The tree worktree is shared with the merges (drive_merge_lock).
@@ -2502,7 +2555,7 @@ fn drive_ledgers(build: String) throws {
 	let done = process::run("git", commit)
 	if !done.ok { drive_escalate(f"committing the ledgers failed: {done.stderr.trim()}") }
 	drive_merge_unlock()
-	println(f"LEDGERS regenerated and committed: {paths.join(" ")}")
+	drive_log(f"LEDGERS regenerated and committed: {paths.join(" ")}")
 }
 
 // The worktree and target directory the compiler of a git tree is built in
@@ -2522,7 +2575,7 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 		process::run("git", ["worktree", "prune"])
 		let made = process::run("git", ["worktree", "add", "--detach", "-f", wt.clone(), "HEAD"])
 		if !made.ok {
-			println(f"{why}: no worktree for the tree: {made.stderr.trim()}")
+			drive_log(f"{why}: no worktree for the tree: {made.stderr.trim()}")
 			return ""
 		}
 	}
@@ -2530,12 +2583,12 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 	let top = process::run("git", ["-C", wt.clone(), "rev-parse", "--show-toplevel"]).stdout.trim().clone()
 	let want = process::run("realpath", [wt.clone()]).stdout.trim().clone()
 	if top != want {
-		println(f"{why}: {wt} is not a worktree of its own")
+		drive_log(f"{why}: {wt} is not a worktree of its own")
 		return ""
 	}
 	let moved = process::run("git", ["-C", wt.clone(), "read-tree", "--reset", "-u", tree.clone()])
 	if !moved.ok {
-		println(f"{why}: the worktree did not take {tree}: {moved.stderr.trim()}")
+		drive_log(f"{why}: the worktree did not take {tree}: {moved.stderr.trim()}")
 		return ""
 	}
 	let mut clean: Vec[String] = ["-C", wt, "clean", "-fdq", "--"]
@@ -2561,8 +2614,8 @@ fn drive_tree_exe(tree: String) -> String throws {
 		["-c", f"cd '{want}' && CARGO_TARGET_DIR='{target}' cargo build -q --profile fast -p nikaia 2>&1"],
 	)
 	if !built.ok {
-		println(f"LEDGERS not refreshed: the compiler of {tree} did not build")
-		println(drive_tail(built.stdout, 20))
+		drive_log(f"LEDGERS not refreshed: the compiler of {tree} did not build")
+		drive_log(drive_tail(built.stdout, 20))
 		return ""
 	}
 	let crates = process::run("git", ["rev-parse", f"{tree}:crates"]).stdout.trim().clone()
@@ -2591,7 +2644,7 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	// Resolved here: in the worktree `HEAD` names the worktree's own commit.
 	let tree = process::run("git", ["rev-parse", f"{name}^{{tree}}"]).stdout.trim().clone()
 	if tree == "" {
-		println(f"LEDGERS not refreshed: {name} names no tree")
+		drive_log(f"LEDGERS not refreshed: {name} names no tree")
 		return []
 	}
 	let mut exe = built.clone()
@@ -2616,7 +2669,7 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 			if copied.ok { paths.push(path) }
 		}
 	}
-	if !out.ok { println("LEDGERS failed\n" + drive_tail(out.stdout + out.stderr, 30)) }
+	if !out.ok { drive_log("LEDGERS failed\n" + drive_tail(out.stdout + out.stderr, 30)) }
 	return paths
 }
 
@@ -2642,7 +2695,7 @@ fn drive_launch(dir: String) throws {
 	}
 	let mut failed: String = ""
 	if docs {
-		println(f"SUITE {drive_short(sha)} docs-only, no short checks")
+		drive_log(f"SUITE {drive_short(sha)} docs-only, no short checks")
 	} else if quick {
 		failed = drive_local_tests(paths)
 	} else {
@@ -3110,7 +3163,7 @@ fn drive_settle(exe: String, dir: String) throws {
 		}
 		let exit = f"{drive_lock_dir()}/exit-{sha}"
 		if !fs::exists(exit, drive_here()) {
-			println(f"SUITE {drive_short(sha)} waiting")
+			drive_log(f"SUITE {drive_short(sha)} waiting")
 			drive_settle_wait(dir.clone(), sha.clone(), if kind == "watch" { "develop" } else { "ci" })
 		}
 		let out = drive_read(f"{dir}/suite.log")
@@ -3123,18 +3176,18 @@ fn drive_settle(exe: String, dir: String) throws {
 		process::run("rm", ["-f", exit, drive_lock_dir() + "/testing", drive_waiter_file(sha.clone(), "pid"), drive_waiter_file(sha.clone(), "err")])
 		if steps == "" {
 			if kind == "watch" {
-				println(f"SUITE {drive_short(sha)} green on develop")
+				drive_log(f"SUITE {drive_short(sha)} green on develop")
 				drive_unlock()
 				return
 			}
 			// The suite of a `ci/` branch, from a driver before 2026-12-01:
 			// what it tested is landed the way of today.
-			println(f"SUITE {drive_short(sha)} green on its ci/ branch, landed on develop now")
+			drive_log(f"SUITE {drive_short(sha)} green on its ci/ branch, landed on develop now")
 			if drive_nothing_new(dir) { return }
 			drive_launch(dir)
 			continue
 		}
-		println(f"SUITE {drive_short(sha)} red {steps}")
+		drive_log(f"SUITE {drive_short(sha)} red {steps}")
 		if rounds >= 2 { drive_escalate(f"suite red after 2 QA rounds: {steps}") }
 		drive_qa_input(dir, out, steps)
 		drive_qa_copy(dir)
@@ -3171,8 +3224,8 @@ fn drive_settle_wait(dir: String, sha: String, on: String) throws {
 				process::run("rm", ["-f", drive_lock_dir() + "/testing"])
 				drive_escalate(f"the CI waiter of {drive_short(sha)} ended twice without a result; its stderr: {tail.replace("\n", " | ")}")
 			}
-			println(f"SUITE {drive_short(sha)} waiter gone, started again")
-			if tail != "" { println(tail) }
+			drive_log(f"SUITE {drive_short(sha)} waiter gone, started again")
+			if tail != "" { drive_log(tail) }
 			let why = drive_waiter_start(dir.clone(), sha.clone(), on.clone())
 			if why != "" {
 				process::run("rm", ["-f", drive_lock_dir() + "/testing"])
@@ -3324,7 +3377,7 @@ fn drive_local_tests(paths: Vec[String]) -> String throws {
 	if filters.len() == 0 { return "" }
 	let mut args: String = ""
 	for f in filters { args = args + f" --filter '{f}'" }
-	println(f"LOCAL tests {filters.join(" ")}")
+	drive_log(f"LOCAL tests {filters.join(" ")}")
 	return drive_tests_run(args)
 }
 
@@ -3340,7 +3393,7 @@ fn drive_tests_run(args: String) -> String throws {
 	let mut out = drive_tests_once(own.clone(), args.clone())
 	if drive_compiler_lost(out.clone()) {
 		let sha = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
-		println(f"SUITE {drive_short(sha)} local tests interrupted (compiler rebuilt)")
+		drive_log(f"SUITE {drive_short(sha)} local tests interrupted (compiler rebuilt)")
 		out = drive_tests_once(own.clone(), args)
 	}
 	process::run("rm", ["-rf", own])
@@ -3383,7 +3436,7 @@ fn drive_nothing_new(dir: String) -> bool throws {
 	if count != "0" { return false }
 	fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 	drive_unlock()
-	println("SUITE nothing new after the lock")
+	drive_log("SUITE nothing new after the lock")
 	return true
 }
 
@@ -3498,7 +3551,7 @@ fn drive_post_brief(dry: bool, brief: String) throws {
 	if fs::exists(marker, drive_here()) { return }
 	let issue = drive_issue(brief)
 	if issue == "" {
-		println(f"no issue for {name}")
+		drive_log(f"no issue for {name}")
 		return
 	}
 	drive_say(
@@ -3507,7 +3560,7 @@ fn drive_post_brief(dry: bool, brief: String) throws {
 	)
 	if dry { return }
 	if !drive_comment(issue, drive_post_body(name, drive_read(brief))) {
-		println(f"post failed for {name}")
+		drive_log(f"post failed for {name}")
 		return
 	}
 	fs::write(marker, drive_here(), f"{issue}\n")
@@ -3639,11 +3692,11 @@ fn drive_post_run(dir: String, brief: String, cost_from: i64, fallback: String) 
 	let name = drive_stem(brief)
 	let issue = drive_run_issue(brief, dir)
 	if issue == "" {
-		println(f"no issue for {name}")
+		drive_log(f"no issue for {name}")
 		return
 	}
 	if !drive_comment(issue, drive_run_comment(dir, brief, cost_from, fallback)) {
-		println(f"post failed for {name}")
+		drive_log(f"post failed for {name}")
 	}
 }
 
@@ -3679,7 +3732,7 @@ fn drive_bins(dry: bool) throws {
 		["-c", "sha=$(git rev-parse --short=12 HEAD) || exit 0; d=target/bins/$sha; [ -x \"$d/nikaia\" ] && exit 0; b=target/fast/nikaia; last=$(git log -1 --format=%ct -- crates/); if [ ! -x $b ] || [ $(stat -c %Y $b) -lt \"${last:-0}\" ]; then cargo build --profile fast -p nikaia >/dev/null 2>&1 || { echo \"BINS $sha not made: cargo build failed\"; exit 0; }; fi; mkdir -p \"$d\" && cp $b \"$d/.nikaia.$$\" && mv \"$d/.nikaia.$$\" \"$d/nikaia\" && echo \"BINS $sha made\" || echo \"BINS $sha not made: copy failed\""],
 	)
 	let said = out.stdout.trim()
-	if said != "" { println(said) }
+	if said != "" { drive_log(said) }
 }
 
 // Runs one agent; prints `<role> done ...`; escalates on anything else.
@@ -3711,7 +3764,7 @@ fn drive_agent(exe: String, dry: bool, dir: String, brief: String, role: String)
 		drive_escalate(first)
 	}
 	drive_post_run(dir, brief.clone(), cost_from, "no report")
-	println(f"{role} {done}")
+	drive_log(f"{role} {done}")
 }
 
 // The checkout drive runs from, as a root (ADR-raw-sinks-1 D11): a directory
@@ -3854,7 +3907,7 @@ fn drive_cleanup(exe: String, dry: bool, dir: String) throws {
 		incremental = f", target/*/incremental, {deps} old deps variants"
 	}
 	let after = drive_free()
-	println(f"CLEANUP freed {after - before} MB, {after} MB free: {debug}, target/nikaia-example-tests, {swept} stale sandboxes, {pruned}{incremental}")
+	drive_log(f"CLEANUP freed {after - before} MB, {after} MB free: {debug}, target/nikaia-example-tests, {swept} stale sandboxes, {pruned}{incremental}")
 }
 
 // Removes each target/bins/<sha> (drive_bins, #2459) but HEAD's, those of
@@ -3917,7 +3970,7 @@ fn drive_briefs_gone(dir: String) throws {
 		for p in paths { args.push(p.clone()) }
 		mb = text::parse_i64(process::run("sh", args).stdout.trim()) ?? 0
 	}
-	println(f"CLEANUP removed {briefs} briefs, {mb} MB")
+	drive_log(f"CLEANUP removed {briefs} briefs, {mb} MB")
 }
 
 // Removes, in each directory of DIRS, every file `<name>-<16 hex
@@ -3946,7 +3999,7 @@ fn drive_disk(exe: String, dry: bool, dir: String) throws {
 	}
 	let free = drive_free()
 	if free >= 6144 { return }
-	println(f"DISK {free} MB free, under 6 GB: cleanup")
+	drive_log(f"DISK {free} MB free, under 6 GB: cleanup")
 	drive_cleanup(exe, dry, dir)
 	let left = drive_free()
 	if left < 3072 { drive_escalate(f"less than 3 GB free after the cleanup ({left} MB)") }
@@ -4001,7 +4054,7 @@ fn drive_builder_after(dry: bool, dir: String, brief: String) throws {
 	drive_append(f"{dir}/unpushed.txt", brief.clone())
 	let found = drive_found(dir.clone(), brief.clone())
 	if found != "" {
-		println(found)
+		drive_log(found)
 		drive_found_file(dir.clone(), brief.clone())
 	}
 	drive_comment_file(dir.clone(), brief.clone())
@@ -4027,9 +4080,9 @@ fn drive_pickup(dir: String) throws {
 	for brief in briefs {
 		if drive_report_of(brief.clone()) == "" { continue }
 		let cost_from = text::parse_i64(drive_read(f"{brief}.running").trim()) ?? 0
-		println(f"PICKUP {drive_stem(brief.clone())}: its run was cut off after its report, the follow-up runs now")
+		drive_log(f"PICKUP {drive_stem(brief.clone())}: its run was cut off after its report, the follow-up runs now")
 		drive_post_run(dir.clone(), brief.clone(), cost_from, "no report")
-		println(f"builder done {drive_stem(brief.clone())} (picked up)")
+		drive_log(f"builder done {drive_stem(brief.clone())} (picked up)")
 		drive_builder_after(false, dir.clone(), brief.clone())
 	}
 }
@@ -4059,7 +4112,7 @@ fn drive_wip_start(dry: bool, brief: String) throws {
 	if issue == "" { return }
 	drive_say(dry, f"gh api -X POST repos/{drive_repo()}/issues/{issue}/labels -f labels[]=wip")
 	if dry { return }
-	if !drive_label_add(issue.clone(), "wip") { println(f"wip failed for {drive_stem(brief)}") }
+	if !drive_label_add(issue.clone(), "wip") { drive_log(f"wip failed for {drive_stem(brief)}") }
 	drive_label_remove(issue.clone(), "ready")
 	drive_label_remove(issue, "queued")
 }
@@ -4224,10 +4277,10 @@ fn drive_found_file(dir: String, brief: String) throws {
 			drive_found_labels(found.clone(), needs.clone()),
 		)
 		if number == "" {
-			println(f"file failed for {name}")
+			drive_log(f"file failed for {name}")
 		} else {
 			drive_append(f"{dir}/found.txt", f"{name}: filed #{number}")
-			println(f"FILED #{number} {name}")
+			drive_log(f"FILED #{number} {name}")
 		}
 	}
 }
@@ -4625,11 +4678,11 @@ fn drive_comment_file(dir: String, brief: String) throws {
 		let n = drive_comment_issue(c.clone())
 		if drive_read(f"{dir}/found.txt").contains(f"{name}: comment #{n}\n") { continue }
 		if !drive_comment(n.clone(), drive_comment_body(name.clone(), issue.clone(), c)) {
-			println(f"comment failed for {name} on #{n}")
+			drive_log(f"comment failed for {name} on #{n}")
 			continue
 		}
 		drive_append(f"{dir}/found.txt", f"{name}: comment #{n}")
-		println(f"COMMENT #{n} {name}")
+		drive_log(f"COMMENT #{n} {name}")
 	}
 }
 
@@ -4743,7 +4796,7 @@ fn drive_improve_file(dir: String, brief: String) throws {
 	let mut targets: Vec[String] = []
 	for line in sorted {
 		let place = drive_improve_place(line.clone())
-		if place.starts_with("drop") { println(f"IMPROVE-DROP {name} {place.strip_prefix("drop ") ?? ""}: {drive_improve_point(line.clone())}") }
+		if place.starts_with("drop") { drive_log(f"IMPROVE-DROP {name} {place.strip_prefix("drop ") ?? ""}: {drive_improve_point(line.clone())}") }
 		if (place.starts_with("comment #") || place.starts_with("dup #")) && !targets.contains(place.clone()) { targets.push(place) }
 	}
 	for target in targets {
@@ -4765,11 +4818,11 @@ fn drive_improve_file(dir: String, brief: String) throws {
 	let body = drive_improve_body(name.clone(), issue, items, founds + drive_improve_source(report, text))
 	let number = drive_issue_new(title, body, ["ready", "improve"])
 	if number == "" {
-		println(f"improve file failed for {name}")
+		drive_log(f"improve file failed for {name}")
 		return
 	}
 	drive_append(f"{dir}/found.txt", f"{name}: improve #{number}")
-	println(f"IMPROVE #{number} {name}")
+	drive_log(f"IMPROVE #{number} {name}")
 }
 
 // The body of the comment for POINTS of the run of NAME (issue ISSUE) that go
@@ -4796,12 +4849,12 @@ fn drive_improve_comment(dir: String, name: String, issue: String, target: Strin
 	let n = target.split("#").collect()[1].clone()
 	if drive_read(f"{dir}/found.txt").contains(f"{name}: improve-comment #{n}\n") { return }
 	if !drive_comment(n.clone(), drive_improve_comment_body(name.clone(), issue, target.clone(), points)) {
-		println(f"comment failed for {name} on #{n}")
+		drive_log(f"comment failed for {name} on #{n}")
 		return
 	}
 	drive_append(f"{dir}/found.txt", f"{name}: improve-comment #{n}")
 	let kind = if target.starts_with("dup") { "IMPROVE-DUP" } else { "IMPROVE-BROKE" }
-	println(f"{kind} #{n} {name}")
+	drive_log(f"{kind} #{n} {name}")
 }
 
 // A report's `Found:` (a defect outside the builder's step) does not stop the
@@ -4855,7 +4908,7 @@ fn drive_stop(exe: String, dry: bool, dir: String, stop: String) throws {
 	drive_unlock()
 	drive_wake(dir, f"ESCALATE {stop}: {drive_stop_next(stop.clone())}")
 	if stop.starts_with("CUT") && !stop.ends_with("brief missing") && !stop.contains(": Pushed:") && !stop.contains(": Result: blocked") {
-		println("CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay")
+		drive_log("CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay")
 	}
 	process::exit(2)
 }
@@ -5111,13 +5164,13 @@ fn drive_focus_body(line: String) -> String {
 // none, only to the output (`no lane issue for <area>`). A failed post is
 // logged (`post failed for <area>`) and stops nothing.
 fn drive_post_focus(file: String, area: String, line: String) throws {
-	println(f"FOCUS {line}")
+	drive_log(f"FOCUS {line}")
 	let issue = drive_focus_issue(file, area, "")
 	if issue == "" {
-		println(f"no lane issue for {area}")
+		drive_log(f"no lane issue for {area}")
 		return
 	}
-	if !drive_comment(issue, drive_focus_body(line)) { println(f"post failed for {area}") }
+	if !drive_comment(issue, drive_focus_body(line)) { drive_log(f"post failed for {area}") }
 }
 
 // The debriefs' facts into the facts files (owner, 2026-11-06): runs
@@ -5127,7 +5180,7 @@ fn drive_facts(exe: String) throws {
 	let mut n: i64 = 0
 	for l in out.stdout.split("\n") {
 		if l.starts_with("FACT ") { n += 1 }
-		if l.starts_with("UNPLACED ") { println(l) }
+		if l.starts_with("UNPLACED ") { drive_log(l) }
 	}
 	if n == 0 { return }
 	let commit = process::run(
@@ -5142,8 +5195,8 @@ fn drive_facts(exe: String) throws {
 			"docs/builder-facts-lookup.md",
 		],
 	)
-	if !commit.ok { println(f"facts commit failed: {commit.stderr.trim()}") }
-	println(f"FACTS {n} entered")
+	if !commit.ok { drive_log(f"facts commit failed: {commit.stderr.trim()}") }
+	drive_log(f"FACTS {n} entered")
 }
 
 // The end of a block: the suite (started, then waited for: pushed on green,
@@ -5346,14 +5399,14 @@ fn drive_queue_prune(dir: String) throws {
 	}
 	if gone.len() == 0 { return }
 	fs::write(path, drive_here(), drive_queue_drop(old, gone))
-	for tag in closed { println(f"DROPPED {tag} closed") }
+	for tag in closed { drive_log(f"DROPPED {tag} closed") }
 	for line in blocked_lines {
-		println(line.replace("SKIPPED", "DROPPED"))
+		drive_log(line.replace("SKIPPED", "DROPPED"))
 		let words: Vec[String] = line.split(" ").collect()
 		drive_wait_block((words[1].strip_prefix("#") ?? "").clone(), line)
 	}
 	for (n, tag) in waiting.iter().zip(waiting_tags.iter()) {
-		if fixed.contains(n.clone()) { println(f"DROPPED {tag} fixed on develop") }
+		if fixed.contains(n.clone()) { drive_log(f"DROPPED {tag} fixed on develop") }
 	}
 }
 
@@ -5967,10 +6020,10 @@ fn drive_queued_sync(dir: String, area: String) throws {
 		let add = change.starts_with("+")
 		let n = ((if add { change.strip_prefix("+") } else { change.strip_prefix("-") }) ?? "").clone()
 		if add {
-			if drive_label_add(n.clone(), "queued") { println(f"QUEUED-FLAG +#{n}") }
+			if drive_label_add(n.clone(), "queued") { drive_log(f"QUEUED-FLAG +#{n}") }
 		} else {
 			drive_label_remove(n.clone(), "queued")
-			println(f"QUEUED-FLAG -#{n}")
+			drive_log(f"QUEUED-FLAG -#{n}")
 		}
 	}
 }
@@ -5995,7 +6048,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	if untrusted.len() > 0 {
 		let mut barred: Vec[String] = []
 		for line in untrusted {
-			println(line.clone())
+			drive_log(line.clone())
 			let words: Vec[String] = line.split(" ").collect()
 			let m = (words[1].strip_prefix("#") ?? "").clone()
 			if !process::is_operand(m.clone()) { continue }
@@ -6021,7 +6074,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	for line in drive_queue_plan(dir.clone(), list, waits, true, false) {
 		let n = (line.strip_prefix("QUEUE #") ?? "").clone()
 		if n == "" {
-			println(line.clone())
+			drive_log(line.clone())
 			let words: Vec[String] = line.split(" ").collect()
 			let m = (words[1].strip_prefix("#") ?? "").clone()
 			if line.contains(" issue-check: issue-check failed to run: ") {
@@ -6034,7 +6087,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 				drive_wait_block(m, line.clone())
 			}
 		} else if fixed.contains(n.clone()) {
-			println(f"SKIPPED #{n} fixed on develop")
+			drive_log(f"SKIPPED #{n} fixed on develop")
 		} else {
 			numbers.push(n)
 		}
@@ -6048,7 +6101,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	let before = drive_queue_add(old, [])
 	let had: Vec[String] = before.split("\n").collect()
 	for l in new.split("\n") {
-		if l.trim() != "" && !had.contains(l.clone()) { println(f"QUEUED {l.trim()} {area}") }
+		if l.trim() != "" && !had.contains(l.clone()) { drive_log(f"QUEUED {l.trim()} {area}") }
 	}
 }
 
@@ -6088,7 +6141,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 		let block = drive_focus_block(file)
 		let count = drive_focus_count(file)
 		if cost_from < 0 { cost_from = drive_line_count(drive_read(f"{dir}/cost.txt")) }
-		if dry { println(f"FOCUS {area} {dir} {count} of {block}") }
+		if dry { drive_log(f"FOCUS {area} {dir} {count} of {block}") }
 		// A bug brief that holds up a move goes first, before each block.
 		if count == 0 && briefs.len() == 0 {
 			let urgent = drive_focus_blocking(bugs)
@@ -6168,7 +6221,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 			continue
 		}
 		// Entered with nothing to run: skipped; the supervisor fills the queue.
-		println(f"FOCUS {area} empty, skipped")
+		drive_log(f"FOCUS {area} empty, skipped")
 		skipped = skipped + area + " "
 		let next = drive_focus_next(file, skipped)
 		if next == "" {
@@ -6647,7 +6700,7 @@ fn main() throws {
 	let block = drive_lane_block()
 	// A full block left by earlier runs is tested before the next builder.
 	if !dry && built >= block && drive_suite_fits() == "" {
-		println(f"BLOCK {built} builder runs left unpushed: the suite starts")
+		drive_log(f"BLOCK {built} builder runs left unpushed: the suite starts")
 		drive_suite(exe.clone(), dry, dir)
 		built = 0
 	}
@@ -6736,7 +6789,7 @@ fn main() throws {
 				// unpushed.txt and the next run tests them first.
 				let fits = drive_suite_fits()
 				if fits != "" { drive_time_stop(fits) }
-				println(f"BLOCK {built} builder runs: the suite starts")
+				drive_log(f"BLOCK {built} builder runs: the suite starts")
 				drive_suite(exe.clone(), dry, dir)
 				built = 0
 			}
