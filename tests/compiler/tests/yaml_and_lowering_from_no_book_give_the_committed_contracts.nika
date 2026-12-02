@@ -1,0 +1,58 @@
+// #3003, ADR-270 D19: a search from an empty book proves what the grown book
+// holds. `packages/yaml` and `benches/lowering`, copied without their
+// `nikaia.proofs` and built with an empty cache, write the committed
+// `nikaia.contracts`. Found while building #2991: from no book, `digits_in`,
+// `leading_zero_digits`, `reads_as_other` and `requested` in yaml turned
+// `panics = true`, since a walk wrote only the answers of the guess it kept;
+// the walk now keeps every proved answer, a rejected guess's too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref String, script: String) -> String throws {
+	return process::run("sh", ["-c", script.clone()]; dir: dir.clone()).stdout.trim().clone()
+}
+
+fn from_no_book(
+	repo: ref String,
+	tmp: ref String,
+	nikaia: ref String,
+	package: String,
+	name: String,
+) throws {
+	let p = f"{tmp}/{name}"
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{tmp}/cache-{name}")]
+	process::run("mkdir", ["-p", p.clone()])
+	sh(
+		p,
+		f"cd {repo}/{package} && tar --exclude=./target --exclude=./nikaia.proofs -cf - . | tar -xf - -C {p}",
+	)
+	let built = process::run(nikaia, ["build"]; dir: p.clone(), env: env)
+	println(f"{package} built from no book: {built.code}")
+	let same = sh(
+		p,
+		f"cmp -s nikaia.contracts {repo}/{package}/nikaia.contracts && echo yes || echo no",
+	)
+	println(f"{package} contracts as committed: {same}")
+	if same != "yes" {
+		println(sh(p, f"diff {repo}/{package}/nikaia.contracts nikaia.contracts | head -20"))
+	}
+}
+
+fn main() throws {
+	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let t = tmp.path().to_text()
+	from_no_book(repo, t, nikaia, "packages/yaml", "yaml")
+	from_no_book(repo, t, nikaia, "benches/lowering", "lowering")
+}
