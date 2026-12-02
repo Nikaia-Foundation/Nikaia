@@ -1923,7 +1923,22 @@ fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
 
 fn carries_maybe(ty: ref Type?, ask: ref BufferAsk) -> bool {
     let written = ty ?? return false
-    return ask.context.carries(ask.names, written)
+    return ask.context.carries(ask.names, written) || names_a_library_struct_of_views(written, ask)
+}
+
+/// **A struct of views another package declares** carries views as one of
+/// this unit's does (owner, 2026-12-02, #2834): `Vec[yaml::Event]` handed
+/// back holds the views its events take, a copy's among them.
+fn names_a_library_struct_of_views(ty: ref Type, ask: ref BufferAsk) -> bool {
+    if a_library_struct_of_views(ask.names.resolve(ty.name), ask) {
+        return true
+    }
+    for argument in ty.generics {
+        if names_a_library_struct_of_views(argument, ask) {
+            return true
+        }
+    }
+    return false
 }
 
 fn buffer_block(block: ref Block, ask: ref BufferAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, mut walk: BufferWalk) {

@@ -1348,7 +1348,13 @@ pub(crate) fn note_change(root: &str, at: i64, walk: &mut BufferWalk) {
 
 pub(crate) fn carries_maybe(ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
-    ask.context.carries(ask.names, written)
+    ask.context.carries(ask.names, written) || names_a_library_struct_of_views(written, ask)
+}
+
+pub(crate) fn names_a_library_struct_of_views(ty: &Type, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if a_library_struct_of_views(ask.names.resolve(ty.name), ask) { return true; }
+    for argument in ty.generics.iter() { if names_a_library_struct_of_views(argument, ask) { return true; } }
+    false
 }
 
 pub(crate) fn buffer_block(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) {
