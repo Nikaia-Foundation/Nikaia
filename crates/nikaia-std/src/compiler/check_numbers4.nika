@@ -964,7 +964,25 @@ impl CheckState {
         if self.flow.open_levels.contains_key(local.id) {
             return null
         }
+        // **A hull of a list hands its lambda the list, not an item** (#2920):
+        // `n.access fn(v) { v[0] }` of `n = SharedMut([5, 6])` is handed the
+        // whole list, which is no number to copy out.
+        if is_a_hull_type(local.ty) {
+            return null
+        }
         return self.open_root(element)
+    }
+
+    /// **A name bound to a hull of an open number** (#2690, #2920): `n` of
+    /// `let n = SharedMut(3)`, whose `T` is that number.
+    fn an_open_hull(ref self, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+        return match receiver {
+            Expr::Variable(name, _) => {
+                let local = self.binding(world.words.resolve(name)) ?? return false
+                self.flow.open_hulls.contains(local.id) && is_a_hull_type(local.ty)
+            },
+            else => false,
+        }
     }
 
     /// **A lambda handed the items is handed the open number**: each of its
