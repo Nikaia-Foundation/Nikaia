@@ -38,6 +38,8 @@ pub enum UnitSaid {
 pub trait ProjectLowerHost {
     fn read_program(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn infer_program(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
+    fn explain_asked(&self) -> bool;
+    fn explain(&self) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn open_cache(&self);
     fn source_paths(&self) -> Vec<fs::Path>;
     fn could_promise(&self) -> String;
@@ -76,6 +78,10 @@ pub trait ProjectLowerHost {
 pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
     host.open_cache();
     host.read_program()?;
+    if host.explain_asked() {
+        host.infer_program()?;
+        host.explain()?;
+    }
     let sources = host.source_paths();
     let cached = host.cached();
     let reused = cached.is_some();
