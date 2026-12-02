@@ -996,6 +996,11 @@ pub(crate) fn bounding_asked(walk: &mut BoundsWalk, facts: Vec<i64>, goal: i64, 
         return state == 2;
     }
     key.pop();
+    if bounding_obvious(&walk.arena, &key, goal) {
+        key.push(goal);
+        walk.answers.insert(key, 2);
+        return true;
+    }
     walk.asks += 1;
     let proved = ask(&walk.arena, &key, goal);
     let mut state: i64 = 0;
@@ -1004,6 +1009,102 @@ pub(crate) fn bounding_asked(walk: &mut BoundsWalk, facts: Vec<i64>, goal: i64, 
     key.push(goal);
     walk.answers.insert(key, state);
     proved
+}
+
+pub(crate) fn bounding_obvious(arena: &logic::TermArena, facts: &[i64], goal: i64) -> bool {
+    if bounding_among(arena, facts, goal) { return true; }
+    match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(goal)) {
+        logic::SolverTerm::And(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { bounding_among(arena, facts, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        logic::SolverTerm::Le(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 0) },
+        logic::SolverTerm::Lt(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 1) },
+        logic::SolverTerm::Ge(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 2) },
+        logic::SolverTerm::Gt(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 3) },
+        logic::SolverTerm::Eq(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 4) },
+        logic::SolverTerm::Ne(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 5) },
+        _ => false,
+    }
+}
+
+pub(crate) fn bounding_among(arena: &logic::TermArena, facts: &[i64], term: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |fact| { bounding_same(arena, fact, term) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub(crate) fn bounding_same(arena: &logic::TermArena, a: i64, b: i64) -> bool {
+    if a == b { return true; }
+    let (kind, a1, a2) = bounding_two_children(arena, a);
+    if kind != 0 {
+        let (other, b1, b2) = bounding_two_children(arena, b);
+        return kind == other && bounding_same(arena, a1, b1) && bounding_same(arena, a2, b2);
+    }
+    match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(a)) {
+        logic::SolverTerm::Int(x) => { let x = *x; match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Int(y) => { let y = *y; x == y },
+            _ => false,
+        } },
+        logic::SolverTerm::Bool(x) => { let x = *x; match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Bool(y) => { let y = *y; x == y },
+            _ => false,
+        } },
+        logic::SolverTerm::Var(x) => match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Var(y) => x == y,
+            _ => false,
+        },
+        logic::SolverTerm::Neg(x) => { let x = *x; match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Neg(y) => { let y = *y; bounding_same(arena, x, y) },
+            _ => false,
+        } },
+        logic::SolverTerm::Not(x) => { let x = *x; match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Not(y) => { let y = *y; bounding_same(arena, x, y) },
+            _ => false,
+        } },
+        logic::SolverTerm::Quot(x, d) => { let d = *d; let x = *x; match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Quot(y, e) => { let e = *e; let y = *y; d == e && bounding_same(arena, x, y) },
+            _ => false,
+        } },
+        logic::SolverTerm::And(xs) => match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::And(ys) => bounding_same_parts(arena, xs, ys),
+            _ => false,
+        },
+        logic::SolverTerm::Or(xs) => match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            logic::SolverTerm::Or(ys) => bounding_same_parts(arena, xs, ys),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn bounding_same_parts(arena: &logic::TermArena, xs: &[i64], ys: &[i64]) -> bool { (xs.len() as i64) == ys.len() as i64 && xs.iter().copied().zip(ys.iter().copied()).all(|pair| { bounding_same(arena, pair.0, pair.1) }) }
+
+pub(crate) fn bounding_two_children(arena: &logic::TermArena, id: i64) -> (i64, i64, i64) {
+    match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(id)) {
+        logic::SolverTerm::Add(x, y) => { let x = *x; let y = *y; (1, x, y) },
+        logic::SolverTerm::Sub(x, y) => { let x = *x; let y = *y; (2, x, y) },
+        logic::SolverTerm::Mul(x, y) => { let x = *x; let y = *y; (3, x, y) },
+        logic::SolverTerm::Le(x, y) => { let x = *x; let y = *y; (4, x, y) },
+        logic::SolverTerm::Lt(x, y) => { let x = *x; let y = *y; (5, x, y) },
+        logic::SolverTerm::Ge(x, y) => { let x = *x; let y = *y; (6, x, y) },
+        logic::SolverTerm::Gt(x, y) => { let x = *x; let y = *y; (7, x, y) },
+        logic::SolverTerm::Eq(x, y) => { let x = *x; let y = *y; (8, x, y) },
+        logic::SolverTerm::Ne(x, y) => { let x = *x; let y = *y; (9, x, y) },
+        _ => (0, 0, 0),
+    }
+}
+
+pub(crate) fn bounding_constants_hold(arena: &logic::TermArena, a: i64, b: i64, how: i64) -> bool {
+    let x = match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(a)) {
+        logic::SolverTerm::Int(v) => { let v = *v; v },
+        _ => return false,
+    };
+    let y = match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+        logic::SolverTerm::Int(v) => { let v = *v; v },
+        _ => return false,
+    };
+    match how {
+        0 => x <= y,
+        1 => x < y,
+        2 => x >= y,
+        3 => x > y,
+        4 => x == y,
+        _ => x != y,
+    }
 }
 
 pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i64, most: i64) -> Vec<bool> {

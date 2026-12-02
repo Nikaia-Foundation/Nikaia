@@ -1,0 +1,9 @@
+bounds in src/main.nika: 3 indexes, 3 proved; 3 operations, 1 proved - written without their check: indexes on, operations on
+     3  a[i]                                proved
+     4  a[i]                                proved
+     5  x + y                               checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    14  a[k]                                proved
+    15  k += 1                              proved
+    21  pick([1, 2], 1) + total([1, 2, 3])  checked: a call's result, which the walk knows nothing of (#382)
+  derived  pick: 0 <= i, proved at the calls on lines 21
+walks 6 asks 3
