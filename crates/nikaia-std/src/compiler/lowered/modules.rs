@@ -837,8 +837,8 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         let called = host.own_names();
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         for package in packages.iter() {
-            let name = match match package.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            let name = match match package {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             names.insert(name);
@@ -874,8 +874,8 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
     }
     let mut beside: Vec<String> = vec![];
     for package in packages.iter() {
-        let name = match match package.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        let name = match match package {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !nikaia_std::list::contains(&beside, &name) { beside.push(name); }
