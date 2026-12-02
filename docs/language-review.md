@@ -104,7 +104,7 @@ takes a lambda and passes it on.*
 Probe: `fn twice(x: i64, f: fn(i64) -> i64)` — parse error at the `fn`. So a
 user cannot write `route`, cannot write `retry(fn { … })`, cannot write a
 `sort_by`. `examples/http/` is meant to be the package that grows into the
-server, and it cannot take a handler. The panic hook, `task::scope`,
+server, and it cannot take a handler. The panic hook, `par_iter`'s `map`,
 `supervisor::start_link` are all functions that take a lambda, and all of them
 are things a library author outside `std` would want to write.
 
@@ -280,12 +280,12 @@ through calls, fields and time because types do, and a `set` given one — or
 under a condition made of one — is refused wherever the read was. No dataflow,
 nothing at run time, no way off the stamp.
 
-### 2.4 `overlap` drops the second failure
+### 2.4 A joining block drops the second failure
 
 Part I 8.1.2: *"if two fail the first in written order wins."* The other error
 is gone. The language already has the mechanism for exactly this case — a
 cleanup failure while an error is unwinding is *attached as a secondary error*
-(6.4) — and `overlap` should use it. An operator reading a log wants to know
+(6.4) — and a joining block (`overlap` then, `async { … }` now) should use it. An operator reading a log wants to know
 that two of three loads failed, not one. *Decided since:*
 [ADR-292](specification/adr/adr-292.md) — one `secondary` list on every
 error, for both cases, in written order, with the block as the place failures
@@ -511,7 +511,7 @@ and `digit1` go; the case convention (ANTLR's), `WS` (pest's `WHITESPACE`),
   one to leave).
 * `let mut first_even = 0 - 1` in Part I 3.3 and `tests/samples/jumps.nika` —
   `-1` parses; the sample teaches a workaround for a problem that is gone.
-* A `spawn` body may `throw`, `join()` "does not fail", and what `join` then
+* An `async(detached)` body (`spawn` then) may `throw`, `join()` "does not fail", and what `join` then
   hands back is unspecified: the language has no generic `enum`, so there is no
   `Result`-shaped value for it to be.
 * `catch` binds `error` implicitly; nested handlers shadow it silently. An
@@ -549,7 +549,7 @@ Short, because it does not need defending:
   (*refuse only what is certainly wrong*). The gaps in §1 and §2 are mostly
   places where the rule is stated and the check is not yet there, and the
   discipline is what makes them findable.
-* **`overlap { … }` instead of automatic reordering** (ADR-292). Withdrawing
+* **`async` instead of automatic reordering** (ADR-292, [ADR-async-v7](specification/adr/adr-async-v7.md)). Withdrawing
   the inference was the right call.
 
 ---
@@ -587,7 +587,7 @@ each step buys.
 6. **The grammar sub-language gets its Part I treatment (§3.6).** Documented
    built-ins, an explicit lexical marker, one arrow for actions.
 
-7. **Lock rules (§2.3), `overlap`'s second error (§2.4), the deadline exit code
+7. **Lock rules (§2.3), a joining block's second error (§2.4), the deadline exit code
    (§2.5), `?.` by view (§2.6), map indexing (§2.7).** Each is a day, each
    closes a way for a program to be wrong.
 
