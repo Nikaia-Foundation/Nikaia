@@ -541,7 +541,7 @@ impl CxJava {
                 let mut name = format!("{}{}Exception", spelled, word);
                 if code.variant.is_some() {
                     what = format!("{}::{}", error, word);
-                    if !taken.contains(&format!("{}Exception", word)) { name = format!("{}Exception", word); }
+                    if !taken.contains(nikaia_std::index::as_text(&(format!("{}Exception", word)))) { name = format!("{}Exception", word); }
                 }
                 taken.insert(nikaia_std::block::Text::from(name.to_string()));
                 let mut said = format!("`{}`.", what);

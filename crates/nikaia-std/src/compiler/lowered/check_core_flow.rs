@@ -97,7 +97,7 @@ pub(crate) fn check_core_flow_reads_an_element(value: &Expr) -> bool {
 }
 
 pub(crate) fn check_core_flow_part(parts: &collections::BTreeMap<String, Ty>, wanted: &str) -> Option<Ty> {
-    match parts.get(wanted) {
+    match parts.get(nikaia_std::index::as_text(&wanted)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }
@@ -416,7 +416,7 @@ pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_a_struct(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && state.structs.contains_key(name) && !state.a_word_by_its_kind(world, ty) },
+        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && state.structs.contains_key(nikaia_std::index::as_text(&name)) && !state.a_word_by_its_kind(world, ty) },
         _ => false,
     }
 }
@@ -430,7 +430,7 @@ pub(crate) fn check_core_flow_through_a_view(state: &CheckState, world: &CheckWo
     let name = check_core_flow_variable(world, root);
     if name == "" { return false; }
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    local.lent || local.ty.is_a_view() || state.a_lent_let(world, root) || state.got_past_a_jump.contains(&name) || state.a_lent_parameter(world, root)
+    local.lent || local.ty.is_a_view() || state.a_lent_let(world, root) || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)) || state.a_lent_parameter(world, root)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -518,7 +518,7 @@ pub(crate) fn check_core_flow_takes_all(state: &CheckState, world: &CheckWorld<'
             if p.len() != 1 { return false; }
             let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&p, (0) as usize) }).to_string());
             return match check_core_flow_inside(ty) {
-                Ty::Named { ref name, .. } => !state.is_variant(name, &word) && !state.variant_parts.contains_key(&format!("{}::{}", name, word)),
+                Ty::Named { ref name, .. } => !state.is_variant(name, &word) && !state.variant_parts.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, word)))),
                 _ => true,
             };
         },
@@ -846,7 +846,7 @@ pub(crate) fn check_core_flow_arm_pattern_parts(state: &CheckState, world: &Chec
             MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&one, 0)).to_string()),
             _ => continue,
         };
-        let ty: Ty = match match parts.get(&name) {
+        let ty: Ty = match match parts.get(nikaia_std::index::as_text(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -912,7 +912,7 @@ pub(crate) fn check_core_flow_unlend_views(state: &mut CheckState, world: &Check
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    for (name, _) in check_core_flow_names_in_views(&state, world, pattern, typed, body) { lent.remove(&name); }
+    for (name, _) in check_core_flow_names_in_views(&state, world, pattern, typed, body) { lent.remove(nikaia_std::index::as_text(&name)); }
     if lent.is_empty() { state.facts.lent_bindings.remove(&at); } else { state.facts.lent_bindings.insert(at, lent); }
 }
 
@@ -958,7 +958,7 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
             continue;
         }
         let ty = nikaia_std::index::or(found, || Ty::Unknown);
-        let text = owned_text.contains(&local.name);
+        let text = owned_text.contains(nikaia_std::index::as_text(&local.name));
         let id = state.a_new_binding();
         state.arm_bound.insert(id, at);
         let mut kept = CheckLocal::free(nikaia_std::block::Text::from(local.name.to_string()), ty.clone(), id);
@@ -973,7 +973,7 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_flow_lent_parts<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64, bound_by_reference: bool, a_list: bool) {
     let lent = state.parts_lent(world, body, parts, from, changed_from);
-    if a_list { for (name, part) in parts.iter() { if !lent.contains(name) && !part.is_a_view() && !state.copied(world, part) { state.facts.cloned_bindings.insert((id_of(body) as i64, nikaia_std::block::Text::from(name.to_string()))); } } }
+    if a_list { for (name, part) in parts.iter() { if !lent.contains(nikaia_std::index::as_text(&name)) && !part.is_a_view() && !state.copied(world, part) { state.facts.cloned_bindings.insert((id_of(body) as i64, nikaia_std::block::Text::from(name.to_string()))); } } }
     if !lent.is_empty() {
         state.a_lent_part_is_handed_on_as_it_is(world, host, body, &lent);
         if !bound_by_reference {
@@ -993,7 +993,7 @@ pub(crate) fn check_core_flow_arm_names_compared(state: &mut CheckState, arm: i6
             kept.push(each.clone());
             continue;
         }
-        if !lent.contains(&each.1) { continue; }
+        if !lent.contains(nikaia_std::index::as_text(&each.1)) { continue; }
         if each.4 {
             let other: String = if each.3 == "lhs" { String::from("rhs") } else { String::from("lhs") };
             let removed = state.facts.compared_views.remove(&(each.2, other));
@@ -1020,7 +1020,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
             };
             for arg in args.iter() {
                 let named = match arg {
-                    Expr::Variable(name, _) => { let name = *name; taken.contains(world.words.resolve(name)) },
+                    Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
                     _ => false,
                 };
                 if named && state.facts.views_handed_on.remove(&node_key(arg)) { state.facts.lent_args.insert(node_key(arg)); }
@@ -1050,7 +1050,7 @@ pub(crate) fn check_core_flow_kept_in_place(state: &mut CheckState, body: &Expr,
         None => None,
     }, || collections::BTreeSet::new().into());
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for local in frame.iter() { if in_place.contains(&local.id) && !local.lent && !lent.contains(&local.name) && !state.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(local.name.to_string()))) { kept.insert(nikaia_std::block::Text::from(local.name.to_string())); } }
+    for local in frame.iter() { if in_place.contains(&local.id) && !local.lent && !lent.contains(nikaia_std::index::as_text(&local.name)) && !state.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(local.name.to_string()))) { kept.insert(nikaia_std::block::Text::from(local.name.to_string())); } }
     if !kept.is_empty() { state.facts.in_place_bindings.insert(at, kept); }
 }
 
@@ -1108,7 +1108,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
     let a_list = check_core_flow_a_list(&arm.pattern);
     let listed = state.flow.lent_list_reads.contains(&(id_of(value) as i64)) || state.flow.std_gets.contains(&(id_of(value) as i64)) && check_core_method_a_tuple(typed);
-    let got_subject = state.got_past_a_jump.contains(&check_core_flow_variable(world, value));
+    let got_subject = state.got_past_a_jump.contains(nikaia_std::index::as_text(&(check_core_flow_variable(world, value))));
     if typed.is_a_view() || through_the_reference || a_list || listed || got_subject { check_core_flow_copied_parts(state, world, arm, typed, through_the_reference || got_subject); } else { check_core_flow_copied_in_views(state, world, id_of(&arm.body) as i64, &arm.pattern, typed, &arm.body); }
     let lent_parts = !lendable && (typed.is_a_view() || listed);
     let mut owned_text: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1141,7 +1141,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let name = check_core_flow_variable(world, value);
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));
     let lent_subject = state.facts.lent_scrutinees.contains(&(id_of(value) as i64)) && !state.facts.text_scrutinees.contains(&(id_of(value) as i64));
-    let by_reference = through_the_reference || a_list || a_map_read || listed || lent_subject || name != "" && (on.is_a_view() || state.got_past_a_jump.contains(&name));
+    let by_reference = through_the_reference || a_list || a_map_read || listed || lent_subject || name != "" && (on.is_a_view() || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)));
     check_core_flow_lent_parts(state, world, host, &arm.body, &parts, handed_from, changed_from, by_reference, a_list);
     if mut_subject.is_none() && !by_reference && name != "" && !typed.is_a_view() { check_core_flow_subject_taken(state, world, &name, &parts, &arm.body, span); }
     check_core_flow_unlend_views(state, world, &arm.pattern, typed, &arm.body);
@@ -1167,7 +1167,7 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
         None => None,
     }, || collections::BTreeSet::new().into());
     for (name, part) in parts.iter() {
-        if state.takes_away(world, part) && !part.is_a_view() && !lent.contains(name) {
+        if state.takes_away(world, part) && !part.is_a_view() && !lent.contains(nikaia_std::index::as_text(&name)) {
             state.hands_over_name(world, subject, "taken apart by `match`", span);
             return;
         }

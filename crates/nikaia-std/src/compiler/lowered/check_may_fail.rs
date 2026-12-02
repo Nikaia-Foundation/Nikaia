@@ -3,14 +3,14 @@
 
 pub(crate) fn check_is_fatal(ledger: &Ledger, error: &str) -> bool {
     let types = match ledger.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    types.contains(error)
+    types.contains(nikaia_std::index::as_text(&error))
 }
 
 impl CheckState {
     pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
-        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(error) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
+        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&error)) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
         if passing.is_empty() { return; }
         self.facts.fatal_passing.insert(at, passing.copy_owned());
         if self.flow.guarded.is_some() {
@@ -66,8 +66,8 @@ impl CheckState {
                 guarded.thrown.extend(contract.fails_with.iter().cloned());
                 self.flow.guarded = Some(guarded);
             }
-            if world.newly_throws.contains_key(key) {
-                let list = match world.newly_throws.get(key) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if world.newly_throws.contains_key(nikaia_std::index::as_text(&key)) {
+                let list = match world.newly_throws.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 self.newly_reaches_a_handler(key, &list, span);
             }
             if self.handed_over.is_some() {

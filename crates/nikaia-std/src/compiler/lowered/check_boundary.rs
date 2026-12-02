@@ -14,7 +14,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_declared_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Ty], view: bool) -> Option<String> {
-        if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+        if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(nikaia_std::index::as_text(&name))) { return Some(nikaia_std::block::Text::from(name.to_string())); }
         if !view && name == "Array" && args.len() == 2 {
             return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
                 Ty::Count(n) => { let n = *n; self.a_run_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &format!("; {}]", n)) },
@@ -61,7 +61,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_count_at_the_boundary(&self, written: &str, want: &Ty, found: &Ty) -> bool {
-        if !self.foreign_names.contains(written) { return false; }
+        if !self.foreign_names.contains(nikaia_std::index::as_text(&written)) { return false; }
         let wants_a_size = match want {
             Ty::Named { name, args, .. } => name == "usize" && args.is_empty(),
             _ => false,
@@ -108,7 +108,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_payloadless_enum(&self, name: &str) -> bool {
-        if !self.enums.contains_key(name) { return false; }
+        if !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return false; }
         let parts = match *nikaia_std::index::get(&self.enum_payloads, name) { Some(__nikaia_value) => __nikaia_value, None => return self.a_ledger_enum_holds_nothing(name) };
         parts.is_empty()
     }
@@ -118,7 +118,7 @@ impl CheckState {
         let variants = match *nikaia_std::index::get(&self.enums, name) { Some(__nikaia_value) => __nikaia_value, None => return true };
         for variant in variants.iter() {
             let key = format!("{}::{}", name, variant);
-            if self.variant_parts.contains_key(&key) || self.structs.contains_key(&key) { return false; }
+            if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) || self.structs.contains_key(nikaia_std::index::as_text(&key)) { return false; }
         }
         true
     }
@@ -259,7 +259,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let contract = match world.own.functions.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut sources: Vec<String> = contract.borrows.copy_owned();
         for named in written_from_of(world, &key) { sources.push(named); }
         match value {

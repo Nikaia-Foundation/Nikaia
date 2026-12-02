@@ -33,7 +33,7 @@ pub async fn fix_run<H: LspHost>(host: &H, named: &[String], dry_run: bool, only
             },
         };
         let key = fix_key(file);
-        if !said_of.contains_key(&key) { fix_diagnosed(host, file, &key, &open, &mut said_of); }
+        if !said_of.contains_key(nikaia_std::index::as_text(&key)) { fix_diagnosed(host, file, &key, &open, &mut said_of); }
         let here = nikaia_std::index::or(match *nikaia_std::index::get(&said_of, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -63,7 +63,7 @@ pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &
     let mut fresh: collections::BTreeMap<String, Vec<Shown>> = collections::BTreeMap::new();
     fresh.insert(nikaia_std::block::Text::from(key.to_string()), vec![]);
     for (path, shown) in host.diagnose(file, open, false, true) { fresh.entry(String::from(fix_key(&path))).or_insert(vec![]).push(shown.clone()); }
-    for (path, found) in fresh.iter() { if !said_of.contains_key(path) { said_of.insert(nikaia_std::block::Text::from(path.to_string()), found.copy_owned()); } }
+    for (path, found) in fresh.iter() { if !said_of.contains_key(nikaia_std::index::as_text(&path)) { said_of.insert(nikaia_std::block::Text::from(path.to_string()), found.copy_owned()); } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

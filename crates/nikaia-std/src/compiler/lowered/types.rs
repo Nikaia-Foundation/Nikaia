@@ -33,8 +33,8 @@ pub(crate) fn inherent_at_home(names: &winnow_grammar::InternerContext, item: &I
         Item::Impl { trait_name, target, .. } => { let trait_name = *trait_name; if trait_name.is_none() { nikaia_std::block::Text::from(names.resolve(target.name).to_string()) } else { return; } },
         _ => return,
     };
-    if declared.contains(&target) || target == "Self" { return; }
-    let foreign = target.contains("::") || nikaia_std::list::contains(&BUILT_IN, &target) || library.types.contains_key(&target);
+    if declared.contains(nikaia_std::index::as_text(&target)) || target == "Self" { return; }
+    let foreign = target.contains("::") || nikaia_std::list::contains(&BUILT_IN, &target) || library.types.contains_key(nikaia_std::index::as_text(&target));
     if !foreign { return; }
     out.push(refusal("NK1209", span.clone(), format!("You can't add methods to `{}` with `impl {}`: your program doesn't declare it.", target, target), vec![String::from("A type's own methods belong to the code that declares the type, so an `impl` without a trait works only on your own `struct` or `enum`.")], format!("Declare a trait and implement it for the type: `trait Doubled {{ fn doubled(self) -> ... }}` and `impl Doubled for {} {{ ... }}`.", target)));
 }
@@ -118,7 +118,7 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
         for bound in parameter.bounds.iter() {
             let bound = *bound;
             let name = nikaia_std::block::Text::from(names.resolve(bound.copy_owned()).to_string());
-            if !name.contains("::") && !traits.contains(&name) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
+            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
         }
     }
 }
@@ -298,7 +298,7 @@ pub(crate) fn types_word_by_ref_here(names: &winnow_grammar::InternerContext, ty
     if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     let words = vec!["int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
-    let mut a_word = plain.contains(&name);
+    let mut a_word = plain.contains(nikaia_std::index::as_text(&name));
     for word in words.iter() {
         let word = *word;
         if word == name { a_word = true; }
@@ -321,7 +321,7 @@ pub(crate) fn declared_label(at: &Span, word: &str, text: &str) -> Vec<CheckLabe
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
 pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Type, position: &str, views: &collections::BTreeSet<String>, key: &str, span: &Span, at: &Span, word: &str, out: &mut Vec<Finding>) {
-    if views.contains(key) { return; }
+    if views.contains(nikaia_std::index::as_text(&key)) { return; }
     if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
     if names.resolve(ty.name) != "String" { return; }
     let mut written: &'static str = "String";
@@ -478,7 +478,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
         return;
     }
-    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(&name) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
+    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(nikaia_std::index::as_text(&name)) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
     if (*ty.code).is_some() {
         let unknown = result_from_of_code(names, ty, span);
         if unknown.is_some() { out.push(match unknown { Some(__nikaia_value) => __nikaia_value, None => return }); }
@@ -495,7 +495,7 @@ pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>
 
 pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
     let module = before_last_segment(name);
-    if module == "meta" || !known.contains(&format!("{}::", module)) { return; }
+    if module == "meta" || !known.contains(nikaia_std::index::as_text(&(format!("{}::", module)))) { return; }
     #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
@@ -511,7 +511,7 @@ pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<St
 }
 
 pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
-    if nikaia_std::list::contains(&BUILT_IN, &name) || own.types.contains_key(name) || library.types.contains_key(name) { return false; }
+    if nikaia_std::list::contains(&BUILT_IN, &name) || own.types.contains_key(nikaia_std::index::as_text(&name)) || library.types.contains_key(nikaia_std::index::as_text(&name)) { return false; }
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let mut last: i64 = -1;
     for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }

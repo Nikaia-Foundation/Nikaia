@@ -90,7 +90,7 @@ pub(crate) fn emit_writes_a_built_in(world: &EmitWorld<'_, '_, '_, '_>, walk: &E
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(called) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }
@@ -197,14 +197,14 @@ pub(crate) fn emit_parallel_fold(spec: &FoldSpec) -> Option<FoldSpec> {
 impl EmitState {
     pub(crate) fn emit_grammar_positions(&self, world: &EmitWorld<'_, '_, '_, '_>, def: &GrammarDef, bytes: bool) -> bool {
         let named = emit_text(world, def.name);
-        !bytes && (!self.facts.bytes_grammars.contains(&named) || self.facts.text_grammars.contains(&named))
+        !bytes && (!self.facts.bytes_grammars.contains(nikaia_std::index::as_text(&named)) || self.facts.text_grammars.contains(nikaia_std::index::as_text(&named)))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_grammar<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name = emit_text(world, def.name);
         self.emit_grammar_over(world, walk, out, host, def, &name, false)?;
-        if self.facts.bytes_grammars.contains(&name) {
+        if self.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) {
             let lowered = emit_bytes_grammar(&name);
             self.emit_grammar_over(world, walk, out, host, def, &lowered, true)?;
         }
@@ -235,7 +235,7 @@ impl EmitState {
         let item = host.ty_named(walk, ty)?;
         out.push(&format!("\n#[allow(non_snake_case)]\npub fn {}(reader: impl ::std::io::Read + Send + 'static) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", emit_stream_reader_name(name, &rule_name), self.rust_result(), item));
         out.push("let (__wg_tx, __wg_rx) = ::std::sync::mpsc::sync_channel(0); ::std::thread::spawn(move || { ");
-        let each = emit_stream_each(&item, self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)), false);
+        let each = emit_stream_each(&item, self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))), false);
         out.push(&format!("let __wg_parsed = {}::parse_{}_reader_each(reader, &mut {}, winnow_grammar::rt::Reading::default(), {}); ", name, rule_name, emit_grammar_context(""), each));
         out.push("if let Err(__wg_error) = __wg_parsed { let _ = __wg_tx.send(Err(nikaia_std::grammar::ParseError::of(__wg_error.render_excerpt()))); } }); __wg_rx.into_iter() }\n");
         Ok(())
@@ -252,7 +252,7 @@ impl EmitState {
         for i in 0..rule.args.len() as i64 {
             let value_ty = host.ty_named(walk, &unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty)?;
             { use ::core::fmt::Write as _; let _ = params.write_fmt(format_args!(", __wg_value{}: {}", i, value_ty)); };
-            let lent = if self.facts.lent_rule_values.contains(&format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name))) { "&" } else { "" };
+            let lent = if self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name))))) { "&" } else { "" };
             { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("{}__wg_value{}, ", lent, i)); };
         }
         for j in 0..rule.config.len() as i64 {
@@ -269,7 +269,7 @@ impl EmitState {
             }
             out.push(&emit_stream_batched_start());
             out.push(&format!("let mut __wg_context = match __wg_words {{ ::std::option::Option::Some(__wg_table) => {}, ::std::option::Option::None => {} }}; ", emit_grammar_context("__wg_table"), emit_grammar_context("")));
-            let each = emit_stream_each(&item, self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)), true);
+            let each = emit_stream_each(&item, self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))), true);
             out.push(&format!("let __wg_parsed = match &__wg_source {{ Ok(__wg_text) => {}::parse_{}_str_each(__wg_text, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {}::parse_{}_slice_each(&__wg_bytes[..], &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(&__wg_bytes[..])) }}; ", name, rule_name, handed, each, name, rule_name, handed, each));
             out.push(&emit_stream_batched_end("__wg_error"));
             out.push(" }\n");
@@ -282,7 +282,7 @@ impl EmitState {
         }
         out.push(&format!("let mut __wg_context = match __wg_words {{ ::std::option::Option::Some(__wg_table) => {}, ::std::option::Option::None => {} }}; ", emit_grammar_context("__wg_table"), emit_grammar_context("")));
         let mut each = String::from("|__wg_one| __wg_each(__wg_one)");
-        if self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)) { each = format!("|__wg_item: &::std::option::Option<{}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => __wg_each(__wg_one), ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", emit_renamed_lifetime(&item, "'a", "'_")); }
+        if self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))) { each = format!("|__wg_item: &::std::option::Option<{}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => __wg_each(__wg_one), ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", emit_renamed_lifetime(&item, "'a", "'_")); }
         out.push(&format!("match match __wg_source {{ Ok(__wg_text) => {}::parse_{}_str_each(__wg_text, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {}::parse_{}_slice_each(__wg_bytes, &mut __wg_context, {}{}).map_err(|__wg_error| __wg_error.render(__wg_bytes)) }} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error)) }} }}\n", name, rule_name, handed, each, name, rule_name, handed, each));
         Ok(())
     }
@@ -342,7 +342,7 @@ impl EmitState {
             if !rule.args.is_empty() || !rule.config.is_empty() {
                 let mut taken = rule.clone();
                 let rule_name = emit_text(world, rule.name);
-                for i in 0..taken.args.len() as i64 { if self.facts.lent_rule_values.contains(&format!("{}::{}::{}", source, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&taken.args, (i) as usize) }.name))) { (*unsafe { nikaia_std::proven::slot(&mut taken.args, (i) as usize) }).ty.is_view = true; } }
+                for i in 0..taken.args.len() as i64 { if self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", source, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&taken.args, (i) as usize) }.name))))) { (*unsafe { nikaia_std::proven::slot(&mut taken.args, (i) as usize) }).ty.is_view = true; } }
                 valued.insert(nikaia_std::block::Text::from(rule_name.to_string()), taken);
             }
         }
@@ -365,13 +365,13 @@ impl EmitState {
         let mut emitters: Vec<String> = vec![];
         for rule in def.rules.iter() {
             let name = emit_text(world, rule.name);
-            if self.facts.emitting_rules.contains(&format!("{}::{}", grammar_name, name)) { emitters.push(name); }
+            if self.facts.emitting_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", grammar_name, name)))) { emitters.push(name); }
         }
         for rule in def.rules.iter() {
             out.push("\n");
             let st = out.mark();
             let renamed = if lines && own_ws && emit_text(world, rule.name) == "WS" { emit_own_ws_rule() } else { "" };
-            let emitting = rule.stream && rule.is_entry && self.facts.emitting_entries.contains(&format!("{}::{}", emit_text(world, def.name), emit_text(world, rule.name)));
+            let emitting = rule.stream && rule.is_entry && self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", emit_text(world, def.name), emit_text(world, rule.name)))));
             self.emit_grammar_rule(world, walk, out, host, rule, renamed, bytes, self.emit_grammar_positions(world, def, bytes), emitting, &emitters)?;
             if !bytes { out.record(&rule.span, st); }
         }
@@ -468,7 +468,7 @@ impl EmitState {
             None => { },
         }
         #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let taken: GrammarRule = nikaia_std::index::or(match walk.grammar_values.get(&emit_text(world, rule.name)) {
+        let taken: GrammarRule = nikaia_std::index::or(match walk.grammar_values.get(nikaia_std::index::as_text(&(emit_text(world, rule.name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || rule.clone().into()); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
@@ -688,7 +688,7 @@ pub(crate) fn emit_stream_walks(def: &GrammarDef, offered_to_rust: bool) -> Vec<
 impl EmitState {
     pub(crate) fn emit_stream_item_views(&self, item: &str) -> bool {
         let bare = nikaia_std::block::Text::from(nikaia_std::index::or(item.split("::").last(), || "").to_string());
-        self.borrowing.contains(item) || self.tethered.contains(item) || self.borrowing.contains(&bare) || self.tethered.contains(&bare)
+        self.borrowing.contains(nikaia_std::index::as_text(&item)) || self.tethered.contains(nikaia_std::index::as_text(&item)) || self.borrowing.contains(nikaia_std::index::as_text(&bare)) || self.tethered.contains(nikaia_std::index::as_text(&bare))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -878,7 +878,7 @@ impl EmitState {
                         None => { },
                     }
                     let mut one = nothing.copy_owned();
-                    let from_either = nikaia_std::index::or(match walk.grammar_rule_types.get(&emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)) {
+                    let from_either = nikaia_std::index::or(match walk.grammar_rule_types.get(nikaia_std::index::as_text(&(emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)))) {
                         Some(__nikaia_it) => Some(__nikaia_it.contains("EitherText")),
                         None => None,
                     }, || false);

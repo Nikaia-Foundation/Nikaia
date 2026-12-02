@@ -117,7 +117,7 @@ pub(crate) fn lg_refuted(arena: &TermArena, facts: &[i64], goal: i64, values: &c
     }
     arena.variables(goal, &mut names);
     let mut given = values.copy_owned();
-    for name in names.iter() { if given.get(name).is_none() { given.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
+    for name in names.iter() { if given.get(nikaia_std::index::as_text(&name)).is_none() { given.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
     let model = LgModel { values: given };
     if lg_verify_model(arena, facts, goal, &model) { return Some(model); }
     None

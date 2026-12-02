@@ -222,7 +222,7 @@ pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &s
 pub fn project_check_gained(committed: &Ledger, inferred: &Ledger) -> collections::BTreeMap<String, Vec<String>> {
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (name, contract) in inferred.functions.iter() {
-        let before = match committed.functions.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let gained: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&error| { !nikaia_std::list::contains(&before.fails_with, &error) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if !gained.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string()), gained); }
     }
@@ -239,7 +239,7 @@ pub struct ProjectCheckKept {
 pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> collections::BTreeMap<String, Vec<ProjectCheckKept>> {
     let mut out: collections::BTreeMap<String, Vec<ProjectCheckKept>> = collections::BTreeMap::new();
     for (name, contract) in inferred.functions.iter() {
-        let before = match committed.functions.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let now = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let then = match before.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let moved: Vec<ProjectCheckKept> = now.params.iter().filter(|__nikaia_tuple31224| {

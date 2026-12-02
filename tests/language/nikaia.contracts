@@ -2650,6 +2650,7 @@ signature = "(on_click: fn() sync) -> UpdateDoorsButton"
 
 [fn."views_across_first"]
 sync = "inferred"
+returns = "first: ref(text)"
 keeps = ["text"]
 panics = false
 touches = []
@@ -3757,6 +3758,7 @@ fields = ["first: ViewsAcrossToken", "count: i64"]
 compares = true
 equates = true
 hashes = true
+tethered = ["first"]
 
 [type."ViewsAcrossToken"]
 variants = ["Word(ref String)", "Gap"]

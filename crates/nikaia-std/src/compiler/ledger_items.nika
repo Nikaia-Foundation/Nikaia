@@ -401,9 +401,15 @@ fn declare_items(units: ref Vec[ParsedView], borrowing: ref Vec[collections::BTr
     // whether a name in `impl Box[Thing]` is a type or a type *parameter*,
     // and a `Thing` declared in the file next door is a type.
     let declared: collections::BTreeSet[String] = units.iter().flat_map(fn(u) { types_declared_in(u.items, u.words) }).collect()
+    // **A field of a type the file next door declares** holds a view as that
+    // type does (#2894): `borrowing[u]` names only what unit `u` declares, so
+    // a struct's `tethered` and an enum's are read against every unit's.
+    let mut borrowing_names: collections::BTreeSet[String] = collections::BTreeSet()
+    for held in borrowing {
+        borrowing_names.extend(held.clone())
+    }
     let mut defaults: Vec[ComputedAt] = []
     for (u, view) in units.iter().enumerate() {
-        let borrowing_names = borrowing[u]
         for (i, item) in view.items.iter().enumerate() {
             match item.node {
                 Item::Fn { .. } => {

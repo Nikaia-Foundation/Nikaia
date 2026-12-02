@@ -28,7 +28,7 @@ pub fn leaves_the_root(path: &str) -> bool {
 
 pub fn unused_entries(allowed: &collections::BTreeSet<String>, taken: &collections::BTreeMap<String, String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for entry in allowed.iter() { if !taken.contains_key(entry) { out.push(nikaia_std::block::Text::from(entry.to_string())); } }
+    for entry in allowed.iter() { if !taken.contains_key(nikaia_std::index::as_text(&entry)) { out.push(nikaia_std::block::Text::from(entry.to_string())); } }
     out
 }
 

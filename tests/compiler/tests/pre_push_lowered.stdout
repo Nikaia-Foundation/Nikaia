@@ -1,6 +1,0 @@
-a lowered file changed and staged:
-  lowered-digest red
-  crates/nikaia-std/src/compiler/lowered.rs names another LOWERED_DIGEST than the staged set hashes to
-  run `nikaia lower-std` and stage what it writes
-  derived skipped
-  exit 1

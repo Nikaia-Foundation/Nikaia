@@ -36,7 +36,7 @@ impl KeepContext {
             return Some(format!("a view of `{}` rather than of text", name));
         }
         if ty.is_tuple && self.carries(names, ty) { return Some(String::from("a tuple of views")); }
-        if self.structs.contains_key(name) && self.borrowing.contains(name) { return self.struct_not_held(names, name, seen); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) && self.borrowing.contains(nikaia_std::index::as_text(&name)) { return self.struct_not_held(names, name, seen); }
         if !self.carries(names, ty) { return None; }
         let kind = last_segment(name);
         if name == "Vec" || name == "List" || kind == "HashMap" || kind == "BTreeMap" || kind == "HashSet" || kind == "BTreeSet" {
@@ -63,7 +63,7 @@ impl KeepContext {
         None
     }
     pub fn carries(&self, names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
-        if ty.is_view && !ty.lasting || self.borrowing.contains(names.resolve(ty.name)) { return true; }
+        if ty.is_view && !ty.lasting || self.borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
         for argument in ty.generics.iter() { if self.carries(names, argument) { return true; } }
         false
     }
@@ -71,7 +71,7 @@ impl KeepContext {
 
 pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {
     let name = names.resolve(ty.name);
-    if borrowing.contains(name) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+    if borrowing.contains(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
     for argument in ty.generics.iter() {
         let found = struct_in(names, argument, borrowing);
         if found.is_some() { return std::convert::identity(found); }
@@ -80,7 +80,7 @@ pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borr
 }
 
 pub(crate) fn names_a_struct_of_views(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
-    if borrowing.contains(names.resolve(ty.name)) { return true; }
+    if borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
     for argument in ty.generics.iter() { if names_a_struct_of_views(names, argument, borrowing) { return true; } }
     false
 }

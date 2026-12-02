@@ -291,7 +291,7 @@ impl<'a> MpBody<'a> {
             Expr::Variable(n, _) => {
                 let n = *n;
                 let name = mp_text(self.words, n);
-                if self.params.contains(&name) || self.locals.contains_key(&name) { return mp_named(name); }
+                if self.params.contains(nikaia_std::index::as_text(&name)) || self.locals.contains_key(nikaia_std::index::as_text(&name)) { return mp_named(name); }
                 return mp_unknown();
             },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return self.deps(base) },
@@ -330,7 +330,7 @@ impl<'a> MpBody<'a> {
         all
     }
     pub(crate) fn set_local(&mut self, name: String, dep: &MpDep) {
-        if self.params.contains(&name) || self.roots.contains_key(&name) {
+        if self.params.contains(nikaia_std::index::as_text(&name)) || self.roots.contains_key(nikaia_std::index::as_text(&name)) {
             self.doubt();
             return;
         }
@@ -353,7 +353,7 @@ impl<'a> MpBody<'a> {
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 && self.map_made(value) {
                     let name = mp_text(self.words, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
-                    if self.params.contains(&name) || self.roots.contains_key(&name) { self.doubt(); } else {
+                    if self.params.contains(nikaia_std::index::as_text(&name)) || self.roots.contains_key(nikaia_std::index::as_text(&name)) { self.doubt(); } else {
                         let root = self.new_root(String::from(""));
                         self.roots.insert(name, vec![(String::from(""), root)]);
                     }
@@ -370,7 +370,7 @@ impl<'a> MpBody<'a> {
                 match target {
                     Expr::Variable(n, _) => {
                         let n = *n;
-                        if !self.roots.contains_key(&mp_text(self.words, n)) {
+                        if !self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, n)))) {
                             let dep = self.deps(value);
                             self.expr(value);
                             self.set_local(mp_text(self.words, n), &dep);
@@ -517,7 +517,7 @@ impl<'a> MpBody<'a> {
             Expr::Continue(_) => { },
             Expr::Variable(n, _) => {
                 let n = *n;
-                if self.roots.contains_key(&mp_text(self.words, n)) { self.doubt(); }
+                if self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, n)))) { self.doubt(); }
             },
             Expr::LitInterpolated { parts, .. } => {
                 for p in parts.iter() {
@@ -610,7 +610,7 @@ impl<'a> MpBody<'a> {
                 self.expr(end);
             },
             Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); self.returned_maybe((value).as_ref()); },
-            Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_some() { self.expr_maybe(Option::as_ref(&&f.value)); } else if self.roots.contains_key(&mp_text(self.words, f.name)) { self.doubt(); } } },
+            Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_some() { self.expr_maybe(Option::as_ref(&&f.value)); } else if self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, f.name)))) { self.doubt(); } } },
             _ => { self.doubt(); },
         }
     }
@@ -650,7 +650,7 @@ impl<'a> MpBody<'a> {
         while !todo.is_empty() {
             let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&todo, (nikaia_std::proven::sub::<i64>(todo.len() as i64, 1)) as usize) }).to_string());
             todo.pop();
-            if seen.contains(&name) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&name)) { continue; }
             seen.insert(nikaia_std::block::Text::from(name.to_string()));
             let local = match *nikaia_std::index::get(&self.locals, &name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -660,7 +660,7 @@ impl<'a> MpBody<'a> {
                 let l = nikaia_std::index::or(local, || mp_unknown().into());
                 if l.unknown { return None; }
                 todo.reserve(l.names.iter().size_hint().0); for n in l.names.iter() { todo.push(nikaia_std::block::Text::from(n.to_string())); }
-            } else if self.params.contains(&name) { out.insert(name); } else { return None; }
+            } else if self.params.contains(nikaia_std::index::as_text(&name)) { out.insert(name); } else { return None; }
         }
         Some(out)
     }

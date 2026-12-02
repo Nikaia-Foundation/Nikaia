@@ -32,7 +32,7 @@ pub(crate) fn forced_overflow_values(arena: &mut logic::TermArena, facts: &[i64]
         let fact = nikaia_std::num::value(fact);
         arena.variables(fact, &mut tied);
     }
-    for name in names.iter() { if !tied.contains(name) { return None; } }
+    for name in names.iter() { if !tied.contains(nikaia_std::index::as_text(&name)) { return None; } }
     let mut lows: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut highs: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for fact in facts.iter() {

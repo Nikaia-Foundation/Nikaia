@@ -296,7 +296,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_dsl_parameters<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        if config.is_empty() || !self.dsl_drivers.contains(callee) { return Ok(()); }
+        if config.is_empty() || !self.dsl_drivers.contains(nikaia_std::index::as_text(&callee)) { return Ok(()); }
         let mut names: Vec<String> = vec![];
         names.reserve(config.iter().size_hint().0); for a in config.iter() { names.push(emit_text(world, a.name)); }
         if args > 0 { out.push(", "); }
@@ -316,7 +316,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_method_options<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: winnow_grammar::Symbol, on_node: i64, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let name = emit_text(world, method);
-        if self.dsl_drivers.contains(&name) { return Ok(()); }
+        if self.dsl_drivers.contains(nikaia_std::index::as_text(&name)) { return Ok(()); }
         let options = match self.facts.method_options.get(&(on_node, nikaia_std::block::Text::from(name.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut n = 0;
         for (option, default) in options.iter() {
@@ -362,7 +362,7 @@ impl EmitState {
         out.push(") { __wg_source => { ");
         let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
         for i in 0..rule.args.len() as i64 {
-            let lent = self.facts.lent_rule_values.contains(&format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
+            let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));
             out.push(&format!("let __wg_value{} = ", i));
             if lent { out.push("&("); }
             if ((i) as usize) < values.len() { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&values, (i) as usize) }, depth, flow, scope)?; }
@@ -397,7 +397,7 @@ impl EmitState {
         }
         let mark = "__NIKAIA_EACH_BODY__";
         let mut each = format!("|__wg_one| {{ {} }}", mark);
-        if self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)) { each = format!("|__wg_item: &::std::option::Option<_>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {{ {} }}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", mark); }
+        if self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))) { each = format!("|__wg_item: &::std::option::Option<_>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {{ {} }}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", mark); }
         out.push_around(&format!("let mut __wg_context = {}; match {}::parse_{}_{}(__wg_source, &mut __wg_context, {}{}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error.render(__wg_source))) }} }} }}{}", context, lowered, rule_name, entry, handed, each, question), mark, body);
         Ok(())
     }
@@ -410,8 +410,8 @@ impl EmitState {
             false => "?",
         };
         let name = emit_text(world, grammar_symbol);
-        if !self.grammars.contains_key(&nikaia_std::block::Text::from(name.to_string())) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
-        let def = match self.grammars.get(&nikaia_std::block::Text::from(name.to_string())) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
+        let def = match self.grammars.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut found = false;
         let mut parallel = false;
         let mut named = false;
@@ -482,7 +482,7 @@ impl EmitState {
             let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
             for i in 0..rule.args.len() as i64 {
                 out.push(&format!("let __wg_value{} = ", i));
-                let lent = self.facts.lent_rule_values.contains(&format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
+                let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));
                 if lent { out.push("("); }
                 if ((i) as usize) < values.len() { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&values, (i) as usize) }, depth, flow, scope)?; }
                 if lent {
@@ -518,7 +518,7 @@ impl EmitState {
                 },
             }
             out.push(&emit_stream_batched_start());
-            let each = emit_stream_each("_", self.facts.emitting_entries.contains(&format!("{}::{}", name, rule_name)), true);
+            let each = emit_stream_each("_", self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))), true);
             out.push(&format!("let __wg_parsed = {}::parse_{}_{}(&__wg_source[..], &mut {}, {}{}); ", lowered, rule_name, entry, context, handed, each));
             out.push(&emit_stream_batched_end("__wg_error.render(&__wg_source[..])"));
             out.push(" })");
@@ -551,7 +551,7 @@ impl EmitState {
                 for i in 0..rule.args.len() as i64 {
                     if !first { out.push(", "); }
                     first = false;
-                    let lent = self.facts.lent_rule_values.contains(&format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
+                    let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));
                     if ((i) as usize) < values.len() && lent {
                         out.push("&(");
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&values, (i) as usize) }, depth, flow, scope)?;

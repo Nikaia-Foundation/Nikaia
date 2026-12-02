@@ -42,12 +42,12 @@ pub(crate) fn declare_unit(names: &winnow_grammar::InternerContext, items: &[Spa
 pub(crate) fn a_parse_that_views(names: &winnow_grammar::InternerContext, result: Option<&Type>, package: &PackageTypes) -> bool {
     let ty = match result { Some(__nikaia_value) => __nikaia_value, None => return false };
     let name = names.resolve(ty.name);
-    if ty.is_view && !ty.lasting || package.borrowing.contains(name) { return true; }
+    if ty.is_view && !ty.lasting || package.borrowing.contains(nikaia_std::index::as_text(&name)) { return true; }
     for argument in ty.generics.iter() {
         let inner: Option<Type> = Some(argument.clone());
         if a_parse_that_views(names, (inner).as_ref(), package) { return true; }
     }
-    !package.named.contains(name) && !a_type_with_no_room_for_a_view(name)
+    !package.named.contains(nikaia_std::index::as_text(&name)) && !a_type_with_no_room_for_a_view(name)
 }
 
 pub(crate) const ROOMLESS: [&str; 28] = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "scalar", "String", "Duration", "Instant", "Vec", "List", "Array", "Option", "Map", "Set", "Shared", "SharedMut"];
@@ -111,7 +111,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
         }
     }
     for (key, held) in solved.iter() {
-        let contract = match ledger.functions.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.views = held.copy_owned();
     }
 }
@@ -171,13 +171,13 @@ pub(crate) fn a_plain_text_parameter(arg: &FnArg, names: &winnow_grammar::Intern
 
 pub(crate) fn a_borrowing_target(target: Option<&str>, borrowing: &collections::BTreeSet<String>) -> bool {
     let named = match target { Some(__nikaia_value) => __nikaia_value, None => return false };
-    borrowing.contains(named)
+    borrowing.contains(nikaia_std::index::as_text(&named))
 }
 
 pub(crate) fn result_carries(names: &winnow_grammar::InternerContext, result: Option<&Type>, borrowing: &collections::BTreeSet<String>) -> bool { carries_a_view(names, match result { Some(__nikaia_value) => __nikaia_value, None => return false }, borrowing) }
 
 pub(crate) fn carries_a_view(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
-    if holds_view(ty) || borrowing.contains(names.resolve(ty.name)) { return true; }
+    if holds_view(ty) || borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
     for argument in ty.generics.iter() { if carries_a_view(names, argument, borrowing) { return true; } }
     false
 }
@@ -333,7 +333,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
     }
     let copying: Vec<&Ledger> = vec![library];
     lines.reserve(ledger.functions.iter().size_hint().0); for (key, contract) in ledger.functions.iter() {
-        if contract.views.is_empty() || !here.contains(key) { continue; }
+        if contract.views.is_empty() || !here.contains(nikaia_std::index::as_text(&key)) { continue; }
         lines.push(format!("{}:\n", key));
         let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if contract.signature.is_some() {
@@ -391,8 +391,8 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
             if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push(format!("    {} lives in `{}`'s keep: handed back by `{}`\n", nikaia_std::block::Text::from(names.join(", ")), plan.key, callee)); } else { said.push(format!("    what `{}` reads lives {}\n", callee, keep_words(&keep))); }
         }
         for keeper in plan.element_keepers.iter() {
-            if plan.struct_keepers.contains(keeper) {
-                let width = nikaia_std::index::or(plan.widths.get(keeper), || 1);
+            if plan.struct_keepers.contains(nikaia_std::index::as_text(&keeper)) {
+                let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&keeper)), || 1);
                 let mut handles = String::from("a handle on the buffer it points into");
                 if width != 1 { handles = format!("a handle on each of the {} buffers it points into", width); }
                 said.push(format!("    `{}` holds each struct with {}\n", keeper, handles));

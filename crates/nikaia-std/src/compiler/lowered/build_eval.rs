@@ -218,7 +218,7 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
     let field = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(name);
     Ok(match on {
         BuildValue::Struct { ref fields, .. } => {
-            let found = fields.get(&field);
+            let found = fields.get(nikaia_std::index::as_text(&field));
             if found.is_none() { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_field")); }
             nikaia_std::index::or(match found {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -505,7 +505,7 @@ pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i
         None => nikaia_std::block::Text::from(key.to_string()),
         Some(package) => format!("{}::{}", package, key),
     };
-    let text = &match match match ledger.functions.get(&k) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
     if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None }
 }
 

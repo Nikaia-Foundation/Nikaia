@@ -17,7 +17,7 @@ pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, it
             let name = *name;
             if !generics.is_empty() { return; }
             let named = other.text(name);
-            if parts.contains_key(&named) { return; }
+            if parts.contains_key(nikaia_std::index::as_text(&named)) { return; }
             let mut held: Vec<Ty> = vec![];
             held.reserve(fields.iter().size_hint().0); for field in fields.iter() { held.push(written_ty(other.words, other.aliases, &field.ty)); }
             parts.insert(named, held);
@@ -25,7 +25,7 @@ pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, it
         Item::Enum { name, variants, .. } => {
             let name = *name;
             let named = other.text(name);
-            if parts.contains_key(&named) { return; }
+            if parts.contains_key(nikaia_std::index::as_text(&named)) { return; }
             let mut held: Vec<Ty> = vec![];
             for variant in variants.iter() {
                 match &variant.fields {
@@ -85,18 +85,18 @@ impl CheckState {
         loop {
             let mut joining: Vec<String> = vec![];
             joining.reserve(package.iter().size_hint().0); for name in package.iter() {
-                if copies.contains(name) || dropped.contains(name) || cleaned.contains(name) { continue; }
+                if copies.contains(nikaia_std::index::as_text(&name)) || dropped.contains(nikaia_std::index::as_text(&name)) || cleaned.contains(nikaia_std::index::as_text(&name)) { continue; }
                 let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
                 if nikaia_std::list::contains(&declared, &name) {
-                    if self.enum_payloads.contains_key(name) {
-                        let held = match self.enum_payloads.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
+                        let held = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         parts = held.copy_owned();
                     } else {
-                        let fields = match self.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
                     }
                 } else {
-                    let held = match world.parts_beside.get(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let held = match world.parts_beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     parts = held.copy_owned();
                 }
                 let mut all = true;

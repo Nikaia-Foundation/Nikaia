@@ -385,7 +385,7 @@ pub(crate) fn emit_chain_streams(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr)
         Expr::Variable(named, _) => { let named = *named; unaliased_in(world.aliases, &emit_text(world, named)) },
         _ => return false,
     };
-    let contract = match world.library.functions.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     contract.streams
 }
 
@@ -498,7 +498,7 @@ impl EmitState {
         hoisted
     }
     pub(crate) fn emit_call_names_code_taken(&self, function: &str, name: &str) -> bool {
-        let contract = match self.own_contracts.functions.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { param.0 == name && matches!(param.1, Ty::Fn { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
@@ -569,7 +569,7 @@ impl EmitState {
     }
     pub(crate) fn emit_call_checked_callee(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> Option<String> {
         match func {
-            Expr::Variable(name, _) => { let name = *name; if self.facts.entries.contains_key(&emit_text(world, name)) { Some(emit_text(world, name)) } else { None } },
+            Expr::Variable(name, _) => { let name = *name; if self.facts.entries.contains_key(nikaia_std::index::as_text(&(emit_text(world, name)))) { Some(emit_text(world, name)) } else { None } },
             Expr::Path(segments, _) => self.emit_call_required(&unaliased_in(world.aliases, &emit_arg_joined(world, segments))),
             _ => None,
         }
@@ -577,11 +577,11 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_method_proved<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, host: &H, receiver: Option<&Expr>, on_node: i64, name: &str, args: &[Expr], scope: &EmitScope) -> bool {
         let walked = *nikaia_std::index::get(&self.proven_calls, &on_node);
-        if walked.is_some() && self.facts.entries.contains_key(nikaia_std::index::or(walked, || "")) { return true; }
+        if walked.is_some() && self.facts.entries.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(walked, || "")))) { return true; }
         if !emit_call_on_self(world, receiver) { return false; }
         let owner = match emit_call_owner(&scope.function) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let callee = format!("{}::{}", owner, name);
-        if !self.facts.entries.contains_key(&callee) { return false; }
+        if !self.facts.entries.contains_key(nikaia_std::index::as_text(&callee)) { return false; }
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(host.written(arg)); }
         let key = (callee, nikaia_std::block::Text::from(written.join(", ")));
@@ -589,7 +589,7 @@ impl EmitState {
         matches!(reach.clone(), CallReach::Proved)
     }
     pub(crate) fn emit_call_required(&self, qualified: &str) -> Option<String> {
-        let contract = match self.own_contracts.functions.get(qualified) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&qualified)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if contract.requires.is_empty() { return None; }
         Some(nikaia_std::block::Text::from(qualified.to_string()))
     }
@@ -733,8 +733,8 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_call_rust_owner_result(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> Option<(String, String)> {
         let name = match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if self.own_contracts.functions.contains_key(&name) { return None; }
-        let contract = match self.described.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) { return None; }
+        let contract = match self.described.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         emit_rust_crossing(result, false, 0)
@@ -796,7 +796,7 @@ impl EmitState {
         Ok(match func {
             Expr::Path(segments, _) => {
                 if args.is_empty() { return Ok(false); }
-                if segments.len() == 2 && self.grammars.contains_key(&emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) {
+                if segments.len() == 2 && self.grammars.contains_key(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
                     let parallelism = host.parallelism();
                     let mut values: Vec<Expr> = vec![];
                     for i in 1..args.len() as i64 { values.push((*unsafe { nikaia_std::proven::read(&args, (i) as usize) }).clone()); }
@@ -818,7 +818,7 @@ impl EmitState {
                 let mut streamed = false;
                 let mut stream_item: String = String::from("");
                 let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                let contract = self.own_contracts.functions.get(&format!("{}{}::{}", package, book, rule));
+                let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&(format!("{}{}::{}", package, book, rule))));
                 if contract.is_some() {
                     let held = match contract { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                     pieces = held.pieces;
@@ -1089,7 +1089,7 @@ impl EmitState {
                 Expr::Variable(named, _) => {
                     let named = *named;
                     let written = emit_text(world, named);
-                    if self.grammars.contains_key(&written) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("A grammar's rules are reached with `::`, not a dot. Write `{}::{}(…)`.", written, name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
+                    if self.grammars.contains_key(nikaia_std::index::as_text(&written)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("A grammar's rules are reached with `::`, not a dot. Write `{}::{}(…)`.", written, name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
                 },
                 _ => { },
             }
@@ -2597,13 +2597,13 @@ impl EmitState {
         walk.hold_places = None;
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
         let root = match root_of(world.words, on) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let plan = match self.keep_plans.get(&scope.function) { Some(__nikaia_value) => __nikaia_value, None => match self.keep_plans.get(&walk.keep_function) { Some(__nikaia_value) => __nikaia_value, None => return } };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => match self.keep_plans.get(nikaia_std::index::as_text(&walk.keep_function)) { Some(__nikaia_value) => __nikaia_value, None => return } };
         let holds = match plan.holds.get(&(flow.statement, nikaia_std::block::Text::from(root.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return };
         walk.hold_places = match plan.places.get(&(flow.statement, nikaia_std::block::Text::from(root.to_string()))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        let width = nikaia_std::index::or(plan.widths.get(&root), || 1);
+        let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&root)), || 1);
         let mut by_arg: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
         for (arg, buffers) in holds.iter() {
             let arg = nikaia_std::num::value(arg);
@@ -2628,8 +2628,8 @@ impl EmitState {
         };
         let bound = emit_text(world, symbol);
         let key = match self.keep_plan_key(&walk, &scope.function) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        if !plan.tethered.contains_key(&bound) { return Ok(false); }
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        if !plan.tethered.contains_key(nikaia_std::index::as_text(&bound)) { return Ok(false); }
         out.push("{ ");
         for i in 0..args.len() as i64 {
             out.push(&format!("let __nikaia_given_{} = ", i));
@@ -2926,7 +2926,7 @@ pub(crate) fn emit_call_library_trait(world: &EmitWorld<'_, '_, '_, '_>, key: &s
         if method != "" && !method.contains("::") { return nikaia_std::block::Text::from(trait_name.to_string()); }
         for ty in types.iter() {
             let own = match key.strip_prefix(&*format!("{}::", ty)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if own != "" && !own.contains("::") && world.library.functions.contains_key(&format!("{}::{}", trait_name, own)) { return nikaia_std::block::Text::from(trait_name.to_string()); }
+            if own != "" && !own.contains("::") && world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", trait_name, own)))) { return nikaia_std::block::Text::from(trait_name.to_string()); }
         }
     }
     String::from("")

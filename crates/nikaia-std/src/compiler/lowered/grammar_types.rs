@@ -178,9 +178,9 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let call = &wanted.call;
         let copy = grammar_types_copy_name(words, words.resolve(call.rule), &call.types);
-        if done.contains(&copy) { continue; }
+        if done.contains(nikaia_std::index::as_text(&copy)) { continue; }
         done.insert(nikaia_std::block::Text::from(copy.to_string()));
-        let rule: GrammarRule = match match generic.get(words.resolve(call.rule)) {
+        let rule: GrammarRule = match match generic.get(nikaia_std::index::as_text(&(words.resolve(call.rule)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -210,14 +210,14 @@ pub(crate) fn grammar_types_bounds(parameter: &GenericParam, given: &Type, words
     for wanted in parameter.bounds.iter() {
         let wanted = *wanted;
         let trait_name = format!("{}", words.resolve(wanted));
-        if (trait_name == "Struct" || trait_name == "Enum") && !work.traits.contains(&trait_name) {
+        if (trait_name == "Struct" || trait_name == "Enum") && !work.traits.contains(nikaia_std::index::as_text(&trait_name)) {
             if kind == trait_name || kind == "Opaque" { continue; }
             let mut article: &'static str = "a";
             if trait_name == "Enum" { article = "an"; }
             let mut what: String = String::from("a built-in type, which is neither");
             if kind == "Struct" { what = format!("a `struct`, so the bound it matches is `[{}: Struct]`", actual); } else if kind == "Enum" { what = format!("an `enum`, so the bound it matches is `[{}: Enum]`", actual); }
             grammar_types_refuse(work, "NK1164", None, format!("`{}` needs {} `{}` here, but `{}` isn't one.", entry, article, trait_name, actual), format!("`[{}: {}]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `{}` is {}.", words.resolve(parameter.name), trait_name, actual, what), format!("Pass a type declared with `{}`, or remove the bound.", nikaia_std::block::Text::from(trait_name.to_lowercase())));
-        } else if work.traits.contains(&trait_name) && !work.impls.contains(&format!("{} for {}", trait_name, words.resolve(given.name))) { grammar_types_refuse(work, "NK1164", None, format!("`{}` needs a `{}` here, but `{}` isn't one.", entry, trait_name, actual), format!("`[{}: {}]` says the type passed has to have `{}`'s methods, and `{}` doesn't implement it.", words.resolve(parameter.name), trait_name, trait_name, actual), format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", trait_name, actual)); }
+        } else if work.traits.contains(nikaia_std::index::as_text(&trait_name)) && !work.impls.contains(nikaia_std::index::as_text(&(format!("{} for {}", trait_name, words.resolve(given.name))))) { grammar_types_refuse(work, "NK1164", None, format!("`{}` needs a `{}` here, but `{}` isn't one.", entry, trait_name, actual), format!("`[{}: {}]` says the type passed has to have `{}`'s methods, and `{}` doesn't implement it.", words.resolve(parameter.name), trait_name, trait_name, actual), format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", trait_name, actual)); }
     }
 }
 
@@ -230,7 +230,7 @@ pub(crate) fn grammar_types_kind(ty: &Type, shapes: &collections::BTreeMap<Strin
     if ty.is_nullable { return String::from("Maybe"); }
     if ty.is_tuple { return String::from("Tuple"); }
     let name = format!("{}", words.resolve(ty.name));
-    let shape: Option<String> = match shapes.get(&name) {
+    let shape: Option<String> = match shapes.get(nikaia_std::index::as_text(&name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -322,7 +322,7 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
         },
         _ => { },
     }
-    let given: Option<Type> = match bound.get(&subject) {
+    let given: Option<Type> = match bound.get(nikaia_std::index::as_text(&subject)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -395,7 +395,7 @@ pub(crate) fn grammar_types_put_exprs(exprs: &[Expr], bound: &collections::BTree
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol, span: &Span, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Vec<GrammarMember> {
     let mut out: Vec<GrammarMember> = vec![];
-    let declared: Option<(Vec<GenericParam>, Vec<FieldDef>)> = match work.structs.get(words.resolve(built.name)) {
+    let declared: Option<(Vec<GenericParam>, Vec<FieldDef>)> = match work.structs.get(nikaia_std::index::as_text(&(words.resolve(built.name)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -416,7 +416,7 @@ pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol,
         let fty = grammar_types_put(&field.ty, &inner, words);
         let types: Vec<Type> = vec![fty.clone()];
         let mut rule = value;
-        if generic.contains_key(called) {
+        if generic.contains_key(nikaia_std::index::as_text(&called)) {
             let mut path = work.path.copy_owned();
             path.push(grammar_types_called(words, called, &types));
             rule = intern(&grammar_types_copy_name(words, called, &types));
@@ -429,7 +429,7 @@ pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol,
 
 pub(crate) fn grammar_types_put(ty: &Type, bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext) -> Type {
     if ty.generics.is_empty() && !ty.is_tuple {
-        let given: Option<Type> = match bound.get(words.resolve(ty.name)) {
+        let given: Option<Type> = match bound.get(nikaia_std::index::as_text(&(words.resolve(ty.name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
@@ -509,7 +509,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
             types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
             let parts = grammar_types_patterns(args, bound, generic, owner, words, &mut &mut *intern, work);
             let called = words.resolve(name);
-            if generic.contains_key(called) && !types.is_empty() {
+            if generic.contains_key(nikaia_std::index::as_text(&called)) && !types.is_empty() {
                 let copied = __keep_frame.put(grammar_types_copy_name(words, called, &types));
                 let mut path = work.path.copy_owned();
                 path.push(grammar_types_called(words, called, &types));
@@ -638,7 +638,7 @@ pub(crate) fn grammar_types_named(name: winnow_grammar::Symbol, generics: Vec<Ty
 pub(crate) fn grammar_types_value_refused(callee: &str, span: &Span) -> GrammarTypesRefusal { GrammarTypesRefusal { code: String::from("NK1230"), call: -1, span: span.clone(), message: format!("`{}` takes a type here, not a value.", callee), note: format!("`{}` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).", callee), help: format!("Write the type: `{}[i64](…)`, not a value of it.", callee) } }
 
 pub(crate) fn grammar_types_plain(name: winnow_grammar::Symbol, bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext) -> Option<winnow_grammar::Symbol> {
-    let ty = match bound.get(words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ty = match bound.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if ty.generics.is_empty() && !ty.is_nullable && !ty.is_tuple { return Some(ty.name); }
     None
 }
@@ -876,7 +876,7 @@ pub(crate) fn grammar_types_constructor(func: &Expr, given: i64, bound: &collect
         Expr::Variable(name, id) => { let id = *id; let name = *name; (name, id) },
         _ => return None,
     };
-    let ty: Type = match match bound.get(&format!("$new {}", words.resolve(name))) {
+    let ty: Type = match match bound.get(nikaia_std::index::as_text(&(format!("$new {}", words.resolve(name))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };

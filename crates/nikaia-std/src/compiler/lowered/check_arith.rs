@@ -113,9 +113,9 @@ impl CheckState {
                 _ => String::from(""),
             };
             if name == "" { continue; }
-            let bounds = match self.type_parameters.get(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut allowed = false;
-            for bound in bounds.iter() { if !world.own.traits.contains_key(bound) && (bound == "Ord" || !ordering && (bound == "Eq" || bound == "Hash")) { allowed = true; } }
+            for bound in bounds.iter() { if !world.own.traits.contains_key(nikaia_std::index::as_text(&bound)) && (bound == "Ord" || !ordering && (bound == "Eq" || bound == "Hash")) { allowed = true; } }
             if allowed { return; }
             let mut symbol: &'static str = "==";
             let mut needs: &'static str = "Eq";
@@ -334,7 +334,7 @@ impl CheckState {
             _ => return,
         };
         #[allow(unused_mut)] let mut numeric: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        if kind == "struct" && self.structs.contains_key(&name) { numeric = arith_numeric_fields(match *nikaia_std::index::get(&self.structs, &name) { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if kind == "struct" && self.structs.contains_key(nikaia_std::index::as_text(&name)) { numeric = arith_numeric_fields(match *nikaia_std::index::get(&self.structs, &name) { Some(__nikaia_value) => __nikaia_value, None => return }); }
         let mut field: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut numeric = numeric;
         if numeric.len() == 1 && declared_with_no_arithmetic(&world.here, other).is_none() {
             let bound = arith_a_variable(side, world);

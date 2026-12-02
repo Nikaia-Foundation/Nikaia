@@ -541,7 +541,7 @@ impl EmitState {
     }
     pub(crate) fn emit_flow_constructs(&self, owner: &str, member: &str) -> bool {
         let key = format!("{}::{}", owner, member);
-        let contract = match self.own_contracts.functions.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -845,7 +845,7 @@ impl EmitState {
             boxed = true;
             named = false;
         }
-        if caught && sum.is_none() && emit_catch_is_a_join(world, guarded_expr) && !walk.plain_tasks.contains(&emit_join_receiver(world, guarded_expr)) {
+        if caught && sum.is_none() && emit_catch_is_a_join(world, guarded_expr) && !walk.plain_tasks.contains(nikaia_std::index::as_text(&(emit_join_receiver(world, guarded_expr)))) {
             let own_sum = self.sum_of(&scope.function);
             if own_sum.is_some() { sum = std::convert::identity(own_sum); } else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));
@@ -881,7 +881,7 @@ impl EmitState {
         }
         if caught && sum.is_none() && !named && opened_as == "" {
             let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
-            if self.own_contracts.functions.contains_key(&callee) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
+            if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee)) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));
                 boxed = true;
             }
@@ -922,10 +922,10 @@ impl EmitState {
             out.push(&format!("{}Err(nikaia_std::task::Boxed(error)) if nikaia_std::process::Ending::fatal_code(&error).is_some(){} => return Err(error),\n", pad, unless));
         } else if a_scope {
             let named = fatal_named(handler, world.words);
-            let own = self.own_contracts.functions.get(&scope.function);
+            let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function));
             if own.is_some() {
                 let contract = match own { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                for ty in contract.fails_with.iter() { if !ty.contains("::") && !named.contains(ty) && emit_is_fatal(&self.own_contracts, ty) { out.push(&format!("{}Err(nikaia_std::task::Boxed(error)) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } }
+                for ty in contract.fails_with.iter() { if !ty.contains("::") && !named.contains(nikaia_std::index::as_text(&ty)) && emit_is_fatal(&self.own_contracts, ty) { out.push(&format!("{}Err(nikaia_std::task::Boxed(error)) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } }
             }
         } else if !boxed.is_empty() { for ty in boxed.iter() { if !ty.contains("::") { out.push(&format!("{}Err(error) if nikaia_std::error::holds::<{}>(&*error) => return Err(nikaia_std::error::reopened::<{}>(error).into()),\n", pad, ty, ty)); } } } else if !passing.is_empty() {
             let caught_in = self.caught_sum(world, guarded_expr);
@@ -960,17 +960,17 @@ impl EmitState {
         let mut out: Vec<String> = vec![];
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return out };
         let mut arriving: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let own = self.own_contracts.functions.get(&name);
+        let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() {
             let contract = match own { Some(__nikaia_value) => __nikaia_value, None => return out };
             arriving = contract.fails_with.copy_owned();
         } else {
-            let theirs = match world.library.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return out };
+            let theirs = match world.library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return out };
             arriving = theirs.fails_with.copy_owned();
         }
         let named = fatal_named(handler, world.words);
         for error in arriving.iter() {
-            if named.contains(error) { continue; }
+            if named.contains(nikaia_std::index::as_text(&error)) { continue; }
             if emit_is_fatal(&self.own_contracts, error) || emit_is_fatal(world.library, error) { out.push(nikaia_std::block::Text::from(error.to_string())); }
         }
         out
@@ -1112,7 +1112,7 @@ impl EmitState {
         }
     }
     pub(crate) fn task_fails_alone(&self, function: &str, started: i64) -> bool {
-        let tasks = match self.facts.task_sets.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let set = match tasks.get(&started) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for member in set.iter() { if member != "task::Crashed" { return true; } }
         false
@@ -1228,7 +1228,7 @@ impl EmitState {
 
 pub(crate) fn emit_is_fatal(ledger: &Ledger, error: &str) -> bool {
     let types = match ledger.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    types.contains(error)
+    types.contains(nikaia_std::index::as_text(&error))
 }
 
 pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_>, guarded: &Expr) -> String {
@@ -1252,9 +1252,9 @@ impl EmitState {
     pub(crate) fn emit_catch_calls_given_code(&self, world: &EmitWorld<'_, '_, '_, '_>, guarded: &Expr) -> bool {
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let own = self.own_contracts.functions.get(&name);
+        let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() { set = match own { Some(__nikaia_value) => __nikaia_value, None => return false }.fails_with.copy_owned(); } else {
-            let theirs = match world.library.functions.get(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let theirs = match world.library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             set = theirs.fails_with.copy_owned();
         }
         for member in set.iter() { if throws_given(member) { return true; } }

@@ -65,7 +65,7 @@ impl EmitState {
                                 Expr::MethodCall { receiver, method, .. } => {
                                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                                     on_accumulator = emit_is_variable(receiver, accumulator);
-                                    let found = self.by_name.get(&emit_text(world, method));
+                                    let found = self.by_name.get(nikaia_std::index::as_text(&(emit_text(world, method))));
                                     match found {
                                         None => { },
                                         Some(known) => { mutates = known.mutates_in_place(); },
@@ -111,7 +111,7 @@ impl EmitState {
                     let owner = *unsafe { nikaia_std::proven::read(&segments, (0) as usize) };
                     let name = *unsafe { nikaia_std::proven::read(&segments, (1) as usize) };
                     let key = format!("{}::{}", emit_text(world, owner), emit_text(world, name));
-                    let declared = self.methods.get(&key);
+                    let declared = self.methods.get(nikaia_std::index::as_text(&key));
                     match declared {
                         None => { },
                         Some(method) => {

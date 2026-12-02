@@ -279,10 +279,10 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     while !work.is_empty() {
         let word = match work.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if !seen.insert(nikaia_std::block::Text::from(word.to_string())) { continue; }
-        let found = match names.by_name.get(&word) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = match names.by_name.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for at in found.iter() {
             let at = nikaia_std::num::value(at);
-            if reached.insert(at) { for next in (*nikaia_std::index::get(&names.words, nikaia_std::index::at(at))).iter() { if !seen.contains(next) { work.push(nikaia_std::block::Text::from(next.to_string())); } } }
+            if reached.insert(at) { for next in (*nikaia_std::index::get(&names.words, nikaia_std::index::at(at))).iter() { if !seen.contains(nikaia_std::index::as_text(&next)) { work.push(nikaia_std::block::Text::from(next.to_string())); } } }
         }
     }
     let mut read: Vec<u8> = vec![];
@@ -344,7 +344,7 @@ pub async fn sysroot_drift(files: &[(String, String)], dir: &std::path::Path) ->
 }
 
 pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> Vec<String> {
-    if proofs_book_as_recorded(book, dir).await { return vec![]; }
+    if proofs_book_covered(book, dir).await { return vec![]; }
     vec![nikaia_std::block::Text::from(PROOFS_FILE.to_string())]
 }
 

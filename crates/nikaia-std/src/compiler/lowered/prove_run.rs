@@ -90,8 +90,8 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
             return walked;
         }
         for call in wanted.iter() {
-            let site = match walked.walk.state.call_sites.get(call) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let called = match walked.walk.state.call_args.get(call) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let site = match walked.walk.state.call_sites.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let called = match walked.walk.state.call_args.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (callee, args) = called;
             let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
@@ -191,7 +191,7 @@ pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeS
 pub fn prove_with_published(own: &Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {
     let mut ledger = own.clone();
     for (key, found) in published.iter() {
-        let contract = match ledger.functions.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
         for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
     }
@@ -217,7 +217,7 @@ pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext,
     }
     for (key, contract) in own.functions.iter() {
         let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if provenance == Provenance::Untrusted && !state.outside.results.contains_key(key) { state.outside.results.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(key.to_string())); }
+        if provenance == Provenance::Untrusted && !state.outside.results.contains_key(nikaia_std::index::as_text(&key)) { state.outside.results.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     }
     state.outside
 }
