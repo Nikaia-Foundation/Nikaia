@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1581] — 2026-12-02
+
+**Builders' changes (#3003, #3030, #3079)**
+- Tests: packages/yaml and benches/lowering built from no proofs book give their committed contracts (ADR-270 D19)
+- check --bounds normalises each question once per thread: a question asked again (the book's walk, then the searching walk) takes its held normal form and key; check.gate 8.3 % cheaper by callgrind, keys unchanged.
+- The perf gate names a row more than 10 % under its baseline as stale; nine baseline rows were lowered to CI's counts (check.gate -47.7 %, check.game -51 %, after `check --bounds` stopped reading and checking the program twice)
+
 ## [0.0.1580] — 2026-12-02
 
 **Builders' changes (#3062, #3069)**
