@@ -714,22 +714,102 @@ jobs:
           if-no-files-found: ignore
 
   # **The performance gate** (#2811): every row of
-  # `benches/perf.baseline` counted under callgrind (`scripts/perfgate.nika`),
-  # the compiler and the Rust references built with one codegen unit
-  # (`[profile.perf]`); a row over its tolerance, or whose output changed,
-  # fails the job, and so the suite, like a failing test. Its `PERF` lines go
-  # into the driver's suite log (`drive_ci_perf`). The x86 leg only: the
-  # counts are the architecture's.
+  # `benches/perf.baseline` counted (`scripts/perfgate.nika`), the compiler
+  # and the Rust references built with one codegen unit (`[profile.perf]`); a
+  # row over its tolerance, or whose output changed, fails the job, and so the
+  # suite, like a failing test. Its `PERF` lines go into the driver's suite log
+  # (`drive_ci_perf`, every job whose name ends in `perf`). The x64 leg only.
   # **Beside the build and the tests, from the start** (CI speed, owner's
   # goal of a run in minutes): it checks out, builds its own compiler and
-  # reads nothing the build or the tests made, and a count does not move with
-  # what else runs. After the tests it added its whole time to every run and
-  # so to every driver suite: run 46710423810 (ci/bugs, 41 min) had its tests
-  # done at 18:31 and counted until 18:45 (4:20 the perf build, 8:40
-  # `check.drive`, 0:40 every other row).
+  # reads nothing the build or the tests made. After the tests it added its
+  # whole time to every run: run 46710423810 (ci/bugs, 41 min) had its tests
+  # done at 18:31 and counted until 18:45.
+  # **On the ARM runner, with the hardware counter** (owner, 2026-12-02):
+  # the x86 runners are Intel with `instructions:u` or AMD without, and the
+  # label cannot choose; the ARM runner is one kind (Neoverse-N2) and counts
+  # (probe of 2026-12-02: five runs of each `check` row 0.09 % apart). The
+  # programs run natively instead of 50x slower under callgrind: basis
+  # `perf-aarch64`. A runner that does not count ends this job green with
+  # `counts=false`, and `callgrind perf` below counts on x86 instead.
   perf:
     if: inputs.arch == 'x64'
-    runs-on: ${{ inputs.runner }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    outputs:
+      counts: ${{ steps.pmu.outputs.counts }}
+    steps:
+      - name: Does the runner count?
+        id: pmu
+        run: |
+          lscpu | grep -E 'Model name|Vendor' || true
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          perf stat -x, -e instructions:u true 2> pmu.txt || true
+          cat pmu.txt
+          if grep -q '^[0-9][0-9]*,,instructions' pmu.txt; then
+            echo "counts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "counts=false" >> "$GITHUB_OUTPUT"
+            echo "Perf: no counter on this runner, callgrind perf counts"
+          fi
+
+      - name: Checkout Code
+        if: steps.pmu.outputs.counts == 'true'
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        if: steps.pmu.outputs.counts == 'true'
+        run: rustup show
+
+      - name: Restore the cargo registry
+        if: steps.pmu.outputs.counts == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-stable-
+
+      # The perf build of an earlier commit: one codegen unit takes its crates
+      # from there, and only what changed is compiled again.
+      - name: Restore the perf build
+        if: steps.pmu.outputs.counts == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target/perf
+            target/perfgate/game-target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+
+      - name: Build the measured compiler
+        if: steps.pmu.outputs.counts == 'true'
+        run: cargo build --quiet --profile perf -p nikaia
+
+      - name: Count the baseline (perfgate)
+        if: steps.pmu.outputs.counts == 'true'
+        env:
+          PERFGATE_METHOD: perf
+        run: target/perf/nikaia run scripts/perfgate.nika
+
+      - name: Save the perf build
+        if: always() && steps.pmu.outputs.counts == 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            target/perf
+            target/perfgate/game-target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+  # **The fallback: callgrind on x86** (owner, 2026-12-02, the switch):
+  # only when the ARM runner did not count; the basis `callgrind-x86_64`,
+  # the `row` lines' own counts.
+  callgrind_perf:
+    name: callgrind perf
+    needs: perf
+    if: inputs.arch == 'x64' && needs.perf.outputs.counts == 'false'
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Checkout Code
@@ -750,10 +830,7 @@ jobs:
           key: ${{ runner.os }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: ${{ runner.os }}-cargo-stable-
 
-      # The perf build of an earlier commit: one codegen unit takes its crates
-      # from there, and only what changed is compiled again.
       - name: Restore the perf build
-        id: perfbuild
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -766,31 +843,9 @@ jobs:
         run: cargo build --quiet --profile perf -p nikaia
 
       - name: Count the baseline (perfgate)
+        env:
+          PERFGATE_METHOD: callgrind
         run: target/perf/nikaia run scripts/perfgate.nika
-
-      # **Probe: hardware counters instead of callgrind** (owner, 2026-12-02,
-      # an experiment): whether the hosted runner exposes `instructions:u`
-      # at all, and how far three native runs of the `check` rows spread
-      # against the callgrind counts above. It never fails the job; once its
-      # answer is read it goes again or replaces callgrind for those rows.
-      - name: Probe perf stat on the check rows
-        if: always()
-        continue-on-error: true
-        run: |
-          grep -m1 'model name' /proc/cpuinfo || true
-          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
-          sudo sysctl -w kernel.perf_event_paranoid=1 || true
-          perf --version || exit 0
-          # The rows are checked, never run: their names stay out of the
-          # literal `scripts/X.nika` form, which drive_workflow_scripts reads
-          # as a script CI runs (it would turn drive.nika into suite code).
-          for row in s/drive s/gate benches/game/game; do
-            row="${row/#s\//scripts/}.nika"
-            echo "== check --bounds $row"
-            perf stat -x, -r 3 -e instructions:u,task-clock \
-              target/perf/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
-            cat probe.txt
-          done
 
       - name: Save the perf build
         if: always() && github.ref == 'refs/heads/develop'
