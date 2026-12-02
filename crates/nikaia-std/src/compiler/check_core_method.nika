@@ -724,6 +724,15 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         }
         if written_out {
             state.facts.array_literals.insert(id_of(args[0]) as i64)
+            // Of numbers, `bool`s or characters it is copied in one run
+            // (`extend_from_slice`): one check of the room, one length.
+            let plain = match on {
+                Ty::Named { args: held, .. } => held.len() == 1 && a_copy_by_value(held[0]),
+                else => false,
+            }
+            if plain {
+                state.facts.slice_extends.insert(id_of(args[0]) as i64)
+            }
         }
     }
     // **A `Bytes` is cut by a set through `std`'s own `split`** (ADR-375 D3).
