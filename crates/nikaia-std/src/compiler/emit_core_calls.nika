@@ -2033,7 +2033,9 @@ impl EmitState {
             // A written-out list is an array and a cut a run of the list or
             // of a `Bytes`: lent, either reads as a slice.
             out.push(".extend_from_slice(&")
-            self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+            // Written as it reads: the items are copied, so a cut of a `Bytes`
+            // is its slice and not a `Bytes` made to hold it.
+            self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
             out.push(")")
             return
         }
