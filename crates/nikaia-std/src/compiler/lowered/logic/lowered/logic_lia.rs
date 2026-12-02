@@ -483,7 +483,7 @@ pub(crate) fn lg_tighten_step(form: Vec<i64>, constant: i64, steps: &mut Vec<LgS
 
 pub(crate) fn lg_form_coefficient(form: &[i64], rank: i64) -> i64 {
     let mut at: i64 = 0;
-    while ((at + 1) as usize) < form.len() {
+    while ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < form.len() {
         if *unsafe { nikaia_std::proven::read(&form, (at) as usize) } == rank { return *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
     }
@@ -521,7 +521,7 @@ pub(crate) fn lg_form_combine(a: &[i64], ka: i64, b: &[i64], kb: i64) -> Option<
 pub(crate) fn lg_lin_of_form(form: &[i64], constant: i64, rank_names: &[String]) -> LgLin {
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut at: i64 = 0;
-    while ((at + 1) as usize) < form.len() {
+    while ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < form.len() {
         terms.insert(nikaia_std::block::Text::from((*nikaia_std::index::get(&rank_names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&form, (at) as usize) }))).to_string()), *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) });
         at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
     }

@@ -1,0 +1,51 @@
+// #2918 (ADR-361 D10): the bounds prover's walks past loops in a row grow
+// with their square, not 2^n. Each loop holds an `if` that bumps `s`, so the
+// statements after it are walked again with its invariant; a loop among them
+// is walked past once in that trial walk (`bounding_past_loop`). Twice the
+// loops cost about four times the walks: six such loops walked 345 times
+// before the fix and twelve 22521 (65 times), after it 215 and 935.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn walks(nikaia: ref String, at: ref fs::Root, loops: i64) -> i64 throws {
+	let mut source = String()
+	source.push_str("fn sum(xs: Vec[i64]) -> i64 {\n\tlet mut s = 0\n")
+	for _ in 0..<loops {
+		source.push_str("\tfor x in xs { if x > 0 { s += 1 } }\n")
+	}
+	source.push_str("\treturn s\n}\n")
+	let name = f"loops{loops}.nika"
+	fs::write(name, at, source)
+	let dir = at.path().to_text()
+	let log = f"{dir}/work{loops}.log"
+	let out = process::run(nikaia, ["check", name]; dir: dir, env: [("NIKAIA_WORK_LOG", log)])
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+	let text = fs::read_to_string(f"work{loops}.log", at)
+	let mut next = false
+	for word in text.split(" ") {
+		if next {
+			return text::parse_i64(word) ?? -1
+		}
+		next = word == "walks"
+	}
+	return -1
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let at = fs::scratch()
+	let six = walks(nikaia, at, 6)
+	let twelve = walks(nikaia, at, 12)
+	println(f"6 loops walked: {six > 0}")
+	println(f"12 loops walk at most 5 times what 6 walk: {twelve > 0 && twelve <= 5 * six}")
+}
