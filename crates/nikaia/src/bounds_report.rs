@@ -92,16 +92,53 @@ pub fn report_built(
     through_loops: bool,
     unproved_warn: bool,
 ) -> String {
+    report_keeping(
+        parsed,
+        beside,
+        program,
+        reads,
+        &crate::check::Newly::new(),
+        source,
+        path,
+        own,
+        library,
+        bounds,
+        overflow,
+        through_loops,
+        unproved_warn,
+    )
+    .0
+}
+
+/// [`report_built`] with the contracts that moved the build's check reads,
+/// **and the check it ran**, which the build then takes for that unit
+/// rather than asking it again (#727).
+#[allow(clippy::too_many_arguments)]
+pub fn report_keeping(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    program: &[&Parsed],
+    reads: &crate::assets::Reads,
+    newly: &crate::check::Newly,
+    source: &str,
+    path: &str,
+    own: &Ledger,
+    library: &Ledger,
+    bounds: BoundsChecks,
+    overflow: OverflowChecks,
+    through_loops: bool,
+    unproved_warn: bool,
+) -> (String, crate::check::Checked) {
     let checked = crate::check::check_against(
         parsed,
         program,
         own,
         library,
         &std::collections::BTreeSet::new(),
-        &crate::check::Newly::new(),
+        newly,
         reads,
     );
-    report_checked(
+    let said = report_checked(
         parsed,
         beside,
         source,
@@ -113,7 +150,8 @@ pub fn report_built(
         overflow,
         through_loops,
         unproved_warn,
-    )
+    );
+    (said, checked)
 }
 
 /// The same over a check the caller ran: `lower-std --bounds` checks each file

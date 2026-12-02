@@ -1327,6 +1327,7 @@ fn with_lower_host<R>(
         raw_path_checks: RefCell::new(BTreeMap::new()),
         unit_facts: RefCell::new(BTreeMap::new()),
         ahead: RefCell::new(BTreeMap::new()),
+        explained: RefCell::new(BTreeMap::new()),
         published: RefCell::new(BTreeMap::new()),
         proofs: RefCell::new(None),
         pending: RefCell::new(None),
@@ -1383,6 +1384,9 @@ struct LowerHost<'a> {
     /// by their place: what each check gave and said, until `check_unit`
     /// says it in the program's order.
     ahead: RefCell<BTreeMap<usize, (Result<String>, std::string::String)>>,
+    /// What `--bounds` checked of each own unit (#727), by its place: the
+    /// unit's check where it asked what the build asks.
+    explained: RefCell<BTreeMap<usize, check::Checked>>,
     published: RefCell<BTreeMap<String, crate::prove::Published>>,
     /// The book as the lowering left it, in a project.
     proofs: RefCell<Option<crate::proofs::Book>>,
@@ -1499,6 +1503,7 @@ fn check_unit_of(
     around: Around<'_>,
     settings: &Settings,
     facts: Option<&mut Option<check::CheckFacts>>,
+    before: Option<check::Checked>,
 ) -> Result<String> {
     // **A dependency's unit is checked as its own package writes it**
     // (issue #159). The program's
@@ -1536,6 +1541,7 @@ fn check_unit_of(
             unit.package.as_deref().unwrap_or(""),
             settings.library(),
             facts,
+            before,
         )
     })
 }
@@ -1805,10 +1811,11 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // its answers are the ones the lowering then takes.
         let book = self.book.borrow_mut().take().unwrap_or_default();
         let (said, book) = crate::proofs::with_book(book, || {
-            explain(&self.program(), self.settings, self.want, self.reads)
+            explain_keeping(&self.program(), self.settings, self.want, self.reads)
         });
         *self.book.borrow_mut() = Some(book);
-        self.held(said)
+        *self.explained.borrow_mut() = self.held(said)?;
+        Ok(())
     }
 
     fn open_cache(&self) {
@@ -2109,6 +2116,16 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let lsp = diagnostics::is_collecting();
         let mut facts = None;
         let keep = checking.facts_reusable && unit.package.is_none();
+        // **The check `--bounds` ran is this one** (#727) where it asked
+        // what this asks: the facts reusable (no module, no contract that
+        // moved, the promises the contracts) and the library `std`'s.
+        let before = match keep
+            && foreign.descriptions.functions.is_empty()
+            && foreign.descriptions.types.is_empty()
+        {
+            true => self.explained.borrow_mut().remove(&at),
+            false => None,
+        };
         // **The prover's recorded answers** ([ADR-270](../../docs/specification/adr/adr-270.md)
         // D4, D21, #448): open since the program was read, while it is
         // checked and lowered, and written back beside `nikaia.contracts`
@@ -2130,6 +2147,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 // Asked of every unit: the calls `raw-sinks = "warn"`
                 // checks where they run are read off them (ADR-raw-sinks-1 D7).
                 Some(&mut facts),
+                before,
             )
         });
         *self.book.borrow_mut() = Some(book);
@@ -2224,7 +2242,15 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             // where they run (ADR-raw-sinks-1 D7).
             let mut facts = None;
             let (checked, said) = said_aside(|| {
-                check_unit_of(unit, program, checking, around, settings, Some(&mut facts))
+                check_unit_of(
+                    unit,
+                    program,
+                    checking,
+                    around,
+                    settings,
+                    Some(&mut facts),
+                    None,
+                )
             });
             let checks = match (&checked, &facts) {
                 (Ok(_), Some(facts)) => raw_path_checks_of(facts, unit, settings),
@@ -2603,6 +2629,8 @@ pub fn check(
     building_a_library: bool,
     // Where the walk's facts go, for an emitter that would ask the same.
     facts_out: Option<&mut Option<check::CheckFacts>>,
+    // The unit's check, where it was asked already (#727).
+    before: Option<check::Checked>,
 ) -> Result<String> {
     let Around {
         foreign,
@@ -2624,6 +2652,7 @@ pub fn check(
         reads,
         foreign,
         tested,
+        before: std::cell::RefCell::new(before),
         facts: std::cell::RefCell::new(None),
         violations: std::cell::RefCell::new(Vec::new()),
     };
@@ -2665,6 +2694,8 @@ struct CheckHost<'a> {
     foreign: &'a Foreign,
     /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
     tested: &'a BTreeSet<String>,
+    /// The check asked already with these inputs (#727), taken once.
+    before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
     facts: std::cell::RefCell<Option<check::CheckFacts>>,
     /// What `sync::check` found, named by index on the Nikaia side.
@@ -2673,15 +2704,18 @@ struct CheckHost<'a> {
 
 impl project_check::ProjectCheckHost for CheckHost<'_> {
     fn check_against(&self) -> Vec<check::Finding> {
-        let checked = check::check_against(
-            self.parsed,
-            self.beside,
-            self.own,
-            &self.library,
-            &self.modules,
-            self.newly,
-            self.reads,
-        );
+        let before = self.before.borrow_mut().take();
+        let checked = before.unwrap_or_else(|| {
+            check::check_against(
+                self.parsed,
+                self.beside,
+                self.own,
+                &self.library,
+                &self.modules,
+                self.newly,
+                self.reads,
+            )
+        });
         // **A package within `std` is checked as `std` is** (#1976): `assume`
         // refused, `std`'s helpers reached.
         let mut checked = checked;
@@ -2935,19 +2969,37 @@ pub fn explain(
     want: Explain,
     reads: &assets::Reads,
 ) -> Result<()> {
+    explain_keeping(program, settings, want, reads).map(|_| ())
+}
+
+/// [`explain`], and **the checks `--bounds` ran** for the program's own
+/// units, by their place (#727): asked as the build asks them (the keepers
+/// it reads, each question placed in its file), so that the build's check
+/// of such a unit is this one, taken rather than asked again.
+pub fn explain_keeping(
+    program: &modules::Program,
+    settings: &Settings,
+    want: Explain,
+    reads: &assets::Reads,
+) -> Result<BTreeMap<usize, check::Checked>> {
     if !want.asked() {
-        return Ok(());
+        return Ok(BTreeMap::new());
     }
     let kinds = want.kinds();
+    let mut newly = check::Newly::new();
+    newly.keepers = program.keepers.clone();
     let host = ExplainHost {
         program,
         settings,
         reads,
         library: crate::contracts::std_ledger(),
+        newly,
+        kept: RefCell::new(BTreeMap::new()),
     };
     // A failed write of the report is an error (ADR-392).
     project_check::project_check_explain(&host, want.comptime, &kinds)
-        .map_err(|error| anyhow!("{error}"))
+        .map_err(|error| anyhow!("{error}"))?;
+    Ok(host.kept.into_inner())
 }
 
 /// What `project_check_explain` asks of the compiler: the reports, which stay
@@ -2957,6 +3009,11 @@ struct ExplainHost<'a> {
     settings: &'a Settings,
     reads: &'a assets::Reads,
     library: &'static Ledger,
+    /// The contracts that moved, as the build's check reads them: no
+    /// contract, the program's keepers.
+    newly: check::Newly,
+    /// What `--bounds` checked of each own unit, for the build (#727).
+    kept: RefCell<BTreeMap<usize, check::Checked>>,
 }
 
 impl ExplainHost<'_> {
@@ -3072,30 +3129,43 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                     && std::io::IsTerminal::is_terminal(&std::io::stdout()),
                 settings.build.prove_through_loops,
             ),
-            "bounds" => crate::bounds_report::report_built(
-                &unit.parsed,
-                &program
-                    .units
-                    .iter()
-                    .enumerate()
-                    .filter(|(k, u)| *k != at as usize && u.package == unit.package)
-                    .map(|(_, u)| &u.parsed)
-                    .collect::<Vec<_>>(),
-                &program
-                    .units
-                    .iter()
-                    .map(|unit| &unit.parsed)
-                    .collect::<Vec<_>>(),
-                self.reads,
-                &unit.source,
-                &unit.path.display().to_text(),
-                &program.contracts,
-                library,
-                settings.build.bounds,
-                settings.build.overflow,
-                settings.build.prove_through_loops,
-                settings.words.unproved_claims == "warn",
-            ),
+            "bounds" => {
+                let report = || {
+                    crate::bounds_report::report_keeping(
+                        &unit.parsed,
+                        &program
+                            .units
+                            .iter()
+                            .enumerate()
+                            .filter(|(k, u)| *k != at as usize && u.package == unit.package)
+                            .map(|(_, u)| &u.parsed)
+                            .collect::<Vec<_>>(),
+                        &program
+                            .units
+                            .iter()
+                            .map(|unit| &unit.parsed)
+                            .collect::<Vec<_>>(),
+                        self.reads,
+                        &self.newly,
+                        &unit.source,
+                        &unit.path.display().to_text(),
+                        &program.contracts,
+                        library,
+                        settings.build.bounds,
+                        settings.build.overflow,
+                        settings.build.prove_through_loops,
+                        settings.words.unproved_claims == "warn",
+                    )
+                };
+                // An own unit's questions are placed in its file, as the
+                // build's check places them (`proofs::for_unit`).
+                if unit.package.is_some() {
+                    return report().0;
+                }
+                let (said, checked) = crate::proofs::in_file(&unit.path, &unit.source, report);
+                self.kept.borrow_mut().insert(at as usize, checked);
+                said
+            }
             // The raw sinks the build allows close the report (ADR-raw-sinks-1 D10).
             "trust" => {
                 crate::contracts::trust::render_with_escapes(
