@@ -976,6 +976,36 @@ fn check_core_call_on_listed_texts(mut state: CheckState, world: ref CheckWorld,
     }
 }
 
+/// **The item type the first `send` with a known type gives a channel made
+/// without one** (ADR-135 D2's rule, ADR-149 D1, #3051): what a task
+/// received on it before is asked about once the body is walked. A number
+/// whose uses decide its type (ADR-285) has its type written, and gives the
+/// channel the type it is decided to once the body is walked.
+fn check_core_call_on_sent(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, key: ref String, args: ref Vec[Expr], found: ref Vec[Ty]) sync {
+    if key != "channel::Sender::send" || found.len() != 1 || args.len() != 1 {
+        return
+    }
+    let name: String = check_core_method_receiver_name(world, receiver) ?? return
+    let local: CheckLocal = state.binding(name) ?? return
+    let pair: i64 = state.flow.channel_ends.get(local.id)?.clone() ?? return
+    if state.flow.channel_items.contains_key(pair) {
+        return
+    }
+    if !found[0].is_unknown() {
+        state.flow.channel_items.insert(pair, found[0].clone())
+        return
+    }
+    // The language below cannot read the item's type off an unsuffixed
+    // literal, so the number's type is written (#629 D-2).
+    let numbers = state.open_numbers_in(world, args[0])
+    if numbers.len() == 0 || !state.open_number_typed(world, args[0]) {
+        return
+    }
+    if !state.flow.channel_numbers.contains_key(pair) {
+        state.flow.channel_numbers.insert(pair, state.open_root(numbers[0]))
+    }
+}
+
 /// **The element type an empty list's first `push` gives it** (#523), and an
 /// open number's elements (ADR-285 D34).
 fn check_core_call_on_pushed(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, entry: ref String, args: ref Vec[Expr], found: ref Vec[Ty], span: ref Span) sync {
@@ -1360,6 +1390,13 @@ fn check_core_call_on_joined(mut state: CheckState, key: ref String, set: ref co
 fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, on: ref Ty, receiver: ref Expr, method: winnow_grammar::Symbol, args: ref Vec[Expr], entry: ref String, key: ref String, contract: ref FnContract, span: ref Span) -> Ty sync {
     let node = id_of(receiver) as i64
     state.facts.method_callees.insert(node, key.clone())
+    // **A value made as the receiver of a method that does not keep it dies
+    // in this function** (ADR-297 D3, #2866): the method is handed a view
+    // (`Res { .. }.size()`), so its cleanup is settled here, as an unused
+    // value's is (#2588).
+    if check_core_expr_makes_a_value(check_peeled(receiver)) && !contract.keeps.contains("self") {
+        check_crossings_a_value_with_a_cleanup_dies_here(state, world, on, span)
+    }
     // **A handle's `join` throws the set its type carries** (ADR-async-v7
     // D40), not its contract's; `null` for any other call.
     let joined_set: collections::BTreeSet[String]? = check_core_call_on_joined_set(state, on, key)
@@ -1775,6 +1812,7 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     }
     check_core_call_on_pushed(state, world, receiver, entry, args, found, span)
     check_core_call_on_listed_texts(state, world, receiver, entry, found)
+    check_core_call_on_sent(state, world, receiver, key, args, found)
     expected = check_core_call_on_now_expected(state, world, receiver, entry, expected)
     let paused_here: Vec[i64] = state.flow.paused_args.clone()
     state.flow.paused_args = outer_paused

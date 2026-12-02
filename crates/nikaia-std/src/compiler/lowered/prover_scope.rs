@@ -159,9 +159,18 @@ impl ProverScope {
         if self.loose.contains(name) { self.loose.insert(nikaia_std::block::Text::from(earlier.to_string())); }
         let at = self.entry.remove(name);
         if at.is_some() { self.entry.insert(nikaia_std::block::Text::from(earlier.to_string()), nikaia_std::index::or(at, || 0)); }
+        let mut kept_loops: Vec<LoopRecord> = vec![];
+        for record in self.loops.iter() {
+            if nikaia_std::list::contains(&record.problem.state, &name) && !record.past.contains_key(name) {
+                let mut moved = record.clone();
+                moved.past.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(earlier.to_string()));
+                kept_loops.push(moved);
+            }
+        }
         let ints = self.ints.copy_owned();
         self.rebind(&arena, name);
         self.ints = ints;
+        self.loops.extend(kept_loops);
     }
     pub(crate) fn guard_of(&self, arena: &logic::TermArena, goal: i64) -> Option<(i64, String)> {
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();

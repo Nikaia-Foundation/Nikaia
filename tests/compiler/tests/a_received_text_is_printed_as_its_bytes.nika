@@ -1,0 +1,33 @@
+// A print of an item received on a channel made without its item type is
+// written as its bytes where the first `send` gives the channel text (#3051):
+// the task that prints stands above the loop that sends, so the print is
+// asked about once the body is walked (ADR-135 D2's rule for a channel). A
+// number received is still formatted.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn show(name: String, program: String) throws {
+    let tmp = fs::scratch()
+    fs::write("main.nika", tmp, program)
+    let out = process::run(toolchain(), ["lower", "main.nika"]; dir: tmp.path().to_text())
+    println(f"{name}: exit {out.code}")
+    let lowered = fs::read_to_string("main.rs", tmp)
+    for line in lowered.lines() {
+        if line.contains("nikaia_std::io::print") {
+            println(line.trim())
+        }
+    }
+}
+
+fn main() throws {
+    show("a stream's lines", "use std::channel\nuse std::io\n\nfn main() throws {\n    let (tx, rx) = channel::bounded(8)\n    async(detached) fn {\n        while true {\n            let line = rx.recv() ?? break\n            println(line)\n        }\n    }\n    for line in io::lines() {\n        tx.send(line)\n    }\n}\n")
+    show("text of its own", "use std::channel\n\nfn main() throws {\n    let (tx, rx) = channel::bounded(8)\n    async(detached) fn {\n        while true {\n            let word = rx.recv() ?? break\n            println(word)\n        }\n    }\n    for n in 0..<3 {\n        tx.send(f\"word {n}\")\n    }\n}\n")
+    show("a number", "use std::channel\n\nfn main() throws {\n    let (tx, rx) = channel::bounded(8)\n    async(detached) fn {\n        while true {\n            let n = rx.recv() ?? break\n            println(n)\n        }\n    }\n    for n in 0..<3 {\n        tx.send(n)\n    }\n}\n")
+}

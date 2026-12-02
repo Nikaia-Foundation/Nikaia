@@ -1,0 +1,21 @@
+// A line that is not UTF-8 past standard input's first buffer fails the
+// step that reads it, and only that one (ADR-172 D4): the lines before it in
+// the same buffer are text, though the buffer is checked once and not line by
+// line, and the failure names standard input.
+use std::io
+
+fn each(mut seen: i64) throws {
+	for line in io::lines() {
+		seen += 1
+		if line.len() != 47 {
+			println(f"[{line}]")
+		}
+	}
+}
+
+fn main() throws {
+	let mut seen = 0
+	each(seen) catch {
+		println(f"failed after {seen} lines: {error}")
+	}
+}

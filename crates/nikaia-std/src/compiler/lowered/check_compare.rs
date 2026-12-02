@@ -334,10 +334,6 @@ impl CheckState {
         let note: String = String::from("Changing shared state goes through a method that takes the lock.");
         self.findings.push(check_refusal("NK2204", span, format!("You can't assign to `{}` directly: it holds shared mutable state.", bound), vec![note], Some(format!("Write `{}.set({})`.", bound, written))));
     }
-    pub(crate) fn a_failing_cleanup_undeclared(&mut self, name: &str, ty: &Ty, owner: &str, span: &Span) {
-        let finding = match self.a_failing_cleanup_refusal(name, ty, owner, span) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.findings.push(finding);
-    }
     pub(crate) fn a_failing_cleanup_refusal(&self, name: &str, ty: &Ty, owner: &str, span: &Span) -> Option<CheckFinding> {
         if self.flow.throwing || self.flow.caught || self.current.is_none() { return None; }
         let mut is: &'static str = "holds";

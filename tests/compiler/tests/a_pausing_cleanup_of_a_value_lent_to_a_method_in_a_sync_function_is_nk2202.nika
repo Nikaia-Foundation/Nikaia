@@ -1,0 +1,44 @@
+// #2867: a value whose cleanup may pause, made in an argument of a `sync`
+// function's method call that the method only lends (`eat` never keeps `r`),
+// dies in the caller where the call's statement ends, and its settle pauses:
+// `NK2202` in the caller (ADR-297 D3), as for a free function's argument
+// (`a_pausing_cleanup_of_a_value_lent_to_a_call_in_a_sync_function_is_nk2202`).
+use std::fs
+
+struct Res {
+    name: String,
+}
+
+impl Cleanup for Res {
+    fn cleanup(ref mut self) throws {
+        fs::write(f"nk2867-{self.name}", fs::scratch(), "x")
+    }
+}
+
+struct Table {
+    n: i64,
+}
+
+impl Table {
+    fn eat(self, r: Res) sync throws {
+    }
+
+    fn look(self, r: ref Res) sync throws {
+        let _n = r.name.len()
+    }
+}
+
+fn eaten() sync throws {
+    let t = Table { n: 1 }
+    t.eat(Res { name: "a" })
+}
+
+fn viewed() sync throws {
+    let t = Table { n: 2 }
+    t.look(Res { name: "b" })
+}
+
+fn main() throws {
+    eaten()
+    viewed()
+}

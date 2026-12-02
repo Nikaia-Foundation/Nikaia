@@ -549,12 +549,15 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
                 // What the earlier values make known says where the loop
                 // starts (D9).
                 let at_loop = scope.with_history()
-                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of)
+                let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
                 if record != null {
                     records.push(record ?? return false)
                 }
             }
             let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+            let chained = prover_chained_loops(scope, changed, records, span.start as i64)
+            let chained_history = prover_chained_history(walk.arena, scope, changed, chained, span.start as i64)
             let mut inner = scope.clone()
             for n in changed {
                 if prover_loop_keeps(n, changed, body, scope, words) {
@@ -578,6 +581,7 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
             if !changed.is_empty() {
                 scope.exact = false
             }
+            prover_rechain(scope, chained, chained_history)
             prover_turn_ties(walk, inner, records)
             scope.loops.extend(records)
             inner.path = null
@@ -1635,16 +1639,56 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
                 if fits {
                     let mut ints = scope.ints.clone()
                     ints.insert(counter.clone())
-                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of)
+                    let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
                     if record != null {
                         records.push(record ?? return)
                     }
                 }
             },
-            else => {},
+            else => {
+                // **A `for` over a list or a slice counts its turns**
+                // (ADR-361 D13): a turn count the program cannot name goes
+                // from 0 to the length of what it walks, read where the loop
+                // is reached, so a name each turn grows by one ends equal to
+                // that length.
+                let length = prover_walked_length(walk, iter, scope, words)
+                if length != null {
+                    for n in changed {
+                        if scope.mutables.contains(n) && scope.ints.contains(n) && prover_length_follows(n, iter, body, walk.state.readers, words) {
+                            state.push(n.clone())
+                        }
+                    }
+                    let high = length ?? 0
+                    let turn = f"turn@{span.start}"
+                    let mut fits = !state.is_empty() && !scope.ints.contains(turn)
+                    for n in changed {
+                        if walk.arena.mentions(high, n) {
+                            fits = false
+                        }
+                    }
+                    if fits {
+                        let mut ints = scope.ints.clone()
+                        ints.insert(turn.clone())
+                        // What it walks has a length, so it is never below 0.
+                        let mut facts = scope.facts.clone()
+                        let zero = walk.arena.int(0)
+                        facts.push(walk.arena.le(zero, high))
+                        let leaving = ProverLeaving::of(program, own, words).within([], body, words)
+                        let record = loop_record_range(walk.arena, span.start as i64, state, facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, turn, zero, high, false, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
+                        if record != null {
+                            records.push(record ?? return)
+                        }
+                    } else {
+                        state = []
+                    }
+                }
+            },
         }
     }
     let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+    let chained = prover_chained_loops(scope, changed, records, span.start as i64)
+    let chained_history = prover_chained_history(walk.arena, scope, changed, chained, span.start as i64)
     let mut inner = scope.clone()
     for n in changed {
         if prover_loop_keeps(n, changed, body, scope, words) {
@@ -1665,6 +1709,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
         inner.bounded_bits(walk.arena, n, bits)
         scope.bounded_bits(walk.arena, n, bits)
     }
+    prover_rechain(scope, chained, chained_history)
     scope.loops.extend(records.clone())
     if !changed.is_empty() {
         scope.exact = false
@@ -2167,6 +2212,10 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
     before.extend(scope.facts.clone())
     before.extend(scope.history.clone())
     let outer = scope.ints.clone()
+    let mut outer_loops: collections::BTreeSet[i64] = collections::BTreeSet()
+    for record in scope.loops {
+        outer_loops.insert(record.start)
+    }
     for n in dropped {
         scope.rebind(walk.arena, n)
     }
@@ -2176,10 +2225,40 @@ fn prover_join_arms(mut walk: ProverWalk, mut scope: ProverScope, sides: ref Vec
         scope.renamed(walk.arena, n, old)
         earlier.insert(n.clone(), old)
     }
+    // **The loops a side passed** (ADR-361 D9, #2887): carried past the
+    // join, each said under its side's tag where more than one side goes on.
+    let mut carried: Vec[Vec[LoopRecord]] = []
+    let mut any_carried = false
+    let mut going = 0
+    for side in sides {
+        if !side.leaves {
+            let records = prover_carried_loops(walk.arena, side.scope, outer_loops, side.own, outer, dropped)
+            any_carried = any_carried || !records.is_empty()
+            carried.push(records)
+            going += 1
+        }
+    }
+    let path = walk.arena.var(f"path#{span.start}")
     let mut terms: Vec[i64] = []
     for side in sides {
         if !side.leaves {
-            terms.push(prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag))
+            let mut term = prover_side(walk.arena, side.scope, side.own, before, outer, dropped, earlier, side.assigns, side.tag)
+            if !followed.is_empty() {
+                let index = terms.len()
+                if any_carried && going > 1 {
+                    let number = walk.arena.int(index)
+                    let tag = walk.arena.equal(path, number)
+                    term = walk.arena.and([term, tag])
+                    for record in carried[index] {
+                        let mut guarded = record.clone()
+                        guarded.guard.push(tag)
+                        scope.loops.push(guarded)
+                    }
+                } else {
+                    scope.loops.extend(carried[index].clone())
+                }
+            }
+            terms.push(term)
         }
     }
     if !followed.is_empty() && !terms.is_empty() {
@@ -2487,6 +2566,51 @@ fn prover_side(mut arena: logic::TermArena, side: ref ProverScope, own: ref coll
         return arena.boolean(true)
     }
     return arena.and(parts)
+}
+
+/// **The loops a side passed that may stand past the join** (ADR-361 D9,
+/// #2887): those not known before the branch whose every name the join
+/// keeps as it is - none bound in the side's own block, none dropped, none
+/// first known on the side.
+fn prover_carried_loops(arena: ref logic::TermArena, side: ref ProverScope, outer_loops: ref collections::BTreeSet[i64], own: ref collections::BTreeSet[String], outer: ref collections::BTreeSet[String], dropped: ref collections::BTreeSet[String]) -> Vec[LoopRecord] sync {
+    let mut kept: Vec[LoopRecord] = []
+    for record in side.loops {
+        if outer_loops.contains(record.start) {
+            continue
+        }
+        let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+        for name in record.problem.state {
+            read.insert(name.clone())
+        }
+        for fact in record.problem.fixed {
+            arena.variables(fact, read)
+        }
+        for fact in record.problem.entry {
+            arena.variables(fact, read)
+        }
+        arena.variables(record.problem.step, read)
+        if record.problem.condition != null {
+            arena.variables(record.problem.condition ?? 0, read)
+        }
+        for exit in record.problem.exits {
+            arena.variables(exit.relation, read)
+        }
+        let mut stays = true
+        for name in read {
+            // The loop's own names: its values before it, at a head, after
+            // a turn.
+            if name.contains("#") || name.contains("@") || name.contains("^") || name.contains("'") || name.contains("~") {
+                continue
+            }
+            if dropped.contains(name) || own.contains(name) || !outer.contains(name) {
+                stays = false
+            }
+        }
+        if stays {
+            kept.push(record.clone())
+        }
+    }
+    return kept
 }
 
 /// Every name an `else` branch assigns, if there is one.
@@ -5806,6 +5930,110 @@ fn prover_lengths_changed(mut changed: collections::BTreeSet[String], body: ref 
 fn prover_else_lengths_changed(mut changed: collections::BTreeSet[String], else_branch: ref Block?, scope: ref ProverScope, readers: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) {
     let block = else_branch ?? return
     prover_lengths_changed(changed, block, scope, readers, words)
+}
+
+/// **The loops before a loop that its rebinding would forget** (ADR-361
+/// D2, #2888): each earlier record that changes a name `changed` holds,
+/// with those names said of their values where this loop is reached. Only
+/// where this loop has a record of its own, which ties those values to what
+/// holds past it.
+fn prover_chained_loops(scope: ref ProverScope, changed: ref collections::BTreeSet[String], records: ref Vec[LoopRecord], start: i64) -> Vec[LoopRecord] sync {
+    let mut chained: Vec[LoopRecord] = []
+    if records.is_empty() {
+        return chained
+    }
+    for record in scope.loops {
+        let mut touched = false
+        for name in record.problem.state {
+            if changed.contains(name) {
+                touched = true
+            }
+        }
+        if !touched {
+            continue
+        }
+        let mut carried = record.clone()
+        for n in changed {
+            if !carried.past.contains_key(n) {
+                carried.past.insert(n.clone(), loop_before_name(n, start))
+            }
+        }
+        chained.push(carried)
+    }
+    return chained
+}
+
+/// **What the history said of the names a loop changes, where it is
+/// reached** (ADR-361 D2, #2888): each fact of the history that reads one,
+/// said of its value at the loop's start, so a chained record's earlier
+/// names (`t.len()#p` of a `t.push(x)` between two loops) stay tied to the
+/// next loop's. Nothing where no record was chained.
+fn prover_chained_history(mut arena: logic::TermArena, scope: ref ProverScope, changed: ref collections::BTreeSet[String], chained: ref Vec[LoopRecord], start: i64) -> Vec[i64] {
+    let mut carried: Vec[i64] = []
+    if chained.is_empty() {
+        return carried
+    }
+    let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    for n in changed {
+        given.insert(n.clone(), arena.var(loop_before_name(n, start)))
+    }
+    for fact in scope.history {
+        let mut read = false
+        for n in changed {
+            if arena.mentions(fact, n) {
+                read = true
+            }
+        }
+        if read {
+            carried.push(arena.substitute(fact, given))
+        }
+    }
+    return carried
+}
+
+/// The records `prover_chained_loops` kept, back among the loops before
+/// this point where the rebinding dropped them, with the history
+/// `prover_chained_history` carried.
+fn prover_rechain(mut scope: ProverScope, chained: ref Vec[LoopRecord], history: ref Vec[i64]) {
+    scope.history.extend(history.clone())
+    for record in chained {
+        let mut standing = false
+        for other in scope.loops {
+            if other.start == record.start {
+                standing = true
+            }
+        }
+        if !standing {
+            scope.loops.push(record.clone())
+        }
+    }
+}
+
+/// **The length a `for` walks** (ADR-361 D13), read where the loop is
+/// reached: `xs.len()` of a list the walk follows, or `hi - lo` of a slice
+/// `xs[lo..<hi]` (`hi - lo + 1` of `xs[lo..hi]`), whose bounds the slice
+/// itself checks. Nothing for anything else.
+fn prover_walked_length(mut walk: ProverWalk, iter: ref Expr, scope: ref ProverScope, words: ref winnow_grammar::InternerContext) -> i64? {
+    match iter {
+        Expr::Index { index, .. } => {
+            match index {
+                Expr::Range { start, end, inclusive, .. } => {
+                    let low = lin_term(start, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return null
+                    let high = lin_term(end, words, fn(name) { scope.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, walk.arena.nodes) ?? return null
+                    let span = walk.arena.sub(high, low)
+                    if inclusive {
+                        let one = walk.arena.int(1)
+                        return walk.arena.add(span, one)
+                    }
+                    return span
+                },
+                else => return null,
+            }
+        },
+        else => {},
+    }
+    let length = length_path(iter, words, fn(name) { scope.ints.contains(name) }) ?? return null
+    return walk.arena.var(length)
 }
 
 /// **A name of a loop's state** (ADR-361 D1, D15): a whole number, or a

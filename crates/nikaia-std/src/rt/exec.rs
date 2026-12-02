@@ -260,6 +260,11 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     // moving — which the park below says too, and could not say about a
     // completion that landed before the round it would have waited in.
     let mut polled_at = crate::rt::io::generation();
+    // **The queue a round walks**, swapped with the thread's: while the tasks
+    // are polled the thread's queue is this one's empty spare, which takes
+    // the tasks they start, and after the round each is back in its place.
+    // So a round allocates nothing and drops no queue.
+    let mut again: VecDeque<Queued> = VecDeque::new();
 
     loop {
         // **Read before polling, and that ordering is the correctness.** An I/O
@@ -301,8 +306,8 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         // rather than iterating it is what lets a task start another one
         // without this loop seeing its own tail. **The queue taken is the one
         // put back**: each task is taken off its front and a pending one
-        // goes to its back, so a round allocates nothing.
-        let mut again = STARTED.with(|started| std::mem::take(&mut *started.borrow_mut()));
+        // goes to its back.
+        STARTED.with(|started| std::mem::swap(&mut again, &mut *started.borrow_mut()));
         let mut progressed = false;
         for _ in 0..again.len() {
             let Some(mut queued) = again.pop_front() else {
@@ -323,8 +328,10 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
             let mut started = started.borrow_mut();
             // The tasks a task started go after the ones that were already
             // waiting, so a `spawn` cannot starve what was queued before it.
-            again.append(&mut started);
-            *started = again;
+            if !started.is_empty() {
+                again.append(&mut started);
+            }
+            std::mem::swap(&mut *started, &mut again);
         });
 
         // **`main` is done and so is every task it started.** The one place

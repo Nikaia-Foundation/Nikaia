@@ -745,6 +745,11 @@ pub struct CheckFacts {
     /// **A print call's argument that is text and no literal** (#3018):
     /// written as its bytes, with no formatter between it and the stream.
     pub printed_text: collections::BTreeSet[i64],
+    /// **The item type of a channel made without one** (ADR-135 D2's rule,
+    /// ADR-149 D1), by the node of the callee that makes it: the first
+    /// `send` with a known type says it, and the emitter writes it there, so
+    /// a receive that stands before that `send` is typed below as well.
+    pub channel_items: collections::BTreeMap[i64, Ty],
     pub flattened_reaches: collections::BTreeSet[i64],
     pub copied_reaches: collections::BTreeSet[i64],
     pub viewed_reaches: collections::BTreeMap[i64, FactViewed],
@@ -1269,6 +1274,7 @@ impl CheckFacts {
             compared_formats: collections::BTreeSet(),
             printed_bytes: collections::BTreeSet(),
             printed_text: collections::BTreeSet(),
+            channel_items: collections::BTreeMap(),
             flattened_reaches: collections::BTreeSet(),
             copied_reaches: collections::BTreeSet(),
             viewed_reaches: collections::BTreeMap(),

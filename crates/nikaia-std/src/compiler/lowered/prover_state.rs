@@ -118,11 +118,30 @@ impl ProverState {
     pub(crate) fn through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, claim: i64, base: Vec<i64>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<String> {
         let mut facts = base;
         let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut pasted = false;
         texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            facts.extend(loop_facts(arena, record, &held));
+            let mut past = loop_facts(arena, record, &held);
+            if !record.past.is_empty() {
+                pasted = true;
+                let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+                for (name, earlier) in record.past.iter() { given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier)); }
+                let mut renamed: Vec<i64> = vec![];
+                renamed.reserve(past.iter().size_hint().0); for fact in past.iter() {
+                    let fact = nikaia_std::num::value(fact);
+                    renamed.push(arena.substitute(fact, &given));
+                }
+                past = renamed;
+            }
+            if record.guard.is_empty() { facts.extend(past); } else {
+                let on = arena.and(record.guard.copy_owned());
+                let off = arena.not(on);
+                let all = arena.and(past);
+                facts.push(arena.or(vec![off, all]));
+            }
             texts.push(loop_found_text(arena, record, &held));
         }
+        if pasted && scope.around.is_empty() { facts.extend(scope.history.iter().cloned()); }
         if !scope.around.is_empty() {
             facts.extend(scope.history.iter().cloned());
             texts.reserve(scope.around.iter().size_hint().0); for record in scope.around.iter() {

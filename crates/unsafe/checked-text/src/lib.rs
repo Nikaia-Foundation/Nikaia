@@ -1,11 +1,12 @@
 //! **Bytes checked as UTF-8 once, and text from then on.**
 //!
-//! A [`CheckedText`] owns bytes that were validated when it was made, and an
+//! A [`CheckedText`] owns bytes that were validated when it was made, an
 //! [`OnDemand`] holds bytes (a mapping, say) that are validated the first time
-//! they are read as text; both hand them out as `&str` from then on without
-//! checking them again - which is the point: a 13 GB mapping is validated once,
-//! not per view. A large input is checked in chunks across the `rayon` pool (feature
-//! `rayon`), cut only where a character begins.
+//! they are read as text, and a [`CheckedRun`] holds bytes of which a stretch
+//! was validated (a stream's buffer, say). Each hands them out as `&str` from
+//! then on without checking them again - which is the point: a 13 GB mapping
+//! is validated once, not per view. A large input is checked in chunks across
+//! the `rayon` pool (feature `rayon`), cut only where a character begins.
 //!
 //! Every `unsafe` in this crate, and the argument for it, is listed in
 //! `README.md`.
@@ -124,6 +125,120 @@ impl<B: AsRef<[u8]>> OnDemand<B> {
     /// Whether [`text`](Self::text) has checked the bytes yet.
     pub fn is_checked(&self) -> bool {
         self.checked.get().is_some()
+    }
+}
+
+/// **Bytes of which one stretch is known to be UTF-8**, checked once, and
+/// text cut out of that stretch without checking it again.
+///
+/// Where [`CheckedText`] checks all of its bytes and refuses them whole, a
+/// buffer read piece by piece - a stream's chunk, which may end inside a
+/// character or hold a byte that is not text further on - is text only in
+/// part. [`check`](Self::check) checks a range of it once, and the stretch it
+/// records is the longest run of text from the range's start; any range inside
+/// that stretch that begins and ends where a character does is handed out by
+/// [`text`](Self::text) as `&str`, for two boundary tests and no check.
+/// Reaching the bytes mutably ([`get_mut`](Self::get_mut)) forgets the stretch.
+pub struct CheckedRun<B: AsRef<[u8]>> {
+    bytes: B,
+    /// `bytes[from..to]` is UTF-8 ...
+    from: usize,
+    to: usize,
+    /// ... while the bytes are where and as long as they were when checked:
+    /// their address then, 0 where nothing is checked (no slice starts at
+    /// address 0), and their length. A `B` whose `as_ref` hands back other
+    /// bytes than it did has nothing checked.
+    at: usize,
+    len: usize,
+}
+
+impl<B: AsRef<[u8]>> CheckedRun<B> {
+    /// The bytes, with nothing of them checked yet.
+    pub fn new(bytes: B) -> Self {
+        CheckedRun {
+            bytes,
+            from: 0,
+            to: 0,
+            at: 0,
+            len: 0,
+        }
+    }
+
+    /// The bytes, as they are.
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes.as_ref()
+    }
+
+    /// The bytes' owner, to read.
+    pub fn get_ref(&self) -> &B {
+        &self.bytes
+    }
+
+    /// **Check the bytes of `range`**: the checked stretch becomes the
+    /// longest run of text that begins at its start, and its end is handed
+    /// back - the range's end where all of it is text, else the first byte of
+    /// the first sequence that is not, or of one the range's end cuts short.
+    /// A range reaching past the bytes ends where they do.
+    pub fn check(&mut self, range: std::ops::Range<usize>) -> usize {
+        let bytes = self.bytes.as_ref();
+        let end = range.end.min(bytes.len());
+        let start = range.start.min(end);
+        let valid = match validate(&bytes[start..end]) {
+            Ok(()) => end - start,
+            Err(up_to) => up_to,
+        };
+        self.from = start;
+        self.to = start + valid;
+        self.at = bytes.as_ptr() as usize;
+        self.len = bytes.len();
+        self.to
+    }
+
+    /// The checked stretch, as the range of its bytes; `None` before the
+    /// first check and after [`get_mut`](Self::get_mut). It is what the last
+    /// check recorded: a `B` whose `as_ref` hands out other bytes than it was
+    /// checked with has no text all the same.
+    pub fn checked(&self) -> Option<std::ops::Range<usize>> {
+        (self.at != 0).then_some(self.from..self.to)
+    }
+
+    /// **The text of `range`**, where it lies in the checked stretch and
+    /// begins and ends where a character does; `None` otherwise.
+    pub fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
+        let bytes = self.bytes.as_ref();
+        if bytes.as_ptr() as usize != self.at
+            || bytes.len() != self.len
+            || range.start < self.from
+            || range.end > self.to
+            || range.start > range.end
+        {
+            return None;
+        }
+        // Inside text, a character begins at every byte that does not
+        // continue one, and at the stretch's end.
+        let begins = |at: usize| at == self.to || (bytes[at] as i8) >= -0x40;
+        if !begins(range.start) || !begins(range.end) {
+            return None;
+        }
+        // SAFETY: `check` validated `bytes[from..to]` as UTF-8 at this
+        // address and length, and since then `B` was reached only through
+        // `&self` (`get_mut` forgets the stretch first). Without interior
+        // mutability, which `&[u8]` rules out, the bytes behind an unchanged
+        // address and length are the ones checked; `range` lies inside them
+        // and begins and ends where a character does.
+        Some(unsafe { std::str::from_utf8_unchecked(&bytes[range]) })
+    }
+
+    /// The bytes' owner, to change: the checked stretch is forgotten, and
+    /// nothing is text until it is checked again.
+    pub fn get_mut(&mut self) -> &mut B {
+        self.at = 0;
+        &mut self.bytes
+    }
+
+    /// The bytes' owner, as it is.
+    pub fn into_inner(self) -> B {
+        self.bytes
     }
 }
 
@@ -377,6 +492,67 @@ mod tests {
                 assert_eq!(piece(&bytes), serial(&bytes), "{bytes:02X?}");
             }
         }
+    }
+
+    #[test]
+    fn a_checked_run_hands_out_text_cut_from_it_and_nothing_past_it() {
+        // Two lines, then a character the end of the buffer cuts in two.
+        let mut bytes = "ab\n\u{e7}d\n".as_bytes().to_vec();
+        bytes.extend_from_slice(&"\u{20ac}".as_bytes()[..2]);
+        let mut run = super::CheckedRun::new(bytes);
+        assert_eq!(run.checked(), None);
+        assert_eq!(run.text(0..2), None, "nothing is text before a check");
+        assert_eq!(run.check(0..99), 7, "the run stops at the cut character");
+        assert_eq!(run.checked(), Some(0..7));
+        assert_eq!(run.text(0..2), Some("ab"));
+        assert_eq!(run.text(3..6), Some("\u{e7}d"));
+        assert_eq!(run.text(4..6), None, "not where a character begins");
+        assert_eq!(run.text(3..9), None, "past the run");
+        assert_eq!(run.check(99..120), 9, "a range past the end is the end");
+        assert_eq!(run.text(0..2), None, "the run is the one checked last");
+        assert_eq!(run.text(9..9), Some(""));
+        assert_eq!(run.check(0..4), 3, "the range's end cuts a character");
+        assert_eq!(run.check(0..5), 5);
+        assert_eq!(run.text(0..2), Some("ab"));
+        assert_eq!(run.text(3..6), None, "past the range checked");
+        run.get_mut().push(0xAC);
+        assert_eq!(run.checked(), None, "changed bytes are forgotten");
+        assert_eq!(run.text(0..0), None);
+        assert_eq!(run.check(3..10), 10);
+        assert_eq!(run.text(7..10), Some("\u{20ac}"));
+        assert_eq!(run.into_inner().len(), 10);
+    }
+
+    #[test]
+    fn a_checked_run_stops_at_a_byte_that_is_not_text_and_goes_on_past_it() {
+        let mut run = super::CheckedRun::new(&b"ok\nn\xFFo\nyes\n"[..]);
+        assert_eq!(run.check(0..usize::MAX), 4);
+        assert_eq!(run.text(0..2), Some("ok"));
+        assert_eq!(run.text(3..6), None, "the line holds the bad byte");
+        assert_eq!(run.check(7..11), 11);
+        assert_eq!(run.text(7..10), Some("yes"));
+        assert_eq!(run.bytes().len(), 11);
+        assert_eq!(*run.get_ref(), &b"ok\nn\xFFo\nyes\n"[..]);
+    }
+
+    #[test]
+    fn a_checked_run_over_bytes_that_move_has_nothing_checked() {
+        // An owner whose `as_ref` hands out other bytes than it was checked
+        // with: what was checked says nothing about them.
+        struct Turning(std::cell::Cell<bool>, Vec<u8>, Vec<u8>);
+        impl AsRef<[u8]> for Turning {
+            fn as_ref(&self) -> &[u8] {
+                if self.0.replace(false) {
+                    &self.1
+                } else {
+                    &self.2
+                }
+            }
+        }
+        let turning = Turning(std::cell::Cell::new(true), b"text".to_vec(), vec![0xFF; 4]);
+        let mut run = super::CheckedRun::new(turning);
+        assert_eq!(run.check(0..usize::MAX), 4);
+        assert_eq!(run.text(0..4), None);
     }
 
     #[test]

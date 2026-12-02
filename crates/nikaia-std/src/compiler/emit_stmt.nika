@@ -675,7 +675,7 @@ impl EmitState {
     fn emit_stmt_held_place(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> (i64, bool)? {
         let key = self.keep_plan_key(walk, function) ?? return null
         let plan = self.keep_plans.get(key) ?? return null
-        return plan.places.get((at, bound.clone()))?.get(0)?.clone()
+        return plan.places.get((at, bound.clone()))?.get(0)
     }
 
     fn emit_stmt_held_keeps(ref self, walk: ref EmitWalk, function: ref String, at: i64, bound: ref String) -> String? {
@@ -869,6 +869,17 @@ impl EmitState {
         walk.holding = kept.holding
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, count, kept.put != null || kept.packed)
         walk.holding = null
+        // **An item received on a stream's channel is the `Held` it was
+        // sent as** (ADR-stream-buffers-v1 D2, ADR-views-v4 D5, #3050),
+        // whatever type its `let` writes; unwritten, the channel's item type
+        // (`made_channel_types`) tells Rust.
+        if ty != null {
+            let received = self.received_held_type(world, walk, scope.function, value)
+            if received != null {
+                let held: String = received ?? ""
+                annotation = f": {held}"
+            }
+        }
         // **A name a loop over a stream counts holds each line with a handle
         // on its buffer** (ADR-stream-buffers-v1 D2, D3): `Held`, whatever
         // its first value; a literal takes no keep (ADR-tether-v1 D15).

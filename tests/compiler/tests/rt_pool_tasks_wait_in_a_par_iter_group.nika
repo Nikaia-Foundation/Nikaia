@@ -1,0 +1,35 @@
+// A group inside a `par_iter` lambda whose tasks pool (ADR-async-v7 D20,
+// D37, #3041): each element's lambda runs on a worker thread and starts a
+// group of two tasks that never pause and are not small (a loop in
+// `sum_to`); at `user-parallelism = yes` they run on the pool, the worker's
+// group waits for them, and the walk ends with every value (`in par`), as
+// with the lambda's bare `async e` whose group is the body (`in par bare`,
+// #3052). That the tasks ran elsewhere shows as `thread::id()` differing
+// from the lambda's (`in par elsewhere` is the sum only then; at `no` the
+// tasks run where they start, so it is 0). Each setting runs with a pool of
+// two threads and with a pool and a `rayon` pool of one (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("child.nika", tmp, "use std::thread\n\nfn sum_to(n: i64) -> i64 {\n\tlet mut s = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\ts += i\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn elsewhere(n: i64, main: thread::Id) -> i64 {\n\tif thread::id() != main {\n\t\treturn sum_to(n)\n\t}\n\treturn 0\n}\n\nfn in_par(xs: Vec[i64]) -> i64 throws {\n\tlet sums: Vec[i64] = xs.par_iter().map(fn(x) { async { let a = async sum_to(x); let b = async sum_to(x + 1); a + b } }).collect()\n\tlet mut t = 0\n\tfor s in sums {\n\t\tt += s\n\t}\n\treturn t\n}\n\nfn in_par_bare(xs: Vec[i64]) -> i64 throws {\n\tlet sums: Vec[i64] = xs.par_iter().map(fn(x) { let a = async sum_to(x); let b = async sum_to(x + 1); a + b }).collect()\n\tlet mut t = 0\n\tfor s in sums {\n\t\tt += s\n\t}\n\treturn t\n}\n\nfn in_par_elsewhere(xs: Vec[i64]) -> i64 throws {\n\tlet sums: Vec[i64] = xs.par_iter().map(fn(x) { async { let me = thread::id(); let a = async elsewhere(x, me); let b = async elsewhere(x + 1, me); a + b } }).collect()\n\tlet mut t = 0\n\tfor s in sums {\n\t\tt += s\n\t}\n\treturn t\n}\n\nfn main() throws {\n\tlet xs = [1000, 2000, 3000, 4000]\n\tprintln(f\"in par {in_par(xs.clone())}\")\n\tprintln(f\"in par bare {in_par_bare(xs.clone())}\")\n\tprintln(f\"in par elsewhere {in_par_elsewhere(xs)}\")\n}\n")
+	for threads in ["2", "1"] {
+		fs::write("runtime.toml", tmp, f"user-pool = {threads}\n")
+		for setting in ["no", "yes"] {
+			let out = process::run(
+				toolchain(),
+				["run", "--user-parallelism", setting.clone(), "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml"), ("RAYON_NUM_THREADS", threads.clone())],
+			)
+			println(f"{threads} threads, {setting}, exit {out.code}:")
+			println(out.stdout.trim())
+		}
+	}
+}

@@ -1107,6 +1107,10 @@ compares exactly, with no locale or Unicode folding), and
 `b.text()`, which checks UTF-8 and is
 `NotText` where it fails, and `b.text_lossy()`, an owned copy in which each
 run that is not UTF-8 is U+FFFD. An index outside stops the program, as a list's does.
+**A `Vec[u8]` becomes text without a copy:** `text::from_utf8(v) -> String`
+takes the vector over, checks once that its bytes are UTF-8 and keeps its
+memory as the text; where they are not, it throws `NotText` at the earliest
+byte that is not, as `b.text()` does ([ADR-373](adr/adr-373.md) D5).
 **A `Bytes` searches for a set of bytes** ([ADR-375](adr/adr-375.md)):
 `bytes::ByteSet([';', '\n'])` is such a set, of any bytes, built once. A set
 written empty is refused (`NK1287`); one empty at run time finds nothing.

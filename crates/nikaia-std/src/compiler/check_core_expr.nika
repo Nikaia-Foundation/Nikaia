@@ -243,11 +243,25 @@ fn check_core_expr_makes_a_value(expr: ref Expr) -> bool {
     }
 }
 
+/// **A value made only to read a field of dies in this function** (ADR-297
+/// D3, #2866): `Res { .. }.name` hands on a part, never the value, so its
+/// cleanup is settled here, as an unused value's is (#2588).
+fn check_core_expr_a_made_base(mut state: CheckState, base: ref Expr) sync {
+    if check_core_expr_makes_a_value(check_peeled(base)) {
+        state.discarded.insert(id_of(base) as i64)
+        state.discarded.insert(id_of(check_peeled(base)) as i64)
+    }
+}
+
 /// An index or a `get`: a read of a map, where the walk read one.
 fn check_core_expr_a_map_read(world: ref CheckWorld, expr: ref Expr) -> bool {
     return match expr {
         Expr::Index { .. } => true,
         Expr::MethodCall { method, .. } => world.words.resolve(method) == "get",
+        // **A `get` reached through `?.` is the same read** (#2845):
+        // `v?.get(0)` hands back the view `v.get(0)` does, so a value that
+        // copies is copied out where a `T?` of its own is wanted.
+        Expr::SafeMethod { method, .. } => world.words.resolve(method) == "get",
         else => false,
     }
 }
@@ -418,11 +432,15 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             read
         },
         Expr::Field { base, name, .. } => {
+            check_core_expr_a_made_base(state, base)
             let read = check_core_field(state, world, host, expr, false, base, name, span)
             check_core_expr_kept_copy(state, world, expr, read)
             read
         },
-        Expr::SafeField { base, name, .. } => check_core_field(state, world, host, expr, true, base, name, span),
+        Expr::SafeField { base, name, .. } => {
+            check_core_expr_a_made_base(state, base)
+            check_core_field(state, world, host, expr, true, base, name, span)
+        },
         Expr::StructLit { name, fields, .. } => check_core_struct_literal(state, world, host, expr, name, fields, span),
         Expr::With { base, fields, .. } => check_core_with(state, world, host, expr, base, fields, span),
         Expr::Closure { params, mutable, body, .. } => {

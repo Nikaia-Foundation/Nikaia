@@ -585,9 +585,13 @@ impl EmitState {
         // (ADR-traits-order-v1 D1, ADR-010 D12), unless the program declares a trait of
         // the name.
         if has_trait && (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash") && !emit_item_declares_trait(world, trait_text) {
+            // The methods are callable as `a.compare(b)` (Part I, Ord), so a
+            // public type's are `pub`: a caller outside its crate reaches
+            // them (#2832).
+            let public = emit_item_public_type(world, target_name)
             out.push(f"impl{declares} {target_name}{applied} {{\n")
             for method in methods {
-                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), target_name, null, null)
+                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), target_name, null, public)
             }
             out.push("}\n")
             let me = f"{target_name}{applied}"

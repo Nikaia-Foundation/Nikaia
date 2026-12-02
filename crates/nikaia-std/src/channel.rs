@@ -123,13 +123,14 @@ impl<T: crate::block::DeepSize> Sender<T> {
             let receiving = inner.receiving.take();
             drop(inner);
             // Outside the lock: waking may poll, and polling reaches for this
-            // channel again. **The bell only for a receiver that waits**: a
+            // channel again. **Only a receiver that waits is woken**, and its
+            // waker reaches its executor itself (an alarm of another thread
+            // rings the runtime's bell, a pool task's wakes its workers): a
             // receiver that is not waiting polls the queue at its next `recv`,
-            // and a ring with nobody to wake costs a lock and a system call a
-            // value.
+            // and a bell rung beside the wake would cost a lock, a system call
+            // and a poll of every task, a value.
             if let Some(waker) = receiving {
                 waker.wake();
-                crate::rt::ring_the_bell();
             }
             Poll::Ready(())
         })
@@ -170,11 +171,10 @@ impl<T> Receiver<T> {
             if let Some((value, size)) = inner.queue.pop_front() {
                 let sending = inner.sending.take();
                 drop(inner);
-                // The bell only for a sender that waits for room, as `send`
-                // rings it only for a receiver that waits.
+                // Only a sender that waits for room is woken, by its own
+                // waker, as `send` wakes only a receiver that waits.
                 if let Some(waker) = sending {
                     waker.wake();
-                    crate::rt::ring_the_bell();
                 }
                 // **The receiver takes the value's deep size** (ADR-327 D9):
                 // where it does not fit, the take panics and the task ends

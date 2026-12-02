@@ -259,7 +259,7 @@ pub(crate) fn sv_row_eval(r: &SvRow, values: &[SvRat]) -> Option<SvRat> {
     while ((i) as usize) < r.cols.len() {
         let at = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64;
         if at >= values.len() as i64 { return None; }
-        let term = match sv_rat_mul(&sv_int(*nikaia_std::index::get(&r.ks, (i) as usize)), nikaia_std::index::get(&values, nikaia_std::index::at(at))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let term = match sv_rat_mul(&sv_int(*nikaia_std::index::get(&r.ks, (i) as usize)), unsafe { nikaia_std::proven::read(&values, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sum = match sv_rat_add(&sum, &term) { Some(__nikaia_value) => __nikaia_value, None => return None };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }

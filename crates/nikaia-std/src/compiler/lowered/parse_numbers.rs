@@ -98,7 +98,7 @@ pub(crate) fn times(digits: &str, by: u64) -> String {
     while at > 0 {
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         if text.is_empty() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == 0u64 { continue; }
-        text.push((u8::try_from(*unsafe { nikaia_std::proven::read(&out, (at) as usize) } + '0' as u64).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as scalar);
+        text.push((u8::try_from(unsafe { nikaia_std::proven::add::<u64>(*nikaia_std::proven::read(&out, (at) as usize), '0' as u64) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as scalar);
     }
     if text.is_empty() { return String::from("0"); }
     text

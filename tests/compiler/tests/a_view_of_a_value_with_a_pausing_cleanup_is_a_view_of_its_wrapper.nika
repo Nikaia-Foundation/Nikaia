@@ -1,0 +1,39 @@
+// #2867: a `ref` parameter of a type whose cleanup may pause views the
+// value in its `Cleaned` wrapper (ADR-297 D1): `ref Res` is lowered
+// `&Cleaned<Res>`, so a value made in the argument, or a bound one, is lent
+// as it is, at a function and at a method alike; it was `Cleaned<&Res>`,
+// which rustc refused (NK1343).
+use std::fs
+
+struct Res {
+    name: String,
+}
+
+impl Cleanup for Res {
+    fn cleanup(ref mut self) throws {
+        fs::write(f"nk2867-view-{self.name}", fs::scratch(), "x")
+    }
+}
+
+struct Table {
+    n: i64,
+}
+
+impl Table {
+    fn look(self, r: ref Res) throws {
+        println(f"method sees {r.name}")
+    }
+}
+
+fn look(r: ref Res) throws {
+    println(f"function sees {r.name}")
+}
+
+fn main() throws {
+    look(Res { name: "a" })
+    let t = Table { n: 1 }
+    t.look(Res { name: "b" })
+    let r = Res { name: "c" }
+    look(r)
+    t.look(r)
+}

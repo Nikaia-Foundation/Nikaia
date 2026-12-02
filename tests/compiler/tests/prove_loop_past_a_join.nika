@@ -1,0 +1,40 @@
+/// A loop on one side of an `if` is still known past the join: what holds
+/// past it holds on that side's path, and the other side's value joins it
+/// (#2887, ADR-361 D9). Before the fix the join dropped the loop, and
+/// `cut >= 0` past the `if` was "nothing before it shows it".
+fn tail_cut(b: ref Vec[u8]) -> i64 {
+	let n = b.len()
+	let mut cut = 0
+	if n > 256 {
+		cut = n - 256
+		while cut > 0 && b[cut - 1] != 10 {
+			cut -= 1
+		}
+	}
+	assert(cut >= 0)
+	return cut
+}
+
+/// Both sides go on, and only one passes a loop.
+fn either(n: i64) -> i64 {
+	let mut cut = 0
+	if n > 256 {
+		cut = n - 256
+		while cut > 0 && cut % 7 != 0 {
+			cut -= 1
+		}
+	} else {
+		cut = 3
+	}
+	assert(cut >= 0)
+	return cut
+}
+
+fn main() throws {
+	let mut v: Vec[u8] = []
+	for i in 0..<300 {
+		v.push(97)
+	}
+	v[30] = 10
+	println(f"{tail_cut(v)} {either(300)} {either(5)}")
+}

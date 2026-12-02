@@ -207,7 +207,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     }
     at = 0;
     while at < plains.len() as i64 {
-        if *nikaia_std::index::get(&build.crossing, nikaia_std::index::at(at)) {
+        if *unsafe { nikaia_std::proven::read(&build.crossing, (at) as usize) } {
             let plain = unsafe { nikaia_std::proven::read(&plains, (at) as usize) };
             let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             let mut number = 0;
