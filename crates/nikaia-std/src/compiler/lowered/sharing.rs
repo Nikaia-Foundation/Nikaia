@@ -930,11 +930,12 @@ pub struct SharingMoves {
     pub stored: collections::BTreeSet<i64>,
     pub stored_fields: collections::BTreeSet<(i64, String)>,
     pub task_handles: collections::BTreeSet<(i64, String)>,
+    pub pooled: collections::BTreeSet<i64>,
 }
 
-pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, moved: collections::BTreeSet::new(), stored: collections::BTreeSet::new(), stored_fields: collections::BTreeSet::new(), task_handles: collections::BTreeSet::new() } }
+pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, moved: collections::BTreeSet::new(), stored: collections::BTreeSet::new(), stored_fields: collections::BTreeSet::new(), task_handles: collections::BTreeSet::new(), pooled: collections::BTreeSet::new() } }
 
-pub fn sharing_moves_of(facts: &CheckFacts) -> SharingMoves { SharingMoves { known: true, moved: facts.moved_handles.copy_owned(), stored: facts.stored_handles.copy_owned(), stored_fields: facts.stored_handle_fields.copy_owned(), task_handles: facts.task_handles.copy_owned() } }
+pub fn sharing_moves_of(facts: &CheckFacts) -> SharingMoves { SharingMoves { known: true, moved: facts.moved_handles.copy_owned(), stored: facts.stored_handles.copy_owned(), stored_fields: facts.stored_handle_fields.copy_owned(), task_handles: facts.task_handles.copy_owned(), pooled: facts.async_pooled.iter().copied().chain(facts.async_pooled_lent.iter().copied()).collect() } }
 
 pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
     let mut walk = SharingWalk { slots: Slots::new(declared_here(asked.names, &program.items)), parallel: collections::BTreeSet::new(), function: String::from(""), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves, variants: variants_here(asked.names, &program.items), keep_holders: collections::BTreeSet::new() };
@@ -1288,10 +1289,11 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Async(inner, _, within, admission) => {
-            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+        Expr::Async(inner, id, within, admission) => {
+            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_option((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            if walk.moves.pooled.contains(&(id.get() as i64)) { for named in names_used_by(inner, asked) { a_crossing_reaches(&named, "a child task that runs on the pool uses it", None, asked, walk); } }
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and at `user_parallelism = yes` a task runs on a thread of its own", named), None); } }
             sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },

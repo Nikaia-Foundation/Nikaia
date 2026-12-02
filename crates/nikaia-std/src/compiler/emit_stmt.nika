@@ -319,7 +319,7 @@ impl EmitState {
         // unconditionally is written before the `if`s directly in front of it
         // that neither touch what it touches nor can stop the program
         // (ADR-379), so the optimiser sees its read and its write in one block.
-        let order = host.order_of(block)
+        let order = emit_async_moved_order(walk, block, host.order_of(block))
         let mut pos = 0
         while pos < order.len() {
             let i = order[pos]
@@ -2270,4 +2270,28 @@ fn emit_stmt_replaced(plan: ref BufferPlan, at: i64) -> bool {
         }
     }
     return false
+}
+
+/// The block's order with each lent task that starts after a pause written
+/// right after that pause (ADR-async-v7 D20, #3042).
+fn emit_async_moved_order(walk: ref EmitWalk, block: ref Block, order: Vec[i64]) -> Vec[i64] {
+    if walk.async_moved.len() == 0 {
+        return order
+    }
+    let mut out: Vec[i64] = []
+    for i in order {
+        if walk.async_moved.contains_key(block.stmts[i].span.start as i64) {
+            continue
+        }
+        out.push(i)
+        let here = block.stmts[i].span.start as i64
+        let mut task = 0
+        for each in block.stmts {
+            if (walk.async_moved.get(each.span.start as i64) ?? -1) == here {
+                out.push(task)
+            }
+            task += 1
+        }
+    }
+    return out
 }

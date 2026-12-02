@@ -952,7 +952,7 @@ pub(crate) fn check_core_task_lends_in(state: &CheckState, world: &CheckWorld<'_
 
 pub(crate) fn check_core_shares_freely(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if view { name == "str" || check_core_crosses_freely(state, world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) } else { check_core_crosses_freely(state, world, ty) } },
+        Ty::Named { name, args, view } => { let view = *view; if (name == "Shared" || name == "SharedMut" || name == "Locked") && args.len() == 1 { check_core_shares_freely(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else if view { name == "str" || check_core_crosses_freely(state, world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) } else { check_core_crosses_freely(state, world, ty) } },
         _ => check_core_crosses_freely(state, world, ty),
     }
 }
