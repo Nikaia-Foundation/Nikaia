@@ -29,6 +29,11 @@ on:
         description: "the runner label of that architecture"
         required: true
         type: string
+      tests:
+        description: "false: the ARM leg only counts the performance gate, no test build and no shards"
+        required: false
+        type: boolean
+        default: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -49,9 +54,17 @@ jobs:
   # `rustup show` installs it. The build records its `rustc -V` in the
   # artifact and every test shard runs that exact version (#2116): runners
   # of one run may carry images with different stables.
+  #
+  # **The performance gate counts in the ARM build** (owner, 2026-12-02): the
+  # ARM runner (Neoverse-N2) has the hardware counter, the x86 runners do
+  # not; see the steps at the end. The job is then named `build and perf`,
+  # the name `drive_ci_perf` reads the `PERF` lines from.
   build:
+    name: ${{ inputs.arch == 'arm64' && 'build and perf' || 'build' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
+    outputs:
+      packed: ${{ steps.packed.outputs.packed }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -82,6 +95,7 @@ jobs:
       # 44814968025), restored and saved on every push. A new rustc now
       # starts a fresh tree; no restore key falls back across versions.
       - name: Restore the build of an earlier commit
+        if: inputs.tests
         id: incr
         uses: actions/cache/restore@v4
         with:
@@ -105,7 +119,7 @@ jobs:
       # one would then look older than its stale output. Only that commit is
       # fetched, by sha, at depth 1: two trees are all `git diff` needs.
       - name: Date the sources the restored build was made from
-        if: steps.incr.outputs.cache-matched-key != ''
+        if: inputs.tests && steps.incr.outputs.cache-matched-key != ''
         env:
           KEY: ${{ steps.incr.outputs.cache-matched-key }}
         run: |
@@ -132,6 +146,7 @@ jobs:
       # tests were built at `dev` beside it, so every library they needed was
       # compiled twice.
       - name: Build the tests
+        if: inputs.tests
         env:
           CARGO_INCREMENTAL: 1
         run: |
@@ -153,6 +168,7 @@ jobs:
 
       # What the test run did not need (the bench binaries): only links.
       - name: Build the rest of the workspace
+        if: inputs.tests
         env:
           CARGO_INCREMENTAL: 1
         run: cargo build --workspace --release
@@ -176,6 +192,7 @@ jobs:
       # again before the build is saved. The wrapper's trace says per crate
       # whether rustc ran or its outputs were reused from the store.
       - name: Restore the program std
+        if: inputs.tests
         id: rlib
         uses: actions/cache/restore@v4
         with:
@@ -184,6 +201,7 @@ jobs:
           restore-keys: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
 
       - name: Restore the solver's rustc store
+        if: inputs.tests
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -194,7 +212,7 @@ jobs:
       # Cargo builds no `std` crate. After the workspace's build, which this
       # does not touch.
       - name: Date the std sources before the restored tree
-        if: steps.rlib.outputs.cache-hit == 'true'
+        if: inputs.tests && steps.rlib.outputs.cache-hit == 'true'
         run: |
           git ls-files -z -- crates/nikaia-std crates/unsafe ':!crates/nikaia-std/src/compiler' |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
@@ -207,6 +225,7 @@ jobs:
       # shown is part of the program's Rust (ADR-300 D9); run as
       # `scripts/solver.nika` it was lowered twice, about 3.5 s.
       - name: Build the solver program
+        if: inputs.tests
         continue-on-error: true
         run: |
           trace="$RUNNER_TEMP/solver-trace"
@@ -220,6 +239,7 @@ jobs:
       # bookkeeping. Every shard runs on the same path, so the paths compiled
       # into the binaries (`CARGO_BIN_EXE_nikaia`, the checkout) hold there.
       - name: Pack the build
+        if: inputs.tests
         run: |
           rustc -V >target/release/rustc-version
           rustc --print sysroot >target/release/rustc-sysroot
@@ -228,15 +248,23 @@ jobs:
             $(ls -d target/solver-rod 2>/dev/null)
 
       - uses: actions/upload-artifact@v4
+        if: inputs.tests
         with:
           name: release-build-${{ inputs.arch }}
           path: ${{ runner.temp }}/release.tar.zst
           retention-days: 1
           compression-level: 0
 
+      # The shards start on this, not on the job's result: a red performance
+      # gate below fails the job and the suite, the tests still run.
+      - name: The build is packed
+        id: packed
+        if: inputs.tests
+        run: echo "packed=true" >>"$GITHUB_OUTPUT"
+
       # On `develop` only, as the build (#2087).
       - name: Save the solver's rustc store
-        if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+        if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
         uses: actions/cache/save@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -247,6 +275,7 @@ jobs:
       # incremental session of each crate is kept; rustc would otherwise
       # carry every earlier one along.
       - name: Keep the newest incremental session
+        if: inputs.tests
         run: |
           # `target/debug` is no longer built (#2083); a cache from before
           # still holds one.
@@ -270,7 +299,7 @@ jobs:
       # this one, so every shard missed. Once per `Cargo.lock`; a key that
       # exists already is not written again.
       - name: Save the cargo registry for the shards
-        if: github.ref == 'refs/heads/develop'
+        if: inputs.tests && github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -279,7 +308,7 @@ jobs:
           key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
 
       - name: Save the build for the next commit
-        if: github.ref == 'refs/heads/develop'
+        if: inputs.tests && github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -288,10 +317,62 @@ jobs:
             target
           key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
+      # **The performance gate** (#2811, owner 2026-12-02): every row of
+      # `benches/perf.baseline` the basis `perf-aarch64` reads - the three
+      # compile rows and the six Nikaia programs - counted with
+      # `perf stat -e instructions:u`, natively, by the compiler built with
+      # one codegen unit (`[profile.perf]`). A row over its tolerance, or
+      # whose output changed, fails this job and so the suite. The Rust
+      # references are counted on `callgrind-x86_64` only (their x86 SIMD
+      # does not build here). After the build is saved, so `target/perf` is
+      # not in that cache; it has one of its own. On every push but a
+      # docs-only one: `tests: false` skips everything above but this.
+      - name: Install perf
+        if: inputs.arch == 'arm64' && !cancelled()
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=1
+          perf stat -x, -e instructions:u true
+
+      - name: Restore the cargo registry
+        if: inputs.arch == 'arm64' && !inputs.tests
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-ARM64-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-ARM64-cargo-stable-
+
+      - name: Restore the perf build
+        if: inputs.arch == 'arm64' && !cancelled()
+        uses: actions/cache/restore@v4
+        with:
+          path: target/perf
+          key: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-
+
+      - name: Build the measured compiler
+        if: inputs.arch == 'arm64' && !cancelled()
+        run: cargo build --quiet --profile perf -p nikaia
+
+      - name: Count the baseline (perfgate)
+        if: inputs.arch == 'arm64' && !cancelled()
+        env:
+          PERFGATE_METHOD: perf
+        run: target/perf/nikaia run scripts/perfgate.nika
+
+      - name: Save the perf build
+        if: inputs.arch == 'arm64' && !cancelled() && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: target/perf
+          key: ${{ runner.os }}-ARM64-cargo-perf-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
   # The `unsafe` crates' own tests on ARM, natively, beside the build (the
   # memory-model check; lints and Miri run on x86 in nikaia.yml).
   unsafe_native:
-    if: inputs.arch == 'arm64'
+    if: inputs.arch == 'arm64' && inputs.tests
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     steps:
@@ -319,6 +400,7 @@ jobs:
   # A new whole-tree test that makes an `it` shard slow belongs in `HEAVY`.
   test:
     needs: build
+    if: ${{ !cancelled() && needs.build.outputs.packed == 'true' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     strategy:
@@ -712,94 +794,6 @@ jobs:
           path: ${{ runner.temp }}/accepted
           retention-days: 1
           if-no-files-found: ignore
-
-  # **The performance gate** (#2811): every row of
-  # `benches/perf.baseline` counted under callgrind (`scripts/perfgate.nika`),
-  # the compiler and the Rust references built with one codegen unit
-  # (`[profile.perf]`); a row over its tolerance, or whose output changed,
-  # fails the job, and so the suite, like a failing test. Its `PERF` lines go
-  # into the driver's suite log (`drive_ci_perf`). The x86 leg only: the
-  # counts are the architecture's.
-  # **Beside the build and the tests, from the start** (CI speed, owner's
-  # goal of a run in minutes): it checks out, builds its own compiler and
-  # reads nothing the build or the tests made, and a count does not move with
-  # what else runs. After the tests it added its whole time to every run and
-  # so to every driver suite: run 46710423810 (ci/bugs, 41 min) had its tests
-  # done at 18:31 and counted until 18:45 (4:20 the perf build, 8:40
-  # `check.drive`, 0:40 every other row).
-  perf:
-    if: inputs.arch == 'x64'
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Install the toolchain the repository names
-        run: rustup show
-
-      - name: Install valgrind
-        run: sudo apt-get update -q && sudo apt-get install -y -q valgrind
-
-      - name: Restore the cargo registry
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: ${{ runner.os }}-cargo-stable-
-
-      # The perf build of an earlier commit: one codegen unit takes its crates
-      # from there, and only what changed is compiled again.
-      - name: Restore the perf build
-        id: perfbuild
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            target/perf
-            target/perfgate/game-target
-          key: ${{ runner.os }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
-
-      - name: Build the measured compiler
-        run: cargo build --quiet --profile perf -p nikaia
-
-      - name: Count the baseline (perfgate)
-        run: target/perf/nikaia run scripts/perfgate.nika
-
-      # **Probe: hardware counters instead of callgrind** (owner, 2026-12-02,
-      # an experiment): whether the hosted runner exposes `instructions:u`
-      # at all, and how far three native runs of the `check` rows spread
-      # against the callgrind counts above. It never fails the job; once its
-      # answer is read it goes again or replaces callgrind for those rows.
-      - name: Probe perf stat on the check rows
-        if: always()
-        continue-on-error: true
-        run: |
-          grep -m1 'model name' /proc/cpuinfo || true
-          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
-          sudo sysctl -w kernel.perf_event_paranoid=1 || true
-          perf --version || exit 0
-          # The rows are checked, never run: their names stay out of the
-          # literal `scripts/X.nika` form, which drive_workflow_scripts reads
-          # as a script CI runs (it would turn drive.nika into suite code).
-          for row in s/drive s/gate benches/game/game; do
-            row="${row/#s\//scripts/}.nika"
-            echo "== check --bounds $row"
-            perf stat -x, -r 3 -e instructions:u,task-clock \
-              target/perf/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
-            cat probe.txt
-          done
-
-      - name: Save the perf build
-        if: always() && github.ref == 'refs/heads/develop'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            target/perf
-            target/perfgate/game-target
-          key: ${{ runner.os }}-cargo-perf-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
   # **Every entry of the sweep's allow-list is still checked** (#705). Each
   # shard sweeps its own dump (`NIKAIA_SWEEP_PART`) and judges only the
