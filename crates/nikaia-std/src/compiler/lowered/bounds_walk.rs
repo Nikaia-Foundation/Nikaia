@@ -6619,39 +6619,47 @@ pub(crate) fn bounding_method(walk: &mut BoundsWalk, facts: &mut BoundsFacts, na
         bounding_shift(walk, facts, &length, one);
         return;
     }
-    if method == "truncate" && count == 1 {
+    if method == "truncate" && count == 1 || method == "resize" && count == 2 {
         let to = bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &facts, context, program, words);
-        if to.is_some() {
-            let n = nikaia_std::index::or(to, || 0);
-            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
-            walk.arena.variables(n, &mut read);
-            let len = walk.arena.var(&length);
-            let within = walk.arena.le(n, len);
-            if !read.contains(nikaia_std::index::as_text(&length)) && bounding_proves(walk, &facts, within, &mut *ask) {
-                bounding_forget_length(&walk, facts, name);
-                let now = walk.arena.var(&length);
-                let fact = walk.arena.equal(now, n);
-                bounding_push(&walk, facts, fact);
-                return;
-            }
+        let old = bounding_new_length(walk, facts, name);
+        let len = walk.arena.var(&length);
+        let zero = walk.arena.int(0);
+        let least = walk.arena.ge(len, zero);
+        bounding_push(&walk, facts, least);
+        if method == "truncate" {
+            let most = walk.arena.le(len, old);
+            bounding_push(&walk, facts, most);
         }
+        if to.is_none() { return; }
+        let mut renamed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+        renamed.insert(nikaia_std::block::Text::from(length.to_string()), old);
+        let n = walk.arena.substitute(nikaia_std::index::or(to, || 0), &renamed);
+        let cut = walk.arena.equal(len, n);
+        if method == "resize" {
+            bounding_push(&walk, facts, cut);
+            return;
+        }
+        let within = walk.arena.le(n, old);
+        if bounding_proves(walk, &facts, within, &mut *ask) {
+            bounding_push(&walk, facts, cut);
+            return;
+        }
+        let counted = walk.arena.ge(n, zero);
+        if bounding_proves(walk, &facts, counted, &mut *ask) {
+            let below = walk.arena.le(len, n);
+            bounding_push(&walk, facts, below);
+            let kept = walk.arena.equal(len, old);
+            let either = walk.arena.or(vec![cut, kept]);
+            bounding_push(&walk, facts, either);
+        }
+        return;
     }
     if method == "clear" && count == 0 {
-        bounding_forget_length(&walk, facts, name);
+        bounding_new_length(walk, facts, name);
         let len = walk.arena.var(&length);
         let zero = walk.arena.int(0);
         let fact = walk.arena.equal(len, zero);
         bounding_push(&walk, facts, fact);
-        return;
-    }
-    if method == "resize" && count == 2 {
-        let to = bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &facts, context, program, words);
-        bounding_forget_length(&walk, facts, name);
-        if to.is_some() {
-            let len = walk.arena.var(&length);
-            let fact = walk.arena.equal(len, nikaia_std::index::or(to, || 0));
-            bounding_push(&walk, facts, fact);
-        }
         return;
     }
     if method == "extend" && count == 1 {
@@ -6706,6 +6714,16 @@ pub(crate) fn bounding_method(walk: &mut BoundsWalk, facts: &mut BoundsFacts, na
         let fact = walk.arena.ge(len, zero);
         bounding_push(&walk, facts, fact);
     }
+}
+
+pub(crate) fn bounding_new_length(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str) -> i64 {
+    let length = length_of(name);
+    let old = bounding_rename(walk, facts, &length);
+    bounding_forget_length(&walk, facts, name);
+    let zero = walk.arena.int(0);
+    let fact = walk.arena.ge(old, zero);
+    bounding_push(&walk, facts, fact);
+    old
 }
 
 #[allow(clippy::too_many_arguments)]
