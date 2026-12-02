@@ -531,6 +531,30 @@ nothing, one whose type the file cannot see keeps.
 (`postfix_base`), which adds them where `(*get(…)).len()` needs them. So `rustc`
 warns about nothing in a read.
 
+#### D44 — A cut on the left of `=` is written into: `xs[a..<b] = src` copies `src`'s items, and the list never grows.
+
+`out[w..<w + 4] = v.to_be_bytes()` writes the four items of the right side
+over the four the cut names. The right side is a list, an `Array[T, N]`, a
+cut of either or a `Bytes` cut where `xs` holds `u8`; its items are copied,
+so nothing of it is kept. The lengths must be equal: a cut and a right side
+of different lengths stop the program, as an index outside the list does,
+and the check is one for the run, which a proof drops like an index's. The
+list's length never changes: unlike Python's slice assignment, a shorter or
+longer right side does not shrink or grow the list, which would make a
+write into a cut a hidden insert. A program that wants a buffer it writes
+into makes it with `Vec::resize` (or `[v; n]`, ADR-362) and cuts it with
+`truncate` at the end.
+
+The form is the index assignment's (`xs[i] = x`) for a run, and lowers to
+Rust's `copy_from_slice` (Go's `copy`, C's `memcpy` of a checked length). A
+method of its own (`xs.write_at(w, src)`) was weighed: it says the same
+with a name to learn, where the cut already names the place.
+
+*Decided by the owner (2026-12-02), found while making Base85N's coder as
+fast as its Rust crate, which writes each group into a buffer laid out
+before: appended with `extend`, every group reads and writes the list's
+length, its capacity and its pointer.*
+
 ## 5. Consequences
 
 * `std.contracts` holds `BTreeMap::entry`, `extend` on `HashSet`, `BTreeSet`,

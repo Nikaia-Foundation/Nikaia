@@ -1,0 +1,23 @@
+// A `??` whose fallback goes through a slot in the last statement of a
+// function with `throws` declares the slot before the `Ok(` the function's
+// value is wrapped in (#3081); the same tail without `throws` as before.
+use std::collections
+
+fn text(n: i64) -> String {
+    return "x".repeat(n)
+}
+
+fn read_only(m: ref collections::HashMap[String, String], k: String) -> i64 throws {
+    return (m[k] ?? text(6)).len()
+}
+
+fn read_plain(m: ref collections::HashMap[String, String], k: String) -> i64 {
+    return (m[k] ?? text(4)).len()
+}
+
+fn main() throws {
+    let mut m: collections::HashMap[String, String] = collections::HashMap()
+    println(f"{read_only(m, "a")} {read_plain(m, "a")}")
+    m.insert("a", "yz")
+    println(f"{read_only(m, "a")} {read_plain(m, "a")}")
+}

@@ -417,6 +417,28 @@ fn handle_marker_set(marker: ref Ty) -> collections::BTreeSet[String] {
     return out
 }
 
+/// What a made handle's task throws, said: `` `Bad` or `Worse` ``, `any
+/// error` for a failure the walk could not name; empty for
+/// a handle whose task throws nothing, a written handle and any other type
+/// (ADR-async-v7 D40, #3076).
+pub fn handle_said_set(ty: ref Ty) -> String {
+    let raw = handle_set(ty, false) ?? return ""
+    let mut out: String = ""
+    for error in raw {
+        if !out.is_empty() {
+            out.push_str(" or ")
+        }
+        // `?` stands for a failure the walk could not name: a call that
+        // `throws` without its set.
+        if error == "?" {
+            out.push_str("any error")
+        } else {
+            out.push_str(ref f"`{error}`")
+        }
+    }
+    return out
+}
+
 // Whether one set holds every member of the other.
 fn set_within(inner: ref collections::BTreeSet[String], outer: ref collections::BTreeSet[String]) -> bool {
     for member in inner {
@@ -759,6 +781,13 @@ pub fn spoken(ty: ref Ty, other: ref Ty?) -> String {
     // **Code that writes its `from` says the view itself** (#2007).
     if code_names_its_from(ty) {
         return f"`{written}`"
+    }
+    // **A handle the checker made says its task's error set** (ADR-async-v7
+    // D40, #3076): no declaration writes it, so it is said in words, or a
+    // made handle and a written one print alike.
+    let thrown = handle_said_set(ty)
+    if !thrown.is_empty() {
+        return f"{article_of(written)} `{written}` whose task can throw {thrown}"
     }
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { f"a view of {article_of(written)} `{written}`" } else { f"{article_of(written)} `{written}`" }

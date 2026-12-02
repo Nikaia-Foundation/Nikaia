@@ -151,6 +151,10 @@ impl CheckState {
                     let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return contract.copies;
                 }
+                if view {
+                    let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    return contract.copies;
+                }
                 false
             },
             _ => false,

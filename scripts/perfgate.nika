@@ -1,5 +1,6 @@
 // The performance gate (#2811): a fixed set of compile and runtime workloads
-// counted under callgrind against the last recorded baseline.
+// counted against the last recorded baseline, by the machine's hardware
+// counter where it has one, under callgrind otherwise.
 //
 //     nikaia run scripts/perfgate.nika [-- --only TEXT] [--bless]
 //         [--baseline FILE] [--work DIR]
@@ -7,8 +8,8 @@
 // Reads `benches/perf.baseline` (or FILE), runs its `build` lines in order
 // (the measured binaries, each built with one codegen unit: the `perf` Cargo
 // profile for the compiler and the Rust references, `codegen-units = 1` in the
-// Nikaia projects), then counts each `row` under `valgrind --tool=callgrind
-// --branch-sim=yes`. Each row's standard output is first compared, by its
+// Nikaia projects), then counts each `row` (two ways, below). Each row's
+// standard output is first compared, by its
 // digest, with the one recorded: a program that prints something else is
 // another program, and its count says nothing. Then one line per row:
 //
@@ -33,11 +34,28 @@
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
 // 1.4-1.9x between days, its instruction count does not.
 //
+// **Two ways to count, one switch** (owner, 2026-12-02). Where `perf stat -e
+// instructions:u` counts (the ARM runner's Neoverse PMU: 0.09 % apart over
+// five runs, the program natively instead of 50x slower), a row is counted by
+// `perf stat -x, -e instructions:u` (the user-space instructions the process
+// and its children retired); where it does not (no PMU in the VM, `<not
+// supported>`), under `valgrind --tool=callgrind --branch-sim=yes`. The two
+// count different things, and a machine's instruction set decides the count,
+// so each way on each machine is a basis of its own, `<way>-<machine>`
+// (`callgrind-x86_64`, `perf-aarch64`; the machine from `uname -m`), and a
+// row has a count per basis: `callgrind-x86_64` in its `row` line (the first
+// basis), each other in a `count` line. A new basis starts with its rows not
+// recorded; its first `--bless` records them, a new measuring basis, not a
+// raise. `PERFGATE_METHOD=callgrind` or `=perf` takes that way instead of
+// asking the machine. `Perf: basis <basis>` is the first line of every run.
+//
 // The baseline, one item per line; `#` starts a comment line:
 //
 //     build <shell command>
 //     nikaia <name> <source.nika> [<package>]
 //     row <name> <kind> <instructions> <tolerance %> <digest> <command>
+//     count <basis> <name> <instructions>
+//     on <basis> <build, nikaia or row line>
 //
 // `build` runs a shell command from the repository's root. `nikaia` builds
 // the program `source` (from the root) as a project of its own under
@@ -49,18 +67,23 @@
 // `instructions` the recorded count (0: not recorded yet); `tolerance` a
 // percent (`2`, `0.5`); `digest` the first 16 hex digits of the SHA-256 of the
 // row's standard output (`-`: not recorded yet). `command` is the rest of the
-// line, run by `sh` from the root as `<VAR=value ...> valgrind ... <program
-// and arguments>`: leading `VAR=value` words are its environment, a `<` or
-// `>` in it applies to valgrind, which hands it on. A command that names
-// `$PERFGATE_CALLGRIND` is not wrapped: it runs as written, and the variable
-// holds the valgrind invocation to put where the counted process runs (a
-// `RUSTC` shim that counts only the program's crate, docs/measuring.md
-// #2016). Every callgrind output file of the row is summed.
+// line, run by `sh` from the root as `<VAR=value ...> <counter> <program and
+// arguments>` (the counter `valgrind ...` or `perf stat ...`): leading
+// `VAR=value` words are its environment, a `<` or `>` in it applies to the
+// counter, which hands it on. A command that names `$PERFGATE_CALLGRIND` is
+// not wrapped: it runs as written, and the variable holds the counter's
+// invocation to put where the counted process runs (a `RUSTC` shim that
+// counts only the program's crate, docs/measuring.md #2016). Every counted
+// process of the row is summed. A `count` line holds a row's count on a basis
+// other than the first. `on <basis>` before a `build`, `nikaia` or `row`
+// line keeps that line to the one basis: the Rust references whose x86 SIMD
+// builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
 // directory (default `target/perfgate`), `{nikaia}` the compiler the gate
-// counts (`target/perf/nikaia`). `$PERFGATE_VALGRIND` replaces `valgrind`
-// (the gate's own test counts through a stand-in).
+// counts (`target/release/nikaia`). `$PERFGATE_VALGRIND` replaces `valgrind`
+// and `$PERFGATE_PERF` replaces `perf`, `$PERFGATE_MACHINE` the machine
+// (the gate's own test counts through stand-ins, on either machine).
 use std::cli
 use std::env
 use std::fs
@@ -181,7 +204,7 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	fs::write(
 		f"{at}/{name}/nikaia.toml",
 		fs::Root::Dir("."),
-		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
+		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
 	)
 	fs::write(f"{at}/{name}/runtime.toml", fs::Root::Dir("."), "io-method = \"blocking\"\n")
 	let built = sh(f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
@@ -208,43 +231,101 @@ fn split_env(command: String) -> Vec[String] throws {
 	return [env_words.join(" "), run.join(" ")]
 }
 
-// Counts one row: its standard output's digest and the instructions summed
-// over every callgrind output file it left.
-fn count(
-	row: Row,
-	repo: String,
-	work: String,
-	command: String,
-	valgrind: String,
-) -> Counted throws {
-	let out = f"{work}/out/{row.name}"
-	sh(f"rm -f {out}.*.callgrind {out}.stdout {out}.log")
-	let callgrind = f"{valgrind} --tool=callgrind --branch-sim=yes --trace-children=no --callgrind-out-file={out}.%p.callgrind"
-	let parts = split_env(command)
-	let script = if command.contains("$PERFGATE_CALLGRIND") {
-		f"cd {repo} && export PERFGATE_CALLGRIND='{callgrind}'; {command} > {out}.stdout 2> {out}.log"
-	} else {
-		f"cd {repo} && {parts[0]} {callgrind} {parts[1]} > {out}.stdout 2> {out}.log"
+// The counter one row runs under, writing to `{out}.perf` or
+// `{out}.<pid>.callgrind`: `perf stat` when `perf`, callgrind otherwise.
+fn counter(perf: bool, tool: String, out: String) -> String {
+	if perf {
+		return f"{tool} stat -x, -e instructions:u --append -o {out}.perf"
 	}
-	let r = sh(script)
-	if r.code != 0 {
-		let tail = sh(f"tail -20 {out}.log").stdout
-		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
-	}
-	let totals = sh(f"cat {out}.*.callgrind 2>/dev/null | grep -E '^(totals|summary):'").stdout
+	return f"{tool} --tool=callgrind --branch-sim=yes --trace-children=no --callgrind-out-file={out}.%p.callgrind"
+}
+
+// The instructions a counter wrote for `out`, summed, and how many counts it
+// summed: `[sum, counts]`; no count when one says it could not count (`<not
+// supported>`, `<not counted>`).
+fn summed(perf: bool, out: String) -> Vec[i64] throws {
 	let mut sum = 0
 	let mut files = 0
+	if perf {
+		let lines = sh(f"cat {out}.perf 2>/dev/null").stdout
+		for line in lines.split("\n") {
+			let fields: Vec[String] = line.split(",").collect()
+			if fields.len() < 3 || !fields[2].starts_with("instructions") { continue }
+			let n = text::parse_i64(fields[0].trim()) ?? -1
+			if n < 0 { return [0, 0] }
+			sum += n
+			files += 1
+		}
+		return [sum, files]
+	}
+	let totals = sh(f"cat {out}.*.callgrind 2>/dev/null | grep -E '^(totals|summary):'").stdout
 	for line in totals.split("\n") {
 		let fields: Vec[String] = line.split_whitespace().collect()
 		if fields.len() < 2 { continue }
 		sum += text::parse_i64(fields[1]) ?? 0
 		files += 1
 	}
-	if files == 0 {
-		error(f"no callgrind output of {row.name} (log in {out}.log)", "")
+	return [sum, files]
+}
+
+// Whether `perf stat` counts the user-space instructions on this machine.
+fn counts_natively(perf: String, work: String) -> bool throws {
+	let out = f"{work}/out/probe"
+	sh(f"rm -f {out}.perf")
+	let r = sh(f"{counter(true, perf, out)} true >/dev/null 2>&1")
+	if r.code != 0 { return false }
+	return summed(true, out)[1] > 0
+}
+
+// Counts one row: its standard output's digest and the instructions summed
+// over every process the counter counted.
+fn count(
+	row: Row,
+	repo: String,
+	work: String,
+	command: String,
+	perf: bool,
+	tool: String,
+) -> Counted throws {
+	let out = f"{work}/out/{row.name}"
+	sh(f"rm -f {out}.*.callgrind {out}.perf {out}.stdout {out}.log")
+	let wrap = counter(perf, tool, out)
+	let parts = split_env(command)
+	let script = if command.contains("$PERFGATE_CALLGRIND") {
+		f"cd {repo} && export PERFGATE_CALLGRIND='{wrap}'; {command} > {out}.stdout 2> {out}.log"
+	} else {
+		f"cd {repo} && {parts[0]} {wrap} {parts[1]} > {out}.stdout 2> {out}.log"
+	}
+	let r = sh(script)
+	if r.code != 0 {
+		let tail = sh(f"tail -20 {out}.log").stdout
+		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
+	}
+	let total = summed(perf, out)
+	if total[1] == 0 {
+		error(f"no count of {row.name} (log in {out}.log)", "")
 	}
 	let digest = sh(f"sha256sum < {out}.stdout | cut -c1-16").stdout.trim().clone()
-	return Counted { name: row.name.clone(), instructions: sum, digest: digest }
+	return Counted { name: row.name.clone(), instructions: total[0], digest: digest }
+}
+
+// The words of a baseline line without its `on <basis>` prefix; empty when
+// the prefix names another basis.
+fn on_basis(words: Vec[String], basis: String) -> Vec[String] throws {
+	let mut kept: Vec[String] = []
+	let prefixed = words.len() >= 3 && words[0] == "on"
+	if prefixed && words[1] != basis {
+		return kept
+	}
+	let skip = if prefixed { 2 } else { 0 }
+	let mut i = 0
+	for w in words {
+		if i >= skip {
+			kept.push(w.clone())
+		}
+		i += 1
+	}
+	return kept
 }
 
 fn row_line(row: Row, instructions: i64, digest: String) -> String {
@@ -290,15 +371,37 @@ fn main() throws {
 			process::exit(2)
 		}
 	}
-	let nikaia = f"{repo}/target/perf/nikaia"
-	let valgrind = env::var("PERFGATE_VALGRIND") ?? "valgrind"
+	let nikaia = f"{repo}/target/release/nikaia"
 	process::run("mkdir", ["-p", f"./{at}/out", f"./{at}/bin"])
 	let work = process::run("realpath", [f"./{at}"]).stdout.trim().clone()
+	// The way to count: the hardware counter where it counts, callgrind
+	// otherwise; the basis is that way on this machine.
+	let method = env::var("PERFGATE_METHOD") ?? ""
+	if method != "" && method != "perf" && method != "callgrind" {
+		error(f"PERFGATE_METHOD={method} is neither perf nor callgrind", "")
+	}
+	let perf = method == "perf"
+		|| (method == "" && counts_natively(env::var("PERFGATE_PERF") ?? "perf", work))
+	let tool = if perf {
+		env::var("PERFGATE_PERF") ?? "perf"
+	} else {
+		env::var("PERFGATE_VALGRIND") ?? "valgrind"
+	}
+	let machine = env::var("PERFGATE_MACHINE") ?? sh("uname -m").stdout.trim().clone()
+	let way = if perf { "perf" } else { "callgrind" }
+	let basis = f"{way}-{machine}"
+	let first = basis == "callgrind-x86_64"
+	println(f"Perf: basis {basis}")
 	let text = fs::read_to_string(baseline.clone(), fs::Root::Dir("."))
 	let mut rows: Vec[Row] = []
+	// The rows' counts on this basis when it is not the first, by row name.
+	let mut names: Vec[String] = []
+	let mut basis_counts: Vec[i64] = []
 	for line in text.split("\n") {
-		let words: Vec[String] = line.split_whitespace().collect()
-		if words.len() == 0 || words[0].starts_with("#") { continue }
+		let all: Vec[String] = line.split_whitespace().collect()
+		if all.len() > 0 && all[0].starts_with("#") { continue }
+		let words = on_basis(all, basis)
+		if words.len() == 0 { continue }
 		if words[0] == "build" {
 			let command = fill(rest(words, 1), repo, work, nikaia)
 			let built = sh(f"cd {repo} && {command}")
@@ -318,8 +421,13 @@ fn main() throws {
 				digest: words[5].clone(),
 				command: rest(words, 6),
 			})
+		} else if words[0] == "count" && words.len() == 4 {
+			if words[1] == basis {
+				names.push(words[2].clone())
+				basis_counts.push(text::parse_i64(words[3]) ?? 0)
+			}
 		} else {
-			error(f"a line of {baseline} that is no build, nikaia or row: {line}", "")
+			error(f"a line of {baseline} that is no build, nikaia, row or count: {line}", "")
 		}
 	}
 	let mut counted: Vec[Counted] = []
@@ -327,18 +435,30 @@ fn main() throws {
 	let mut stale: Vec[String] = []
 	for row in rows {
 		if only.len() > 0 && !row.name.contains(only) { continue }
-		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), valgrind)
-		let mut said = f"PERF {row.name} {c.instructions} {row.instructions} {delta(c.instructions, row.instructions)}"
+		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool)
+		let mut recorded = 0
+		if first {
+			recorded = row.instructions
+		} else {
+			let mut k = 0
+			for n in names {
+				if n == row.name {
+					recorded = basis_counts[k]
+				}
+				k += 1
+			}
+		}
+		let mut said = f"PERF {row.name} {c.instructions} {recorded} {delta(c.instructions, recorded)}"
 		if row.digest != "-" && row.digest != c.digest {
 			said = f"{said} output {c.digest}, recorded {row.digest}"
 			red.push(row.name.clone())
-		} else if row.instructions <= 0 || row.digest == "-" {
+		} else if recorded <= 0 || row.digest == "-" {
 			said = f"{said} not recorded"
 			red.push(row.name.clone())
-		} else if c.instructions * 10000 > row.instructions * (10000 + hundredths(row.tolerance)) {
+		} else if c.instructions * 10000 > recorded * (10000 + hundredths(row.tolerance)) {
 			said = f"{said} over {row.tolerance}%"
 			red.push(row.name.clone())
-		} else if c.instructions * 10 < row.instructions * 9 {
+		} else if c.instructions * 10 < recorded * 9 {
 			said = f"{said} under 10%"
 			stale.push(row.name.clone())
 		}
@@ -356,19 +476,42 @@ fn main() throws {
 	if bless {
 		let mut lines: Vec[String] = []
 		for line in text.split("\n") {
-			let words: Vec[String] = line.split_whitespace().collect()
+			let all: Vec[String] = line.split_whitespace().collect()
+			let words = on_basis(all, basis)
+			let mut prefix = ""
+			if words.len() < all.len() {
+				prefix = f"on {basis} "
+			}
 			let mut kept = line.clone()
+			// A count line of this basis to add after the row line: the
+			// row has none yet.
+			let mut added = ""
 			if words.len() >= 7 && words[0] == "row" {
 				for row in rows {
 					if row.name != words[1] { continue }
 					for c in counted {
-						if c.name == row.name {
-							kept = row_line(row, c.instructions, c.digest)
+						if c.name != row.name { continue }
+						if first {
+							kept = f"{prefix}{row_line(row, c.instructions, c.digest)}"
+						} else {
+							kept = f"{prefix}{row_line(row, row.instructions, c.digest)}"
+							if !names.contains(row.name) {
+								added = f"count {basis} {row.name} {c.instructions}"
+							}
 						}
+					}
+				}
+			} else if words.len() == 4 && words[0] == "count" && words[1] == basis {
+				for c in counted {
+					if c.name == words[2] {
+						kept = f"count {basis} {c.name} {c.instructions}"
 					}
 				}
 			}
 			lines.push(kept)
+			if added.len() > 0 {
+				lines.push(added)
+			}
 		}
 		fs::write(baseline, fs::Root::Dir("."), lines.join("\n"))
 		println(f"Perf: blessed {counted.len()} rows")

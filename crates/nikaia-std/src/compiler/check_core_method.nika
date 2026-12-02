@@ -716,6 +716,14 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     // constant's items are `&str` below.
     if collection && name == "extend" && args.len() == 1 {
         check_core_method_text_extend(state, world, on, args[0])
+        // **An `Array[T, N]` appended adds `N`** for the bounds walk (#3086).
+        match args[0] {
+            Expr::Variable(added, _) => match state.binding(world.words.resolve(added)) {
+                null => {},
+                local => check_core_places_array_length(state, id_of(args[0]) as i64, local.ty),
+            },
+            else => {}
+        }
         // **A list written out for `extend` is an array** (#3072): its items
         // are appended where they stand, and no list is made to hold them.
         let written_out = match args[0] {

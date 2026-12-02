@@ -522,6 +522,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if map && name == "clone" && args.is_empty() { state.facts.map_clones.insert(id_of(expr) as i64); }
     if collection && name == "extend" && args.len() == 1 {
         check_core_method_text_extend(state, world, &on, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+        match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Expr::Variable(added, _) => { let added = *added; match state.binding(world.words.resolve(added)) {
+                None => { },
+                Some(ref local) => { check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, &local.ty); },
+            }; },
+            _ => { },
+        }
         let written_out = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::ListLit { items, .. } => !items.is_empty(),
             _ => false,
