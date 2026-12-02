@@ -1,0 +1,27 @@
+// A list written out for `extend` is appended where it stands (#3072): it is
+// an array below, and no list is made to hold its items.
+
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+fn put(mut out: Vec[u8], a: u8, b: u8, c: u8) {
+    out.extend([a, b, c])
+}
+
+fn main() throws {
+    let mut bytes: Vec[u8] = Vec(capacity: 4)
+    put(bytes, 1, 2, 3)
+    put(bytes, 4, 5, 6)
+    println(f"{bytes.len()} {bytes[0]} {bytes[5]}")
+
+    let mut words: Vec[String] = ["a"]
+    let b = "b"
+    words.extend([b, "c"])
+    println(f"{words.len()} {words[1]}{words[2]}")
+
+    let mut points: Vec[Point] = []
+    points.extend([Point { x: 1, y: 2 }, Point { x: 3, y: 4 }])
+    println(f"{points.len()} {points[1].x} {points[1].y}")
+}
