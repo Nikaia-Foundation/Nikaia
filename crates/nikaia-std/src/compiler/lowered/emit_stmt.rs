@@ -260,6 +260,7 @@ impl EmitState {
             }
             out.push(&inner_pad);
             self.emit_async_joins(walk, out, nikaia_std::index::get(&block.stmts, nikaia_std::index::at(i)).span.start as i64, &inner_pad);
+            self.emit_async_share_before(walk, out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64, &inner_pad);
             let here = tail.at(i, last);
             walk.async_keeps = i < last;
             let st = out.mark();

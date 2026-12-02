@@ -121,6 +121,7 @@ impl EmitState {
             let binds = wrap && self.a_tail_that_enters_a_grammar(world, &stmt.node);
             self.write_keep_prelude(walk, out, key, stmt.span.start as i64, depth + 1);
             self.emit_async_joins(walk, out, stmt.span.start as i64, &inner_pad);
+            self.emit_async_share_before(walk, out, stmt.span.start as i64, &inner_pad);
             let ending = i == last && (walk.async_rests.len() as i64) > rests && here.is_value();
             walk.async_keeps = i < last;
             if ending { out.push("let __nikaia_rested = { "); }
