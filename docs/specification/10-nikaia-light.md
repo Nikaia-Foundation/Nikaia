@@ -466,6 +466,11 @@ count `n` may be of any integer type and is taken modulo the type's width, so
 no count aborts: `w.rotate_right(-1)` is `w.rotate_left(1)`.
 `x.low_bits(n)` is `x` with only its `n` lowest bits kept, for `u8`, `u32` and
 `u64`: none where `n <= 0`, all where `n` is at least the width; no `n` aborts.
+**A number names the byte order of its bytes** ([ADR-377](adr/adr-377.md)
+D13): `x.to_be_bytes()` is its bytes most significant first and
+`x.to_le_bytes()` least significant first, an `Array[u8, N]` of its width, for
+`u32`, `u64`, `i32` and `i64`; `u32::from_be_bytes(b)` and
+`u32::from_le_bytes(b)` read one back. There is no form in the machine's order.
 
 **One integer type becomes another without `as` where no value can be lost**
 ([ADR-285](adr/adr-285.md) D32). Two integer types have a **common type** when

@@ -588,6 +588,17 @@ pub(crate) fn check_core_call_on_throws_through(contract: &FnContract) -> Vec<i6
     out
 }
 
+pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
+    let item = match on {
+        Ty::Named { args: held, .. } => if held.len() == 1 { (*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() } else { String::from("") },
+        _ => String::from(""),
+    };
+    match given {
+        Ty::Named { name, args, view } => { let view = *view; !view && name == ARRAY && args.len() == 2 && a_copy_by_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text() == item },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_call_on_unfailing_fn(ty: &Ty) -> Ty {
     match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
@@ -1322,6 +1333,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         None => None,
     }, || collections::BTreeMap::new().into());
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
+    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.slice_extends.insert(id_of(nikaia_std::index::get(&args, 0)) as i64); }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {

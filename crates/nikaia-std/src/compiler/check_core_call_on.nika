@@ -763,6 +763,19 @@ fn check_core_call_on_throws_through(contract: ref FnContract) -> Vec[i64] {
 }
 
 /// A function type that cannot fail, otherwise the same.
+/// Whether `given` is an `Array[T, N]` of a length the type says, of plain
+/// values `T` a list `on` holds: below, a `[T; N]` lent as a slice.
+fn check_core_call_on_plain_array_of(on: ref Ty, given: ref Ty) -> bool {
+    let item = match on {
+        Ty::Named { args: held, .. } => if held.len() == 1 { held[0].text() } else { "" },
+        else => "",
+    }
+    return match given {
+        Ty::Named { name, args, view } => !view && name == ARRAY && args.len() == 2 && a_copy_by_value(args[0]) && args[0].text() == item,
+        else => false,
+    }
+}
+
 fn check_core_call_on_unfailing_fn(ty: ref Ty) -> Ty {
     return match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => Ty::Fn { params: params.clone(), result: result?.clone(), is_sync: is_sync, can_throw: false, spelled: spelled.clone() },
@@ -1750,6 +1763,12 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     let callee: FnContract? = contract.clone()
     state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
     let mut found = check_core_arguments_bound(state, world, host, args, patterns, bound, expected, world.own.functions.contains_key(key), callee, span)
+    // **An array of plain values for a list's `extend` is copied in one run**
+    // (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
+    // is one `extend_from_slice` of the array, four bytes in one store.
+    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, found[0]) {
+        state.facts.slice_extends.insert(id_of(args[0]) as i64)
+    }
     state.call_keepers.clear()
     let mut failed_through = false
     if through.len() > 0 {
