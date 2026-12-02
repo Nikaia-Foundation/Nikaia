@@ -361,20 +361,25 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   the owner, and starts again once that is handled. A watcher in the
   background wakes the main session when the driver ends, and the hourly
   check-in restarts a driver it finds stopped.
-* **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821).
-  The driver prints every `ESCALATE`, `STOP` and `PUSHED` line a second time
-  as one self-contained line `WAKE <KIND> read=<path or -> do=<action>:
-  <line>` (`drive_wake_line`; `nikaia run scripts/drive.nika -- --wake DIR
-  LINE` shows it). A watcher the main session puts on the driver's log greps
-  `^WAKE ` and nothing else, and on a wake the session reads only the file
+* **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821;
+  stdout quiet, #3069). The driver prints every `ESCALATE`, `STOP` and
+  `PUSHED` line a second time as one self-contained line `WAKE <KIND>
+  read=<path or -> do=<action>: <line>` (`drive_wake_line`; `nikaia run
+  scripts/drive.nika -- --wake DIR LINE` shows it). Its standard output holds
+  only what someone must act on: those `WAKE` lines but `WAKE PUSHED`, a dry
+  run's last `DRY-RUN ...` line, and the line a run that cannot start ends
+  with. A watcher the main session puts on the driver's standard output is
+  woken by nothing else, and on a wake the session reads only the file
   `read=` names and does what `do=` says: not the log, not the other
-  reports, not CI. Every other line (`FOUND`, `FILED`, `IMPROVE*`, `SUITE`,
-  `RELEASE`, builder runs, `MERGE ... pulled`, `CLEANUP`) is for the log
-  only (the background task's end wakes the session in any case).
+  reports, not CI. Every other line (the original `ESCALATE` line, `FOUND`,
+  `FILED`, `IMPROVE*`, `SUITE`, `RELEASE`, builder runs, `MERGE ... pulled`,
+  `CLEANUP`, `WAKE PUSHED`, the output of the git, cargo, compiler and
+  builder runs it starts) goes to the driver's own log, `DIR/drive.log`
+  (`docs/briefs/drive.log` under `--focus`; ignored by git), which is for
+  debugging only (the background task's end wakes the session in any case).
 
   | WAKE kind | read | do |
   | :--- | :--- | :--- |
-  | `PUSHED` | - | nothing: the driver ran `release.nika` itself (not under `--no-bump`, nor while HEAD holds untested commits: then the next push releases) |
   | `STOP` | - | restart the driver (time limit, `--max` reached) |
   | `CUT` | the report | accept it with a `Supervisor:` line, or file what it names; restart (`brief missing`: `DIR/batch.txt`, put the issue's `#N` line in its place or drop the line; `Result: blocked`, which no `Supervisor:` line clears: file or decide what `Found:` names and write its `#M` under the report's `Needs:`; the restarted driver drops the brief and blocks the issue until `#M` is closed, as it does by itself when it filed the Founds, #1857) |
   | `OWNER` | the report (`DIR/owner.txt` for the open questions) | tell the owner the question; restart |
@@ -384,7 +389,7 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   | `ESCALATE` | - | fix the cause the line names; restart |
   | `BLAME` | - | develop is red from another lane's push and this lane pushed on (owner, 2026-12-02: who turned it red turns it green): send the sessions the line names (their Claude-Session trailers, `send_message`) the red run and ask them to fix it forward; a name without a session is asked on its push's issue; the driver goes on |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
-  | (the driver's task ended, no `WAKE` line) | the log's last 20 lines | the driver crashed: fix or file the cause the lines show; restart |
+  | (the driver's task ended, no `WAKE` line) | the last 20 lines of `DIR/drive.log` | the driver crashed: fix or file the cause the lines show; restart |
 * **The cycle of one DIR.** `nikaia run scripts/drive.nika -- DIR` with
   `run_in_background` (`--max N` agent runs, default 8; `--dry-run` shows the
   next step; the bug lane with `--no-bump`). It loops on `cycle.nika`: runs
@@ -418,7 +423,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   fail (`ESCALATE drive: ci/LANE holds <sha>, which is not in HEAD's
   history`) for a commit that is on `develop`, hence the `--unshallow`.
   Then a `Monitor` (timeout 30 minutes, re-armed when it expires) on that
-  log greps `^WAKE ` and `DRIVER EXIT`, and once a minute checks with
+  log (it holds only the driver's standard output: the lines that need
+  action, #3069; the rest is in `docs/briefs/LANE/drive.log`) greps `^WAKE `
+  and `DRIVER EXIT`, and once a minute checks with
   `ps -ef | grep "drive.nika -- docs/briefs/LANE"` that the driver still
   runs (`DRIVER GONE` when not). The two limits are the 2 h a `run_in_background` task lives; a detached
   driver is not ended then, so they are raised, and it stops only for what

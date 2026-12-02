@@ -501,7 +501,13 @@ fn check_boxes_path(world: ref CheckWorld, path: ref Vec[winnow_grammar::Symbol]
 fn check_boxes_a_whole_struct(world: ref CheckWorld, pattern: ref MatchPattern, name: ref String) -> bool sync {
     return match pattern {
         MatchPattern::Named { path, fields, .. } => {
-            if path.len() != 1 || f"{world.words.resolve(path[0])}" != name {
+            // **By its path too** (#3062): `task::Crashed { message, .. }`
+            // over the one error a `catch` takes, `task::Crashed`.
+            let mut parts: Vec[String] = []
+            for symbol in path {
+                parts.push(world.words.resolve(symbol).clone())
+            }
+            if parts.join("::") != name {
                 return false
             }
             for field in fields {
