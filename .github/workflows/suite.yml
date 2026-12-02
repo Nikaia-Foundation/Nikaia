@@ -159,7 +159,7 @@ jobs:
 
       # **The solver program is built once per run and arch, here** (#2087),
       # not in every `compiler-*` shard that has a test running
-      # `scripts/solver.nika` (all five had one: about 100 s each, per
+      # `scripts/solver.nika` (each had one: about 100 s, per
       # arch). `scripts/solver.nika -- build` keeps the binary in
       # `target/solver-rod/<key>/` (#2023), the key the program's files and
       # the path, size and age of the `nikaia` that builds it; the tar below
@@ -169,7 +169,7 @@ jobs:
       # Built before the tests at all (#2023): the first test to run it paid
       # the build inside its 300 s, which `solver_sample` overran.
       # Here and not in a job of its own: a matrix shares its `needs`, so all
-      # fourteen shards would wait for such a job, not only the five.
+      # eighteen shards would wait for such a job, not only the nine.
       # It builds with the shards' program `std` (same key, restored, never
       # saved here: compiler-0 saves it) and a rustc store of its own
       # (ADR-021 D14); both live in `target/nikaia-project-tests`, removed
@@ -340,6 +340,10 @@ jobs:
           - compiler-2
           - compiler-3
           - compiler-4
+          - compiler-5
+          - compiler-6
+          - compiler-7
+          - compiler-8
           - ledgers
         # **The one-thread lowering runs weekly and by hand only** (CI speed):
         # it is the whole tools package again on one core, the longest shard
@@ -354,7 +358,7 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
       IT_SHARDS: 3
-      COMPILER_SHARDS: 5
+      COMPILER_SHARDS: 9
       # The whole-tree tests of `it`, by shard; every one is skipped in `it-K`.
       HEAVY_MAP_TRUST: map_trust::the_real_tools_package_lowers_the_same_read_backwards
       HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
