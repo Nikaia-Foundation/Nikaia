@@ -17,34 +17,42 @@ impl CheckState {
     pub(crate) fn a_pattern_inside_a_box_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span, at: &CheckDepth) {
         match pattern {
             MatchPattern::Tuple { path, parts } => {
-                let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                written.reserve(path.iter().size_hint().0); for symbol in path.iter() {
-                    let symbol = *symbol;
-                    written.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
-                }
                 for index in 0..parts.len() as i64 {
                     let part = unsafe { nikaia_std::proven::read(&parts, (index) as usize) };
-                    if !self.boxed_part(world, path, index) || binds_a_part(part) { self.a_pattern_inside_a_box_at(world, part, span, &at); } else {
-                        let mut why: &'static str = "";
-                        let mut reported = true;
-                        match at {
-                            CheckDepth::Arm => {
-                                self.a_pattern_inside_a_box_at(world, part, span, &CheckDepth::InsideABox);
-                                reported = false;
-                            },
-                            CheckDepth::InsideABox => { why = "inside a part that is itself behind a pointer"; },
-                            CheckDepth::InAlternative => { why = "in one alternative of an `|` pattern"; },
-                        }
-                        if reported {
-                            let owner = nikaia_std::block::Text::from(written.join("::"));
-                            self.findings.push(check_refusal("NK1193", span, format!("This pattern looks inside part {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", index, owner, why), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
-                        }
+                    if !self.boxed_part(world, path, index) || binds_a_part(part) { self.a_pattern_inside_a_box_at(world, part, span, &at); } else { self.a_boxed_part_looked_into(world, path, &format!("part {}", index), part, span, &at); }
+                }
+            },
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields.iter() {
+                    if !self.boxed_field(world, path, field.name) || binds_a_part(&field.pat) { self.a_pattern_inside_a_box_at(world, &field.pat, span, &at); } else {
+                        let name = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
+                        self.a_boxed_part_looked_into(world, path, &format!("field `{}`", name), &field.pat, span, &at);
                     }
                 }
             },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { self.a_pattern_inside_a_box_at(world, alternative, span, &CheckDepth::InAlternative); } },
             _ => { },
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_boxed_part_looked_into(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], what: &str, part: &MatchPattern, span: &Span, at: &CheckDepth) {
+        let mut why: &'static str = "";
+        match at {
+            CheckDepth::Arm => {
+                self.a_pattern_inside_a_box_at(world, part, span, &CheckDepth::InsideABox);
+                return;
+            },
+            CheckDepth::InsideABox => { why = "inside a part that is itself behind a pointer"; },
+            CheckDepth::InAlternative => { why = "in one alternative of an `|` pattern"; },
+        }
+        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        written.reserve(path.iter().size_hint().0); for symbol in path.iter() {
+            let symbol = *symbol;
+            written.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
+        }
+        let owner = nikaia_std::block::Text::from(written.join("::"));
+        self.findings.push(check_refusal("NK1193", span, format!("This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", what, owner, why), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -72,23 +80,27 @@ impl CheckState {
             MatchPattern::Tuple { path, parts } => {
                 for at in 0..parts.len() as i64 {
                     let part = unsafe { nikaia_std::proven::read(&parts, (at) as usize) };
-                    if self.boxed_part(world, path, at) && !binds_a_part(part) {
-                        let mut owner: String = String::from("");
-                        match part {
-                            MatchPattern::Tuple { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
-                            MatchPattern::Named { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
-                            _ => { },
-                        }
-                        if !owner.is_empty() {
-                            let on = Ty::Named { name: owner, args: vec![], view: false };
-                            let typed = self.pattern_parts(world, part, &on);
-                            for (name, ty) in typed.iter() { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); }
-                        }
-                    } else { self.typed_inside_boxes(world, part, out); }
+                    if self.boxed_part(world, path, at) && !binds_a_part(part) { self.typed_inside_a_box(world, part, out); } else { self.typed_inside_boxes(world, part, out); }
                 }
             },
+            MatchPattern::Named { path, fields, .. } => { for field in fields.iter() { if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { self.typed_inside_a_box(world, &field.pat, out); } else { self.typed_inside_boxes(world, &field.pat, out); } } },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { self.typed_inside_boxes(world, alternative, out); } },
             _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn typed_inside_a_box(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, part: &MatchPattern, out: &mut collections::BTreeMap<String, Ty>) {
+        let mut owner: String = String::from("");
+        match part {
+            MatchPattern::Tuple { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
+            MatchPattern::Named { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
+            _ => { },
+        }
+        if !owner.is_empty() {
+            let on = Ty::Named { name: owner, args: vec![], view: false };
+            let typed = self.pattern_parts(world, part, &on);
+            for (name, ty) in typed.iter() { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -101,6 +113,7 @@ impl CheckState {
                     if self.boxed_part(world, path, at) && !binds_a_part(part) { for name in pattern_names(world, part) { out.push(name); } } else { self.names_inside_boxes(world, part, out); }
                 }
             },
+            MatchPattern::Named { path, fields, .. } => { for field in fields.iter() { if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { for name in pattern_names(world, &field.pat) { out.push(name); } } else { self.names_inside_boxes(world, &field.pat, out); } } },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { self.names_inside_boxes(world, alternative, out); } },
             _ => { },
         }
@@ -120,6 +133,19 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn boxed_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
+        if path.len() < 2 { return false; }
+        let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
+        let variant = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
+        if !self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return false; }
+        let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &owner) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        members.contains(nikaia_std::index::as_text(&(boxed_member(&variant, -1, world.words.resolve(field)))))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn looks_inside_a_box(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
             MatchPattern::Tuple { path, parts } => {
@@ -127,6 +153,12 @@ impl CheckState {
                     let part = unsafe { nikaia_std::proven::read(&parts, (at) as usize) };
                     if self.boxed_part(world, path, at) && !binds_a_part(part) { return true; }
                     if self.looks_inside_a_box(world, part) { return true; }
+                }
+            },
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields.iter() {
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { return true; }
+                    if self.looks_inside_a_box(world, &field.pat) { return true; }
                 }
             },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { if self.looks_inside_a_box(world, alternative) { return true; } } },
