@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1580] — 2026-12-02
+
+**Builders' changes (#3062, #3069)**
+- Tasks that read the main line's values run on the pool for the stretch up to their first use: at user-parallelism = yes a task that never pauses and borrows text or lists the main line reads again now runs beside the main line where no statement before its first use pauses; a crash in the stretch waits for it.
+- A struct pattern that names a library error by its path (`task::Crashed { message, .. }`) now covers that type, so a `match` over a `catch`'s error with only that type is complete without `else` (#3062).
+- The driver's stdout now holds only the lines someone must act on (WAKE lines but PUSHED, a dry run's last line); everything else, including the output of the runs it starts, goes to DIR/drive.log.
+
 ## [0.0.1579] — 2026-12-01
 
 **A block that is the group of its own async e runs as an async { } group (#3052)**

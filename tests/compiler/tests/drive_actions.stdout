@@ -11,6 +11,7 @@ would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of b1>/comments -
 would run: rewrite Pushed: in T/b1.md.report.md when its Commit: is in the log (nothing committed)
 would run: append T/b1.md to T/unpushed.txt (no suite until the block or the batch ends)
 would run: builder run 1 of a block of B (drive_lane_block); at B: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+-- stdout
 DRY-RUN NEXT b1
 == batch done (exit 0)
 would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
@@ -26,6 +27,7 @@ would run: develop red from another lane's push: landed the same way, once per r
 would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> T/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
 would run: red (short checks, or the run of this lane's push): write T/qa-input.txt, mkdir -p T/qa, copy docs/qa-task.md to T/qa/qa-task.md (its report path made T/qa/qa-task.md.report.md), rm -f T/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- T/qa/qa-task.md --dir T, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds)
 would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+-- stdout
 DRY-RUN STOP BATCH DONE
 == cut (exit 0)
 would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
@@ -41,6 +43,7 @@ would run: develop red from another lane's push: landed the same way, once per r
 would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> T/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
 would run: red (short checks, or the run of this lane's push): write T/qa-input.txt, mkdir -p T/qa, copy docs/qa-task.md to T/qa/qa-task.md (its report path made T/qa/qa-task.md.report.md), rm -f T/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- T/qa/qa-task.md --dir T, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds)
 would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+-- stdout
 DRY-RUN STOP CUT b1: too big -> SUPERVISOR
 == red (exit 0)
 would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
@@ -55,6 +58,7 @@ would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of b1>/comments -
 would run: rewrite Pushed: in T/b1.md.report.md when its Commit: is in the log (nothing committed)
 would run: append T/b1.md to T/unpushed.txt (no suite until the block or the batch ends)
 would run: builder run 1 of a block of B (drive_lane_block); at B: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+-- stdout
 DRY-RUN NEXT b1
 == red, nothing queued (exit 0)
 would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
@@ -70,6 +74,7 @@ would run: develop red from another lane's push: landed the same way, once per r
 would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> T/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
 would run: red (short checks, or the run of this lane's push): write T/qa-input.txt, mkdir -p T/qa, copy docs/qa-task.md to T/qa/qa-task.md (its report path made T/qa/qa-task.md.report.md), rm -f T/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- T/qa/qa-task.md --dir T, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds)
 would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+-- stdout
 DRY-RUN STOP RED aaaa1111 test -> SUPERVISOR
 == red ignored (exit 0)
 would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
@@ -84,13 +89,19 @@ would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of b1>/comments -
 would run: rewrite Pushed: in T/b1.md.report.md when its Commit: is in the log (nothing committed)
 would run: append T/b1.md to T/unpushed.txt (no suite until the block or the batch ends)
 would run: builder run 1 of a block of B (drive_lane_block); at B: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+-- stdout
 DRY-RUN NEXT b1
 == bump green (exit 0)
 would run: target/fast/nikaia run scripts/cycle.nika -- T --apply
+-- stdout
 DRY-RUN BUMP
 == owner (exit 2)
 ESCALATE OWNER b0: which model? (drive.nika SHA)
 WAKE OWNER read=T/b0.report.md do=tell the owner the question, then restart the driver: ESCALATE OWNER b0: which model? (drive.nika SHA)
+-- stdout
+WAKE OWNER read=T/b0.report.md do=tell the owner the question, then restart the driver: ESCALATE OWNER b0: which model? (drive.nika SHA)
 == unknown (exit 2)
 ESCALATE no action for: BATCH none (no batch.txt) (drive.nika SHA)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no batch.txt) (drive.nika SHA)
+-- stdout
 WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no batch.txt) (drive.nika SHA)

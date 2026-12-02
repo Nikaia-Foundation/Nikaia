@@ -1,0 +1,37 @@
+// A struct pattern that names a library's error by its path, every field a
+// binding (Part I 3.4, ADR-357 D1, #3062): over the one type a `catch` takes,
+// `task::Crashed { message, .. }` covers it, so the `match` is complete
+// without `else`, as the bare path `task::Crashed` is.
+fn boom(n: i64) -> i64 {
+    if n > 0 {
+        panic("boom")
+    }
+    return n
+}
+
+fn side(n: i64) -> i64 {
+    return n + 1
+}
+
+fn f(n: i64) -> String throws {
+    let a = async boom(n)
+    let m = side(n)
+    return f"{a} {m}"
+}
+
+fn main() throws {
+    for n in [0, 1] {
+        let c = f(n) catch {
+            match error {
+                task::Crashed { message, .. } => f"crashed: {message}",
+            }
+        }
+        println(c)
+        let d = f(n) catch {
+            match error {
+                task::Crashed => "crashed",
+            }
+        }
+        println(d)
+    }
+}
