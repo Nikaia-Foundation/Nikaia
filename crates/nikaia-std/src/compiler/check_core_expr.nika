@@ -1244,10 +1244,13 @@ fn check_core_task_lends_in(state: ref CheckState, world: ref CheckWorld, from: 
 }
 
 /// **A value threads may read at once** (ADR-async-v7 D20, #3042): one that
-/// crosses threads as it is, or a view of text or of such a value.
+/// crosses threads as it is, or a view of text or of such a value, or a
+/// shared value of one: a pool task's use of it is a crossing, which makes
+/// its class's count atomic and its lock a crossing one (ADR-037 D7,
+/// ADR-threads-v1 D3, `pooled` in `sharing.nika`).
 fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
     return match ty {
-        Ty::Named { name, args, view } => if view { name == "str" || check_core_crosses_freely(state, world, Ty::Named { name: name.clone(), args: args.clone(), view: false }) } else { check_core_crosses_freely(state, world, ty) },
+        Ty::Named { name, args, view } => if (name == "Shared" || name == "SharedMut" || name == "Locked") && args.len() == 1 { check_core_shares_freely(state, world, args[0]) } else if view { name == "str" || check_core_crosses_freely(state, world, Ty::Named { name: name.clone(), args: args.clone(), view: false }) } else { check_core_crosses_freely(state, world, ty) },
         else => check_core_crosses_freely(state, world, ty),
     }
 }

@@ -64,8 +64,10 @@ pub trait EmitContractsHost {
     /// `std`'s ledger (`bounds::proven`); the host keeps the rest.
     fn proven(ref self, facts: ref CheckFacts, published: ref Ledger) -> EmitContractsProven sync
     /// Which count each `Shared` value gets, and the functions written once
-    /// per representation (`sharing::analyse_program`, ADR-threads-v1 D4).
-    fn shared(ref self, own: ref Ledger) -> Sharing sync
+    /// per representation (`sharing::analyse_program`, ADR-threads-v1 D4),
+    /// with the check's `facts`: which child tasks may run on the pool
+    /// (ADR-async-v7 D20, #3042).
+    fn shared(ref self, own: ref Ledger, facts: ref CheckFacts) -> Sharing sync
     /// Whether a body may hold type parameters (`Seeds::is_empty`, negated).
     fn has_seeds(ref self) -> bool sync
     fn seeded_calls(ref self) -> collections::BTreeMap[String, (i64, i64)] sync
@@ -126,7 +128,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](host: ref H,
     // ADR-037 D7: which count each `Shared` value gets. Computed over the
     // whole unit, because a count belongs to an allocation and a handle's
     // class may reach into another function.
-    let shared = host.shared(own_contracts)
+    let shared = host.shared(own_contracts, propagation)
 
     // ADR-055 D6, before `own_contracts` is moved into place.
     let made_graphs = graphs ?? emit_contracts_package_graphs(units, own_contracts)
