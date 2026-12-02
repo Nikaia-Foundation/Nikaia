@@ -2233,6 +2233,15 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
             walk.handed_back = before;
             flow_result(given, &kinds, ask, walk);
         },
+        Stmt::Emit(given) => {
+            tie_leaves(given, -1, None, true, ask, walk);
+            let before = walk.handed_back;
+            walk.handed_back = handed_struct(given);
+            walk.tail_back = true;
+            tier_expr(given, ask, walk);
+            walk.tail_back = false;
+            walk.handed_back = before;
+        },
         Stmt::Expr(expr) => {
             let before = walk.handed_back;
             let stored = stored_struct(expr, ask, walk);
@@ -4805,6 +4814,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         let mut at: i64 = 0;
         for arg in args.iter() {
             if at < given.len() as i64 && unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still && !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) { kept_unseen(arg, ask, walk); }
+            if !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) { owned_literal_lets(arg, ask, walk); }
             if !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) {
                 let handed = handed_parameter(Some(arg), ask, &walk);
                 if handed.is_some() { walk.flows.handed_beyond.insert(nikaia_std::index::or(handed, || "".into())); }

@@ -1,4 +1,5 @@
 == not recorded
+Perf: basis callgrind-x86_64
 PERF a 1010 1000 +1.00 not recorded
 PERF b.nikaia 500 0 new not recorded
 PERF b.rust 400 0 new not recorded
@@ -6,6 +7,7 @@ RATIO b 1.25
 Perf: red a b.nikaia b.rust
 exit 1
 == bless
+Perf: basis callgrind-x86_64
 PERF a 1010 1000 +1.00 not recorded
 PERF b.nikaia 500 0 new not recorded
 PERF b.rust 400 0 new not recorded
@@ -14,17 +16,29 @@ Perf: blessed 3 rows
 exit 0
 # a stand-in baseline
 build touch {work}/built
+on nobasis build false
 row a compile 1010 2 2c8b08da5ce60398 echo one
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
-row b.rust run 400 1.5 f6936912184481f5 echo three
+on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
 == within
+Perf: basis callgrind-x86_64
 PERF a 1010 1010 +0.00
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
 RATIO b 1.25
 Perf: green
 exit 0
+== under
+Perf: basis callgrind-x86_64
+PERF a 900 1010 -10.89 under 10%
+PERF b.nikaia 460 500 -8.00
+PERF b.rust 359 400 -10.25 under 10%
+RATIO b 1.28
+Perf: stale a b.rust (more than 10 % under the baseline: re-record them)
+Perf: green
+exit 0
 == over
+Perf: basis callgrind-x86_64
 PERF a 1031 1010 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 407 400 +1.75 over 1.5%
@@ -32,10 +46,52 @@ RATIO b 1.23
 Perf: red a b.rust
 exit 1
 == only rust
+Perf: basis callgrind-x86_64
 PERF b.rust 407 400 +1.75 over 1.5%
 Perf: red b.rust
 exit 1
+== counter: not recorded
+Perf: basis perf-aarch64
+PERF a 1010 0 new not recorded
+PERF b.nikaia 500 0 new not recorded
+Perf: red a b.nikaia
+exit 1
+== counter: bless
+Perf: basis perf-aarch64
+PERF a 1010 0 new not recorded
+PERF b.nikaia 500 0 new not recorded
+Perf: blessed 2 rows
+exit 0
+# a stand-in baseline
+build touch {work}/built
+on nobasis build false
+row a compile 1010 2 2c8b08da5ce60398 echo one
+count perf-aarch64 a 1010
+row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
+count perf-aarch64 b.nikaia 500
+on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
+== counter: within
+Perf: basis perf-aarch64
+PERF a 1010 1010 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+== counter: over
+Perf: basis perf-aarch64
+PERF a 1031 1010 +2.08 over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: red a
+exit 1
+== callgrind after the counter's bless
+Perf: basis callgrind-x86_64
+PERF a 1010 1010 +0.00
+PERF b.nikaia 500 500 +0.00
+PERF b.rust 400 400 +0.00
+RATIO b 1.25
+Perf: green
+exit 0
 == another output
+Perf: basis callgrind-x86_64
 PERF a 1000 1010 -0.99 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
@@ -43,5 +99,6 @@ RATIO b 1.25
 Perf: red a
 exit 1
 == a build fails
+Perf: basis callgrind-x86_64
 Perf: error build: false
 exit 2
