@@ -126,15 +126,15 @@ pub(crate) const BP_TRACE_WRITE: i64 = 7;
 pub(crate) const BP_NOTHING_HELD: i64 = 8;
 
 pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) {
-    let whole = "";
+    let whole: String = String::from("");
     let around = context.around.clone();
     let returns = context.returns.copy_owned();
     context.questions = vec![];
-    if !keep(whole, 0, &vec![], BP_NOTHING_HELD) {
-        keep(whole, 0, &vec![], BP_TRACE_START);
-        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-        if keep(whole, 0, &context.questions, BP_TRACE_ADOPT) {
+    if !keep(&whole, 0, &vec![], BP_NOTHING_HELD) {
+        keep(&whole, 0, &vec![], BP_TRACE_START);
+        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
+        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
+        if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
             context.questions = vec![];
             return;
         }
@@ -142,10 +142,10 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
     context.around = around;
     context.returns = returns;
     context.questions = vec![];
-    keep(whole, 0, &vec![], BP_TRACE_START);
-    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_SEARCH, arena, known, goal) });
-    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(whole, 0, BP_SEARCH, arena, known, goal) });
-    keep(whole, 0, &context.questions, BP_TRACE_WRITE);
+    keep(&whole, 0, &vec![], BP_TRACE_START);
+    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) });
+    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) });
+    keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
     context.questions = vec![];
 }
 

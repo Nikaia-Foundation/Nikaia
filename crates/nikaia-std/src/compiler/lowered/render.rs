@@ -65,8 +65,8 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     }
     let mut bar = spaces(gutter + 1);
     bar.push_str(" |");
-    let level = if shown.warning { "warning" } else { "error" };
-    let mut out = headed(level, &shown.code);
+    let level: String = if shown.warning { String::from("warning") } else { String::from("error") };
+    let mut out = headed(&level, &shown.code);
     out.push_str(": ");
     out.push_str(&said(&shown.message));
     out.push('\n');
