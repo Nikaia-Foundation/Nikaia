@@ -4,9 +4,9 @@ throws = ["?"]
 signature = "(n: u64)"
 [fn."keeper::nested"]
 keeps = ["pair"]
-signature = "(pair: (String?, ref Array[u8])) -> u64"
+signature = "(keep pair: (String?, ref Array[u8])) -> u64"
 [fn."keeper::owns_pair"]
 keeps = ["pair"]
-signature = "(pair: (Vec[u8], u64)) -> u64"
+signature = "(keep pair: (Vec[u8], u64)) -> u64"
 [fn."keeper::sums"]
 signature = "(pair: (u64, u64)) -> u64"

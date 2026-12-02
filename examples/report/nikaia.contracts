@@ -15,7 +15,7 @@ throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[Entry]"
+signature = "(keep input: ?) -> Vec[Entry]"
 
 [fn."main"]
 throws = ["io::IoError"]

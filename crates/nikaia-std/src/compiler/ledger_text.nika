@@ -180,8 +180,9 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
         out.push_str(f"throws = \"throws({names})\"\n")
     }
     // **In Nikaia's spelling** (ADR-251 D4): what the result points into is
-    // written `ref(a | b)` in the signature's result, and the receiver as the
-    // source writes it. `returns` and `mutates` are written only where the
+    // written `-> T from a | b` where the whole result is the view, else
+    // `ref(a | b)` in the signature's result (ADR-views-v4 D10), a kept
+    // parameter `keep`, and the receiver as the source writes it. `returns` and `mutates` are written only where the
     // signature has no place for them.
     let spelled = spelled_of(name, contract)
     let mut borrows_said = false
@@ -313,7 +314,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 
 fn spelled_of(name: ref String, contract: ref FnContract) -> Spelled? {
     let signature = contract.signature ?? return null
-    return spell(signature.text(), name, contract.borrows, contract.mutates)
+    return spell(signature.text(), name, contract.borrows, contract.keeps, contract.mutates)
 }
 
 fn claims_text(key: ref String, claims: ref Vec[String]) -> String {

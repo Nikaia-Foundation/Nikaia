@@ -2011,6 +2011,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     }
     let streams = check_core_a_stream_walk(world, iter);
     let lent_parts = check_core_stmt_lent_walk_parts(&state, world, iter, bindings.len() as i64, shape);
+    let parts_of_a_lent_item = bindings.len() > 1 && shape.is_empty() && lent_parts.is_empty() && check_core_stmt_a_lending_walk(&state, iter);
     let mut frame: Vec<CheckLocal> = vec![];
     let mut at: i64 = 0;
     frame.reserve(bindings.iter().size_hint().0); for b in bindings.iter() {
@@ -2039,6 +2040,16 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let named = matches!(element, Ty::Named { .. });
         let mut bound = element.clone();
         if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
+        let walk_lent = parts_of_a_lent_item || (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) };
+        let an_option_viewed = match element {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match *inner {
+                Ty::Named { view, .. } => !view,
+                _ => false,
+            } },
+            _ => false,
+        };
+        let option_lent = (lent || lent_by_a_call || walk_lent) && !mutable && name != "_" && !mut_view && !copied && !an_option_that_copies && an_option_viewed;
+        if option_lent { bound = view_of_type(&element); }
         let id = state.a_new_binding();
         if streams { state.flow.stream_lines.insert(id); }
         if !lent && name != "_" && (state.flow.lent_walks.contains(&(id_of(iter) as i64)) || element.is_a_view()) && check_owned_text(&bound) { state.flow.lent_text_params.insert(id); }
@@ -2048,7 +2059,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let mut local = CheckLocal::free(name, bound, id);
         local.written_mut = name_mut;
         if mut_view { local.view_of = nikaia_std::index::or(dotted_path(world, iter), || "".into()); }
-        local.lent = lent && !mut_view && !copied && !a_view;
+        local.lent = lent && !mut_view && !copied && !a_view || option_lent;
         if lent_by_the_walk { state.flow.walk_lent_tuples.insert(id); }
         if !name_mut { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Loop, over: nikaia_std::block::Text::from(walked_list.to_string()) }); }
         frame.push(local);

@@ -2848,6 +2848,9 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // a `Vec[(String, Bytes?)]` hands `&(String, Option<Bytes>)` below, as a
     // walk over the place does, though a tuple's type has no view to say so.
     let lent_parts = check_core_stmt_lent_walk_parts(state, world, iter, bindings.len() as i64, shape)
+    // **And so is each part of a lent tuple the head takes apart** (#2902):
+    // `for (s, b) in v.iter()` binds views of the parts of `&(String, Option<Bytes>)`.
+    let parts_of_a_lent_item = bindings.len() > 1 && shape.len() == 0 && lent_parts.len() == 0 && check_core_stmt_a_lending_walk(state, iter)
     let mut frame: Vec[CheckLocal] = []
     let mut at = 0
     for b in bindings {
@@ -2903,6 +2906,23 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named {
             bound = view_of_type(element)
         }
+        // **A lent option of a value that does not copy is a view of it**
+        // (#2902, Part I 6.5): `for b in v` over a `ref Vec[Bytes?]` binds
+        // `ref Bytes?` (`&Option<Bytes>` below), so `b ?? Bytes([])` reads
+        // `b` and a fallback made there goes into a slot, and `b` handed to a
+        // keeper is a view of it (`NK1102`), never the option taken out.
+        let walk_lent = parts_of_a_lent_item || (lent_parts.len() > at - 1 && lent_parts[at - 1])
+        let an_option_viewed = match element {
+            Ty::Nullable(inner) => match inner {
+                Ty::Named { view, .. } => !view,
+                else => false,
+            },
+            else => false,
+        }
+        let option_lent = (lent || lent_by_a_call || walk_lent) && !mutable && name != "_" && !mut_view && !copied && !an_option_that_copies && an_option_viewed
+        if option_lent {
+            bound = view_of_type(element)
+        }
         let id = state.a_new_binding()
         if streams {
             state.flow.stream_lines.insert(id)
@@ -2927,7 +2947,9 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         if mut_view {
             local.view_of = dotted_path(world, iter) ?? ""
         }
-        local.lent = lent && !mut_view && !copied && !a_view
+        // A viewed option is lent as a match binds one: handed to a `ref
+        // Bytes?` it is opened, `b.as_deref()` (#2902).
+        local.lent = lent && !mut_view && !copied && !a_view || option_lent
         if lent_by_the_walk {
             state.flow.walk_lent_tuples.insert(id)
         }
