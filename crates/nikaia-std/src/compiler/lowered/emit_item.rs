@@ -670,7 +670,7 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
             plain = emit_renamed_lifetime(&plain, &format!("'a{}", n), "'a");
             n += 1;
         }
-        let copied = match emit_item_copied_field(&format!("self.{}", field), &plain, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let copied = match emit_item_copied_field(format!("self.{}", field), &plain, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         parts.push(format!("{}: {}", field, copied));
     }
     let a = nikaia_std::block::Text::from(own.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
@@ -678,14 +678,18 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
     format!("impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    {}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {}<{}> {{\n        {} {{ {} }}\n    }}\n}}\n", a, name, a, vis, name, target, name, nikaia_std::block::Text::from(parts.join(", ")))
 }
 
-pub(crate) fn emit_item_copied_field(at: &str, ty: &str, borrowing: &collections::BTreeSet<String>) -> Option<String> {
-    if !ty.contains("'a") { return Some(format!("{}.clone()", at)); }
+pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collections::BTreeSet<String>) -> Option<String> {
+    if !ty.contains("'a") {
+        let scalars = vec!["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char"];
+        if nikaia_std::list::contains(&scalars, &ty) { return Some(at); }
+        return Some(format!("{}.clone()", at));
+    }
     if ty == "&'a str" { return Some(format!("keep.copied({})", at)); }
     let either = "nikaia_std::either_text::EitherText<'a>";
     if ty == either { return Some(format!("nikaia_std::either_text::EitherText::from(keep.copied(&{}))", at)); }
     let inner = nikaia_std::index::or(emit_item_copied_inner(ty, "Option<"), || nikaia_std::index::or(emit_item_copied_inner(ty, "Vec<"), || "".into()).into());
     if !inner.is_empty() {
-        let element = match emit_item_copied_field("(*__nikaia_one)", &inner, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let element = match emit_item_copied_field(String::from("(*__nikaia_one)"), &inner, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" };
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" };
         return Some(format!("{}.{}().map(|__nikaia_one| {}){}", at, walked, element, collected));

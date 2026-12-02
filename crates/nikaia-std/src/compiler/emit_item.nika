@@ -949,6 +949,12 @@ fn emit_item_copied(name: String, lifetimes: i64, fields: ref Vec[(String, Strin
 /// One field's copy for `__copied`, or nothing where it has none.
 fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BTreeSet[String]) -> String? {
     if !ty.contains("'a") {
+        // A scalar copies by itself; `.clone()` on it is the lint
+        // `clone_on_copy` in the Rust the unit becomes.
+        let scalars = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char"]
+        if scalars.contains(ty) {
+            return at
+        }
         return f"{at}.clone()"
     }
     if ty == "&'a str" {
