@@ -147,7 +147,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
                 let delta = loop_constant_step(arena, name, value);
                 if delta.is_none() {
                     unsteady.insert(nikaia_std::block::Text::from(name.to_string()));
-                    if loop_steps_by_a_pick(arena, name, value) { ranged.insert(nikaia_std::block::Text::from(name.to_string())); }
+                    if loop_steps_by_a_pick(arena, name, value) || loop_steps_to_a_made_up(&arena, value, &end.path.constraints) { ranged.insert(nikaia_std::block::Text::from(name.to_string())); }
                 } else {
                     let mut seen = nikaia_std::index::or(steps.remove(nikaia_std::index::as_text(&name)), || vec![].into());
                     seen.push(nikaia_std::index::or(delta, || 0));
@@ -193,6 +193,13 @@ pub(crate) fn loop_steps_by_a_pick(arena: &mut logic::TermArena, name: &str, val
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     arena.variables(difference, &mut read);
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("min~") || n.starts_with("max~") }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn loop_steps_to_a_made_up(arena: &logic::TermArena, value: i64, constraints: &[i64]) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    arena.variables(value, &mut read);
+    if read.is_empty() || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |n| { n.contains('~') }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match constraints.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { arena.mentions(c, n) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn loop_constant_step(arena: &mut logic::TermArena, name: &str, value: i64) -> Option<i64> {
@@ -382,7 +389,12 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     let mut entered = head.clone();
     for part in loop_read_parts(arena, cond, &head, ints, &mut &mut *pinned, words, true) { entered.constraints.push(part); }
     let mut inner: Vec<LoopEnd> = vec![];
-    if loop_block(arena, body, &vec![entered], &mut inner, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone).is_none() { return false; }
+    let live = match loop_block(arena, body, &vec![entered], &mut inner, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let kept = loop_inner_facts(arena, cond, path, &head, &live, &inner, &assigned, ints, &mut &mut *pinned, words);
+    for fact in kept.iter() {
+        let fact = nikaia_std::num::value(fact);
+        head.constraints.push(fact);
+    }
     next.reserve(inner.iter().size_hint().0); for end in inner.iter() {
         if end.kind != "break" { continue; }
         let mut out = head.clone();
@@ -391,6 +403,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
             if assigned.contains(nikaia_std::index::as_text(&name)) { out.values.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&end.path.values, name), || value)); }
         }
         out.constraints = end.path.constraints.copy_owned();
+        out.constraints.extend(kept.iter().cloned());
         out.asserted = end.path.asserted.copy_owned();
         next.push(out);
     }
@@ -400,6 +413,83 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
         next.push(out);
     }
     true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn loop_inner_facts(arena: &mut logic::TermArena, cond: &Expr, before: &LoopPath, head: &LoopPath, live: &[LoopPath], inner: &[LoopEnd], assigned: &collections::BTreeSet<String>, ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+    let mut facts: Vec<i64> = vec![];
+    let mut turns: Vec<LoopPath> = live.copy_owned();
+    for end in inner.iter() { if end.kind == "turn" { turns.push(end.path.clone()); } }
+    if turns.is_empty() { return facts; }
+    let mut moving: Vec<String> = vec![];
+    moving.reserve(assigned.iter().size_hint().0); for n in assigned.iter() {
+        let at_head = match *nikaia_std::index::get(&head.values, n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+        moving.push(match arena.at(at_head) {
+            logic::SolverTerm::Var(ref v) => nikaia_std::block::Text::from(v.to_string()),
+            _ => continue,
+        });
+    }
+    let mut guards: Vec<i64> = vec![];
+    for part in loop_read_parts(arena, cond, head, ints, &mut *pinned, words, true) { loop_atoms(arena, part, false, &mut guards); }
+    if guards.is_empty() {
+        let mut met: Vec<Vec<i64>> = vec![];
+        met.reserve(turns.iter().size_hint().0); for t in turns.iter() { met.push(t.constraints.copy_owned()); }
+        guards = loop_common_atoms(arena, &met);
+    }
+    for n in assigned.iter() {
+        let old = match *nikaia_std::index::get(&before.values, n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+        let at_head = match *nikaia_std::index::get(&head.values, n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+        let fresh = match arena.at(at_head) {
+            logic::SolverTerm::Var(ref v) => nikaia_std::block::Text::from(v.to_string()),
+            _ => continue,
+        };
+        let mut deltas: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        for t in turns.iter() {
+            let value = nikaia_std::index::or(*nikaia_std::index::get(&t.values, n), || at_head);
+            let d = loop_exact_step(&arena, &fresh, value);
+            if d.is_some() { deltas.push(nikaia_std::index::or(d, || 0)); }
+        }
+        if (deltas.len() as i64) != turns.len() as i64 { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d >= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { facts.push(arena.ge(at_head, old)); } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d <= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { facts.push(arena.le(at_head, old)); }
+        let k = *unsafe { nikaia_std::proven::read(&deltas, (0) as usize) };
+        if k == 0 || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d == k }) { __nikaia_found = false; break; } } __nikaia_found } } }) { continue; }
+        facts.reserve(guards.iter().size_hint().0); for g in guards.iter() {
+            let g = nikaia_std::num::value(g);
+            let bound = match loop_offset_bound(arena, g, &fresh, &moving) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+            arena.variables(bound.value, &mut read);
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.contains('~') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let reach = loop_reach(arena, bound.value, k);
+            let mut near: Option<i64> = None;
+            if k > 0 && bound.op == "<" { near = Some(arena.lt(at_head, reach)); } else if k > 0 && bound.op == "<=" { near = Some(arena.le(at_head, reach)); } else if k < 0 && bound.op == ">" { near = Some(arena.gt(at_head, reach)); } else if k < 0 && bound.op == ">=" { near = Some(arena.ge(at_head, reach)); }
+            let close = match near { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let unmoved = arena.equal(at_head, old);
+            facts.push(arena.or(vec![close, unmoved]));
+        }
+    }
+    facts
+}
+
+pub(crate) fn loop_exact_step(arena: &logic::TermArena, name: &str, value: i64) -> Option<i64> {
+    match arena.at(value) {
+        logic::SolverTerm::Var(ref v) => if v == name { Some(0) } else { None },
+        logic::SolverTerm::Add(a, b) => {
+            let right = arena.constant(b);
+            if right.is_some() {
+                let inner = match loop_exact_step(arena, name, a) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return inner.checked_add(nikaia_std::index::or(right, || 0));
+            }
+            let left = match arena.constant(a) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let inner = match loop_exact_step(arena, name, b) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            inner.checked_add(left)
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            let right = match arena.constant(b) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let inner = match loop_exact_step(arena, name, a) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            inner.checked_sub(right)
+        },
+        _ => None,
+    }
 }
 
 pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
@@ -535,19 +625,21 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
     let c = nikaia_std::index::or(record.problem.condition, || -1);
     let mut guards: Vec<i64> = vec![];
     if c >= 0 { loop_atoms(arena, c, false, &mut guards); }
+    if guards.is_empty() {
+        let mut met: Vec<Vec<i64>> = vec![];
+        met.reserve(record.turns.iter().size_hint().0); for turn in record.turns.iter() { met.push(turn.constraints.copy_owned()); }
+        guards = loop_common_atoms(arena, &met);
+    }
     for (name, k) in steady.iter() {
         let k = nikaia_std::num::value(k);
         for g in guards.iter() {
             let g = nikaia_std::num::value(g);
-            let bound = match loop_bound_of(&arena, g, name, &record.problem.state) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let bound = match loop_offset_bound(arena, g, name, &record.problem.state) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let op = nikaia_std::block::Text::from(bound.op.to_string());
             let e = bound.value;
             let here = arena.var(name);
             let before = arena.var(&loop_before_name(name, start));
-            let kc = arena.int(k);
-            let mut reach = arena.add(e, kc);
-            let constant = arena.constant(e);
-            if constant.is_some() { reach = arena.int(nikaia_std::index::or(constant, || 0) + k); }
+            let reach = loop_reach(arena, e, k);
             let mut near: Option<i64> = None;
             if k > 0 && op == "<" { near = Some(arena.lt(here, reach)); } else if k > 0 && op == "<=" { near = Some(arena.le(here, reach)); } else if k < 0 && op == ">" { near = Some(arena.gt(here, reach)); } else if k < 0 && op == ">=" { near = Some(arena.ge(here, reach)); }
             let n = match near { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1004,6 +1096,105 @@ pub(crate) fn loop_bound_of(arena: &logic::TermArena, c: i64, name: &str, state:
     if !turned { return Some(LoopBound { op: nikaia_std::block::Text::from(op.to_string()), value: other }); }
     let flipped = if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&("<")) { ">" } else if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&("<=")) { ">=" } else if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&(">")) { "<" } else { "<=" };
     Some(LoopBound { op: nikaia_std::block::Text::from(flipped.to_string()), value: other })
+}
+
+pub(crate) fn loop_offset_bound(arena: &mut logic::TermArena, c: i64, name: &str, state: &[String]) -> Option<LoopBound> {
+    let plain = loop_bound_of(&arena, c, name, state);
+    if plain.is_some() { return std::convert::identity(plain); }
+    let (op, left, right) = match arena.at(c) {
+        logic::SolverTerm::Lt(a, b) => ("<", a, b),
+        logic::SolverTerm::Le(a, b) => ("<=", a, b),
+        logic::SolverTerm::Gt(a, b) => (">", a, b),
+        logic::SolverTerm::Ge(a, b) => (">=", a, b),
+        _ => return None,
+    };
+    let mut turned = false;
+    let mut other = right;
+    let mut moved = loop_offset_of(&arena, left, name);
+    if moved.is_none() {
+        moved = loop_offset_of(&arena, right, name);
+        other = left;
+        turned = true;
+    }
+    let (offset, added) = match moved { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for s in state.iter() { if arena.mentions(other, s) || arena.mentions(offset, s) { return None; } }
+    let value = if added { arena.sub(other, offset) } else { arena.add(other, offset) };
+    if !turned { return Some(LoopBound { op: nikaia_std::block::Text::from(op.to_string()), value }); }
+    let flipped = if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&("<")) { ">" } else if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&("<=")) { ">=" } else if AsRef::<str>::as_ref(&(op)) == AsRef::<str>::as_ref(&(">")) { "<" } else { "<=" };
+    Some(LoopBound { op: nikaia_std::block::Text::from(flipped.to_string()), value })
+}
+
+pub(crate) fn loop_offset_of(arena: &logic::TermArena, term: i64, name: &str) -> Option<(i64, bool)> {
+    match arena.at(term) {
+        logic::SolverTerm::Add(a, b) => {
+            if arena.is_the_variable(a, name) && !arena.mentions(b, name) { return Some((b, true)); }
+            if arena.is_the_variable(b, name) && !arena.mentions(a, name) { return Some((a, true)); }
+            None
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            if arena.is_the_variable(a, name) && !arena.mentions(b, name) { return Some((b, false)); }
+            None
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn loop_reach(arena: &mut logic::TermArena, e: i64, k: i64) -> i64 {
+    let whole = arena.constant(e);
+    if whole.is_some() { return arena.int(nikaia_std::index::or(whole, || 0) + k); }
+    let mut base = e;
+    let mut offset: Option<i64> = None;
+    match arena.at(e) {
+        logic::SolverTerm::Add(a, b) => {
+            base = a;
+            offset = arena.constant(b);
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            base = a;
+            let v = arena.constant(b);
+            if v.is_some() { offset = Some(-nikaia_std::index::or(v, || 0)); }
+        },
+        _ => { },
+    }
+    let o = match offset { Some(__nikaia_value) => __nikaia_value, None => {
+        let kc = arena.int(k);
+        return arena.add(e, kc);
+    } };
+    let shift = o + k;
+    if shift == 0 { return base; }
+    if shift < 0 {
+        let back = arena.int(-shift);
+        return arena.sub(base, back);
+    }
+    let ahead = arena.int(shift);
+    arena.add(base, ahead)
+}
+
+pub(crate) fn loop_common_atoms(arena: &mut logic::TermArena, paths: &[Vec<i64>]) -> Vec<i64> {
+    let mut common: Vec<i64> = vec![];
+    if paths.is_empty() { return common; }
+    let mut texts: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    texts.reserve(paths.iter().size_hint().0); for constraints in paths.iter() {
+        let mut atoms: Vec<i64> = vec![];
+        for c in constraints.iter() {
+            let c = nikaia_std::num::value(c);
+            loop_atoms(arena, c, false, &mut atoms);
+        }
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for a in atoms.iter() {
+            let a = nikaia_std::num::value(a);
+            seen.insert(arena.text(a));
+        }
+        texts.push(seen);
+        if texts.len() == 1 { common = atoms; }
+    }
+    let mut kept: Vec<i64> = vec![];
+    for a in common.iter() {
+        let a = nikaia_std::num::value(a);
+        let text = arena.text(a);
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |seen| { seen.contains(nikaia_std::index::as_text(&text)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { kept.push(a); }
+    }
+    kept
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

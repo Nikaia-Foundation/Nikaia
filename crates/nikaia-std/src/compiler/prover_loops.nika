@@ -28,9 +28,10 @@ pub struct LoopRecord {
     /// **What one turn adds to each state name**, path by path, where every
     /// path adds a constant: the closed forms' and the intervals' input.
     pub steps: collections::BTreeMap[String, Vec[i64]],
-    /// **The state names a turn moves by a `min` or `max`** (#3085), whose
-    /// step is no constant: each stays on one side of its start, either
-    /// way, a guess proved or dropped as any is (D4).
+    /// **The state names a turn moves by a `min` or `max`** (#3085), or
+    /// sets to a value the path made up and tests (#3094), whose step is no
+    /// constant: each stays on one side of its start, either way, a guess
+    /// proved or dropped as any is (D4).
     pub ranged: collections::BTreeSet[String],
     /// **A `for` over a range's binding** (ADR-361 D1), the last state
     /// name: it starts at the range's start and goes up by one each turn.
@@ -231,7 +232,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
                 let delta = loop_constant_step(arena, name, value)
                 if delta == null {
                     unsteady.insert(name.clone())
-                    if loop_steps_by_a_pick(arena, name, value) {
+                    if loop_steps_by_a_pick(arena, name, value) || loop_steps_to_a_made_up(arena, value, end.path.constraints) {
                         ranged.insert(name.clone())
                     }
                 } else {
@@ -293,6 +294,19 @@ fn loop_steps_by_a_pick(mut arena: logic::TermArena, name: ref String, value: i6
     let mut read: collections::BTreeSet[String] = collections::BTreeSet()
     arena.variables(difference, read)
     return read.iter().any(fn(n) { n.starts_with("min~") || n.starts_with("max~") })
+}
+
+/// **Whether a turn sets a name to a value the path made up and tests**
+/// (#3094): `pos = q` past an inner loop that left `q` where nothing follows
+/// it, under `q > pos`. What it reads is only such names, one of them in
+/// `constraints`; a name forgotten untested is no guess worth a query.
+fn loop_steps_to_a_made_up(arena: ref logic::TermArena, value: i64, constraints: ref Vec[i64]) -> bool {
+    let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+    arena.variables(value, read)
+    if read.is_empty() || !read.iter().all(fn(n) { n.contains("~") }) {
+        return false
+    }
+    return read.iter().any(fn(n) { constraints.iter().any(fn(c) { arena.mentions(c, n) }) })
 }
 
 /// What a turn adds to `name` where `value` is it plus a constant: the same
@@ -604,8 +618,10 @@ fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr,
         entered.constraints.push(part)
     }
     let mut inner: Vec[LoopEnd] = []
-    if loop_block(arena, body, [entered], inner, state, ints, pinned, words, claims, throwing, holes_of, gone) == null {
-        return false
+    let live = loop_block(arena, body, [entered], inner, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return false
+    let kept = loop_inner_facts(arena, cond, path, head, live, inner, assigned, ints, pinned, words)
+    for fact in kept {
+        head.constraints.push(fact)
     }
     for end in inner {
         if end.kind != "break" {
@@ -618,6 +634,7 @@ fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr,
             }
         }
         out.constraints = end.path.constraints.clone()
+        out.constraints.extend(kept.clone())
         out.asserted = end.path.asserted.clone()
         next.push(out)
     }
@@ -632,6 +649,125 @@ fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr,
         next.push(out)
     }
     return true
+}
+
+/// **What holds at the head of an inner loop's last turn** (#3094), each
+/// fact true by how its turns move a name, read off the terms
+/// ([`loop_exact_step`]), so no query is asked: a name every
+/// turn moves by a constant of one sign stays on that side of where the
+/// outer path had it (`q >= pos` for `q += 4` from `q = pos`), and one moved
+/// by the same constant `k` on every turn, under a guard `q op e` (`q + 4 <=
+/// n`), ends within `k` past `e` or never moved (`q <= n || q == pos`).
+/// `before` is the outer path, `head` the last turn's head, `live` and the
+/// `turn` ends of `inner` the turns.
+fn loop_inner_facts(mut arena: logic::TermArena, cond: ref Expr, before: ref LoopPath, head: ref LoopPath, live: ref Vec[LoopPath], inner: ref Vec[LoopEnd], assigned: ref collections::BTreeSet[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext) -> Vec[i64] {
+    let mut facts: Vec[i64] = []
+    let mut turns: Vec[LoopPath] = live.clone()
+    for end in inner {
+        if end.kind == "turn" {
+            turns.push(end.path.clone())
+        }
+    }
+    if turns.is_empty() {
+        return facts
+    }
+    // The names the inner loop moves, by their value at the last head.
+    let mut moving: Vec[String] = []
+    for n in assigned {
+        let at_head = head.values[n] ?? continue
+        moving.push(match arena.at(at_head) {
+            logic::SolverTerm::Var(v) => v.clone(),
+            else => continue,
+        })
+    }
+    let mut guards: Vec[i64] = []
+    for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
+        loop_atoms(arena, part, false, guards)
+    }
+    if guards.is_empty() {
+        let mut met: Vec[Vec[i64]] = []
+        for t in turns {
+            met.push(t.constraints.clone())
+        }
+        guards = loop_common_atoms(arena, met)
+    }
+    for n in assigned {
+        let old = before.values[n] ?? continue
+        let at_head = head.values[n] ?? continue
+        let fresh = match arena.at(at_head) {
+            logic::SolverTerm::Var(v) => v.clone(),
+            else => continue,
+        }
+        let mut deltas: Vec[i64] = []
+        for t in turns {
+            let value = t.values[n] ?? at_head
+            let d = loop_exact_step(arena, fresh, value)
+            if d != null {
+                deltas.push(d ?? 0)
+            }
+        }
+        if deltas.len() != turns.len() {
+            continue
+        }
+        if deltas.iter().all(fn(d) { d >= 0 }) {
+            facts.push(arena.ge(at_head, old))
+        } else if deltas.iter().all(fn(d) { d <= 0 }) {
+            facts.push(arena.le(at_head, old))
+        }
+        let k = deltas[0]
+        if k == 0 || !deltas.iter().all(fn(d) { d == k }) {
+            continue
+        }
+        for g in guards {
+            let bound = loop_offset_bound(arena, g, fresh, moving) ?? continue
+            // A value a turn made up is that turn's, not the last head's.
+            let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+            arena.variables(bound.value, read)
+            if read.iter().any(fn(r) { r.contains("~") }) {
+                continue
+            }
+            let reach = loop_reach(arena, bound.value, k)
+            let mut near: i64? = null
+            if k > 0 && bound.op == "<" {
+                near = arena.lt(at_head, reach)
+            } else if k > 0 && bound.op == "<=" {
+                near = arena.le(at_head, reach)
+            } else if k < 0 && bound.op == ">" {
+                near = arena.gt(at_head, reach)
+            } else if k < 0 && bound.op == ">=" {
+                near = arena.ge(at_head, reach)
+            }
+            let close = near ?? continue
+            let unmoved = arena.equal(at_head, old)
+            facts.push(arena.or([close, unmoved]))
+        }
+    }
+    return facts
+}
+
+/// **What `value` adds to the variable `name`**, read off its shape:
+/// `name`, or a sum or difference of such a term and a constant. Not the
+/// guess [`loop_constant_step`] makes: what this gives is used unproved.
+fn loop_exact_step(arena: ref logic::TermArena, name: ref String, value: i64) -> i64? {
+    return match arena.at(value) {
+        logic::SolverTerm::Var(v) => if v == name { 0 } else { null },
+        logic::SolverTerm::Add(a, b) => {
+            let right = arena.constant(b)
+            if right != null {
+                let inner = loop_exact_step(arena, name, a) ?? return null
+                return inner.checked_add(right ?? 0)
+            }
+            let left = arena.constant(a) ?? return null
+            let inner = loop_exact_step(arena, name, b) ?? return null
+            inner.checked_add(left)
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            let right = arena.constant(b) ?? return null
+            let inner = loop_exact_step(arena, name, a) ?? return null
+            inner.checked_sub(right)
+        },
+        else => null,
+    }
 }
 
 /// **Whether `block` binds `name` again** (#2889): a `let`, `comptime`,
@@ -817,19 +953,23 @@ fn loop_candidates(mut arena: logic::TermArena, record: ref LoopRecord, proved: 
     if c >= 0 {
         loop_atoms(arena, c, false, guards)
     }
+    // A `while true` is bounded where every turn met the same test (#3094):
+    // `if q + 4 <= n { q += 4; continue }; break`.
+    if guards.is_empty() {
+        let mut met: Vec[Vec[i64]] = []
+        for turn in record.turns {
+            met.push(turn.constraints.clone())
+        }
+        guards = loop_common_atoms(arena, met)
+    }
     for (name, k) in steady {
         for g in guards {
-            let bound = loop_bound_of(arena, g, name, record.problem.state) ?? continue
+            let bound = loop_offset_bound(arena, g, name, record.problem.state) ?? continue
             let op = bound.op.clone()
             let e = bound.value
             let here = arena.var(name)
             let before = arena.var(loop_before_name(name, start))
-            let kc = arena.int(k)
-            let mut reach = arena.add(e, kc)
-            let constant = arena.constant(e)
-            if constant != null {
-                reach = arena.int((constant ?? 0) + k)
-            }
+            let reach = loop_reach(arena, e, k)
             let mut near: i64? = null
             if k > 0 && op == "<" {
                 near = arena.lt(here, reach)
@@ -1455,6 +1595,139 @@ fn loop_bound_of(arena: ref logic::TermArena, c: i64, name: ref String, state: r
     }
     let flipped = if op == "<" { ">" } else if op == "<=" { ">=" } else if op == ">" { "<" } else { "<=" }
     return LoopBound { op: flipped.clone(), value: other }
+}
+
+/// **`name op e` as [`loop_bound_of`] reads it, or where `name` stands
+/// with an offset** (#3094): `q + 4 <= n` is `q <= n - 4`, `q - 1 < n` is
+/// `q < n + 1`; the offset, as the other side, reads no state name.
+fn loop_offset_bound(mut arena: logic::TermArena, c: i64, name: ref String, state: ref Vec[String]) -> LoopBound? {
+    let plain = loop_bound_of(arena, c, name, state)
+    if plain != null {
+        return plain
+    }
+    let (op, left, right) = match arena.at(c) {
+        logic::SolverTerm::Lt(a, b) => ("<", a, b),
+        logic::SolverTerm::Le(a, b) => ("<=", a, b),
+        logic::SolverTerm::Gt(a, b) => (">", a, b),
+        logic::SolverTerm::Ge(a, b) => (">=", a, b),
+        else => return null,
+    }
+    let mut turned = false
+    let mut other = right
+    let mut moved = loop_offset_of(arena, left, name)
+    if moved == null {
+        moved = loop_offset_of(arena, right, name)
+        other = left
+        turned = true
+    }
+    let (offset, added) = moved ?? return null
+    for s in state {
+        if arena.mentions(other, s) || arena.mentions(offset, s) {
+            return null
+        }
+    }
+    // `name + offset op other` is `name op other - offset`.
+    let value = if added { arena.sub(other, offset) } else { arena.add(other, offset) }
+    if !turned {
+        return LoopBound { op: op.clone(), value: value }
+    }
+    let flipped = if op == "<" { ">" } else if op == "<=" { ">=" } else if op == ">" { "<" } else { "<=" }
+    return LoopBound { op: flipped.clone(), value: value }
+}
+
+/// `term` as `name + offset` (`true`) or `name - offset` (`false`): the
+/// offset's place, where it is one.
+fn loop_offset_of(arena: ref logic::TermArena, term: i64, name: ref String) -> (i64, bool)? {
+    return match arena.at(term) {
+        logic::SolverTerm::Add(a, b) => {
+            if arena.is_the_variable(a, name) && !arena.mentions(b, name) {
+                return (b, true)
+            }
+            if arena.is_the_variable(b, name) && !arena.mentions(a, name) {
+                return (a, true)
+            }
+            null
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            if arena.is_the_variable(a, name) && !arena.mentions(b, name) {
+                return (b, false)
+            }
+            null
+        },
+        else => null,
+    }
+}
+
+/// `e + k`, with a constant offset of `e` folded in: `n - 4` and `4` reach
+/// `n`.
+fn loop_reach(mut arena: logic::TermArena, e: i64, k: i64) -> i64 {
+    let whole = arena.constant(e)
+    if whole != null {
+        return arena.int((whole ?? 0) + k)
+    }
+    let mut base = e
+    let mut offset: i64? = null
+    match arena.at(e) {
+        logic::SolverTerm::Add(a, b) => {
+            base = a
+            offset = arena.constant(b)
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            base = a
+            let v = arena.constant(b)
+            if v != null {
+                offset = -(v ?? 0)
+            }
+        },
+        else => {},
+    }
+    let o = offset ?? {
+        let kc = arena.int(k)
+        return arena.add(e, kc)
+    }
+    let shift = o + k
+    if shift == 0 {
+        return base
+    }
+    if shift < 0 {
+        let back = arena.int(-shift)
+        return arena.sub(base, back)
+    }
+    let ahead = arena.int(shift)
+    return arena.add(base, ahead)
+}
+
+/// **The comparisons every path met** (#3094), as [`loop_atoms`] reads
+/// each path's constraints: those of the first path found, by their text,
+/// among every other's.
+fn loop_common_atoms(mut arena: logic::TermArena, paths: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut common: Vec[i64] = []
+    if paths.is_empty() {
+        return common
+    }
+    let mut texts: Vec[collections::BTreeSet[String]] = []
+    for constraints in paths {
+        let mut atoms: Vec[i64] = []
+        for c in constraints {
+            loop_atoms(arena, c, false, atoms)
+        }
+        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+        for a in atoms {
+            seen.insert(arena.text(a))
+        }
+        texts.push(seen)
+        if texts.len() == 1 {
+            common = atoms
+        }
+    }
+    let mut kept: Vec[i64] = []
+    for a in common {
+        let text = arena.text(a)
+        if texts.iter().all(fn(seen) { seen.contains(text) }) {
+            kept.push(a)
+        }
+    }
+    return kept
 }
 
 /// A comparison's operator and its other side: a term, or a constant.
