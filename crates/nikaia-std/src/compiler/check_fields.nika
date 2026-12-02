@@ -50,6 +50,11 @@ impl CheckState {
                 self.facts.boxed_reads.insert(fact_key(expr))
             }
         }
+        // **`s?.bytes` of a `String?` is the text's bytes, as a `Bytes?`**
+        // (ADR-320 D11, #2911): borrowed from the text, as `s.bytes` is.
+        if (ty == "String" || ty == "str") && field == "bytes" {
+            return Ty::Nullable(check_core_places_a_named_field(self, world, expr, inner, ty, field, span))
+        }
         let fields = self.fields_of(world, ty) ?? return Ty::Unknown
         let mut found: FieldContract? = null
         for each in fields {
