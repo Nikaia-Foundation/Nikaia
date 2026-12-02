@@ -4805,6 +4805,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         let mut at: i64 = 0;
         for arg in args.iter() {
             if at < given.len() as i64 && unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still && !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) { kept_unseen(arg, ask, walk); }
+            if !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) { owned_literal_lets(arg, ask, walk); }
             if !lent_at.contains(nikaia_std::index::AsKey::as_key(&at)) {
                 let handed = handed_parameter(Some(arg), ask, &walk);
                 if handed.is_some() { walk.flows.handed_beyond.insert(nikaia_std::index::or(handed, || "".into())); }
