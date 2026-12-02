@@ -513,11 +513,7 @@ pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverSco
             }
         } else {
             let written = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let counted = match written {
-                Expr::ListLit { .. } => length_given(&mut walk.arena, words, written, &scope, &walk.state.pinned),
-                Expr::ListRepeat { .. } => length_given(&mut walk.arena, words, written, &scope, &walk.state.pinned),
-                _ => None,
-            };
+            let counted = prover_length_of(walk, written, &scope, words);
             if counted.is_some() {
                 let length = length_of(&path);
                 scope.ints.insert(nikaia_std::block::Text::from(length.to_string()));
@@ -3876,7 +3872,15 @@ pub(crate) fn prover_entry_properties(walk: &mut ProverWalk, scope: &mut ProverS
 pub(crate) fn prover_claims_then_value(block: &Block, words: &winnow_grammar::InternerContext) -> bool {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     if last < 0 { return false; }
-    for k in 0..last { if !prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node, words) { return false; } }
+    let first = match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+        Stmt::Let { names, mutable, value, .. } => { let mutable = *mutable; match value {
+            Expr::StructLit { .. } => last > 0 && names.len() == 1 && !mutable,
+            _ => false,
+        } },
+        _ => false,
+    };
+    let from: i64 = if first { 1 } else { 0 };
+    for k in from..last { if !prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node, words) { return false; } }
     matches!(unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node, Stmt::Expr(_))
 }
 

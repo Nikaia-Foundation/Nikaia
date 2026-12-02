@@ -793,6 +793,11 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
                 _ => return None,
             }
         },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !args.is_empty() || words.resolve(method) != "clone" { return None; }
+            return length_given(arena, words, receiver, scope, pinned);
+        },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             if args.len() != 1 { return None; }
