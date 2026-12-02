@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1579] — 2026-12-01
+
+**A block that is the group of its own async e runs as an async { } group (#3052)**
+- Fixed: a bare `async e` in a lambda's body or a branch with no `async { … }` around it runs with that block as its group, which waits for its tasks at its end; it was refused with "can't translate `async e` yet where its group is a block inside the function" (#3052).
+
 ## [0.0.1578] — 2026-12-01
 
 **Builders' changes (#2931)**

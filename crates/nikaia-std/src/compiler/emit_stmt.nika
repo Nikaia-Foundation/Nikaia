@@ -2174,6 +2174,9 @@ impl EmitState {
         if is_return && !self.facts.wrapped.contains_key(node_key(expr)) && !self.facts.some_tails.contains(node_key(expr)) && self.either_into_owned(world, expr, scope.function, at) {
             out.push(".into()")
         }
+        if !is_return && walk.owned_either_tails.contains(node_key(expr)) {
+            out.push(".into()")
+        }
         // `if x { … };` is legal and noisy; a block-shaped statement ends where
         // its brace does. `async { … }` is not one: it is written as the call
         // of `task::group` (ADR-async-v7 D9), which a `;` ends.

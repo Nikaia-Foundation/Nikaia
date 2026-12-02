@@ -2429,7 +2429,14 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     }
     state.failing_cleanups_settled();
     if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
-    if ends_group.is_some() { state.tasks_meet_on_nothing(world, block, nikaia_std::index::or(ends_group, || 0)); }
+    if ends_group.is_some() {
+        state.tasks_meet_on_nothing(world, block, nikaia_std::index::or(ends_group, || 0));
+        let own = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::index::get(&block.stmts, 0).span.start as i64) };
+        if nikaia_std::index::or(ends_group, || 0) == own && nikaia_std::index::or(match state.flow.barrier.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()) == "lambda" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match state.facts.async_waits.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |wait| { wait.group == own }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.a_pause(&CheckPause { what: String::from("a block whose `async` tasks it waits for"), unpromised: None, before_walk: String::from("Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause."), before_door: String::from("Start the tasks before taking the lock and pass their values in.") }, &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span); }
+    }
     check_core_view_lists_end(state, world, block);
     check_core_place_in_block(state, world, block);
     check_core_place_boxes(state, world, block);

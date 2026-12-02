@@ -145,7 +145,7 @@ impl EmitState {
             walk.async_pausing = outer_pausing;
             walk.async_pending = vec![];
             walk.async_handles.clear();
-            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses (#988)."), at: Some(i64::from(nikaia_std::index::get(&body.stmts, 0).span.start)) }, &"emit_function_grouped")); }
+            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses."), at: Some(i64::from(nikaia_std::index::get(&body.stmts, 0).span.start)) }, &"emit_function_grouped")); }
             let name = emit_async_group_name(group);
             let grouped = group_throws && self.emit_async_tasks_channel(&group_channel) == group_channel;
             let raised = group_throws && !grouped;
