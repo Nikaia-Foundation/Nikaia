@@ -26,7 +26,7 @@ pub async fn project_git_resolve(manifest: &ManifestFile, recorded: &collections
         };
         let checkout = project_git_checkout(cache, &git.url, &git.rev).await?;
         let hash = project_git_hash(&checkout, &git.rev, &git.subdir).await?;
-        match recorded.get(name) {
+        match recorded.get(nikaia_std::index::as_text(&name)) {
             None => { },
             Some(pin) => { if pin.url == git.url && pin.rev == git.rev && pin.subdir == git.subdir && pin.hash != hash { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` from {} at {} is not what `nikaia.lock` pinned: the lock says {}, and the fetched files give {}. Either the repository's files or the cache's copy of them changed: remove {} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.", name, git.url, git.rev, pin.hash, hash, nikaia_std::fs::path::display(&(checkout)))), &"project_git_resolve")); } },
         }
@@ -127,7 +127,7 @@ pub(crate) async fn project_git_hash(checkout: &std::path::Path, rev: &str, subd
         if mode == "120000" { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in {} is a symbolic link, which a Nikaia package does not hold (ADR-registry-1 D4).", relative, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
         if mode != "100644" && mode != "100755" { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in {} is no file (mode {}), which a Nikaia package does not hold (ADR-registry-1 D4).", relative, nikaia_std::fs::path::display(&(checkout)), mode)), &"project_git_hash")); }
         let lower = nikaia_std::block::Text::from(relative.to_lowercase());
-        match folded.get(&lower) {
+        match folded.get(nikaia_std::index::as_text(&lower)) {
             Some(other) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` and `{}` in {} differ only in case, which a case-insensitive file system makes one file (ADR-registry-1 D4).", relative, other, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); },
             None => { },
         }

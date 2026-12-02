@@ -245,7 +245,7 @@ impl EmitState {
             _ => return Ok(()),
         };
         let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let contract = match self.own_contracts.functions.get(&callee) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let borrows = contract.borrows.copy_owned();
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -594,7 +594,7 @@ impl EmitState {
             },
             _ => return true,
         };
-        let c = match self.own_contracts.functions.get(&scope.function) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         let mut at: i64 = 0;
         while at < signature.params.len() as i64 {
@@ -643,9 +643,9 @@ impl EmitState {
         }
         let mut queued = false;
         let mut wrapper: String = String::from("");
-        if self.facts.settle_fns.contains_key(&scope.function) {
+        if self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&scope.function)) {
             queued = true;
-            let failing = nikaia_std::index::or(self.facts.settle_fns.get(&scope.function), || false);
+            let failing = nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&scope.function)), || false);
             let kind = emit_settle_kind(host.overlaps_user_code());
             if failing && fallible && channel == "std::boxed::Box<dyn std::error::Error>" { wrapper = format!("nikaia_std::cleanup::branch_after::<{}, _, _, _>", kind); } else { wrapper = format!("nikaia_std::cleanup::branch::<{}, _, _>", kind); }
         }

@@ -33,7 +33,7 @@ pub fn impl_parameters(words: &winnow_grammar::InternerContext, target: &Type, d
     for slot in target.generics.iter() {
         if !slot.generics.is_empty() || slot.is_tuple || slot.is_view || slot.is_nullable { continue; }
         let name = words.resolve(slot.name);
-        if !is_offered(name) && !declared.contains(name) { out.push(nikaia_std::block::Text::from(name.to_string())); }
+        if !is_offered(name) && !declared.contains(nikaia_std::index::as_text(&name)) { out.push(nikaia_std::block::Text::from(name.to_string())); }
     }
     out
 }
@@ -107,7 +107,7 @@ pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, def
     let mut todo: Vec<String> = vec![nikaia_std::block::Text::from(entry.to_string())];
     while !todo.is_empty() {
         let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if !seen.contains(&at) {
+        if !seen.contains(nikaia_std::index::as_text(&at)) {
             seen.insert(nikaia_std::block::Text::from(at.to_string()));
             for r in definition.rules.iter() { if words.resolve(r.name) == at { for alt in r.alts.iter() { if grammar_pattern_interns(words, &alt.pattern.node, &rules, &mut todo) { return true; } } } }
         }
@@ -126,7 +126,7 @@ pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, p
         Pattern::Ref { name, args, .. } => {
             let name = *name;
             let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
-            if rules.contains(&called) {
+            if rules.contains(nikaia_std::index::as_text(&called)) {
                 todo.push(called);
                 return false;
             }
@@ -244,7 +244,7 @@ pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerCo
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for arg in args.iter() { names.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
     let mut nodes: Vec<logic::SolverTerm> = vec![];
-    let term = match lin_term(value, words, &mut |candidate| { names.contains(candidate) }, &mut |name| { nothing_pinned(name) }, &mut nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let term = match lin_term(value, words, &mut |candidate| { names.contains(nikaia_std::index::as_text(&candidate)) }, &mut |name| { nothing_pinned(name) }, &mut nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let text = logic::term_ledger_text(term, &mut |at| { (*nikaia_std::index::get(&nodes, nikaia_std::index::at(at))).clone() });
     let condition = format!("result == {}", text);
     let mut readable = names.copy_owned();
@@ -266,10 +266,11 @@ pub struct ComputedAt {
 
 pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], ledger: &mut Ledger) -> Vec<ComputedAt> {
     let declared: collections::BTreeSet<String> = units.iter().flat_map(|u| { types_declared_in(u.items, u.words) }).collect();
+    let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
-        let borrowing_names = nikaia_std::index::get(&borrowing, nikaia_std::index::at(u));
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, item) = __nikaia_item; 
             match &item.node {
@@ -307,7 +308,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                 },
                 Item::Enum { name, variants, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
-                    ledger.types.insert(view.text(name), declared_enum(view.words, view.aliases, variants, is_public, borrowing_names));
+                    ledger.types.insert(view.text(name), declared_enum(view.words, view.aliases, variants, is_public, &borrowing_names));
                 },
                 Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
                     let is_extern = *is_extern; let is_public = *is_public; let name = *name;
@@ -315,7 +316,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     let mut contract = TypeContract::empty();
                     contract.public = is_public;
                     if is_public { contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { written_expression(view.words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
-                    contract.tethered = tethered_fields(view.words, fields, borrowing_names);
+                    contract.tethered = tethered_fields(view.words, fields, &borrowing_names);
                     contract.fields = declared_fields(view.words, view.aliases, generics, fields, is_extern);
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, f) = __nikaia_item; 
@@ -411,11 +412,11 @@ pub struct LedgerDerives {
 pub(crate) fn ledger_derives(ledger: &mut Ledger, derives: &LedgerDerives) {
     let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.types.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for name in names.iter() {
-        let contract = match ledger.types.get_mut(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if derives.compares.contains(name) { contract.compares = true; }
-        if derives.equates.contains(name) { contract.equates = true; }
-        if derives.hashes.contains(name) { contract.hashes = true; }
-        if derives.copies.contains(name) { contract.copies = true; }
+        let contract = match ledger.types.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if derives.compares.contains(nikaia_std::index::as_text(&name)) { contract.compares = true; }
+        if derives.equates.contains(nikaia_std::index::as_text(&name)) { contract.equates = true; }
+        if derives.hashes.contains(nikaia_std::index::as_text(&name)) { contract.hashes = true; }
+        if derives.copies.contains(nikaia_std::index::as_text(&name)) { contract.copies = true; }
     }
 }
 
@@ -425,7 +426,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
     while grew {
         grew = false;
         for (from, to) in derives.code_hands.iter() {
-            if at_once.contains(to) && !at_once.contains(from) {
+            if at_once.contains(nikaia_std::index::as_text(&to)) && !at_once.contains(nikaia_std::index::as_text(&from)) {
                 at_once.insert(nikaia_std::block::Text::from(from.to_string()));
                 grew = true;
             }
@@ -435,7 +436,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
         let at = match nikaia_std::text::rfind(&one, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
         let key = one.before(at.start);
         let param = one.after(at.end);
-        let contract = match ledger.functions.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !nikaia_std::list::contains(&contract.at_once, &param) { contract.at_once.push(nikaia_std::block::Text::from(param.to_string())); }
     }
 }
@@ -497,7 +498,7 @@ pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger,
     for view in units.iter() {
         for item in view.items.iter() {
             let published = match expression_ensures(&item.node, view.words, &ledger, &mut |condition, readable| { host.reads_back(condition, readable) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let contract = match ledger.functions.get_mut(&published.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&published.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.ensures = vec![published.condition];
             contract.from = vec![String::from("return")];
         }

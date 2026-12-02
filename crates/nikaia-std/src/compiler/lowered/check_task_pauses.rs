@@ -15,7 +15,7 @@ impl CheckState {
         let at = span.start as i64;
         for name in held.iter() { self.facts.held_across_a_pause.insert((at, nikaia_std::block::Text::from(name.to_string()))); }
         for each in bound.iter() {
-            if held.contains(&each.0) {
+            if held.contains(nikaia_std::index::as_text(&each.0)) {
                 let verdict = crossing(&each.1, &Walking { own: world.own, library: world.library, into: Going::Ours });
                 if verdict.refused_part().is_some() {
                     let name = nikaia_std::block::Text::from(each.0.to_string());

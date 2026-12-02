@@ -917,7 +917,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
             _ => return,
         };
-        if !self.flow.lone_texts.contains(&name) || self.flow.mixed_text.contains(&name) { return; }
+        if !self.flow.lone_texts.contains(nikaia_std::index::as_text(&name)) || self.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) { return; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if !clone_of_a_let(&local) || !self.flow.clone_owners.contains(&local.id) || local.view_of != "" || local.lent || local.ty.is_a_view() || self.lent_here(&name) { return; }
         for arg in args.iter() {
@@ -957,7 +957,7 @@ impl CheckState {
         match copy {
             Ty::Named { name, view, .. } => {
                 let view = *view;
-                if view || name == "Shared" || name == "SharedMut" || self.type_parameters.contains_key(name) { return false; }
+                if view || name == "Shared" || name == "SharedMut" || self.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return false; }
             },
             Ty::Nullable(_) => { },
             Ty::Tuple(_) => { },
@@ -1013,7 +1013,7 @@ impl CheckState {
         let root = a_root_segment(&path);
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_block(body, world.words, &mut named);
-        if named.contains(&root) { return; }
+        if named.contains(nikaia_std::index::as_text(&root)) { return; }
         let mut copies = true;
         for item in items.iter() { if self.takes_away(world, &item.ty) { copies = false; } }
         if !copies {
@@ -1083,7 +1083,7 @@ impl CheckState {
         let mut at: i64 = 0;
         while at < self.flow.place_clones.len() as i64 {
             let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.flow.place_clones, (at) as usize) }.name.to_string());
-            if named.contains(&name) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == nikaia_std::index::get(&self.flow.place_clones, (at) as usize).binding { self.flow.place_clones[nikaia_std::index::at(at)].escaped = true; }
+            if named.contains(nikaia_std::index::as_text(&name)) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == nikaia_std::index::get(&self.flow.place_clones, (at) as usize).binding { self.flow.place_clones[nikaia_std::index::at(at)].escaped = true; }
             at += 1;
         }
     }
@@ -1198,7 +1198,7 @@ impl CheckState {
         names_in(chain, world.words, &mut read);
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_block(body, world.words, &mut named);
-        for name in read.iter() { if named.contains(name) && self.binding(name).is_some() { return; } }
+        for name in read.iter() { if named.contains(nikaia_std::index::as_text(&name)) && self.binding(name).is_some() { return; } }
         self.a_needless_collect(&check_span_at(world, iter, span), String::from("This list is built only to be walked once: the `for` can walk the sequence itself."), vec![String::from("A `for` walks a sequence one item at a time (Part I 3.3); every step of this one is pure and the loop names nothing it reads, so it runs the same without the list.")], String::from("Delete `.collect()`."), clone_deleted(world, iter, chain));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

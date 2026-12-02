@@ -90,7 +90,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn offers_as_a_module(&self, name: &str) -> bool { self.std_modules.contains(name) && !starts_with_a_capital(name) && !not_a_module(name) }
+    pub(crate) fn offers_as_a_module(&self, name: &str) -> bool { self.std_modules.contains(nikaia_std::index::as_text(&name)) && !starts_with_a_capital(name) && !not_a_module(name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_name_the_page_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) {

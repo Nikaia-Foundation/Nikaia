@@ -1,0 +1,49 @@
+// A type's rule over a `Bytes` field is proved where a literal builds the
+// value, and is a fact for each element a loop takes from a list of it
+// (ADR-369 D2, D3, #2890).
+
+struct Slot {
+    len: i64,
+    name: Bytes,
+    assert(len >= 0 && len <= name.len()),
+}
+
+struct Table {
+    slots: Vec[Slot],
+}
+
+fn empty() -> Slot {
+    return Slot { len: 0, name: Bytes([]) }
+}
+
+fn slot_of(buf: Bytes, pos: i64, len: i64) -> Slot {
+    assert(pos >= 0 && len >= 0 && pos + len <= buf.len())
+    return Slot { len: len, name: buf[pos..<pos + len].clone() }
+}
+
+fn total(all: Vec[Slot]) -> i64 {
+    let mut sum = 0
+    for t in all {
+        assert(t.len >= 0 && t.len <= t.name.len())
+        sum += t.len
+    }
+    return sum
+}
+
+fn merged(other: ref Table) -> i64 {
+    let mut sum = 0
+    for s in other.slots {
+        assert(s.len >= 0 && s.len <= s.name.len())
+        sum += s.len
+    }
+    return sum
+}
+
+fn main() throws {
+    let buf = Bytes([104, 101, 108, 108, 111])
+    let mut all: Vec[Slot] = []
+    all.push(empty())
+    all.push(slot_of(buf, 1, 3))
+    println(total(all))
+    println(merged(Table { slots: all }))
+}

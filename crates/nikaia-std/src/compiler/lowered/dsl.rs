@@ -77,7 +77,7 @@ pub(crate) fn shadow_types(words: &winnow_grammar::InternerContext, items: &[Spa
         if is_deferred(target, content) {
             let found = parameters(content);
             let named = type_name(&found);
-            if types.contains_key(&named) { continue; }
+            if types.contains_key(nikaia_std::index::as_text(&(&named))) { continue; }
             types.insert(named, found);
         }
     }
@@ -138,7 +138,7 @@ pub(crate) fn checked_body(body: &Block, words: &winnow_grammar::InternerContext
                 if names.len() != 1 { continue; }
                 let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let deferred = deferred_parameters(value, words);
-                if deferred.is_some() { bound.insert(text, nikaia_std::index::or(deferred, || vec![].into())); } else { bound.remove(&text); }
+                if deferred.is_some() { bound.insert(text, nikaia_std::index::or(deferred, || vec![].into())); } else { bound.remove(nikaia_std::index::as_text(&(&text))); }
             },
             _ => { },
         }
@@ -330,7 +330,7 @@ pub(crate) fn callee_name(func: &Expr, words: &winnow_grammar::InternerContext) 
 
 pub(crate) fn bound_subject(subject: &Expr, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     match subject {
-        Expr::Variable(name, _) => { let name = *name; if bound.contains_key(words.resolve(name)) { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) } else { None } },
+        Expr::Variable(name, _) => { let name = *name; if bound.contains_key(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) } else { None } },
         _ => None,
     }
 }

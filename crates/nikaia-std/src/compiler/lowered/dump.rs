@@ -106,7 +106,7 @@ pub(crate) fn dump_named(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(&format!(\"(f {{:?}})\", {}));\n", pad, expr)); };
         return None;
     }
-    if shapes.constants.contains_key(name) {
+    if shapes.constants.contains_key(nikaia_std::index::as_text(&name)) {
         let constructor = match *nikaia_std::index::get(&shapes.constants, name) { Some(__nikaia_value) => __nikaia_value, None => return uncrossable(ty, NO_FORM) };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(c {}\");\n", pad, constructor)); };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for __nikaia_part in nikaia_std::build_time::Parts::parts(&{}) {{\n", pad, expr)); };
@@ -116,7 +116,7 @@ pub(crate) fn dump_named(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
         return None;
     }
-    if shapes.enums.contains_key(name) { return dump_variants(shapes, ty, name, expr, depth, out); }
+    if shapes.enums.contains_key(nikaia_std::index::as_text(&name)) { return dump_variants(shapes, ty, name, expr, depth, out); }
     if name == "scalar" || name == "char" { return uncrossable(ty, &format!("a `{}` has no written form there yet; compute its code as a `u32` instead", name)); }
     dump_fields(shapes, ty, name, expr, depth, out)
 }

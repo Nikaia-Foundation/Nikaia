@@ -149,7 +149,7 @@ pub(crate) fn kind_an_update_only_replaces(world: &CheckWorld<'_, '_, '_, '_, '_
             },
             _ => { names_in_statement(&stmt.node, world.words, &mut mentioned); },
         }
-        if mentioned.contains(name) { read = true; }
+        if mentioned.contains(nikaia_std::index::as_text(&name)) { read = true; }
     }
     assigned && !read
 }
@@ -207,7 +207,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_length_that_fits_its_buffer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, wanted: &[(String, Ty)], given: &[Expr], found: &[Ty], span: &Span) {
-        if !self.foreign_names.contains(written) { return; }
+        if !self.foreign_names.contains(nikaia_std::index::as_text(&written)) { return; }
         let mut at: i64 = 0;
         while at < wanted.len() as i64 {
             self.a_buffer_and_its_count(world, written, wanted, given, found, at, span);
@@ -303,7 +303,7 @@ impl CheckState {
             Ty::Named { name, .. } => {
                 if kind_a_number_name(name) { return Some(String::from("number")); }
                 if name == "String" || name == "str" { return Some(String::from("text")); }
-                if name == "bool" || name == "char" || self.structs.contains_key(name) || self.enums.contains_key(name) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+                if name == "bool" || name == "char" || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
             },
             Ty::Pointed { item, slice, .. } => {
                 let item = nikaia_std::boxed::open(item); let slice = *slice;
@@ -332,7 +332,7 @@ impl CheckState {
     pub(crate) fn kind_a_variant_misfit(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], kind: &str) -> bool {
         if path.len() != 2 { return false; }
         let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        self.enums.contains_key(&owner) && owner != kind
+        self.enums.contains_key(nikaia_std::index::as_text(&owner)) && owner != kind
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -391,7 +391,7 @@ impl CheckState {
             MatchPattern::Tuple { path, parts } => {
                 if path.len() == 1 {
                     let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-                    if !self.enums.contains_key(&name) && !self.structs.contains_key(&name) { return Some(name); }
+                    if !self.enums.contains_key(nikaia_std::index::as_text(&name)) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) { return Some(name); }
                 }
                 for part in parts.iter() {
                     let found = self.kind_an_undeclared_call(world, part);

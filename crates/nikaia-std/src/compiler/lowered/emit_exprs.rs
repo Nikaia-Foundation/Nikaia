@@ -108,14 +108,14 @@ pub(crate) fn emit_unsigned(into: &str) -> Result<String, nikaia_std::error::Thr
 
 impl EmitState {
     pub(crate) fn keeps_code_at(&self, callee: &str, i: i64) -> bool {
-        let contract = self.own_contracts.functions.get(callee);
+        let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
         if contract.is_some() { return emit_keeps_code(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
         ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     pub(crate) fn runs_code_at(&self, callee: &str, i: i64) -> bool {
-        let contract = self.own_contracts.functions.get(callee);
+        let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
         if contract.is_some() { return emit_runs(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
@@ -123,7 +123,7 @@ impl EmitState {
         true
     }
     pub(crate) fn changes_at(&self, callee: &str, i: i64) -> bool {
-        let contract = self.own_contracts.functions.get(callee);
+        let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
         if contract.is_some() { return emit_changes(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
@@ -131,7 +131,7 @@ impl EmitState {
         true
     }
     pub(crate) fn changes_in_place(&self, function: &str, name: &str) -> bool {
-        let contract = match self.own_contracts.functions.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -141,7 +141,7 @@ impl EmitState {
     }
     pub(crate) fn copied_in_place(&self, function: &str, name: &str) -> bool {
         if !self.changes_in_place(function, name) { return false; }
-        let contract = match self.own_contracts.functions.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -169,7 +169,7 @@ impl EmitState {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let text = nikaia_std::block::Text::from(world.words.resolve(held).to_string());
-                if self.facts.walks_fields.contains_key(&text) { return Some(text); }
+                if self.facts.walks_fields.contains_key(nikaia_std::index::as_text(&text)) { return Some(text); }
             },
             _ => { },
         }
@@ -177,8 +177,8 @@ impl EmitState {
     }
     pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> bool {
         let constructor = format!("{}::new", name);
-        if self.declares_a_struct(name) { return self.own_contracts.functions.contains_key(&constructor); }
-        world.library.functions.contains_key(&constructor)
+        if self.declares_a_struct(name) { return self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)); }
+        world.library.functions.contains_key(nikaia_std::index::as_text(&constructor))
     }
     pub(crate) fn is_counted(&self, receiver: &Expr, method: &str, args: &[Expr]) -> bool { method == "count" && args.is_empty() && self.facts.counted.contains(&node_key(receiver)) }
     pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool {
@@ -236,8 +236,8 @@ impl EmitWalk {
         }
     }
     pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_>, function: &str, name: winnow_grammar::Symbol) -> bool {
-        let set = match self.nonnegative.get(function) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        set.contains(world.words.resolve(name))
+        let set = match self.nonnegative.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        set.contains(nikaia_std::index::as_text(&(world.words.resolve(name))))
     }
     pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
         let sums = matches!(op, BinaryOp::Add | BinaryOp::Mul);

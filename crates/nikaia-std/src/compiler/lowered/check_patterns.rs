@@ -18,7 +18,7 @@ impl CheckState {
                     }
                     let mut kept: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
                     for (name, ty) in out.iter() {
-                        let other: Ty = match match one.get(name) {
+                        let other: Ty = match match one.get(nikaia_std::index::as_text(&name)) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         } { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -36,7 +36,7 @@ impl CheckState {
                     let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
                     let mut a_variant = false;
                     match on {
-                        Ty::Named { name, .. } => { a_variant = self.is_variant(name, &word) || self.variant_parts.contains_key(&format!("{}::{}", name, word)); },
+                        Ty::Named { name, .. } => { a_variant = self.is_variant(name, &word) || self.variant_parts.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, word)))); },
                         _ => { },
                     }
                     if !a_variant && word != "_" {
@@ -87,7 +87,7 @@ impl CheckState {
                 if !path.is_empty() {
                     let key = self.pattern_variant(world, path, &owner);
                     let mut types: Vec<Ty> = vec![];
-                    if self.variant_parts.contains_key(&key) {
+                    if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) {
                         types = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
@@ -147,7 +147,7 @@ impl CheckState {
             _ => return String::from(""),
         };
         let key = self.pattern_variant(world, path, &owner);
-        if plain && path.len() == 1 && !self.structs.contains_key(&key) && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == owner { return owner; }
+        if plain && path.len() == 1 && !self.structs.contains_key(nikaia_std::index::as_text(&key)) && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == owner { return owner; }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

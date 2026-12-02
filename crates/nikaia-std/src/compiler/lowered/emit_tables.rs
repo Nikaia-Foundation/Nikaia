@@ -9,7 +9,7 @@ pub(crate) fn emit_tables_names_outside(words: &winnow_grammar::InternerContext,
 }
 
 pub(crate) fn emit_tables_named_plain(words: &winnow_grammar::InternerContext, ty: &Type, outside: &collections::BTreeSet<String>) -> bool {
-    if outside.contains(words.resolve(ty.name)) { return true; }
+    if outside.contains(nikaia_std::index::as_text(&(words.resolve(ty.name)))) { return true; }
     for inner in ty.generics.iter() { if emit_tables_names_outside(words, inner, outside) { return true; } }
     false
 }
@@ -95,7 +95,7 @@ pub(crate) fn emit_tables_view_slots(words: &winnow_grammar::InternerContext, it
                 let is_extern = *is_extern; let name = *name;
                 if is_extern { continue; }
                 let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                if errors.contains(&text) { continue; }
+                if errors.contains(nikaia_std::index::as_text(&text)) { continue; }
                 let mut held: Vec<String> = vec![];
                 for field in fields.iter() { if holds_view(&field.ty) || emit_tables_names_outside(words, &field.ty, borrowing) { held.push(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } }
                 if held.len() >= 2 { slots.push((text, held)); }
@@ -152,9 +152,9 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
                 None => None,
             }, returns_value: ret_type.is_some(), args: args.copy_owned() };
             tables.methods.insert(format!("{}::{}", owner, text), info.clone());
-            if twice.contains(&text) { return; }
-            if tables.by_name.contains_key(&text) {
-                tables.by_name.remove(&text);
+            if twice.contains(nikaia_std::index::as_text(&text)) { return; }
+            if tables.by_name.contains_key(nikaia_std::index::as_text(&text)) {
+                tables.by_name.remove(nikaia_std::index::as_text(&text));
                 twice.insert(text);
                 return;
             }
@@ -214,7 +214,7 @@ pub(crate) fn emit_tables_read_view_slots(ledger: &Ledger) -> collections::BTree
     let mut thrown: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, function) in ledger.functions.iter() { thrown.extend(function.fails_with.iter().cloned()); }
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for (name, contract) in ledger.types.iter() { if contract.tethered.len() >= 2 && contract.variants.is_empty() && !thrown.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string()), contract.tethered.copy_owned()); } }
+    for (name, contract) in ledger.types.iter() { if contract.tethered.len() >= 2 && contract.variants.is_empty() && !thrown.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string()), contract.tethered.copy_owned()); } }
     out
 }
 

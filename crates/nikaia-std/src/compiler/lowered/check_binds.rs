@@ -91,7 +91,7 @@ impl CheckState {
     pub(crate) fn binds_no_tuple_of(&self, found: &Ty, width: i64) -> Option<String> {
         match found {
             Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(format!("a tuple of {}", parts.len() as i64)); } },
-            Ty::Named { name, .. } => { if self.structs.contains_key(name) || self.enums.contains_key(name) || binds_a_scalar(name) { return Some(format!("a `{}`", name)); } },
+            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(format!("a `{}`", name)); } },
             _ => { },
         }
         None

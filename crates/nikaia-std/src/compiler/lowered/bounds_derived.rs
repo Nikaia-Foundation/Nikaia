@@ -109,7 +109,7 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
         }
     }
     let mut beside_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(name) { beside_only.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(nikaia_std::index::as_text(&name)) { beside_only.push(nikaia_std::block::Text::from(name.to_string())); } }
     for name in beside_only.iter() { derived.gates.insert(nikaia_std::block::Text::from(name.to_string()), String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)")); }
     derived.order = derived_callers_first(&derived, &called);
     derived
@@ -122,7 +122,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let is_extern = *is_extern; let is_public = *is_public; let name = *name; let spread = *spread;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
-            let gate: String = if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(&text) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, &text) {
+            let gate: String = if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(nikaia_std::index::as_text(&text)) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, &text) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0) == 0 { String::from("a function no body of the package calls") } else { String::from("") };
@@ -297,7 +297,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
-                if names.len() == 1 && compared.contains(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) {
+                if names.len() == 1 && compared.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     match value {
                         Expr::Variable(name, _) => {
                             let name = *name;
@@ -328,23 +328,23 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     let mut claims: Vec<DerivedClaim> = vec![];
     claims.reserve(first.iter().size_hint().0); for list in first.iter() { claims.push(DerivedClaim { left: String::from(""), strict: true, right: nikaia_std::block::Text::from(list.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false }); }
     for p in ints.iter() {
-        if !compared.contains(p) { continue; }
-        if !unsigned.contains(p) { claims.push(DerivedClaim { left: String::from(""), strict: false, right: nikaia_std::block::Text::from(p.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false }); }
+        if !compared.contains(nikaia_std::index::as_text(&p)) { continue; }
+        if !unsigned.contains(nikaia_std::index::as_text(&p)) { claims.push(DerivedClaim { left: String::from(""), strict: false, right: nikaia_std::block::Text::from(p.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false }); }
         for list in lists.iter() {
-            if indexed.contains(list) {
+            if indexed.contains(nikaia_std::index::as_text(&list)) {
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: nikaia_std::block::Text::from(list.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false });
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: true, right: nikaia_std::block::Text::from(list.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false });
             }
         }
         for (list, n) in literals.iter() {
             let n = nikaia_std::num::value(n);
-            if indexed.contains(list) && !nikaia_std::list::contains(&lists, &list) {
+            if indexed.contains(nikaia_std::index::as_text(&list)) && !nikaia_std::list::contains(&lists, &list) {
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: String::from(""), length: false, each: false, fixed: Some(n), scale: 1, offset: 0, apart: false });
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: true, right: String::from(""), length: false, each: false, fixed: Some(n), scale: 1, offset: 0, apart: false });
             }
         }
         for q in ints.iter() {
-            if q != p && compared.contains(q) {
+            if q != p && compared.contains(nikaia_std::index::as_text(&q)) {
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: nikaia_std::block::Text::from(q.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false });
                 claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: true, right: nikaia_std::block::Text::from(q.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false });
             }
@@ -397,14 +397,14 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let root = path_root(&list);
-                let a_path = list != root && fixed.contains(&root);
+                let a_path = list != root && fixed.contains(nikaia_std::index::as_text(&root));
                 if !a_path && !nikaia_std::list::contains(&lists, &list) { continue; }
                 if !nikaia_std::list::contains(&indexed, &list) { indexed.push(nikaia_std::block::Text::from(list.to_string())); }
                 if derived_first_or_last(index, &list, words) && !nikaia_std::list::contains(&nonempty, &list) { nonempty.push(nikaia_std::block::Text::from(list.to_string())); }
                 match index {
                     Expr::Field { .. } => {
                         let at = match path_of(index, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if fixed.contains(&path_root(&at)) && !nikaia_std::list::contains(&positions, &at) { positions.push(at); }
+                        if fixed.contains(nikaia_std::index::as_text(&(path_root(&at)))) && !nikaia_std::list::contains(&positions, &at) { positions.push(at); }
                     },
                     _ => { },
                 }
@@ -416,8 +416,8 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                         Expr::Variable(name, _) => {
                             let name = *name;
                             let g = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                            if ints.contains(&g) && !nikaia_std::list::contains(&divisors, &g) {
-                                if signed.contains(&g) && !nikaia_std::list::contains(&floors, &g) { floors.push(nikaia_std::block::Text::from(g.to_string())); }
+                            if ints.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&divisors, &g) {
+                                if signed.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&floors, &g) { floors.push(nikaia_std::block::Text::from(g.to_string())); }
                                 divisors.push(g);
                             }
                         },
@@ -430,8 +430,8 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                         _ => continue,
                     };
                     let k = match derived_number(rhs) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if !ints.contains(&p) || k < 1 || k > 64 { continue; }
-                    if signed.contains(&p) && !nikaia_std::list::contains(&floors, &p) { floors.push(nikaia_std::block::Text::from(p.to_string())); }
+                    if !ints.contains(nikaia_std::index::as_text(&p)) || k < 1 || k > 64 { continue; }
+                    if signed.contains(nikaia_std::index::as_text(&p)) && !nikaia_std::list::contains(&floors, &p) { floors.push(nikaia_std::block::Text::from(p.to_string())); }
                     if *op == BinaryOp::Add && k > nikaia_std::index::or(*nikaia_std::index::get(&added, &p), || 0) { added.insert(nikaia_std::block::Text::from(p.to_string()), k); }
                 }
             },
@@ -593,7 +593,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 let m = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if !params.contains(&path_root(&m)) { continue; }
+                if !params.contains(nikaia_std::index::as_text(&(path_root(&m)))) { continue; }
                 let s = match index {
                     Expr::Variable(name, _) => {
                         let name = *name;
@@ -605,7 +605,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                     _ => continue,
                 };
                 let root = path_root(&s);
-                if s != m && fixed.contains(&root) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
+                if s != m && fixed.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
             },
             _ => { },
         }
@@ -613,7 +613,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
     let mut out: Vec<DerivedClaim> = vec![];
     let mut floors: collections::BTreeSet<String> = collections::BTreeSet::new();
     out.reserve(pairs.iter().size_hint().0); for (s, m) in pairs.iter() {
-        if !floors.contains(s) {
+        if !floors.contains(nikaia_std::index::as_text(&s)) {
             floors.insert(nikaia_std::block::Text::from(s.to_string()));
             out.push(DerivedClaim { left: String::from(""), strict: false, right: nikaia_std::block::Text::from(s.to_string()), length: false, each: true, fixed: None, scale: 1, offset: 0, apart: false });
         }
@@ -755,7 +755,7 @@ pub(crate) fn derived_arg_names(args: &[FnArg]) -> Vec<winnow_grammar::Symbol> {
 }
 
 pub(crate) fn derived_a_local(scan: &DerivedScan, name: &str) -> bool {
-    for names in scan.locals.iter() { if names.contains(name) { return true; } }
+    for names in scan.locals.iter() { if names.contains(nikaia_std::index::as_text(&name)) { return true; } }
     false
 }
 

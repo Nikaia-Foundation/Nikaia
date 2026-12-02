@@ -22,7 +22,7 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
         let function = match *nikaia_std::index::get(&surface.functions, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         functions.insert(format!("{}::{}", crate_word, name), contract_of(function, crate_word, &surface.types, &mut named_types));
     }
-    for name in wanted.iter() { if surface.types.contains(name) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in wanted.iter() { if surface.types.contains(nikaia_std::index::as_text(&name)) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut types: collections::BTreeMap<String, TypeContract> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut unanswered = unanswered;
     let no_fields: Vec<String> = vec![];
     let no_derives: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let no_fields = no_fields;
@@ -50,7 +50,7 @@ pub(crate) fn notes_on(surface: &Surface, crate_word: &str, wanted: &collections
 
 pub(crate) fn answered(surface: &Surface, name: &str) -> bool {
     let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    surface.functions.contains_key(at)
+    surface.functions.contains_key(nikaia_std::index::as_text(&at))
 }
 
 pub(crate) fn bound_parameters(function: &Function) -> Vec<String> {
@@ -215,7 +215,7 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
         match *nikaia_std::index::get(&surface.functions, &name) {
             None => { unanswered.push(nikaia_std::block::Text::from(name.to_string())); },
             Some(function) => {
-                if surface.within.contains(&name) || surface.offers.contains(&name) {
+                if surface.within.contains(nikaia_std::index::as_text(&name)) || surface.offers.contains(nikaia_std::index::as_text(&name)) {
                     let mut entry = contract_of(function, &crate_word, &surface.types, &mut named_types);
                     entry.public = false;
                     functions.insert(nikaia_std::block::Text::from(name.to_string()), entry);
@@ -307,7 +307,7 @@ pub fn describe_crate_root(root: &std::path::Path, manifest: &ManifestFile, crat
         Ok(value) => value,
         Err(_error) => { return None; },
     };
-    let declared = match manifest.dependencies.get(&key).and_then(|__nikaia_it| __nikaia_it.path.as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let declared = match manifest.dependencies.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.path.as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let at = describe_without_dots(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(declared))));
     if !describe_is_dir(&at) { return None; }
     Some(at)

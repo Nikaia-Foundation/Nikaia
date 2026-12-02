@@ -700,7 +700,7 @@ pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Pat
     let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut k = 0;
     keyed.reserve(programs.iter().size_hint().0); for program in programs.iter() {
-        let ms = nikaia_std::index::or(times.get(&program.name), || -1);
+        let ms = nikaia_std::index::or(times.get(nikaia_std::index::as_text(&program.name)), || -1);
         keyed.push((if ms < 0 { i64::MIN } else { unsafe { nikaia_std::proven::neg::<i64>(ms) } }, k));
         k += 1;
     }

@@ -414,22 +414,17 @@ impl CheckState {
         }
         // **Text looked up in a map or a set of views of text** - its own, a
         // view, a name lent either - as the `str` it holds, which such a key
-        // borrows as (#659); a literal is one already.
-        if !a_string && names_text(ty) && check_reads_keyed_by_views(on) {
+        // borrows as (#659); a literal is one already. **So is text looked up
+        // in a map of owned text** (#2891): the text tiers may have made its
+        // key a view or its own per value (ADR-282 D14), which the checker
+        // reads as owned text (D15) and which borrows only as `str`.
+        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) {
             self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed)
             return
         }
         // **A name that copied a value the ledger copies** out of a place
         // (`Symbol`) holds the value, not a view, below: it is lent with `&`.
         let copied = (self.a_lent_let(world, given) || self.a_lent_name(world, given)) && a_ledger_copies(unviewed_type(ty), [world.library])
-        // **A text part of a tuple a walk lends is a reference already**
-        // (#688, #1190), `&String` or `&&str` below even where its type is a
-        // view: a map or a set keyed by text looks it up as the `str` it
-        // holds, where passing it as it is would be `&&str` (#1831).
-        if !a_string && names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed)
-            return
-        }
         // A cut of a `Bytes` is a `&[u8]` below already (#1345).
         if (ty.is_a_view() && !copied) || a_string || self.facts.bytes_cuts.contains(id_of(given) as i64) {
             return
@@ -466,14 +461,6 @@ impl CheckState {
         // below's default.
         if ty.is_unknown() && !a_number && !check_reads_keyed_by_numbers(on) {
             let added = self.facts.lookup_keys.insert(node)
-            return
-        }
-        // **A lambda's text item a walk lends is a reference already** (#1190):
-        // `filter` after a `map` hands `&String` below, whatever its type
-        // says, so a map or a set keyed by text looks it up as the `str` it
-        // holds, where a `&` would make it `&&String`.
-        if names_text(ty) && check_reads_keyed_by_text(on) && check_core_ops_lent_text_item(self, world, given) {
-            self.facts.map_keys.insert((node, false), FactKeyForm::Viewed)
             return
         }
         let added = self.facts.lent_args.insert(node)
@@ -602,18 +589,6 @@ fn check_reads_keyed_by_text(on: ref Ty) -> bool sync {
             let base = type_last_segment(name)
             let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set"
             keyed && args.len() > 0 && names_text(args[0])
-        },
-        else => false,
-    }
-}
-
-/// Whether `on` is a map or a set whose keys are views of text (#659).
-fn check_reads_keyed_by_views(on: ref Ty) -> bool sync {
-    return match on {
-        Ty::Named { name, args, .. } => {
-            let base = type_last_segment(name)
-            let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set"
-            keyed && args.len() > 0 && args[0].is_a_view() && names_text(args[0])
         },
         else => false,
     }

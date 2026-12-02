@@ -295,7 +295,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
         while !work.is_empty() {
             let at = nikaia_std::index::or(work.pop(), || 0);
             for word in nikaia_std::index::get(&items, nikaia_std::index::at(at)).words.iter() {
-                let found = match named.get(word) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for target in found.iter() {
                     let target = nikaia_std::num::value(target);
                     if !*nikaia_std::index::get(&inside, nikaia_std::index::at(target)) {
@@ -613,7 +613,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind != "impl" { continue; }
         let mut owners: Vec<i64> = vec![];
         for word in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.header.iter() {
-            let found = match named.get(word) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for target in found.iter() {
                 let target = nikaia_std::num::value(target);
                 if nikaia_std::index::get(&items, nikaia_std::index::at(target)).kind != "impl" && !owners.contains(&target) { owners.push(target); }

@@ -28,9 +28,9 @@ impl CheckState {
     pub(crate) fn a_module_used_before_it_is_introduced(&mut self, name: &str, span: &Span) {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        if !self.std_modules.contains(&module) || self.std_in_scope.contains(&module) { return; }
+        if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.std_in_scope.contains(nikaia_std::index::as_text(&module)) { return; }
         if is_a_hull(&module) || starts_with_a_capital(&module) { return; }
-        if self.modules.contains(&module) { return; }
+        if self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
         self.findings.push(check_refusal("NK1117", span, format!("You're using `{}` without a `use` line for it.", module), vec![String::from("A file lists the modules it uses at the top, `std`'s included.")], Some(format!("Write `use std::{}` at the top of the file.", module))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -39,8 +39,8 @@ impl CheckState {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
         let last = nikaia_std::block::Text::from(name.after(at.end).to_string());
-        if !self.std_modules.contains(&module) || self.modules.contains(&module) { return; }
-        if world.library.functions.contains_key(name) || !world.library.functions.contains_key(&last) { return; }
+        if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
+        if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || !world.library.functions.contains_key(nikaia_std::index::as_text(&last)) { return; }
         self.findings.push(check_refusal("NK1163", span, format!("`{}` isn't in `{}`: it's always available on its own.", last, module), vec![format!("`{}` needs no `use` and no module in front of it.", last), String::from("Every other `std` name is reached through its module.")], Some(format!("Write `{}(…)` without the `{}::`.", last, module))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

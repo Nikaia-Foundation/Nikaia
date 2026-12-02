@@ -353,7 +353,7 @@ impl CxPython {
                 let mut name: String = format!("{}{}", spelled, word);
                 if code.variant.is_some() {
                     what = format!("{}::{}", error, word);
-                    if !taken.contains(&word) {
+                    if !taken.contains(nikaia_std::index::as_text(&word)) {
                         taken.insert(nikaia_std::block::Text::from(word.to_string()));
                         name = nikaia_std::block::Text::from(word.to_string());
                     }

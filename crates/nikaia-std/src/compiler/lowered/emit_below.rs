@@ -62,7 +62,7 @@ impl EmitState {
         match receiver {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let def = match self.grammars.get(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let def = match self.grammars.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 for rule in def.rules.iter() { if rule.is_entry && rule.name == method { return true; } }
                 return false;
             },
@@ -75,7 +75,7 @@ impl EmitState {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Path(segments, _) => { return segments.len() == 2 && self.grammars.contains_key(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) && args.len() == 1; },
+                    Expr::Path(segments, _) => { return segments.len() == 2 && self.grammars.contains_key(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) && args.len() == 1; },
                     _ => { },
                 }
             },
@@ -168,7 +168,7 @@ impl EmitState {
                 _ => { },
             }
         }
-        let entry = match self.own_contracts.types.get(owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let entry = match self.own_contracts.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for each in entry.variants.iter() { if each.name == variant { return true; } }
         false
     }
@@ -188,8 +188,8 @@ impl EmitState {
     pub(crate) fn count_at(&self, crossings: bool, function: &str, value: &str, instance: bool) -> Count {
         if !crossings { return Count::Plain; }
         let key = format!("{}::{}", function, value);
-        if instance && self.instancing.values.contains(&key) { return Count::Atomic; }
-        let found = match self.shared.get(&key).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
+        if instance && self.instancing.values.contains(nikaia_std::index::as_text(&key)) { return Count::Atomic; }
+        let found = match self.shared.get(nikaia_std::index::as_text(&key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
         found.clone()
     }
     pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
@@ -284,7 +284,7 @@ impl EmitState {
             if !crossings { return lock_name(&Count::Plain); }
             return lock_name(&count);
         }
-        if name == "TaskHandle" && !self.structs.contains(name) && !self.structs_beside.contains(name) && !emit_below_an_enum_named(world, name) { return String::from("nikaia_std::task::TaskHandle"); }
+        if name == "TaskHandle" && !self.structs.contains(nikaia_std::index::as_text(&name)) && !self.structs_beside.contains(nikaia_std::index::as_text(&name)) && !emit_below_an_enum_named(world, name) { return String::from("nikaia_std::task::TaskHandle"); }
         let mapped = self.mapped_path(trusting, name);
         unaliased_in(world.aliases, &mapped)
     }
@@ -376,7 +376,7 @@ pub(crate) fn emit_enters_a_parallel_rule(grammars: &collections::BTreeMap<Strin
             match func {
                 Expr::Path(segments, _) => {
                     if segments.len() != 2 { return false; }
-                    let def = match grammars.get(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    let def = match grammars.get(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     for rule in def.rules.iter() { if rule.is_entry && rule.name == *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } && emit_is_a_par_fold(rule) { return true; } }
                 },
                 _ => { },

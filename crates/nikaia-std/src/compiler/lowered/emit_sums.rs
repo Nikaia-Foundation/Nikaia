@@ -5,7 +5,7 @@ pub(crate) fn sum_input_lifetime() -> &'static str { "'a" }
 
 impl EmitState {
     pub fn sum_of(&self, key: &str) -> Option<String> {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let found = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(found.to_string()))
     }
@@ -22,16 +22,16 @@ impl EmitState {
         self.name_of_error(world, unsafe { nikaia_std::proven::read(&thrown, (0) as usize) })
     }
     pub(crate) fn named_error(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str) -> i64 {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
         self.named_error_of(world, &contract.fails_with)
     }
     pub(crate) fn borrows_named(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> bool {
-        if self.tethered.contains(name) || self.borrowing.contains(name) { return true; }
-        let contract = match world.library.types.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if self.tethered.contains(nikaia_std::index::as_text(&name)) || self.borrowing.contains(nikaia_std::index::as_text(&name)) { return true; }
+        let contract = match world.library.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !contract.tethered.is_empty()
     }
     pub(crate) fn lifetime_args(&self, name: &str, lifetime: &str) -> String {
-        let slots = match self.view_slots.get(name) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(lifetime.to_string()) };
+        let slots = match self.view_slots.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(lifetime.to_string()) };
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let slots = slots;
         let mut at: i64 = 0;
         while ((at) as usize) < slots.len() {
@@ -60,18 +60,18 @@ impl EmitState {
         }
     }
     pub(crate) fn group_widened(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str) -> Vec<String> {
-        let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
         for member in contract.fails_with.iter() { all.insert(nikaia_std::block::Text::from(member.to_string())); }
         let mut more = false;
-        if self.facts.timed_handed_joins.contains(key) && !all.contains("task::TimedOut") && self.holds_a_detached_failure(key) {
+        if self.facts.timed_handed_joins.contains(nikaia_std::index::as_text(&key)) && !all.contains("task::TimedOut") && self.holds_a_detached_failure(key) {
             all.insert(String::from("task::TimedOut"));
             more = true;
         }
         for (_, set) in tasks.iter() {
             for member in set.iter() {
-                if member == "task::Crashed" || all.contains(member) { continue; }
+                if member == "task::Crashed" || all.contains(nikaia_std::index::as_text(&member)) { continue; }
                 if member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return vec![]; }
                 all.insert(nikaia_std::block::Text::from(member.to_string()));
                 more = true;
@@ -88,20 +88,20 @@ impl EmitState {
     pub(crate) fn task_holds_failure(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, started: i64, channel: &str) -> bool {
         if !self.facts.held_tasks.contains(&started) { return false; }
         if channel == "std::boxed::Box<dyn std::error::Error>" { return true; }
-        let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let set = match tasks.get(&started) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let widened = self.group_widened(world, key);
         for member in set.iter() { if member != "task::Crashed" && !nikaia_std::list::contains(&contract.fails_with, &member) && !nikaia_std::list::contains(&widened, &member) { return false; } }
         true
     }
     pub(crate) fn task_holds_a_timeout(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, channel: &str) -> bool {
         if channel == "std::boxed::Box<dyn std::error::Error>" { return true; }
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.fails_with, &"task::TimedOut") || nikaia_std::list::contains(&self.group_widened(world, key), &"task::TimedOut")
     }
     pub(crate) fn holds_a_detached_failure(&self, key: &str) -> bool {
-        let tasks = match self.facts.task_sets.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for (started, _) in tasks.iter() {
             let started = nikaia_std::num::value(started);
             if self.facts.held_tasks.contains(&started) { return true; }
@@ -115,7 +115,7 @@ impl EmitState {
         }
     }
     pub(crate) fn group_narrowing(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, widened: &[String], channel: &str) -> (String, String) {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from("")) };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from("")) };
         if contract.fails_with.is_empty() { return (String::from("match "), String::from(" { Ok(value) => value, Err(error) => panic!(\"{error}\") }")); }
         let wide = match self.sums.get(widened) { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from("")) };
         let root = self.sum_root();
@@ -129,7 +129,7 @@ impl EmitState {
     pub(crate) fn sums_used_here(&self, world: &EmitWorld<'_, '_, '_, '_>) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         for key in sums_declared_here(world) {
-            let contract = match self.own_contracts.functions.get(&key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let name = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => continue };
             out.insert(nikaia_std::block::Text::from(name.to_string()));
         }
@@ -151,7 +151,7 @@ impl EmitState {
     pub(crate) fn write_error_sums(&self, world: &EmitWorld<'_, '_, '_, '_>, out: &mut EmitOut) {
         if !self.entry { return; }
         for (members, name) in self.sums.iter() {
-            if self.is_std && !self.sums_written.contains(name) { continue; }
+            if self.is_std && !self.sums_written.contains(nikaia_std::index::as_text(&name)) { continue; }
             let mut borrows = false;
             for member in members.iter() { if self.borrows_named(world, member) { borrows = true; } }
             let mut decl: String = String::from("");
@@ -292,7 +292,7 @@ impl EmitState {
             out.push("        }\n    }\n}\n\n");
             if !borrows {
                 for (narrower, small) in self.sums.iter() {
-                    if (narrower.len() as i64) >= members.len() as i64 || self.is_std && !self.sums_written.contains(small) { continue; }
+                    if (narrower.len() as i64) >= members.len() as i64 || self.is_std && !self.sums_written.contains(nikaia_std::index::as_text(&small)) { continue; }
                     let mut inside = true;
                     for member in narrower.iter() { if !nikaia_std::list::contains(&members, &member) || self.borrows_named(world, member) { inside = false; } }
                     if inside {
@@ -355,7 +355,7 @@ impl EmitState {
     }
     pub(crate) fn box_into_channel(&self, world: &EmitWorld<'_, '_, '_, '_>, scope: &EmitScope) -> String {
         if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" { return String::from(""); }
-        let contract = match self.own_contracts.functions.get(&scope.function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut arms: String = String::from("");
         for member in contract.fails_with.iter() {
             let kind = self.name_of_error(world, member);
@@ -372,7 +372,7 @@ impl EmitState {
                 if !nikaia_std::list::contains(&contract.fails_with, &member) { inside = false; }
                 if self.borrows_named(world, member) { borrows = true; }
             }
-            if inside && !borrows && (!self.is_std || self.sums_written.contains(name)) {
+            if inside && !borrows && (!self.is_std || self.sums_written.contains(nikaia_std::index::as_text(&name))) {
                 let sum = format!("{}{}", self.sum_root(), name);
                 let mut cases: String = String::from("");
                 for member in members.iter() { cases = format!("{}{}::{}(e) => e.into(), ", cases, sum, sum_variant(member)); }
@@ -383,7 +383,7 @@ impl EmitState {
         format!(".map_err(|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }})", channel, sums, arms)
     }
     pub(crate) fn error_channel(&self, world: &EmitWorld<'_, '_, '_, '_>, key: &str, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::boxed::Box<dyn std::error::Error>") };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::boxed::Box<dyn std::error::Error>") };
         self.channel_of(world, &contract.fails_with, elided, params, static_params, borrows)
     }
 }
@@ -400,9 +400,9 @@ pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String
         let mut owner: i64 = -1;
         for member in members.iter() {
             if owner >= 0 { break; }
-            for at in 0..declared.len() as i64 { if owner < 0 && (*unsafe { nikaia_std::proven::read(&declared, (at) as usize) }).contains(member) { owner = at; } }
+            for at in 0..declared.len() as i64 { if owner < 0 && (*unsafe { nikaia_std::proven::read(&declared, (at) as usize) }).contains(nikaia_std::index::as_text(&member)) { owner = at; } }
         }
-        if owner == 0 || owner < 0 && used_here.contains(name) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if owner == 0 || owner < 0 && used_here.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     out
 }

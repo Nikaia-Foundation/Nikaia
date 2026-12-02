@@ -81,7 +81,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         if over_bytes && cut > key.start() {
             state.facts.bytes_entries.insert(id_of(arg) as i64);
             let named = nikaia_std::block::Text::from(key.before(cut).to_string());
-            if state.facts.text_grammars.contains(&named) {
+            if state.facts.text_grammars.contains(nikaia_std::index::as_text(&named)) {
                 match grammar_positions_over_both(world, key, &named, span) {
                     Some(refused) => { state.findings.push(refused); },
                     None => { },
@@ -91,7 +91,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         }
         if over_text && cut > key.start() {
             let named = nikaia_std::block::Text::from(key.before(cut).to_string());
-            if state.facts.bytes_grammars.contains(&named) {
+            if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&named)) {
                 match grammar_positions_over_both(world, key, &named, span) {
                     Some(refused) => { state.findings.push(refused); },
                     None => { },
@@ -124,19 +124,19 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
     match ty {
         Ty::Named { name, args, .. } => {
             for arg in args.iter() { if check_holds_a_symbol(state, world, arg, seen) { return true; } }
-            let declared = state.structs.contains_key(name) || state.enum_payloads.contains_key(name) || state.enums.contains_key(name) || world.parts_beside.contains_key(name);
+            let declared = state.structs.contains_key(nikaia_std::index::as_text(&name)) || state.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) || state.enums.contains_key(nikaia_std::index::as_text(&name)) || world.parts_beside.contains_key(nikaia_std::index::as_text(&name));
             if !declared { return name == "winnow_grammar::Symbol" || name == "Symbol"; }
-            if seen.contains(name) { return false; }
+            if seen.contains(nikaia_std::index::as_text(&name)) { return false; }
             seen.insert(nikaia_std::block::Text::from(name.to_string()));
             let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-            if state.structs.contains_key(name) {
-                let fields = match state.structs.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if state.structs.contains_key(nikaia_std::index::as_text(&name)) {
+                let fields = match state.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
-            } else if state.enum_payloads.contains_key(name) {
-                let held = match state.enum_payloads.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            } else if state.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
+                let held = match state.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 parts = held.copy_owned();
-            } else if world.parts_beside.contains_key(name) {
-                let held = match world.parts_beside.get(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            } else if world.parts_beside.contains_key(nikaia_std::index::as_text(&name)) {
+                let held = match world.parts_beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 parts = held.copy_owned();
             }
             for part in parts.iter() { if check_holds_a_symbol(state, world, part, seen) { return true; } }
@@ -195,7 +195,7 @@ pub(crate) fn check_core_a_compound_write_to_a_map_slot<H: CheckHost>(state: &mu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_an_instantiation<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, call: i64, args: &[Expr], span: &Span) {
-    if !state.walks_fields.contains_key(name) { return; }
+    if !state.walks_fields.contains_key(nikaia_std::index::as_text(&name)) { return; }
     if args.is_empty() { return; }
     let slot = check_core_slot_index(world, name);
     if slot >= args.len() as i64 { return; }
@@ -259,7 +259,7 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
             let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-            if state.type_parameters.contains_key(&name) { return Ty::Unknown; }
+            if state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
             if state.lookup(&name).is_none() && check_reflect_a_type(&state, &name) { return Ty::Named { name, args: vec![], view: false }; }
             let before = state.findings.len() as i64;
             state.nothing_declares_it(world, arg, &check_span_at(world, arg, span));
@@ -334,8 +334,8 @@ pub(crate) fn check_reflect_kind(state: &CheckState, ty: &Ty) -> String {
 
 pub(crate) fn check_reflect_named_kind(state: &CheckState, name: &str, args: &[Ty]) -> String {
     if (name == "Shared" || name == "SharedMut") && args.len() == 1 { return check_reflect_kind(state, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
-    if state.structs.contains_key(name) { return String::from("Struct"); }
-    if state.enums.contains_key(name) { return String::from("Enum"); }
+    if state.structs.contains_key(nikaia_std::index::as_text(&name)) { return String::from("Struct"); }
+    if state.enums.contains_key(nikaia_std::index::as_text(&name)) { return String::from("Enum"); }
     check_reflect_builtin_kind(name)
 }
 
@@ -390,7 +390,7 @@ pub(crate) fn check_reflect_written(ty: &Ty) -> String {
 }
 
 pub(crate) fn check_reflect_a_type(state: &CheckState, ty: &str) -> bool {
-    if state.type_parameters.contains_key(ty) || state.structs.contains_key(ty) || state.enums.contains_key(ty) { return true; }
+    if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) || state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) { return true; }
     check_reflect_named_kind(state, ty, &vec![]) != "Opaque"
 }
 
@@ -419,10 +419,10 @@ pub(crate) fn check_reflect_kind_of(state: &mut CheckState, world: &CheckWorld<'
     let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
     if state.is_variant(&ty, &member) || !check_reflect_a_type(&state, &ty) { return None; }
     if member == "access" {
-        if state.type_parameters.contains_key(&ty) { return Some(String::from("@?")); }
+        if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return Some(String::from("@?")); }
         return Some(format!("@{}", reflect_access_of(&ty)));
     }
-    if state.type_parameters.contains_key(&ty) { return Some(String::from("?")); }
+    if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return Some(String::from("?")); }
     let kind = check_reflect_named_kind(&state, &ty, &vec![]);
     state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::Text::from(kind.to_string()));
     Some(kind)
@@ -544,7 +544,7 @@ pub(crate) fn check_core_field_copies(state: &mut CheckState, world: &CheckWorld
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     for on in check_program_reached(&state, &turn.on) {
-        if !state.structs.contains_key(&on) { continue; }
+        if !state.structs.contains_key(nikaia_std::index::as_text(&on)) { continue; }
         let fields: Vec<FieldContract> = match state.shape_of(&world.here, world, &on) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.facts.field_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
     }
@@ -588,8 +588,8 @@ pub(crate) fn check_reflect_field_kind(state: &CheckState, world: &CheckWorld<'_
 // this was written - see `contracts::sync`.
 pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) {
     let written = check_reflect_written(ty);
-    if written == "" || state.facts.type_parts.contains_key(&written) { return; }
-    let kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(&written) {
+    if written == "" || state.facts.type_parts.contains_key(nikaia_std::index::as_text(&written)) { return; }
+    let kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || check_reflect_kind(&state, ty).into());
@@ -603,7 +603,7 @@ pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_
     let mut spelled: Vec<String> = vec![];
     if kind == "Struct" || kind == "Enum" || kind == "Fn" || kind == "Opaque" { spelled.push(nikaia_std::block::Text::from(written.to_string())); }
     spelled.reserve(parts.iter().size_hint().0); for part in parts.iter() { spelled.push(check_reflect_written(part)); }
-    if !state.facts.type_kinds.contains_key(&written) { state.facts.type_kinds.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(kind.to_string())); }
+    if !state.facts.type_kinds.contains_key(nikaia_std::index::as_text(&written)) { state.facts.type_kinds.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(kind.to_string())); }
     state.facts.type_parts.insert(nikaia_std::block::Text::from(written.to_string()), spelled);
     if kind == "Struct" {
         let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &written), || vec![].into());
@@ -684,7 +684,7 @@ pub(crate) fn check_reflect_kind_subject(state: &mut CheckState, world: &CheckWo
     if segments.len() != 2 || world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "kind" { return false; }
     let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
     if state.is_variant(&ty, "kind") || !check_reflect_a_type(&state, &ty) { return false; }
-    if !state.type_parameters.contains_key(&ty) {
+    if !state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
         let kind = check_reflect_named_kind(&state, &ty, &vec![]);
         state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), kind);
     }
@@ -701,7 +701,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         _ => String::from(""),
     };
     let made = format!("$new {}", subject);
-    let made_before: Option<String> = match state.walks_fields.get(&made) {
+    let made_before: Option<String> = match state.walks_fields.get(nikaia_std::index::as_text(&made)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -723,23 +723,23 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         let mut held: Vec<(String, Option<Vec<String>>)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
         held.reserve(names.iter().size_hint().0); for name in names.iter() {
             if name == "_" { continue; }
-            held.push((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(name) {
+            held.push((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }));
             state.type_parameters.insert(nikaia_std::block::Text::from(name.to_string()), bounds.copy_owned());
             state.walks_fields.insert(format!("$kind {}", name), nikaia_std::block::Text::from(name.to_string()));
         }
-        if (case == "Map" || case == "List") && state.type_parameters.contains_key(&subject) { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(subject.to_string())); } else { state.walks_fields.remove(&made); }
+        if (case == "Map" || case == "List") && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(subject.to_string())); } else { state.walks_fields.remove(nikaia_std::index::as_text(&made)); }
         let got = check_core_expr(state, world, host, &arm.body, span);
         match made_before {
-            None => { state.walks_fields.remove(&made); },
+            None => { state.walks_fields.remove(nikaia_std::index::as_text(&made)); },
             Some(ref before) => { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(before.to_string())); },
         }
         for one in held.iter() {
-            state.walks_fields.remove(&format!("$kind {}", one.0));
+            state.walks_fields.remove(nikaia_std::index::as_text(&(format!("$kind {}", one.0))));
             match &one.1 {
-                None => { state.type_parameters.remove(&one.0); },
+                None => { state.type_parameters.remove(nikaia_std::index::as_text(&one.0)); },
                 Some(before) => { state.type_parameters.insert(nikaia_std::block::Text::from(one.0.to_string()), before.copy_owned()); },
             }
         }

@@ -257,7 +257,7 @@ impl EmitState {
             Expr::LitNull(_) => { out.push("None"); },
             Expr::Variable(name, _) => {
                 let name = *name;
-                let handle = walk.async_handles.get(&emit_text(world, name));
+                let handle = walk.async_handles.get(nikaia_std::index::as_text(&(emit_text(world, name))));
                 if handle.is_some() { out.push(&emit_pending_read_caught(nikaia_std::index::or(handle, || ""), flow.breaks_to)); } else if self.facts.shrunk_leaves.contains(&at) {
                     out.push("nikaia_std::index::shrunk(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
@@ -289,7 +289,7 @@ impl EmitState {
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
                 let target_text = emit_text(world, target);
-                if package.is_none() && context.is_none() && self.grammars.contains_key(&target_text) && self.facts.dsl_values.contains_key(&at) {
+                if package.is_none() && context.is_none() && self.grammars.contains_key(nikaia_std::index::as_text(&target_text)) && self.facts.dsl_values.contains_key(&at) {
                     let (below, written) = match self.facts.dsl_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{{ const __NIKAIA_DSL: {} = {}; __NIKAIA_DSL }}", below, written));
                     return Ok(());
@@ -477,8 +477,8 @@ impl EmitState {
         }
         out.push(&self.emit_expr_read_name(world, name, node));
         let key = match self.keep_plan_key(&walk, &scope.function) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let packed = plan.tethered.contains_key(&text) || plan.held_locals.contains(&text);
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let packed = plan.tethered.contains_key(nikaia_std::index::as_text(&text)) || plan.held_locals.contains(nikaia_std::index::as_text(&text));
         if packed && !flow.in_a_place { out.push(".get()"); }
         Ok(())
     }

@@ -9,7 +9,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_package_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         match ty {
-            Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && self.copies_in_the_package.contains(name) },
+            Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) },
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.a_package_copy(world, inner) || !self.takes_away(world, inner) },
             Ty::Tuple(parts) => self.no_part_is_taken_away(world, parts),
             _ => false,
@@ -28,7 +28,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_dependency_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         match ty {
-            Ty::Named { name, .. } => !self.structs.contains_key(name) && !self.enums.contains_key(name) && !world.parts_beside.contains_key(name) && a_ledger_copies(ty, &vec![world.own]),
+            Ty::Named { name, .. } => !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) && !world.parts_beside.contains_key(nikaia_std::index::as_text(&name)) && a_ledger_copies(ty, &vec![world.own]),
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.a_dependency_copy(world, inner) },
             _ => false,
         }
@@ -37,7 +37,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn no_number_is(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         match ty {
-            Ty::Named { name, args, .. } => name == "String" || name == "str" || name == "bool" || name == "char" || !args.is_empty() && !a_number_name(name) || self.structs.contains_key(name) || self.enums.contains_key(name) || world.library.types.contains_key(name),
+            Ty::Named { name, args, .. } => name == "String" || name == "str" || name == "bool" || name == "char" || !args.is_empty() && !a_number_name(name) || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.library.types.contains_key(nikaia_std::index::as_text(&name)),
             Ty::Tuple(_) => true,
             _ => false,
         }
@@ -88,7 +88,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn is_a_view_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, viewed: &str, viewed_args: &[Ty], want: &Ty) -> bool {
         match want {
-            Ty::Named { name, args, view } => { let view = *view; !view && viewed == name && viewed_args == args && a_type_base(name) != "String" && a_type_base(name) != "str" && !self.copied(world, want) && !self.copies_in_the_package.contains(name) },
+            Ty::Named { name, args, view } => { let view = *view; !view && viewed == name && viewed_args == args && a_type_base(name) != "String" && a_type_base(name) != "str" && !self.copied(world, want) && !self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) },
             _ => false,
         }
     }

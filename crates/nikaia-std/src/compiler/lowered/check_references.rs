@@ -23,7 +23,7 @@ pub(crate) fn check_reference_a_library_text_view(world: &CheckWorld<'_, '_, '_,
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false } },
         _ => return false,
     };
-    !world.own.functions.contains_key(&callee) && world.library.functions.contains_key(&callee)
+    !world.own.functions.contains_key(nikaia_std::index::as_text(&callee)) && world.library.functions.contains_key(nikaia_std::index::as_text(&callee))
 }
 
 pub(crate) fn check_reference_a_plain_text_view(ty: &Ty) -> bool {
@@ -202,7 +202,7 @@ impl CheckState {
         let given_expr = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         if found.is_unknown() && check_reference_an_option(want) { return false; }
         match given_expr {
-            Expr::Closure { .. } => { if !world.own.functions.contains_key(written) && !world.own.functions.contains_key(&format!("{}::new", written)) && world.library.functions.contains_key(written) { return false; } },
+            Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", written)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
             _ => { },
         }
         let wrote_a_reference = check_reference_written(given_expr);

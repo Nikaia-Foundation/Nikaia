@@ -38,7 +38,7 @@ pub(crate) fn emit_keep_handle(count: &Count) -> String {
 
 impl EmitState {
     pub(crate) fn keep_handle(&self, walk: &EmitWalk) -> String {
-        let plan = match self.keep_plans.get(&walk.keep_function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::sync::Arc") };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&walk.keep_function)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::sync::Arc") };
         emit_keep_handle(&plan.count)
     }
     pub(crate) fn held_type(&self, walk: &EmitWalk) -> String {
@@ -47,13 +47,13 @@ impl EmitState {
         String::from("nikaia_std::tether::Held")
     }
     pub(crate) fn keep_plan_key(&self, walk: &EmitWalk, function: &str) -> Option<String> {
-        if self.keep_plans.contains_key(function) { return Some(nikaia_std::block::Text::from(function.to_string())); }
-        if self.keep_plans.contains_key(&walk.keep_function) { return Some(nikaia_std::block::Text::from(walk.keep_function.to_string())); }
+        if self.keep_plans.contains_key(nikaia_std::index::as_text(&function)) { return Some(nikaia_std::block::Text::from(function.to_string())); }
+        if self.keep_plans.contains_key(nikaia_std::index::as_text(&walk.keep_function)) { return Some(nikaia_std::block::Text::from(walk.keep_function.to_string())); }
         None
     }
     pub(crate) fn keep_prelude(&self, walk: &EmitWalk, function: &str, at: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if plan.first == at {
             if plan.frame_keep { lines.push(String::from("let __keep_frame = nikaia_std::tether::Keep::new();")); }
@@ -82,7 +82,7 @@ impl EmitState {
     }
     pub(crate) fn stream_counted(&self, walk: &EmitWalk, function: &str, name: &str) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for stream in plan.streams.iter() {
             if nikaia_std::list::contains(&stream.counted, &name) { return true; }
             for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return true; } }
@@ -91,12 +91,12 @@ impl EmitState {
     }
     pub(crate) fn reads_into_spare(&self, walk: &EmitWalk, function: &str, at: i64) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         plan.reads.contains(&at)
     }
     pub(crate) fn stream_counting_at(&self, walk: &EmitWalk, function: &str, at: i64) -> String {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         for stream in plan.streams.iter() { if stream.at == at { return nikaia_std::block::Text::from(stream.counting.to_string()); } }
         String::from("")
     }
@@ -109,7 +109,7 @@ impl EmitState {
     }
     pub(crate) fn stream_counting_of(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         for stream in plan.streams.iter() {
             if nikaia_std::list::contains(&stream.counted, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); }
             for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); } }
@@ -119,7 +119,7 @@ impl EmitState {
     pub(crate) fn received_held_type(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, value: &Expr) -> Option<String> {
         let receiver = match emit_keeps_received_on(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for stream in plan.streams.iter() {
             for channel in stream.channels.iter() {
                 if channel.receiver == receiver {
@@ -153,29 +153,29 @@ impl EmitState {
     pub(crate) fn stream_held_type(&self, walk: &EmitWalk, function: &str, name: &str) -> String { self.held_type_counted(walk, &self.stream_counting_of(walk, function, name)) }
     pub(crate) fn stream_pool(&self, walk: &EmitWalk, function: &str, at: i64) -> Option<i64> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         emit_stream_pool(plan, at)
     }
     pub(crate) fn argument_keep(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let keep = match plan.calls.get(&(statement, format!("{}#{}", callee, i))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
     pub(crate) fn keep_handed(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let keep = match plan.calls.get(&(statement, nikaia_std::block::Text::from(callee.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
     pub(crate) fn kept_lifetimes(&self, key: &str, lifetimes: &EmitLifetimes) -> Option<EmitLifetimes> {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if !takes_a_keep(contract) { return None; }
         if lifetimes.params() == "'a" { return Some(EmitLifetimes::Named); }
         Some(EmitLifetimes::Kept)
     }
     pub(crate) fn tethered_position(&self, key: &str, position: &str) -> bool {
-        let contract = match self.own_contracts.functions.get(key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for held in contract.views.iter() { if held.position == position && held.state == State::Tethered { return true; } }
         false
     }
@@ -184,8 +184,8 @@ impl EmitState {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                return plan.struct_keepers.contains(world.words.resolve(name));
+                let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return plan.struct_keepers.contains(nikaia_std::index::as_text(&(world.words.resolve(name))));
             },
             _ => { },
         }
@@ -197,7 +197,7 @@ impl EmitState {
         self.names_borrowing(world, result)
     }
     pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
-        if self.borrowing.contains(world.words.resolve(ty.name)) { return true; }
+        if self.borrowing.contains(nikaia_std::index::as_text(&(world.words.resolve(ty.name)))) { return true; }
         for inner in ty.generics.iter() { if self.names_borrowing(world, inner) { return true; } }
         false
     }
@@ -206,8 +206,8 @@ impl EmitState {
             Expr::Variable(held, _) => {
                 let held = *held;
                 let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                let owner = match plan.keeper_structs.get(world.words.resolve(held)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+                let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+                let owner = match plan.keeper_structs.get(nikaia_std::index::as_text(&(world.words.resolve(held)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
                 let wanted = world.words.resolve(field);
                 for item in world.items.iter() {
                     match &item.node {
@@ -305,7 +305,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_held_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, keeps: &str, buffers: &[i64], place: Option<(i64, bool)>, function: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let key = nikaia_std::index::or(self.keep_plan_key(&walk, function), || "".into());
-        let plan = self.keep_plans.get(&key);
+        let plan = self.keep_plans.get(nikaia_std::index::as_text(&key));
         let parts: collections::BTreeSet<i64> = nikaia_std::index::or(match plan.as_ref().map(|__nikaia_it| &__nikaia_it.plain_parts) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
@@ -404,20 +404,20 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name: own, generics, fields, .. } => {
                     let own = *own;
-                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(&name) { declared = Some(fields.copy_owned()); }
+                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
                 },
                 _ => { },
             }
         }
         let fields = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if self.cleaned_types.contains(&name) { return None; }
+        if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) { return None; }
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for field in fields.iter() {
             if !holds_view(&field.ty) && !self.names_borrowing(world, &field.ty) {
                 at.push(String::from("nikaia_std::tether::At::Found"));
                 continue;
             }
-            let mut named_here: Option<(i64, bool)> = match by_field.get(world.words.resolve(field.name)) {
+            let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(field.name)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
@@ -456,7 +456,7 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name: own, generics, fields, .. } => {
                     let own = *own;
-                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(name) { declared = Some(fields.copy_owned()); }
+                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
                 },
                 _ => { },
             }

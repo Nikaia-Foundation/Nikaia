@@ -230,7 +230,7 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
         for rule in def.rules.iter() {
             let name = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
             let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if out.contains_key(&name) || !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { continue; }
+            if out.contains_key(nikaia_std::index::as_text(&name)) || !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { continue; }
             let mut joined: Option<Range> = None;
             let mut every = !rule.alts.is_empty();
             for alt in rule.alts.iter() {
@@ -268,7 +268,7 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
 pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String, Range>) -> collections::BTreeMap<String, Range> {
     let mut out = found.given.copy_owned();
     for (bound, rule) in found.rule_binds.iter() {
-        let range = match ranges.get(rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let range = match ranges.get(nikaia_std::index::as_text(&rule)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.insert(nikaia_std::block::Text::from(bound.to_string()), range.clone());
     }
     out
@@ -349,7 +349,7 @@ pub(crate) fn bp_computed(program: &Program, words: &winnow_grammar::InternerCon
 pub(crate) fn bp_summed(context: &mut BoundsContext, summaries: &collections::BTreeMap<String, Ensured>) {
     for (key, summed) in summaries.iter() {
         let mut joined = summed.clone();
-        let known = context.ensured.get(key);
+        let known = context.ensured.get(nikaia_std::index::as_text(&key));
         if known.is_some() {
             let ledger = match known { Some(__nikaia_value) => __nikaia_value, None => continue };
             if ledger.params != summed.params || !ledger.options.is_empty() { continue; }

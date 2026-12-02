@@ -68,7 +68,7 @@ pub(crate) fn check_walked_once_per_site(state: &mut CheckState) {
         let mut key: String = format!("{}\n{}\n{}\n{}\n{}\n{}", severity, f.code, f.span.start, f.span.end, f.message, help);
         for note in f.notes.iter() { key = format!("{}\nnote\n{}", key, note); }
         for label in f.labels.iter() { key = format!("{}\nlabel\n{}\n{}\n{}\n{}\n{}", key, label.span.start, label.span.end, label.word, label.text, label.main); }
-        if said.contains(&key) { continue; }
+        if said.contains(nikaia_std::index::as_text(&key)) { continue; }
         said.insert(key);
         kept.push(f);
     }
@@ -179,7 +179,7 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
     let mut prefixes: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (key, _) in world.library.functions.iter() { check_walked_prefix_into(key, &mut prefixes); }
     for (key, _) in world.library.types.iter() { check_walked_prefix_into(key, &mut prefixes); }
-    for prefix in prefixes.iter() { if !world.library.types.contains_key(prefix) && !world.library.functions.contains_key(&format!("{}::new", prefix)) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
+    for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", prefix)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
 }
 
 pub(crate) fn check_walked_prefix_into(key: &str, prefixes: &mut collections::BTreeSet<String>) {

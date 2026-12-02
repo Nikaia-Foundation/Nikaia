@@ -118,12 +118,12 @@ pub(crate) fn kept_by(graph: &collections::BTreeMap<String, Uses>, own: &Ledger,
 
 pub(crate) fn keeps_already(kept: &collections::BTreeMap<String, collections::BTreeSet<String>>, name: &str, parameter: &str) -> bool {
     let parameters = match *nikaia_std::index::get(&kept, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    parameters.contains(parameter)
+    parameters.contains(nikaia_std::index::as_text(&parameter))
 }
 
 pub(crate) fn add_kept(kept: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, name: &str, parameter: &str) {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
-    if kept.contains_key(name) {
+    if kept.contains_key(nikaia_std::index::as_text(&name)) {
         let held = match *nikaia_std::index::get(&kept, name) { Some(__nikaia_value) => __nikaia_value, None => return };
         parameters.extend(held.iter().cloned());
     }
@@ -132,12 +132,12 @@ pub(crate) fn add_kept(kept: &mut collections::BTreeMap<String, collections::BTr
 }
 
 pub fn keeps_its(callee: &str, at: i64, settling: &collections::BTreeMap<String, collections::BTreeSet<String>>, own: &Ledger, library: &Ledger) -> bool {
-    if settling.contains_key(callee) {
+    if settling.contains_key(nikaia_std::index::as_text(&callee)) {
         let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let parameter = match parameter_at(contract, at) { Some(__nikaia_value) => __nikaia_value, None => return true };
         return keeps_already(settling, callee, &parameter);
     }
-    if own.functions.contains_key(callee) {
+    if own.functions.contains_key(nikaia_std::index::as_text(&callee)) {
         let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
         return keeps_at(contract, at);
     }

@@ -104,7 +104,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
             let inside = the_crates_own(&call, calls);
             if inside.is_none() { continue; }
             let own = nikaia_std::index::or(inside, || "".into());
-            if seen.contains(&own) { continue; }
+            if seen.contains(nikaia_std::index::as_text(&(&own))) { continue; }
             seen.insert(nikaia_std::block::Text::from(own.to_string()));
             let mut way = how.copy_owned();
             way.push(nikaia_std::block::Text::from(own.to_string()));
@@ -116,7 +116,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
 }
 
 pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
-    if calls.contains_key(call) { return Some(nikaia_std::block::Text::from(call.to_string())); }
+    if calls.contains_key(nikaia_std::index::as_text(&call)) { return Some(nikaia_std::block::Text::from(call.to_string())); }
     let ending = format!("::{}", call);
     let mut found: Option<String> = None;
     for (path, _) in calls.iter() {

@@ -58,7 +58,7 @@ impl TermArena {
         out
     }
     pub(crate) fn numbered(&mut self, name: &str, at: i64) -> i64 {
-        let known = self.var_ids.get(name);
+        let known = self.var_ids.get(nikaia_std::index::as_text(&name));
         if known.is_some() { return nikaia_std::index::or(known, || 0); }
         let number = self.var_nodes.len() as i64;
         self.var_ids.insert(nikaia_std::block::Text::from(name.to_string()), number);
@@ -74,7 +74,7 @@ impl TermArena {
     pub fn variable_name(&self, n: i64) -> &str { nikaia_std::index::get(&self.var_names, nikaia_std::index::at(n)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn variable_id(&self, name: &str) -> Option<i64> { self.var_ids.get(name).copied() }
+    pub fn variable_id(&self, name: &str) -> Option<i64> { self.var_ids.get(nikaia_std::index::as_text(&name)).copied() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variable_count(&self) -> i64 { self.var_nodes.len() as i64 }
@@ -91,7 +91,7 @@ impl TermArena {
     // this was written - see `contracts::sync`.
     pub fn var(&mut self, name: &str) -> i64 {
         self.read_all();
-        let known = self.var_ids.get(name);
+        let known = self.var_ids.get(nikaia_std::index::as_text(&name));
         if known.is_some() { return *nikaia_std::index::get(&self.var_nodes, nikaia_std::index::at(nikaia_std::index::or(known, || 0))); }
         self.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())))
     }
@@ -176,7 +176,7 @@ impl TermArena {
     // this was written - see `contracts::sync`.
     pub fn variables(&self, id: i64, names: &mut collections::BTreeSet<String>) {
         match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
-            SolverTerm::Var(name) => { if !names.contains(name) { names.insert(nikaia_std::block::Text::from(name.to_string())); } },
+            SolverTerm::Var(name) => { if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); } },
             SolverTerm::Neg(a) => { let a = *a; self.variables(a, names); },
             SolverTerm::Not(a) => { let a = *a; self.variables(a, names); },
             SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
@@ -289,7 +289,7 @@ impl TermArena {
     pub fn substitute(&mut self, id: i64, given: &collections::BTreeMap<String, i64>) -> i64 {
         let node = (*nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id))).clone();
         match node {
-            SolverTerm::Var(ref name) => nikaia_std::index::or(given.get(name), || id),
+            SolverTerm::Var(ref name) => nikaia_std::index::or(given.get(nikaia_std::index::as_text(&name)), || id),
             SolverTerm::Bool(_) => id,
             SolverTerm::Int(_) => id,
             SolverTerm::Neg(a) => {

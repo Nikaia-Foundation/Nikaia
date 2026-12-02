@@ -413,16 +413,16 @@ impl CheckFacts {
             for (caller, edges) in self.weighed_through.iter() {
                 for edge in edges.iter() {
                     let (callee, param, own) = edge.clone();
-                    let reached = nikaia_std::index::or(match all.get(&callee) {
-                        Some(__nikaia_it) => Some(__nikaia_it.contains(&param)),
+                    let reached = nikaia_std::index::or(match all.get(nikaia_std::index::as_text(&callee)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&param))),
                         None => None,
                     }, || false);
                     if !reached { continue; }
-                    let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match all.get(caller) {
+                    let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match all.get(nikaia_std::index::as_text(&caller)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || collections::BTreeSet::new().into());
-                    if !held.contains(&own) {
+                    if !held.contains(nikaia_std::index::as_text(&own)) {
                         held.insert(own);
                         all.insert(nikaia_std::block::Text::from(caller.to_string()), held);
                         changed = true;
@@ -430,7 +430,7 @@ impl CheckFacts {
                 }
             }
         }
-        nikaia_std::index::or(match all.get(key) {
+        nikaia_std::index::or(match all.get(nikaia_std::index::as_text(&key)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into())
@@ -534,7 +534,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
         for k in 0..entry.requires.len() as i64 {
             if k >= entry.from.len() as i64 { continue; }
             let from = unsafe { nikaia_std::proven::read(&entry.from, (k) as usize) };
-            if mains.contains(from) { continue; }
+            if mains.contains(nikaia_std::index::as_text(&from)) { continue; }
             arrives.push(format!("  {}  {}  precondition of `main` carried back from `{}`, checked where the words arrive", path, *unsafe { nikaia_std::proven::read(&entry.requires, (k) as usize) }, from));
         }
     }

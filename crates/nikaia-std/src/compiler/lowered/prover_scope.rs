@@ -68,33 +68,33 @@ impl ProverScope {
         for n in self.ints.iter() { if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); } }
         for part in parts.iter() { self.rebind(arena, part); }
         let length = length_of(name);
-        self.ints.remove(name);
-        self.ints.remove(&length);
-        self.tainted.remove(name);
-        self.carried.remove(name);
-        self.carried_from.remove(name);
-        self.joined.remove(name);
-        self.worded.remove(name);
-        self.roots.remove(name);
-        self.root_joins.remove(name);
-        self.starts.remove(name);
-        self.start_names.remove(name);
+        self.ints.remove(nikaia_std::index::as_text(&name));
+        self.ints.remove(nikaia_std::index::as_text(&length));
+        self.tainted.remove(nikaia_std::index::as_text(&name));
+        self.carried.remove(nikaia_std::index::as_text(&name));
+        self.carried_from.remove(nikaia_std::index::as_text(&name));
+        self.joined.remove(nikaia_std::index::as_text(&name));
+        self.worded.remove(nikaia_std::index::as_text(&name));
+        self.roots.remove(nikaia_std::index::as_text(&name));
+        self.root_joins.remove(nikaia_std::index::as_text(&name));
+        self.starts.remove(nikaia_std::index::as_text(&name));
+        self.start_names.remove(nikaia_std::index::as_text(&name));
         let mut started: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for (bound, start) in self.start_names.iter() { if start == name { started.push(nikaia_std::block::Text::from(bound.to_string())); } }
         for bound in started.iter() {
-            self.starts.remove(bound);
-            self.start_names.remove(bound);
+            self.starts.remove(nikaia_std::index::as_text(&bound));
+            self.start_names.remove(nikaia_std::index::as_text(&bound));
         }
-        self.entry.remove(name);
-        self.entry.remove(&length);
-        self.fixed.remove(name);
+        self.entry.remove(nikaia_std::index::as_text(&name));
+        self.entry.remove(nikaia_std::index::as_text(&length));
+        self.fixed.remove(nikaia_std::index::as_text(&name));
         self.locals.insert(nikaia_std::block::Text::from(name.to_string()));
-        self.loose.remove(name);
-        self.loose.remove(&length);
-        self.calls_of.remove(name);
-        self.summed.remove(name);
-        self.leaned.remove(name);
-        self.bits.remove(name);
+        self.loose.remove(nikaia_std::index::as_text(&name));
+        self.loose.remove(nikaia_std::index::as_text(&length));
+        self.calls_of.remove(nikaia_std::index::as_text(&name));
+        self.summed.remove(nikaia_std::index::as_text(&name));
+        self.leaned.remove(nikaia_std::index::as_text(&name));
+        self.bits.remove(nikaia_std::index::as_text(&name));
         if !self.loops.is_empty() {
             let mut standing: Vec<LoopRecord> = vec![];
             for record in self.loops.iter() { if !nikaia_std::list::contains(&record.problem.state, &name) { standing.push(record.clone()); } }
@@ -109,17 +109,17 @@ impl ProverScope {
                 }
             }
         }
-        for bound in gone.iter() { self.summed.remove(bound); }
-        self.held.remove(name);
-        self.failed.remove(name);
-        self.known_from.remove(name);
+        for bound in gone.iter() { self.summed.remove(nikaia_std::index::as_text(&bound)); }
+        self.held.remove(nikaia_std::index::as_text(&name));
+        self.failed.remove(nikaia_std::index::as_text(&name));
+        self.known_from.remove(nikaia_std::index::as_text(&name));
         if !self.held.is_empty() || !self.failed.is_empty() {
             let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             for (bound, facts) in self.held.iter() { if mentions_any(arena, facts, name, &length) { stale.push(nikaia_std::block::Text::from(bound.to_string())); } }
             for (bound, facts) in self.failed.iter() { if mentions_any(arena, facts, name, &length) { stale.push(nikaia_std::block::Text::from(bound.to_string())); } }
             for bound in stale.iter() {
-                self.held.remove(bound);
-                self.failed.remove(bound);
+                self.held.remove(nikaia_std::index::as_text(&bound));
+                self.failed.remove(nikaia_std::index::as_text(&bound));
             }
         }
         let mut kept: Vec<i64> = vec![];
@@ -139,7 +139,7 @@ impl ProverScope {
         }
     }
     pub fn renamed(&mut self, arena: &mut logic::TermArena, name: &str, earlier: &str) {
-        self.bits.remove(name);
+        self.bits.remove(nikaia_std::index::as_text(&name));
         let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier));
         let mut history: Vec<i64> = vec![];
@@ -156,12 +156,12 @@ impl ProverScope {
         self.facts = kept;
         self.history = history;
         self.ints.insert(nikaia_std::block::Text::from(earlier.to_string()));
-        if self.loose.contains(name) { self.loose.insert(nikaia_std::block::Text::from(earlier.to_string())); }
-        let at = self.entry.remove(name);
+        if self.loose.contains(nikaia_std::index::as_text(&name)) { self.loose.insert(nikaia_std::block::Text::from(earlier.to_string())); }
+        let at = self.entry.remove(nikaia_std::index::as_text(&name));
         if at.is_some() { self.entry.insert(nikaia_std::block::Text::from(earlier.to_string()), nikaia_std::index::or(at, || 0)); }
         let mut kept_loops: Vec<LoopRecord> = vec![];
         for record in self.loops.iter() {
-            if nikaia_std::list::contains(&record.problem.state, &name) && !record.past.contains_key(name) {
+            if nikaia_std::list::contains(&record.problem.state, &name) && !record.past.contains_key(nikaia_std::index::as_text(&name)) {
                 let mut moved = record.clone();
                 moved.past.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(earlier.to_string()));
                 kept_loops.push(moved);
@@ -314,7 +314,7 @@ impl ProverScope {
             }
             grown = (names.len() as i64) != before;
         }
-        for n in names.iter() { if self.loose.contains(n) || !self.ints.contains(n) { return None; } }
+        for n in names.iter() { if self.loose.contains(nikaia_std::index::as_text(&n)) || !self.ints.contains(nikaia_std::index::as_text(&n)) { return None; } }
         Some(names)
     }
     pub(crate) fn bounded_bits(&mut self, arena: &mut logic::TermArena, name: &str, bits: &ProverBits) {
@@ -380,7 +380,7 @@ pub(crate) fn only_parameters(arena: &logic::TermArena, term: i64, params: &coll
 }
 
 pub(crate) fn ties(read: &collections::BTreeSet<String>, names: &collections::BTreeSet<String>) -> bool {
-    for n in read.iter() { if names.contains(n) { return true; } }
+    for n in read.iter() { if names.contains(nikaia_std::index::as_text(&n)) { return true; } }
     false
 }
 

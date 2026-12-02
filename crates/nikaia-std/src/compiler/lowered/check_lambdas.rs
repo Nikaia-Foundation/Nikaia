@@ -92,7 +92,7 @@ impl CheckState {
     pub(crate) fn a_name_of_a_hull(&self, name: &str) -> bool {
         let found = match self.lookup(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         match found {
-            Ty::Fn { .. } => !self.run_code.contains(name),
+            Ty::Fn { .. } => !self.run_code.contains(nikaia_std::index::as_text(&name)),
             _ => a_hull_type(&found),
         }
     }
@@ -103,7 +103,7 @@ impl CheckState {
         let own = lambda_own(world, params);
         let mut hulls: Vec<String> = vec![];
         for name in named.iter() {
-            if own.contains(name) { continue; }
+            if own.contains(nikaia_std::index::as_text(&name)) { continue; }
             if self.a_name_of_a_hull(name) { hulls.push(nikaia_std::block::Text::from(name.to_string())); }
         }
         if !hulls.is_empty() { self.facts.kept_hulls.insert(id_of(value) as i64, hulls); }
@@ -115,7 +115,7 @@ impl CheckState {
         let own = lambda_own(world, params);
         let mut captured: Vec<String> = vec![];
         captured.reserve(named.iter().size_hint().0); for name in named.iter() {
-            if own.contains(name) || self.run_code.contains(name) || self.binding(name).is_none() { continue; }
+            if own.contains(nikaia_std::index::as_text(&name)) || self.run_code.contains(nikaia_std::index::as_text(&name)) || self.binding(name).is_none() { continue; }
             captured.push(nikaia_std::block::Text::from(name.to_string()));
         }
         if !captured.is_empty() { self.facts.run_lambda_captures.insert(id, captured); }
@@ -136,7 +136,7 @@ impl CheckState {
         let own = lambda_own(world, params);
         let mut owned: Vec<String> = vec![];
         for name in named.iter() {
-            if own.contains(name) { continue; }
+            if own.contains(nikaia_std::index::as_text(&name)) { continue; }
             let found = self.binding(name);
             if found.is_some() {
                 let local = match found { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -228,7 +228,7 @@ impl CheckState {
         names_in_block(block, world.words, &mut named);
         let own = lambda_own(world, params);
         for name in named.iter() {
-            if own.contains(name) { continue; }
+            if own.contains(nikaia_std::index::as_text(&name)) { continue; }
             let found = self.binding(name);
             if found.is_some() {
                 let local = match found { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -272,7 +272,7 @@ impl CheckState {
             Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(written).to_string()) },
             _ => return,
         };
-        if own.contains(&name) || lambda_binds(world, body, &name) { return; }
+        if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if local.ty != a_string_type() { return; }
         self.findings.push(check_refusal("NK1104", at, format!("This lambda returns `{}`, which it captures, but `{}` returns text of its own.", name, wanted), vec![String::from("A lambda may run more than once, so what it captures stays with it and is not given away.")], Some(format!("Hand back a copy with `{}.clone()`.", name))));
