@@ -1,0 +1,16 @@
+2 threads, no, exit 0:
+in par 30000000
+in par bare 30000000
+in par elsewhere 0
+2 threads, yes, exit 0:
+in par 30000000
+in par bare 30000000
+in par elsewhere 30000000
+1 threads, no, exit 0:
+in par 30000000
+in par bare 30000000
+in par elsewhere 0
+1 threads, yes, exit 0:
+in par 30000000
+in par bare 30000000
+in par elsewhere 30000000
