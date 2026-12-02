@@ -1245,7 +1245,13 @@ pub(crate) fn check_core_method_a_handle_taken(state: &mut CheckState, world: &C
     if !args.is_empty() || !config.is_empty() || !check_core_method_task_handle(on) { return; }
     if name != "join" && name != "cancel" && name != "detach" { return; }
     let plain = matches!(receiver, Expr::Variable(_, _));
-    if plain { state.hands_over(world, receiver, on, &format!("taken by its `{}()`", name), span); }
+    if !plain { return; }
+    let held: String = nikaia_std::index::or(dotted_path(world, receiver), || "".into());
+    if state.lent_here(&held) {
+        state.findings.push(check_refusal("NK2106", span, format!("`{}` is taken by its `{}()`, but `{}` is only borrowed here.", held, name, held), vec![format!("`{}` belongs to whoever lent it (a `for` over a list, a `let` over a place), and `{}()` takes the handle itself: the list would still hold it.", held, name), String::from("A task's handle has no copy.")], Some(format!("Take each handle out of its list instead, in a `while true` loop: `let {} = ….pop() ?? break`.", held))));
+        return;
+    }
+    state.hands_over(world, receiver, on, &format!("taken by its `{}()`", name), span);
 }
 
 pub(crate) fn check_core_method_pattern_at(name: &str) -> i64 {
