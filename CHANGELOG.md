@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1584] — 2026-12-02
+
+**Bounds walk: a goal among its facts, a conjunction of such or a comparison of two constants is answered without the prover (#3089)**
+- Bounds walk: a question whose goal is one of its facts, a conjunction of such, or a comparison of two constants is answered without the prover and no longer written to nikaia.proofs (about a third of the toolchain's book entries go; proofs_ask_as falls from 32.9 % to 28.6 % of the ledger pass on sv_strategy).
+
 ## [0.0.1583] — 2026-12-02
 
 **Pool tasks share a value for their run, and lent parameters (ADR-async-v7 D20 b+) (#3043)**
