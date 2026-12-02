@@ -40,6 +40,7 @@ impl CheckState {
             }, || collections::BTreeSet::new().into());
             if members.contains(nikaia_std::index::as_text(&field)) { self.facts.boxed_reads.insert(fact_key(expr)); }
         }
+        if (ty == "String" || ty == "str") && field == "bytes" { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_places_a_named_field(&mut *self, world, expr, inner, &ty, field, span))); }
         let fields = match self.fields_of(world, &ty) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let mut found: Option<FieldContract> = None;
         for each in fields.iter() { if found.is_none() && each.name == field { found = Some(each.clone()); } }

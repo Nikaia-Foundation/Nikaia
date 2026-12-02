@@ -1,0 +1,33 @@
+// **`?.bytes` of a text option is a `Bytes?` that only reads it** (ADR-282
+// D5, ADR-320 D3, D11, #2911): it has a type, and the caller uses its
+// `String` again after handing it, positional or as an option, as
+// `label?.len()` and `label.bytes.len()` allow.
+
+fn made() -> String {
+    return f"own{1}"
+}
+
+fn counted(x: i64, label: String?) -> i64 {
+    let n = label?.bytes?.len() ?? 0
+    return n + x
+}
+
+fn first_byte(label: String?) -> i64 {
+    let b = label?.bytes ?? return -1
+    return b.len()
+}
+
+fn optioned(x: i64; label: String? = null) -> i64 {
+    let n = label?.bytes?.len() ?? 0
+    return n + x
+}
+
+fn main() throws {
+    let o = made()
+    println(counted(1, o))
+    println(first_byte(o))
+    println(first_byte(null))
+    println(optioned(1; label: o))
+    println(optioned(1))
+    println(o)
+}
