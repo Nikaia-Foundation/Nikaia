@@ -981,6 +981,26 @@ pub fn lower_reading(
     packages: &[modules::Dependency],
     allowlist: Option<&Path>,
 ) -> Result<Lowered> {
+    lower_explaining(
+        input,
+        settings,
+        no_cache,
+        packages,
+        allowlist,
+        Explain::default(),
+    )
+}
+
+/// [`lower_reading`], answering the explanations `want` asks for over the
+/// program it reads (#727): one read, one inference and one proof for both.
+pub fn lower_explaining(
+    input: &Path,
+    settings: &Settings,
+    no_cache: bool,
+    packages: &[modules::Dependency],
+    allowlist: Option<&Path>,
+    want: Explain,
+) -> Result<Lowered> {
     let open = modules::Open::new();
     let (out, proofs, exported, pending, inputs) = with_lower_host(
         input,
@@ -990,6 +1010,7 @@ pub fn lower_reading(
         allowlist,
         &open,
         false,
+        want,
         |host, in_project| match project_lower::project_lower_reading(host, in_project) {
             Ok(out) => {
                 host.bound(&out.rust)?;
@@ -1089,6 +1110,7 @@ pub fn diagnose(
             None,
             open,
             alone,
+            Explain::default(),
             |host, _| {
                 use project_lower::ProjectLowerHost;
                 host.read_program()
@@ -1170,6 +1192,7 @@ fn checked_unit<R>(
             None,
             open,
             alone,
+            Explain::default(),
             |host, _| {
                 use project_lower::ProjectLowerHost;
                 host.read_program().ok()?;
@@ -1234,6 +1257,7 @@ fn with_lower_host<R>(
     allowlist: Option<&Path>,
     open: &modules::Open,
     alone: bool,
+    want: Explain,
     run: impl FnOnce(&LowerHost<'_>, bool) -> R,
 ) -> Result<R> {
     // `Layout` decides where the lock and the store go, and guarantees that
@@ -1287,6 +1311,7 @@ fn with_lower_host<R>(
         program_test,
         open,
         reads: &reads,
+        want,
         choices: RefCell::new(Some(choices)),
         gathered: RefCell::new(None),
         program: RefCell::new(None),
@@ -1327,6 +1352,8 @@ struct LowerHost<'a> {
     /// for every build but `nikaia lsp`'s.
     open: &'a modules::Open,
     reads: &'a assets::Reads,
+    /// The explanations asked for, answered over this lowering's program.
+    want: Explain,
     /// The key's choices; named with the program's paths once it is read.
     choices: RefCell<Option<Choices>>,
     /// The program's files as read, until its ledger is inferred (#2395).
@@ -1767,6 +1794,21 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     fn infer_program(&self) -> HostResult<()> {
         let inferred = self.inferred();
         self.held(inferred)
+    }
+
+    fn explain_asked(&self) -> bool {
+        self.want.asked()
+    }
+
+    fn explain(&self) -> HostResult<()> {
+        // The book the check reads, open while the report asks the prover:
+        // its answers are the ones the lowering then takes.
+        let book = self.book.borrow_mut().take().unwrap_or_default();
+        let (said, book) = crate::proofs::with_book(book, || {
+            explain(&self.program(), self.settings, self.want, self.reads)
+        });
+        *self.book.borrow_mut() = Some(book);
+        self.held(said)
     }
 
     fn open_cache(&self) {

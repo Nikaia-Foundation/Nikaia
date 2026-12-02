@@ -68,6 +68,12 @@ pub trait ProjectLowerHost {
     /// computed default compiled where the build compiles its `comptime`s
     /// (ADR-321 D1): what every step but the cache's answer reads.
     fn infer_program(ref self) sync throws
+    /// **Whether the build was asked for an explanation** (`--bounds`,
+    /// `--asserts`, ...): it is answered over this lowering's own program.
+    fn explain_asked(ref self) -> bool sync
+    /// **Prints the explanations asked for** over the inferred program, the
+    /// prover's recorded answers open as the check has them.
+    fn explain(ref self) sync throws
     /// Opens the build cache unless the build said not to; one that cannot be
     /// opened is a warning and a slower build, never a failed one (D12).
     fn open_cache(ref self) sync
@@ -186,6 +192,14 @@ pub fn project_lower_reading[H: ProjectLowerHost](host: ref H, in_project: bool)
     // (D12).
     host.open_cache()
     host.read_program()
+    // **An explanation is answered over this program** (#727): read and
+    // inferred once, and answered before the cache is asked, so a lowering
+    // the cache holds still answers it. Its check and proofs are kept for the
+    // lowering's own (`bounds::proven_taken`).
+    if host.explain_asked() {
+        host.infer_program()
+        host.explain()
+    }
     let sources = host.source_paths()
 
     // **A hit trusts its record** (#2395): what the notes and a library's
