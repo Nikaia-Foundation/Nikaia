@@ -182,7 +182,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
     let mut scale: Option<Scale> = None;
     if wrong.is_empty() && radix == 10 {
         let mut fraction: i64 = 0;
-        if at < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '.' { while unsafe { nikaia_std::proven::add::<i64>(at, 1) } + fraction < c.len() as i64 && (an_ascii_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) }) || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) } == '_') { fraction = unsafe { nikaia_std::proven::add::<i64>(fraction, 1) }; } }
+        if at < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '.' { while unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction) } < c.len() as i64 && (an_ascii_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) }) || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), fraction)) as usize) } == '_') { fraction = unsafe { nikaia_std::proven::add::<i64>(fraction, 1) }; } }
         let after: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) } + fraction;
         if fraction > 0 && (scale_at(&c, after).is_some() || upper_exponent(&c, after) > 0) { wrong = String::from("a float takes no scale and writes its exponent `e`"); } else if scale_at(&c, at).is_some() { scale = scale_at(&c, at); } else if upper_exponent(&c, at) > 0 {
             let len = upper_exponent(&c, at);
