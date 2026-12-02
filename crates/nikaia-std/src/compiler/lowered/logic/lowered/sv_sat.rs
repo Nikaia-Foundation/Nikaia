@@ -334,7 +334,7 @@ impl SvSat {
         let mut p: u32 = 0u32;
         let mut resolving = false;
         let mut c = conflict;
-        let mut index = self.trail.len() as i64 - 1;
+        let mut index = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         loop {
             let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64;
             let mut k: i64 = 0;
@@ -344,17 +344,17 @@ impl SvSat {
                 if resolving && q == p { continue; }
                 let v = sv_sat_var(q);
                 if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(v)) { continue; }
-                { let __nikaia_stored = true; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
                 if *nikaia_std::index::get(&self.level, nikaia_std::index::at(v)) == 0 {
                     zero.push(v);
                     continue;
                 }
                 self.bump_var(v);
-                if *nikaia_std::index::get(&self.level, nikaia_std::index::at(v)) == current { path += 1; } else { lits.push(q); }
+                if *unsafe { nikaia_std::proven::read(&self.level, (v) as usize) } == current { path += 1; } else { lits.push(q); }
             }
-            while !*nikaia_std::index::get(&self.seen, nikaia_std::index::at(sv_sat_var(*nikaia_std::index::get(&self.trail, nikaia_std::index::at(index))))) { index -= 1; }
-            p = *nikaia_std::index::get(&self.trail, nikaia_std::index::at(index));
-            index -= 1;
+            while !*nikaia_std::index::get(&self.seen, nikaia_std::index::at(sv_sat_var(*nikaia_std::index::get(&self.trail, nikaia_std::index::at(index))))) { index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) }; }
+            p = *unsafe { nikaia_std::proven::read(&self.trail, (index) as usize) };
+            index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) };
             let v = sv_sat_var(p);
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
             path -= 1;
@@ -370,24 +370,24 @@ impl SvSat {
             hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(v))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
         }
-        let mut r = chain.len() as i64 - 1;
+        let mut r = unsafe { nikaia_std::proven::sub::<i64>(chain.len() as i64, 1) };
         while r >= 0 {
             hints.push(*nikaia_std::index::get(&chain, nikaia_std::index::at(r)));
-            r -= 1;
+            r = unsafe { nikaia_std::proven::sub::<i64>(r, 1) };
         }
         let mut back: i64 = 0;
         let mut levels: Vec<i64> = nikaia_std::block::List::from_array_in([current], nikaia_std::block::Place::Block);
         let mut i: i64 = 1;
         while ((i) as usize) < lits.len() {
-            let v = sv_sat_var(*nikaia_std::index::get(&lits, (i) as usize));
+            let v = sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) });
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
             let lv = *nikaia_std::index::get(&self.level, nikaia_std::index::at(v));
             if !levels.contains(&lv) { levels.push(lv); }
             if lv > back {
                 back = lv;
                 let held = *nikaia_std::index::get(&lits, 1);
-                { let __nikaia_stored = *nikaia_std::index::get(&lits, (i) as usize); nikaia_std::index::set(&mut lits, 1usize, __nikaia_stored); }
-                { let __nikaia_stored = held; nikaia_std::index::set(&mut lits, (i) as usize, __nikaia_stored); }
+                { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&lits, (i) as usize) }; unsafe { nikaia_std::proven::write(&mut lits, (1) as usize, __nikaia_stored) }; }
+                { let __nikaia_stored = held; unsafe { nikaia_std::proven::write(&mut lits, (i) as usize, __nikaia_stored) }; }
             }
             i += 1;
         }
