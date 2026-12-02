@@ -1,0 +1,51 @@
+// `a ?? b()` where `b` throws (#3077): the fallback runs only where `a` is
+// null, and its failure leaves the function as any call's does. The lowering
+// is a `match` on the option, never a closure, where rustc refuses the `?`,
+// and the jump to a `catch`'s handler.
+
+fn first(xs: Vec[i64]) -> i64? {
+    if xs.is_empty() {
+        return null
+    }
+    return xs[0]
+}
+
+struct Negative {
+    n: i64,
+}
+
+impl Error for Negative {
+    fn message(self) -> String {
+        return "negative"
+    }
+}
+
+fn fallback(n: i64) -> i64 throws {
+    if n < 0 {
+        throw Negative { n: n }
+    }
+    return n
+}
+
+fn pick(xs: Vec[i64], n: i64) -> i64 throws {
+    return first(xs) ?? fallback(n)
+}
+
+fn picked_or_thrown(xs: Vec[i64]) -> i64 throws {
+    return first(xs) ?? throw Negative { n: 0 }
+}
+
+fn main() throws {
+    let none: Vec[i64] = []
+    println(f"{pick(none, 7)}")
+    println(f"{pick([3], -1)}")
+    let failed = pick(none, -1) catch { -100 }
+    println(f"{failed}")
+    println(f"{picked_or_thrown([5])}")
+    let thrown = picked_or_thrown(none) catch { -200 }
+    println(f"{thrown}")
+    let left: i64? = null
+    let caught = left ?? fallback(-1) catch { -300 }
+    let ran = left ?? fallback(8) catch { -300 }
+    println(f"{caught} {ran}")
+}

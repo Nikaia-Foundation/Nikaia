@@ -858,8 +858,14 @@ impl EmitState {
         // **A fallback that jumps is a `match` and not a closure** (ADR-276 D20):
         // `unwrap_or_else` takes a **closure**, so a `return` written in the
         // fallback would return from the closure and the program would carry on.
-        // **And so is one whose fallback is another `??` that jumps.**
-        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) {
+        // **And so is one whose fallback is another `??` that jumps.** **And
+        // one whose fallback can fail** (#3077): its `?` is the function's, and
+        // rustc refuses it inside the closure; under a `catch` its jump to
+        // the handler's label is refused there too. A fallback that goes into
+        // a slot (below) is in a `match` already.
+        let slotted = self.facts.slot_fallbacks.contains_key(node_key(node)) && walk.statements_open > 0 && !flow.in_lambda
+        let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback)
+        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) || fails {
             // **A `let mut` of a `mut` place is a mutable view of the entry**
             // (#816): `get_mut`, and the answer is the `&mut` itself.
             if self.facts.mut_view_reads.contains_key(node_key(node)) {
@@ -922,6 +928,11 @@ impl EmitState {
             // **A number read past a jump is read out of the view** (#456).
             if self.facts.copied_jump_reads.contains(node_key(node)) {
                 out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+            } else if fails && !jumps_at_the_end(fallback) {
+                // **A value a failing fallback comes beside is read as
+                // `index::or` reads it** (#3077): a number out of a view of
+                // a map is the number, whose type the fallback's arm decides.
+                out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
             } else {
                 out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
             }
