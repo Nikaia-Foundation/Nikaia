@@ -1048,6 +1048,22 @@ pub async fn proofs_book_as_recorded(book: &ProofsBook, root: &std::path::Path) 
     true
 }
 
+pub async fn proofs_book_covered(book: &ProofsBook, root: &std::path::Path) -> bool {
+    let held = proofs_book_read(root).await;
+    for (key, entry) in book.entries.iter() {
+        if !book.asked.contains(nikaia_std::index::as_text(&key)) { continue; }
+        let theirs = match held.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if proofs_entry_text(&theirs) != proofs_entry_text(entry) { return false; }
+    }
+    for (place, parts) in book.invariants.iter() {
+        if !book.used.contains(nikaia_std::index::as_text(&place)) { continue; }
+        let theirs = match held.invariants.get(nikaia_std::index::as_text(&place)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if AsRef::<str>::as_ref(&(theirs)) != AsRef::<str>::as_ref(&(parts)) { return false; }
+    }
+    for trace in book.traced.iter() { if !held.traces.contains(nikaia_std::index::as_text(&trace)) { return false; } }
+    true
+}
+
 pub fn proofs_book_len(book: &ProofsBook) -> i64 {
     let mut count = unsafe { nikaia_std::proven::add::<i64>(book.used.len() as i64, book.traced.len() as i64) };
     for key in book.entries.keys() { if book.asked.contains(nikaia_std::index::as_text(&key)) { count += 1; } }

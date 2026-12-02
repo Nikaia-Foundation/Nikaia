@@ -1555,6 +1555,41 @@ pub fn proofs_book_as_recorded(book: ref ProofsBook, root: ref fs::Path) -> bool
 	return true
 }
 
+/// **Whether `root`'s book holds every entry this book would write**, each
+/// as this build reads it (owner, 2026-12-02): the committed book is checked
+/// as a cache, not as bytes. An entry, invariant or trace this build asked
+/// that the file lacks or holds otherwise is drift: a rebuild would have it,
+/// so something went wrong. An entry nothing asked is not: two branches'
+/// books merged as a union (`.gitattributes`) keep both sides' entries, and
+/// the next `lower-std` sorts the file and drops them.
+pub fn proofs_book_covered(book: ref ProofsBook, root: ref fs::Path) -> bool {
+	let held = proofs_book_read(root)
+	for (key, entry) in book.entries.iter() {
+		if !book.asked.contains(key) {
+			continue
+		}
+		let theirs = held.entries.get(key) ?? return false
+		if proofs_entry_text(theirs) != proofs_entry_text(entry) {
+			return false
+		}
+	}
+	for (place, parts) in book.invariants.iter() {
+		if !book.used.contains(place) {
+			continue
+		}
+		let theirs = held.invariants.get(place) ?? return false
+		if theirs != parts {
+			return false
+		}
+	}
+	for trace in book.traced.iter() {
+		if !held.traces.contains(trace) {
+			return false
+		}
+	}
+	return true
+}
+
 /// How many entries the file would hold, traces included.
 pub fn proofs_book_len(book: ref ProofsBook) -> i64 {
 	let mut count = book.used.len() + book.traced.len()

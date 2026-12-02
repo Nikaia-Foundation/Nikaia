@@ -344,7 +344,7 @@ pub async fn sysroot_drift(files: &[(String, String)], dir: &std::path::Path) ->
 }
 
 pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> Vec<String> {
-    if proofs_book_as_recorded(book, dir).await { return vec![]; }
+    if proofs_book_covered(book, dir).await { return vec![]; }
     vec![nikaia_std::block::Text::from(PROOFS_FILE.to_string())]
 }
 
