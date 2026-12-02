@@ -146,6 +146,8 @@ fn refused_at(source: &str, user_parallelism: &str) -> Option<String> {
         // A program, not a library (ADR-284 D4).
         false,
         None,
+        // No check asked before this one (#727).
+        None,
     )
     .err()
     .map(|error| format!("{error:#}"))

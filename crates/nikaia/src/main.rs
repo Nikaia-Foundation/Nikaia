@@ -584,26 +584,18 @@ fn explain(input: &std::path::Path, settings: &Settings, source: &str) -> Result
     Ok(())
 }
 
-/// The explanations a single-file `lower` or `check` was asked for, printed,
-/// and the packages of the file's program: `check --asserts` answers as
-/// `lower --asserts` does.
-fn explained(
-    input: &std::path::Path,
-    args: &Cli,
-    settings: &Settings,
-) -> Result<Vec<nikaia::modules::Dependency>> {
-    // `--trust`, `--overlaps` and `--sharing` are explanations, so they are
-    // answered before the cache is consulted: a build that reuses a cached
-    // lowering still answers the question, and the answer cannot differ from the
-    // one that lowering was built with.
-    //
-    // Through `project::explain`, which is the same function `nikaia build` uses
-    // (issue #210, the explain modes): a report that said one thing here and another
-    // there would be worse than one that only existed in one place.
-    // **The file as its project reads it** (ADR-260 D1): its package and the
-    // dependencies the manifest declares, or - outside a project - the file
-    // alone, with none (D2).
-    let want = project::Explain {
+/// The explanations a single-file `lower` or `check` was asked for:
+/// `check --asserts` answers as `lower --asserts` does.
+///
+/// `--trust`, `--overlaps` and `--sharing` are explanations, so they are
+/// answered before the cache is consulted: a build that reuses a cached
+/// lowering still answers the question, and the answer cannot differ from the
+/// one that lowering was built with. Through `project::explain`, which is the
+/// same function `nikaia build` uses (issue #210, the explain modes), over the
+/// program the lowering reads (`project::lower_explaining`): its files are
+/// parsed, their ledger inferred and its bounds proved once (#727).
+fn explanations(args: &Cli) -> project::Explain {
+    project::Explain {
         overlaps: args.overlaps,
         sharing: args.sharing,
         tethers: args.tethers,
@@ -611,19 +603,7 @@ fn explained(
         comptime: args.comptime,
         asserts: args.asserts,
         bounds: args.bounds,
-    };
-    let reads = project::reads_for_file(input, args.allow_read_from_list.as_deref())?;
-    // **Read here only for an explanation**: `lower_reading` reads the
-    // program itself, and a second read parsed every file and inferred its
-    // ledger again (#727).
-    Ok(match want.asked() {
-        true => project::with_recorded_proofs(input, || -> Result<_> {
-            let (program, packages) = project::read_file(input)?;
-            project::explain(&program, settings, want, &reads)?;
-            Ok(packages)
-        })?,
-        false => project::packages_of_file(input)?,
-    })
+    }
 }
 
 /// The single-file `rust` backend: one `.nika` entry to one `.rs` file.
@@ -641,16 +621,19 @@ fn lower_to_rust(
         .map(std::path::Path::to_path_buf)
         .unwrap_or_else(|| input.with_extension("rs"));
 
-    let packages = explained(input, args, settings)?;
-
-    // The cache key gains the dependencies with them: their units are part of
-    // the program, and the key is made of the program's sources and paths.
-    let lowered = project::lower_reading(
+    // **The file as its project reads it** (ADR-260 D1): its package and the
+    // dependencies the manifest declares, or - outside a project - the file
+    // alone, with none (D2). The cache key gains the dependencies with them:
+    // their units are part of the program, and the key is made of the
+    // program's sources and paths.
+    let packages = project::packages_of_file(input)?;
+    let lowered = project::lower_explaining(
         input,
         settings,
         args.no_cache,
         &packages,
         args.allow_read_from_list.as_deref(),
+        explanations(args),
     )?;
     std::fs::write(&output_path, &lowered.rust)?;
     eprint!("{}", lowered.notes);
@@ -1197,13 +1180,14 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
         }
         Verb::Lower { output } => lower_to_rust(input, output, args, &settings),
         Verb::Check { rustc } => {
-            let packages = explained(input, args, &settings)?;
-            project::lower_reading(
+            let packages = project::packages_of_file(input)?;
+            project::lower_explaining(
                 input,
                 &settings,
                 true,
                 &packages,
                 args.allow_read_from_list.as_deref(),
+                explanations(args),
             )?;
             if rustc {
                 let project = project::project_for_file(

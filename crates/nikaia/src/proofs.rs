@@ -262,7 +262,7 @@ pub fn in_parallel<T: Send>(
 
 /// Whether the facts imply the goal, and if not, why not.
 pub fn ask(arena: &TermArena, facts: &[i64], goal: i64) -> Asked {
-    THREAD.with(|t| answers::proofs_ask(&mut t.borrow_mut(), arena, facts, goal))
+    THREAD.with(|t| block_on(answers::proofs_ask(&mut t.borrow_mut(), arena, facts, goal)))
 }
 
 /// The invariants the book holds for the file being checked (ADR-361 D4).
@@ -277,7 +277,15 @@ pub fn record_invariants(used: &BTreeMap<i64, String>) {
 
 /// A bounds walk's question (`proofs_ask_walk`, D19 as amended on #2977).
 pub fn ask_walk(arena: &TermArena, facts: &[i64], goal: i64, how: i64) -> Asked {
-    THREAD.with(|t| answers::proofs_ask_walk(&mut t.borrow_mut(), arena, facts, goal, how))
+    THREAD.with(|t| {
+        block_on(answers::proofs_ask_walk(
+            &mut t.borrow_mut(),
+            arena,
+            facts,
+            goal,
+            how,
+        ))
+    })
 }
 
 /// What a bounds walk's proof rests on, kept or read alone (`proofs_walked`).
