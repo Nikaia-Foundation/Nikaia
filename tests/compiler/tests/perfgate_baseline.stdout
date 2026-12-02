@@ -24,6 +24,14 @@ PERF b.rust 400 400 +0.00
 RATIO b 1.25
 Perf: green
 exit 0
+== under
+PERF a 900 1010 -10.89 under 10%
+PERF b.nikaia 460 500 -8.00
+PERF b.rust 359 400 -10.25 under 10%
+RATIO b 1.28
+Perf: stale a b.rust (more than 10 % under the baseline: re-record them)
+Perf: green
+exit 0
 == over
 PERF a 1031 1010 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00

@@ -614,28 +614,47 @@ impl<T: Lane, const N: usize> Mask<T, N> {
         bits
     }
 
-    /// The lanes that hold, rising.
+    /// The lanes that hold, rising: the set bits of `bits`, one step each,
+    /// where a walk over the lanes would test every one of them.
     #[inline(always)]
     pub fn positions(self) -> impl Iterator<Item = i64> {
-        (0..N).filter(move |&i| self.holds(i)).map(|i| i as i64)
+        SetBits(self.bits())
     }
 
     /// How many lanes hold.
     #[inline(always)]
     pub fn count(self) -> i64 {
-        (0..N).filter(|&i| self.holds(i)).count() as i64
+        i64::from(self.bits().count_ones())
     }
 
     /// Whether any lane holds.
     #[inline(always)]
     pub fn any(self) -> bool {
-        (0..N).any(|i| self.holds(i))
+        self.bits() != 0
     }
 
     /// Whether every lane holds.
     #[inline(always)]
     pub fn all(self) -> bool {
-        (0..N).all(|i| self.holds(i))
+        let every = if N == 64 { u64::MAX } else { (1u64 << N) - 1 };
+        self.bits() == every
+    }
+}
+
+/// The set bits of a mask's `bits`, lowest first.
+struct SetBits(u64);
+
+impl Iterator for SetBits {
+    type Item = i64;
+
+    #[inline(always)]
+    fn next(&mut self) -> Option<i64> {
+        if self.0 == 0 {
+            return None;
+        }
+        let at = self.0.trailing_zeros();
+        self.0 &= self.0 - 1;
+        Some(i64::from(at))
     }
 }
 

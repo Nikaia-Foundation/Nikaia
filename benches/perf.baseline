@@ -44,13 +44,13 @@ row check.game compile 1395570442 2 22de4877e15a984d {nikaia} check --bounds ben
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 row brc.nikaia run 46687694 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt
 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/perf/naive {work}/measurements.txt
-row n-body.nikaia run 173900138 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
+row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
 row n-body.rust run 1038643736 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
-row spectral-norm.nikaia run 122480518 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
+row spectral-norm.nikaia run 122480374 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
 row spectral-norm.rust run 78973180 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 619300260 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
 row fannkuch-redux.rust run 72032416 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 893299628 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
-row binary-trees.rust run 275396684 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
+row binary-trees.rust run 275393182 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
 row kernels.nikaia run 1718731996 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
-row kernels.rust run 2317419060 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
+row kernels.rust run 2317409654 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all

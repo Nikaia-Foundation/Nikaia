@@ -525,7 +525,9 @@ impl CheckState {
 /// **A constant lane**: the literal written, at least 0, or nothing.
 fn check_simd_constant(value: ref Expr) -> i64? sync {
     return match value {
-        Expr::LitInt { value, negative, .. } => if negative { null } else { value as i64 },
+        // A lane value beyond `i64` (a `u64` lane's top half, #3082) is no
+        // bound the walk can state.
+        Expr::LitInt { value, negative, .. } => if negative || value > 9223372036854775807 { null } else { value as i64 },
         else => null,
     }
 }
