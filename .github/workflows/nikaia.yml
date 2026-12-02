@@ -347,3 +347,53 @@ jobs:
     with:
       arch: arm64
       runner: ubuntu-24.04-arm
+
+  # **Probe: hardware counters on the ARM runner** (owner, 2026-12-02, an
+  # experiment). The x86 runners are Intel with `instructions:u` or AMD
+  # without, and the label cannot choose; the ARM runner's hardware is one
+  # kind. This job asks whether it counts, and how far five native runs of the
+  # `check` rows spread. Nothing waits for it (not in `promote`'s `needs`, its
+  # own runner) and it never fails the run; once read, it goes again, or
+  # perfgate's switch (counters when there, callgrind otherwise) uses it.
+  perf_probe_arm64:
+    needs: changes
+    if: needs.changes.outputs.docs != 'true' && needs.changes.outputs.superseded != 'true'
+    runs-on: ubuntu-24.04-arm
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - name: Does the runner count?
+        id: pmu
+        run: |
+          lscpu | grep -E 'Model name|Vendor' || true
+          ls /sys/bus/event_source/devices || true
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          perf stat -e instructions:u,cycles:u true 2>&1 | tee pmu.txt || true
+          if grep -q 'not supported\|not counted' pmu.txt || ! grep -q 'instructions' pmu.txt; then
+            echo "counts=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "counts=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Code
+        if: steps.pmu.outputs.counts == 'true'
+        uses: actions/checkout@v4
+
+      - name: Build the measured compiler
+        if: steps.pmu.outputs.counts == 'true'
+        run: rustup show && cargo build --quiet --profile perf -p nikaia
+
+      # The rows are checked, never run: their names stay out of the literal
+      # `scripts/X.nika` form, which drive_workflow_scripts reads as a script
+      # CI runs.
+      - name: Count the check rows natively
+        if: steps.pmu.outputs.counts == 'true'
+        run: |
+          for row in s/drive s/gate benches/game/game; do
+            row="${row/#s\//scripts/}.nika"
+            echo "== check --bounds $row"
+            perf stat -x, -r 5 -e instructions:u,task-clock \
+              target/perf/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
+            cat probe.txt
+          done
