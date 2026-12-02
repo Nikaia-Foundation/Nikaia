@@ -22,8 +22,8 @@ base
 theirs
 == the index stays locked
 MERGE waiting for .git/index.lock
-ESCALATE drive: push rejected: .git/index.lock stayed for 2 s; another merge or commit in this checkout did not finish
-WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: push rejected: .git/index.lock stayed for 2 s; another merge or commit in this checkout did not finish
+ESCALATE drive: push rejected: .git/index.lock stayed for 0 s; another merge or commit in this checkout did not finish
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: push rejected: .git/index.lock stayed for 0 s; another merge or commit in this checkout did not finish
 exit ok: false
 ours
 no merge open

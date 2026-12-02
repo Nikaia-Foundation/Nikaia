@@ -11,7 +11,7 @@ yes, exit 101:
 no pause: true true false 3
 after a pause: true 1 row 1
 across a pause: true 1 row 1
-shadowed across a pause: false 1 5 0
+shadowed across a pause: true 1 5 0
 at the end: true true 1 row 1
 pausing task crashed: crashed: a task before it in its group crashed, which cancelled it
 task stopped: true

@@ -1,7 +1,7 @@
 # ADR-grammar-typed-read-v2: A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk
 
 **Status:** Accepted
-**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1)
+**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852)
 **Answers:** how an official package offers a typed read, `json::read[T](text)`,
 so that it is a parser specialised for `T` built from the package's grammar,
 rather than a library function that walks `T::fields` and needs a way to build
@@ -193,7 +193,12 @@ buffers, held as ADR-stream-buffers-v1 says.
 * **An item views the input it is parsed from** (ADR-views-v4 D5) and lives as
   long as the input. A sequence handed back is `from` its input (ADR-views-v4
   D16); one that must outlive the input takes it with `keep`, or its items are
-  copied with `.clone()`.
+  copied with `.clone()`. Such a copy is a buffer of its own (owner, December
+  2, 2026), as a copy of text is (ADR-282 D9): where it is kept past the input
+  or the turn, its text is copied once into the keep of whatever keeps it
+  (ADR-tether-v1 D9-D11, D24), and the struct stays lowered once, its view
+  fields now viewing that keep; a copy that stays in the turn copies nothing.
+  Only where `.clone()` is written is anything copied.
 * **The compiler chooses how each walk runs**, and the ledger names the choice
   per walk and where a copy is made. The rule above holds for every method:
 

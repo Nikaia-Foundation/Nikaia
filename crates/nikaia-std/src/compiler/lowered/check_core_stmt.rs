@@ -1668,6 +1668,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
+    let cut_write = op.is_none() && check_core_stmt_cut_write(state, world, target, value, &found, &into, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group"); }
     if !code_keys.is_empty() { check_core_places_stored_keys(state, world, host, Some(value), &code_keys); }
     if op.is_none() {
@@ -1696,7 +1697,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         state.an_operation_that_overflows(world, &o.clone(), target, value, None, span);
     }
     state.assigned_followed(world, target, op, value);
-    if op.is_none() {
+    if op.is_none() && !cut_write {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
         if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
             let to: String = if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
@@ -1767,10 +1768,46 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         }
         let mut assigned: Ty = found.clone();
         if found.is_unknown() && state.number_shaped(world, value) && state.no_integer_is(world, &into) { assigned = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
-        if !state.a_view_copied_out(world, &assigned, &into, Some(value)) && !check_core_stmt_a_stream_line_kept(&state, world, target, value, &into) { state.expect_type(world, &assigned, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) }); }
+        if !cut_write && !state.a_view_copied_out(world, &assigned, &into, Some(value)) && !check_core_stmt_a_stream_line_kept(&state, world, target, value, &into) { state.expect_type(world, &assigned, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) }); }
         state.findings_moved(span, &at, pushed, &waiting);
     }
     check_core_stmt_unit()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_cut_write(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, found: &Ty, into: &Ty, span: &Span) -> bool {
+    let base = match target {
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); base },
+        _ => return false,
+    };
+    let item = match into.unseen() {
+        Ty::Named { ref name, ref args, view } => if view && check_core_places_base(name) == "Array" && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; },
+        _ => return false,
+    };
+    let written_out = matches!(value, Expr::ListLit { .. });
+    let given = match found.unseen() {
+        Ty::Named { ref name, ref args, .. } => {
+            let b = check_core_places_base(name);
+            if check_core_places_a_list(&b) && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).unseen() == item.unseen() || written_out && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() } else { b == "Bytes" && args.is_empty() && item.unseen() == check_core_places_named("u8") }
+        },
+        Ty::Unknown => true,
+        _ => false,
+    };
+    if !given {
+        let was = found.text();
+        let of = item.text();
+        let message = format!("You're writing `{}` into a cut of a list of `{}`.", was, of);
+        let note: String = String::from("A cut on the left of `=` is written into: the items of the right side are copied over the ones the cut names, and the list keeps its length (ADR-collections-v4 D44).");
+        let help = format!("Give it a list, an `Array[{}, N]` or a cut of either, of `{}`, as long as the cut; a `Bytes` cut goes into a list of `u8`.", of, of);
+        state.findings.push(check_refusal("NK1105", span, message, vec![note], Some(help)));
+        return true;
+    }
+    state.facts.list_indices.insert(id_of(base) as i64);
+    check_core_places_array_length(state, id_of(value) as i64, &found.unseen());
+    if written_out { state.facts.array_literals.insert(id_of(value) as i64); }
+    state.facts.cut_writes.insert(id_of(base) as i64, a_copy_by_value(&item.unseen()));
+    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

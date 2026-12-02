@@ -92,6 +92,30 @@ pub unsafe fn write<T>(items: &mut [T], at: usize, value: T) {
     unsafe { *slot(items, at) = value }
 }
 
+/// `items` copied over the run from `start` up to `end`, `end` not
+/// included: `xs[a..<b] = src` (ADR-collections-v4 D44) at a cut and a
+/// length the caller proved.
+///
+/// # Safety
+///
+/// `start <= end <= into.len()` and `items.len() == end - start`. A debug
+/// build checks it.
+#[inline(always)]
+pub unsafe fn copy<T: Copy>(into: &mut [T], start: usize, end: usize, items: &[T]) {
+    debug_assert!(
+        start <= end && end <= into.len() && items.len() == end - start,
+        "a proved copy is outside: {} items into {start}..{end} of {}",
+        items.len(),
+        into.len()
+    );
+    // SAFETY: the caller guarantees the run `start..end` lies inside `into`
+    // and is as long as `items`; `into` is borrowed `mut` and `items` shared,
+    // so the two do not overlap.
+    unsafe {
+        core::ptr::copy_nonoverlapping(items.as_ptr(), into.as_mut_ptr().add(start), end - start)
+    }
+}
+
 /// **A whole number whose `+`, `-` and `*` a proof keeps inside its type**
 /// (ADR-prover-checks-v1 D10): the operations [`add`], [`sub`] and
 /// [`mul`] take.

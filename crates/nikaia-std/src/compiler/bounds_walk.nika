@@ -5936,6 +5936,13 @@ fn bounding_stmt(
 		Stmt::Assign { target, op, value } => {
 			let at = walk.at
 			bounding_expr(walk, value, facts, context, program, words, ask)
+			// **A cut written into** (ADR-collections-v4 D44, #3093): its
+			// items change, its list's length does not.
+			if op == null && bounding_cut_write(walk, target, value, facts, context, program, words, ask) {
+				rules_element_write(walk, facts, target, op, value, context, program, words, ask)
+				bounding_forget_aliases(walk, facts, target, words)
+				return false
+			}
 			bounding_place(walk, target, facts, context, program, words, ask)
 			rules_element_write(walk, facts, target, op, value, context, program, words, ask)
 			bounding_compound(walk, op, target, value, at, facts, context, program, words, ask)
@@ -11565,6 +11572,104 @@ fn bounding_method(
 		let zero = walk.arena.int(0)
 		let fact = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, fact)
+	}
+}
+
+/// **`xs[a..<b] = src` writes inside, and as many items as the cut holds**
+/// (ADR-collections-v4 D44, #3093): the cut lies inside `xs` as a read of
+/// it does, and `src` is as long as the cut, `b - a` (`+ 1` for `a..=b`)
+/// equal to its length: a cut of its own, its items written out, an
+/// `Array[T, N]`'s `N` or a named list's length. Proved together, the write
+/// is the proven copy; either open, both are checked. False where `target`
+/// is no cut of a list the checker took (`cut_writes`).
+fn bounding_cut_write(
+	mut walk: BoundsWalk,
+	target: ref Expr,
+	value: ref Expr,
+	mut facts: BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	match target {
+		Expr::Index { base, index, .. } => {
+			match index {
+				Expr::Range { .. } => {},
+				else => return false,
+			}
+			if !context.list_indices.contains(node_key(base)) {
+				return false
+			}
+			bounding_place(walk, base, facts, context, program, words, ask)
+			bounding_expr(walk, index, facts, context, program, words, ask)
+			let list = path_of(base, words) ?? return true
+			bounding_cut_written(walk, list, base, index, value, facts, context, program, words, ask)
+			return true
+		},
+		else => return false,
+	}
+}
+
+/// The proof of one cut written into (`bounding_cut_write`).
+fn bounding_cut_written(
+	mut walk: BoundsWalk,
+	list: ref String,
+	base: ref Expr,
+	index: ref Expr,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if bounding_inside(walk, list, node_key(base), index, facts, context, program, words, ask) && bounding_cut_write_fits(walk, index, value, facts, context, program, words, ask) {
+		walk.proven.indices.insert(node_key(base))
+		if bounding_tracing(walk) {
+			bounding_trace_row(walk, f"  write {list}[…]: proved")
+		}
+	} else {
+		walk.open += 1
+		if bounding_tracing(walk) {
+			bounding_trace_row(walk, f"  write {list}[…]: checked")
+		}
+	}
+}
+
+/// Whether `value` is as long as the cut `index` (`bounding_cut_write`).
+fn bounding_cut_write_fits(
+	mut walk: BoundsWalk,
+	index: ref Expr,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let mut count = bounding_extend_count(walk, value, facts, context, program, words)
+	if count == null {
+		let named = path_of(value, words) ?? return false
+		if walk.pinned.contains(path_root(named)) {
+			return false
+		}
+		count = bounding_list_length(walk, named, node_key(value), context)
+	}
+	let given = count ?? return false
+	match index {
+		Expr::Range { start, end, inclusive, .. } => {
+			let from = bounding_lin(walk, start, facts, context, program, words) ?? return false
+			let to = bounding_lin(walk, end, facts, context, program, words) ?? return false
+			let mut span = walk.arena.sub(to, from)
+			if inclusive {
+				let one = walk.arena.int(1)
+				span = walk.arena.add(span, one)
+			}
+			let goal = walk.arena.equal(span, given)
+			return bounding_proves_goal(walk, facts, goal, ask)
+		},
+		else => return false,
 	}
 }
 

@@ -1,0 +1,40 @@
+// Pool tasks share a value for their run (ADR-async-v7 D20 option b+,
+// #3043): at `user-parallelism = yes` a task that never pauses and reads an
+// owned `String` or `Vec` the main line reads again, started where its start
+// cannot move over a pause (a statement before the pause leaves the block),
+// shares the value through an `Arc` for its run: it runs on a thread of the
+// pool from its start, so `thread::id()` read in it differs from the main
+// line's, and after the join the main line has the value back to write it.
+// A large list goes the same way. A task handing back a view of the shared
+// value reads it in place. A lent parameter keeps its stretch (#3042) and,
+// across such a pause, runs in place; the same parameter written
+// `Shared[String]` is a handle the task copies, and runs from its start. At
+// `no` all run on the one thread. The runtime config pins the pool at two
+// threads (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("runtime.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nfn elsewhere(s: String, main: thread::Id) -> bool {\n\treturn s.len() > 0 && thread::id() != main\n}\n\nfn elsewhere_list(v: Vec[i64], main: thread::Id) -> bool {\n\treturn v.len() > 0 && thread::id() != main\n}\n\nfn elsewhere_shared(c: Shared[String], main: thread::Id) -> bool {\n\treturn c.len() > 0 && thread::id() != main\n}\n\nfn head(s: String) -> String {\n\treturn s.split(\" \").next() ?? \"\"\n}\n\nfn side(n: i64) -> i64 {\n\tlet mut t = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\tt += i\n\t\ti += 1\n\t}\n\treturn t + 1\n}\n\nfn written_after(n: i64) -> String {\n\tlet main = thread::id()\n\tlet mut s = f\"row {n}\"\n\tlet a = async elsewhere(s, main)\n\tif n < 0 {\n\t\treturn \"\"\n\t}\n\ttime::sleep(0.millis())\n\tlet t = s.len()\n\tlet x = a\n\ts.push_str(\"!\")\n\treturn f\"{x} {t} {s}\"\n}\n\nfn large_list(n: i64) -> String {\n\tlet main = thread::id()\n\tlet mut v: Vec[i64] = []\n\tlet mut i = 0\n\twhile i < 100000 {\n\t\tv.push(i)\n\t\ti += 1\n\t}\n\tlet a = async elsewhere_list(v, main)\n\tif n < 0 {\n\t\treturn \"\"\n\t}\n\ttime::sleep(0.millis())\n\tlet b = side(n)\n\tlet x = a\n\tv.push(n)\n\treturn f\"{x} {b} {v.len()}\"\n}\n\nfn view_back(n: i64) -> String {\n\tlet s = f\"row {n}\"\n\tlet a = async head(s)\n\tif n < 0 {\n\t\treturn \"\"\n\t}\n\ttime::sleep(0.millis())\n\treturn f\"{a} {s}\"\n}\n\nfn lent_stretch(s: String, n: i64) -> String {\n\tlet main = thread::id()\n\tlet a = async elsewhere(s, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {s}\"\n}\n\nfn lent_across(s: String, n: i64) -> String {\n\tlet main = thread::id()\n\tlet a = async elsewhere(s, main)\n\tif n < 0 {\n\t\treturn \"\"\n\t}\n\ttime::sleep(0.millis())\n\treturn f\"{a} {s}\"\n}\n\nfn shared_across(c: Shared[String], n: i64) -> String {\n\tlet main = thread::id()\n\tlet a = async elsewhere_shared(c, main)\n\tif n < 0 {\n\t\treturn \"\"\n\t}\n\ttime::sleep(0.millis())\n\treturn f\"{a} {c}\"\n}\n\nfn main() throws {\n\tprintln(f\"written after the join: {written_after(1)}\")\n\tprintln(f\"a large list across a pause: {large_list(1)}\")\n\tprintln(f\"a view handed back: {view_back(1)}\")\n\tlet s = f\"row {1}\"\n\tprintln(f\"lent for a stretch: {lent_stretch(s, 1)}\")\n\tprintln(f\"lent across a pause: {lent_across(s, 1)}\")\n\tprintln(f\"shared across a pause: {shared_across(Shared(f\"row {1}\"), 1)}\")\n}\n",
+	)
+	for setting in ["no", "yes"] {
+		let out = process::run(
+			toolchain(),
+			["run", "--user-parallelism", setting.clone(), "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
+		)
+		println(f"{setting}, exit {out.code}:")
+		println(out.stdout.trim())
+	}
+}

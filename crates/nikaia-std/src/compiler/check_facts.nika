@@ -348,6 +348,12 @@ pub struct CheckFacts {
     /// by the receiver's id: each part's copy, `to_string` for text,
     /// `to_owned` for another view and `clone` for an owned part.
     pub tuple_copies: collections::BTreeMap[i64, Vec[String]],
+    /// **A copy of a declared struct** (owner, 2026-12-02,
+    /// ADR-grammar-typed-read-v2 D7), by the receiver's id: the struct's
+    /// name. Where the struct views a buffer and the copy is kept past it,
+    /// the copy is a buffer of its own, written `__copied(keep)` into the
+    /// keep the plan names (ADR-tether-v1 D9-D11, D24).
+    pub struct_copies: collections::BTreeMap[i64, String],
     /// Reads of a field declared `String` that holds static text (ADR-282
     /// D29), by the read's id: typed as the view it is below, said as the
     /// `String` the program wrote.
@@ -443,6 +449,14 @@ pub struct CheckFacts {
     /// on the pool where no statement between its start and its first use
     /// pauses.
     pub async_pooled_lent: collections::BTreeSet[i64],
+    /// **What such a task shares for its run** (ADR-async-v7 D20, #3043),
+    /// by the `async` node, where everything it reads from outside is a
+    /// word, an owned `let` of the function or a handle: the owned `let`s,
+    /// which move into an `Arc` at its start and come out after its join.
+    pub async_pool_shared: collections::BTreeMap[i64, Vec[String]],
+    /// **And the handles it takes a copy of** (#3043): `Shared`,
+    /// `SharedMut` or `Locked` bindings, a parameter too.
+    pub async_pool_handles: collections::BTreeMap[i64, Vec[String]],
     /// **The later readers of such a binding, whose own binding is read**
     /// (ADR-async-v7 D41), by their `async` node, each with the shared task's
     /// `async` node: where that task fails, the first reader receives it and
@@ -926,6 +940,10 @@ pub struct CheckFacts {
     /// The written-out lists of plain values `extend` takes, copied in one run
     /// (#3072).
     pub slice_extends: collections::BTreeSet[i64],
+    /// The cuts written into, `xs[a..<b] = src` (ADR-collections-v4 D44,
+    /// #3093), by the cut's base: whether the items copy by value
+    /// (`copy_from_slice`), else they are cloned in.
+    pub cut_writes: collections::BTreeMap[i64, bool],
     /// The declared types whose `Hash` is derived from their fields (ADR-010 D11).
     pub hashes: collections::BTreeSet[String],
     pub copies: collections::BTreeSet[String],
@@ -1156,6 +1174,7 @@ impl CheckFacts {
             door_copies: collections::BTreeSet(),
             text_copies: collections::BTreeSet(),
             tuple_copies: collections::BTreeMap(),
+            struct_copies: collections::BTreeMap(),
             static_field_reads: collections::BTreeSet(),
             text_as_is: collections::BTreeSet(),
             lent_coalesces: collections::BTreeMap(),
@@ -1184,6 +1203,8 @@ impl CheckFacts {
             async_lone: collections::BTreeSet(),
             async_pooled: collections::BTreeSet(),
             async_pooled_lent: collections::BTreeSet(),
+            async_pool_shared: collections::BTreeMap(),
+            async_pool_handles: collections::BTreeMap(),
             async_abandoned: collections::BTreeMap(),
             copied_reads: collections::BTreeSet(),
             text_in_lists: collections::BTreeSet(),
@@ -1354,6 +1375,7 @@ impl CheckFacts {
             compares: collections::BTreeSet(),
             compares_totally: collections::BTreeSet(),
             slice_extends: collections::BTreeSet(),
+            cut_writes: collections::BTreeMap(),
             hashes: collections::BTreeSet(),
             copies: collections::BTreeSet(),
             uncloned: collections::BTreeSet(),
