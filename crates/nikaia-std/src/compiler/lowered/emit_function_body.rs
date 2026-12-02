@@ -117,7 +117,10 @@ impl EmitState {
             walk.async_keeps = i < last;
             if ending { out.push("let __nikaia_rested = { "); }
             let st = out.mark();
-            if wrap { if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); } }
+            if wrap {
+                walk.declare_at = st;
+                if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); }
+            }
             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth + 1, &here, flow, &scope)?;
             if wrap { if binds { out.push(&format!(";\n{}Ok(__nikaia_value)", inner_pad)); } else { out.push(")"); } }
             out.record(&stmt.span, st);

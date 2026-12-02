@@ -207,6 +207,8 @@ impl EmitState {
             }
             let st = out.mark()
             if wrap {
+                // The statement's slots are declared before the wrapper (#3081).
+                walk.declare_at = st
                 if binds {
                     out.push("let __nikaia_value = ")
                 } else {
