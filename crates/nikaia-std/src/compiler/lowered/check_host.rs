@@ -511,6 +511,11 @@ impl CheckState {
             return;
         }
         let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        if message.starts_with(AsRef::<str>::as_ref(COMPTIME_RUSTC_SAID)) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.code == "NK1343" && f.span.start == place.start && !f.notes.is_empty() && *nikaia_std::index::get(&f.notes, 0) == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+            self.findings.push(check_refusal("NK1343", &place, String::from("internal compiler error"), vec![nikaia_std::block::Text::from(message.to_string())], Some(String::from("This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues."))));
+            return;
+        }
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.code == "" && f.span.start == place.start && f.span.end == place.end && f.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
         self.findings.push(check_refusal("", &place, nikaia_std::block::Text::from(message.to_string()), vec![], None));
     }

@@ -1,0 +1,3 @@
+asserts in tests/a_counter_stepped_by_a_min_keeps_its_bound.nika: 1 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 1 (proved 0, preconditions proved at every call 1); derived from the callers 1
+  tests/a_counter_stepped_by_a_min_keeps_its_bound.nika:6  assert(0 <= pos && pos < data.len())  precondition of `step`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_counter_stepped_by_a_min_keeps_its_bound.nika  derived  step: 0 <= pos, pos <= data.len(), pos < data.len(), proved at the calls on lines 15, 32
