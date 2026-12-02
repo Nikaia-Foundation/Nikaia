@@ -1,0 +1,32 @@
+// `x.to_be_bytes()` and `x.to_le_bytes()`, `T::from_be_bytes(a)` and
+// `T::from_le_bytes(a)` (ADR-377 D13, #3078): an `Array[u8, N]` of the
+// number's width, most or least significant byte first, and back. Appended
+// with `extend`, the array is copied in one run.
+
+fn main() throws {
+    let w: u32 = 0x01020304
+    let be = w.to_be_bytes()
+    let le = w.to_le_bytes()
+    println(f"{be[0]} {be[3]} {le[0]} {le[3]}")
+    println(f"{u32::from_be_bytes(be)} {u32::from_le_bytes(be)}")
+    let mut out: Vec[u8] = []
+    out.extend(w.to_be_bytes())
+    println(f"{out.len()} {out[0]}")
+    out.extend(le)
+    println(f"{out.len()} {out[4]}")
+
+    let big: u64 = 0x0102030405060708
+    let big_be = big.to_be_bytes()
+    println(f"{big_be.len()} {big_be[0]} {big_be[7]}")
+    println(f"{u64::from_be_bytes(big_be) == big} {u64::from_le_bytes(big.to_le_bytes()) == big}")
+    println(f"{u64::from_le_bytes(big_be)}")
+
+    let negative: i32 = -2
+    let negative_be = negative.to_be_bytes()
+    println(f"{negative_be[0]} {negative_be[3]}")
+    println(f"{i32::from_be_bytes(negative_be)} {i32::from_le_bytes(negative.to_le_bytes())}")
+    println(f"{i32::from_le_bytes(negative_be)}")
+
+    let wide: i64 = -1234567890123
+    println(f"{i64::from_be_bytes(wide.to_be_bytes())} {i64::from_le_bytes(wide.to_le_bytes())}")
+}
