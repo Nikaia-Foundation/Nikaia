@@ -801,7 +801,9 @@ impl Held {
     /// left at all.
     fn take_a_line(&mut self) -> Option<Result<crate::block::Text, IoError>> {
         let rest = &self.held[self.at..];
-        let (line, step) = match rest.iter().position(|b| *b == b'\n') {
+        // A word-wide search for the newline, never a loop over the bytes
+        // (ADR-320 D6's `memchr`).
+        let (line, step) = match memchr::memchr(b'\n', rest) {
             Some(at) => (&rest[..at], at + 1),
             None if self.ended && !rest.is_empty() => (rest, rest.len()),
             None => return None,
@@ -856,7 +858,9 @@ impl<K: crate::tether::Pooled> Pool<K> {
     fn cut(&mut self) -> Option<(usize, usize)> {
         let bytes = self.chunks[self.current].bytes.bytes();
         let rest = &bytes[self.at..];
-        let (len, step) = match rest.iter().position(|b| *b == b'\n') {
+        // A word-wide search for the newline, never a loop over the bytes
+        // (ADR-320 D6's `memchr`).
+        let (len, step) = match memchr::memchr(b'\n', rest) {
             Some(at) => (at, at + 1),
             None if self.ended && !rest.is_empty() => (rest.len(), rest.len()),
             None => return None,
