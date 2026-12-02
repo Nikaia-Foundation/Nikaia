@@ -526,7 +526,14 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             Expr::ListLit { items, .. } => !items.is_empty(),
             _ => false,
         };
-        if written_out { state.facts.array_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+        if written_out {
+            state.facts.array_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64);
+            let plain = match on {
+                Ty::Named { args: ref held, .. } => held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
+                _ => false,
+            };
+            if plain { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+        }
     }
     let bytes = match on {
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
