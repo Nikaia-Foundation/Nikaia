@@ -482,7 +482,7 @@ fn a_signature_is_translated_by_the_table() {
     );
     assert!(text.contains("keeps = [\"text\"]"), "{text}");
     assert!(
-        text.contains("signature = \"(text: String) -> fremd::Handle\""),
+        text.contains("signature = \"(keep text: String) -> fremd::Handle\""),
         "the crate's own type carries the crate's word: {text}"
     );
     // `async fn` may pause; a plain `fn` is `sync`.
@@ -505,12 +505,12 @@ fn a_signature_is_translated_by_the_table() {
     // A type parameter is the ledger's variable, declared in brackets the way
     // Nikaia declares one (ADR-251 D4).
     assert!(
-        text.contains("signature = \"[T](value: T) -> String\""),
+        text.contains("signature = \"[T](keep value: T) -> String\""),
         "{text}"
     );
     // And a type this cannot account for is `?` — the absence of a claim, for
     // a reviewer to fill (D5), never a guess.
-    assert!(text.contains("signature = \"(x: ?) -> u8\""), "{text}");
+    assert!(text.contains("signature = \"(keep x: ?) -> u8\""), "{text}");
 
     // The type an entry names gets an entry of its own, and its `crosses`:
     // whether a value of it may cross a thread follows from its *fields*, which
@@ -798,22 +798,22 @@ fn the_draft_for_the_experiment_is_the_file_a_reviewer_wrote() {
         (
             "serve",
             vec![
-                "[fn.\"hyper_shim::across_a_thread\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](value: T) -> String\"",
+                "[fn.\"hyper_shim::across_a_thread\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](keep value: T) -> String\"",
                 "[fn.\"hyper_shim::serve_once\"]\npub = true\nsync = true\nsignature = \"(port: i64) -> String\"",
             ],
         ),
         (
             "crossing",
             vec![
-                "[fn.\"hyper_shim::across_a_thread\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](value: T) -> String\"",
-                "[fn.\"hyper_shim::local_handle\"]\npub = true\nsync = true\nkeeps = [\"name\"]\nsignature = \"(name: String) -> hyper_shim::LocalHandle\"",
+                "[fn.\"hyper_shim::across_a_thread\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](keep value: T) -> String\"",
+                "[fn.\"hyper_shim::local_handle\"]\npub = true\nsync = true\nkeeps = [\"name\"]\nsignature = \"(keep name: String) -> hyper_shim::LocalHandle\"",
                 "[type.\"hyper_shim::LocalHandle\"]\npub = true\ncrosses = false",
             ],
         ),
         (
             "smuggled",
             vec![
-                "[fn.\"hyper_shim::across_a_thread_unchecked\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](value: T) -> String\"",
+                "[fn.\"hyper_shim::across_a_thread_unchecked\"]\npub = true\nsync = true\nkeeps = [\"value\"]\nsignature = \"[T](keep value: T) -> String\"",
             ],
         ),
     ] {

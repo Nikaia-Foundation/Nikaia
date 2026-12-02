@@ -180,7 +180,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
 
 pub(crate) fn spelled_of(name: &str, contract: &FnContract) -> Option<Spelled> {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(spell(&signature.text(), name, &contract.borrows, contract.mutates))
+    Some(spell(&signature.text(), name, &contract.borrows, &contract.keeps, contract.mutates))
 }
 
 pub(crate) fn claims_text(key: &str, claims: &[String]) -> String {

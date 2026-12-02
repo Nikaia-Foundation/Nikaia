@@ -44,7 +44,7 @@ fn a_receiver_is_written_as_the_source_writes_it() {
     assert!(!read.functions["Row::get"].mutates);
 }
 
-/// **Where a result points is `ref(…)` in the result**, where `returns`
+/// **Where a result points is `from …` after the result**, where `returns`
 /// stood beside the signature.
 #[test]
 fn where_a_result_points_is_written_in_the_result() {
@@ -57,7 +57,7 @@ fn where_a_result_points_is_written_in_the_result() {
          }\n",
     );
     assert!(
-        text.contains("signature = \"(a: ref String, b: ref String) -> ref(a | b) String\""),
+        text.contains("signature = \"(a: ref String, b: ref String) -> String from a | b\""),
         "{text}"
     );
     assert!(!text.contains("returns ="), "{text}");
@@ -106,7 +106,7 @@ fn a_type_variable_is_declared_in_brackets() {
          pub fn tell[T: Speaks](x: T) -> String { return x.speak() }\n",
     );
     assert!(
-        text.contains("signature = \"[T](x: ref T) -> ref(x) T\""),
+        text.contains("signature = \"[T](x: ref T) -> T from x\""),
         "{text}"
     );
     assert!(
