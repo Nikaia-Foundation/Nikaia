@@ -3245,6 +3245,19 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
             walk.handed_back = before
             flow_result(given, kinds, ask, walk)
         }
+        // **An emitted item is handed back to the walk** (ADR-grammar-typed-read-v2
+        // D7, #2834): it views the input as the item an action hands back
+        // does, so a struct built in the `emit` takes the kinds its fields
+        // are given; it goes into the entry's items, not this rule's result.
+        Stmt::Emit(given) => {
+            tie_leaves(given, -1, null, true, ask, walk)
+            let before = walk.handed_back
+            walk.handed_back = handed_struct(given)
+            walk.tail_back = true
+            tier_expr(given, ask, walk)
+            walk.tail_back = false
+            walk.handed_back = before
+        }
         Stmt::Expr(expr) => {
             let before = walk.handed_back
             let stored = stored_struct(expr, ask, walk)
