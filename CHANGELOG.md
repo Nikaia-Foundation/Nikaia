@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1583] — 2026-12-02
+
+**Pool tasks share a value for their run, and lent parameters (ADR-async-v7 D20 b+) (#3043)**
+- Pool tasks share a value for their run: a never-pausing task whose start cannot move over a pause shares the owned text or list it reads through an Arc and runs on the pool from its start; the main line gets the value back after the join; a Shared[T] parameter is copied in (ADR-async-v7 D20, #3043)
+
 ## [0.0.1582] — 2026-12-02
 
 **Builders' changes (#3042, #3076)**

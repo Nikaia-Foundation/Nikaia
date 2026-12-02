@@ -12,9 +12,10 @@
 //! wants *unbounded* writes a large number — and has said it.
 
 use std::collections::VecDeque;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Poll, Waker};
+use std::task::{Context, Poll, Waker};
 
 /// What the two ends share.
 ///
@@ -107,34 +108,59 @@ impl<T: crate::block::DeepSize> Sender<T> {
     ///
     /// **The value's deep size leaves the sender** (ADR-327 D9): its deep size is taken
     /// once, and its bytes move from the sender's account to the receiver's.
-    pub async fn send(&self, value: T) {
-        let size = crate::block::deep_size(&value);
-        let mut value = Some(value);
-        std::future::poll_fn(move |context| {
-            let mut inner = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if inner.queue.len() >= self.shared.capacity {
-                inner.sending = Some(context.waker().clone());
-                return Poll::Pending;
-            }
-            inner
-                .queue
-                .push_back((value.take().expect("a value is sent once"), size));
-            crate::block::hand_over(size);
-            let receiving = inner.receiving.take();
-            drop(inner);
-            // Outside the lock: waking may poll, and polling reaches for this
-            // channel again. **Only a receiver that waits is woken**, and its
-            // waker reaches its executor itself (an alarm of another thread
-            // rings the runtime's bell, a pool task's wakes its workers): a
-            // receiver that is not waiting polls the queue at its next `recv`,
-            // and a bell rung beside the wake would cost a lock, a system call
-            // and a poll of every task, a value.
-            if let Some(waker) = receiving {
-                waker.wake();
-            }
-            Poll::Ready(())
-        })
-        .await
+    pub fn send(&self, value: T) -> Sending<'_, T> {
+        Sending {
+            size: crate::block::deep_size(&value),
+            value: Some(value),
+            sender: self,
+        }
+    }
+}
+
+/// **A send that waits for room** ([`Sender::send`]): the value is moved in
+/// once and moved out once, into the queue, with no state machine of an
+/// `async fn` around it to carry it from step to step.
+#[must_use = "a send does nothing unless it is awaited"]
+pub struct Sending<'a, T> {
+    sender: &'a Sender<T>,
+    /// The value, until it is in the queue.
+    value: Option<T>,
+    /// Its deep size (ADR-327 D9), taken once.
+    size: usize,
+}
+
+/// The value is moved out of a send by `&mut`, never reached pinned: a
+/// pinned send pins nothing of it.
+impl<T> Unpin for Sending<'_, T> {}
+
+impl<T> std::future::Future for Sending<'_, T> {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        let send = self.get_mut();
+        let shared = &send.sender.shared;
+        let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if inner.queue.len() >= shared.capacity {
+            inner.sending = Some(context.waker().clone());
+            return Poll::Pending;
+        }
+        inner
+            .queue
+            .push_back((send.value.take().expect("a value is sent once"), send.size));
+        crate::block::hand_over(send.size);
+        let receiving = inner.receiving.take();
+        drop(inner);
+        // Outside the lock: waking may poll, and polling reaches for this
+        // channel again. **Only a receiver that waits is woken**, and its
+        // waker reaches its executor itself (an alarm of another thread
+        // rings the runtime's bell, a pool task's wakes its workers): a
+        // receiver that is not waiting polls the queue at its next `recv`,
+        // and a bell rung beside the wake would cost a lock, a system call
+        // and a poll of every task, a value.
+        if let Some(waker) = receiving {
+            waker.wake();
+        }
+        Poll::Ready(())
     }
 }
 
@@ -165,36 +191,48 @@ impl<T> Receiver<T> {
     ///
     /// Not a failure: a closed channel is the ordinary end of a stream, and
     /// `??` is what reads it (Part I 3.5).
-    pub async fn recv(&self) -> Option<T> {
-        std::future::poll_fn(move |context| {
-            let mut inner = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((value, size)) = inner.queue.pop_front() {
-                let sending = inner.sending.take();
-                drop(inner);
-                // Only a sender that waits for room is woken, by its own
-                // waker, as `send` wakes only a receiver that waits.
-                if let Some(waker) = sending {
-                    waker.wake();
-                }
-                // **The receiver takes the value's deep size** (ADR-327 D9):
-                // where it does not fit, the take panics and the task ends
-                // `task::Crashed` (decision (c)); the value is the
-                // receiver's, and its free counts there.
-                crate::block::received(size);
-                return Poll::Ready(Some(value));
+    pub fn recv(&self) -> Receiving<'_, T> {
+        Receiving { receiver: self }
+    }
+}
+
+/// **A receive that waits for a value** ([`Receiver::recv`]).
+#[must_use = "a receive does nothing unless it is awaited"]
+pub struct Receiving<'a, T> {
+    receiver: &'a Receiver<T>,
+}
+
+impl<T> std::future::Future for Receiving<'_, T> {
+    type Output = Option<T>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<T>> {
+        let shared = &self.receiver.shared;
+        let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((value, size)) = inner.queue.pop_front() {
+            let sending = inner.sending.take();
+            drop(inner);
+            // Only a sender that waits for room is woken, by its own
+            // waker, as `send` wakes only a receiver that waits.
+            if let Some(waker) = sending {
+                waker.wake();
             }
-            // **The queue is read before the sender count**, and that ordering
-            // is the correctness: a sender that pushed a value and then went
-            // away has already filled the queue, so asking *"is anyone left?"*
-            // first would answer **no** about a value that is sitting right
-            // there. The same sentence `rt::io::park_for` writes above its own
-            // read, one layer up.
-            if self.shared.senders.load(Ordering::Acquire) == 0 {
-                return Poll::Ready(None);
-            }
-            inner.receiving = Some(context.waker().clone());
-            Poll::Pending
-        })
-        .await
+            // **The receiver takes the value's deep size** (ADR-327 D9):
+            // where it does not fit, the take panics and the task ends
+            // `task::Crashed` (decision (c)); the value is the
+            // receiver's, and its free counts there.
+            crate::block::received(size);
+            return Poll::Ready(Some(value));
+        }
+        // **The queue is read before the sender count**, and that ordering
+        // is the correctness: a sender that pushed a value and then went
+        // away has already filled the queue, so asking *"is anyone left?"*
+        // first would answer **no** about a value that is sitting right
+        // there. The same sentence `rt::io::park_for` writes above its own
+        // read, one layer up.
+        if shared.senders.load(Ordering::Acquire) == 0 {
+            return Poll::Ready(None);
+        }
+        inner.receiving = Some(context.waker().clone());
+        Poll::Pending
     }
 }

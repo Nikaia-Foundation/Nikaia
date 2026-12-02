@@ -1,0 +1,27 @@
+// Lines of every length from none to two blocks and more, a line longer than
+// a read and one longer than two, a `\r\n`, empty lines and a last line
+// without a newline are cut at their newlines, whether `read_line` reads them
+// from standard input's buffer, `read_exact` takes bytes between them, or a
+// `for` over `io::lines()` reads the rest as views. The newlines are found a
+// 64-byte block at a time where the lines are short and with `memchr` after a
+// long one, and a line a read cuts short is not searched again: each length
+// printed is the line's own.
+use std::io
+
+fn main() throws {
+	let mut read = 0
+	while read < 70 {
+		let line = io::read_line() ?? ""
+		println(f"r{line.len()}")
+		read += 1
+		if read == 36 {
+			let taken = io::read_exact(5)
+			println(f"x{taken.len()}")
+		}
+	}
+	let long = io::read_line() ?? ""
+	println(f"r{long.len()}")
+	for line in io::lines() {
+		println(f"p{line.len()}")
+	}
+}
