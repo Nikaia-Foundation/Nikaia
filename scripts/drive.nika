@@ -181,7 +181,10 @@
 //    ) &'`, its pid in target/suite.lock/wait-<sha>.pid, its stderr in
 //    wait-<sha>.err), `<compiler of HEAD> run scripts/drive.nika -- --ci-wait
 //    <head> DIR/suite.log target/suite.lock/exit-<head> develop`, follows it:
-//    `gh api repos/.../actions/runs?head_sha=<head>` every 30 s; success
+//    `gh api repos/.../actions/workflows/nikaia.yml/runs`, the push run of
+//    <head> picked in jq (a filtered list, `?head_sha=` or `?event=`, left
+//    out the queued push run of 0437f4d9 for over an hour: ci-no-run on
+//    2026-12-02), every 30 s; success
 //    writes the perf lines and `Gate: green`, any other conclusion `Gate: red
 //    <failed jobs>` (spaces as `_`) and each failed job's last 200 log lines,
 //    at the first failed job already (the run then cancelled: owner,
@@ -2279,9 +2282,9 @@ fn drive_develop_state() -> String throws {
 		"gh",
 		[
 			"api",
-			f"repos/{repo}/actions/runs?head_sha={head}&branch=develop&event=push&per_page=20",
+			f"repos/{repo}/actions/workflows/nikaia.yml/runs?per_page=100",
 			"--jq",
-			".workflow_runs[] | select(.name == \"Nikaia\") | \"\\(.id) \\(.status) \\(.conclusion)\"",
+			f".workflow_runs[] | select(.head_sha == \"{head}\" and .head_branch == \"develop\" and .event == \"push\") | \"\\(.id) \\(.status) \\(.conclusion)\"",
 		],
 	)
 	if !runs.ok { return f"unknown {head}" }
@@ -3005,7 +3008,7 @@ fn drive_slow_lines(lines: String) -> String throws {
 fn drive_ci_poll(sha: String, on: String) -> (String, bool) throws {
 	let repo = drive_repo()
 	let branch = if on == "develop" { "(.head_branch == \"develop\")" } else { "(.head_branch | startswith(\"ci/\"))" }
-	let query = f".workflow_runs[] | select(.name == \"Nikaia\" and {branch}) | \"\\(.id) \\(.status) \\(.conclusion)\""
+	let query = f".workflow_runs[] | select(.head_sha == \"{sha}\" and .event == \"push\" and {branch}) | \"\\(.id) \\(.status) \\(.conclusion)\""
 	let mut polls: i64 = 0
 	let mut reruns: i64 = 0
 	while true {
@@ -3013,7 +3016,7 @@ fn drive_ci_poll(sha: String, on: String) -> (String, bool) throws {
 			"gh",
 			[
 				"api",
-				f"repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page=20",
+				f"repos/{repo}/actions/workflows/nikaia.yml/runs?per_page=100",
 				"--jq",
 				query.clone(),
 			],
@@ -3452,7 +3455,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		"git fetch origin develop; develop's CI state (gh api repos/.../actions/runs?head_sha=<origin/develop>&branch=develop); green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the suite: develop <state>",
+		"git fetch origin develop; develop's CI state (gh api repos/.../actions/workflows/nikaia.yml/runs, the develop push run of <origin/develop> picked in jq); green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the suite: develop <state>",
 	)
 	drive_say(
 		dry,
