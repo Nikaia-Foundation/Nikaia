@@ -2291,6 +2291,142 @@ sync = true
 touches = []
 signature = "(self, n: ?) -> i64"
 
+# ## A number's bytes (ADR-377 D13)
+#
+# **One number names the byte order of its bytes**: `x.to_be_bytes()` is its
+# bytes most significant first, `x.to_le_bytes()` least significant first, an
+# `Array[u8, N]` of its width, and `T::from_be_bytes(b)` / `T::from_le_bytes(b)`
+# read one back. No form in the machine's order. Lowered to Rust's own, one
+# load or store with a byte swap where the orders differ (ADR-platform-layer-v1).
+
+# The bytes of a `u32`, most significant first.
+[fn."u32::to_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 4]"
+
+# The bytes of a `u32`, least significant first.
+[fn."u32::to_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 4]"
+
+# The `u32` whose bytes these are, most significant first.
+[fn."u32::from_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 4]) -> u32"
+
+# The `u32` whose bytes these are, least significant first.
+[fn."u32::from_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 4]) -> u32"
+
+# The bytes of a `u64`, most significant first.
+[fn."u64::to_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 8]"
+
+# The bytes of a `u64`, least significant first.
+[fn."u64::to_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 8]"
+
+# The `u64` whose bytes these are, most significant first.
+[fn."u64::from_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 8]) -> u64"
+
+# The `u64` whose bytes these are, least significant first.
+[fn."u64::from_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 8]) -> u64"
+
+# The bytes of a `i32`, most significant first.
+[fn."i32::to_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 4]"
+
+# The bytes of a `i32`, least significant first.
+[fn."i32::to_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 4]"
+
+# The `i32` whose bytes these are, most significant first.
+[fn."i32::from_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 4]) -> i32"
+
+# The `i32` whose bytes these are, least significant first.
+[fn."i32::from_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 4]) -> i32"
+
+# The bytes of a `i64`, most significant first.
+[fn."i64::to_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 8]"
+
+# The bytes of a `i64`, least significant first.
+[fn."i64::to_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> Array[u8, 8]"
+
+# The `i64` whose bytes these are, most significant first.
+[fn."i64::from_be_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 8]) -> i64"
+
+# The `i64` whose bytes these are, least significant first.
+[fn."i64::from_le_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(bytes: Array[u8, 8]) -> i64"
+
 # ## The lowest bits (Part I)
 #
 # **`x.low_bits(n)` keeps the `n` lowest bits of `x`** on `u8`, `u32` and `u64`:
