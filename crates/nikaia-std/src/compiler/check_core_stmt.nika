@@ -2305,6 +2305,9 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     }
     let mut found = check_core_expr(state, world, host, value, span)
     state.flow.lambda_expected = null
+    // **A cut on the left of `=` is written into** (ADR-collections-v4
+    // D44, #3093): what it is given is copied, not kept.
+    let cut_write = op == null && check_core_stmt_cut_write(state, world, target, value, found, into, span)
     if a_child_handle(found) {
         state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group")
     }
@@ -2359,7 +2362,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     // **A `let mut` is followed through what straight-line code assigns it**.
     state.assigned_followed(world, target, op, value)
     // **What is assigned is given to the place** (ADR-collections-v4 D39).
-    if op == null {
+    if op == null && !cut_write {
         // **Into a name that holds a view, a read through a `ref` parameter
         // is lent** (ADR-282 D13, #839).
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, found)
@@ -2487,12 +2490,64 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         }
         // **A view of a value that copies is copied out** (ADR-387 D1,
         // ADR-294 D9.1, #2509), as at a `let` that names the type.
-        if !state.a_view_copied_out(world, assigned, into, value) && !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
+        if !cut_write && !state.a_view_copied_out(world, assigned, into, value) && !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
             state.expect_type(world, assigned, into, span, "assign", fn(was, wanted) { f"You're assigning `{was}` to something that holds `{wanted}`." })
         }
         state.findings_moved(span, at, pushed, waiting)
     }
     return check_core_stmt_unit()
+}
+
+/// **A cut of a list on the left of `=` is written into** (ADR-collections-v4
+/// D44, #3093): `xs[a..<b] = src` copies `src`'s items over the ones the cut
+/// names. `src` is a list, an `Array[T, N]` or a cut of either of the
+/// list's item type, or a `Bytes` cut where the list holds `u8`; anything
+/// else is `NK1105`. Its items are copied, so nothing of it is kept: it is
+/// not handed over. True where `target` is such a cut, whether `src` was
+/// taken or refused.
+fn check_core_stmt_cut_write(mut state: CheckState, world: ref CheckWorld, target: ref Expr, value: ref Expr, found: ref Ty, into: ref Ty, span: ref Span) -> bool sync {
+    let base = match target {
+        Expr::Index { base, index: Expr::Range { .. }, .. } => base,
+        else => return false,
+    }
+    let item = match into.unseen() {
+        Ty::Named { name, args, view } => if view && check_core_places_base(name) == "Array" && args.len() == 1 { args[0].clone() } else { return false },
+        else => return false,
+    }
+    let written_out = match value {
+        Expr::ListLit { .. } => true,
+        else => false,
+    }
+    let given = match found.unseen() {
+        Ty::Named { name, args, .. } => {
+            let b = check_core_places_base(name)
+            if check_core_places_a_list(b) && args.len() > 0 {
+                args[0].unseen() == item.unseen() || (written_out && args[0].is_unknown())
+            } else {
+                b == "Bytes" && args.len() == 0 && item.unseen() == check_core_places_named("u8")
+            }
+        },
+        Ty::Unknown => true,
+        else => false,
+    }
+    if !given {
+        let was = found.text()
+        let of = item.text()
+        let message = f"You're writing `{was}` into a cut of a list of `{of}`."
+        let note = "A cut on the left of `=` is written into: the items of the right side are copied over the ones the cut names, and the list keeps its length (ADR-collections-v4 D44)."
+        let help = f"Give it a list, an `Array[{of}, N]` or a cut of either, of `{of}`, as long as the cut; a `Bytes` cut goes into a list of `u8`."
+        state.findings.push(check_refusal("NK1105", span, message, [note], help))
+        return true
+    }
+    // The cut is a candidate for a proof that it lies inside, and the
+    // walk reads an `Array[T, N]`'s length off what is given.
+    state.facts.list_indices.insert(id_of(base) as i64)
+    check_core_places_array_length(state, id_of(value) as i64, found.unseen())
+    if written_out {
+        state.facts.array_literals.insert(id_of(value) as i64)
+    }
+    state.facts.cut_writes.insert(id_of(base) as i64, a_copy_by_value(item.unseen()))
+    return true
 }
 
 /// **A stream's item assigned to a name that holds a `String` is a counted

@@ -1,0 +1,53 @@
+// `xs[a..<b] = src` copies `src`'s items into the cut (ADR-collections-v4
+// D44, #3093): `src` a list, an `Array[T, N]`, a cut of either or a `Bytes`
+// cut into a list of `u8`; the list keeps its length, and nothing of `src`
+// is kept. Lowered to one `copy_from_slice`; where the walk proves the cut
+// inside and as long as `src`, without either check; from a cut of the same
+// list, `copy_within`.
+fn put_words(mut out: Vec[u8], words: Vec[u32]) {
+    let mut w = 0
+    for x in words {
+        if w + 4 <= out.len() {
+            out[w..<w + 4] = x.to_be_bytes()
+        }
+        w += 4
+    }
+}
+
+fn put_pair(mut xs: Array[i64], at: i64) {
+    xs[at..<at + 2] = [5, 6]
+}
+
+fn put_bytes(mut out: Vec[u8], b: Bytes) {
+    out[0..<2] = b[1..<3]
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = [0, 0, 0, 0, 0, 0]
+    let w: u32 = 0x01020304
+    out[1..<5] = w.to_be_bytes()
+    println(f"{out[0]} {out[1]} {out[4]} {out[5]} {out.len()}")
+
+    let mut xs: Vec[i64] = [1, 2, 3, 4, 5]
+    let ys: Vec[i64] = [9, 8]
+    xs[1..<3] = ys
+    println(f"{xs[1]} {xs[2]} {xs.len()} {ys.len()}")
+    let zs: Vec[i64] = [7, 6, 5]
+    xs[3..4] = zs[1..<3]
+    println(f"{xs[3]} {xs[4]} {zs.len()}")
+    put_pair(xs, 0)
+    println(f"{xs[0]} {xs[1]} {xs.len()}")
+
+    let b: Bytes = Bytes([7, 8, 9])
+    put_bytes(out, b)
+    println(f"{out[0]} {out[1]} {b.len()}")
+
+    let mut buf: Vec[u8] = [0; 8]
+    put_words(buf, [0x0a0b0c0d, 0x01020304])
+    println(f"{buf[0]} {buf[3]} {buf[4]} {buf[7]} {buf.len()}")
+
+    // A cut of the same list is read before it is written over.
+    let mut ws: Vec[i64] = [1, 2, 3, 4]
+    ws[0..<2] = ws[2..<4]
+    println(f"{ws[0]} {ws[1]} {ws.len()}")
+}

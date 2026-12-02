@@ -761,6 +761,10 @@ impl EmitState {
             match target {
                 Expr::Index { base, index, .. } => {
                     let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                    if self.facts.cut_writes.contains_key(&node_key(base)) {
+                        self.emit_stmt_cut_write(world, walk, out, host, base, index, value, depth, flow, scope)?;
+                        return Ok(());
+                    }
                     self.emit_stmt_assign_index(world, walk, out, host, base, index, value, span, depth, flow, scope)?;
                     return Ok(());
                 },
@@ -865,6 +869,96 @@ impl EmitState {
         if reputted { out.push(")"); }
         if bound_first { out.push("; __nikaia_value }"); }
         out.push(";");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_stmt_cut_write<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let copies = nikaia_std::index::or(self.facts.cut_writes.get(&node_key(base)), || true);
+        let mut lent_on = false;
+        match base {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+            },
+            _ => { },
+        }
+        let own = match value {
+            Expr::Index { base: from, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let from = nikaia_std::boxed::open(from); copies && emit_stmt_same_place(world, base, from) },
+            _ => false,
+        };
+        let proven = copies && !own && self.proven_indices.contains(&node_key(base));
+        out.push("{ ");
+        if !own {
+            out.push("let __nikaia_stored = &");
+            self.emit_expr_written(world, walk, out, host, value, depth, flow, scope)?;
+            out.push("; ");
+        } else {
+            match value {
+                Expr::Index { index: from, .. } => { let from = nikaia_std::boxed::open(from); self.emit_stmt_cut_ends(world, walk, out, host, from, "__nikaia_from", false, depth, flow, scope)?; },
+                _ => { },
+            }
+        }
+        self.emit_stmt_cut_ends(world, walk, out, host, index, "__nikaia_cut", proven, depth, flow, scope)?;
+        if own {
+            out.push("let __nikaia_count = ");
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push("[__nikaia_cut_start..__nikaia_cut_end].len(); let __nikaia_given = ");
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push("[__nikaia_from_start..__nikaia_from_end].len(); if __nikaia_given != __nikaia_count { panic!(\"copy_from_slice: source slice length ({__nikaia_given}) does not match destination slice length ({__nikaia_count})\") } ");
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push(".copy_within(__nikaia_from_start..__nikaia_from_end, __nikaia_cut_start); }");
+            return Ok(());
+        }
+        if proven {
+            out.open_unsafe();
+            if lent_on { out.push("nikaia_std::proven::copy(&mut *"); } else { out.push("nikaia_std::proven::copy(&mut "); }
+            self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)");
+            out.close_unsafe();
+            out.push("; }");
+            return Ok(());
+        }
+        self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
+        if copies { out.push("[__nikaia_cut_start..__nikaia_cut_end].copy_from_slice(__nikaia_stored); }"); } else { out.push("[__nikaia_cut_start..__nikaia_cut_end].clone_from_slice(__nikaia_stored); }"); }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_stmt_cut_ends<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, index: &Expr, name: &str, proven: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        match index {
+            Expr::Range { start, end, inclusive, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
+                out.push(&format!("let {}_start: usize = ", name));
+                self.emit_stmt_cut_end(world, walk, out, host, start, proven, depth, flow, scope)?;
+                out.push(&format!("; let {}_end: usize = ", name));
+                self.emit_stmt_cut_end(world, walk, out, host, end, proven, depth, flow, scope)?;
+                if inclusive { out.push(" + 1"); }
+                out.push("; ");
+            },
+            _ => { },
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_stmt_cut_end<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, end: &Expr, proven: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if only_literals(end) {
+            out.push("(");
+            self.emit_expr(world, walk, out, host, end, depth, flow.inferred(), scope)?;
+            out.push(") as usize");
+        } else if proven || walk.never_negative(world, &scope.function, end) {
+            out.push("(");
+            self.emit_expr(world, walk, out, host, end, depth, flow, scope)?;
+            out.push(") as usize");
+        } else {
+            out.push("nikaia_std::index::at(");
+            self.emit_expr(world, walk, out, host, end, depth, flow, scope)?;
+            out.push(")");
+        }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1626,5 +1720,19 @@ pub(crate) fn emit_async_moved_order(walk: &EmitWalk, block: &Block, order: Vec<
         }
     }
     out
+}
+
+pub(crate) fn emit_stmt_same_place(world: &EmitWorld<'_, '_, '_, '_>, a: &Expr, b: &Expr) -> bool {
+    match a {
+        Expr::Variable(x, _) => { let x = *x; match b {
+            Expr::Variable(y, _) => { let y = *y; emit_text(world, x) == emit_text(world, y) },
+            _ => false,
+        } },
+        Expr::Field { base: x, name: f, .. } => { let x = nikaia_std::boxed::open(x); let f = *f; match b {
+            Expr::Field { base: y, name: g, .. } => { let y = nikaia_std::boxed::open(y); let g = *g; emit_text(world, f) == emit_text(world, g) && emit_stmt_same_place(world, x, y) },
+            _ => false,
+        } },
+        _ => false,
+    }
 }
 
