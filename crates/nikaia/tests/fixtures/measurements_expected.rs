@@ -51,7 +51,7 @@ pub struct Reading<'a> {
 impl<'a> Reading<'a> {
     #[allow(dead_code)]
     pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Reading<'k> {
-        Reading { name: keep.copied(self.name), temp: self.temp.clone() }
+        Reading { name: keep.copied(self.name), temp: self.temp }
     }
 }
 #[automatically_derived]
