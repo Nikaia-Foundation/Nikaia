@@ -1537,6 +1537,15 @@ impl ProverLeaving {
     }
 }
 
+/// **Whether `call` never comes back** (#2889): a call of `panic` or
+/// `process::exit` as `leaving` resolves it, where `locals` hide none.
+fn prover_never_back(call: ref Expr, leaving: ref ProverLeaving, locals: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
+    return match call {
+        Expr::Call { func, .. } => prover_leaving_spelled(func, words) && leaving.leaves(func, locals, words),
+        else => false,
+    }
+}
+
 /// Whether a call is spelled as one that may never come back, `panic(…)`,
 /// `exit(…)` or `….exit(…)`: the cheap test before `ProverLeaving` is asked.
 fn prover_leaving_spelled(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {

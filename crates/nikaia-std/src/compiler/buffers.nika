@@ -155,6 +155,8 @@ pub struct StreamLoop {
 pub struct StreamChannel {
     pub sender: String,
     pub receiver: String,
+    /// The node of the callee that makes it, where its item type is written.
+    pub made: i64,
     pub capacity: i64,
     pub held: i64,
     /// The names the receiving task keeps a received item in across turns,
@@ -1213,7 +1215,7 @@ fn stream_channel(sender: ref String, body: ref Block, callee: ref String, ask: 
     if made == null {
         return (null, (f"`{sender}` is no channel this function makes with a capacity written as a number, so the compiler cannot count what it holds.", Span { start: 0, end: 0 }))
     }
-    let (receiver, capacity) = made ?? return (null, null)
+    let (receiver, capacity, callee_at) = made ?? return (null, null)
     // The receiver named outside every task this body starts is received
     // in the task that sends (D2: a list in disguise).
     for one in seen_in(body, ask.names, name_as_it_is, holes_of, no_root, true) {
@@ -1265,12 +1267,12 @@ fn stream_channel(sender: ref String, body: ref Block, callee: ref String, ask: 
         names.push(one.clone())
     }
     let in_order = received_in_order(receiver, task_body, kept, ask)
-    return (StreamChannel { sender: sender.clone(), receiver: receiver.clone(), capacity: capacity, held: 1 + kept.len() as i64, kept: names, in_order: in_order }, null)
+    return (StreamChannel { sender: sender.clone(), receiver: receiver.clone(), made: callee_at, capacity: capacity, held: 1 + kept.len() as i64, kept: names, in_order: in_order }, null)
 }
 
-// The receiving end and the capacity of `let (sender, receiver) =
-// channel::bounded(N)` among the body's own statements.
-fn channel_made(sender: ref String, body: ref Block, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> (String, i64)? {
+// The receiving end, the capacity and the node of the callee of `let
+// (sender, receiver) = channel::bounded(N)` among the body's own statements.
+fn channel_made(sender: ref String, body: ref Block, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> (String, i64, i64)? {
     for stmt in body.stmts {
         match stmt.node {
             Stmt::Let { names, value, .. } => {
@@ -1284,8 +1286,9 @@ fn channel_made(sender: ref String, body: ref Block, ask: ref BufferAsk, unalias
     return null
 }
 
-// `channel::bounded(N)`, `N` a number written there: the receiver and `N`.
-fn channel_capacity(receiver: ref String, value: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> (String, i64)? {
+// `channel::bounded(N)`, `N` a number written there: the receiver, `N` and
+// the node of the callee.
+fn channel_capacity(receiver: ref String, value: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String) -> String sync) -> (String, i64, i64)? {
     match value {
         Expr::Call { func, args, .. } => {
             if (written_callee(ask.names, func, unaliased) ?? "") != "channel::bounded" || args.len() != 1 {
@@ -1296,7 +1299,7 @@ fn channel_capacity(receiver: ref String, value: ref Expr, ask: ref BufferAsk, u
                     if negative {
                         return null
                     }
-                    return (receiver.clone(), value as i64)
+                    return (receiver.clone(), value as i64, id_of(func) as i64)
                 }
                 else => return null,
             }
@@ -1804,7 +1807,7 @@ fn placeable(buffer: i64, arg: i64, held: ref collections::BTreeMap[i64, collect
     let keep = plan.puts.get(buffer) ?? return 0
     let fits = match keep {
         KeepAt::Task => packed,
-        KeepAt::Element(own) => own.clone() == buffer && (if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) }),
+        KeepAt::Element(own) => own == buffer && (if alone { held_in(held, arg, buffer) } else { held_among(held, arg, buffer) }),
         else => false,
     }
     if !fits {

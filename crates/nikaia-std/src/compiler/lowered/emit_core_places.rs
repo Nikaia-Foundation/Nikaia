@@ -23,6 +23,8 @@ pub(crate) fn emit_place_mixed(choices: &collections::BTreeSet<i64>, value: Opti
 
 pub(crate) fn emit_place_an_index(node: &Expr) -> bool { matches!(node, Expr::Index { .. }) }
 
+pub(crate) fn emit_place_a_safe_call(node: &Expr) -> bool { matches!(node, Expr::SafeMethod { .. }) }
+
 pub(crate) fn emit_place_already_lent(world: &EmitWorld<'_, '_, '_, '_>, node: &Expr) -> bool {
     match node {
         Expr::MethodCall { receiver, method, .. } => {
@@ -116,7 +118,7 @@ impl EmitState {
         if walk.held.contains_key(&node_key(receiver)) { out.push(&name); } else if lent == "" && emit_place_an_index(receiver) {
             if self.a_list_read(receiver) { out.push("&"); }
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
-        } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }
+        } else if lent == "" && emit_place_a_safe_call(receiver) { self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }
         out.push(lent);
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));

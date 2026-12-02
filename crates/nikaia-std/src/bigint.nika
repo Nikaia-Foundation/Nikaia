@@ -439,7 +439,7 @@ impl BigInt {
 }
 
 impl Ord for BigInt {
-    fn compare(self, other: BigInt) -> Ordering sync {
+    fn compare(self, other: ref BigInt) -> Ordering sync {
         if self.sign != other.sign {
             return if self.sign < other.sign { Ordering::Less } else { Ordering::Greater }
         }

@@ -1,0 +1,16 @@
+bounds in tests/a_value_read_out_of_a_list_lies_inside_its_element_type.nika: 8 indexes, 7 proved; 4 operations, 3 proved
+     9  b * 2         proved
+    18  T[…]          proved
+    18  bytes[k]      proved
+    22  i + g         checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    23  T[…]          proved
+    23  chars[i + g]  proved
+    23  i + g         proved
+    28  T[…]          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    28  words[k]      proved
+    35  bytes[i]      proved
+    36  T[…]          proved
+    37  i += 1        proved
+  derived  look: 0 <= k, k <= bytes.len(), k < bytes.len(), proved at the calls on lines 45
+  derived  look_wide: 0 <= k, k <= words.len(), k < words.len(), proved at the calls on lines 45
+  derived  on_bytes: 0 <= i, i <= g, 0 <= g, g <= i, proved at the calls on lines 47

@@ -1,0 +1,63 @@
+// #2866: a value whose cleanup may pause, made in a `sync` function only to
+// read a field of it (`Res { .. }.name`) or to call a method that does not
+// keep it (`Res { .. }.size()`, lent as `&self`), dies in that function, and
+// its settle pauses: `NK2202` there (ADR-297 D3), as for an unused value
+// (`a_pausing_cleanup_of_an_unused_value_in_a_sync_function_is_nk2202`).
+// A method that keeps its receiver hands the value on: `built` is accepted.
+use std::fs
+
+struct Res {
+    name: String,
+}
+
+impl Cleanup for Res {
+    fn cleanup(ref mut self) throws {
+        fs::write(f"nk2866-{self.name}", fs::scratch(), "x")
+    }
+}
+
+impl Res {
+    fn size(ref self) -> i64 sync {
+        self.name.len()
+    }
+
+    fn count(self) -> i64 sync {
+        self.name.len()
+    }
+
+    fn renamed(keep self) -> Res sync {
+        self
+    }
+}
+
+fn res() -> Res sync {
+    Res { name: "a" }
+}
+
+fn field() sync throws {
+    let _n = Res { name: "b" }.name.len()
+}
+
+fn called_field() sync throws {
+    let _n = res().name.len()
+}
+
+fn sized() sync throws {
+    let _n = Res { name: "c" }.size()
+}
+
+fn counted() sync throws {
+    let _n = Res { name: "d" }.count()
+}
+
+fn built() -> Res sync {
+    Res { name: "e" }.renamed()
+}
+
+fn main() throws {
+    field()
+    called_field()
+    sized()
+    counted()
+    let _r = built()
+}

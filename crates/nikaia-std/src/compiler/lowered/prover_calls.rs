@@ -1114,6 +1114,13 @@ impl ProverLeaving {
     }
 }
 
+pub(crate) fn prover_never_back(call: &Expr, leaving: &ProverLeaving, locals: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    match call {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); prover_leaving_spelled(func, words) && leaving.leaves(func, locals, words) },
+        _ => false,
+    }
+}
+
 pub(crate) fn prover_leaving_spelled(func: &Expr, words: &winnow_grammar::InternerContext) -> bool {
     match func {
         Expr::Variable(_, _) => true,

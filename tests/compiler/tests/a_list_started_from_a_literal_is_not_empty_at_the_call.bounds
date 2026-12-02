@@ -1,0 +1,5 @@
+bounds in tests/a_list_started_from_a_literal_is_not_empty_at_the_call.nika: 4 indexes, 3 proved; 0 operations, 0 proved
+    40  s.xs[0]  proved
+    45  s[0]     proved
+    50  s[0]     proved
+    55  s[0]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

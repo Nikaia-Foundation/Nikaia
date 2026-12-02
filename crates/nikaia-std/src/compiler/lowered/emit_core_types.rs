@@ -251,6 +251,11 @@ impl EmitState {
         if !params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("<{}>", nikaia_std::block::Text::from(params.join(", ")))); }; }
         if self.cleaned_types.contains(name) {
             let wrapper = emit_cleaned(overlaps);
+            if ty.is_view {
+                let reference = lifetimes.reference();
+                let held = nikaia_std::index::or(out.strip_prefix(&*reference), || "");
+                return format!("{}{}<{}>", reference, wrapper, held);
+            }
             return format!("{}<{}>", wrapper, out);
         }
         out

@@ -39,6 +39,11 @@ pub comptime PROOFS_LONG: i64 = 4096
 /// (#1590): a key and an answer each (no proof), some megabytes in all.
 pub comptime PROOFS_ANSWERED: i64 = 65536
 
+/// How many normal forms a thread holds by the written question (#3030):
+/// a body's walks ask the same questions again, the book's walk and then
+/// the searching one, and a normal form is some kilobytes.
+pub comptime PROOFS_NORMALS: i64 = 4096
+
 /// The solver an `unknown` was given by (D19): an entry is searched again
 /// only under a different one (D21). Fourier-Motzkin, then the new engine
 /// where it gives up (`sv_ask`, #1285).
@@ -188,6 +193,17 @@ pub struct ProofsThread {
 	/// How many questions of the walk the book held no entry for that
 	/// checks, kept or not.
 	pub missing: i64,
+	/// **The normal form of each question asked, and its key**, by its
+	/// text as [`proofs_written`] writes it (#3030): a question written
+	/// alike has one normal form, so one asked again is not normalised
+	/// again. At most `PROOFS_NORMALS` are held; past that it starts over.
+	pub normals: collections::BTreeMap[String, ProofsNormal],
+}
+
+/// A question's normal form and its key ([`proofs_key`]).
+pub struct ProofsNormal {
+	pub normal: logic::LgNormal,
+	pub key: String,
 }
 
 /// A thread before anything is opened.
@@ -201,6 +217,7 @@ pub fn proofs_thread() -> ProofsThread {
 		function_at: 0,
 		trail: collections::BTreeMap(),
 		missing: 0,
+		normals: collections::BTreeMap(),
 	}
 }
 
@@ -608,11 +625,48 @@ fn proofs_ask_as(
 	walk: bool,
 	search: bool,
 ) -> ProofsAsked {
+	let written = proofs_written(arena, facts, goal)
+	if t.book != null {
+		let known = proofs_known(t, written, !walk)
+		if known != null {
+			let (asked, held) = known ?? (ProofsAsked::Unknown, "")
+			if walk {
+				t.trail.insert(written, held)
+			}
+			return asked
+		}
+	}
+	// A question asked before is not normalised again (#3030): its normal
+	// form is taken out while it is asked, and put back.
+	let held = t.normals.remove(written) ?? proofs_normal(arena, facts, goal)
+	let asked = proofs_ask_normal(t, written, held.normal, held.key, walk, search)
+	if t.normals.len() >= PROOFS_NORMALS {
+		t.normals.clear()
+	}
+	t.normals.insert(written, held)
+	return asked
+}
+
+/// The normal form of a question and its key.
+fn proofs_normal(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> ProofsNormal {
+	let normal = logic::lg_normal_of(arena, facts, goal)
+	let key = proofs_key(normal.text())
+	return ProofsNormal { normal: normal, key: key }
+}
+
+/// [`proofs_ask_as`] of a question the book did not answer by its text,
+/// `normal` its normal form and `key` the key of that.
+fn proofs_ask_normal(
+	mut t: ProofsThread,
+	written: ref String,
+	normal: ref logic::LgNormal,
+	key: ref String,
+	walk: bool,
+	search: bool,
+) -> ProofsAsked {
 	if t.book == null {
 		// Nothing is recorded or looked up in a book (#727), but what this
 		// thread found is answered again by its normal form (#1590).
-		let normal = logic::lg_normal_of(arena, facts, goal)
-		let key = proofs_key(normal.text())
 		let again = proofs_answered(t, normal, key)
 		if again != null {
 			return again ?? ProofsAsked::Unknown
@@ -622,17 +676,6 @@ fn proofs_ask_as(
 		proofs_remember(t, key, found.asked, found.entry)
 		return found.asked
 	}
-	let written = proofs_written(arena, facts, goal)
-	let known = proofs_known(t, written, !walk)
-	if known != null {
-		let (asked, held) = known ?? (ProofsAsked::Unknown, "")
-		if walk {
-			t.trail.insert(written, held)
-		}
-		return asked
-	}
-	let normal = logic::lg_normal_of(arena, facts, goal)
-	let key = proofs_key(normal.text())
 	if walk {
 		t.trail.insert(written.clone(), key.clone())
 	}
@@ -654,7 +697,7 @@ fn proofs_ask_as(
 		let asked = proofs_read(normal, held)
 		if asked != null {
 			t.known.insert(
-				written,
+				written.clone(),
 				ProofsKnown { key: key.clone(), entry: held.clone(), asked: asked.clone() },
 			)
 			proofs_dump(normal, asked)
@@ -684,7 +727,7 @@ fn proofs_ask_as(
 		// What a read of this entry comes to: the search checked the same
 		// certificate or model.
 		t.known.insert(
-			written,
+			written.clone(),
 			ProofsKnown { key: key.clone(), entry: entry.clone(), asked: found.asked.clone() },
 		)
 	}
@@ -693,7 +736,7 @@ fn proofs_ask_as(
 	book.searched += 1
 	book.searched_at.insert(place)
 	if entry != null {
-		book.entries.insert(key, entry)
+		book.entries.insert(key.clone(), entry)
 	} else {
 		book.entries.remove(key)
 	}

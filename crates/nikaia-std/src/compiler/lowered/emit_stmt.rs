@@ -113,6 +113,7 @@ impl EmitState {
         let found = match self.facts.declared.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         match found {
             CheckDeclared::Binding(id) => {
+                let id = *id;
                 let (span, _) = match self.facts.bound_at.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return true };
                 (span.start as i64) == at
             },
@@ -479,13 +480,10 @@ impl EmitState {
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        match (match plan.places.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) {
+        match plan.places.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) {
             Some(__nikaia_it) => __nikaia_it.get(&0),
             None => None,
-        }) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }
+        }.copied()
     }
     pub(crate) fn emit_stmt_held_keeps(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -633,6 +631,13 @@ impl EmitState {
         walk.holding = kept.holding;
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() || kept.packed);
         walk.holding = None;
+        if ty.is_some() {
+            let received = self.received_held_type(world, &walk, &scope.function, value);
+            if received.is_some() {
+                let held: String = nikaia_std::index::or(received, || "".into());
+                annotation = format!(": {}", held);
+            }
+        }
         let streamed = names.len() == 1 && ty.is_some() && self.stream_counted(&walk, &scope.function, &bound);
         if streamed {
             annotation = format!(": {}", self.stream_held_type(&walk, &scope.function, &bound));

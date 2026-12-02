@@ -1,0 +1,19 @@
+// A stream's line received on a channel made without its item type, bound
+// with a written `String`, is the `Held` it was sent as (#3050): a view's
+// type is inferred and never written (ADR-views-v4 D5), and a method called
+// on it before the `send` that types the channel is Rust's to resolve.
+use std::channel
+use std::io
+fn main() throws {
+    let (tx, rx) = channel::bounded(8)
+    async(detached) fn {
+        let mut total = 0
+        while true {
+            let line: String = rx.recv() ?? break
+            total += line.len()
+            println(line)
+        }
+        println(total)
+    }
+    for line in io::lines() { tx.send(line) }
+}

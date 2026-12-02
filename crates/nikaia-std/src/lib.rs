@@ -174,6 +174,7 @@ pub mod text {
     }
     pub use lowered::*;
     include!("text_float.rs");
+    include!("text_utf8.rs");
     include!("text_normal.rs");
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
@@ -463,6 +464,7 @@ pub mod runtime {
     clippy::vec_init_then_push,
     clippy::manual_split_once,
     clippy::cmp_owned,
+    clippy::should_implement_trait,
     unreachable_patterns
 )]
 /// **The compiler's Nikaia** (ADR-294), behind the `compiler` feature (#723):

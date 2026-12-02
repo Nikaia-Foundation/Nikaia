@@ -758,10 +758,10 @@ impl EmitState {
                 keeps.push(self.keep_clone(&walk, &scope.function, b));
             }
             let joined = nikaia_std::block::Text::from(keeps.join(", "));
-            let place: Option<(i64, bool)> = match (match walk.hold_places.as_ref() {
+            let place: Option<(i64, bool)> = match match walk.hold_places.as_ref() {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
-            }) {
+            } {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
@@ -1119,8 +1119,9 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_called<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], config: &[ConfigArg], unchecked: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let path_types = nikaia_std::block::Text::from(walk.path_types.to_string());
+        let mut path_types = nikaia_std::block::Text::from(walk.path_types.to_string());
         walk.path_types = String::from("");
+        if path_types == "" { path_types = self.made_channel_types(world, walk, host, &scope.function, func); }
         let read_into = emit_call_read_into(world, func, (walk.read_into).as_deref());
         walk.read_into = None;
         if self.emit_call_special(world, walk, out, host, func, args, config, depth, flow, scope)? { return Ok(()); }

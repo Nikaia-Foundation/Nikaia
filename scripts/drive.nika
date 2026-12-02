@@ -149,22 +149,25 @@
 //    interrupted (compiler rebuilt)` and runs once more. Red: `Gate: red
 //    short-checks` and their output to DIR/suite.log, `SUITE <sha8> red in
 //    the short checks, not pushed`, QA as in 5.
-// 3. **Pushed only onto a green develop** (owner, 2026-12-01;
-//    drive_develop_state: the run of the workflow Nikaia on `origin/develop`'s
-//    head is `green`, `pending` or `red`). Green: a develop HEAD lacks is
+// 3. **Pushed onto a green or pending develop** (owner, 2026-12-01 and
+//    2026-12-02, responsibility without blockade; drive_develop_state: the
+//    run of the workflow Nikaia on `origin/develop`'s head is `green`,
+//    `pending`, `red`, or `unknown` when it could not be read). Green or
+//    pending (another lane's run still going): a develop HEAD lacks is
 //    merged in (drive_pull, below) and the short checks run on what it
 //    brought, then `git push origin HEAD:develop` (`SUITE <sha8> short checks
 //    green, develop green at <sha8>: pushed`), unpushed.txt emptied, the
-//    release (drive_release) and `PUSHED <sha8>`. Each develop head this lane
+//    release (drive_release) and `PUSHED <sha8>`; the lane then follows only
+//    its own push's run (4). Each develop head this lane
 //    pushed, its release commit's too, is noted in DIR/develop-pushed.txt.
-//    A rejected push (another lane was first) merges `origin/develop` only
-//    while it is green and pushes the merge (drive_push_merges, #2008: at
+//    A rejected push (another lane was first) merges `origin/develop` while
+//    it is green or pending and pushes the merge (drive_push_merges, #2008: at
 //    most 3 rounds, each regenerated and short-checked as below). Develop
-//    pending, or red from another lane's push: nothing is merged or pushed,
+//    red from another lane's push, or unknown: nothing is merged or pushed,
 //    target/suite.lock/testing notes `<sha> <N> held` (`SUITE <sha8> short
 //    checks green, develop <state> at <sha8>: held`), the builders go on,
 //    and the landing runs again on HEAD before the next builder once develop
-//    is green (drive_suite_done), or waited for before a bump, the next
+//    is landable again (drive_suite_done), or waited for before a bump, the next
 //    block's landing or the end (drive_settle, drive_held_wait: a poll every
 //    60 s, `SUITE held: develop <state> at <sha8>, waiting` when it changes;
 //    ended by the time limit). An escalation or a restart drops a held
@@ -209,7 +212,8 @@
 // red` and the output (for tests).
 // Before each issue (the builder's run) and before each landing, the driver
 // merges `origin/develop` into HEAD (#1717, drive_pull_or_restart), **only
-// while develop is green** (owner, 2026-12-01: a red develop is no base;
+// while develop is green or pending** (owner, 2026-12-01 and 2026-12-02: a
+// red develop is no base;
 // `MERGE skipped <when>: develop <state> at <sha8>` else): a lane that does
 // not push would otherwise keep running the scripts it started with. No
 // local commits: a fast-forward; else the merge (`git merge --autostash`)
@@ -936,9 +940,9 @@ fn drive_say(dry: bool, line: String) throws {
 // pushed, "sha" when exactly `sha`. When HEAD has moved past `sha` (builders
 // went on while CI ran, owner 2026-11-06), a rejected push merges nothing: a
 // merge would push HEAD's untested commits; "none", and the next suite, on
-// HEAD, pushes them all. Rejected while develop is not green (another lane's
-// push still running or red, owner 2026-12-01): nothing merged, "none", and
-// the landing is held (drive_land).
+// HEAD, pushes them all. Rejected while develop is red from another lane's
+// push or unknown (drive_landable, owner 2026-12-02): nothing merged, "none",
+// and the landing is held (drive_land).
 fn drive_push(dir: String, sha: String) -> String throws {
 	let before = process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone()
 	let first = process::run("git", ["push", "origin", f"{sha}:develop"])
@@ -950,10 +954,11 @@ fn drive_push(dir: String, sha: String) -> String throws {
 			println(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
 			return "none"
 		}
-		// Another lane pushed first (owner, 2026-12-01): its push is merged only
-		// once its run is green; until then the landing is held.
-		if !drive_develop_state().starts_with("green ") {
-			println(f"SUITE {drive_short(sha)} push rejected, develop not green: held")
+		// Another lane pushed first: its push is merged while its run is green
+		// or still going (owner, 2026-12-02); red from another lane holds it.
+		let state = drive_develop_state()
+		if !drive_landable(dir.clone(), state.clone()) {
+			println(f"SUITE {drive_short(sha)} push rejected, develop {drive_develop_said(state)}: held")
 			return "none"
 		}
 		drive_merge_lock("push rejected")
@@ -1489,10 +1494,10 @@ fn drive_pull_locked(cause: String, lower: String, build: String, badges: String
 // suite still running is handled (drive_settle, in the lane holding the
 // lock), then drive_restart. WHEN says where (`before the next issue`).
 fn drive_pull_or_restart(exe: String, when: String) throws {
-	// Only a green develop is a base (owner, 2026-12-01): a red or untested
-	// one is merged once its run passed.
+	// A green develop or one whose run still goes is a base (owner, 2026-12-01
+	// and 2026-12-02): a red one is merged once its run passed.
 	let state = drive_develop_state()
-	if !state.starts_with("green ") {
+	if !state.starts_with("green ") && !state.starts_with("pending ") {
 		println(f"MERGE skipped {when}: develop {drive_develop_said(state)}")
 		return
 	}
@@ -2196,15 +2201,16 @@ fn drive_repo() -> String {
 	return "Nikaia-Foundation/Nikaia"
 }
 
-// The CI state of `develop`'s head (owner, 2026-12-01: a lane merges and
-// pushes only onto a green develop): `green <sha>` when the run of the
-// workflow Nikaia on that commit passed, `red <sha> <run id>` when it ended
-// otherwise, `pending <sha>` while it runs, before it starts, or when the
-// fetch or the `gh api` call failed (nothing is pushed on a guess).
+// The CI state of `develop`'s head (owner, 2026-12-01 and 2026-12-02: a lane
+// merges and pushes onto a green develop or one whose run has not finished):
+// `green <sha>` when the run of the workflow Nikaia on that commit passed,
+// `red <sha> <run id>` when it ended otherwise, `pending <sha>` while it runs
+// or before it starts, `unknown <sha>` when the fetch or the `gh api` call
+// failed (nothing is pushed on a guess).
 fn drive_develop_state() -> String throws {
 	let fetched = process::run("git", ["fetch", "-q", "origin", "develop"])
 	let head = process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone()
-	if !fetched.ok || head == "" { return f"pending {head}" }
+	if !fetched.ok || head == "" { return f"unknown {head}" }
 	let repo = drive_repo()
 	let runs = process::run(
 		"gh",
@@ -2215,8 +2221,9 @@ fn drive_develop_state() -> String throws {
 			".workflow_runs[] | select(.name == \"Nikaia\") | \"\\(.id) \\(.status) \\(.conclusion)\"",
 		],
 	)
+	if !runs.ok { return f"unknown {head}" }
 	let words = runs.stdout.trim().split("\n").collect()[0].trim().split(" ").collect()
-	if !runs.ok || words.len() < 3 || words[1] != "completed" { return f"pending {head}" }
+	if words.len() < 3 || words[1] != "completed" { return f"pending {head}" }
 	if words[2] == "success" || words[2] == "skipped" || words[2] == "neutral" { return f"green {head}" }
 	return f"red {head} {words[0]}"
 }
@@ -2246,11 +2253,15 @@ fn drive_develop_record(dir: String) -> String throws {
 }
 
 // Whether lane DIR may push onto develop in STATE (drive_develop_state): a
-// green develop, or one red from this lane's own push, which only its fix
-// may land on (owner, 2026-12-01).
+// green develop, one whose run has not finished (owner, 2026-12-02:
+// responsibility without blockade - another lane's run still going is merged
+// and pushed onto, and this lane follows only its own push's run), or one red
+// from this lane's own push, which only its fix may land on (owner,
+// 2026-12-01).
 fn drive_landable(dir: String, state: String) -> bool throws {
 	let words = state.split(" ").collect()
-	if words[0] == "green" { return true }
+	if words.len() < 2 || words[1] == "" { return false }
+	if words[0] == "green" || words[0] == "pending" { return true }
 	return words[0] == "red" && words.len() > 1 && drive_develop_mine(dir.clone(), words[1].clone())
 }
 
@@ -2282,13 +2293,13 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let state = drive_develop_state()
 	if !drive_landable(dir.clone(), state.clone()) {
 		fs::write(drive_lock_dir() + "/testing", drive_here(), f"{sha} {covered} held\n")
-		println(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop is green")
+		println(f"SUITE {drive_short(sha)} short checks green, develop {drive_develop_said(state)}: held, pushed once develop is green or pending")
 		return
 	}
 	let mut push = sha.clone()
 	let head = state.split(" ").collect()[1].clone()
-	if state.starts_with("green ") && !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
-		drive_pull("merging the green origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
+	if !state.starts_with("red ") && !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
+		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		let failed = drive_merge_check(sha.clone(), push.clone())
 		if failed != "" {
@@ -3360,7 +3371,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		"develop pending or red from another lane: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop is green",
+		"develop red from another lane or unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop is green or pending",
 	)
 	drive_say(
 		dry,

@@ -27,7 +27,7 @@ impl CodeNames {
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn eq(&self, _other: &Self) -> bool { true }
+    pub fn eq(&self, _other: &Self) -> bool { true }
 }
 impl PartialEq for CodeNames {
     fn eq(&self, other: &Self) -> bool { CodeNames::eq(self, other) }
@@ -37,7 +37,7 @@ impl Eq for CodeNames {}
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn hash(&self, _into: &mut Hasher) { }
+    pub fn hash(&self, _into: &mut Hasher) { }
 }
 impl std::hash::Hash for CodeNames {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) { CodeNames::hash(self, state) }

@@ -1,0 +1,9 @@
+// An `impl Ord`'s `compare` is callable as `a.compare(b)` (Part I, Ord),
+// also on a type another crate declares: `std`'s `BigInt` (#2832).
+use std::bigint
+
+fn main() throws {
+    let a = bigint::BigInt::of(1)
+    println(a.compare(bigint::BigInt::of(2)) == Ordering::Less)
+    println(bigint::BigInt::of(3).compare(a) == Ordering::Greater)
+}
