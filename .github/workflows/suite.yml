@@ -768,6 +768,25 @@ jobs:
       - name: Count the baseline (perfgate)
         run: target/perf/nikaia run scripts/perfgate.nika
 
+      # **Probe: hardware counters instead of callgrind** (owner, 2026-12-02,
+      # an experiment): whether the hosted runner exposes `instructions:u`
+      # at all, and how far three native runs of the `check` rows spread
+      # against the callgrind counts above. It never fails the job; once its
+      # answer is read it goes again or replaces callgrind for those rows.
+      - name: Probe perf stat on the check rows
+        if: always()
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || true
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          perf --version || exit 0
+          for row in scripts/drive.nika scripts/gate.nika benches/game/game.nika; do
+            echo "== check --bounds $row"
+            perf stat -x, -r 3 -e instructions:u,task-clock \
+              target/perf/nikaia check --bounds "$row" > /dev/null 2> probe.txt || true
+            cat probe.txt
+          done
+
       - name: Save the perf build
         if: always() && github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
