@@ -28,6 +28,10 @@ pub struct LoopRecord {
     /// **What one turn adds to each state name**, path by path, where every
     /// path adds a constant: the closed forms' and the intervals' input.
     pub steps: collections::BTreeMap[String, Vec[i64]],
+    /// **The state names a turn moves by a `min` or `max`** (#3085), whose
+    /// step is no constant: each stays on one side of its start, either
+    /// way, a guess proved or dropped as any is (D4).
+    pub ranged: collections::BTreeSet[String],
     /// **A `for` over a range's binding** (ADR-361 D1), the last state
     /// name: it starts at the range's start and goes up by one each turn.
     /// Empty for a `while`.
@@ -208,6 +212,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
     exits.push(logic::LgExit { kind: "condition", relation: arena.and(same) })
     let mut steps: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
     let mut unsteady: collections::BTreeSet[String] = collections::BTreeSet()
+    let mut ranged: collections::BTreeSet[String] = collections::BTreeSet()
     let mut kept_turns: Vec[LoopTurn] = []
     for end in ends {
         let mut parts = end.path.constraints.clone()
@@ -226,6 +231,9 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
                 let delta = loop_constant_step(arena, name, value)
                 if delta == null {
                     unsteady.insert(name.clone())
+                    if loop_steps_by_a_pick(arena, name, value) {
+                        ranged.insert(name.clone())
+                    }
                 } else {
                     let mut seen = steps.remove(name) ?? []
                     seen.push(delta ?? 0)
@@ -274,7 +282,17 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
         }
     }
     let problem = logic::LgLoop { state: state.clone(), fixed: fixed, entry: entry, condition: condition, step: step, exits: exits, goals: [] }
-    return LoopRecord { start: start, problem: problem, steps: steps, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [], past: collections::BTreeMap() }
+    return LoopRecord { start: start, problem: problem, steps: steps, ranged: ranged, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [], past: collections::BTreeMap() }
+}
+
+/// Whether what a turn adds to `name` reads the result of a `min` or `max`
+/// (`loop_value`, #3085).
+fn loop_steps_by_a_pick(mut arena: logic::TermArena, name: ref String, value: i64) -> bool {
+    let here = arena.var(name)
+    let difference = arena.sub(value, here)
+    let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+    arena.variables(difference, read)
+    return read.iter().any(fn(n) { n.starts_with("min~") || n.starts_with("max~") })
 }
 
 /// What a turn adds to `name` where `value` is it plus a constant: the same
@@ -316,9 +334,24 @@ fn loop_read(mut arena: logic::TermArena, expr: ref Expr, path: ref LoopPath, in
 
 /// **A value a `let` or an assignment of the body gives**, read on `path`: a
 /// `bool` literal is the number 1 or 0 (ADR-361 D13).
-fn loop_value(mut arena: logic::TermArena, expr: ref Expr, path: ref LoopPath, ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext) -> i64? {
+///
+/// **A `min` or `max` of two such terms is a name of its own** (#3085), fresh
+/// on the path, with what `min_max_facts` says of it among the path's
+/// constraints: `pos += (n - pos).min(4)` under `pos < n` steps by at least
+/// one and at most `n - pos`.
+fn loop_value(mut arena: logic::TermArena, expr: ref Expr, mut path: LoopPath, ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext) -> i64? {
     return match expr {
         Expr::LitBool(b, _) => arena.int(if b { 1 } else { 0 }),
+        Expr::MethodCall { receiver, method, args, .. } if args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") => {
+            let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
+            let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
+            let picked = words.resolve(method)
+            let result = arena.var(f"{picked}~{arena.nodes.len()}")
+            for fact in min_max_facts(arena, picked, result, a, b) {
+                path.constraints.push(fact)
+            }
+            result
+        },
         else => loop_read(arena, expr, path, ints, pinned, words, false),
     }
 }
@@ -743,6 +776,14 @@ fn loop_candidates(mut arena: logic::TermArena, record: ref LoopRecord, proved: 
         } else if deltas.iter().all(fn(d) { d <= 0 }) {
             found.push((arena.le(here, before), "closed forms"))
         }
+    }
+    // A name a `min` or `max` moves stays on one side of its start, either
+    // way (#3085): `pos += (n - pos).min(4)` under `pos < n` goes up.
+    for name in record.ranged {
+        let here = arena.var(name)
+        let before = arena.var(loop_before_name(name, start))
+        found.push((arena.ge(here, before), "closed forms"))
+        found.push((arena.le(here, before), "closed forms"))
     }
     for (name, k) in steady {
         let here = arena.var(name)
