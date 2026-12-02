@@ -520,7 +520,14 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         _ => false,
     };
     if map && name == "clone" && args.is_empty() { state.facts.map_clones.insert(id_of(expr) as i64); }
-    if collection && name == "extend" && args.len() == 1 { check_core_method_text_extend(state, world, &on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+    if collection && name == "extend" && args.len() == 1 {
+        check_core_method_text_extend(state, world, &on, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+        let written_out = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Expr::ListLit { items, .. } => !items.is_empty(),
+            _ => false,
+        };
+        if written_out { state.facts.array_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+    }
     let bytes = match on {
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
         _ => false,
