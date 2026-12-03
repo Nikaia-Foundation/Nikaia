@@ -118,8 +118,8 @@ fn check_walks_tasks_in(state: ref CheckState, block: ref Block, group: i64, mut
 /// **Where a child task runs beside the main line** (ADR-async-v7 D11,
 /// D12): from where it starts - an `async(handle)` where it stands, an
 /// `async(deferred)` at its `h.start()` - until the first later statement of
-/// its block that names the handle (its `join()` or `cancel()`), or its
-/// group's end where none does.
+/// its block that names the handle on every path (its `join()` or `cancel()`,
+/// in both branches of an `if`), or its group's end where none does.
 struct CheckWalksWindow {
     span: Span,
     until: i64,
@@ -153,6 +153,101 @@ fn check_walks_named_after(world: ref CheckWorld, block: ref Block, at: i64, nam
         index += 1
     }
     return count
+}
+
+/// The first statement of `block` after `at` that names one of `names` on
+/// every path through it, the block's length where none does: a handle
+/// joined or cancelled in one branch of an `if` stays live on the other, so
+/// that statement does not end the window (ADR-async-v7 D11, #3143). The
+/// window ends at an `if` whose branches all name it, or a `match` whose
+/// arms all do, the way `NK2109` merges paths.
+fn check_walks_taken_after(world: ref CheckWorld, block: ref Block, at: i64, names: ref Vec[String]) -> i64 {
+    let count = block.stmts.len() as i64
+    let mut index = 0
+    for stmt in block.stmts {
+        if index > at && check_walks_stmt_takes(world, stmt.node, names) {
+            return index
+        }
+        index += 1
+    }
+    return count
+}
+
+/// Whether `stmt` names one of `names` on every path through it.
+fn check_walks_stmt_takes(world: ref CheckWorld, stmt: ref Stmt, names: ref Vec[String]) -> bool {
+    return match stmt {
+        Stmt::Let { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Comptime { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Expr(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Emit(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Assign { target, value, .. } => check_walks_expr_takes(world, target, names) || check_walks_expr_takes(world, value, names),
+        Stmt::Return(value) => check_walks_expr_takes(world, value ?? return false, names),
+        // A loop's body may run no time at all.
+        Stmt::For { iter, .. } => check_walks_expr_takes(world, iter, names),
+        Stmt::While { cond, .. } => check_walks_expr_takes(world, cond, names),
+        Stmt::Break => false,
+        Stmt::Continue => false,
+    }
+}
+
+/// Whether some statement of `block` names one of `names` on every path.
+fn check_walks_block_takes(world: ref CheckWorld, block: ref Block, names: ref Vec[String]) -> bool {
+    for stmt in block.stmts {
+        if check_walks_stmt_takes(world, stmt.node, names) {
+            return true
+        }
+    }
+    return false
+}
+
+/// Whether `expr` names one of `names` on every path through it: an `if`
+/// only where its condition does or both branches do, a `match` where its
+/// value or every arm does, a `catch` and a `??` by what they guard.
+fn check_walks_expr_takes(world: ref CheckWorld, expr: ref Expr, names: ref Vec[String]) -> bool {
+    match expr {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            if check_walks_expr_takes(world, cond, names) {
+                return true
+            }
+            let other = else_branch ?? return false
+            return check_walks_block_takes(world, then_branch, names) && check_walks_block_takes(world, other, names)
+        },
+        Expr::Match { value, arms, .. } => {
+            if check_walks_expr_takes(world, value, names) {
+                return true
+            }
+            if arms.len() == 0 {
+                return false
+            }
+            for arm in arms {
+                if !check_walks_expr_takes(world, arm.body, names) {
+                    return false
+                }
+            }
+            return true
+        },
+        Expr::Block(inner, _) => return check_walks_block_takes(world, inner, names),
+        Expr::TryCatch { expr: guarded, .. } => return check_walks_expr_takes(world, guarded, names),
+        Expr::Coalesce { value, .. } => return check_walks_expr_takes(world, value, names),
+        else => {},
+    }
+    let children = check_visit_children(expr)
+    if children.len() == 0 {
+        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+        names_in(expr, world.words, seen)
+        for name in names {
+            if seen.contains(name) {
+                return true
+            }
+        }
+        return false
+    }
+    for child in children {
+        if check_walks_expr_takes(world, child, names) {
+            return true
+        }
+    }
+    return false
 }
 
 /// Whether a statement is the plain `h.start()` of the handle `names` binds.
@@ -205,19 +300,20 @@ fn check_walks_child_window(world: ref CheckWorld, block: ref Block, id: u32) ->
             at += 1
             continue
         }
-        let late = check_walks_named_after(world, block, at, names)
         if !(deferred ?? false) {
             let here = world.here.spans.get(id) ?? return null
+            let late = check_walks_taken_after(world, block, at, names)
             let mut until: i64 = 4611686018427387904
             if late < count {
                 until = block.stmts[late].span.start as i64
             }
             return CheckWalksWindow { span: Span { start: here.start, end: here.end }, until: until }
         }
+        let late = check_walks_named_after(world, block, at, names)
         if late >= count || !check_walks_starts_the_handle(world, block.stmts[late].node, names) {
             return null
         }
-        let after = check_walks_named_after(world, block, late, names)
+        let after = check_walks_taken_after(world, block, late, names)
         let mut until: i64 = 4611686018427387904
         if after < count {
             until = block.stmts[after].span.start as i64
