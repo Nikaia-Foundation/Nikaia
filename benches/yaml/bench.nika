@@ -34,7 +34,7 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::run("sh", ["-c", "--", script])
 }
 
 fn must(script: String, what: String) throws {
