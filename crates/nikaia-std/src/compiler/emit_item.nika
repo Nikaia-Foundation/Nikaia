@@ -971,7 +971,17 @@ fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BT
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
         return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
     }
-    let named = ty.strip_suffix("<'a>") ?? return null
+    // A struct of several lifetimes is a field here with all of them `'a`
+    // (`N<'a, 'a>`): its `__copied` takes every one into the keep.
+    let parts: Vec[ref String] = ty.splitn(2, "<").collect()
+    if parts.len() != 2 {
+        return null
+    }
+    let named = parts[0]
+    let lifetimes = parts[1].strip_suffix(">") ?? return null
+    if !lifetimes.split(", ").all fn(one) { one == "'a" } {
+        return null
+    }
     if borrowing.contains(named) {
         return f"{at}.__copied(keep)"
     }

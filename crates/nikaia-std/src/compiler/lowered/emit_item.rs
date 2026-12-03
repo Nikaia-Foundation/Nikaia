@@ -694,7 +694,11 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" };
         return Some(format!("{}.{}().map(|__nikaia_one| {}){}", at, walked, element, collected));
     }
-    let named = match ty.strip_suffix("<'a>") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let parts: Vec<&str> = ty.splitn(2, '<').collect::<Vec<_>>();
+    if parts.len() != 2 { return None; }
+    let named = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
+    let lifetimes = match (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !lifetimes.split(", ").all(|one| { one == "'a" }) { return None; }
     if borrowing.contains(nikaia_std::index::as_text(&named)) { return Some(format!("{}.__copied(keep)", at)); }
     None
 }
