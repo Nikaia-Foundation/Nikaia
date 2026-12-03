@@ -132,4 +132,4 @@ zerocopy-derive = ["0.8.66"]
 zeroize = ["1.9.2"]
 
 [units."src/main.nika"]
-source = "520e76560bcfb479238b2e2681f58a32cf7748e0f4ccbac4fbfae0362911889c"
+source = "0312b30608df22af2cf0d13177ef75794771dfdcbcb86a8755084a2782b40371"

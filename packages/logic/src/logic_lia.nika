@@ -875,56 +875,13 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
             now.push(place)
             kept = place
         }
-        let mut cleared = 0
-        while cleared < present.len() {
-            present[cleared] = false
-            ups[cleared] = 0
-            downs[cleared] = 0
-            cleared += 1
-        }
-        for place in now {
-            let form = held[place].form
-            let mut at = 0
-            while at + 1 < form.len() {
-                let rank = form[at]
-                let k = form[at + 1]
-                present[rank] = true
-                if k > 0 {
-                    ups[rank] += 1
-                }
-                if k < 0 {
-                    downs[rank] += 1
-                }
-                at += 2
-            }
-        }
+        lg_count_ranks(held, now, present, ups, downs)
         // Eliminate the name whose elimination makes the fewest new bounds -
         // a quotient's name last (ADR-359 D5), so that what is left of it is
         // a bound of its own, tightened to the integers: `2·q = -7` has no
         // integer `q`.
-        let mut chosen = -1
-        let mut have = false
-        let mut fewest = 0
-        let mut others = false
-        let mut rank = 0
-        while rank < quotients.len() {
-            if present[rank] && !quotients[rank] {
-                others = true
-            }
-            rank += 1
-        }
-        rank = 0
-        while rank < quotients.len() {
-            if present[rank] && !(others && quotients[rank]) {
-                let made = ups[rank] * downs[rank]
-                if !have || made < fewest {
-                    have = true
-                    chosen = rank
-                    fewest = made
-                }
-            }
-            rank += 1
-        }
+        let chosen = lg_fewest_made(present, quotients, ups, downs)
+        let have = chosen >= 0
         if !have {
             let mut round_bounds: Vec[Vec[LgLin]] = []
             for places in round_places {
@@ -943,6 +900,63 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
             return stop[0].clone()
         }
     }
+}
+
+/// For each name by its rank: whether a bound in `now` has it, and how many
+/// have it above and below, written over what the last round left.
+fn lg_count_ranks(held: ref Vec[LgHeld], now: ref Vec[i64], mut present: Vec[bool], mut ups: Vec[i64], mut downs: Vec[i64]) {
+    let mut cleared = 0
+    while cleared < present.len() {
+        present[cleared] = false
+        ups[cleared] = 0
+        downs[cleared] = 0
+        cleared += 1
+    }
+    for place in now {
+        let form = held[place].form
+        let mut at = 0
+        while at + 1 < form.len() {
+            let rank = form[at]
+            let k = form[at + 1]
+            present[rank] = true
+            if k > 0 {
+                ups[rank] += 1
+            }
+            if k < 0 {
+                downs[rank] += 1
+            }
+            at += 2
+        }
+    }
+}
+
+/// The rank of the name whose elimination makes the fewest new bounds, a
+/// quotient's last; -1 where no name is left.
+fn lg_fewest_made(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64]) -> i64 {
+    let mut chosen = -1
+    let mut have = false
+    let mut fewest = 0
+    let mut others = false
+    let mut rank = 0
+    while rank < quotients.len() {
+        if present[rank] && !quotients[rank] {
+            others = true
+        }
+        rank += 1
+    }
+    rank = 0
+    while rank < quotients.len() {
+        if present[rank] && !(others && quotients[rank]) {
+            let made = ups[rank] * downs[rank]
+            if !have || made < fewest {
+                have = true
+                chosen = rank
+                fewest = made
+            }
+        }
+        rank += 1
+    }
+    return chosen
 }
 
 /// The bounds that hold once `name` is eliminated: those without it, and each
