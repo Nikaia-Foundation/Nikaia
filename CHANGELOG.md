@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1585] — 2026-12-02
+
+**Builders' changes**
+- Under raw-sinks = "warn" a path from outside that reaches fs::Root::Anywhere unproved is opened as under Dir("."), so one that leaves the directory throws io::IoError::Outside (ADR-raw-sinks-1 D7).
+- The start of an argument of `process::run` is a raw sink: data from outside there is NK1308 unless `process::is_operand` proves it, a literal "--" stands before it, or `[allow] untrusted-option = true` admits it (ADR-raw-sinks-1 D18).
+
 ## [0.0.1584] — 2026-12-02
 
 **Bounds walk: a goal among its facts, a conjunction of such or a comparison of two constants is answered without the prover (#3089)**

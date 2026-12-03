@@ -362,6 +362,8 @@ enum Seek {
     ElementsChanged(String),
     /// A `let`, `comptime`, loop, assignment or lambda parameter of the name.
     Rebound(String),
+    /// The same for any of these names: one walk where each name would take one.
+    ReboundAny(collections::BTreeSet[String]),
     /// The name read anywhere, or assigned.
     Mentioned(String),
     /// The values of this list read (#1587): the name anywhere but as the
@@ -402,6 +404,12 @@ fn values_read(body: ref Block, name: ref String, words: ref winnow_grammar::Int
 /// The methods that grow or measure a list and read none of its values.
 fn only_grows_or_measures(method: ref String) -> bool {
     return method == "push" || method == "len" || method == "is_empty"
+}
+
+/// Whether `body` binds any of `names` again anywhere: one walk of the body
+/// for all of them.
+fn rebinds_any(body: ref Block, names: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
+    return seek_block(body, Seek::ReboundAny(names.clone()), words)
 }
 
 /// Whether `body` binds `name` again anywhere.
@@ -501,6 +509,15 @@ fn is_variable(expr: ref Expr, name: ref String, words: ref winnow_grammar::Inte
     }
 }
 
+fn any_symbol_in(symbols: ref Vec[winnow_grammar::Symbol], names: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
+    for s in symbols {
+        if names.contains(words.resolve(s)) {
+            return true
+        }
+    }
+    return false
+}
+
 fn any_symbol(symbols: ref Vec[winnow_grammar::Symbol], name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
     for s in symbols {
         if words.resolve(s) == name {
@@ -530,6 +547,16 @@ fn statement_says(stmt: ref Stmt, seek: ref Seek, words: ref winnow_grammar::Int
             Stmt::Comptime { name, .. } => words.resolve(name) == wanted,
             Stmt::For { bindings, .. } => any_symbol(bindings, wanted, words),
             Stmt::Assign { target, .. } => is_variable(target, wanted, words),
+            else => false,
+        },
+        Seek::ReboundAny(wanted) => match stmt {
+            Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
+            Stmt::Comptime { name, .. } => wanted.contains(words.resolve(name)),
+            Stmt::For { bindings, .. } => any_symbol_in(bindings, wanted, words),
+            Stmt::Assign { target, .. } => match target {
+                Expr::Variable(n, _) => wanted.contains(words.resolve(n)),
+                else => false,
+            },
             else => false,
         },
         Seek::Mentioned(name) => match stmt {
@@ -568,6 +595,10 @@ fn expression_says(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::In
         },
         Seek::Rebound(name) => match expr {
             Expr::Closure { params, .. } => any_symbol(params, name, words),
+            else => false,
+        },
+        Seek::ReboundAny(names) => match expr {
+            Expr::Closure { params, .. } => any_symbol_in(params, names, words),
             else => false,
         },
         Seek::Mentioned(name) => is_variable(expr, name, words),

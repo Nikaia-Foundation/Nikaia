@@ -104,6 +104,29 @@ pub struct ProverState {
     /// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
     /// list bound otherwise is not here, and is judged as a whole.
     pub option_lists: collections::BTreeMap[String, i64],
+    /// **The `mut` names of the function walked whose every value starts
+    /// proved** (ADR-raw-sinks-1 D18, D14), by name: bound once, never
+    /// lent `mut`, given only whole new values, each starting with text the
+    /// program wrote, with `process::is_operand`'s or a proving function's
+    /// result, or with the name itself: such a name is in `mut_proved`. Here
+    /// is the start of a parameter where one value carries that parameter's
+    /// start and the others are proved, which the caller's argument then
+    /// answers for. A name in neither has no start.
+    pub mut_starts: collections::BTreeMap[String, Expr],
+    /// The `mut` names whose every value starts proved (`mut_starts`).
+    pub mut_proved: collections::BTreeSet[String],
+    /// What `raw_sink_mut_starts` found of each body, in the order the
+    /// passes walk them, and the place of the next (`MutPlan`).
+    pub mut_plans: Vec[MutPlan],
+    pub mut_plan_at: i64,
+    /// The plan of the body walked now whose names are not judged yet, or
+    /// -1: judging waits for the first argument of a raw sink that asks
+    /// (`raw_sink_mut_judge`), which most bodies never reach.
+    pub mut_judge_at: i64,
+    /// Which parameters of each free function are `mut`
+    /// (`prover_mut_params`), built when a body first needs it.
+    pub mut_params: collections::BTreeMap[String, Vec[bool]],
+    pub mut_params_built: bool,
     /// **The `std` methods a named property may call** (ADR-381 D1, D5),
     /// by their ledger keys: `Vec::is_sorted`, `Vec::is_sorted_by_key`.
     pub std_properties: collections::BTreeSet[String],
@@ -198,6 +221,13 @@ impl ProverState {
             map_indices: collections::BTreeSet(),
             method_callees: collections::BTreeMap(),
             option_lists: collections::BTreeMap(),
+            mut_starts: collections::BTreeMap(),
+            mut_proved: collections::BTreeSet(),
+            mut_plans: [],
+            mut_plan_at: 0,
+            mut_judge_at: -1,
+            mut_params: collections::BTreeMap(),
+            mut_params_built: false,
             std_properties: collections::BTreeSet(),
             std_ensured: collections::BTreeMap(),
             call_sites: collections::BTreeMap(),
@@ -1659,4 +1689,39 @@ fn without_full_stops(text: ref String) -> String {
         out.push(c[k])
     }
     return out
+}
+
+/// **What a function does with its names, for `raw_sink_mut_starts`**
+/// (ADR-raw-sinks-1 D18, D14): how often each is bound, which are changed
+/// otherwise than by a whole new value, every value a `mut` name is given and
+/// the value of each name bound once without `mut`.
+pub struct MutScan {
+    pub lets: collections::BTreeMap[String, i64],
+    pub bad: collections::BTreeSet[String],
+    pub muts: collections::BTreeSet[String],
+    pub values: collections::BTreeMap[String, Vec[Expr]],
+    pub let_values: collections::BTreeMap[String, Expr],
+    pub lent: Vec[MutLent],
+    pub gave_up: bool,
+}
+
+/// A name handed whole to a function by name (`f(name)`): changed there
+/// where that parameter is `mut`, or where no such function is known.
+pub struct MutLent {
+    pub callee: String,
+    pub index: i64,
+    pub name: String,
+}
+
+/// **What `raw_sink_mut_starts` found of one body**, kept across the
+/// prover's passes: the scan reads only the tree, so only the judging,
+/// which asks the walk's proving functions, runs again in each pass. `key`
+/// and `size` say which body it was found of.
+pub struct MutPlan {
+    pub key: String,
+    pub size: i64,
+    pub names: Vec[String],
+    pub scan: MutScan,
+    pub params: collections::BTreeSet[String],
+    pub taken: collections::BTreeSet[String],
 }

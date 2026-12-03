@@ -179,7 +179,7 @@ pub(crate) async fn project_git_objects(checkout: &std::path::Path, objects: &co
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading the files of {}: {}", nikaia_std::fs::path::display(&(checkout)), error)), &"project_git_objects")) },
     };
     let into = nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(scratch))), std::path::Path::new(&("objects")));
-    let ran = match process::run("git", vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("cat-file"), String::from("--batch")], &nikaia_std::fs::path::display(&(checkout)), vec![], vec![], false, None, process::Input::Text(asked), process::Stream::File(nikaia_std::fs::path::display(&(into))), process::Stream::Captured).await {
+    let ran = match process::run("git", vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("cat-file"), String::from("--batch")], &nikaia_std::fs::path::display(&(checkout)), vec![], vec![], false, None, process::Input::Text(::core::convert::Into::into(asked)), process::Stream::File(::core::convert::Into::into(nikaia_std::fs::path::display(&(into)))), process::Stream::Captured).await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading the files of {}: `git` could not be run: {}", nikaia_std::fs::path::display(&(checkout)), error)), &"project_git_objects")) },
     };
