@@ -4,3 +4,8 @@ version = "0.1.0"
 
 [trust]
 args = true
+
+# The file it reads is the path its user names on the command line: opening
+# it is the program's job (ADR-raw-sinks-1 D15).
+[allow]
+untrusted-paths-read = ["args"]
