@@ -1409,7 +1409,12 @@ impl EmitState {
         walk.async_hold = String::from("");
         if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         let bound = deadline != "" && body.buf.contains(".await");
-        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); }
+        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); } else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains('?') && !body.buf.contains("return") && self.facts.async_pooled.contains(&id) {
+            let inner = body;
+            body = EmitOut::empty();
+            let run = if inner.buf.starts_with('{') { nikaia_std::block::Text::from(mark.to_string()) } else { format!("{{ {} }}", mark) };
+            body.push_around(&format!("nikaia_std::task::moved(async move {}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await", run), &mark, &inner);
+        }
         if fallback {
             let inner = body;
             body = EmitOut::empty();

@@ -102,6 +102,12 @@ pub use c_boundary;
 /// D8 window refuses every main-line change or move of what the task names
 /// until its join, and nowhere else.
 pub use joined_borrow as joined;
+/// **The hand-over of a pausing task that shares nothing to the pool**
+/// (ADR-async-v7 D45, #1232): the lowering writes `unsafe {
+/// nikaia_std::moved_task::hand_over(..) }` as the licence passed to
+/// [`task::moved`], at a task the checker proved shares nothing
+/// (`async_pooled`), and nowhere else.
+pub use moved_task;
 /// **An index the compiler proved inside**, read and written without its
 /// check: `--optimization=remove-bounds-checks`
 /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
