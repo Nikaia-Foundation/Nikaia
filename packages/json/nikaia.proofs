@@ -8,8 +8,8 @@
 !NBZXn)0W$:Qx+WwCRYWWbq}QbHYk0_Nwym:BH`. refuted d0,0,4611686018427387904
 ![W8yzc4NbZK_vM8oo(}JS/O-B9k*[YGF!]e`nU_ proved R(h3,h4,c1:1:0:1)
 %7T7@/Cf??+]/e1XlWtA9sRcf=j(~aAktmt+.p#? proved R(h3,h10,h19,c2:1:1:1,c3:1:0:1)
-)/MJF7+FXB:f9:K_${hS9hvuE`f)sJBJ2qQh~m{( proved R(h2,h37,c1:1:0:1)
 (!{_m..#@0`udU2)sxZWvb@@apACa3gj]U]Hf$HG unknown fourier-motzkin-1+sv-1
+)/MJF7+FXB:f9:K_${hS9hvuE`f)sJBJ2qQh~m{( proved R(h2,h37,c1:1:0:1)
 )[$!rUJcEkqd8L@xwvEaiuk2^o19uR3MrfXBrs#V proved R(h1,h7,c0:1:1:1)
 )iAtpFWdX7kx+~uc$pIAk1cjr+J/l67U8(Mh.wbR refuted d0,0,0,-1,-1,0
 *p`+#+mYgNZqg%8OSB[2X)73xYa1V.nSeXRz`^l_ refuted d-1,0,0
@@ -98,7 +98,6 @@ DZ]ktmN]x0[{?djVx}E9jD^Gpxhx))h}UjW)aOh9 proved R(h21,h42,c0:1:1:1)
 trace DgT6j0b}M(dsQvTn4F5l652yPM}*O~:gr]nKT3AV
 Dh$c^r3xOjzL24bb^_zw{ZOk6:kY3M91GYKAz)~z proved R(h8,h9,h16,c2:1:1:1,t3,c4:1:0:1)
 D}IG2Wp`cd6s^m^Ly{$@Eul1$zC3_4r$@[YcmpAG refuted b5.00
-E$G{5pod=bX*nJts%w)!4.==}l*$v!Bjfs[ST(Q( proved R(h34,h35,c1:1:0:1)
 EFo_$f5DQ1x@VeeLx4w*^9jTYmD}=P/X5hHKiD)d refuted d32,0,0,0,0,0,-1,-1
 EI2Kv9RM`cT4HwUYqoya*g:6E2sT1aBw/RB):5yV refuted b9.fc1
 EKEU=bZuT`VDX7K8%cM%Y?JfMdSo43GJBIPF_)f! refuted b5.40
@@ -116,8 +115,6 @@ K/2ajyZHK1*_#Md.g$VE4$nJnth[$E2Q+PN(d]?6 unknown fourier-motzkin-1+sv-1
 Ki?pZnFfVLXq[B0u+fI6~pwwM-%?-H1jr1{}l`+R proved R(h7,h17,h35,h37,c0:1:1:1,c2:1:3:1,c5:1:4:1)
 trace K}.Ik.bhvr:_y4]_s*/6h5GaT[AGnA/xNQb[%[KC
 L%0wA.Y!.w*P}]pm9!5xw]g_b.3`zK5g@gg]k1ET refuted b4.0
-L0q-K7$QZY`hF8P[HCQb=9H#O{}DDh+p~E2U=*D} proved S0[S3[S4[R(h9,h13,h16,h23,c3:1:2:1,c4:1:0:1,t5,c6:1:1:1)|R(h10,h14,h15,h24,c2:1:3:1,c0:1:4:1,t5,c1:1:6:1)]|R(h9,h13,h16,h26,c2:1:0:1,c4:1:1:1024,c3:1:5:1)]|S1[S3[S4[R(h2,h22,h23,c2:1:1:1,c3:1:0:1)|R(h17,h24,c0:1:1:1)]|R(h17,h25,c0:1:1:1)]|S2[R(h18,h19,c1:1:0:1)|S3[S4[R(h20,h23,c1:1:0:1)|R(h3,h21,h24,c1:1:2:1,c0:1:3:1)]|R(h20,h26,c1:1:0:1)]]]]
-trace L%tF4uZOGZfo[x[d=#`Yr?byk@Tgf$PN}k%s)P_#
 trace L4A#X2XTO}C7XbjO!h1f9}lkwcKTzjaB#.Bas{At
 LJnjNZ57c)k_drYpIaANn+J#YYv}Bz2)*ku`[cw0 refuted d-1,0
 M6@4ojGVEnv8InVZo4lWE[bYFRa/:nT?R!(!$eMl proved R(h5,h8,c1:1:0:1)
