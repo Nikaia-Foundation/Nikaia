@@ -263,7 +263,7 @@ impl EmitState {
                 out.push(&format!("{}struct {}{} {{\n", vis, escaped_name(&text), emit_angled(&parts)));
                 out.append(&body);
                 out.push("}\n");
-                let copied_by = is_public || !self.facts.struct_copies.is_empty();
+                let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { out.push(&emit_item_copied(&escaped_name(&text), slots.len() as i64, &lowered_fields, vis, &emit_item_copied_structs(world, &self.borrowing))); }
                 if by_hand {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
@@ -694,7 +694,10 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" };
         return Some(format!("{}.{}().map(|__nikaia_one| {}){}", at, walked, element, collected));
     }
-    let named = match ty.strip_suffix("<'a>") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let open = match nikaia_std::text::find_first(&ty, &"<") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let named = nikaia_std::block::Text::from(ty.before(open.start).to_string());
+    let lifetimes = nikaia_std::block::Text::from(match ty.after(open.end).strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string());
+    for one in lifetimes.split(',') { if one.trim() != "'a" { return None; } }
     if borrowing.contains(nikaia_std::index::as_text(&named)) { return Some(format!("{}.__copied(keep)", at)); }
     None
 }
@@ -702,6 +705,19 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
 pub(crate) fn emit_item_copied_inner(ty: &str, open: &str) -> Option<String> {
     let rest = match ty.strip_prefix(AsRef::<str>::as_ref(open)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from(match rest.strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
+}
+
+pub(crate) fn emit_item_publishes_views(world: &EmitWorld<'_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> bool {
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, is_public, .. } => {
+                let is_public = *is_public; let name = *name;
+                if is_public && borrowing.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn emit_item_copied_structs(world: &EmitWorld<'_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
