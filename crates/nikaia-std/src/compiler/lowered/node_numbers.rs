@@ -435,15 +435,19 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let id2 = numbers_id(id, st);
             return Expr::Overlap(numbers_block(block, st), id2);
         },
-        Expr::Select(arms, id) => {
+        Expr::Select(arms, id, policy, within, limit, raced) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit);
             let id2 = numbers_id(id, st);
+            let policy2 = numbers_maybe_expr(policy, st);
+            let within2 = numbers_maybe_expr(within, st);
+            let limit2 = numbers_maybe_expr(limit, st);
             let mut arms2: Vec<SelectArm> = vec![];
             for arm in arms.into_iter() {
                 let value = numbers_expr(arm.value, st);
                 let body = numbers_block(arm.body, st);
-                arms2.push(SelectArm { binding: arm.binding, value, body, at: arm.at });
+                arms2.push(SelectArm { binding: arm.binding, value, body, at: arm.at, end: arm.end });
             }
-            return Expr::Select(arms2, id2);
+            return Expr::Select(arms2, id2, nikaia_std::block::Boxed::new(policy2), nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(limit2), raced);
         },
         Expr::If { cond, then_branch, else_branch, id } => {
             let cond = nikaia_std::boxed::open(cond);

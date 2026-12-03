@@ -1204,7 +1204,7 @@ impl EmitState {
                 guarded = flow.joined_here()
                 joined = true
             },
-            Expr::Select(_, _) => {
+            Expr::Select(_, _, _, _, _, _) => {
                 guarded = flow.joined_here()
                 joined = true
             },
@@ -1265,33 +1265,45 @@ impl EmitState {
             // with `?`, and is not one the `catch` around would break out to.
             let bound_flow = guarded with { breaks_to: -1, can_throw: true, in_lambda: guarded.in_lambda && fell_here && fell == "sync", caught: false }
             let bound_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: boxed.clone() }
+            let mut block = EmitOut::empty()
+            self.emit_expr(world, walk, block, host, guarded_expr, depth, bound_flow, bound_scope)
+            // **A child task's guarded block that never pauses runs on the
+            // pool** (ADR-async-v7 D20, #3044), held or not, as a task's body
+            // does; it runs to its end before a deadline could see it, as in
+            // place. The block's node is its task's.
+            let id = node_key(guarded_expr)
+            let pooled = fell_here && walk.async_pausing && host.overlaps_user_code() && !block.buf.contains(".await") && !block.buf.contains("__group") && self.emit_async_pools(walk, id)
+            if pooled {
+                block = self.emit_async_on_pool(walk, block, id, boxed, "Ok(__nikaia_value)")
+            }
+            let bind = bound_here && !pooled
             let result = self.rust_result()
             let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))"
-            if held_fell && bound_here {
+            if held_fell && bind {
                 out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
             } else if held_fell && fell == "paused" {
                 out.push(f"nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
             } else if held_fell {
                 out.push(f"nikaia_std::task::fell(|| Ok((|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
-            } else if bound_here && fell_here {
+            } else if bind && fell_here {
                 out.push(f"{deadline}.bound(nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
-            } else if bound_here {
+            } else if bind {
                 out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
             } else if fell == "paused" {
                 out.push(f"nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
             } else {
                 out.push(f"nikaia_std::task::fell(|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
             }
-            self.emit_expr(world, walk, out, host, guarded_expr, depth, bound_flow, bound_scope)
-            if held_fell && bound_here {
+            out.append(block)
+            if held_fell && bind {
                 out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed} }}).await")
             } else if held_fell && fell == "paused" {
                 out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed}")
             } else if held_fell {
                 out.push(f"; Ok(__nikaia_value) }})())){crashed}")
-            } else if bound_here && fell_here {
+            } else if bind && fell_here {
                 out.push("; Ok(__nikaia_value) })).await")
-            } else if bound_here {
+            } else if bind {
                 out.push(f"; Ok::<_, {boxed}>(__nikaia_value) }}).await")
             } else if fell == "paused" {
                 out.push("; Ok(__nikaia_value) }).await")
@@ -1431,6 +1443,13 @@ impl EmitState {
                 sum = ""
                 boxed = true
             }
+        }
+        // **An `overlap` or a race whose tasks fail in more than one way
+        // with no sum for the set fails in the box** (`channel_of`), so the
+        // handler opens it as one (#1237: `error.message()` drew NK1343).
+        if caught && sum == null && !named && joined {
+            sum = ""
+            boxed = true
         }
         let inside = flow.handling(named)
         let mut boxed_names: Vec[String] = []

@@ -560,7 +560,14 @@ pub enum Expr {
     /// A `Vec<SelectArm>` and not a `Block`, because an arm is not a statement:
     /// it binds a name and then runs a block, which is the whole of why this
     /// costs a keyword rather than being a function (D1).
-    Select(Vec[SelectArm], node_id::NodeId),
+    ///
+    /// **`async(race) { … }` is one too** (ADR-async-v7 D44): each statement
+    /// of its block is an arm whose value is raced and whose body is empty.
+    /// The third field is `p` of `race: p`, the policy (`task::Race`), absent
+    /// for the default, the first task that ends; the fourth `d` of
+    /// `within: d` (D16), the fifth `n` of `limit: n` (D15). The sixth says it
+    /// was written `async(race)`, not `select` (which draws `NK2126`).
+    Select(Vec[SelectArm], node_id::NodeId, Expr?, Expr?, Expr?, bool),
 
     // Kap 3.2: if cond { ... } else { ... }
     If {
@@ -902,7 +909,7 @@ pub fn id_of(expr: ref Expr) -> u32 sync {
         Expr::Variable(_, id) => id.get(),
         Expr::Block(_, id) => id.get(),
         Expr::Overlap(_, id) => id.get(),
-        Expr::Select(_, id) => id.get(),
+        Expr::Select(_, id, _, _, _, _) => id.get(),
         Expr::Path(_, id) => id.get(),
         Expr::Try(_, id) => id.get(),
         Expr::Throw(_, id) => id.get(),
@@ -1120,6 +1127,9 @@ pub struct SelectArm {
     /// Where the arm starts, which is the key the checker's answers are filed
     /// under ([ADR-288](../../../docs/specification/adr/adr-288.md)).
     pub at: u32,
+    /// Where the arm ends, after its body and its comma: `NK2126`'s edit
+    /// removes what follows the raced expression up to here.
+    pub end: u32,
 }
 
 /// One arm of a `match` (Kap 3.4).

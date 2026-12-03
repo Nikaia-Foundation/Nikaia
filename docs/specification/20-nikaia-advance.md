@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1589 (Draft)
+**Version:** 0.0.1592 (Draft)
 **Date:** 2026-12-03
 
 ---
@@ -1143,23 +1143,30 @@ The property is not 12.2's ordering rule. That rule needs to know *which* lock, 
 
 **A function handed outward is judged by its body, never by its type.** Where a rule asks whether a lambda touches a lock and the lambda is not run on the spot, because it is handed to foreign code or kept by the callee, the answer is computed from the body. A lambda is its captures, and no type writes those down.
 
-### 12.4. Racing Tasks (`select`)
-`select` runs several tasks and keeps the result of the one that finishes *first*. Each arm is a child task whose group is the block (Part I 8.1.2); the policy is that the first wins.
+### 12.4. Racing Tasks (`async(race)`)
+`async(race) { … }` runs each statement of the block as a task and keeps the one that ends *first* (ADR-async-v7 D44). It is a group like `async { … }` (Part I 8.1.2) that differs only in its policy, the first to end wins.
 
 ```nika
+use std::task
 use std::time
 
-select {
-    // Case 1: Computation finishes first
-    result = heavy_math() => { return result }
-
-    // Case 2: Timeout happens first
-    _ = time::sleep(5.seconds()) => { throw Timeout::TooSlow }
+fn answer() -> i64 throws {
+    let n = async(race) {
+        heavy_math()                      // a task: the value wins if it ends first
+        too_slow(5.seconds())             // a task: its failure wins if it ends first
+    }
+    let m = async(race: task::Race::FirstOk) {
+        from_cache()                      // a failure here is passed over
+        from_disk()
+    }
+    return n + m
 }
 ```
-`select` is a block whose arms bind. The first branch to finish wins. The losers are cancelled by being dropped. A handle's `cancel()` (Part I 8.1.2, 8.2) is the same mechanism, and cancelling takes the handle; a task is cancelled only through a handle or by losing. `5.seconds()` is a `std::time::Duration`, made by a `std` extension on the integers; there is no suffix literal. `sleep` lives in `std::time` and is written with it; nothing in the prelude pauses (Part I 1.3). An error type is an `enum`, so the error a branch throws is an **enum variant**.
+Each statement is one task. The block has a value only where every task gives the same type; otherwise it gives nothing, and a statement such as `got = slow()` works for itself. `race:` takes a `task::Race`: `FirstEnds`, the default, lets the first task to end win, a value or a failure, and a failure that ends first is the block's failure, so the block throws what any task throws. `FirstOk` lets the first value win and passes a failure over; only where every task fails does the block fail, with `task::AllFailed`, which keeps each failure in the order the tasks are written. `within:` and `limit:` combine with it as on `async { … }`.
 
-`select` and `async` are a **pair**: both start every task at once; `async` keeps every result, `select` keeps the first. A `select` block needs at least two arms and at most eight.
+The losers are cancelled through the group: a loser stops at its current pause point, its fallback does not run, and a group it started is cancelled with it, so a race against a stop signal cancels a server's tasks. A handle's `cancel()` (Part I 8.1.2, 8.2) is the same mechanism; a task is cancelled only through a handle, by its group, or by losing. `5.seconds()` is a `std::time::Duration`, made by a `std` extension on the integers; there is no suffix literal. `sleep` lives in `std::time` and is written with it; nothing in the prelude pauses (Part I 1.3). A race needs at least two tasks and at most eight.
+
+`select { a = f() => { … } … }`, the earlier form, still runs and draws the warning `NK2126`; `nikaia fix --only NK2126` writes `async(race)` where every arm is a call whose value the block gives or drops. An arm that binds its value for a body of its own becomes a statement of the block by hand (`x = f()`).
 
 **What "cleaned up" means.** The losing task stops at its current pause point and its values are torn down. A resource with a pausable `cleanup` (Part I 6.4) is not awaited by the *winner*. The runtime **adopts** such `cleanup` runs and finishes them in the background ("parked cleanup"). The program does not exit before parked cleanups are done, bounded by the runtime configuration `cleanup-deadline` (Part III 13.3b). An error from a parked cleanup has no caller and is said on standard error.
 

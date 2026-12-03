@@ -2278,9 +2278,73 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     // **The block supplies the replacement value** (Part I 7.1), so it is of
     // the type the guarded value has (#704): `fs::read(…) catch { "" }` is
     // refused, not handed to the backend. A block that ends in a statement
-    // hands back nothing and is not asked.
-    if !answers.is_unknown() && value.text() != "()" {
+    // hands back `()`, which is asked too where the value is used (#3127):
+    // a `catch` whose value is dropped took the `dropped` way above.
+    if !answers.is_unknown() {
         state.expect_type(world, value.owned(), answers, span, "catch", fn(found, wanted) { f"This `catch` hands back `{found}`, but the value it guards is `{wanted}`." })
     }
     return Ty::Unknown
+}
+
+/// **`async(race) { … }`** (ADR-async-v7 D44, #1237): each statement one
+/// task, raced. The block gives a value only where every task gives the
+/// same type (kept in `race_values` for the lowering), else nothing; a task
+/// that leaves is passed over. `race: p` takes a `task::Race`; under
+/// `task::Race::FirstOk` a task's failure is passed over, and the block
+/// fails with `task::AllFailed` only when every task fails.
+fn check_core_flow_race[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, expr: ref Expr, arms: ref Vec[SelectArm], policy: ref Expr?, within: ref Expr?, limit: ref Expr?, span: ref Span) -> Ty sync {
+    if policy != null {
+        let p = policy ?? return Ty::Unknown
+        let walked = check_core_expr(state, world, host, p, span)
+        state.expect_type(world, walked, Ty::Named { name: "task::Race", args: [], view: false }, span, "argument", fn(found_text, wanted_text) { f"This policy is `{found_text}`, but `race:` takes a `{wanted_text}`." })
+    }
+    check_core_async_within(state, world, host, within, span)
+    check_core_async_limit(state, world, host, limit, span)
+    let first_ok = race_first_ok(world, policy)
+    if first_ok {
+        state.facts.race_first_ok.insert(id_of(expr) as i64)
+    }
+    let mut seen = Ty::Unknown
+    let mut any = false
+    let mut agree = true
+    for arm in arms {
+        let saved = state.enter_boundary("`async(race)` task")
+        let mut got = Ty::Unknown
+        if first_ok {
+            let held = check_core_expr_hold_a_task(state)
+            got = check_core_expr(state, world, host, arm.value, span)
+            check_core_expr_task_held(state, held)
+        } else {
+            got = check_core_expr(state, world, host, arm.value, span)
+        }
+        state.leave_boundary(saved)
+        // A task that leaves, or of no known type, is passed over.
+        if got.is_unknown() {
+            continue
+        }
+        if !any {
+            seen = got
+            any = true
+        } else if seen != got {
+            agree = false
+        }
+    }
+    if first_ok {
+        let function = state.current?.clone() ?? ""
+        check_core_async_fails(state, span, "task::AllFailed", "This function can fail, because every task of `async(race: task::Race::FirstOk)` can fail.", "When every task fails, the block fails with `task::AllFailed`, which keeps each failure in written order (ADR-async-v7 D44).", f"Add `throws` to `{function}`, or write a fallback: `async(race: task::Race::FirstOk) {{ … }} catch {{ … }}`.")
+    }
+    if any && agree {
+        state.facts.race_values.insert(id_of(expr) as i64)
+        return seen
+    }
+    return Ty::Tuple([])
+}
+
+/// **`race: task::Race::FirstOk` written as the path** (ADR-async-v7 D44).
+fn race_first_ok(world: ref CheckWorld, policy: ref Expr?) -> bool {
+    let p = policy ?? return false
+    return match p {
+        Expr::Path(segments, _) => segments.len() > 0 && f"{world.words.resolve(segments[segments.len() - 1])}" == "FirstOk",
+        else => false,
+    }
 }

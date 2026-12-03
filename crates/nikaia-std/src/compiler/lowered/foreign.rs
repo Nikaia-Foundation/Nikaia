@@ -93,7 +93,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: span.clone() }); },
         Expr::Dsl { .. } => { found.seen.push(Seen::Opaque { span: span.clone() }); },
         Expr::Overlap(_, _) => { found.seen.push(Seen::Joins { construct: String::from("overlap"), span: span.clone() }); },
-        Expr::Select(_, _) => { found.seen.push(Seen::Joins { construct: String::from("select"), span: span.clone() }); },
+        Expr::Select(_, _, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("select"), span: span.clone() }); },
         Expr::Async(_, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
         Expr::AsyncGroup(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); a_named_call(func, args, config, span, names, &mut &mut *root_at, found); },
@@ -175,7 +175,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
             for field in fields.iter() { maybe_expression_paths((field.value).as_ref(), span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); maybe_expression_paths((value).as_ref(), span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { expression_paths(&arm.value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { expression_paths(&arm.value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         _ => { },
     }
 }
@@ -241,7 +241,7 @@ pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerCon
                 expression_blocks(&arm.body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
             }
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 expression_blocks(&arm.value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
                 block_names(&arm.body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);

@@ -3063,7 +3063,7 @@ fn prover_calls_in(mut walk: ProverWalk, expr: ref Expr, span: Span, scope: ref 
             }
         },
         Expr::Return(value, _) => prover_calls_in_maybe(walk, value, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 prover_calls_in(walk, arm.value, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             }
@@ -4064,7 +4064,7 @@ fn mut_scan_node(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::I
                 mut_scan_pattern(scan, arm.pattern, words)
             }
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 if arm.binding != null {
                     mut_scan_bind(scan, prover_symbol_text(arm.binding, words) ?? "")
@@ -5372,7 +5372,7 @@ fn prover_blocks_in(mut walk: ProverWalk, expr: ref Expr, scope: ref ProverScope
                 prover_blocks_in(walk, arm.body, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             }
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 prover_nested(walk, arm.body, null, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             }

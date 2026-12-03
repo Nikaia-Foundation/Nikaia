@@ -236,6 +236,11 @@ fn check_core_args_lambda[H: CheckHost](mut state: CheckState, world: ref CheckW
                     let runs_from = state.run_calls.len()
                     let bound_from = state.flow.changes_bound.len()
                     let floor = state.next_binding
+                    // **A `catch` at the tail of a lambda that hands nothing
+                    // back** drops its value (#3127).
+                    if result == null {
+                        check_core_stmt_tail_catches_unused(state, body)
+                    }
                     let (came_to, paused) = check_core_lambda(state, world, host, params, mutable, body, given, CheckPromises { may_pause: pauses, may_fail: fails }, span)
                     if runs {
                         check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from)

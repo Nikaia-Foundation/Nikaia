@@ -1351,6 +1351,33 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn emit_async_pools(&self, walk: &EmitWalk, id: i64) -> bool { self.facts.async_pooled.contains(&id) || walk.async_share_copies.contains_key(&id) || walk.async_lent.contains(&id) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_async_on_pool(&self, walk: &EmitWalk, inner: &EmitOut, id: i64, own: &str, value_ok: &str) -> EmitOut {
+        let mark = emit_async_body_mark();
+        let mut run = nikaia_std::block::Text::from(mark.to_string());
+        if inner.buf.starts_with('{') {
+            let ok = if value_ok == "Ok(__nikaia_value)" { "__nikaia_value" } else { "#[allow(unreachable_code)] let __nikaia_ok = __nikaia_value; __nikaia_ok" };
+            run = format!("let __nikaia_value = {}; {}", mark, ok);
+        }
+        let mut back: String = String::from("");
+        if inner.buf.contains('?') || inner.buf.contains("return") {
+            let carried = own == "std::boxed::Box<dyn std::error::Error>" || own == "nikaia_std::task::Boxed";
+            let sent = if carried { format!(".map_err(<{} as nikaia_std::task::Crosses>::sent)", own) } else { String::from("") };
+            run = format!("(|| -> {}<_, {}> {{ let __nikaia_value = {}; {} }})(){}", self.rust_result(), own, mark, value_ok, sent);
+            back = if carried { format!(".map_err(<{} as nikaia_std::task::Crosses>::back)?", own) } else { String::from("?") };
+        }
+        let mut body = EmitOut::empty();
+        if self.facts.async_pooled.contains(&id) { body.push_around(&format!("nikaia_std::task::on_pool(move || {{ {} }}).await{}", run, back), &mark, &inner); } else if walk.async_share_copies.contains_key(&id) {
+            let copies = nikaia_std::index::or(walk.async_share_copies.get(&id), || "");
+            let views = nikaia_std::index::or(walk.async_share_views.get(&id), || "");
+            body.push_around(&format!("{{ {}nikaia_std::task::on_pool(move || {{ {}{} }}).await{} }}", copies, views, run, back), &mark, &inner);
+        } else { body.push_around(&format!("nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {} }}) }}).await{}", run, back), &mark, &inner); }
+        body
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_async_task<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: &Expr, id: i64, kind: &str, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let group = self.emit_async_group_of(id);
@@ -1427,23 +1454,8 @@ impl EmitState {
         walk.async_gates = gates.copy_owned();
         walk.async_hold = String::from("");
         if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
-        let pooled = host.overlaps_user_code() && walk.async_pausing && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains('?') && !body.buf.contains("__group") && !body.buf.contains("self");
-        if pooled && self.facts.async_pooled.contains(&id) {
-            let inner = body;
-            body = EmitOut::empty();
-            body.push_around(&format!("nikaia_std::task::on_pool(move || {{ {} }}).await", mark), &mark, &inner);
-        } else if pooled && walk.async_share_copies.contains_key(&id) {
-            let copies = nikaia_std::index::or(walk.async_share_copies.get(&id), || "");
-            let views = nikaia_std::index::or(walk.async_share_views.get(&id), || "");
-            let inner = body;
-            body = EmitOut::empty();
-            body.push_around(&format!("{{ {}nikaia_std::task::on_pool(move || {{ {}{} }}).await }}", copies, views, mark), &mark, &inner);
-        } else if pooled && walk.async_lent.contains(&id) {
-            let inner = body;
-            body = EmitOut::empty();
-            body.push_around(&format!("nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {} }}) }}).await", mark), &mark, &inner);
-        }
         let bound = deadline != "" && body.buf.contains(".await");
+        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); }
         if fallback {
             let inner = body;
             body = EmitOut::empty();
@@ -1464,7 +1476,8 @@ impl EmitState {
         if raised && !fallback {
             let inner = body;
             body = EmitOut::empty();
-            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ {} }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ {} }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok_mark, site), &mark, &inner); }
+            let ok = if !leaves && inner.buf.starts_with('{') { format!("let __nikaia_value = {}; Ok(__nikaia_value)", mark) } else { nikaia_std::block::Text::from(ok_mark.to_string()) };
+            if walk.async_pausing { body.push_around(&format!("nikaia_std::error::started((async || -> {}<_, {}> {{ {} }})().await, {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok, site), &mark, &inner); } else { body.push_around(&format!("nikaia_std::error::started((|| -> {}<_, {}> {{ {} }})(), {}).map_err(nikaia_std::task::OrCrash::Failed)?", self.rust_result(), outer, ok, site), &mark, &inner); }
         } else if !fallback {
             let inner = body;
             body = EmitOut::empty();

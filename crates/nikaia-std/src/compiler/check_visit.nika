@@ -123,7 +123,7 @@ fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
                 out.push(value ?? return out)
             }
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 out.extend(check_visit_one(arm.value))
             }
@@ -215,7 +215,7 @@ fn check_visit_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
             }
         },
         Expr::TryCatch { handler, .. } => out.push(handler),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 out.extend(check_visit_block_one(arm.body))
             }

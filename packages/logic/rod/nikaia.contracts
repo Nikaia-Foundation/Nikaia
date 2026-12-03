@@ -2292,6 +2292,13 @@ touches = []
 views = ["from: borrowed"]
 signature = "(mut normal: logic::LgNormal, from: ref logic::TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64"
 
+[fn."logic::lg_count_ranks"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed", "now: borrowed"]
+signature = "(held: ref Vec[logic::LgHeld], now: ref Vec[i64], mut present: Vec[bool], mut ups: Vec[i64], mut downs: Vec[i64])"
+
 [fn."logic::lg_eliminate"]
 sync = "inferred"
 panics = true
@@ -2299,6 +2306,13 @@ places = true
 touches = []
 views = ["now: borrowed", "budget: borrowed"]
 signature = "(mut held: Vec[logic::LgHeld], now: ref Vec[i64], rank: i64, budget: ref logic::LgBudget, mut steps: Vec[logic::LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[logic::LgClosed]) -> Vec[i64]"
+
+[fn."logic::lg_fewest_made"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["present: borrowed", "quotients: borrowed", "ups: borrowed", "downs: borrowed"]
+signature = "(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64]) -> i64"
 
 [fn."logic::lg_follow"]
 sync = "inferred"

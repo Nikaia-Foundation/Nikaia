@@ -2145,7 +2145,7 @@ pub(crate) fn nested_blocks(expr: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_, '_
             nested_keeping_statement(at, handler, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { nested_blocks(&arm.body, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { nested_keeping_statement(at, &arm.body, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { nested_keeping_statement(at, &arm.body, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); } },
         _ => { },
     }
 }
@@ -2286,7 +2286,7 @@ pub(crate) fn spawn_bodies(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -> Vec<E
             for field in fields.iter() { spawn_bodies(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, &mut &mut *holes_of, out); }
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); spawn_bodies(match value { Some(__nikaia_value) => __nikaia_value, None => return }, &mut &mut *holes_of, out); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { spawn_bodies(&arm.value, &mut &mut *holes_of, out); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { spawn_bodies(&arm.value, &mut &mut *holes_of, out); } },
         _ => { },
     }
 }

@@ -334,10 +334,19 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.declared_path(world, expr, &world.here.unaliased(&check_core_call_joined(world, segments)));
             nikaia_std::index::or(check_reflect_path(state, world, expr, segments, span), || check_core_expr_path(state, world, segments, span).into())
         },
-        Expr::Block(block, _) => check_core_block(state, world, host, block),
+        Expr::Block(block, _) => {
+            if state.discarded.contains(&(id_of(expr) as i64)) { check_core_stmt_body_discarded(state, block); }
+            check_core_block(state, world, host, block)
+        },
         Expr::Unsafe(block, _) => check_core_flow_unsafe(state, world, host, block),
         Expr::Overlap(block, _) => check_core_flow_overlap(state, world, host, expr, block, span),
-        Expr::Select(arms, _) => check_core_flow_select(state, world, host, arms, span),
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
+            if raced { check_core_flow_race(state, world, host, expr, arms, (policy).as_ref(), (within).as_ref(), (limit).as_ref(), span) } else {
+                state.a_select_replaced(world, expr, arms, span);
+                check_core_flow_select(state, world, host, arms, span)
+            }
+        },
         Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); check_core_flow_if(state, world, host, expr, cond, then_branch, (else_branch).as_ref(), span) },
         Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); nikaia_std::index::or(check_reflect_match(state, world, host, expr, value, arms, span), || check_core_flow_match(state, world, host, expr, value, arms, span).into()) },
         Expr::Call { func, args, config, .. } => {
@@ -474,20 +483,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             } else { ty };
             if state.facts.async_lone.contains(&(id_of(expr) as i64)) && !copies_plainly(&value) { state.facts.async_shared.insert(id_of(expr) as i64); }
             if state.facts.async_shared.contains(&(id_of(expr) as i64)) && copies_plainly(&value) { state.facts.async_shared_copies.insert(id_of(expr) as i64); }
-            if !check_core_task_small(inner) && check_core_crosses_freely(&state, world, &value) {
-                match check_core_task_moves_in(&state, world, reads_from, floor) {
-                    None => { if check_core_task_lends_in(&state, world, reads_from, floor) { state.facts.async_pooled_lent.insert(id_of(expr) as i64); } },
-                    Some(moved) => { if moved.is_empty() { state.facts.async_pooled.insert(id_of(expr) as i64); } else { state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved)); } },
-                }
-                match check_core_task_shares_in(&state, world, reads_from, floor) {
-                    None => { },
-                    Some(found) => {
-                        let (owned, handles) = found;
-                        if !owned.is_empty() { state.facts.async_pool_shared.insert(id_of(expr) as i64, owned); }
-                        if !handles.is_empty() { state.facts.async_pool_handles.insert(id_of(expr) as i64, handles); }
-                    },
-                }
-            }
+            check_core_task_pools(state, world, id_of(expr) as i64, inner, &value, reads_from, floor);
             value
         },
         Expr::AsyncGroup(block, _, within, limit, admission) => {
@@ -574,7 +570,13 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let reads_from = state.reads_on_paths.len() as i64;
             let floor = state.next_binding;
             let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span);
-            if child { state.a_task_names_noted(id_of(expr) as i64, reads_from, floor); }
+            if child {
+                state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
+                match ty {
+                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, nikaia_std::index::get(&args, 0), reads_from, floor); },
+                    _ => { },
+                }
+            }
             check_core_async_crash(state, world, host, body, span);
             let raw = check_core_expr_task_held(state, held);
             let carrying = check_core_expr_carrying(&ty, &raw);
@@ -916,6 +918,25 @@ pub(crate) fn check_core_async_one_at_a_time(limit: Option<&Expr>) -> bool {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_task_pools(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, id: i64, inner: &Expr, value: &Ty, reads_from: i64, floor: i64) {
+    if !check_core_task_small(inner) && check_core_crosses_freely(&state, world, value) {
+        match check_core_task_moves_in(&state, world, reads_from, floor) {
+            None => { if check_core_task_lends_in(&state, world, reads_from, floor) { state.facts.async_pooled_lent.insert(id); } },
+            Some(moved) => { if moved.is_empty() { state.facts.async_pooled.insert(id); } else { state.flow.pool_moves.push((id, state.reads_on_paths.len() as i64, moved)); } },
+        }
+        match check_core_task_shares_in(&state, world, reads_from, floor) {
+            None => { },
+            Some(found) => {
+                let (owned, handles) = found;
+                if !owned.is_empty() { state.facts.async_pool_shared.insert(id, owned); }
+                if !handles.is_empty() { state.facts.async_pool_handles.insert(id, handles); }
+            },
+        }
+    }
+}
+
 pub(crate) fn check_core_task_small(task: &Expr) -> bool {
     match task {
         Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
@@ -936,6 +957,7 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
         let name = a_root_segment(&read.path);
+        if name == "self" { return None; }
         let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if state.a_word_by_its_kind(world, &ty) { continue; }
         if !check_core_task_may_take(state, world, &name, &ty) { return None; }
@@ -969,6 +991,7 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
         let name = a_root_segment(&read.path);
+        if name == "self" { return None; }
         let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if state.a_word_by_its_kind(world, &ty) { continue; }
         let handle = match ty {

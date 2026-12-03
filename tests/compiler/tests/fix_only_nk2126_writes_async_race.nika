@@ -1,0 +1,22 @@
+// #1237: `nikaia fix --only NK2126` rewrites a `select` whose arms are calls
+// the block gives or drops as `async(race) { … }`, one statement per task
+// (ADR-async-v7 D44); a `select` whose arm binds its value for a body keeps
+// its warning and is not touched.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    fs::write("main.nika", tmp, "fn a() -> i64 {\n    return 1\n}\n\nfn b() -> i64 {\n    return 2\n}\n\nfn main() throws {\n    let x = select {\n        v = a() => { v }\n        w = b() => { w }\n    }\n    println(f\"x {x}\")\n    select {\n        _ = a() => {}\n        _ = b() => {}\n    }\n    select {\n        v = a() => { println(f\"a {v}\") }\n        _ = b() => {}\n    }\n}\n")
+    let fixed = process::run(nikaia, ["fix", "--only", "NK2126", f"{tmp.path().to_text()}/main.nika"])
+    print(f"--only NK2126: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+    print(fs::read_to_string("main.nika", tmp))
+}

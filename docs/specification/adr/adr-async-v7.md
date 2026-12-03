@@ -127,7 +127,7 @@ a child task.
 | :--- | :--- | :--- |
 | `async` (Part I 8.1.2) | the enclosing `async { }` or block | wait for all, keep every failure |
 | `par_iter` (Part II 12.6) | the call | per element: results in input order, every failure kept (D26) |
-| `async(race)` (Part II 12.4; `select` until D44 is built) | the block | the first to end wins, or the first value with `task::Race::FirstOk`; the rest are cancelled (D44) |
+| `async(race)` (Part II 12.4) | the block | the first to end wins, or the first value with `task::Race::FirstOk`; the rest are cancelled (D44) |
 | `supervisor::run` (Part II 12.8) | the call | restart by strategy and policy |
 | `serve` (ADR-326) | the server | one per connection, by admission |
 | `async(detached)` (Part I 8.2) | the process | nobody waits but `main`'s drain; a bound handle is the receiver |
@@ -971,4 +971,4 @@ arm binds its value for a body of its own; `nikaia fix` makes the edits. The mov
 that removes `select` retires the warning's code with it. Until `async(race)` is
 built, Part II 12.4 counts an arm that fails as an arm that ended first, the
 default policy here, so a program written today keeps its meaning across the
-change.
+change. (Built in #1237: `NK2126` is the warning.)

@@ -139,7 +139,7 @@ fn leaves_within(expr: ref Expr, throwing: fn(ref Expr) -> bool sync, holes_of: 
         Expr::ListLit { items, .. } => any_leaves_within(items, throwing, holes_of, with_continue, in_loop),
         Expr::With { base, fields, .. } => leaves_within(base, throwing, holes_of, with_continue, in_loop) || fields_leave_within(fields, throwing, holes_of, with_continue, in_loop),
         Expr::Return(value, _) => maybe_leaves_within(value, throwing, holes_of, with_continue, in_loop),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 if leaves_within(arm.value, throwing, holes_of, with_continue, in_loop) {
                     return true
@@ -224,7 +224,7 @@ fn blocks_leave(expr: ref Expr, throwing: fn(ref Expr) -> bool sync, holes_of: f
             }
             false
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 if leaves_block_at(arm.body, throwing, holes_of, with_continue, in_loop) {
                     return true

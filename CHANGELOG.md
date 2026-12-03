@@ -8,6 +8,22 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1592] — 2026-12-03
+
+**async: a task that never pauses runs on the pool also with ?, throw, self, a fallback, a deadline, a hold or a deferral (ADR-async-v7 D20) (#3044)**
+- A task that never pauses runs on the pool beside the main line also where its body fails (`?`, `throw`), reads `self`, has a fallback, a deadline, a deferred start or a fallback its handle holds; its outcome is the one it has in place (ADR-async-v7 D20).
+
+## [0.0.1591] — 2026-12-03
+
+**checker: a catch fallback of `()` where the value is used is refused (NK1103) (#3127)**
+- A `catch` whose fallback block ends in a statement, where the guarded value is used (`let k = f() catch { log() }`, on a call or any `async` block), is refused with NK1103 instead of NK1343; a `catch` at the tail of a function, lambda or block that hands nothing back drops its value.
+
+## [0.0.1590] — 2026-12-03
+
+**Builders' changes (#1237, #3103)**
+- async(race) — racing is a policy of async: `async(race) { a()  b() }` lets the first task to end win, `async(race: task::Race::FirstOk)` the first value (failing with task::AllFailed when all fail); within: and limit: combine; `select` draws the warning NK2126 and `nikaia fix --only NK2126` rewrites it
+- A group left early by a `throw`, a failing call or a `return` now waits for its tasks still pending, so their failures become the error's secondary (ADR-async-v7 D21).
+
 ## [0.0.1589] — 2026-12-03
 
 **bounds: the lowering takes the ledger's proof where a String parameter keeps moves in, since std reads every String method as its str twin (#3114)**

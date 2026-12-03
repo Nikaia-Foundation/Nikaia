@@ -1439,7 +1439,7 @@ fn derived_expr(
 		// A lambda's calls count as calls the walk never answers: the
 		// function they call derives nothing.
 		Expr::Closure { params, body, .. } => derived_bound_block(body, params, words, scan),
-		Expr::Select(arms, _) => {
+		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
 				derived_symbol(arm.binding, words, scan)
 				derived_expr(arm.value, at, words, scan)

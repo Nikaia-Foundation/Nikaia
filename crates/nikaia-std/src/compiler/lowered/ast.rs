@@ -88,7 +88,7 @@ pub enum Expr {
     Variable(winnow_grammar::Symbol, node_id::NodeId),
     Block(Block, node_id::NodeId),
     Overlap(Block, node_id::NodeId),
-    Select(Vec<SelectArm>, node_id::NodeId),
+    Select(Vec<SelectArm>, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, bool),
     If { cond: nikaia_std::block::Boxed<Expr>, then_branch: Block, else_branch: Option<Block>, id: node_id::NodeId },
     Call { func: nikaia_std::block::Boxed<Expr>, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
     Spawn { body: nikaia_std::block::Boxed<Expr>, written_async: bool, child: bool, deferred: bool, within: nikaia_std::block::Boxed<Option<Expr>>, admission: nikaia_std::block::Boxed<Option<Expr>>, id: node_id::NodeId },
@@ -157,7 +157,7 @@ pub fn id_of(expr: &Expr) -> u32 {
         Expr::Variable(_, id) => { let id = *id; id.get() },
         Expr::Block(_, id) => { let id = *id; id.get() },
         Expr::Overlap(_, id) => { let id = *id; id.get() },
-        Expr::Select(_, id) => { let id = *id; id.get() },
+        Expr::Select(_, id, _, _, _, _) => { let id = *id; id.get() },
         Expr::Path(_, id) => { let id = *id; id.get() },
         Expr::Try(_, id) => { let id = *id; id.get() },
         Expr::Throw(_, id) => { let id = *id; id.get() },
@@ -247,6 +247,7 @@ pub struct SelectArm {
     pub value: Expr,
     pub body: Block,
     pub at: u32,
+    pub end: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]

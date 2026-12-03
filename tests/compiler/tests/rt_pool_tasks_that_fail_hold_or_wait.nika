@@ -1,0 +1,37 @@
+// The other cases of a pool task (ADR-async-v7 D20 option b+, #3044): at
+// `user-parallelism = yes` a task that never pauses and is not small runs on
+// a thread of the pool also where its body fails (`?`), reads `self`, has a
+// fallback, a deadline, a deferred start or a fallback its handle holds: so
+// `thread::id()` read in it differs from the main line's. Its outcome is the
+// one it has in place: a failure crosses back to the caller as itself, a
+// fallback takes it, a hold hands it to the `join`. At `no` all run on the
+// one thread. A task whose body holds a group (`__group`) pauses at the
+// group's end, so it is no task that never pauses; the group's own tasks
+// run on the pool. The runtime config pins the pool at two threads (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("runtime.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nstruct Bad {}\n\nimpl Error for Bad {\n\tfn message(ref self) -> String {\n\t\treturn \"bad\"\n\t}\n}\n\nfn spin(n: i64) -> i64 {\n\tlet mut s = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\ts += i\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn elsewhere(main: thread::Id) -> bool {\n\treturn spin(10) > 0 && thread::id() != main\n}\n\nfn checked(main: thread::Id, n: i64) -> bool throws {\n\tif n < 0 {\n\t\tthrow Bad {}\n\t}\n\treturn elsewhere(main)\n}\n\nfn far(main: thread::Id, n: i64) -> i64 throws {\n\tif n > 1 {\n\t\tthrow Bad {}\n\t}\n\treturn if thread::id() != main { spin(10) } else { 0 - spin(10) }\n}\n\nenum Mode {\n\tOn,\n\tOff,\n}\n\nimpl Mode {\n\tfn away(self, main: thread::Id) -> bool {\n\t\treturn match self {\n\t\t\tMode::On => elsewhere(main),\n\t\t\tMode::Off => false,\n\t\t}\n\t}\n\n\tfn method(self) -> String throws {\n\t\tlet main = thread::id()\n\t\tlet a = async self.away(main)\n\t\tlet b = spin(3)\n\t\treturn f\"{a} {b}\"\n\t}\n}\n\nfn tried(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet a = async checked(main, n)\n\tlet b = n + 1\n\treturn f\"{a} {b}\"\n}\n\nfn thrown(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet a = async fn {\n\t\tif n < 0 {\n\t\t\tthrow Bad {}\n\t\t}\n\t\tspin(10) > 0 && thread::id() != main\n\t}\n\tlet b = n + 1\n\treturn f\"{a} {b}\"\n}\n\nfn fallback(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet a = async checked(main, n) catch { false }\n\tlet b = n + 1\n\treturn f\"{a} {b}\"\n}\n\nfn deadline(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet a = async(within: 5.seconds()) elsewhere(main)\n\tlet b = n + 1\n\treturn f\"{a} {b}\"\n}\n\nfn deferred(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet mut h = async(deferred) fn { spin(10) > 0 && elsewhere(main) }\n\th.start()\n\tlet b = n + 1\n\treturn f\"{h.join()} {b}\"\n}\n\nfn handled(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet h = async(handle) fn { far(main, n) } catch { 7 }\n\ttime::sleep(0.millis())\n\tlet b = n + 1\n\treturn f\"{h.join()} {b}\"\n}\n\nfn held(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet h = async(handle) fn { far(main, n) } catch { 7 }\n\ttime::sleep(0.millis())\n\tlet b = n + 1\n\tlet c = h.join() catch { 9 }\n\treturn f\"{c} {b}\"\n}\n\nfn grouped(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet a = async fn {\n\t\tlet inner = async {\n\t\t\tlet x = async elsewhere(main)\n\t\t\tlet y = async elsewhere(main)\n\t\t\tx && y\n\t\t}\n\t\tinner\n\t}\n\ttime::sleep(0.millis())\n\tlet b = n + 1\n\treturn f\"{a} {b}\"\n}\n\nfn main() throws {\n\tprintln(f\"a failure: {tried(1)}\")\n\tprintln(f\"a failure that fails: {tried(-1) catch { error.message() }}\")\n\tprintln(f\"a throw: {thrown(1)}\")\n\tprintln(f\"a throw that throws: {thrown(-1) catch { error.message() }}\")\n\tprintln(f\"self: {Mode::On.method()}\")\n\tprintln(f\"self, off: {Mode::Off.method()}\")\n\tprintln(f\"a fallback: {fallback(1)}\")\n\tprintln(f\"a fallback that falls: {fallback(-1)}\")\n\tprintln(f\"a deadline: {deadline(1)}\")\n\tprintln(f\"a deferral: {deferred(1)}\")\n\tprintln(f\"a child's fallback: {handled(1)}\")\n\tprintln(f\"a child's fallback that falls: {handled(2)}\")\n\tprintln(f\"a hold: {held(1)}\")\n\tprintln(f\"a hold that fails: {held(2)}\")\n\tprintln(f\"a group: {grouped(1)}\")\n}\n",
+	)
+	for setting in ["no", "yes"] {
+		let out = process::run(
+			toolchain(),
+			["run", "--user-parallelism", setting.clone(), "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
+		)
+		println(f"{setting}, exit {out.code}:")
+		println(out.stdout.trim())
+	}
+}

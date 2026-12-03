@@ -449,7 +449,7 @@ pub(crate) fn panics_blocks(expr: &Expr) -> Vec<&Block> {
             if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out }); }
         },
         Expr::TryCatch { handler, .. } => { out.push(handler); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { out.extend(check_visit_block_one(&arm.body)); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { out.extend(check_visit_block_one(&arm.body)); } },
         _ => { },
     }
     out

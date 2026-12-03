@@ -914,7 +914,7 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         Expr::Unsafe(block, _) => { derived_block(block, words, scan); },
         Expr::Overlap(block, _) => { derived_block(block, words, scan); },
         Expr::Closure { params, body, .. } => { derived_bound_block(body, params, words, scan); },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 derived_symbol(arm.binding, words, scan);
                 derived_expr(&arm.value, at, words, scan);

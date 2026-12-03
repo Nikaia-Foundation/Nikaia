@@ -2195,6 +2195,49 @@ impl EmitState {
     /// and its handle holds the end until the wait point. `kind` is `join`
     /// (waited for before a call or an operation, in place), `handle` (a
     /// binding's, waited for later) or `spawn` (a statement, its value dropped).
+    /// **Whether a task that never pauses has its pool form** (ADR-async-v7
+    /// D20): copied or moved in (#3039), shared for its run (#3043), or lent
+    /// for the stretch up to its first use (#3042).
+    fn emit_async_pools(ref self, walk: ref EmitWalk, id: i64) -> bool sync {
+        return self.facts.async_pooled.contains(id) || walk.async_share_copies.contains_key(id) || walk.async_lent.contains(id)
+    }
+
+    /// **The pool form of a task's body that never pauses** (ADR-async-v7
+    /// D20, #3044), in the form `emit_async_pools` found. A body that fails
+    /// (`?`, or a `throw`, which returns its failure) runs in its closure on
+    /// the pool, which hands back its result:
+    /// the box crosses as `task::Carried` (`task::Crosses`), a typed channel
+    /// as it is, and the failure leaves where the body would have.
+    fn emit_async_on_pool(ref self, walk: ref EmitWalk, inner: EmitOut, id: i64, own: ref String, value_ok: ref String) -> EmitOut sync {
+        let mark = emit_async_body_mark()
+        // A block (a lambda's body) is bound first: as the closure's last
+        // value its braces would be reported as unneeded.
+        let mut run = mark.clone()
+        if inner.buf.starts_with("{") {
+            let ok = if value_ok == "Ok(__nikaia_value)" { "__nikaia_value" } else { "#[allow(unreachable_code)] let __nikaia_ok = __nikaia_value; __nikaia_ok" }
+            run = f"let __nikaia_value = {mark}; {ok}"
+        }
+        let mut back: String = ""
+        if inner.buf.contains("?") || inner.buf.contains("return") {
+            let carried = own == "std::boxed::Box<dyn std::error::Error>" || own == "nikaia_std::task::Boxed"
+            let sent = if carried { f".map_err(<{own} as nikaia_std::task::Crosses>::sent)" } else { "" }
+            run = f"(|| -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})(){sent}"
+            back = if carried { f".map_err(<{own} as nikaia_std::task::Crosses>::back)?" } else { "?" }
+        }
+        let mut body = EmitOut::empty()
+        if self.facts.async_pooled.contains(id) {
+            body.push_around(f"nikaia_std::task::on_pool(move || {{ {run} }}).await{back}", mark, inner)
+        } else if walk.async_share_copies.contains_key(id) {
+            // Shared for its run (#3043): its own handles, moved in.
+            let copies = walk.async_share_copies.get(id) ?? ""
+            let views = walk.async_share_views.get(id) ?? ""
+            body.push_around(f"{{ {copies}nikaia_std::task::on_pool(move || {{ {views}{run} }}).await{back} }}", mark, inner)
+        } else {
+            body.push_around(f"nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {run} }}) }}).await{back}", mark, inner)
+        }
+        return body
+    }
+
     fn emit_async_task[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, task: ref Expr, id: i64, kind: ref String, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let group = self.emit_async_group_of(id)
         // **A deferred task** (`async(deferred)`, ADR-async-v7 D12): its
@@ -2317,34 +2360,22 @@ impl EmitState {
         if !body.buf.contains(f"let __hold = {hold};") {
             hold = ""
         }
+        // **A task bound by a deadline** (D16) is cancelled where it pauses
+        // once the deadline has passed, and ends with `task::TimedOut`; one
+        // that never pauses runs to its end before any wait could see it, on
+        // the pool too.
+        let bound = deadline != "" && body.buf.contains(".await")
         // **A task that never pauses runs on the pool beside the main line**
-        // (ADR-async-v7 D20, #3011): its words are copied in, and the group
-        // waits for its value where it is needed, as for a pausing task. A
-        // body that throws (`?`) stays, its failure is the group's; a panic
+        // (ADR-async-v7 D20, #3011, #3044): its words are copied in, and the
+        // group waits for its value where it is needed, as for a pausing
+        // task, whatever its fallback, deadline or start. A failure (`?`)
+        // crosses back to the group as it would have left in place; a panic
         // comes back to the group as a crash.
         // One that borrows from the main line (#3042) runs there for the
         // stretch up to its first use, where no statement pauses.
-        let pooled = host.overlaps_user_code() && walk.async_pausing && !fallback && deadline == "" && hold == "" && !deferred && !body.buf.contains(".await") && !body.buf.contains("?") && !body.buf.contains("__group") && !body.buf.contains("self")
-        if pooled && self.facts.async_pooled.contains(id) {
-            let inner = body
-            body = EmitOut::empty()
-            body.push_around(f"nikaia_std::task::on_pool(move || {{ {mark} }}).await", mark, inner)
-        } else if pooled && walk.async_share_copies.contains_key(id) {
-            // Shared for its run (#3043): its own handles, moved in.
-            let copies = walk.async_share_copies.get(id) ?? ""
-            let views = walk.async_share_views.get(id) ?? ""
-            let inner = body
-            body = EmitOut::empty()
-            body.push_around(f"{{ {copies}nikaia_std::task::on_pool(move || {{ {views}{mark} }}).await }}", mark, inner)
-        } else if pooled && walk.async_lent.contains(id) {
-            let inner = body
-            body = EmitOut::empty()
-            body.push_around(f"nikaia_std::task::on_pool_lent(unsafe {{ nikaia_std::joined::erase_sent(|| {{ {mark} }}) }}).await", mark, inner)
+        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(walk, id) {
+            body = self.emit_async_on_pool(walk, body, id, own, value_ok)
         }
-        // **A task bound by a deadline** (D16) is cancelled where it pauses
-        // once the deadline has passed, and ends with `task::TimedOut`; one
-        // that never pauses runs to its end before any wait could see it.
-        let bound = deadline != "" && body.buf.contains(".await")
         // A panic in it is its failure, for the fallback alone: it cancels no
         // sibling and is not the group's (D36, #1355: `task::fell`).
         if fallback {
@@ -2381,10 +2412,13 @@ impl EmitState {
         if raised && !fallback {
             let inner = body
             body = EmitOut::empty()
+            // `Ok({ .. })` around a block is `rustc`'s *unnecessary braces*
+            // (#3044): the block is bound first.
+            let ok = if !leaves && inner.buf.starts_with("{") { f"let __nikaia_value = {mark}; Ok(__nikaia_value)" } else { ok_mark.clone() }
             if walk.async_pausing {
-                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ {ok} }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             } else {
-                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ {ok_mark} }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
+                body.push_around(f"nikaia_std::error::started((|| -> {self.rust_result()}<_, {outer}> {{ {ok} }})(), {site}).map_err(nikaia_std::task::OrCrash::Failed)?", mark, inner)
             }
         } else if !fallback {
             let inner = body

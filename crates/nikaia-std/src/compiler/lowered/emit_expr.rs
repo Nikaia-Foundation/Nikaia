@@ -341,7 +341,10 @@ impl EmitState {
                 self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?;
             },
             Expr::Overlap(block, _) => { self.emit_core_overlap(world, walk, out, host, block, depth, &flow, scope)?; },
-            Expr::Select(arms, _) => { self.emit_core_select(world, walk, out, host, arms, depth, flow, scope)?; },
+            Expr::Select(arms, _, policy, within, limit, raced) => {
+                let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
+                if raced { self.emit_core_race(world, walk, out, host, node, arms, (policy).as_ref(), (within).as_ref(), (limit).as_ref(), depth, &flow, scope)?; } else { self.emit_core_select(world, walk, out, host, arms, depth, flow, scope)?; }
+            },
             Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); self.emit_core_if_expr(world, walk, out, host, cond, then_branch, (else_branch).as_ref(), depth, flow, scope, &EmitTail::Value)?; },
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);

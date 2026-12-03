@@ -341,7 +341,7 @@ pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &
         Look::Bound => { match expr {
             Expr::Closure { params, .. } => { bind_all(params, words, seen); },
             Expr::Match { arms, .. } => { for arm in arms.iter() { bind_pattern(&arm.pattern, words, seen); } },
-            Expr::Select(arms, _) => {
+            Expr::Select(arms, _, _, _, _, _) => {
                 for arm in arms.iter() {
                     let n = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
                     bind_name(words.resolve(n), seen);
@@ -495,7 +495,7 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
             look_expr(value, &look, deferred, around, words, seen);
             look_expr(fallback, &look, deferred, around, words, seen);
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { look_expr(&arm.value, &look, deferred, around, words, seen); }
             for arm in arms.iter() { look_block(&arm.body, &look, true, around, words, seen); }
         },

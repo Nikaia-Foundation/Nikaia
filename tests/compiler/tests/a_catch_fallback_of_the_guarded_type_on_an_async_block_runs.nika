@@ -1,0 +1,89 @@
+// #3127: a `catch` fallback of the guarded type on an `async` block runs, on
+// each block form, beside the refusal of one of another type. A `catch`
+// at the tail of a body that hands nothing back drops its value, so its
+// block ends in a statement: a function's, a method's, an `if`'s or a
+// `match` arm's there (the arm drew NK1343 before), a lambda's, and a block
+// used as a statement (which drew NK1343 too).
+struct Boom { code: i64 }
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return "boom"
+    }
+}
+
+fn fails(n: i64) -> i64 throws {
+    if n > 2 {
+        throw Boom { code: n }
+    }
+    return n
+}
+
+fn note(s: String) {
+    println(s) catch {}
+}
+
+struct S { n: i64 }
+
+impl S {
+    fn run(ref self) {
+        fails(self.n) catch { note("method caught") }
+    }
+}
+
+fn call_it(f: fn()) {
+    f()
+}
+
+fn in_if(c: bool) {
+    if c {
+        fails(5) catch { note("if caught") }
+    } else {
+        fails(6) catch { note("else caught") }
+    }
+}
+
+fn in_match(n: i64) {
+    match n {
+        1 => fails(5) catch { note("arm caught") },
+        else => { fails(6) catch { note("else arm caught") } },
+    }
+}
+
+fn main() throws {
+    let a = async(within: 2000.millis()) {
+        async fails(5)
+        fails(1)
+    } catch {
+        println("within caught")
+        0
+    }
+    println(f"within {a}")
+    let b = async {
+        async fails(5)
+        fails(1)
+    } catch {
+        println("block caught")
+        0
+    }
+    println(f"block {b}")
+    let c = async(race) {
+        fails(5)
+        fails(6)
+    } catch { 0 }
+    println(f"race {c}")
+    let d = fails(5) catch { 0 }
+    println(f"call {d}")
+    S { n: 5 }.run()
+    in_if(true)
+    in_if(false)
+    in_match(1)
+    in_match(2)
+    let f: fn() = fn() { fails(5) catch { note("lambda caught") } }
+    f()
+    call_it(fn() { fails(5) catch { note("passed caught") } })
+    {
+        fails(8) catch { note("block caught") }
+    }
+    fails(7) catch { println("dropped caught") }
+}

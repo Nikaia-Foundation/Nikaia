@@ -80,7 +80,7 @@ pub(crate) fn check_visit_children(expr: &Expr) -> Vec<&Expr> {
             let value = nikaia_std::boxed::open(value);
             if value.is_some() { out.push(match value { Some(__nikaia_value) => __nikaia_value, None => return out }); }
         },
-        Expr::Select(arms, _) => { for arm in arms.iter() { out.extend(check_visit_one(&arm.value)); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { out.extend(check_visit_one(&arm.value)); } },
         _ => { },
     }
     out
@@ -143,7 +143,7 @@ pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
             if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out }); }
         },
         Expr::TryCatch { handler, .. } => { out.push(handler); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { out.extend(check_visit_block_one(&arm.body)); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { out.extend(check_visit_block_one(&arm.body)); } },
         _ => { },
     }
     for child in check_visit_children(expr) { out.extend(check_visit_expr_blocks(child)); }

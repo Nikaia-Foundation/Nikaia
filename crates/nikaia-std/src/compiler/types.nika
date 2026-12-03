@@ -615,7 +615,7 @@ fn blocks_types(names: ref winnow_grammar::InternerContext, expr: ref Expr, know
                 blocks_types(names, arm.body, known, views, plain, out)
             }
         }
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 block_types(names, arm.body, known, views, plain, out)
             }
