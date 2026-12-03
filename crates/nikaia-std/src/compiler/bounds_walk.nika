@@ -4629,6 +4629,15 @@ fn bounding_derived_asked(
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
+			// **The room the callee's appends need** (ADR-prover-checks-v1
+			// D13, across a call, #3126), of the list handed for it.
+			if claim.room {
+				let goal = bounding_room_claim_at(walk, callee.params, claim, args, facts, context, program, words) ?? continue
+				if bounding_proves_as(walk, facts, goal, ask, true) {
+					proved.insert(k)
+				}
+				continue
+			}
 			// What holds of every value of a list handed for a side over
 			// its values (ADR-prover-found-facts-v1 D2).
 			let mut given: Vec[i64] = []
@@ -4717,6 +4726,41 @@ fn bounding_derived_asked(
 	} else {
 		walk.proven.derived.insert(node, proved)
 	}
+}
+
+/// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
+/// #3126): `xs.len() + k + c <= xs.capacity()` of the list handed for
+/// `right` and the value handed for `left`; none where the list handed is no
+/// path of the caller's.
+fn bounding_room_claim_at(
+	mut walk: BoundsWalk,
+	params: ref Vec[String],
+	claim: ref DerivedClaim,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let mut handed: String? = null
+	let mut count = walk.arena.int(claim.offset)
+	for k in 0..<params.len() {
+		if params[k] == claim.right {
+			handed = path_of(args[k], words)
+		}
+		if claim.left != "" && params[k] == claim.left {
+			let left = bounding_lin(walk, args[k], facts, context, program, words) ?? return null
+			count = walk.arena.add(count, left)
+		}
+	}
+	let list = handed ?? return null
+	if walk.pinned.contains(path_root(list)) {
+		return null
+	}
+	let len = bounding_length_named(walk, list, true)
+	let room = walk.arena.var(capacity_of(list))
+	let grown = walk.arena.add(len, count)
+	return walk.arena.le(grown, room)
 }
 
 /// One side of a claim at a call: `0` for an empty `param`, the argument
@@ -4880,6 +4924,22 @@ fn bounding_derived_entry(
 	let key = derived_key(args, body) ?? return
 	let held = context.around.derived.entry[key] ?? return
 	for claim in held {
+		// **The room every call left for the appends** (ADR-prover-checks-v1
+		// D13, across a call, #3126).
+		if claim.room {
+			walk.typed.insert(length_of(claim.right), "i64")
+			let len = walk.arena.var(length_of(claim.right))
+			let room = walk.arena.var(capacity_of(claim.right))
+			let offset = walk.arena.int(claim.offset)
+			let mut grown = walk.arena.add(len, offset)
+			if claim.left != "" {
+				let left = walk.arena.var(claim.left)
+				grown = walk.arena.add(grown, left)
+			}
+			let fact = walk.arena.le(grown, room)
+			bounding_push(walk, facts, fact)
+			continue
+		}
 		// A side over every value of a list is its element (ADR-prover-found-facts-v1 D2).
 		let left = if claim.left == "" { walk.arena.int(0) } else if claim.each {
 			walk.arena.var(bounding_element_of(claim.left))

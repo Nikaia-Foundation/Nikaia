@@ -289,7 +289,7 @@ impl SvSat {
                 let mut k: i64 = 2;
                 let mut moved = false;
                 while k < size {
-                    let l = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(at + k));
+                    let l = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, k) }));
                     if self.lit_value(l) >= 0 {
                         { let __nikaia_stored = l; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, 1)) as usize, __nikaia_stored) }; }
                         { let __nikaia_stored = f; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, k)) as usize, __nikaia_stored) }; }
@@ -603,7 +603,7 @@ impl SvSat {
         let mut learnts: Vec<u32> = vec![];
         let mut c: i64 = 0;
         while c < self.arena.len() as i64 {
-            let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64, 3) };
+            let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
             let info = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) }));
             if info & 2u32 == 0u32 {
                 if info & 1u32 == 1u32 { learnts.push(u32::try_from(fresh.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
@@ -633,7 +633,7 @@ impl SvSat {
         }
         let mut c: i64 = 0;
         while c < self.arena.len() as i64 {
-            let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64, 3) };
+            let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
             if *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })) & 2u32 == 0u32 { self.watch(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
             c = unsafe { nikaia_std::proven::add::<i64>(c, words) };
         }
