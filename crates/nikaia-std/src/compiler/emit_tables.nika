@@ -303,6 +303,11 @@ fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTree
 fn emit_tables_crossing_candidates(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
     let mut out: collections::BTreeSet[String] = collections::BTreeSet()
     for unit in units {
+        // A dependency's file is not this package's: its types are written
+        // `lib::Fault` here, not by the bare name.
+        if unit.package != null {
+            continue
+        }
         for item in unit.items {
             match item.node {
                 Item::Struct { name, generics, .. } => {

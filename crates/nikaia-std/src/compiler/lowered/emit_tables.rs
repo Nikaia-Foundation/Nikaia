@@ -205,6 +205,7 @@ pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_
 pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
+        if unit.package.is_some() { continue; }
         for item in unit.items.iter() {
             match &item.node {
                 Item::Struct { name, generics, .. } => {
