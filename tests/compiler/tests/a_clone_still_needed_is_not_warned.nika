@@ -5,8 +5,11 @@ use std::collections
 
 struct W { s: String }
 
+// `take` keeps what it is handed, so a clone handed to it is a copy taken.
 fn take(s: String) -> i64 {
-	return s.len() as i64
+	let mut held: Vec[String] = []
+	held.push(s)
+	return held[0].len() as i64
 }
 
 fn make() -> String {

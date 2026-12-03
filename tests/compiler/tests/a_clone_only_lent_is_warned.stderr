@@ -1,0 +1,16 @@
+warning[NK1350]: `n` is a copy of a part of `p` that is only read: nothing changes `p` while `n` is in use.
+   --> tests/a_clone_only_lent_is_warned.nika:29:10
+    |
+ 29 | 	let n = p.name?.clone() ?? ""
+    |          ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-094 D4), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `s` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_clone_only_lent_is_warned.nika:45:19
+    |
+ 45 | 	println(f"{count(s.clone())} {grow(s.clone())} {both(s.clone(), s)}")
+    |                   ^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.

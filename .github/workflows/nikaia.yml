@@ -265,6 +265,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # The account runs 20 jobs at once. With all 19 crates started together the
+      # suite's `build` (x86 or arm64, the critical path) queued 40-48 s behind them
+      # (runs 47193203994, 47182903446); 14 leaves room for both builds, lint,
+      # unsafe_native, examples and rust_floor.
+      max-parallel: 14
       matrix:
         crate: ${{ fromJSON(needs.changes.outputs.unsafe_crates) }}
     # A hang is a failure, in an hour and a half (see `suite`).

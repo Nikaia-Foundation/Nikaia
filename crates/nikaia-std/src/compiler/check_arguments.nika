@@ -768,6 +768,7 @@ fn check_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, h
         }
         // **The compiler writes the `&` at the call** (ADR-094 D1), where the
         // callee lends this position and the value is not already a view.
+        state.a_clone_handed_to_a_loan(world, contract, at, given_here, given, found_here, want, own, span)
         if state.the_compiler_writes_the_reference(world, contract, at, given_here, found_here, want, own, written, span) {
             continue
         }

@@ -504,6 +504,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             continue;
         }
+        state.a_clone_handed_to_a_loan(world, contract, at, given_here, given, &found_here, &want, own, span);
         if state.the_compiler_writes_the_reference(world, contract, at, given_here, &found_here, &want, own, written, span) { continue; }
         if check_arguments_a_print(written) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

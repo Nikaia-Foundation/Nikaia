@@ -319,6 +319,18 @@ used, as what it proves of an index is. Found while making Base85N's decoder
 as fast as its Rust crate, which writes into room laid out once; the
 append's growth path cost 4 to 6 instructions per group of 47.*
 
+**Across a call** (owner, 2026-12-03, #3126): a function that takes a list
+`mut` and appends to it a count its parameters say (`K`) has the room it
+needs as a derived precondition, `xs.len() + K <= capacity`, proved at each
+call as an index's is (ADR-269 D5, D15), and the room inside is known from
+it. Where every append in it is proved, the walk also derives what the call
+leaves: the room unchanged and `xs.len() <= old + K`, with `old` the length
+at the call, so a caller's loop that calls it each turn is proved as the
+same loop written out. Both are derived, never written: `capacity` is not a
+word an `assert` may say, since Rust may give more room than asked and the
+program would read a value that differs between machines (Part I 1.2). A
+written form is a later decision, taken where derivation reaches its limits.
+
 ## 5. Consequences
 
 * A program asks for the proof where it wants the speed, and pays for it in
