@@ -1,0 +1,43 @@
+// A list of views handed on by value at its last use is not dropped
+// after it (#2923, ADR-views-v4 D5): the drop read a moved value.
+
+fn who() -> String {
+    let mut s = String()
+    s.push_str("hi")
+    s
+}
+
+fn count(v: ref Vec[ref String]) -> i64 {
+    v.len() as i64
+}
+
+fn pushed() throws {
+    let t = who()
+    let mut all: Vec[Vec[String]] = []
+    let args = ["-c", t]
+    all.push(args)
+    println(all.len())
+    println(t)
+}
+
+fn lent_then_read() throws {
+    let t = who()
+    let args = ["-c", t]
+    let k = count(args)
+    println(k)
+    println(t)
+}
+
+fn bound_again() throws {
+    let t = who()
+    let args = ["-c", t]
+    let b = args
+    println(t)
+    println(b.len())
+}
+
+fn main() throws {
+    pushed()
+    lent_then_read()
+    bound_again()
+}
