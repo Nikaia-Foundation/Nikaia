@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1595] — 2026-12-03
+
+**check --tethers: the package's own units are emitted on every core, taken in unit order (#3112)**
+- Faster `check --tethers`: on ty.nika from about 8 to about 4 minutes cold; a package's own units are emitted on every core, output unchanged
+
 ## [0.0.1594] — 2026-12-03
 
 **Async operands wait for every started task before throwing (ADR-async-v7 D6) (#3137)**
