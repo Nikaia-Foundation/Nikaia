@@ -79,6 +79,11 @@ impl EmitState {
                 out.push("\n")
             }
         }
+        if walk.copied.len() > 0 {
+            out.push(emit_item_copied_all(walk.copied))
+            out.push("\n")
+            walk.copied = []
+        }
         self.emit_program_tether_wrappers(world, walk, out)
         self.emit_program_entry_point(world, out, host)
         if whole && self.user_main(world) != null {
