@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1593] — 2026-12-03
+
+**slot picks the directory BASE lies below without taking it from BASE (ADR-raw-sinks-1 D18)**
+- none yet (slot.nika only proves its own argument)
+
 ## [0.0.1592] — 2026-12-03
 
 **async: a task that never pauses runs on the pool also with ?, throw, self, a fallback, a deadline, a hold or a deferral (ADR-async-v7 D20) (#3044)**

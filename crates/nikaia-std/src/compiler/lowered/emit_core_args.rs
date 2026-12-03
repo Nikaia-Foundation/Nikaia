@@ -527,7 +527,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, method_callee: Option<&str>, arg: &Expr, i: i64, boxed_mask: &[bool], boxed_built: &str, part_counts: &[Count], takes_a_handle: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        if self.raw_path_checks.contains_key(&node_key(arg)) {
+        if nikaia_std::index::or(self.raw_path_checks.get(&node_key(arg)), || -1) >= 0 {
             out.push("&nikaia_std::runtime::root_confined(&(");
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
             out.push("))");
@@ -2377,7 +2377,8 @@ impl EmitState {
     pub(crate) fn emit_call_by_name<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, text: &str, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if (text == "access_all" || text == "update_all") && !args.is_empty() {
             let copied = if text == "update_all" && self.facts.copied_doors.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) { "_copied" } else { "" };
-            out.push(&format!("nikaia_std::lock::{}{}(", text, copied));
+            let quiet = if text == "update_all" && args.len() == 3 && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { "_quiet" } else { "" };
+            out.push(&format!("nikaia_std::lock::{}{}{}(", text, copied, quiet));
             let last = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
             let mut at: i64 = 0;
             for lock in args.iter() {

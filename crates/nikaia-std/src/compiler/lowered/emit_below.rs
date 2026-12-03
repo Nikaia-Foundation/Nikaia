@@ -192,6 +192,13 @@ impl EmitState {
         let found = match self.shared.get(nikaia_std::index::as_text(&key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
         found.clone()
     }
+    pub(crate) fn quiet_lock(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, lock: &Expr) -> bool {
+        let function = if scope.function != "" { nikaia_std::block::Text::from(scope.function.to_string()) } else { nikaia_std::block::Text::from(walk.keep_function.to_string()) };
+        match lock {
+            Expr::Variable(name, _) => { let name = *name; self.quiet.contains(nikaia_std::index::as_text(&(format!("{}::{}", function, emit_text(world, name))))) },
+            _ => false,
+        }
+    }
     pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
         for each in all.iter() { if self.branch_can_fail(world, statement, each) { return true; } }
         false

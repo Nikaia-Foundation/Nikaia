@@ -652,6 +652,18 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
                     scope.carry(n, carried)
                 },
                 Expr::Field { base, name, .. } => prover_field_write(walk, target, base, name, op, value, span, scope, at, program, words, own, library, ask, model, escape, condition),
+                Expr::Index { base, .. } => {
+                    // **`v[i] = x` fills `v` from outside as `v.push(x)`
+                    // does** (ADR-raw-sinks-1 D2, #2694).
+                    let n = path_through_clone(base, words) ?? return false
+                    if from_outside(value, scope.tainted, words, library, walk.state, holes_of) {
+                        let source = outside_source(value, scope.tainted, scope.sources, words, library, walk.state, holes_of)
+                        if source != null && !scope.sources.contains_key(n) {
+                            scope.sources.insert(n.clone(), source ?? "")
+                        }
+                        scope.tainted.insert(n.clone())
+                    }
+                },
                 else => {},
             }
             false
@@ -3016,7 +3028,11 @@ fn prover_calls_in(mut walk: ProverWalk, expr: ref Expr, span: Span, scope: ref 
             prover_calls_in(walk, value, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
             prover_calls_in(walk, fallback, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
         },
-        Expr::TryCatch { expr, .. } => prover_calls_in(walk, expr, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
+        Expr::TryCatch { expr, .. } => {
+            walk.state.caught += 1
+            prover_calls_in(walk, expr, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
+            walk.state.caught -= 1
+        },
         Expr::If { cond, .. } => prover_calls_in(walk, cond, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
         Expr::Match { value, arms, .. } => {
             prover_calls_in(walk, value, span, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
@@ -3427,7 +3443,14 @@ fn raw_sink_through(mut walk: ProverWalk, callee: ref String, args: ref Vec[Expr
         }
         if sink.kind == "option" {
             let first = raw_sink_option_judged(walk, all[sink.index], scope, words, ask, written_of) ?? continue
-            raw_sink_part(walk, sink, shown, first, span, scope, at, program, words, library, holes_of, ask, written_of)
+            // A list handed on (`for p in paths { process::run(…, [p]) }`) is
+            // no text to check where it runs: it stays a warning, as a list
+            // built out of sight does (#2694).
+            if !(function.texts.get(sink.index) ?? false) {
+                raw_sink_checked_part(walk, sink, shown, first, all[sink.index], raw_check_options(), raw_sink_option_checked(walk, at), raw_sink_unchecked_option_note(), span, scope, at, program, words, library, holes_of, ask, written_of)
+                continue
+            }
+            raw_sink_checked_part(walk, sink, shown, first, all[sink.index], raw_check_option(), raw_sink_option_checked(walk, at), raw_sink_unchecked_option_note(), span, scope, at, program, words, library, holes_of, ask, written_of)
             continue
         }
         if sink.root_part {
@@ -3549,6 +3572,19 @@ pub fn raw_check_sql() -> i64 sync {
     return -2
 }
 
+/// The check the start of an argument of `process::run` stands for in
+/// `raw_paths` (D18): `process::is_operand`.
+pub fn raw_check_option() -> i64 sync {
+    return -3
+}
+
+/// The check a list of arguments of `process::run` stands for in
+/// `raw_paths` (D18, #2694): `process::is_operand` of each element, a list
+/// bound or handed through a parameter, which no literal shows.
+pub fn raw_check_options() -> i64 sync {
+    return -4
+}
+
 /// **The parts of an `html::Raw(...)` or a `db::raw(...)`, each checked
 /// where it runs if it stays unproved** (ADR-raw-sinks-1 D7, #2524): in a
 /// function that `throws`, each part with an `NK1308` is kept in
@@ -3560,31 +3596,51 @@ pub fn raw_check_sql() -> i64 sync {
 fn raw_sink_checked_parts(mut walk: ProverWalk, sink: ref ParamSink, parts: ref Vec[Expr], check: i64, span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) {
     let checked = at.throws_out && !at.lambda
     for part in parts {
-        let before = walk.findings.len()
-        raw_sink_part(walk, sink, sink.sink, part, span, scope, at, program, words, library, holes_of, ask, written_of)
-        let mut helps: Vec[String] = []
-        for k in before..<walk.findings.len() {
-            if walk.findings[k].code != "NK1308" {
-                continue
-            }
-            if checked {
-                helps.push((walk.findings[k].help ?? "").clone())
-            } else {
-                walk.findings[k].notes.push(raw_sink_unchecked_note())
-            }
+        raw_sink_checked_part(walk, sink, sink.sink, part, part, check, checked, raw_sink_unchecked_note(), span, scope, at, program, words, library, holes_of, ask, written_of)
+    }
+}
+
+/// **One part of a raw sink checked where it runs if it stays unproved**
+/// (ADR-raw-sinks-1 D7): `raw_sink_part`, its `NK1308` kept in `raw_paths`
+/// by the id of `whole` with `check` where `checked`, else noted as refused
+/// under `warn` too (`note`, one of `raw_sink_unchecked_notes`). `whole` is
+/// the value the part starts (an argument of `process::run`, D18), checked
+/// as a whole where it runs: the hole of an `f"…"` is no value of its own,
+/// and a whole that starts with an option is refused even where its first
+/// part is empty (#2694).
+fn raw_sink_checked_part(mut walk: ProverWalk, sink: ref ParamSink, shown: ref String, part: ref Expr, whole: ref Expr, check: i64, checked: bool, note: ref String, span: Span, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, written_of: fn(ref Expr) -> String sync) {
+    let before = walk.findings.len()
+    raw_sink_part(walk, sink, shown, part, span, scope, at, program, words, library, holes_of, ask, written_of)
+    let mut helps: Vec[String] = []
+    for k in before..<walk.findings.len() {
+        if walk.findings[k].code != "NK1308" {
+            continue
         }
-        if !helps.is_empty() {
-            walk.raw_paths.insert(node_key(part), RawPathCheck { root: check, helps: helps })
-        }
-        // #2773: a part that reads a parameter is judged by the calls, once
-        // every body is walked (`raw_sink_carried_checks`).
-        if !walk.state.collecting && !at.public {
-            match raw_sink_carried_param(walk, sink.guard, part, scope, at, program, words, library, holes_of, ask) {
-                (function, index) => walk.raw_sites.push(RawCarriedSite { function: function, index: index, kind: sink.kind.clone(), part: node_key(part), check: check, checked: checked }),
-                null => {},
-            }
+        if checked {
+            helps.push((walk.findings[k].help ?? "").clone())
+        } else {
+            walk.findings[k].notes.push(note.clone())
         }
     }
+    if !helps.is_empty() {
+        walk.raw_paths.insert(node_key(whole), RawPathCheck { root: check, helps: helps })
+    }
+    // #2773: a part that reads a parameter is judged by the calls, once
+    // every body is walked (`raw_sink_carried_checks`).
+    if !walk.state.collecting && !at.public {
+        match raw_sink_carried_param(walk, sink.guard, part, scope, at, program, words, library, holes_of, ask) {
+            (function, index) => walk.raw_sites.push(RawCarriedSite { function: function, index: index, kind: sink.kind.clone(), part: node_key(whole), check: check, checked: checked }),
+            null => {},
+        }
+    }
+}
+
+/// **Whether an argument of `process::run` is checked where it runs**
+/// (ADR-raw-sinks-1 D7, D18): its error is the call's own,
+/// `io::IoError::Other`, which leaves a function that `throws` or goes to
+/// the `catch` that guards the call; not in a lambda.
+fn raw_sink_option_checked(walk: ref ProverWalk, at: ref ProverWhere) -> bool {
+    return (at.throws_out || walk.state.caught > 0) && !at.lambda
 }
 
 /// **The function and the parameter's place a sink's part reads**
@@ -3622,6 +3678,18 @@ fn raw_sink_carried_param(mut walk: ProverWalk, guard: ref String, part: ref Exp
 /// so `raw-sinks = "warn"` refuses it as `error` does.
 pub fn raw_sink_unchecked_note() -> String sync {
     return "`raw-sinks = \"warn\"` checks a part like this one where it runs only in a function that `throws`, so it refuses it here too."
+}
+
+/// The note of an argument of `process::run` no run-time check can stand
+/// for (D7, D18): neither does the function `throw` nor does a `catch`
+/// guard the call.
+pub fn raw_sink_unchecked_option_note() -> String sync {
+    return "`raw-sinks = \"warn\"` checks an argument of `process::run` where it runs only in a function that `throws` or under a `catch` that guards the call, so it refuses it here too."
+}
+
+/// **Every note that keeps an `NK1308` refused under `warn`** (D7).
+pub fn raw_sink_unchecked_notes() -> Vec[String] sync {
+    return [raw_sink_unchecked_note(), raw_sink_unchecked_option_note()]
 }
 
 /// **One part of a raw sink's text** (ADR-raw-sinks-1 D2): from outside and
@@ -3810,17 +3878,20 @@ fn raw_sink_options(mut walk: ProverWalk, list: ref Expr, through: ref String, s
             let shown = f"{sink.sink}{through}"
             for item in items {
                 let first = raw_sink_option_judged(walk, item, scope, words, ask, written_of) ?? continue
-                raw_sink_part(walk, sink, shown, first, span, scope, at, program, words, library, holes_of, ask, written_of)
+                raw_sink_checked_part(walk, sink, shown, first, item, raw_check_option(), raw_sink_option_checked(walk, at), raw_sink_unchecked_option_note(), span, scope, at, program, words, library, holes_of, ask, written_of)
             }
         },
         else => {
             let name = raw_sink_name(list, words) ?? ""
             let state = walk.state.option_lists[name] ?? 2
-            if state == 0 {
+            if state == 0 || raw_sink_operand_call(walk, list, words) {
                 return
             }
             let sink = ParamSink { index: -1, kind: "options", sink: "the arguments of `process::run`, each of which the program may read as an option", operation: "", root_part: false, guard: "" }
-            raw_sink_part(walk, sink, f"{sink.sink}{through}", list, span, scope, at, program, words, library, holes_of, ask, written_of)
+            // **A list bound or handed on is checked element by element
+            // where it runs** under `warn` (#2694): its elements are not
+            // in sight, so each is asked `process::is_operand` at the call.
+            raw_sink_checked_part(walk, sink, f"{sink.sink}{through}", list, list, raw_check_options(), raw_sink_option_checked(walk, at), raw_sink_unchecked_option_note(), span, scope, at, program, words, library, holes_of, ask, written_of)
         },
     }
 }
@@ -4467,13 +4538,34 @@ fn raw_sink_option_list(mut walk: ProverWalk, stmt: ref Stmt, scope: ref ProverS
                     }
                     walk.state.option_lists.insert(words.resolve(names[0]).clone(), state)
                 },
-                else => {},
+                else => {
+                    // A call of a function that hands back a list whose
+                    // every element starts proved (`OutsideProof::lists`).
+                    if raw_sink_operand_call(walk, value, words) {
+                        walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
+                    }
+                },
             }
         },
-        Stmt::Assign { target, op, .. } => {
+        Stmt::Assign { target, op, value, .. } => {
+            match target {
+                Expr::Index { base, .. } => {
+                    // `v[i] = x` puts `x` into the list as a `push` does.
+                    let name = raw_sink_name(base, words) ?? return
+                    let state = walk.state.option_lists[name] ?? return
+                    if state == 0 {
+                        walk.state.option_lists.insert(name, raw_sink_option_pushed(walk, value, scope, words, library, holes_of, ask, written_of))
+                    }
+                    return
+                },
+                else => {},
+            }
             if op == null {
                 let name = raw_sink_name(target, words) ?? return
                 walk.state.option_lists.remove(name)
+                if raw_sink_operand_call(walk, value, words) {
+                    walk.state.option_lists.insert(name, 0)
+                }
             }
         },
         Stmt::Expr(inner) => {

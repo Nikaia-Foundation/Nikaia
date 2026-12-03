@@ -43,6 +43,7 @@ pub struct EmitState {
     pub cleaned_types: collections::BTreeSet<String>,
     pub shared: collections::BTreeMap<String, Count>,
     pub instancing: Instancing,
+    pub quiet: collections::BTreeSet<String>,
     pub built_at_build_time: collections::BTreeSet<String>,
     pub pausing_reach: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub code_cycle_graph: collections::BTreeMap<String, collections::BTreeSet<String>>,
