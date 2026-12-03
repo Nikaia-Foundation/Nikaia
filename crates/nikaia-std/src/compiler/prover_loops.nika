@@ -287,13 +287,13 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
 }
 
 /// Whether what a turn adds to `name` reads the result of a `min` or `max`
-/// (`loop_value`, #3085).
+/// (`loop_value`, #3085), or of a mask or a shift (#3105).
 fn loop_steps_by_a_pick(mut arena: logic::TermArena, name: ref String, value: i64) -> bool {
     let here = arena.var(name)
     let difference = arena.sub(value, here)
     let mut read: collections::BTreeSet[String] = collections::BTreeSet()
     arena.variables(difference, read)
-    return read.iter().any(fn(n) { n.starts_with("min~") || n.starts_with("max~") })
+    return read.iter().any(fn(n) { n.starts_with("min~") || n.starts_with("max~") || n.starts_with("bits~") })
 }
 
 /// **Whether a turn sets a name to a value the path made up and tests**
@@ -366,8 +366,70 @@ fn loop_value(mut arena: logic::TermArena, expr: ref Expr, mut path: LoopPath, i
             }
             result
         },
-        else => loop_read(arena, expr, path, ints, pinned, words, false),
+        else => {
+            // **A mask or a shift inside it is a name of its own** (#3105),
+            // fresh on the path, with what `mask_facts` or `shift_facts` says
+            // of it among the path's constraints: `w += ((p & 2047) + 1) as
+            // i64` steps by at least one.
+            let mut named: Vec[String] = []
+            loop_bits(arena, expr, path, ints, pinned, words, named)
+            let read = loop_read(arena, expr, path, ints, pinned, words, false)
+            for name in named {
+                path.values.remove(name)
+            }
+            read
+        },
     }
+}
+
+/// Each `x & c` and `x >> k` in `expr`, through sums, negations and
+/// conversions, a fresh name `bits~N` on `path` under its `bits_result_name`,
+/// which `named` lists for the caller to drop once the value is read.
+fn loop_bits(mut arena: logic::TermArena, expr: ref Expr, mut path: LoopPath, ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, mut named: Vec[String]) {
+    match expr {
+        Expr::Unary { expr, .. } => loop_bits(arena, expr, path, ints, pinned, words, named),
+        Expr::Cast { expr, .. } => loop_bits(arena, expr, path, ints, pinned, words, named),
+        Expr::Binary { op, lhs, rhs, .. } => {
+            loop_bits(arena, lhs, path, ints, pinned, words, named)
+            loop_bits(arena, rhs, path, ints, pinned, words, named)
+            let mut held: Vec[i64] = []
+            let name = bits_result_name(expr)
+            let mut result = 0
+            if op == BinaryOp::BitAnd {
+                let mut mask = loop_constant(arena, rhs, pinned, words) ?? -1
+                if mask < 0 {
+                    mask = loop_constant(arena, lhs, pinned, words) ?? -1
+                }
+                if mask < 0 {
+                    return
+                }
+                result = arena.var(f"bits~{arena.nodes.len()}")
+                held = mask_facts(arena, result, mask)
+            } else if op == BinaryOp::Shr {
+                let k = loop_constant(arena, rhs, pinned, words) ?? return
+                if k < 1 || k > 62 {
+                    return
+                }
+                let x = loop_read(arena, lhs, path, ints, pinned, words, false) ?? return
+                result = arena.var(f"bits~{arena.nodes.len()}")
+                held = shift_facts(arena, result, x, k)
+            } else {
+                return
+            }
+            for fact in held {
+                path.constraints.push(fact)
+            }
+            path.values.insert(name.clone(), result)
+            named.push(name)
+        },
+        else => {},
+    }
+}
+
+/// The value of `expr` where it reads only numbers the build knows.
+fn loop_constant(mut arena: logic::TermArena, expr: ref Expr, pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext) -> i64? {
+    let term = lin_term(expr, words, fn(name) { false }, pinned, arena.nodes) ?? return null
+    return arena.constant(term)
 }
 
 /// **The list a statement `list.push(x)` grows by one** (ADR-361 D15), or

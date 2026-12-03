@@ -142,6 +142,14 @@ fn lin_term_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, var: 
             lin_term_in(expr, words, var, pinned, out, false, calls)
         },
         Expr::Binary { op, lhs, rhs, .. } => {
+            // **A mask's or a shift's result**, where the walk made it a
+            // name of its own (`bits_result_name`, #3105).
+            if op == BinaryOp::BitAnd || op == BinaryOp::Shr {
+                let named = bits_result_name(expr)
+                if var(named) {
+                    return built(logic::SolverTerm::Var(named), out)
+                }
+            }
             let l = lin_term_in(lhs, words, var, pinned, out, fresh, calls) ?? return null
             let r = lin_term_in(rhs, words, var, pinned, out, fresh, calls) ?? return null
             match op {
@@ -209,6 +217,34 @@ fn min_max_facts(mut arena: logic::TermArena, picked: ref String, result: i64, a
     let is_b = arena.equal(result, b)
     held.push(arena.or([is_a, is_b]))
     return held
+}
+
+/// **The name a mask's or a shift's result has in the proof** (#3105): `x &
+/// c` and `x >> k`, by the operation's id, in a form no binding can spell.
+fn bits_result_name(op: ref Expr) -> String {
+    return f"bits@{node_key(op)}"
+}
+
+/// **What `x & c` is, for a constant `c >= 0`** (#3105): `result` lies in
+/// `0..=c`, whatever `x` is - the mask clears every bit `c` does not have,
+/// the sign bit among them. The facts of the bounds walk and of the
+/// precondition prover; the bounds walk's for an unsigned shift's width too.
+fn mask_facts(mut arena: logic::TermArena, result: i64, mask: i64) -> Vec[i64] sync {
+    let zero = arena.int(0)
+    let most = arena.int(mask)
+    return [arena.le(zero, result), arena.le(result, most)]
+}
+
+/// **What `x >> k` is, for a constant `1 <= k <= 62`** (#3105, #1631): a
+/// shift right rounds down, signed or not, so `result` is
+/// `2^k * result <= x <= 2^k * result + 2^k - 1`; with `0 <= x` it lies in
+/// `0..=x`.
+fn shift_facts(mut arena: logic::TermArena, result: i64, x: i64, k: i64) -> Vec[i64] sync {
+    let power = arena.int(1 << k)
+    let scaled = arena.mul(power, result)
+    let slack = arena.int((1 << k) - 1)
+    let up = arena.add(scaled, slack)
+    return [arena.le(scaled, x), arena.le(x, up)]
 }
 
 /// **The bytes a text literal stands for**, its escapes read (Part I 2.5):

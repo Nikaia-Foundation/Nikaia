@@ -192,7 +192,7 @@ pub(crate) fn loop_steps_by_a_pick(arena: &mut logic::TermArena, name: &str, val
     let difference = arena.sub(value, here);
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     arena.variables(difference, &mut read);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("min~") || n.starts_with("max~") }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("min~") || n.starts_with("max~") || n.starts_with("bits~") }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn loop_steps_to_a_made_up(arena: &logic::TermArena, value: i64, constraints: &[i64]) -> bool {
@@ -240,8 +240,54 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
             for fact in min_max_facts(arena, picked, result, a, b) { path.constraints.push(fact); }
             Some(result)
         },
-        _ => loop_read(arena, expr, &path, ints, &mut *pinned, words, false),
+        _ => {
+            let mut named: Vec<String> = vec![];
+            loop_bits(arena, expr, path, ints, &mut *pinned, words, &mut named);
+            let read = loop_read(arena, expr, &path, ints, &mut *pinned, words, false);
+            for name in named.iter() { path.values.remove(nikaia_std::index::as_text(&name)); }
+            read
+        },
     }
+}
+
+pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, named: &mut Vec<String>) {
+    match expr {
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); loop_bits(arena, expr, path, ints, &mut &mut *pinned, words, named); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); loop_bits(arena, expr, path, ints, &mut &mut *pinned, words, named); },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            loop_bits(arena, lhs, path, ints, &mut &mut *pinned, words, named);
+            loop_bits(arena, rhs, path, ints, &mut &mut *pinned, words, named);
+            let mut held: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let name = bits_result_name(expr);
+            let mut result: i64 = 0;
+            if *op == BinaryOp::BitAnd {
+                let mut mask = nikaia_std::index::or(loop_constant(arena, rhs, &mut &mut *pinned, words), || -1);
+                if mask < 0 { mask = nikaia_std::index::or(loop_constant(arena, lhs, &mut &mut *pinned, words), || -1); }
+                if mask < 0 { return; }
+                result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
+                held = mask_facts(arena, result, mask);
+            } else if *op == BinaryOp::Shr {
+                let k = match loop_constant(arena, rhs, &mut &mut *pinned, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+                if k < 1 || k > 62 { return; }
+                let x = match loop_read(arena, lhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
+                result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
+                held = shift_facts(arena, result, x, k);
+            } else { return; }
+            for fact in held.iter() {
+                let fact = nikaia_std::num::value(fact);
+                path.constraints.push(fact);
+            }
+            path.values.insert(nikaia_std::block::Text::from(name.to_string()), result);
+            named.push(name);
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn loop_constant(arena: &mut logic::TermArena, expr: &Expr, pinned: &mut impl FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let term = match lin_term(expr, words, &mut |name| { false }, &mut *pinned, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    arena.constant(term)
 }
 
 pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> String {
