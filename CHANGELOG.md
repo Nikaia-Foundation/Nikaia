@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1597] — 2026-12-03
+
+**A body run in place at user-pool = 1 is charged to its own task's budget, as on a pool thread (ADR-threads-v1 D6, ADR-327 D15) (#3148)**
+- Fixed: at `user-pool = 1` a task's body handed to the pool is charged to a block of its own task's budget, as at every other setting; a task with a small budget no longer ends over budget at one user thread when it is not (ADR-threads-v1 D6, ADR-327 D15).
+
 ## [0.0.1596] — 2026-12-03
 
 **Builders' changes (#3038, #991)**
