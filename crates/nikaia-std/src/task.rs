@@ -1797,6 +1797,124 @@ racing!(
     F: RF: Sixth, G: RG: Seventh, H: RH: Eighth
 );
 
+/// **`async(race: task::Race::FirstOk) { … }`**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D44,
+/// #1237): the first task that gives a value wins; a failure of the others
+/// waits, and only where every task failed is the outcome the failures, in
+/// the order the tasks are written. A task that ended is dropped at once;
+/// the others are cancelled by being dropped with the race.
+macro_rules! racing_ok {
+    ($name:ident, $won:ident, $($branch:ident : $result:ident : $variant:ident : $failed:ident),+) => {
+        #[allow(non_snake_case, clippy::too_many_arguments)]
+        pub async fn $name<Er, $($branch, $result),+>($($branch: $branch),+) -> Result<$won<$($result),+>, Vec<Er>>
+        where
+            $($branch: std::future::Future<Output = Result<$result, Er>>),+
+        {
+            $(
+                let mut $branch = Some(Box::pin($branch));
+                let mut $failed: Option<Er> = None;
+            )+
+            std::future::poll_fn(move |context| {
+                let _open = OpenBlock::enter();
+                $(
+                    if let Some(running) = $branch.as_mut() {
+                        if let std::task::Poll::Ready(outcome) = running.as_mut().poll(context) {
+                            $branch = None;
+                            match outcome {
+                                Ok(value) => return std::task::Poll::Ready(Ok($won::$variant(value))),
+                                Err(error) => $failed = Some(error),
+                            }
+                        }
+                    }
+                )+
+                if true $(&& $branch.is_none())+ {
+                    let mut all = Vec::new();
+                    $(
+                        if let Some(error) = $failed.take() {
+                            all.push(error);
+                        }
+                    )+
+                    return std::task::Poll::Ready(Err(all));
+                }
+                std::task::Poll::Pending
+            })
+            .await
+        }
+    };
+}
+
+racing_ok!(race_ok2, Race2, A: RA: First: FA, B: RB: Second: FB);
+racing_ok!(race_ok3, Race3, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC);
+racing_ok!(
+    race_ok4, Race4, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC, D: RD: Fourth: FD
+);
+racing_ok!(
+    race_ok5, Race5, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC, D: RD: Fourth: FD,
+    E: RE: Fifth: FE
+);
+racing_ok!(
+    race_ok6, Race6, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC, D: RD: Fourth: FD,
+    E: RE: Fifth: FE, F: RF: Sixth: FF
+);
+racing_ok!(
+    race_ok7, Race7, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC, D: RD: Fourth: FD,
+    E: RE: Fifth: FE, F: RF: Sixth: FF, G: RG: Seventh: FG
+);
+racing_ok!(
+    race_ok8, Race8, A: RA: First: FA, B: RB: Second: FB, C: RC: Third: FC, D: RD: Fourth: FD,
+    E: RE: Fifth: FE, F: RF: Sixth: FF, G: RG: Seventh: FG, H: RH: Eighth: FH
+);
+
+/// **The policy of `async(race: p) { … }`**
+/// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D44):
+/// `FirstEnds`, the default, lets the first task that ends win, a value or a
+/// failure; `FirstOk` the first that gives a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Race {
+    FirstEnds,
+    FirstOk,
+}
+
+/// **What `async(race: task::Race::FirstOk) { … }` throws where every task
+/// failed** ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md)
+/// D44): each failure, in the order the tasks are written, as its long form.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllFailed {
+    failures: Vec<String>,
+}
+
+impl AllFailed {
+    /// The failures of a race's tasks, in written order.
+    pub fn of<E: std::fmt::Display>(failures: Vec<E>) -> AllFailed {
+        AllFailed {
+            failures: failures.iter().map(|failure| failure.to_string()).collect(),
+        }
+    }
+
+    /// What went wrong, in words: `Error`'s `message` (Part I 7.1).
+    pub fn message(&self) -> crate::block::Text {
+        crate::block::Text::from(self.to_string())
+    }
+}
+
+impl std::fmt::Display for AllFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "every task of the race failed: {}",
+            self.failures.join("; ")
+        )
+    }
+}
+
+impl std::error::Error for AllFailed {}
+
+/// Nor has a race's joined failure: the race, not a `throw`, raised it.
+impl crate::error::Crossed for AllFailed {
+    fn started_at(&mut self, _site: crate::error::Origin) {}
+    fn arrived_at(&mut self, _site: crate::error::Origin) {}
+}
+
 /// **What a scope's task hands back** ([ADR-346](../../../docs/specification/adr/adr-346.md)
 /// D7): nothing, or its body's error in the scope's channel `E`.
 pub trait Outcome<E> {

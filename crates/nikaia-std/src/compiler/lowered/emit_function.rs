@@ -139,7 +139,9 @@ impl EmitState {
                 group_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, group_channel);
             }
             let group_throws = throws_ || narrowing.0 != "";
+            if pausing != "" { walk.async_body_ret = Some(nikaia_std::block::Text::from(group_ret.to_string())); }
             self.emit_function_body(world, walk, &mut inner, host, body, depth, group_throws, returns_value, awaited, key, &group_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            walk.async_body_ret = None;
             walk.async_gates = outer_gates;
             walk.async_groups = outer_groups;
             walk.async_pausing = outer_pausing;

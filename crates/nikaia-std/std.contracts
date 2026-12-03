@@ -6690,6 +6690,41 @@ sync = true
 touches = []
 signature = "(mut self, load: task::Load) -> task::Decision"
 
+# **The policy of `async(race: p) { … }`** (ADR-async-v7 D44): `FirstEnds`,
+# the default, lets the first task that ends win, a value or a failure;
+# `FirstOk` the first that gives a value.
+[type."task::Race"]
+pub = true
+crosses = true
+compares = true
+copies = true
+variants = ["FirstEnds", "FirstOk"]
+
+# **What `async(race: task::Race::FirstOk)` throws where every task failed**
+# (ADR-async-v7 D44): each failure, in the order the tasks are written.
+[type."task::AllFailed"]
+pub = true
+crosses = true
+compares = true
+
+# What went wrong, in words: `Error`'s `message` (Part I 7.1), what the
+# failure prints as.
+[fn."task::AllFailed::message"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::AllFailed) -> String"
+
+# Everything about the failure, for an operator: `Error`'s `full` (Part I
+# 7.1). It came from the runtime, not a `throw` of the program, and says so.
+[fn."task::AllFailed::full"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::AllFailed) -> String"
+
 # **What `join(within:)` throws when the time ran out** (ADR-346 D4).
 [type."task::TimedOut"]
 pub = true

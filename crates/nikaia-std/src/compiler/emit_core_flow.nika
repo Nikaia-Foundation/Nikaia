@@ -1204,7 +1204,7 @@ impl EmitState {
                 guarded = flow.joined_here()
                 joined = true
             },
-            Expr::Select(_, _) => {
+            Expr::Select(_, _, _, _, _, _) => {
                 guarded = flow.joined_here()
                 joined = true
             },
@@ -1431,6 +1431,13 @@ impl EmitState {
                 sum = ""
                 boxed = true
             }
+        }
+        // **An `overlap` or a race whose tasks fail in more than one way
+        // with no sum for the set fails in the box** (`channel_of`), so the
+        // handler opens it as one (#1237: `error.message()` drew NK1343).
+        if caught && sum == null && !named && joined {
+            sum = ""
+            boxed = true
         }
         let inside = flow.handling(named)
         let mut boxed_names: Vec[String] = []

@@ -3059,7 +3059,7 @@ fn nested_blocks(expr: ref Expr, at: i64, ask: ref BufferAsk, holes_of: fn(ref E
                 nested_blocks(arm.body, at, ask, holes_of, unaliased, walk)
             }
         }
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 nested_keeping_statement(at, arm.body, ask, holes_of, unaliased, walk)
             }
@@ -3233,7 +3233,7 @@ fn spawn_bodies(expr: ref Expr, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut ou
             }
         }
         Expr::Return(value, _) => spawn_bodies(value ?? return, holes_of, out),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 spawn_bodies(arm.value, holes_of, out)
             }

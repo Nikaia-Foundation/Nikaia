@@ -132,7 +132,7 @@ pub fn names_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut 
         // **Both halves of every arm**, and the binding too: a name an arm
         // binds is read inside its body, and this counts what a value
         // reaches rather than what it declares.
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 a_symbol(arm.binding, words, out)
                 names_in(arm.value, words, out)

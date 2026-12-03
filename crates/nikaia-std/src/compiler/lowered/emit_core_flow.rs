@@ -784,7 +784,7 @@ impl EmitState {
                 guarded = flow.joined_here();
                 joined = true;
             },
-            Expr::Select(_, _) => {
+            Expr::Select(_, _, _, _, _, _) => {
                 guarded = flow.joined_here();
                 joined = true;
             },
@@ -887,6 +887,10 @@ impl EmitState {
                 sum = Some(String::from(""));
                 boxed = true;
             }
+        }
+        if caught && sum.is_none() && !named && joined {
+            sum = Some(String::from(""));
+            boxed = true;
         }
         let inside = flow.handling(named);
         let mut boxed_names: Vec<String> = vec![];

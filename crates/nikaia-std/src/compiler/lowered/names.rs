@@ -82,7 +82,7 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
         Expr::Unsafe(block, _) => { names_in_block(block, words, out); },
         Expr::Overlap(block, _) => { names_in_block(block, words, out); },
         Expr::Closure { body, .. } => { names_in_block(body, words, out); },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 a_symbol(arm.binding, words, out);
                 names_in(&arm.value, words, out);

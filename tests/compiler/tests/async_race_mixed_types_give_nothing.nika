@@ -1,0 +1,28 @@
+// #1237: an `async(race)` block has a value only where every task gives the
+// same type (ADR-async-v7 D44); where the types differ it gives nothing and
+// each statement works for itself, here an assignment that loses the race
+// and so never happens.
+use std::time
+
+fn slow(n: i64) -> i64 {
+    time::sleep(50.millis())
+    return n
+}
+
+fn word() -> String {
+    return "word"
+}
+
+fn main() throws {
+    let mut got = 0
+    async(race) {
+        got = slow(8)
+        word()
+    }
+    println(f"mixed {got}")
+    async(race) {
+        got = 9
+        time::sleep(50.millis())
+    }
+    println(f"assigned {got}")
+}
