@@ -3089,6 +3089,13 @@ pub(crate) fn bounding_reads_own(walk: &BoundsWalk, term: i64) -> bool {
     false
 }
 
+pub(crate) fn bounding_reads_element(walk: &BoundsWalk, term: i64) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    walk.arena.variables(term, &mut read);
+    for name in read.iter() { if name.contains('[') { return true; } }
+    false
+}
+
 pub(crate) fn bounding_defined(walk: &mut BoundsWalk, what: &str) -> (String, i64) {
     let name = format!("{}#{}", what, walk.codes);
     walk.codes += 1;
@@ -5354,7 +5361,7 @@ pub(crate) fn bounding_let(walk: &mut BoundsWalk, names: &[winnow_grammar::Symbo
     bounding_settle(walk, facts);
     let unwrapped = bounding_unwrapped(value);
     let mut value_range: Option<Range> = None;
-    if value_lin.is_none() || bounding_reads_own(&walk, nikaia_std::index::or(value_lin, || 0)) {
+    if value_lin.is_none() || bounding_reads_own(&walk, nikaia_std::index::or(value_lin, || 0)) || bounding_reads_element(&walk, nikaia_std::index::or(value_lin, || 0)) {
         let range = nikaia_std::index::or(bounding_range(walk, value, &facts, context, program, words, &mut &mut *ask), || Range::open());
         if range.is_bounded() { value_range = Some(range); }
     }

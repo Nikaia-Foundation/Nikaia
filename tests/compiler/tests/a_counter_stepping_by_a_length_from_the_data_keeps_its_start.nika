@@ -1,0 +1,38 @@
+// A loop counter that grows by a length read from the data keeps its start
+// (ADR-361 D13, a name that only grows keeps its start, #3155): `len` is
+// `1..=256`, so `i += len` never takes `i` below `0`, and `chars[i]` is
+// proved. A step by a signed value read from the data may go down, and
+// keeps its read checked.
+
+pub fn step(chars: Vec[u8]) -> i64 {
+    let n = chars.len()
+    let mut s = 0
+    let mut i = 0
+    while i < n {
+        let len = (chars[i] as i64) + 1
+        if n - i < len {
+            return s
+        }
+        s += 1
+        i += len
+    }
+    return s
+}
+
+pub fn signed(chars: Vec[u8]) -> i64 {
+    let n = chars.len()
+    let mut s = 0
+    let mut i = 0
+    while i < n && s < 100 {
+        s += 1
+        i += (chars[i] as i64) - 1
+    }
+    return s
+}
+
+fn main() throws {
+    let c: Vec[u8] = [1, 0, 0, 2]
+    println(f"{step(c)}")
+    let d: Vec[u8] = [3, 2, 9, 9, 1]
+    println(f"{signed(d)}")
+}

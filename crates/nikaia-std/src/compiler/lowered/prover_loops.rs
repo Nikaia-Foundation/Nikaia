@@ -11,6 +11,7 @@ pub struct LoopRecord {
     pub problem: logic::LgLoop,
     pub steps: collections::BTreeMap<String, Vec<i64>>,
     pub ranged: collections::BTreeSet<String>,
+    pub grows: collections::BTreeMap<String, bool>,
     pub counter: String,
     pub turns: Vec<LoopTurn>,
     pub asserts: Vec<i64>,
@@ -160,7 +161,14 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
             exits.push(logic::LgExit { kind: nikaia_std::block::Text::from(end.kind.to_string()), relation: arena.and(parts) });
         }
     }
-    for name in unsteady.iter() { steps.remove(nikaia_std::index::as_text(&name)); }
+    let mut grows: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
+    for name in unsteady.iter() {
+        steps.remove(nikaia_std::index::as_text(&name));
+        if !ranged.contains(nikaia_std::index::as_text(&name)) {
+            let up = match loop_one_way(arena, name, &kept_turns) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            grows.insert(nikaia_std::block::Text::from(name.to_string()), up);
+        }
+    }
     let mut step = arena.boolean(false);
     if !turns.is_empty() { step = arena.or(turns); }
     let mut asserts: Vec<i64> = vec![];
@@ -184,7 +192,38 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
         }
     }
     let problem = logic::LgLoop { state: state.copy_owned(), fixed, entry, condition, step, exits, goals: vec![] };
-    Some(LoopRecord { start, problem, steps, ranged, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new() })
+    Some(LoopRecord { start, problem, steps, ranged, grows, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new() })
+}
+
+pub(crate) fn loop_one_way(arena: &mut logic::TermArena, name: &str, turns: &[LoopTurn]) -> Option<bool> {
+    let here = arena.var(name);
+    let mut up = false;
+    let mut down = false;
+    let mut made_up = false;
+    for turn in turns.iter() {
+        let value = match *nikaia_std::index::get(&turn.values, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+        let difference = arena.sub(value, here);
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        arena.variables(difference, &mut read);
+        let mut large: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+        let mut moved: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+        for n in read.iter() {
+            if n == name {
+                large.insert(nikaia_std::block::Text::from(n.to_string()), 1000);
+                moved.insert(nikaia_std::block::Text::from(n.to_string()), 5000);
+            } else if n.contains('~') {
+                made_up = true;
+                large.insert(nikaia_std::block::Text::from(n.to_string()), 1000);
+                moved.insert(nikaia_std::block::Text::from(n.to_string()), 1000);
+            } else { return None; }
+        }
+        let a = match arena.int_value(difference, &large) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let b = match arena.int_value(difference, &moved) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if a != b { return None; }
+        if a > 0 { up = true; } else if a < 0 { down = true; }
+    }
+    if !made_up || up == down { return None; }
+    Some(up)
 }
 
 pub(crate) fn loop_steps_by_a_pick(arena: &mut logic::TermArena, name: &str, value: i64) -> bool {
@@ -660,6 +699,12 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         let before = arena.var(&loop_before_name(name, start));
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d >= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push((arena.ge(here, before), String::from("closed forms"))); } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |d| { d <= 0 }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push((arena.le(here, before), String::from("closed forms"))); }
     }
+    for (name, up) in record.grows.iter() {
+        let up = nikaia_std::num::value(up);
+        let here = arena.var(name);
+        let before = arena.var(&loop_before_name(name, start));
+        if up { found.push((arena.ge(here, before), String::from("closed forms"))); } else { found.push((arena.le(here, before), String::from("closed forms"))); }
+    }
     for name in record.ranged.iter() {
         let here = arena.var(name);
         let before = arena.var(&loop_before_name(name, start));
@@ -1112,13 +1157,18 @@ pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, ou
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_whole_let(ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
-    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => {
-        return match value {
-            Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
-            _ => false,
-        };
-    } };
+    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return loop_whole_value(value, words) };
     declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_whole_value(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match value {
+        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (*op == BinaryOp::Add || *op == BinaryOp::Sub || *op == BinaryOp::Mul) && (loop_whole_value(lhs, words) || loop_whole_value(rhs, words)) },
+        _ => false,
+    }
 }
 
 pub(crate) fn loop_scaled_offset(arena: &mut logic::TermArena, record: &LoopRecord, name: &str, k: i64) -> i64 {

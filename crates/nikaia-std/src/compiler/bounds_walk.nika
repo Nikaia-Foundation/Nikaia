@@ -5242,6 +5242,19 @@ fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
 	return false
 }
 
+/// Whether `term` reads an element of a list (`chars[i]`), which a change
+/// of the list or of the index forgets (#3155).
+fn bounding_reads_element(walk: ref BoundsWalk, term: i64) -> bool {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(term, read)
+	for name in read {
+		if name.contains("[") {
+			return true
+		}
+	}
+	return false
+}
+
 /// A fresh number of its own for the statement being walked, `what#N`;
 /// the caller puts what it is in `defining`.
 fn bounding_defined(mut walk: BoundsWalk, what: ref String) -> (String, i64) {
@@ -9139,7 +9152,10 @@ fn bounding_let(
 	// of a list, a `%` (ADR-prover-found-facts-v1 D1, ADR-prover-walk-v1 D9).
 	let mut value_range: Range? = null
 	// A quotient's too, where what it divides is no linear term (#1631).
-	if value_lin == null || bounding_reads_own(walk, value_lin ?? 0) {
+	// **And of a term that reads an element** (ADR-361 D13, #3155): `let len
+	// = (chars[i] as i64) + 1` keeps `1 <= len <= 256` where `i` moves on,
+	// which forgets `chars[i]` and so the term.
+	if value_lin == null || bounding_reads_own(walk, value_lin ?? 0) || bounding_reads_element(walk, value_lin ?? 0) {
 		let range = bounding_range(walk, value, facts, context, program, words, ask)
 			?? Range::open()
 		if range.is_bounded() {
