@@ -764,6 +764,15 @@ pub mod io {
     #[cfg(feature = "async-io")]
     use super::Interest;
     use super::{Files, Path, handle, worker};
+    use crate::fs::{Named, Opening};
+
+    /// To read, without waiting in `open` for a FIFO's writer (#2137): what
+    /// opens is read here or on the ring where it is a regular file, and
+    /// opened again on a worker, where waiting is allowed, where it is not.
+    const READ_AT_ONCE: Opening = Opening {
+        nonblock: true,
+        ..Opening::READ
+    };
     use std::io::{Error, Result};
 
     /// The invariant ADR-037 D2 rests on, checked rather than assumed.
@@ -845,7 +854,7 @@ pub mod io {
         for path in queued {
             let (reply, answer) = std::sync::mpsc::channel();
             let sent = runtime.workers.send(worker::Op::Read {
-                path: path.to_path_buf(),
+                named: Named::from(*path).to_owned(),
                 reply,
             });
             waiting.push(sent.then_some(answer));
@@ -889,7 +898,7 @@ pub mod io {
             Files::Completion => unreachable!("no completion queue off Linux"),
             // One operation, and the caller is going to wait for it: a worker
             // would cost a wake-up and buy no overlap.
-            Files::Blocking => worker::blocking_write(path, bytes, append, create),
+            Files::Blocking => worker::blocking_write(path.into(), bytes, append, create),
         }
     }
 
@@ -1012,20 +1021,16 @@ pub mod io {
     /// running the program. On a regular file the flag changes nothing and
     /// costs no call; a FIFO's descriptor is dropped here, and the runtime
     /// opens the path again where waiting is allowed.
-    fn read_here(path: &Path) -> Option<Result<Vec<u8>>> {
-        read_here_into(path, Vec::new())
+    fn read_here(named: Named<'_>) -> Option<Result<Vec<u8>>> {
+        read_here_into(named, Vec::new())
     }
 
     /// [`read_here`], into `bytes`: emptied, grown where the file needs more
     /// room than it has, and handed back filled (#2859).
-    fn read_here_into(path: &Path, mut bytes: Vec<u8>) -> Option<Result<Vec<u8>>> {
+    fn read_here_into(named: Named<'_>, mut bytes: Vec<u8>) -> Option<Result<Vec<u8>>> {
         use std::io::Read;
 
-        let mut options = std::fs::OpenOptions::new();
-        options.read(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
-        let mut file = match options.open(path) {
+        let mut file = match named.open(READ_AT_ONCE) {
             Ok(file) => file,
             Err(e) => return Some(Err(e)),
         };
@@ -1045,20 +1050,14 @@ pub mod io {
     /// what opened is a regular file.
     #[cfg(all(target_os = "linux", feature = "async-io"))]
     fn write_here(
-        path: &Path,
+        named: Named<'_>,
         bytes: &[u8],
         append: bool,
         create: bool,
     ) -> Option<Result<Vec<u8>>> {
         use std::io::Write;
 
-        let mut file = match std::fs::OpenOptions::new()
-            .write(true)
-            .append(append)
-            .truncate(!append)
-            .create(create)
-            .open(path)
-        {
+        let mut file = match named.open(Opening::writing(append, create)) {
             Ok(file) => file,
             Err(e) => return Some(Err(e)),
         };
@@ -1075,19 +1074,24 @@ pub mod io {
     /// Nothing here waits. The mechanism is chosen exactly where `read_all`
     /// chooses it, and for the same reason: the choice is `std`'s, once, at
     /// startup.
-    pub fn begin_read(path: &Path) -> InFlight {
+    pub fn begin_read<'a>(named: impl Into<Named<'a>>) -> InFlight {
+        let named = named.into();
         off_the_io_thread();
         let runtime = handle();
         // **ADR-263 D1**: on an idle runtime a regular file is read here.
         if idle(runtime)
-            && let Some(done) = read_here(path)
+            && let Some(done) = read_here(named)
         {
             return InFlight::Done(Some(done));
         }
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         if runtime.files() == Files::Completion {
+            let file = match named.open(READ_AT_ONCE) {
+                Ok(file) => file,
+                Err(e) => return InFlight::Done(Some(Err(e))),
+            };
             match runtime
-                .with_ring(|ring| ring.begin_read(path))
+                .with_ring(|ring| ring.begin_read(file))
                 .expect("`Files::Completion` means there is a ring")
             {
                 Ok(Some(slot)) => return InFlight::held(slot),
@@ -1105,7 +1109,7 @@ pub mod io {
         }
         let (reply, answer) = std::sync::mpsc::channel();
         match runtime.workers.send(worker::Op::Read {
-            path: path.to_path_buf(),
+            named: named.to_owned(),
             reply,
         }) {
             true => InFlight::Worker(answer),
@@ -1118,14 +1122,15 @@ pub mod io {
     /// [`begin_read`], into `bytes` where the file is read on this thread
     /// (#2859): a buffer a loop freed is read into again. Elsewhere `bytes`
     /// is dropped and the read is [`begin_read`]'s.
-    pub fn begin_read_into(path: &Path, bytes: Vec<u8>) -> InFlight {
+    pub fn begin_read_into<'a>(named: impl Into<Named<'a>>, bytes: Vec<u8>) -> InFlight {
+        let named = named.into();
         off_the_io_thread();
         if idle(handle())
-            && let Some(done) = read_here_into(path, bytes)
+            && let Some(done) = read_here_into(named, bytes)
         {
             return InFlight::Done(Some(done));
         }
-        begin_read(path)
+        begin_read(named)
     }
 
     /// Start writing `bytes` to `path`, and hand back the operation.
@@ -1136,7 +1141,13 @@ pub mod io {
     /// handing it to another thread, and there is no `Op` for one. So on that
     /// path the write happens here and the operation is already `Done` - which
     /// a caller cannot tell apart from a very fast completion.
-    pub fn begin_write(path: &Path, bytes: &[u8], append: bool, create: bool) -> InFlight {
+    pub fn begin_write<'a>(
+        named: impl Into<Named<'a>>,
+        bytes: &[u8],
+        append: bool,
+        create: bool,
+    ) -> InFlight {
+        let named = named.into();
         off_the_io_thread();
         let runtime = handle();
         // **ADR-263 D1**, on the path that has a ring to skip: the fallback
@@ -1144,25 +1155,27 @@ pub mod io {
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         if runtime.files() == Files::Completion
             && idle(runtime)
-            && let Some(done) = write_here(path, bytes, append, create)
+            && let Some(done) = write_here(named, bytes, append, create)
         {
             return InFlight::Done(Some(done));
         }
         match runtime.files() {
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             Files::Completion => {
-                match runtime
-                    .with_ring(|ring| ring.begin_write(path, bytes.to_vec(), append, create))
-                    .expect("`Files::Completion` means there is a ring")
-                {
-                    Ok(slot) => InFlight::held(slot),
-                    Err(e) => InFlight::Done(Some(Err(e))),
-                }
+                let file = match named.open(Opening::writing(append, create)) {
+                    Ok(file) => file,
+                    Err(e) => return InFlight::Done(Some(Err(e))),
+                };
+                InFlight::held(
+                    runtime
+                        .with_ring(|ring| ring.begin_write(file, bytes.to_vec()))
+                        .expect("`Files::Completion` means there is a ring"),
+                )
             }
             #[cfg(not(all(target_os = "linux", feature = "async-io")))]
             Files::Completion => unreachable!("no completion queue off Linux"),
             Files::Blocking => InFlight::Done(Some(
-                worker::blocking_write(path, bytes, append, create).map(|()| Vec::new()),
+                worker::blocking_write(named, bytes, append, create).map(|()| Vec::new()),
             )),
         }
     }
@@ -1257,23 +1270,23 @@ pub mod io {
     }
 
     /// Read `path` whole, as a future.
-    pub fn reading(path: &Path) -> Reading {
+    pub fn reading(named: Named<'_>) -> Reading {
         Reading {
-            operation: begin_read(path),
+            operation: begin_read(named),
         }
     }
 
     /// Read `path` whole into `bytes`, as a future ([`begin_read_into`]).
-    pub fn reading_into(path: &Path, bytes: Vec<u8>) -> Reading {
+    pub fn reading_into(named: Named<'_>, bytes: Vec<u8>) -> Reading {
         Reading {
-            operation: begin_read_into(path, bytes),
+            operation: begin_read_into(named, bytes),
         }
     }
 
     /// Write `bytes` to `path`, as a future.
-    pub fn writing(path: &Path, bytes: &[u8], append: bool, create: bool) -> Reading {
+    pub fn writing(named: Named<'_>, bytes: &[u8], append: bool, create: bool) -> Reading {
         Reading {
-            operation: begin_write(path, bytes, append, create),
+            operation: begin_write(named, bytes, append, create),
         }
     }
 

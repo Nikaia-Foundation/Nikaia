@@ -63,7 +63,6 @@ use std::fs::File;
 use std::io;
 use std::io::{Read, Write};
 use std::os::fd::{FromRawFd, OwnedFd};
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
 use std::sync::Arc;
@@ -310,21 +309,20 @@ impl Ring {
     /// `read_many` above is the same operation for a caller that is going to
     /// wait for it anyway, and both are here because the ring is the same ring.
     ///
+    /// **`file` is opened by the caller**, `O_NONBLOCK` and to read (Nikaia
+    /// ADR-010 D1: the caller opens a name beneath its root, which a path
+    /// handed here would walk again). The flag keeps the read side of a FIFO
+    /// with no writer from waiting in `open` on the calling thread - the
+    /// thread that runs the program.
+    ///
     /// **`Ok(None)` for anything but a regular file** (Nikaia #2137): the
-    /// path is opened `O_NONBLOCK`, so the read side of a FIFO with no writer
-    /// does not wait in `open` on the calling thread - the thread that runs
-    /// the program. Such a file is handed back for the caller to read where
-    /// waiting is allowed: its descriptor cannot be kept, since a FIFO read
-    /// without the wait in `open` ends at once, empty, while no writer has
-    /// come. A regular file has the flag cleared again before it reaches the
-    /// ring, which would otherwise answer a read of an uncached page with
-    /// `EAGAIN`.
-    pub fn begin_read(&mut self, path: &Path) -> io::Result<Option<usize>> {
+    /// caller reads such a file where waiting is allowed, opening it again:
+    /// its descriptor cannot be kept, since a FIFO read without the wait in
+    /// `open` ends at once, empty, while no writer has come. A regular file
+    /// has the flag cleared again before it reaches the ring, which would
+    /// otherwise answer a read of an uncached page with `EAGAIN`.
+    pub fn begin_read(&mut self, file: File) -> io::Result<Option<usize>> {
         self.release_finished();
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(path)?;
         if !file.metadata()?.is_file() {
             return Ok(None);
         }
@@ -344,23 +342,17 @@ impl Ring {
         Ok(Some(slot))
     }
 
-    /// The same for a write.
+    /// The same for a write, to `file` the caller opened to write.
     ///
     /// `bytes` arrives by value for the reason [`Ring::write`] gives: it is the
     /// soundness rule, not a convenience.
-    pub fn begin_write(
-        &mut self,
-        path: &Path,
-        bytes: Vec<u8>,
-        append: bool,
-        create: bool,
-    ) -> io::Result<usize> {
+    pub fn begin_write(&mut self, file: File, bytes: Vec<u8>) -> usize {
         self.release_finished();
-        let slot = self.open_for_write(path, bytes, append, create)?;
+        let slot = self.write_job(file, bytes);
         self.claim(slot);
         self.submit_one(slot);
         let _ = self.ring.submit();
-        Ok(slot)
+        slot
     }
 
     /// Whether `slot` has finished, and what it came to if it has.
@@ -611,7 +603,11 @@ impl Ring {
             .truncate(!append)
             .create(create)
             .open(path)?;
-        Ok(self.take_slot(Job {
+        Ok(self.write_job(file, bytes))
+    }
+
+    fn write_job(&mut self, file: File, bytes: Vec<u8>) -> usize {
+        self.take_slot(Job {
             file,
             buf: bytes,
             at: 0,
@@ -619,7 +615,7 @@ impl Ring {
             outcome: None,
             kind: Kind::Write,
             owned: false,
-        }))
+        })
     }
 
     /// The first slot that is free. A slot with a submission outstanding is
@@ -997,9 +993,10 @@ mod tests {
         let path = scratch("in-flight");
         let _ = std::fs::remove_file(&path);
 
-        let slot = ring
-            .begin_write(&path, b"once\n".to_vec(), false, true)
-            .expect("begun");
+        let slot = ring.begin_write(
+            std::fs::File::create(&path).expect("opened"),
+            b"once\n".to_vec(),
+        );
         assert_eq!(ring.jobs[slot].as_ref().expect("held").outstanding, 1);
         assert!(
             !ring.submit_one(slot),

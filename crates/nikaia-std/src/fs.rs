@@ -194,12 +194,16 @@ fn resolve(path: &FilePath, root: &Root) -> Result<std::path::PathBuf, crate::io
         return Ok(path.to_path_buf());
     };
     // The name is written out only for the refusal (ADR-263 D3).
-    let outside = || crate::io::IoError::Outside(path.to_path_buf());
+    checked(path, dir).ok_or_else(|| crate::io::IoError::Outside(path.to_path_buf()))
+}
 
+/// [`resolve`] under `Root::Dir(dir)`: the name joined under `dir`, or `None`
+/// where it leaves it.
+fn checked(path: &FilePath, dir: &FilePath) -> Option<std::path::PathBuf> {
     // The root itself has to resolve. One that does not is not a directory a
     // name may be used under, and answering `Outside` for it is the fail-closed
     // direction ([ADR-010](../../../docs/specification/adr/adr-010.md) D1).
-    let base = std::fs::canonicalize(FilePath::new(dir)).map_err(|_| outside())?;
+    let base = std::fs::canonicalize(dir).ok()?;
 
     // **An absolute name gets the same treatment**: resolved, compared, and fine
     // where it lies inside. A relative one is joined under the root, which is
@@ -209,11 +213,299 @@ fn resolve(path: &FilePath, root: &Root) -> Result<std::path::PathBuf, crate::io
         true => path.to_path_buf(),
         false => base.join(path),
     };
-    let landed = climb(&joined).ok_or_else(outside)?;
-    match landed.starts_with(&base) {
-        true => Ok(joined),
-        false => Err(outside()),
+    climb(&joined)?.starts_with(&base).then_some(joined)
+}
+
+/// **A name and the root it is used under**, as a file is opened by it
+/// ([ADR-010](../../../docs/specification/adr/adr-010.md) D1, ADR-108 D3,
+/// ADR-platform-layer-v1).
+///
+/// [`resolve`] checks a name and hands back a path the operating system then
+/// walks again: two walks, and between them the name can be changed under
+/// the check. Opened from here, the check and the open are one: on Linux the
+/// root is opened and the name opened beneath it with `openat2` and
+/// `RESOLVE_BENEATH`, which refuses in the kernel every step that would
+/// leave the root. Where that call cannot answer the question D1 asks (a
+/// kernel without it, an absolute name, a `..`, a link that names an absolute
+/// path), the name is checked as [`resolve`] checks it and opened by the
+/// joined path, so the answer is the same on every path.
+#[derive(Clone, Copy)]
+pub struct Named<'a> {
+    name: &'a FilePath,
+    root: Option<&'a FilePath>,
+}
+
+impl<'a> Named<'a> {
+    /// `name` under `root`.
+    pub fn under(name: &'a FilePath, root: &'a Root) -> Self {
+        let root = match root {
+            Root::Dir(dir) => Some(dir.as_path()),
+            Root::Anywhere => None,
+        };
+        Named { name, root }
     }
+
+    /// The name as the program wrote it, for what an error names.
+    pub fn name(&self) -> &'a FilePath {
+        self.name
+    }
+
+    /// The same name, owned, for a thread that opens it later.
+    pub fn to_owned(&self) -> NamedBuf {
+        NamedBuf {
+            name: self.name.to_path_buf(),
+            root: self.root.map(FilePath::to_path_buf),
+        }
+    }
+
+    /// What the system knows of the file the name lands on, links followed,
+    /// as `std::fs::metadata` answers: the name opened beneath its root with
+    /// `O_PATH`, which reads nothing, and the handle asked. `None` where
+    /// [`resolve`] has to answer (off Linux, and where [`beneath`] says so).
+    fn stat(&self) -> Option<std::io::Result<std::fs::Metadata>> {
+        #[cfg(target_os = "linux")]
+        if let Some(dir) = self.root {
+            use rustix::fs::OFlags;
+            return beneath(dir, self.name, OFlags::PATH | OFlags::CLOEXEC)
+                .map(|done| std::fs::File::from(done?).metadata());
+        }
+        None
+    }
+
+    /// The file the name opens, as `how` says. A name that leaves its root is
+    /// an error [`crate::io::IoError::of`] reads as `Outside`.
+    pub fn open(&self, how: Opening) -> std::io::Result<std::fs::File> {
+        let Some(dir) = self.root else {
+            return how.options().open(self.name);
+        };
+        #[cfg(target_os = "linux")]
+        if let Some(done) = beneath(dir, self.name, how.flags()) {
+            return done.map(std::fs::File::from);
+        }
+        match checked(self.name, dir) {
+            Some(joined) => how.options().open(joined),
+            None => Err(std::io::Error::other(Left)),
+        }
+    }
+}
+
+/// A name with no root: the program answers for it (`Root::Anywhere`).
+impl<'a> From<&'a FilePath> for Named<'a> {
+    fn from(name: &'a FilePath) -> Self {
+        Named { name, root: None }
+    }
+}
+
+/// [`Named`], owned.
+#[derive(Clone)]
+pub struct NamedBuf {
+    name: std::path::PathBuf,
+    root: Option<std::path::PathBuf>,
+}
+
+impl NamedBuf {
+    /// The name, borrowed.
+    pub fn as_named(&self) -> Named<'_> {
+        Named {
+            name: &self.name,
+            root: self.root.as_deref(),
+        }
+    }
+}
+
+/// **How a [`Named`] is opened**: what `std::fs::OpenOptions` says, plus
+/// `O_NONBLOCK` where the platform has it.
+#[derive(Clone, Copy, Default)]
+pub struct Opening {
+    pub read: bool,
+    pub write: bool,
+    pub append: bool,
+    pub truncate: bool,
+    pub create: bool,
+    /// `O_NONBLOCK`: a FIFO's read side opens without waiting for a writer
+    /// (#2137). Ignored off Unix.
+    pub nonblock: bool,
+}
+
+impl Opening {
+    /// To read.
+    pub const READ: Opening = Opening {
+        read: true,
+        write: false,
+        append: false,
+        truncate: false,
+        create: false,
+        nonblock: false,
+    };
+
+    /// To write whole, `append` adding to what is there and `create` making the
+    /// file where it is not: what `fs::write` and the runtime's writes open.
+    pub fn writing(append: bool, create: bool) -> Opening {
+        Opening {
+            read: false,
+            write: true,
+            append,
+            truncate: !append,
+            create,
+            nonblock: false,
+        }
+    }
+
+    fn options(self) -> std::fs::OpenOptions {
+        let mut options = std::fs::OpenOptions::new();
+        options
+            .read(self.read)
+            .write(self.write)
+            .append(self.append)
+            .truncate(self.truncate)
+            .create(self.create);
+        #[cfg(unix)]
+        if self.nonblock {
+            std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+        }
+        options
+    }
+
+    /// The flags `open(2)` takes for what `options` says, as the standard
+    /// library computes them.
+    #[cfg(target_os = "linux")]
+    fn flags(self) -> rustix::fs::OFlags {
+        use rustix::fs::OFlags;
+        let mut flags = match (self.read, self.write || self.append) {
+            (true, true) => OFlags::RDWR,
+            (false, true) => OFlags::WRONLY,
+            _ => OFlags::RDONLY,
+        };
+        for (on, flag) in [
+            (self.append, OFlags::APPEND),
+            (self.truncate, OFlags::TRUNC),
+            (self.create, OFlags::CREATE),
+            (self.nonblock, OFlags::NONBLOCK),
+        ] {
+            if on {
+                flags |= flag;
+            }
+        }
+        flags | OFlags::CLOEXEC
+    }
+}
+
+/// **The refusal of a name that leaves its root**, carried inside a
+/// `std::io::Error` from where a file is opened to where the error is named
+/// ([`crate::io::IoError::of`] reads it as `Outside`).
+#[derive(Debug)]
+pub(crate) struct Left;
+
+impl std::fmt::Display for Left {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the name leaves its root")
+    }
+}
+
+impl std::error::Error for Left {}
+
+/// `name` opened beneath `dir` with `flags`, or `None` where the kernel's
+/// answer is not the one [`checked`] gives and the name has to be checked by
+/// it (ADR-platform-layer-v1: the platform call and its error mapping).
+///
+/// `RESOLVE_BENEATH` refuses with `EXDEV` an absolute name, a link to an
+/// absolute path and every `..` that steps out of the root, also one that
+/// would step back in; [`checked`] compares where the name lands, so those
+/// go to it. So do a kernel without `openat2` (`ENOSYS`, `EPERM` under a
+/// filter that refuses it), `EAGAIN` (a rename raced the walk) and any
+/// failure of a name with a `..`, whose walk [`checked`] does lexically.
+/// The root is opened as `canonicalize` reads it, links followed; one that
+/// does not open goes to [`checked`] as well, which answers for it.
+#[cfg(target_os = "linux")]
+fn beneath(
+    dir: &FilePath,
+    name: &FilePath,
+    flags: rustix::fs::OFlags,
+) -> Option<std::io::Result<std::os::fd::OwnedFd>> {
+    use rustix::fs::{CWD, Mode, OFlags, ResolveFlags, openat, openat2};
+    use rustix::io::Errno;
+    if name.as_os_str().is_empty() {
+        return None;
+    }
+    let root = openat(
+        CWD,
+        dir,
+        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .ok()?;
+    // **An absolute name is opened by what it names below the root**: the
+    // root's own name, links resolved, is read from its handle (one call,
+    // where `canonicalize` asks each component), and a name that starts with
+    // it is opened by the rest ([`below`]); one that does not goes to
+    // [`checked`].
+    let mut real = [const { std::mem::MaybeUninit::uninit() }; 4096];
+    let name = match name.is_absolute() {
+        false => name,
+        true => below(name, real_name(&root, &mut real)?)?,
+    };
+    // `openat2` refuses a mode where nothing is created (`EINVAL`), where
+    // `open` ignores it; `0o666` is the standard library's.
+    let mode = match flags.contains(OFlags::CREATE) {
+        true => Mode::from_raw_mode(0o666),
+        false => Mode::empty(),
+    };
+    match openat2(&root, name, flags, mode, ResolveFlags::BENEATH) {
+        Ok(fd) => Some(Ok(fd)),
+        Err(e) if [Errno::XDEV, Errno::NOSYS, Errno::PERM, Errno::AGAIN].contains(&e) => None,
+        Err(_)
+            if name
+                .components()
+                .any(|c| c == std::path::Component::ParentDir) =>
+        {
+            None
+        }
+        Err(e) => Some(Err(e.into())),
+    }
+}
+
+/// **The root's own name, links resolved**, read from its handle into `into`:
+/// `readlink` of `/proc/self/fd/N`, one call, into room nothing clears first. `None` where `/proc` is not
+/// there or the name does not fit, and [`checked`] answers instead.
+#[cfg(target_os = "linux")]
+fn real_name<'b>(
+    root: &std::os::fd::OwnedFd,
+    into: &'b mut [std::mem::MaybeUninit<u8>],
+) -> Option<&'b [u8]> {
+    const PROC: &[u8] = b"/proc/self/fd/";
+    let number = rustix::path::DecInt::from_fd(root);
+    let digits = number.as_bytes();
+    let mut link = [0u8; 40];
+    link[..PROC.len()].copy_from_slice(PROC);
+    link[PROC.len()..PROC.len() + digits.len()].copy_from_slice(digits);
+    let link = std::ffi::CStr::from_bytes_with_nul(&link[..PROC.len() + digits.len() + 1]).ok()?;
+    let room = into.len();
+    let (read, _) = rustix::fs::readlinkat_raw(rustix::fs::CWD, link, into).ok()?;
+    (read.len() < room).then_some(&*read)
+}
+
+/// **What an absolute `name` names below `real`**, the root's resolved name:
+/// the bytes after `real` and the `/` that follows it, `.` for the root
+/// itself. `real` has no `.`, `..`, doubled or trailing `/`, so a name that
+/// starts with it byte for byte lies below it component for component. `None`
+/// for a name that does not (a link to the root on the way, a `.`), and for
+/// one that ends in a `/`, which the rest would keep but [`checked`] reads
+/// as written; [`checked`] answers for both.
+#[cfg(target_os = "linux")]
+fn below<'n>(name: &'n FilePath, real: &[u8]) -> Option<&'n FilePath> {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = name.as_os_str().as_bytes();
+    if bytes.ends_with(b"/") {
+        return None;
+    }
+    let real = real.strip_suffix(b"/").unwrap_or(real);
+    let rest = bytes.strip_prefix(real)?;
+    let rest = match rest {
+        [] => b".".as_slice(),
+        [b'/', rest @ ..] => rest,
+        _ => return None,
+    };
+    Some(FilePath::new(std::ffi::OsStr::from_bytes(rest)))
 }
 
 /// `path` with every symlink followed and every `..` applied, for a name whose
@@ -292,8 +584,15 @@ fn climb(path: &FilePath) -> Option<std::path::PathBuf> {
 /// system call, so it does not go through the I/O reactor as a read does.
 pub fn exists(path: impl AsRef<FilePath>, root: &Root) -> Result<bool, crate::io::IoError> {
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    std::fs::exists(&resolved).map_err(|e| crate::io::IoError::of(e, asked))
+    let known = match Named::under(asked, root).stat() {
+        Some(known) => known,
+        None => std::fs::metadata(resolve(asked, root)?),
+    };
+    match known {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(crate::io::IoError::of(e, asked)),
+    }
 }
 
 /// **The absolute name, with every link, `.` and `..` resolved** (Part III
@@ -469,8 +768,11 @@ fn links_and_id(_known: &std::fs::Metadata) -> (u64, Option<(u64, u64)>) {
 /// What the system knows of the name, which [`Metadata`] holds.
 pub fn metadata(path: impl AsRef<FilePath>, root: &Root) -> Result<Metadata, crate::io::IoError> {
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    let known = std::fs::metadata(&resolved).map_err(|e| crate::io::IoError::of(e, asked))?;
+    let known = match Named::under(asked, root).stat() {
+        Some(known) => known,
+        None => std::fs::metadata(resolve(asked, root)?),
+    }
+    .map_err(|e| crate::io::IoError::of(e, asked))?;
     let modified = known
         .modified()
         .ok()
@@ -703,10 +1005,10 @@ pub async fn map(path: impl AsRef<FilePath>, root: &Root) -> Result<Mapped, crat
     // *held* is what the caller asked for and what is *used* is what the root
     // resolved it to, so a refusal names the name the program wrote.
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    let path = resolved.as_path();
     let named = |e| crate::io::IoError::of(e, asked);
-    let file = std::fs::File::open(path).map_err(named)?;
+    let file = Named::under(asked, root)
+        .open(Opening::READ)
+        .map_err(named)?;
     let map = if file.metadata().map_err(named)?.len() == 0 {
         Backing::Empty
     } else {
@@ -753,8 +1055,7 @@ pub async fn read_to_string(
     // it on every call was ~425 instructions a read spent on a message no
     // successful read reports.
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    let bytes = crate::rt::io::reading(&resolved)
+    let bytes = crate::rt::io::reading(Named::under(asked, root))
         .await
         .map_err(|e| crate::io::IoError::of(e, asked))?;
     text_named(bytes, || asked.display().to_string()).map(crate::block::Text::from)
@@ -770,10 +1071,10 @@ pub async fn read_to_string_into(
     into: crate::block::Text,
 ) -> Result<crate::block::Text, crate::io::IoError> {
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    let bytes = crate::rt::io::reading_into(&resolved, String::from(into).into_bytes())
-        .await
-        .map_err(|e| crate::io::IoError::of(e, asked))?;
+    let bytes =
+        crate::rt::io::reading_into(Named::under(asked, root), String::from(into).into_bytes())
+            .await
+            .map_err(|e| crate::io::IoError::of(e, asked))?;
     text_named(bytes, || asked.display().to_string()).map(crate::block::Text::from)
 }
 
@@ -838,8 +1139,7 @@ pub async fn read(
     root: &Root,
 ) -> Result<crate::bytes::Bytes, crate::io::IoError> {
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    crate::rt::io::reading(&resolved)
+    crate::rt::io::reading(Named::under(asked, root))
         .await
         .map(crate::bytes::Bytes::from)
         .map_err(|e| crate::io::IoError::of(e, asked))
@@ -890,8 +1190,7 @@ pub async fn write(
     // needs one to outlive the submission - which is the completion path, and
     // is `rt::uring`'s soundness rule rather than a convenience.
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    crate::rt::io::writing(&resolved, data.as_ref(), append, create)
+    crate::rt::io::writing(Named::under(asked, root), data.as_ref(), append, create)
         .await
         .map(|_| ())
         .map_err(|e| crate::io::IoError::of(e, asked))
@@ -946,7 +1245,7 @@ pub type Writer = crate::cleanup::CleanedSend<Buffered>;
 
 /// What a [`Writer`] holds: where the bytes go, and those not written yet.
 pub struct Buffered {
-    path: std::path::PathBuf,
+    named: NamedBuf,
     shown: String,
     held: Vec<u8>,
 }
@@ -962,7 +1261,7 @@ impl Buffered {
         if self.held.is_empty() {
             return Ok(());
         }
-        crate::rt::io::writing(&self.path, &self.held, true, true)
+        crate::rt::io::writing(self.named.as_named(), &self.held, true, true)
             .await
             .map_err(|e| crate::io::IoError::of(e, &self.shown))?;
         self.held.clear();
@@ -987,12 +1286,12 @@ impl crate::cleanup::CleanupSend for Buffered {
 /// with.
 pub async fn create(path: impl AsRef<FilePath>, root: &Root) -> Result<Writer, crate::io::IoError> {
     let shown = path.as_ref().display().to_string();
-    let path = resolve(path.as_ref(), root)?;
-    crate::rt::io::writing(&path, b"", false, true)
+    let named = Named::under(path.as_ref(), root);
+    crate::rt::io::writing(named, b"", false, true)
         .await
         .map_err(|e| crate::io::IoError::of(e, &shown))?;
     Ok(crate::cleanup::CleanedSend::new(Buffered {
-        path,
+        named: named.to_owned(),
         shown,
         held: Vec::new(),
     }))
@@ -1102,14 +1401,15 @@ pub fn open(
     truncate: bool,
 ) -> Result<File, crate::io::IoError> {
     let asked = path.as_ref();
-    let resolved = resolve(asked, root)?;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(write)
-        .append(append)
-        .create(create)
-        .truncate(truncate)
-        .open(&resolved)
+    let file = Named::under(asked, root)
+        .open(Opening {
+            read: true,
+            write,
+            append,
+            truncate,
+            create,
+            nonblock: false,
+        })
         .map_err(|e| crate::io::IoError::of(e, asked))?;
     Ok(crate::cleanup::CleanedSend::new(Opened {
         file,

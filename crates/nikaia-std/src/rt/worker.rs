@@ -22,7 +22,6 @@
 //! deadlocking.
 
 use std::io;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -43,7 +42,7 @@ pub(super) enum Op {
     /// A whole file, read on the worker thread with ordinary blocking calls -
     /// D3's fallback, for the machine that has no completion queue.
     Read {
-        path: PathBuf,
+        named: crate::fs::NamedBuf,
         reply: Sender<io::Result<Vec<u8>>>,
     },
     /// All of standard input, read on the worker thread
@@ -280,8 +279,8 @@ fn run(outbox: &Mutex<Receiver<Op>>, pending: &AtomicUsize) {
 /// whole point of `Op` being closed.
 fn perform(op: Op) {
     match op {
-        Op::Read { path, reply } => {
-            let _ = reply.send(std::fs::read(&path));
+        Op::Read { named, reply } => {
+            let _ = reply.send(read_whole(&named));
         }
         Op::Stdin { reply } => {
             use std::io::Read;
@@ -335,21 +334,28 @@ fn perform(op: Op) {
 /// reads - and no lowering asks for one, so the variant that would carry it is
 /// not written until something needs it.
 pub(super) fn blocking_write(
-    path: &std::path::Path,
+    named: crate::fs::Named<'_>,
     bytes: &[u8],
     append: bool,
     create: bool,
 ) -> io::Result<()> {
     use std::io::Write;
 
-    if !append && create {
-        return std::fs::write(path, bytes);
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .append(append)
-        .truncate(!append)
-        .create(create)
-        .open(path)?;
-    file.write_all(bytes)
+    named
+        .open(crate::fs::Opening::writing(append, create))?
+        .write_all(bytes)
+}
+
+/// A whole file, read as `std::fs::read` reads it: opened, sized, and read
+/// into a buffer of that size, the open waiting where a FIFO waits for its
+/// writer.
+fn read_whole(named: &crate::fs::NamedBuf) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+
+    let mut file = named.as_named().open(crate::fs::Opening::READ)?;
+    let size = file.metadata().map(|m| m.len() as usize).unwrap_or(0);
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(size).map_err(io::Error::other)?;
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
