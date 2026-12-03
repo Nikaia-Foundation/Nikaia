@@ -780,10 +780,12 @@ jobs:
   # their file names only, so it takes seconds after the slowest shard, and
   # runs for the x86 leg only: which programs the tests emit does not depend
   # on the architecture, and the ARM leg skips the samples, whose programs
-  # are in the list too.
+  # are in the list too. Only after every shard passed: a shard that failed
+  # or was cancelled may not have uploaded its dump, and its programs would
+  # read as checked by no test (the two entries 19bc9b1bc took off wrongly).
   sweep:
     needs: test
-    if: always() && inputs.arch == 'x64' && needs.test.result != 'skipped' && needs.test.result != 'cancelled'
+    if: inputs.arch == 'x64' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
