@@ -1340,7 +1340,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         None => None,
     }, || collections::BTreeMap::new().into());
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
-    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.slice_extends.insert(id_of(nikaia_std::index::get(&args, 0)) as i64); }
+    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) {
+        state.facts.slice_extends.insert(id_of(nikaia_std::index::get(&args, 0)) as i64);
+        check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
+        state.facts.list_indices.insert(id_of(receiver) as i64);
+    }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {

@@ -775,6 +775,12 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
             state.facts.list_indices.insert(id_of(receiver) as i64)
         }
     }
+    // **And the count of a `reserve`** (ADR-collections-v4 D45): a negative
+    // one stops the program, a check dropped where the walk proves it is
+    // not, keyed by its receiver as an append is.
+    if name == "reserve" && args.len() == 1 && check_core_method_a_list(on) {
+        state.facts.list_indices.insert(id_of(receiver) as i64)
+    }
     // **A `Bytes` is cut by a set through `std`'s own `split`** (ADR-375 D3).
     let bytes = match on {
         Ty::Named { name, args, .. } => args.len() == 0 && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),

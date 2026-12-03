@@ -3917,7 +3917,7 @@ fn check_core_is_the_name(world: ref CheckWorld, expr: ref Expr, name: ref Strin
 /// it in place or hands out an element, never the list's memory itself
 /// (`clone`, `split_off`, `into_iter` and the rest are not here).
 fn check_core_kept_method(method: ref String) -> bool sync {
-    return method == "len" || method == "is_empty" || method == "push" || method == "pop" || method == "get" || method == "first" || method == "last" || method == "contains" || method == "iter" || method == "iter_mut" || method == "sort" || method == "sort_by" || method == "sort_by_key" || method == "reverse" || method == "clear" || method == "insert" || method == "remove" || method == "swap" || method == "truncate" || method == "extend" || method == "join" || method == "resize" || method == "retain" || method == "dedup"
+    return method == "len" || method == "is_empty" || method == "push" || method == "pop" || method == "get" || method == "first" || method == "last" || method == "contains" || method == "iter" || method == "iter_mut" || method == "sort" || method == "sort_by" || method == "sort_by_key" || method == "reverse" || method == "clear" || method == "insert" || method == "remove" || method == "swap" || method == "truncate" || method == "extend" || method == "join" || method == "resize" || method == "reserve" || method == "retain" || method == "dedup"
 }
 
 /// Whether a method of a text keeps it where it is: it reads it or changes

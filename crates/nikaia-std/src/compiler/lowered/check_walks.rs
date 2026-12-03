@@ -88,6 +88,70 @@ pub(crate) fn check_walks_named_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     count
 }
 
+pub(crate) fn check_walks_taken_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[String]) -> i64 {
+    let count = block.stmts.len() as i64;
+    let mut index: i64 = 0;
+    for stmt in block.stmts.iter() {
+        if index > at && check_walks_stmt_takes(world, &stmt.node, names) { return index; }
+        index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+    }
+    count
+}
+
+pub(crate) fn check_walks_stmt_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
+    match stmt {
+        Stmt::Let { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Comptime { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Expr(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Emit(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Assign { target, value, .. } => check_walks_expr_takes(world, target, names) || check_walks_expr_takes(world, value, names),
+        Stmt::Return(value) => check_walks_expr_takes(world, match value { Some(__nikaia_value) => __nikaia_value, None => return false }, names),
+        Stmt::For { iter, .. } => check_walks_expr_takes(world, iter, names),
+        Stmt::While { cond, .. } => check_walks_expr_takes(world, cond, names),
+        Stmt::Break => false,
+        Stmt::Continue => false,
+    }
+}
+
+pub(crate) fn check_walks_block_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, names: &[String]) -> bool {
+    for stmt in block.stmts.iter() { if check_walks_stmt_takes(world, &stmt.node, names) { return true; } }
+    false
+}
+
+pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &[String]) -> bool {
+    match expr {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            if check_walks_expr_takes(world, cond, names) { return true; }
+            let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return check_walks_block_takes(world, then_branch, names) && check_walks_block_takes(world, other, names);
+        },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            if check_walks_expr_takes(world, value, names) { return true; }
+            if arms.is_empty() { return false; }
+            for arm in arms.iter() { if !check_walks_expr_takes(world, &arm.body, names) { return false; } }
+            return true;
+        },
+        Expr::Block(inner, _) => { return check_walks_block_takes(world, inner, names); },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return check_walks_expr_takes(world, guarded, names); },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return check_walks_expr_takes(world, value, names); },
+        _ => { },
+    }
+    let children = check_visit_children(expr);
+    if children.is_empty() {
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        names_in(expr, world.words, &mut seen);
+        for name in names.iter() { if seen.contains(nikaia_std::index::as_text(&name)) { return true; } }
+        return false;
+    }
+    for child in children.iter() {
+        let child = *child;
+        if check_walks_expr_takes(world, child, names) { return true; }
+    }
+    false
+}
+
 pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
     if names.len() != 1 { return false; }
     match stmt {
@@ -127,15 +191,16 @@ pub(crate) fn check_walks_child_window(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             continue;
         }
-        let late = check_walks_named_after(world, block, at, &names);
         if !nikaia_std::index::or(deferred, || false) {
             let here = match world.here.spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let late = check_walks_taken_after(world, block, at, &names);
             let mut until: i64 = 4611686018427387904i64;
             if late < count { until = unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span.start as i64; }
             return Some(CheckWalksWindow { span: Span { start: here.start, end: here.end }, until });
         }
+        let late = check_walks_named_after(world, block, at, &names);
         if late >= count || !check_walks_starts_the_handle(world, &unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.node, &names) { return None; }
-        let after = check_walks_named_after(world, block, late, &names);
+        let after = check_walks_taken_after(world, block, late, &names);
         let mut until: i64 = 4611686018427387904i64;
         if after < count { until = unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.span.start as i64; }
         return Some(CheckWalksWindow { span: unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span.clone(), until });

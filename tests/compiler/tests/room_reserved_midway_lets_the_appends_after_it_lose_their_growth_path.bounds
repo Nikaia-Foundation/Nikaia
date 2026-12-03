@@ -1,0 +1,26 @@
+bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika: 15 indexes, 14 proved; 10 operations, 10 proved
+    10  n - n / 5                       proved
+    13  out.reserve(4 * ((n - i) / 5))  proved
+    13  4 * ((n - i) / 5)               proved
+    13  n - i                           proved
+    14  i + 5                           proved
+    15  chars[i]                        proved
+    16  out.push(chars[i])              proved
+    16  chars[i]                        proved
+    17  out.push(chars[i + 1])          proved
+    17  chars[i + 1]                    proved
+    17  i + 1                           proved
+    18  out.push(chars[i + 2])          proved
+    18  chars[i + 2]                    proved
+    18  i + 2                           proved
+    19  out.push(chars[i + 3])          proved
+    19  chars[i + 3]                    proved
+    19  i + 3                           proved
+    20  i += 5                          proved
+    23  (…) + 1                         proved
+    23  chars[i]                        proved
+    27  i += 1                          proved
+    34  out.reserve(2)                  proved
+    35  out.push(k)                     proved
+    36  out.push(k)                     proved
+    45  t[2]                            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

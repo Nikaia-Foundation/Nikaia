@@ -5068,6 +5068,19 @@ touches = []
 keeps = ["value"]
 signature = "[T](mut self: ref Vec[T], length: i64, value: T)"
 
+# **Room for more items, nothing filled** (ADR-collections-v4 D45, #3125):
+# Rust's `reserve`, with its amortising growth; the length and the items
+# stay. The count is converted as `insert`'s position is (ADR-chain-loop-v2
+# D8): a negative one stops the program, unless the bounds walk proves it
+# is not (ADR-prover-checks-v1 D13).
+# Make room for at least `more` items beyond the length, writing none.
+[fn."Vec::reserve"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](mut self: ref Vec[T], more: i64)"
+
 # **The way to join two lists** (0.0.234): what `NK1191`'s help names where a
 # program wrote `a + b`. It was reached before only because a method nothing
 # describes fails open.
