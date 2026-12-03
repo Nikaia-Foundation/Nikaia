@@ -26,7 +26,7 @@ pub fn fmt_holds(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64) t
 			if !name.ends_with(".nika") || name.starts_with("target/") || name.contains("/target/") || name.starts_with(".") || name.contains("/.") { continue }
 			let whole = f"{dir}/{name}"
 			let mut left = false
-			for prefix in leave.clone() { if whole.starts_with(prefix) { left = true } }
+			for prefix in leave { if whole.starts_with(prefix) { left = true } }
 			if !left { names.push(whole) }
 		}
 	}
