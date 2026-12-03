@@ -2401,7 +2401,17 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
                 return bounding_ensured(walk, ensured, args, facts, context, program, words);
             }
         },
-        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words); },
+        Expr::Binary { op, lhs, rhs, span, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op == BinaryOp::BitAnd {
+                let mask = match bounding_mask(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => match bounding_mask(walk, lhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+                let (name, v) = bounding_defined(walk, "masked");
+                ({ let __nikaia_arg1 = mask_facts(&mut walk.arena, v, mask); walk.defining.insert(name, __nikaia_arg1) });
+                return Some(v);
+            }
+            if *op == BinaryOp::Shr { return bounding_shifted(walk, lhs, rhs, span.start as i64, facts, context, program, words); }
+            return bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words);
+        },
         Expr::Block(block, _) => {
             let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
             if last < 0 { return None; }
@@ -2958,7 +2968,7 @@ pub(crate) fn bounding_combined(walk: &mut BoundsWalk, op: &BinaryOp, l: i64, r:
 pub(crate) fn bounding_reads_own(walk: &BoundsWalk, term: i64) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(term, &mut read);
-    for name in read.iter() { if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") { return true; } }
+    for name in read.iter() { if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") || name.starts_with("masked#") { return true; } }
     false
 }
 
@@ -3006,6 +3016,33 @@ pub(crate) fn bounding_halved(walk: &mut BoundsWalk, l: i64, r: i64) -> Option<i
     let to_above = walk.arena.le(l, up);
     walk.defining.insert(name, vec![from_below, to_above]);
     Some(q)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_shifted(walk: &mut BoundsWalk, lhs: &Expr, rhs: &Expr, at: i64, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let r = match bounding_lin(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let k = match walk.arena.constant(r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ty = nikaia_std::index::or(*nikaia_std::index::get(&context.shifts, &at), || "");
+    let width = nikaia_std::index::or(bounding_bits(ty), || 0);
+    let mut top: Option<i64> = None;
+    if ty.starts_with('u') && k >= 1 && k < width && unsafe { nikaia_std::proven::sub::<i64>(width, k) } <= 62 { top = Some((1 << unsafe { nikaia_std::proven::sub::<i64>(width, k) }) - 1); }
+    let l = bounding_lin(walk, lhs, facts, context, program, words);
+    if l.is_some() && (k == 0 || top.is_none()) { return bounding_halved(walk, nikaia_std::index::or(l, || 0), r); }
+    let most = match top { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut name = String::from("");
+    let mut v: i64 = 0;
+    if l.is_some() && k <= 62 {
+        v = match bounding_halved(walk, nikaia_std::index::or(l, || 0), r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        name = format!("shifted#{}", walk.codes - 1);
+    } else {
+        let (made, fresh) = bounding_defined(walk, "shifted");
+        name = made;
+        v = fresh;
+    }
+    let mut held = nikaia_std::index::or(walk.defining.remove(nikaia_std::index::as_text(&name)), || vec![].into());
+    held.extend(mask_facts(&mut walk.arena, v, most));
+    walk.defining.insert(name, held);
+    Some(v)
 }
 
 pub(crate) fn bounding_flipped(walk: &mut BoundsWalk, l: i64) -> i64 {

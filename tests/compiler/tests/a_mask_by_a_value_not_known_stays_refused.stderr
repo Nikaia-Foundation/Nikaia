@@ -1,0 +1,10 @@
+error[NK1300]: `assert(len <= 1023)` is not proved: nothing before it shows it.
+  --> tests/a_mask_by_a_value_not_known_stays_refused.nika:6:5
+   |
+ 6 |     assert(len <= 1023)
+   |     ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+1 type error
