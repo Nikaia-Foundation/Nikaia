@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1590 (Draft)
+**Version:** 0.0.1591 (Draft)
 **Date:** 2026-12-03
 
 ---
