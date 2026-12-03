@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1596] — 2026-12-03
+
+**Builders' changes (#3038, #991)**
+- Removed: the build switch `user-parallelism` (manifest `[build]`, `--user-parallelism`, `NIKAIA_USER_PARALLELISM`); a manifest naming it is refused and pointed to `user-pool = 1` in `nikaia-runtime.toml` (ADR-threads-v1 D1, D2). A program is built once.
+- Removed: the overlap block, spawn fn and task::scope are gone (warned since #990); overlap and spawn are ordinary names again, and NK2123, NK2124, NK2125 are retired. Use an async group or async(detached).
+
 ## [0.0.1595] — 2026-12-03
 
 **check --tethers: the package's own units are emitted on every core, taken in unit order (#3112)**
