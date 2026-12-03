@@ -18,11 +18,18 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let sysroot = process::run("rustc", ["--print", "sysroot"]).stdout.trim().clone()
-	let name = process::run("basename", [sysroot.clone()]).stdout.trim().clone()
+	// An absolute path from outside starts with `/`, which `process::run` refuses as an
+	// argument (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
+	let below = sysroot.strip_prefix("/") ?? ""
+	if !process::is_operand(below) {
+		eprintln("the toolchain's place is not an absolute path")
+		process::exit(2)
+	}
+	let name = process::run("basename", [below.clone()]; dir: "/").stdout.trim().clone()
 	let home = tmp.join("home")
 	process::run("mkdir", ["-p", f"{home.path().to_text()}/.rustup/toolchains", f"{tmp.path().to_text()}/a", f"{tmp.path().to_text()}/b"])
 	// Hard links: a copy of the toolchain at another path, at no cost.
-	let copied = process::run("cp", ["-al", sysroot, f"{home.path().to_text()}/.rustup/toolchains/{name}"])
+	let copied = process::run("cp", ["-al", below.clone(), f"{home.path().to_text()}/.rustup/toolchains/{name}"]; dir: "/")
 	if !copied.ok {
 		println(copied.stderr.trim())
 		process::exit(1)
