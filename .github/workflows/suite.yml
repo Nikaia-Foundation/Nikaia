@@ -500,10 +500,13 @@ jobs:
       # without `src/compiler` (the `compiler` feature, off in a program's
       # `std`, #723), so a push that changes only the compiler hits exactly.
       # A near tree (another std) is restored too: Cargo rebuilds only the
-      # path crates, never the registry ones.
+      # path crates, never the registry ones. `heavy-rest` restores it too:
+      # its one test builds `examples/hello-http`, which links this `std`,
+      # and built cold that took 33 s of the test's 34 (20 s per test at
+      # most, owner 2026-12-03).
       - name: Name the program std
         id: rlib-key
-        if: startsWith(matrix.shard, 'compiler-')
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-rest'
         run: |
           echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
           # Every source is older than this; every unit Cargo builds in this
@@ -512,7 +515,7 @@ jobs:
 
       - name: Restore the program std
         id: rlib
-        if: startsWith(matrix.shard, 'compiler-')
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-rest'
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
