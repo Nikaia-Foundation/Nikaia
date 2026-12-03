@@ -499,6 +499,32 @@ impl<T> DerefMut for List<T> {
     }
 }
 
+// SAFETY: each method is the held `Vec`'s own, so a list meets `Room`'s
+// guarantee as `Vec` does: `proven_index::push` and `extend` append into its
+// room (ADR-prover-checks-v1 D13), never past it, and never grow it.
+unsafe impl<T> proven_index::Room<T> for List<T> {
+    #[inline(always)]
+    fn length(&self) -> usize {
+        self.items().len()
+    }
+
+    #[inline(always)]
+    fn room(&self) -> usize {
+        self.items().capacity()
+    }
+
+    #[inline(always)]
+    fn start(&mut self) -> *mut T {
+        self.items_mut().as_mut_ptr()
+    }
+
+    #[inline(always)]
+    unsafe fn set_length(&mut self, length: usize) {
+        // SAFETY: the caller's guarantee is `set_len`'s.
+        unsafe { self.items_mut().set_len(length) }
+    }
+}
+
 impl<T> Borrow<[T]> for List<T> {
     #[inline]
     fn borrow(&self) -> &[T] {
@@ -845,6 +871,23 @@ mod tests {
         let tail = placed.split_off(49);
         assert_eq!((placed.len(), tail.as_slice()), (49, &[96, 98][..]));
         assert!(!tail.is_outside());
+    }
+
+    #[test]
+    fn a_proved_append_writes_into_the_room_in_a_block_and_outside() {
+        let block = Block::default();
+        let _in = enter(&block);
+        for place in [Place::Outside, Place::Block] {
+            let mut xs: List<u8> = List::with_capacity_in(6, place);
+            // SAFETY: 0 + 1 <= 6, 1 + 4 <= 6, 5 + 1 <= 6.
+            unsafe {
+                proven_index::push(&mut xs, 1);
+                proven_index::extend(&mut xs, &[2, 3, 4, 5]);
+                proven_index::push(&mut xs, 6);
+            }
+            assert_eq!(xs.as_slice(), &[1, 2, 3, 4, 5, 6]);
+            assert_eq!(xs.place(), place);
+        }
     }
 
     #[test]

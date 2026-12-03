@@ -757,6 +757,23 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
                 state.facts.slice_extends.insert(id_of(args[0]) as i64)
             }
         }
+        // **An append into room the list has is a candidate for a proof**
+        // (ADR-prover-checks-v1 D13), keyed by its receiver as a word read
+        // is: one copied in one run, `proven::extend` where proved.
+        if plain_items && (a_cut || written_out) {
+            state.facts.list_indices.insert(id_of(receiver) as i64)
+        }
+    }
+    // **And a `push` onto a list of plain values** (D13): `proven::push`
+    // where proved.
+    if name == "push" && args.len() == 1 {
+        let plain_list = match on {
+            Ty::Named { name: list, args: held, .. } => (list == "Vec" || list == "List") && held.len() == 1 && a_copy_by_value(held[0]),
+            else => false,
+        }
+        if plain_list {
+            state.facts.list_indices.insert(id_of(receiver) as i64)
+        }
     }
     // **A `Bytes` is cut by a set through `std`'s own `split`** (ADR-375 D3).
     let bytes = match on {
