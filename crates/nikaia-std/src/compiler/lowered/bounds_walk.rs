@@ -2742,6 +2742,11 @@ pub(crate) fn bounding_derived_asked(walk: &mut BoundsWalk, expr: &Expr, name: &
     if (args.len() as i64) == callee.params.len() as i64 {
         for k in 0..callee.claims.len() as i64 {
             let claim = (*unsafe { nikaia_std::proven::read(&callee.claims, (k) as usize) }).clone();
+            if claim.room {
+                let goal = match bounding_room_claim_at(walk, &callee.params, &claim, args, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if bounding_proves_as(walk, facts, goal, &mut *ask, true) { proved.insert(k); }
+                continue;
+            }
             let mut given: Vec<i64> = vec![];
             let mut left_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut right_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2774,6 +2779,25 @@ pub(crate) fn bounding_derived_asked(walk: &mut BoundsWalk, expr: &Expr, name: &
         }
         walk.proven.derived.insert(node, kept);
     } else { walk.proven.derived.insert(node, proved); }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_room_claim_at(walk: &mut BoundsWalk, params: &[String], claim: &DerivedClaim, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut handed: Option<String> = None;
+    let mut count = walk.arena.int(claim.offset);
+    for k in 0..params.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == claim.right { handed = path_of(nikaia_std::index::get(&args, (k) as usize), words); }
+        if claim.left != "" && *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == claim.left {
+            let left = match bounding_lin(walk, nikaia_std::index::get(&args, (k) as usize), facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            count = walk.arena.add(count, left);
+        }
+    }
+    let list = match handed { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&list)))) { return None; }
+    let len = bounding_length_named(walk, &list, true);
+    let room = walk.arena.var(&capacity_of(&list));
+    let grown = walk.arena.add(len, count);
+    Some(walk.arena.le(grown, room))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2867,6 +2891,20 @@ pub(crate) fn bounding_derived_entry(walk: &mut BoundsWalk, facts: &mut BoundsFa
     let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
     let held = match *nikaia_std::index::get(&context.around.derived.entry, &key) { Some(__nikaia_value) => __nikaia_value, None => return };
     for claim in held.iter() {
+        if claim.room {
+            walk.typed.insert(length_of(&claim.right), String::from("i64"));
+            let len = walk.arena.var(&length_of(&claim.right));
+            let room = walk.arena.var(&capacity_of(&claim.right));
+            let offset = walk.arena.int(claim.offset);
+            let mut grown = walk.arena.add(len, offset);
+            if claim.left != "" {
+                let left = walk.arena.var(&claim.left);
+                grown = walk.arena.add(grown, left);
+            }
+            let fact = walk.arena.le(grown, room);
+            bounding_push(&walk, facts, fact);
+            continue;
+        }
         let left = if claim.left == "" { walk.arena.int(0) } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
         let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else if claim.length {
             walk.typed.insert(length_of(&claim.right), String::from("i64"));
@@ -3086,6 +3124,13 @@ pub(crate) fn bounding_reads_own(walk: &BoundsWalk, term: i64) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(term, &mut read);
     for name in read.iter() { if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") || name.starts_with("masked#") { return true; } }
+    false
+}
+
+pub(crate) fn bounding_reads_element(walk: &BoundsWalk, term: i64) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    walk.arena.variables(term, &mut read);
+    for name in read.iter() { if name.contains('[') { return true; } }
     false
 }
 
@@ -5354,7 +5399,7 @@ pub(crate) fn bounding_let(walk: &mut BoundsWalk, names: &[winnow_grammar::Symbo
     bounding_settle(walk, facts);
     let unwrapped = bounding_unwrapped(value);
     let mut value_range: Option<Range> = None;
-    if value_lin.is_none() || bounding_reads_own(&walk, nikaia_std::index::or(value_lin, || 0)) {
+    if value_lin.is_none() || bounding_reads_own(&walk, nikaia_std::index::or(value_lin, || 0)) || bounding_reads_element(&walk, nikaia_std::index::or(value_lin, || 0)) {
         let range = nikaia_std::index::or(bounding_range(walk, value, &facts, context, program, words, &mut &mut *ask), || Range::open());
         if range.is_bounded() { value_range = Some(range); }
     }
@@ -7060,10 +7105,11 @@ pub(crate) fn bounding_method(walk: &mut BoundsWalk, facts: &mut BoundsFacts, na
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             walk.arena.variables(by, &mut read);
             if !read.contains(nikaia_std::index::as_text(&length)) {
-                bounding_shift(walk, facts, &length, by);
                 let len = walk.arena.var(&length);
                 let zero = walk.arena.int(0);
                 let fact = walk.arena.ge(len, zero);
+                bounding_push(&walk, facts, fact);
+                bounding_shift(walk, facts, &length, by);
                 bounding_push(&walk, facts, fact);
                 return;
             }

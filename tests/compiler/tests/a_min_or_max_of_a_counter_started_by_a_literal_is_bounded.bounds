@@ -1,0 +1,6 @@
+bounds in tests/a_min_or_max_of_a_counter_started_by_a_literal_is_bounded.nika: 2 indexes, 2 proved; 3 operations, 1 proved
+    10  chars[from]    proved
+    21  i + 1          proved
+    23  s += …         checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    23  chars[from]    proved
+    25  i += k.max(1)  checked: a call's result, which the walk knows nothing of (#382)

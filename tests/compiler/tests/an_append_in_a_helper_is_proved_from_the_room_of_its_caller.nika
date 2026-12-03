@@ -1,0 +1,48 @@
+// An append in a helper that takes the list `mut` is proved from the room
+// its callers leave (ADR-prover-checks-v1 D13, across a call, #3126): every
+// call proves `out.len() + k <= out.capacity()`, a derived precondition, and
+// the helper's `out.push(1)` is proved under it. A helper one of whose calls
+// leaves too little room keeps its append checked.
+
+fn fill(mut out: Vec[u8], k: i64) {
+    let mut i = 0
+    while i < k {
+        out.push(1)
+        i += 1
+    }
+}
+
+fn three(mut out: Vec[u8]) {
+    out.push(1)
+    out.push(2)
+    out.push(3)
+}
+
+fn short(mut out: Vec[u8], k: i64) {
+    let mut i = 0
+    while i < k {
+        out.push(2)
+        i += 1
+    }
+}
+
+pub fn caller(k: i64) -> Vec[u8] {
+    let mut out: Vec[u8] = Vec(capacity: k.max(0) + 3)
+    fill(out, k)
+    let mut more: Vec[u8] = Vec(capacity: 3)
+    three(more)
+    out.extend(more)
+    return out
+}
+
+pub fn tight(k: i64) -> Vec[u8] {
+    let mut out: Vec[u8] = Vec(capacity: 1)
+    short(out, k)
+    return out
+}
+
+fn main() throws {
+    let c = caller(3)
+    let t = tight(3)
+    println(f"{c.len()} {t.len()}")
+}

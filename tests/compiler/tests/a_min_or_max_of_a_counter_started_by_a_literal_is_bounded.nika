@@ -1,0 +1,33 @@
+// `i.max(0)` of a counter `let mut i = 0` starts is a whole number the walk
+// bounds by its two sides, as `k.max(0)` of an `i64` parameter is (#3156):
+// the checker hands the walk the type the uses decide for it.
+
+pub fn first(chars: Vec[u8]) -> i64 {
+    let n = chars.len()
+    let i = 0
+    let from = i.max(0)
+    if from < n {
+        return chars[from] as i64
+    }
+    return 0
+}
+
+pub fn last(chars: Vec[u8], k: i64) -> i64 {
+    let n = chars.len()
+    let mut s = 0
+    let mut i = 0
+    while i < n {
+        let from = i.max(0)
+        let to = (i + 1).min(n)
+        if from < to {
+            s += chars[from] as i64
+        }
+        i += k.max(1)
+    }
+    return s
+}
+
+fn main() throws {
+    let c: Vec[u8] = [2, 1, 2, 1, 0, 5]
+    println(f"{first(c)} {last(c, 2)}")
+}

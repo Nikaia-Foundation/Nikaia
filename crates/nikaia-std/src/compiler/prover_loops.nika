@@ -33,6 +33,12 @@ pub struct LoopRecord {
     /// constant: each stays on one side of its start, either way, a guess
     /// proved or dropped as any is (D4).
     pub ranged: collections::BTreeSet[String],
+    /// **The state names a turn moves one way only by amounts the path made
+    /// up** (ADR-361 D13, a name that only grows keeps its start, #3155):
+    /// `i += len` with `len` read from the data, `true` where every amount
+    /// adds, `false` where every one takes away. A guess of its side of its
+    /// start, which the walk checks as any (D4).
+    pub grows: collections::BTreeMap[String, bool],
     /// **A `for` over a range's binding** (ADR-361 D1), the last state
     /// name: it starts at the range's start and goes up by one each turn.
     /// Empty for a `while`.
@@ -251,8 +257,13 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
             exits.push(logic::LgExit { kind: end.kind.clone(), relation: arena.and(parts) })
         }
     }
+    let mut grows: collections::BTreeMap[String, bool] = collections::BTreeMap()
     for name in unsteady {
         steps.remove(name)
+        if !ranged.contains(name) {
+            let up = loop_one_way(arena, name, kept_turns) ?? continue
+            grows.insert(name.clone(), up)
+        }
     }
     let mut step = arena.boolean(false)
     if !turns.is_empty() {
@@ -283,7 +294,56 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
         }
     }
     let problem = logic::LgLoop { state: state.clone(), fixed: fixed, entry: entry, condition: condition, step: step, exits: exits, goals: [] }
-    return LoopRecord { start: start, problem: problem, steps: steps, ranged: ranged, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [], past: collections::BTreeMap() }
+    return LoopRecord { start: start, problem: problem, steps: steps, ranged: ranged, grows: grows, counter: counter.clone(), turns: kept_turns, asserts: asserts, guard: [], past: collections::BTreeMap() }
+}
+
+/// **Which way a turn moves `name`, where it adds amounts the path made up**
+/// (ADR-361 D13, #3155): on every path that ends a turn, `name` plus a sum
+/// of names made up on the path (`len~7`, a `let` read from the data) and a
+/// constant, of one sign where each made-up name is large: `true` up,
+/// `false` down; none where a path reads another name, sets `name` anew or
+/// the paths go both ways. Only a guess's direction - the walk checks the
+/// guess with what it knows of each amount, so `i += x - 1` offers `i >=
+/// i@` and drops it where `x` may be `0`.
+fn loop_one_way(mut arena: logic::TermArena, name: ref String, turns: ref Vec[LoopTurn]) -> bool? {
+    let here = arena.var(name)
+    let mut up = false
+    let mut down = false
+    let mut made_up = false
+    for turn in turns {
+        let value = turn.values[name] ?? return null
+        let difference = arena.sub(value, here)
+        let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+        arena.variables(difference, read)
+        let mut large: collections::BTreeMap[String, i64] = collections::BTreeMap()
+        let mut moved: collections::BTreeMap[String, i64] = collections::BTreeMap()
+        for n in read {
+            if n == name {
+                large.insert(n.clone(), 1000)
+                moved.insert(n.clone(), 5000)
+            } else if n.contains("~") {
+                made_up = true
+                large.insert(n.clone(), 1000)
+                moved.insert(n.clone(), 1000)
+            } else {
+                return null
+            }
+        }
+        let a = arena.int_value(difference, large) ?? return null
+        let b = arena.int_value(difference, moved) ?? return null
+        if a != b {
+            return null
+        }
+        if a > 0 {
+            up = true
+        } else if a < 0 {
+            down = true
+        }
+    }
+    if !made_up || up == down {
+        return null
+    }
+    return up
 }
 
 /// Whether what a turn adds to `name` reads the result of a `min` or `max`
@@ -996,6 +1056,17 @@ fn loop_candidates(mut arena: logic::TermArena, record: ref LoopRecord, proved: 
             found.push((arena.le(here, before), "closed forms"))
         }
     }
+    // A name a turn moves one way by amounts read from the data keeps its
+    // start (ADR-361 D13, #3155).
+    for (name, up) in record.grows {
+        let here = arena.var(name)
+        let before = arena.var(loop_before_name(name, start))
+        if up {
+            found.push((arena.ge(here, before), "closed forms"))
+        } else {
+            found.push((arena.le(here, before), "closed forms"))
+        }
+    }
     // A name a `min` or `max` moves stays on one side of its start, either
     // way (#3085): `pos += (n - pos).min(4)` under `pos < n` goes up.
     for name in record.ranged {
@@ -1617,13 +1688,20 @@ fn loop_atoms(mut arena: logic::TermArena, c: i64, negated: bool, mut out: Vec[i
 /// **A `let` that binds a whole number**: its type says so, or its value
 /// is a cast into one.
 fn loop_whole_let(ty: ref Type?, value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool sync {
-    let declared = ty ?? {
-        return match value {
-            Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
-            else => false,
-        }
-    }
+    let declared = ty ?? return loop_whole_value(value, words)
     return declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+/// Whether `value` is a cast to a whole number, or a sum, difference or
+/// product with one (#3155): `(chars[i] as i64) + 1` is an `i64`, since
+/// both sides of an operator have one type.
+fn loop_whole_value(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool sync {
+    return match value {
+        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
+        Expr::Binary { op, lhs, rhs, .. } => (op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul)
+            && (loop_whole_value(lhs, words) || loop_whole_value(rhs, words)),
+        else => false,
+    }
 }
 
 /// `k · (name - start)`, written as plainly as the start allows: a start

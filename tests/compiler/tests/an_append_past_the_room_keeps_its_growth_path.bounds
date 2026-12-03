@@ -1,9 +1,12 @@
-bounds in tests/an_append_past_the_room_keeps_its_growth_path.nika: 6 indexes, 3 proved; 1 operations, 1 proved
+bounds in tests/an_append_past_the_room_keeps_its_growth_path.nika: 8 indexes, 5 proved; 1 operations, 1 proved
      8  out.push(x)  proved
      9  out.push(x)  proved
+    15  out.push(1)  proved
+    16  out.push(2)  proved
     21  out.push(0)  proved
     32  j += 1       proved
     40  three[2]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     42  four[3]      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     44  grown[3]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+  derived  fill: out.len() + 2 <= out.capacity(), proved at the calls on lines 22
   derived  grown_unproved: 0 <= k, proved at the calls on lines 43

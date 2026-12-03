@@ -1,0 +1,35 @@
+// A segment copied with `extend` and patched by index inside a loop whose
+// counter steps by a length read from the data (#3156): the counter keeps its
+// start (ADR-361 D13), `from` and `to` are clamped into the list, and past
+// `out.extend(chars[from..<to])` the patch `out[at + g]` lies inside, so
+// every row is proved, as the same lines outside a loop are.
+
+pub fn seg(chars: Vec[u8]) -> Vec[u8] {
+    let n = chars.len()
+    let mut out: Vec[u8] = Vec(capacity: n)
+    let mut i = 0
+    while i < n {
+        let len = (chars[i] as i64) + 1
+        i += 1
+        if n - i < len {
+            return out
+        }
+        let from = i.max(0)
+        let to = (i + len).min(chars.len())
+        let at = out.len() - from
+        out.extend(chars[from..<to])
+        for g in from..<to {
+            if chars[g] == 1 {
+                out[at + g] = 7
+            }
+        }
+        i += len
+    }
+    return out
+}
+
+fn main() throws {
+    let c: Vec[u8] = [2, 1, 2, 1, 0, 5]
+    let p = seg(c)
+    println(f"{p.len()}")
+}
