@@ -159,6 +159,11 @@ impl CheckState {
                             }
                         }
                     }
+                    for met in member.1.met {
+                        if met.0.beyond || !integer_fits(met.0.value, "i32") {
+                            held = "i64"
+                        }
+                    }
                 }
             }
             let mut why: String? = null
@@ -195,6 +200,17 @@ impl CheckState {
                         }
                         if !reported {
                             self.a_number_not_fitting(derived.0, false, held, derived.1, why?.clone())
+                        }
+                    }
+                }
+            }
+            // **A literal an operation over it meets** is measured against the
+            // type it got (Part I 2.4, #2921), where nothing above refused.
+            if self.findings.len() == before {
+                for member in members {
+                    for met in member.1.met {
+                        if !self.flow.overflowed.contains(met.1.start as i64) {
+                            self.a_number_not_fitting(met.0, met.2, held, met.1, why?.clone())
                         }
                     }
                 }

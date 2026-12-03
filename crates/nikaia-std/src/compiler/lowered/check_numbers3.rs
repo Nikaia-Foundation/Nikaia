@@ -121,6 +121,7 @@ impl CheckState {
                             if !integer_fits(&literal.1, "i32") { held = String::from("i64"); }
                         }
                     }
+                    for met in member.1.met.iter() { if met.0.beyond || !integer_fits(&met.0.value, "i32") { held = String::from("i64"); } }
                 }
             }
             let mut why: Option<String> = None;
@@ -146,6 +147,18 @@ impl CheckState {
                         for at in before..self.findings.len() as i64 { if nikaia_std::index::get(&self.findings, nikaia_std::index::at(at)).span.start == derived.1.start && unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.span.end == derived.1.end { reported = true; } }
                         if !reported {
                             self.a_number_not_fitting(&derived.0, false, &held, &derived.1, match why.as_ref() {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            });
+                        }
+                    }
+                }
+            }
+            if (self.findings.len() as i64) == before {
+                for member in members.iter() {
+                    for met in member.1.met.iter() {
+                        if !self.flow.overflowed.contains(&(met.1.start as i64)) {
+                            self.a_number_not_fitting(&met.0, met.2, &held, &met.1, match why.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             });

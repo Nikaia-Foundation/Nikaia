@@ -1,0 +1,17 @@
+// A literal beside an operand whose type it fits, or beside an open number no
+// use types, is accepted (Part I 2.4, #2921): the open number becomes an
+// `i64`, the first type that holds what the operation meets.
+use std::cli
+
+fn main() throws {
+	let mut x = 5
+	for _ in cli::args() {
+		x = x + 1
+	}
+	let wide: i64 = 7
+	let small: i32 = 9
+	let byte: u32 = 11
+	println(f"{x % 2147483648} {x as i64}")
+	println(f"{wide % 2147483648} {small % 2147483647} {byte % 4294967295}")
+	println(f"{small == -2147483648}")
+}

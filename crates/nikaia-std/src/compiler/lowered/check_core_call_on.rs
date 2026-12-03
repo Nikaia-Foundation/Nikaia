@@ -457,7 +457,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
     if !state.number_shaped(world, given) { return held.clone(); }
     let mut at = span.start as i64;
     if keys { at = span.end as i64; }
-    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], typed: false, sites: vec![] });
+    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
     state.flow.open_map_parts.insert(at, (keys, other));
     if give || keys { state.open_number_given(world, at, given, span); }
     if keys { state.flow.open_keys.insert(id, at); } else { state.flow.open_elements.insert(id, at); }
@@ -808,7 +808,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let id = local.id;
         let at = span.start as i64;
-        state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], typed: false, sites: vec![] });
+        state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
         state.open_number_given(world, at, nikaia_std::index::get(&args, 0), span);
         state.flow.open_elements.insert(id, at);
     } else if open >= 0 && one_pushed {
@@ -1312,7 +1312,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         for index in 0..handed { state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, index)); }
     }
     let door = key == "SharedMut::access" || key == "Locked::access";
-    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
+    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, state.an_open_hull(world, receiver)) {
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
         state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, 0));
     }
@@ -1756,13 +1756,14 @@ pub(crate) fn check_core_call_on_item_copies(on: &Ty, arg: &Expr, handed: i64) -
     one && !item.is_unknown() && !item.is_a_view() && !moves(&item)
 }
 
-pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr) -> bool {
+pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr, open_hull: bool) -> bool {
     let content: Ty = match locked_content_of(&on.unseen()) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let one = match arg {
         Expr::Closure { params, .. } => params.len() == 1,
         _ => false,
     };
-    one && !content.is_unknown() && door_copies_out(&content)
+    if content.is_unknown() { return one && open_hull; }
+    one && door_copies_out(&content)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

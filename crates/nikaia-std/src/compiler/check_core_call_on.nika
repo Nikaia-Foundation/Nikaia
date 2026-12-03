@@ -599,7 +599,7 @@ fn check_core_call_on_map_part(mut state: CheckState, world: ref CheckWorld, map
     if keys {
         at = span.end as i64
     }
-    state.flow.open_numbers.insert(at, CheckOpenNumber { name: map_name.clone(), element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+    state.flow.open_numbers.insert(at, CheckOpenNumber { name: map_name.clone(), element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
     state.flow.open_map_parts.insert(at, (keys, other))
     if give || keys {
         state.open_number_given(world, at, given, span)
@@ -1044,7 +1044,7 @@ fn check_core_call_on_pushed(mut state: CheckState, world: ref CheckWorld, recei
         let local = state.binding(pushed_name) ?? return
         let id = local.id
         let at = span.start as i64
-        state.flow.open_numbers.insert(at, CheckOpenNumber { name: pushed_name.clone(), element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+        state.flow.open_numbers.insert(at, CheckOpenNumber { name: pushed_name.clone(), element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
         state.open_number_given(world, at, args[0], span)
         state.flow.open_elements.insert(id, at)
     } else if open >= 0 && one_pushed {
@@ -1741,9 +1741,10 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     // **An `access` door over a value that copies hands the value** (#2615,
     // NK1257: a `bool` or a number is copied at a read): the block's
     // parameter is the plain value, and the lowering takes it out of the
-    // `&T` with the pattern `&a`, as `sort_by`'s.
+    // `&T` with the pattern `&a`, as `sort_by`'s. **So does one over an
+    // open number** (#2920): `SharedMut(3)` holds a number nothing typed yet.
     let door = key == "SharedMut::access" || key == "Locked::access"
-    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, args[0]) {
+    if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, args[0], state.an_open_hull(world, receiver)) {
         expected[0] = check_core_call_on_unviewed_fn(expected[0])
         state.facts.copied_item_params.insert((id_of(args[0]) as i64, 0))
     }
@@ -2370,14 +2371,17 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
 }
 
 /// Whether an `access` door's block is handed one parameter over content
-/// that copies (#2615).
-fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr) -> bool {
+/// that copies (#2615), or over an open number (`open_hull`, #2920).
+fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr, open_hull: bool) -> bool {
     let content: Ty = locked_content_of(on.unseen()) ?? return false
     let one = match arg {
         Expr::Closure { params, .. } => params.len() == 1,
         else => false,
     }
-    return one && !content.is_unknown() && door_copies_out(content)
+    if content.is_unknown() {
+        return one && open_hull
+    }
+    return one && door_copies_out(content)
 }
 
 /// **`NK1104`: `sort_by_key`'s key is a value of its own** (#1872, ADR-282

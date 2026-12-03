@@ -179,6 +179,48 @@ impl CheckState {
         self.findings.push(check_refusal("NK1118", span, f"This {what} by zero.", ["Dividing by zero would stop the program, and here it's certain to happen."], "If the divisor can really be zero, check it before dividing."))
     }
 
+    /// **`NK1116`: a literal an operation meets beside a typed operand that
+    /// its type does not hold** (Part I 2.4, #2921): `x % 2147483648` with
+    /// `x` an `i32`. Where a name pinned the operand's type the constant is
+    /// refused here; beside an open number it is measured once the number's
+    /// uses have decided its type (`met`), and widens it where none does. A
+    /// literal beside literals alone is widened (2.4), and a shift's count is
+    /// `shift_count_fits`'s.
+    fn a_literal_beside_fits(ref mut self, world: ref CheckWorld, op: BinaryOp, lhs: ref Expr, left: ref Ty, rhs: ref Expr, right: ref Ty, span: ref Span) sync {
+        if op == BinaryOp::Shl || op == BinaryOp::Shr || op == BinaryOp::And || op == BinaryOp::Or {
+            return
+        }
+        self.a_literal_fits_beside(world, lhs, rhs, right, span)
+        self.a_literal_fits_beside(world, rhs, lhs, left, span)
+    }
+
+    fn a_literal_fits_beside(ref mut self, world: ref CheckWorld, side: ref Expr, other: ref Expr, other_ty: ref Ty, span: ref Span) sync {
+        if !written_in_literals(side) || written_in_literals(other) {
+            return
+        }
+        let folded = checked_constant(constant_of(side, fn(name) { Folded::Nothing })) ?? return
+        let open = self.open_numbers_in(world, other)
+        if open.len() > 0 {
+            for number in open {
+                let found = self.flow.open_numbers[number] ?? continue
+                let mut entry = found.clone()
+                entry.met.push((folded.clone(), span.clone(), a_lit_int(side)))
+                self.flow.open_numbers.insert(number, entry)
+            }
+            return
+        }
+        let here = span.start as i64
+        if self.flow.overflowed.contains(here) {
+            return
+        }
+        let ty = integer_named(value_of_a_copy(other_ty.unseen())) ?? return
+        let before = self.findings.len()
+        self.a_number_not_fitting(folded, a_lit_int(side), ty, span, null)
+        if self.findings.len() > before {
+            self.flow.overflowed.insert(here)
+        }
+    }
+
     /// **`NK1116`: a shift by a constant count below 0, or as large as the
     /// left side's type is wide** (Part I 2.2): it would stop the program,
     /// and here it is certain to. A left side that is an open number is

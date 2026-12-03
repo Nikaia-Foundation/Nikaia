@@ -1,0 +1,19 @@
+// A lambda handed a view of the number a hull holds copies it out (#2920):
+// `SharedMut(3)` holds an open number, and `access` hands its lambda a view
+// of it, so the lambda's `x` is the number itself (ADR-285 D23).
+fn main() throws {
+  let n = SharedMut(3)
+  let m = n.access fn(x) { if x > 2 { x + 1 } else { 0 } }
+  println(f"{m}")
+  let same = n.access fn(x) { x == 3 }
+  println(f"{same}")
+  let k = 7
+  let h = SharedMut(k)
+  println(f"{h.access fn(x) { x * 2 }}")
+  let l = Locked(3)
+  println(f"{l.access fn(x) { if x > 1 { x } else { 0 } }}")
+  // A hull of a list hands its lambda the whole list, no item to copy out.
+  let v = SharedMut([5, 6])
+  let first = v.access fn(l) { l[0] + 1 }
+  println(f"{first}")
+}
