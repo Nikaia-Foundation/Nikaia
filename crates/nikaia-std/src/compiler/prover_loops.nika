@@ -836,7 +836,9 @@ fn loop_exact_step(arena: ref logic::TermArena, name: ref String, value: i64) ->
 /// `for` binding or `match` pattern of it, at any depth; an assignment is
 /// no new binding, the inner loop's state follows it.
 fn loop_binds_again(block: ref Block, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
-    if prover_binds_anywhere(block, name, words) {
+    let mut one: collections::BTreeSet[String] = collections::BTreeSet()
+    one.insert(name.clone())
+    if prover_binds_anywhere(block, one, words) {
         return true
     }
     for stmt in block.stmts {

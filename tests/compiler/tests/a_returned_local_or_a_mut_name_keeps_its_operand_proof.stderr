@@ -1,0 +1,20 @@
+warning[NK1308]: `tip` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+   --> tests/a_returned_local_or_a_mut_name_keeps_its_operand_proof.nika:44:5
+    |
+ 44 |     process::run("git", ["show", tip])
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `tip` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(tip) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + tip` or as the path of a root it is joined under (`dir.join(tip).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `loose()` reaches the start of an argument of `process::run`, which the program may read as an option, through `sink`, and it comes from outside the program.
+   --> tests/a_returned_local_or_a_mut_name_keeps_its_operand_proof.nika:57:9
+    |
+ 57 |         sink(loose())
+    |         ^^^^^^^^^^^^^
+    |
+    = note: `loose()` comes from `process::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(loose()) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + loose()` or as the path of a root it is joined under (`dir.join(loose()).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

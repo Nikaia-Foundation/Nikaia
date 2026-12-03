@@ -246,9 +246,9 @@ NIGHTLY REPORT
 
 A task that may run longer than the function that started it works the other way: it takes
 the variables it uses with it, and a later use of such a variable is refused
-([`NK2101`](#nk2101-a-value-used-after-a-task-took-it)). In the specification that task is
-started with `async(detached)`, whose handle rules are still being built
-([#988](https://github.com/Nikaia-Foundation/Nikaia/issues/988)).
+([`NK2101`](#nk2101-a-value-used-after-a-task-took-it)). Such a task is started with
+`async(detached) fn { … }`, and its handle is joined, detached or cancelled
+([Handles, deadlines and cancelling](syntax.md#handles-deadlines-and-cancelling)).
 
 Building a value out of a parameter and handing it back is different: the result points into
 the caller's argument, and the caller still has it.

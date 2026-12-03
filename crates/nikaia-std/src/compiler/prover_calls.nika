@@ -20,6 +20,43 @@ pub struct FreeFunction {
     pub whole_result: bool,
 }
 
+/// Which parameters of each free function of `program` are `mut`, by the
+/// function's name: the first function of a name, as a call by name reaches
+/// it (ADR-raw-sinks-1 D18, a name lent there may be changed). Built once per
+/// walk, so a body lending names does not search the items for each.
+pub fn prover_mut_params(program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, Vec[bool]] {
+    let mut params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+    for item in program.items {
+        match item.node {
+            Item::Fn { name, receiver, args, .. } => {
+                if receiver == null {
+                    let symbol = name ?? continue
+                    let named = words.resolve(symbol).clone()
+                    if !params.contains_key(named) {
+                        let mut flags: Vec[bool] = []
+                        for arg in args {
+                            flags.push(arg.mutable)
+                        }
+                        params.insert(named, flags)
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    return params
+}
+
+/// Whether the parameter at `index` of the free function `callee` may be
+/// changed: `mut`, or not known to be a parameter of a free function.
+pub fn prover_mut_param_in(params: ref collections::BTreeMap[String, Vec[bool]], callee: ref String, index: i64) -> bool {
+    let flags = params.get(callee) ?? return true
+    if index < flags.len() {
+        return flags[index]
+    }
+    return true
+}
+
 /// The free function of `program` named `wanted`: not a method, which a call
 /// by name never reaches.
 fn free_function(program: ref Program, words: ref winnow_grammar::InternerContext, wanted: ref String) -> FreeFunction? {
@@ -697,13 +734,16 @@ pub struct ProverOutside {
     pub returning: collections::BTreeSet[String],
     pub valued: collections::BTreeSet[String],
     pub leads: collections::BTreeMap[String, collections::BTreeSet[i64]],
+    /// The functions some value of which, handed back, is not proved
+    /// `process::is_operand` (ADR-raw-sinks-1 D18 item 2, `operand_result`).
+    pub operand_valued: collections::BTreeSet[String],
     pub starts: collections::BTreeMap[String, i64],
     pub unstarted: collections::BTreeSet[String],
 }
 
 impl ProverOutside {
     pub fn nothing() -> ProverOutside {
-        return ProverOutside { results: collections::BTreeMap(), fields: collections::BTreeMap(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
+        return ProverOutside { results: collections::BTreeMap(), fields: collections::BTreeMap(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), operand_valued: collections::BTreeSet(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
     }
 
     /// Whether every value the function `key` hands back is proved: a
@@ -711,6 +751,15 @@ impl ProverOutside {
     /// D10, D14).
     fn proved_result(ref self, key: ref String) -> bool {
         return self.returning.contains(key) && !self.valued.contains(key)
+    }
+
+    /// **Whether a function that checked its result hands back the proof**
+    /// (ADR-raw-sinks-1 D18 item 2, D14): every value the function `key`
+    /// hands back starts with a literal piece, or is a name a guard proved
+    /// `process::is_operand` of, so its result passes the start of an
+    /// argument of `process::run`.
+    pub fn operand_result(ref self, key: ref String) -> bool {
+        return self.returning.contains(key) && !self.operand_valued.contains(key)
     }
 
     /// Where every value the function `key` hands back starts
@@ -761,7 +810,7 @@ impl ProverOutside {
 /// they are written, without branches told apart: a value that may come
 /// from outside is taken as coming from outside.
 fn prover_outside(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> ProverOutside {
-    let mut found = ProverOutside { results: state.outside.results.clone(), fields: state.outside.fields.clone(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
+    let mut found = ProverOutside { results: state.outside.results.clone(), fields: state.outside.fields.clone(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), operand_valued: collections::BTreeSet(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
     let leaving = ProverLeaving::of(program, own, words)
     for item in program.items {
         match item.node {
@@ -793,7 +842,7 @@ fn prover_outside_function(mut found: ProverOutside, item: ref Spanned[Item], ow
             }
             let here = leaving.within(args, body, words)
             for _ in 0..<2 {
-                let mut proof = OutsideProof::of(args, receiver != null, here.clone(), words)
+                let mut proof = OutsideProof::of(args, receiver != null, here.clone(), ret_type != null, words)
                 prover_outside_block(found, body, key, ret_type != null, tainted, sources, proof, words, library, state, holes_of)
             }
         },
@@ -811,7 +860,14 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
     for (at, stmt) in block.stmts.iter().enumerate() {
         match stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
+                // A name bound once to a value that starts proved hands the
+                // proof on to what it starts (D14, #2694), asked where the
+                // function hands back a value.
+                let starts_proved = proof.returns && names.len() == 1 && !mutable && proof.operand_proved(value, state.outside, words)
                 proof.bind(names, mutable, value, words, holes_of)
+                if starts_proved {
+                    proof.operands.insert(words.resolve(names[0]).clone())
+                }
                 let outside = from_outside(value, tainted, words, library, state, holes_of)
                 if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, state.outside.returning, words, holes_of) {
                     proof.clean.insert(words.resolve(names[0]).clone())
@@ -913,6 +969,9 @@ fn prover_outside_tail(mut found: ProverOutside, expr: ref Expr, key: ref String
 /// D14): a literal, or a guarded name joined to a clean part, the
 /// parameters it reads unguarded kept in `leads`.
 fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref String, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
+    if !proof.operand_proved(value, state.outside, words) {
+        found.operand_valued.insert(key.clone())
+    }
     found.started(key, prover_start(value, tainted, proof, words, library, state, holes_of))
     let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
     if !proof.proved(value, words, holes_of, leads) {
@@ -999,13 +1058,13 @@ fn prover_start(value: ref Expr, tainted: ref collections::BTreeSet[String], pro
                 if raw_sink_scratch(base, words) {
                     return -1
                 }
-                match base {
-                    Expr::Path(segments, _) => {
-                        if path_text(segments, words).ends_with("Root::Anywhere") {
-                            return -1
-                        }
-                    },
-                    else => {},
+                if raw_sink_anywhere(base, words, fn(e) { "" }) {
+                    let mut joins: Vec[Expr] = []
+                    proof_root_base(receiver, words, joins)
+                    if joins.is_empty() {
+                        return -1
+                    }
+                    return prover_start(joins[0], tainted, proof, words, library, state, holes_of)
                 }
                 match raw_sink_dir(base, words) {
                     null => {},
@@ -1147,13 +1206,18 @@ struct OutsideProof {
     guarded: collections::BTreeSet[String],
     joined: collections::BTreeMap[String, collections::BTreeSet[i64]],
     clean: collections::BTreeSet[String],
+    /// The fixed names a guard proved `process::is_operand` of (D18 item 2).
+    operands: collections::BTreeSet[String],
     /// The calls that never come back in this function (#2485).
     leaving: ProverLeaving,
+    /// Whether the function hands back a value: only then is what starts
+    /// proved (`operands`) asked (`prover_outside_result`).
+    returns: bool,
 }
 
 impl OutsideProof {
-    fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, words: ref winnow_grammar::InternerContext) -> OutsideProof {
-        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), leaving: leaving }
+    fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, returns: bool, words: ref winnow_grammar::InternerContext) -> OutsideProof {
+        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), leaving: leaving, returns: returns }
         for (at, arg) in args.iter().enumerate() {
             if arg.mutable {
                 continue
@@ -1173,6 +1237,7 @@ impl OutsideProof {
         self.guarded = before.guarded
         self.joined = before.joined
         self.clean = before.clean
+        self.operands = before.operands
     }
 
     /// `name` bound or changed again: nothing proved of it holds.
@@ -1182,6 +1247,95 @@ impl OutsideProof {
         self.guarded.remove(name)
         self.joined.remove(name)
         self.clean.remove(name)
+        self.operands.remove(name)
+    }
+
+    /// Whether `value`, handed back, starts with a part that is a literal
+    /// piece, a `clean` name or a name a guard proved `process::is_operand`
+    /// of (D18 item 2); an `if`, a `match` or a one-statement block by each
+    /// value it ends in.
+    fn operand_proved(ref self, value: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
+        if literal_only(value) {
+            return true
+        }
+        match value {
+            Expr::If { then_branch, else_branch, .. } => {
+                let other = else_branch ?? return false
+                return self.operand_proved_tail(then_branch, outside, words) && self.operand_proved_tail(other, outside, words)
+            },
+            Expr::Block(block, _) => return self.operand_proved_tail(block, outside, words),
+            Expr::Match { arms, .. } => {
+                for arm in arms {
+                    if !self.operand_proved(arm.body, outside, words) {
+                        return false
+                    }
+                }
+                return true
+            },
+            else => {},
+        }
+        let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
+        return self.operand_start(first, outside, words)
+    }
+
+    /// Whether the part a value handed back starts with is proved: a `clean`
+    /// name or one a guard proved `process::is_operand` of (D18 item 2), or
+    /// the path of a root, `root.path()` or `root.join(part).path()` through
+    /// `.to_text()` or `.display()`, which starts with the root's own text
+    /// (D18 item 4, as `raw_sink_option_start` reads it at the sink): none
+    /// for `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`, the
+    /// start of the first joined part for `Anywhere`; or a call of a function
+    /// that hands back the proof itself (D18 item 2), as `outside` knows it
+    /// from the round before (`prove_outside`).
+    fn operand_start(ref self, first: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
+        let name = raw_sink_name(first, words) ?? ""
+        if name != "" {
+            return self.operands.contains(name) || self.clean.contains(name)
+        }
+        match first {
+            Expr::Call { func, .. } => return outside.operand_result(outside_source_named(func, words) ?? ""),
+            else => {},
+        }
+        let mut path = first.clone()
+        match first {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let m = words.resolve(method)
+                if args.is_empty() && (m == "to_text" || m == "display") {
+                    path = receiver.clone()
+                }
+            },
+            else => {},
+        }
+        let receiver = match path {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                if !args.is_empty() || words.resolve(method) != "path" {
+                    return false
+                }
+                receiver.clone()
+            },
+            else => return false,
+        }
+        let mut joins: Vec[Expr] = []
+        let base = proof_root_base(receiver, words, joins)
+        if raw_sink_scratch(base, words) {
+            return true
+        }
+        if raw_sink_anywhere(base, words, fn(e) { "" }) {
+            if joins.is_empty() {
+                return true
+            }
+            return self.operand_proved(joins[0], outside, words)
+        }
+        let dir = raw_sink_dir(base, words) ?? return false
+        return self.operand_proved(dir, outside, words)
+    }
+
+    fn operand_proved_tail(ref self, block: ref Block, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
+        if block.stmts.len() != 1 {
+            return false
+        }
+        let tail = tail_value_of(block) ?? return false
+        return self.operand_proved(tail, outside, words)
     }
 
     /// Whether `value` reads nothing but literals and `clean` names, through
@@ -1205,6 +1359,19 @@ impl OutsideProof {
             },
             Expr::Binary { lhs, rhs, .. } => self.reads_clean(lhs, functions, words, holes_of) && self.reads_clean(rhs, functions, words, holes_of),
             Expr::Coalesce { value, fallback, .. } => self.reads_clean(value, functions, words, holes_of) && self.reads_clean(fallback, functions, words, holes_of),
+            // A method of a value that reads no parameter, handed arguments
+            // that read none, reads none either (#2694).
+            Expr::MethodCall { receiver, args, .. } => {
+                if !self.reads_clean(receiver, functions, words, holes_of) {
+                    return false
+                }
+                for arg in args {
+                    if !self.reads_clean(arg, functions, words, holes_of) {
+                        return false
+                    }
+                }
+                true
+            },
             Expr::Call { func, args, config, .. } => {
                 match func {
                     Expr::Path(_, _) => {},
@@ -1294,11 +1461,16 @@ impl OutsideProof {
                 match expr {
                     Expr::Call { func, args, config, .. } => {
                         let called = outside_source_named(func, words) ?? return
-                        if (called != "path::is_component" && called != "path::is_below") || args.len() != 1 || !config.is_empty() {
+                        if args.len() != 1 || !config.is_empty() {
                             return
                         }
                         let on = raw_sink_name(args[0], words) ?? return
-                        if self.fixed.contains(on) {
+                        if !self.fixed.contains(on) {
+                            return
+                        }
+                        if called == "process::is_operand" {
+                            self.operands.insert(on)
+                        } else if called == "path::is_component" || called == "path::is_below" {
                             self.guarded.insert(on)
                         }
                     },
@@ -1426,7 +1598,7 @@ impl OutsideProof {
 /// call resolves to, not by its spelling. A function of the program named
 /// `panic` or `exit`, or a package `process` with an `exit`, may come back,
 /// so a guard ending in one proves nothing.
-struct ProverLeaving {
+pub struct ProverLeaving {
     /// `panic` alone is the prelude's: no function of the program has the name.
     panic: bool,
     /// The heads that name `std`'s `process`: `process` after `use
@@ -1482,6 +1654,35 @@ impl ProverLeaving {
                 leaving.exit_names.insert(name.clone())
             }
         }
+        // **A function of the program that ends in a call that never comes
+        // back, and leaves no other way, never comes back either**
+        // (ADR-raw-sinks-1 D14, D18): `fn refuse(why: String) throws {
+        // eprintln(why); process::exit(2) }` ends a guard as
+        // `process::exit` does. Followed until no more are found.
+        let mut found = true
+        while found {
+            found = false
+            for item in program.items {
+                match item.node {
+                    Item::Fn { name, receiver, generics, args, body, .. } => {
+                        // The cheap tests first: `within` reads the whole body.
+                        if receiver != null || !generics.is_empty() || !prover_ends_in_leaving_call(leaving, body, words) {
+                            continue
+                        }
+                        let symbol = name ?? continue
+                        let text = words.resolve(symbol).clone()
+                        if leaving.exit_names.contains(text) || imported.contains(text) {
+                            continue
+                        }
+                        if prover_body_never_back(leaving.within(args, body, words), body, words) {
+                            leaving.exit_names.insert(text)
+                            found = true
+                        }
+                    },
+                    else => {},
+                }
+            }
+        }
         return leaving
     }
 
@@ -1519,8 +1720,25 @@ impl ProverLeaving {
         for name in self.exit_names {
             alone.push(name.clone())
         }
+        // One walk for all the names first: mostly none is bound again, and
+        // then each would have taken two walks of its own.
+        let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
         for name in alone {
-            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, name, words)
+            wanted.insert(name.clone())
+        }
+        let mut named = false
+        for arg in args {
+            if wanted.contains(words.resolve(arg.name)) {
+                named = true
+            }
+        }
+        if !named && !rebinds_any(body, wanted, words) && !prover_binds_anywhere(body, wanted, words) {
+            return here
+        }
+        for name in alone {
+            let mut one: collections::BTreeSet[String] = collections::BTreeSet()
+            one.insert(name.clone())
+            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, one, words)
             for arg in args {
                 if words.resolve(arg.name) == name {
                     hidden = true
@@ -1537,6 +1755,22 @@ impl ProverLeaving {
     }
 }
 
+/// Whether the last statement of `body` is a call `leaving` says never comes
+/// back where no name is hidden: the cheap test before
+/// `ProverLeaving::within` reads the body (hiding only makes it false).
+fn prover_ends_in_leaving_call(leaving: ref ProverLeaving, body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+    let last = body.stmts.last() ?? return false
+    return match last.node {
+        Stmt::Expr(inner) => {
+            match inner {
+                Expr::Call { func, .. } => leaving.leaves(func, collections::BTreeSet(), words),
+                else => false,
+            }
+        },
+        else => false,
+    }
+}
+
 /// **Whether `call` never comes back** (#2889): a call of `panic` or
 /// `process::exit` as `leaving` resolves it, where `locals` hide none.
 fn prover_never_back(call: ref Expr, leaving: ref ProverLeaving, locals: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
@@ -1544,6 +1778,28 @@ fn prover_never_back(call: ref Expr, leaving: ref ProverLeaving, locals: ref col
         Expr::Call { func, .. } => prover_leaving_spelled(func, words) && leaving.leaves(func, locals, words),
         else => false,
     }
+}
+
+/// Whether `body` never comes back (`ProverLeaving::of`): it ends in a call
+/// `leaving` says never comes back, and no `return`, `throw`, `?` or `break`
+/// leaves it before.
+fn prover_body_never_back(leaving: ref ProverLeaving, body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+    let last = body.stmts.last() ?? return false
+    let ends = match last.node {
+        Stmt::Expr(inner) => {
+            match inner {
+                Expr::Call { func, .. } => prover_leaving_spelled(func, words) && leaving.leaves(func, collections::BTreeSet(), words),
+                else => false,
+            }
+        },
+        else => false,
+    }
+    return ends && !leaves_block(body, fn(e) { false }, prover_no_holes, false)
+}
+
+/// No holes: a `return` in an f-string's hole is not looked for.
+fn prover_no_holes(e: ref Expr) -> Vec[Expr] sync {
+    return []
 }
 
 /// Whether a call is spelled as one that may never come back, `panic(…)`,
@@ -1564,7 +1820,7 @@ fn prover_leaving_spelled(func: ref Expr, words: ref winnow_grammar::InternerCon
 /// Each expression and block is read once: `check_visit_stmt` hands the
 /// expressions of a statement outside its blocks, `check_visit_stmt_blocks`
 /// those blocks.
-fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_binds_anywhere(block: ref Block, names: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts {
         for expr in check_visit_stmt(stmt.node) {
             match expr {
@@ -1572,8 +1828,10 @@ fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_g
                     for arm in arms {
                         let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
                         prover_pattern_names(arm.pattern, words, bound)
-                        if bound.contains(name) {
-                            return true
+                        for name in bound {
+                            if names.contains(name) {
+                                return true
+                            }
                         }
                     }
                 },
@@ -1581,7 +1839,7 @@ fn prover_binds_anywhere(block: ref Block, name: ref String, words: ref winnow_g
             }
         }
         for inner in check_visit_stmt_blocks(stmt.node) {
-            if prover_binds_anywhere(inner, name, words) {
+            if prover_binds_anywhere(inner, names, words) {
                 return true
             }
         }
@@ -1647,4 +1905,21 @@ fn prover_outside_expr(mut found: ProverOutside, expr: ref Expr, key: ref String
         },
         else => {},
     }
+}
+
+/// The root a chain of `.join(part)` calls starts from, with the joined parts
+/// in order into `joins`: the receiver below the last `.join` that is not
+/// one itself (#2694).
+fn proof_root_base(arg: ref Expr, words: ref winnow_grammar::InternerContext, mut joins: Vec[Expr]) -> Expr {
+    match arg {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            if words.resolve(method) == "join" && args.len() == 1 {
+                let base = proof_root_base(receiver, words, joins)
+                joins.push(args[0].clone())
+                return base
+            }
+        },
+        else => {},
+    }
+    return arg.clone()
 }

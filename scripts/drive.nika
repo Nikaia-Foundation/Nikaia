@@ -557,7 +557,7 @@ fn drive_child_exe() -> String throws {
 	let owner = drive_read(drive_merge_lock_dir() + "/owner").split(" ").collect()[0].trim().clone()
 	let held = owner == drive_pid()
 	drive_merge_lock("building the compiler of HEAD for a child driver")
-	let head = process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone()
+	let head = drive_operand(process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone())
 	let built = drive_tree_exe(head)
 	if !held { drive_merge_unlock() }
 	if built == "" { return "" }
@@ -586,7 +586,7 @@ fn drive_now() -> i64 throws {
 fn drive_elapsed() -> i64 throws {
 	let started = text::parse_i64(env::var("NIKAIA_DRIVE_STARTED") ?? "") ?? 0
 	if started > 0 { return drive_now() - started }
-	let age = process::run("ps", ["-o", "etimes=", "-p", drive_pid()]).stdout.trim().clone()
+	let age = process::run("ps", ["-o", "etimes=", "-p", drive_operand(drive_pid())]).stdout.trim().clone()
 	return text::parse_i64(age) ?? 0
 }
 
@@ -637,7 +637,7 @@ fn drive_run_minutes(dir: String) -> i64 throws {
 // untracked like cost.txt), SECONDS by drive_run_seconds; nothing without a
 // BRIEF.run.json.
 fn drive_run_record(dir: String, brief: String) throws {
-	let abs = process::run("realpath", [brief]).stdout.trim().clone()
+	let abs = drive_abs(brief)
 	let json = f"{abs}.run.json"
 	if !fs::exists(json.clone(), drive_here()) { return }
 	let seconds = drive_run_seconds(json)
@@ -707,7 +707,7 @@ fn drive_adopt() throws {
 	let owner = drive_read(drive_lock_dir() + "/owner").trim()
 	let words = owner.split(" ").collect()
 	if words.len() < 2 { return }
-	if process::run("kill", ["-0", words[0].trim().clone()]).ok { return }
+	if process::run("kill", ["-0", drive_operand(words[0].trim().clone())]).ok { return }
 	let lane = words[1].trim().clone()
 	fs::write(drive_lock_dir() + "/owner", drive_here(), f"{drive_pid()} {lane}\n")
 	process::run("rm", ["-f", handover])
@@ -757,7 +757,7 @@ fn drive_lock(dir: String) throws {
 		let pid = owner.split(" ").collect()[0]
 		if pid == "" { blank += 1 }
 		if pid == me { return }
-		let live = if pid == "" { blank <= 2 } else { process::run("kill", ["-0", pid.clone()]).ok }
+		let live = if pid == "" { blank <= 2 } else { process::run("kill", ["-0", drive_operand(pid.clone())]).ok }
 		if !live {
 			process::run("rm", ["-rf", drive_lock_dir()])
 			continue
@@ -822,7 +822,7 @@ fn drive_merge_lock(what: String) throws {
 		let pid = owner.split(" ").collect()[0]
 		if pid == me { break }
 		if pid == "" { blank += 1 }
-		let live = if pid == "" { blank <= 12 } else { process::run("kill", ["-0", pid.clone()]).ok }
+		let live = if pid == "" { blank <= 12 } else { process::run("kill", ["-0", drive_operand(pid.clone())]).ok }
 		if !live {
 			process::run("rm", ["-rf", dir.clone()])
 			continue
@@ -1023,7 +1023,7 @@ fn drive_say(dry: bool, line: String) throws {
 // 2026-12-02); unknown (drive_landable): nothing merged, "none", and the
 // landing is held (drive_land).
 fn drive_push(dir: String, sha: String) -> String throws {
-	let before = process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone()
+	let before = drive_operand(process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone())
 	let first = process::run("git", ["push", "origin", f"{sha}:develop"])
 	let mut pushed = sha.clone()
 	let mut head = "sha"
@@ -1153,7 +1153,7 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 	while k <= rounds {
 		// Builders committed on the last merge during its checks: a merge now
 		// would push their untested commits; the next suite pushes them all.
-		let before = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+		let before = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 		if before != expect {
 			drive_log(f"SUITE {drive_short(sha.clone())} green, push rejected and HEAD moved on: the next suite pushes")
 			return ""
@@ -1162,15 +1162,15 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 		// they are stashed around the merge, not a reason to stop (2026-10-28).
 		let fetched = process::run("git", ["fetch", "-q", "origin", "develop"])
 		if !fetched.ok { drive_escalate("push rejected, and git fetch origin develop failed") }
-		let base = process::run(
+		let base = drive_operand(process::run(
 			"git",
 			["merge-base", before, "FETCH_HEAD"],
-		).stdout.trim().clone()
+		).stdout.trim().clone())
 		// The merge is regenerated before the checks (#1333): lowered files and
 		// badges depend on both sides, and on 2026-11-07 a merge pushed without
 		// them left develop red (`lowered/sv_smtlib.rs`, `self-hosted.svg`).
 		drive_merge_fetched("push rejected", lower.clone(), build.clone(), badges.clone())
-		let merge = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+		let merge = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 		drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
 		let mut failed: String = ""
 		if check == "" {
@@ -1249,7 +1249,7 @@ fn drive_no_bump() -> bool throws {
 // died is removed after 6 hours.
 fn drive_proved_start(dir: String, pushed: String) throws {
 	let mut sha = pushed.clone()
-	let head = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+	let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 	if head != pushed
 		&& process::run("git", ["merge-base", "--is-ancestor", pushed.clone(), head.clone()]).ok
 		&& process::run("git", ["merge-base", "--is-ancestor", head.clone(), "refs/remotes/origin/develop"]).ok {
@@ -1266,9 +1266,9 @@ fn drive_proved_start(dir: String, pushed: String) throws {
 	if stamp != "" && stamp == crates && process::run("cp", [built, f"{base}/bin/nikaia"]).ok {
 		from = "with the ledger step's compiler"
 	}
-	let exe = process::run("realpath", [drive_exe()]).stdout.trim().clone()
+	let exe = drive_abs(drive_exe())
 	let script = process::run("realpath", ["scripts/drive.nika"]).stdout.trim().clone()
-	let lane = process::run("realpath", ["-m", dir.clone()]).stdout.trim().clone()
+	let lane = drive_abs(dir.clone())
 	let run = f"'{exe}' run '{script}' -- --proved '{lane}' {sha}"
 	let started = process::run("sh", ["-c", f"( {run} ) < /dev/null > /dev/null 2>&1 &"])
 	if !started.ok {
@@ -1288,7 +1288,7 @@ fn drive_proved_dir(sha: String) -> String throws {
 fn drive_proved(dir: String, sha: String) throws {
 	let out = f"{dir}/proved.out"
 	let short = drive_short(sha)
-	let base = process::run("realpath", ["-m", drive_proved_dir(sha.clone())]).stdout.trim().clone()
+	let base = drive_abs(drive_proved_dir(sha.clone()))
 	let tree = f"{base}/tree"
 	process::run("mkdir", ["-p", base.clone()])
 	let made = process::run("git", ["worktree", "add", "--detach", "-f", tree.clone(), sha.clone()])
@@ -1594,7 +1594,7 @@ fn drive_pull_or_restart(exe: String, when: String) throws {
 // (drive_merge_regenerate): the compiler of the merged tree, in the tree
 // target directory, never the checkout's `target/fast` a builder rebuilds.
 fn drive_merge_build() -> String throws {
-	let target = process::run("realpath", ["-m", drive_tree_target()]).stdout.trim().clone()
+	let target = drive_abs(drive_tree_target())
 	return f"CARGO_TARGET_DIR='{target}' cargo build -q --profile fast -p nikaia"
 }
 
@@ -1605,10 +1605,10 @@ fn drive_merge_build() -> String throws {
 // build it is the compiler of the last tree built there; none yet, it is built
 // from HEAD first. Called under the merge lock.
 fn drive_merge_lower() -> String throws {
-	let target = process::run("realpath", ["-m", drive_tree_target()]).stdout.trim().clone()
+	let target = drive_abs(drive_tree_target())
 	let exe = f"{target}/fast/nikaia"
 	if !fs::exists(exe.clone(), drive_here()) {
-		let head = process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone()
+		let head = drive_operand(process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone())
 		drive_tree_exe(head)
 	}
 	return f"'{exe}' lower-std"
@@ -1667,7 +1667,7 @@ fn drive_autostash_settle(cause: String) throws {
 		drive_escalate(f"{cause}, the merge is committed, but putting the uncommitted files back conflicted in {sources.join(" ")}: resolve them by hand, stash {stash} keeps the uncommitted side")
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
-	for p in lowered.clone() { take.push(p) }
+	for p in lowered { take.push("./" + p) }
 	let taken = process::run("git", take)
 	if !taken.ok {
 		drive_escalate(f"{cause}, putting the uncommitted files back conflicted in {lowered.join(" ")}, and taking HEAD's copy failed")
@@ -1675,7 +1675,7 @@ fn drive_autostash_settle(cause: String) throws {
 	let staged = process::run("git", ["diff", "--cached", "--name-only"]).stdout.trim().clone()
 	if staged != "" {
 		let mut unstage: Vec[String] = ["restore", "--staged", "--"]
-		for p in staged.split("\n") { unstage.push(p.clone()) }
+		for p in staged.split("\n") { unstage.push("./" + p) }
 		process::run("git", unstage)
 	}
 	drive_log(f"MERGE autostash conflicted in {lowered.join(" ")}, took HEAD's copy, stash {stash} keeps theirs")
@@ -1766,13 +1766,13 @@ fn drive_all_generated(paths: Vec[String]) -> bool throws {
 // Moves PATHS into a fresh directory under the git directory, keeping their
 // relative paths, and returns that directory: nothing is deleted.
 fn drive_move_aside(paths: Vec[String]) -> String throws {
-	let git_dir = process::run("git", ["rev-parse", "--git-dir"]).stdout.trim().clone()
+	let git_dir = drive_operand(process::run("git", ["rev-parse", "--git-dir"]).stdout.trim().clone())
 	let stamp = process::run("date", ["+%Y%m%d-%H%M%S"]).stdout.trim().clone()
 	let aside = f"{git_dir}/drive-aside-{stamp}"
 	for p in paths {
 		let dest = f"{aside}/{p}"
-		process::run("mkdir", ["-p", drive_parent(dest.clone())])
-		process::run("mv", [p.clone(), dest])
+		process::run("mkdir", ["-p", f"{aside}/{drive_parent(p.clone())}"])
+		process::run("mv", ["./" + p, dest])
 	}
 	return aside
 }
@@ -1882,7 +1882,7 @@ fn drive_lowered_print(dir: String) -> String throws {
 // (drive_merge_abort_paths): a partly resolved merge is never left behind.
 fn drive_merge_relower(cause: String, unmerged: String, lower: String, build: String, badges: String) throws {
 	for p in unmerged.split(" ") {
-		let took = process::run("git", ["checkout", "--theirs", "--", p.clone()])
+		let took = process::run("git", ["checkout", "--theirs", "--", "./" + p])
 		if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed (git checkout --theirs {p})") }
 	}
 	drive_merge_regenerate(cause, unmerged, lower, build, badges)
@@ -1935,7 +1935,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	// merged index is a tree to lower from.
 	if unmerged != "" {
 		let mut theirs: Vec[String] = ["add", "--"]
-		for p in unmerged.split(" ") { theirs.push(p.clone()) }
+		for p in unmerged.split(" ") { theirs.push("./" + p) }
 		if !process::run("git", theirs).ok { drive_merge_abort_paths(cause, unmerged, "re-lowering failed (git add of their side)") }
 	}
 	let mut failed: String = ""
@@ -1958,10 +1958,10 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		// (#1916): the shared checkout holds the other agents' modified `.nika`,
 		// which a `lower-std` there lowered into the merge (`bounds_walk.rs`
 		// E0502), and a builder may write them again while the merge runs.
-		wt = drive_tree_move(merged.stdout.trim().clone(), "MERGE not regenerated")
+		wt = drive_tree_move(drive_operand(merged.stdout.trim().clone()), "MERGE not regenerated")
 		if wt == "" { drive_merge_abort_paths(cause, unmerged, "re-lowering failed (no worktree of the merged tree)") }
 		// The binary there is about to be rebuilt from other sources than its stamp names.
-		process::run("rm", ["-f", process::run("realpath", ["-m", drive_tree_target()]).stdout.trim() + "/fast/nikaia.crates"])
+		process::run("rm", ["-f", drive_abs(drive_tree_target()) + "/fast/nikaia.crates"])
 		at = drive_now()
 		// With their emitter (#2432) the merged index is lowered first: both
 		// sides already showed that it does not build as it stands.
@@ -2028,13 +2028,13 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			for p in unmerged.split(" ") {
 				let theirs_has = process::run("git", ["cat-file", "-e", f"MERGE_HEAD:{p}"]).ok
 				let took = if theirs_has {
-					process::run("git", ["checkout", "MERGE_HEAD", "--", p.clone()])
+					process::run("git", ["checkout", "MERGE_HEAD", "--", "./" + p])
 				} else {
-					process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", p.clone()])
+					process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", "./" + p])
 				}
 				if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed ({failed_theirs} from theirs, {failed_ours} from ours), and taking their side of {p} again failed") }
 			}
-			let their_tree = process::run("git", ["rev-parse", f"MERGE_HEAD^{{tree}}"]).stdout.trim().clone()
+			let their_tree = drive_operand(process::run("git", ["rev-parse", f"MERGE_HEAD^{{tree}}"]).stdout.trim().clone())
 			at = drive_now()
 			let exe = if their_tree == "" { "" } else { drive_tree_exe(their_tree) }
 			times.push(f"their build {drive_now() - at}s")
@@ -2055,9 +2055,9 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		for p in unmerged.split(" ") {
 			let ours_has = process::run("git", ["cat-file", "-e", f"HEAD:{p}"]).ok
 			let took = if ours_has {
-				process::run("git", ["checkout", "HEAD", "--", p.clone()])
+				process::run("git", ["checkout", "HEAD", "--", "./" + p])
 			} else {
-				process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", p.clone()])
+				process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", "./" + p])
 			}
 			if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed from theirs ({failed_theirs}), and taking our side of {p} failed") }
 		}
@@ -2078,7 +2078,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	// staged; nothing else of the checkout is touched.
 	let mut changed: Vec[String] = []
 	let mut status: Vec[String] = ["-C", wt.clone(), "status", "--porcelain", "--untracked-files=all", "--"]
-	for p in drive_lowered_paths() { status.push(p) }
+	for p in drive_lowered_paths() { status.push("./" + p) }
 	let mut add: Vec[String] = ["add", "-A", "--"]
 	for line in process::run("git", status).stdout.split("\n") {
 		let l = line.trim()
@@ -2089,15 +2089,15 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		// as deleted there; where the checkout lacks it too, there is nothing to
 		// stage, and `git add -A` refuses the unknown path (2026-11-19, twice:
 		// `runtime/lowered/shell.rs`, "pathspec did not match any files").
-		if l.starts_with("D") && !process::run("git", ["ls-files", "--error-unmatch", "--", path.clone()]).ok && !fs::exists(path.clone(), drive_here()) { continue }
+		if l.starts_with("D") && !process::run("git", ["ls-files", "--error-unmatch", "--", "./" + path]).ok && !fs::exists(path.clone(), drive_here()) { continue }
 		let copied = if l.starts_with("D") {
-			process::run("rm", ["-f", path.clone()]).ok
+			process::run("rm", ["-f", "./" + path]).ok
 		} else {
 			process::run("sh", ["-c", f"mkdir -p \"$(dirname '{path}')\" && cp '{wt}/{path}' '{path}'"]).ok
 		}
 		if !copied { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed (copying {path} from the worktree)") }
 		changed.push(path.clone())
-		add.push(path)
+		add.push("./" + path)
 	}
 	if changed.len() > 0 && !process::run("git", add).ok {
 		drive_merge_abort_paths(cause, unmerged, "re-lowering failed (git add of the lowered files)")
@@ -2125,19 +2125,19 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	times.push(f"badges {drive_now() - at}s")
 	// The ledgers of the merged tree, with the compiler built from it (#1591).
 	at = drive_now()
-	let tree_now = process::run("git", ["write-tree"]).stdout.trim().clone()
+	let tree_now = drive_operand(process::run("git", ["write-tree"]).stdout.trim().clone())
 	// The lowering settled on the compiler the last round built: the merged
 	// tree differs from its sources at most in `LOWERED_DIGEST`, so that
 	// binary runs the merged tree's code and the ledgers take it, without a
 	// build of their own (#2154). Only where BUILD built it in the tree target.
-	let built = process::run("realpath", ["-m", drive_tree_target()]).stdout.trim() + "/fast/nikaia"
+	let built = drive_abs(drive_tree_target()) + "/fast/nikaia"
 	let settled_on = if build == drive_merge_build() && fs::exists(built.clone(), drive_here()) { built } else { "" }
 	let ledgers = drive_ledgers_refresh_on(tree_now, settled_on)
 	times.push(f"ledgers {drive_now() - at}s")
 	if ledgers.len() > 0 {
 		let mut add_ledgers: Vec[String] = ["add", "--"]
 		for p in ledgers {
-			add_ledgers.push(p.clone())
+			add_ledgers.push("./" + p)
 			changed.push(p.clone())
 		}
 		let added_ledgers = process::run("git", add_ledgers)
@@ -2564,9 +2564,9 @@ fn drive_ledgers(build: String) throws {
 	}
 	let mut add: Vec[String] = ["add", "--"]
 	let mut commit: Vec[String] = ["commit", "-q", "-m", "ledgers: regenerate for the tree under test", "--"]
-	for p in paths.clone() {
-		add.push(p.clone())
-		commit.push(p)
+	for p in paths {
+		add.push("./" + p)
+		commit.push("./" + p)
 	}
 	process::run("git", add)
 	let done = process::run("git", commit)
@@ -2598,7 +2598,7 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 	}
 	// `git -C` on a missing worktree would reach the shared checkout's index.
 	let top = process::run("git", ["-C", wt.clone(), "rev-parse", "--show-toplevel"]).stdout.trim().clone()
-	let want = process::run("realpath", [wt.clone()]).stdout.trim().clone()
+	let want = drive_abs(wt.clone())
 	if top != want {
 		drive_log(f"{why}: {wt} is not a worktree of its own")
 		return ""
@@ -2609,7 +2609,7 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 		return ""
 	}
 	let mut clean: Vec[String] = ["-C", wt, "clean", "-fdq", "--"]
-	for p in drive_lowered_paths() { clean.push(p) }
+	for p in drive_lowered_paths() { clean.push("./" + p) }
 	process::run("git", clean)
 	return want
 }
@@ -2621,7 +2621,7 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 fn drive_tree_exe(tree: String) -> String throws {
 	let want = drive_tree_move(tree.clone(), "LEDGERS not refreshed")
 	if want == "" { return "" }
-	let target = process::run("realpath", ["-m", drive_tree_target()]).stdout.trim().clone()
+	let target = drive_abs(drive_tree_target())
 	// The `crates/` tree the binary was built from, for drive_proved_start;
 	// gone while a build runs, so a failed one is never taken for the tree.
 	let stamp = f"{target}/fast/nikaia.crates"
@@ -2659,7 +2659,7 @@ fn drive_ledgers_refresh(name: String) -> Vec[String] throws {
 fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	if !fs::exists("scripts/ledgers.nika", drive_here()) { return [] }
 	// Resolved here: in the worktree `HEAD` names the worktree's own commit.
-	let tree = process::run("git", ["rev-parse", f"{name}^{{tree}}"]).stdout.trim().clone()
+	let tree = drive_operand(process::run("git", ["rev-parse", f"{name}^{{tree}}"]).stdout.trim().clone())
 	if tree == "" {
 		drive_log(f"LEDGERS not refreshed: {name} names no tree")
 		return []
@@ -2673,16 +2673,16 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 		if crates != "" { fs::write(f"{exe}.crates", drive_here(), crates + "\n") }
 	}
 	if exe == "" { return [] }
-	let wt = process::run("realpath", [drive_tree_dir()]).stdout.trim().clone()
+	let wt = drive_abs(drive_tree_dir())
 	let out = process::run(
 		"sh",
-		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- --refresh --tree {tree} --exe '{exe}'"],
+		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- --refresh --tree {tree}"],
 	)
 	let mut paths: Vec[String] = []
 	for line in out.stdout.split("\n") {
 		if line.starts_with("refreshed ") {
 			let path = (line.strip_prefix("refreshed ") ?? "").trim().clone()
-			let copied = process::run("cp", [f"{wt}/{path}", path.clone()])
+			let copied = process::run("cp", [f"{wt}/{path}", "./" + path])
 			if copied.ok { paths.push(path) }
 		}
 	}
@@ -2704,8 +2704,8 @@ fn drive_launch(dir: String) throws {
 		drive_badges()
 		drive_ledgers("cargo build -q --profile fast -p nikaia")
 	}
-	let sha = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
-	process::run("rm", ["-f", f"{drive_lock_dir()}/exit-{sha}", drive_waiter_file(sha.clone(), "pid"), drive_waiter_file(sha.clone(), "err")])
+	let sha = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	process::run("rm", ["-f", drive_abs(drive_lock_dir()) + f"/exit-{sha}", drive_waiter_file(sha.clone(), "pid"), drive_waiter_file(sha.clone(), "err")])
 	let mut covered: i64 = 0
 	for l in drive_read(f"{dir}/unpushed.txt").split("\n") {
 		if l.trim() != "" { covered += 1 }
@@ -2730,7 +2730,7 @@ fn drive_launch(dir: String) throws {
 // (the waiter's process, written as it starts) or `err` (its standard error,
 // #2458: it went to /dev/null, so a waiter that died left no trace).
 fn drive_waiter_file(sha: String, kind: String) -> String throws {
-	return process::run("realpath", ["-m", drive_lock_dir()]).stdout.trim() + f"/wait-{sha}.{kind}"
+	return drive_abs(drive_lock_dir()) + f"/wait-{sha}.{kind}"
 }
 
 // Starts the CI waiter of SHA in the background (`--ci-wait SHA LOG EXIT ON`,
@@ -2741,8 +2741,8 @@ fn drive_waiter_file(sha: String, kind: String) -> String throws {
 fn drive_waiter_start(dir: String, sha: String, on: String) -> String throws {
 	let exe = drive_child_exe()
 	if exe == "" { return "the compiler of HEAD did not build (the lines above)" }
-	let log = process::run("realpath", ["-m", dir]).stdout.trim() + "/suite.log"
-	let exit = process::run("realpath", ["-m", drive_lock_dir()]).stdout.trim() + f"/exit-{sha}"
+	let log = drive_abs(dir) + "/suite.log"
+	let exit = drive_abs(drive_lock_dir()) + f"/exit-{sha}"
 	let script = process::run("realpath", ["scripts/drive.nika"]).stdout.trim().clone()
 	let pid = drive_waiter_file(sha.clone(), "pid")
 	let err = drive_waiter_file(sha.clone(), "err")
@@ -2758,7 +2758,7 @@ fn drive_waiter_start(dir: String, sha: String, on: String) -> String throws {
 fn drive_waiter_state(sha: String) -> String throws {
 	let exit = f"{drive_lock_dir()}/exit-{sha}"
 	if fs::exists(exit.clone(), drive_here()) { return "done" }
-	let pid = drive_read(drive_waiter_file(sha.clone(), "pid")).trim().clone()
+	let pid = drive_operand(drive_read(drive_waiter_file(sha.clone(), "pid")).trim().clone())
 	if pid != "" && process::run("kill", ["-0", pid]).ok { return "alive" }
 	// It may have written the exit file just before it ended.
 	if fs::exists(exit, drive_here()) { return "done" }
@@ -3116,7 +3116,11 @@ fn drive_lock_lane() -> String throws {
 	let owner = drive_read(drive_lock_dir() + "/owner").trim()
 	let words = owner.split(" ").collect()
 	if words.len() < 2 || words[0].trim() != drive_pid() { return "" }
-	return words[1].trim().clone()
+	// main and drive_focus wrote it only once it passed `process::is_operand`;
+	// checked again where it is read back (ADR-raw-sinks-1 D18).
+	let lane = words[1].trim().clone()
+	if !process::is_operand(lane) { return "" }
+	return lane
 }
 
 // The QA task's one text; each lane's QA runs on a copy of it (drive_qa_copy).
@@ -3169,7 +3173,7 @@ fn drive_settle(exe: String, dir: String) throws {
 		let testing = drive_testing()
 		if testing == "" { return }
 		let parts = testing.split(" ").collect()
-		let sha = parts[0].clone()
+		let sha = drive_operand(parts[0].clone())
 		let kind = drive_testing_kind()
 		if kind == "held" {
 			drive_held_wait(dir.clone())
@@ -3662,7 +3666,7 @@ fn drive_run_comment(
 	cost_from: i64,
 	fallback: String,
 ) -> String throws {
-	let abs = process::run("realpath", [brief]).stdout.trim().clone()
+	let abs = drive_abs(brief)
 	let report_path = drive_report_of(abs)
 	let report = if report_path == "" { "" } else { drive_read(report_path) }
 	let field = drive_field(report, "Result")
@@ -3727,7 +3731,7 @@ fn drive_tidy(dry: bool, dir: String) throws {
 	}
 	if stray.len() > 0 { drive_say(dry, "rm -f " + stray.join(" ")) }
 	if dry { return }
-	for i in 0..<stray.len() { process::run("rm", ["-f", stray[i].clone()]) }
+	for i in 0..<stray.len() { process::run("rm", ["-f", "./" + stray[i]]) }
 }
 
 // The before-binary of HEAD (#2459): target/bins/<HEAD's 12-digit sha>/nikaia,
@@ -5128,7 +5132,7 @@ fn drive_focus_blocking(dir: String) -> String throws {
 	for brief in drive_unrun(dir) {
 		for line in drive_read(brief).split("\n") {
 			if line.trim().starts_with("Blocks:") {
-				return process::run("realpath", [brief]).stdout.trim().clone()
+				return drive_abs(brief)
 			}
 		}
 	}
@@ -5241,7 +5245,8 @@ fn drive_focus_end(
 		drive_post_focus(file, area, line)
 	}
 	for each in drive_focus_areas(file) {
-		let other = each.split(" ").collect()[1]
+		let other = each.split(" ").collect()[1].clone()
+		if !process::is_operand(other) { drive_escalate(f"focus: {other} names an area directory that reads as an option") }
 		drive_say(
 			dry,
 			f"{exe} run scripts/cycle.nika -- {other}: BUMP pending and CI green: {exe} run scripts/cycle.nika -- {other} --apply",
@@ -5253,7 +5258,7 @@ fn drive_focus_end(
 			drive_settle(exe, dir)
 			let rel = process::run(
 				exe,
-				["run", "scripts/cycle.nika", "--", other.clone(), "--apply"],
+				["run", "scripts/cycle.nika", "--", other, "--apply"],
 			)
 			if rel.stdout.contains("PUSH REJECTED") { drive_escalate("bump push rejected") }
 		}
@@ -6145,7 +6150,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 		let area = drive_focus_current(file)
 		let dir = drive_focus_dir(file, area)
 		if dir == "" { drive_escalate(f"focus: {path} names no area {area}") }
-		if !path::is_below(dir) { drive_escalate(f"focus: {path} names {dir} for {area}, not a relative path below the working directory") }
+		if !path::is_below(dir) || !process::is_operand(dir) { drive_escalate(f"focus: {path} names {dir} for {area}, not a relative path below the working directory, or one that reads as an option") }
 		if !dry {
 			drive_pickup(bugs)
 			drive_pickup(dir.clone())
@@ -6206,7 +6211,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 		}
 		if runs >= max { drive_escalate(f"--max {max} agent runs reached") }
 		if action.starts_with("NEXT ") {
-			let brief = (action.strip_prefix("NEXT ") ?? "").clone()
+			let brief = drive_operand((action.strip_prefix("NEXT ") ?? "").clone())
 			drive_builder(exe, dry, dir, brief)
 			runs += 1
 			if dry {
@@ -6253,7 +6258,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 }
 
 fn main() throws {
-	let mut dir: String = ""
+	let mut lane_dir: String = ""
 	let mut max: i64 = 8
 	let mut dry = false
 	let mut no_bump = false
@@ -6280,7 +6285,7 @@ fn main() throws {
 			dry = true
 			i += 1
 		} else {
-			dir = args[i].clone()
+			lane_dir = args[i].clone()
 		}
 		i += 1
 	}
@@ -6352,7 +6357,12 @@ fn main() throws {
 	// a repository with an `origin` and SHA at HEAD; CHECK the short checks'
 	// command. Prints the merge pushed, or `none`.
 	if args.len() == 7 && args[1] == "--push-merges" {
-		let merge = drive_push_merges(args[2], args[3], args[4], args[5], args[6])
+		let check = args[6].clone()
+		if !process::is_operand(check) {
+			println(f"refused: the short checks' command {check} reads as an option")
+			process::exit(2)
+		}
+		let merge = drive_push_merges(args[2], args[3], args[4], args[5], check)
 		if merge == "" { println("none") } else { println(f"pushed {drive_short(merge)}") }
 		return
 	}
@@ -6363,7 +6373,12 @@ fn main() throws {
 	// The ledger refresh before a suite, alone (#1665): BUILD the command
 	// that builds this checkout's compiler.
 	if args.len() == 3 && args[1] == "--ledgers" {
-		drive_ledgers(args[2])
+		let build = args[2].clone()
+		if !process::is_operand(build) {
+			println(f"refused: the build command {build} reads as an option")
+			process::exit(2)
+		}
+		drive_ledgers(build)
 		return
 	}
 	if args.len() == 3 && args[1] == "--cause-check" {
@@ -6422,8 +6437,13 @@ fn main() throws {
 		let check = args[1] == "--queue-check"
 		let mut open: Vec[String] = []
 		for k in 3..<args.len() { open.push(args[k].clone()) }
-		let dir = process::run("dirname", [args[2].clone()]).stdout.trim().clone()
-		let list = drive_read(args[2].clone())
+		let given = args[2].clone()
+		if !process::is_operand(given) {
+			println(f"refused: the issue list {given} reads as an option")
+			process::exit(2)
+		}
+		let dir = process::run("dirname", [given.clone()]).stdout.trim().clone()
+		let list = drive_read(given)
 		for line in drive_queue_plan(dir, list.clone(), open.clone(), check, true) {
 			println(line.clone())
 			if !line.contains(" issue-check: ") || line.contains(" issue-check: issue-check failed to run: ") { continue }
@@ -6438,7 +6458,12 @@ fn main() throws {
 	if args.len() >= 4 && args[1] == "--report-aside" {
 		let mut held: Vec[String] = []
 		for k in 4..<args.len() { held.push(args[k].clone()) }
-		drive_report_aside(args[2].clone(), args[3].clone(), held)
+		let aside = args[2].clone()
+		if !process::is_operand(aside) {
+			println(f"refused: the lane directory {aside} reads as an option")
+			process::exit(2)
+		}
+		drive_report_aside(aside, args[3].clone(), held)
 		return
 	}
 	if args.len() >= 3 && args[1] == "--queued-diff" {
@@ -6543,6 +6568,10 @@ fn main() throws {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory")
 			process::exit(2)
 		}
+		if !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} reads as an option")
+			process::exit(2)
+		}
 		drive_cleanup(drive_exe(), false, lane)
 		return
 	}
@@ -6571,7 +6600,12 @@ fn main() throws {
 	}
 	// The follow-up of DIR's runs the time limit cut off (#1885).
 	if args.len() == 3 && args[1] == "--pickup" {
-		drive_pickup(args[2])
+		let picked = args[2].clone()
+		if !process::is_operand(picked) {
+			println(f"refused: the lane directory {picked} reads as an option")
+			process::exit(2)
+		}
+		drive_pickup(picked)
 		return
 	}
 	if args.len() == 3 && args[1] == "--blocks" {
@@ -6590,7 +6624,7 @@ fn main() throws {
 		drive_focus(exe, dry, max, ignore_red, lines_file)
 		return
 	}
-	if dir == "" {
+	if lane_dir == "" {
 		println("usage: nikaia run scripts/drive.nika -- DIR [--max N] [--no-bump] [--ignore-ci-red] [--dry-run] [--lines FILE]")
 		println("       nikaia run scripts/drive.nika -- --focus [--max N] [--dry-run]")
 		process::exit(2)
@@ -6600,7 +6634,12 @@ fn main() throws {
 		return
 	}
 	if args.len() == 4 && args[1] == "--proved" {
-		drive_proved(args[2], args[3].clone())
+		let measured = args[3].clone()
+		if !process::is_operand(measured) {
+			println(f"refused: the sha {measured} reads as an option")
+			process::exit(2)
+		}
+		drive_proved(args[2], measured)
 		return
 	}
 	if args.len() == 6 && args[1] == "--proved-lines" {
@@ -6613,7 +6652,12 @@ fn main() throws {
 		return
 	}
 	if args.len() == 3 && args[1] == "--proved-report" {
-		drive_proved_report(args[2])
+		let reported = args[2].clone()
+		if !process::is_operand(reported) {
+			println(f"refused: the lane directory {reported} reads as an option")
+			process::exit(2)
+		}
+		drive_proved_report(reported)
 		return
 	}
 	// `--waiter-state SHA`: done, alive or gone (drive_waiter_state).
@@ -6623,7 +6667,9 @@ fn main() throws {
 	}
 	if (args.len() == 5 || args.len() == 6) && args[1] == "--ci-wait" {
 		let on = if args.len() == 6 { args[5].clone() } else { "ci" }
-		drive_ci_wait(args[2], args[3], args[4].clone(), on)
+		// EXIT is the absolute path drive_waiter_start wrote, below the
+		// working directory: joined again under its root (ADR-raw-sinks-1 D18).
+		drive_ci_wait(args[2], args[3], drive_abs(args[4].clone()), on)
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {
@@ -6690,8 +6736,9 @@ fn main() throws {
 	}
 	// The lane directory is checked where it arrives (ADR-raw-sinks-1 D14):
 	// every helper opens it under drive_here, which refuses a name outside.
-	if !path::is_below(dir) {
-		println(f"refused: the lane directory {dir} is not a relative path below the working directory")
+	let dir = lane_dir.clone()
+	if !path::is_below(dir) || !process::is_operand(dir) {
+		println(f"refused: the lane directory {dir} is not a relative path below the working directory, or reads as an option")
 		process::exit(2)
 	}
 	if !dry { drive_silence_stop_hook() }
@@ -6782,7 +6829,7 @@ fn main() throws {
 		}
 		if runs >= max { drive_escalate(f"--max {max} agent runs reached") }
 		if action.starts_with("NEXT ") {
-			let brief = (action.strip_prefix("NEXT ") ?? "")
+			let brief = drive_operand((action.strip_prefix("NEXT ") ?? "").clone())
 			drive_builder(exe.clone(), dry, dir, brief)
 			runs += 1
 			// The end of a block: the suite starts in the background, the
@@ -6817,4 +6864,32 @@ fn main() throws {
 		return
 	}
 	drive_settle(exe, dir)
+}
+
+
+// A word handed to `process::run` as an argument that a program or the
+// lane's files gave (a sha, a pid, a path git or realpath printed): it reads
+// as no option, or the driver stops here (ADR-raw-sinks-1 D18).
+fn drive_operand(word: String) -> String throws {
+	if !process::is_operand(word) {
+		throw io::IoError::Other(f"refused: {word} would reach a program as an option")
+	}
+	return word
+}
+
+// The absolute path of REL, a path below the working directory: joined
+// under a root of the canonical working directory, it starts with text the
+// driver wrote (ADR-raw-sinks-1 D18 item 4).
+fn drive_abs(given: String) -> String throws {
+	let cwd = fs::canonical(".", fs::Root::Dir(".")).display()
+	let rel = drive_below(cwd.clone(), given)
+	return fs::Root::Dir(cwd).join(rel).path().to_text()
+}
+
+// GIVEN below the working directory CWD: an absolute path under it loses
+// `CWD/`, any other comes back as given.
+fn drive_below(cwd: String, given: String) -> String {
+	let rel = given.strip_prefix(cwd + "/") ?? ""
+	if rel == "" { return given }
+	return rel.clone()
 }

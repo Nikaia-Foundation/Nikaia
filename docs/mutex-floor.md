@@ -136,7 +136,8 @@ a method *of*: no `Locked` entry in `crates/nikaia-std/std.contracts`, no
 codes "Part III C.3 catalogues and nothing raises"), and none of the four
 constructs [ADR-288](specification/adr/adr-288.md) names as `sync`'s consumers
 is built: `access`/`access_all` do not exist, `par_iter`'s methods have no ledger
-entry, `task::scope fn(s) { … }` and `panic::on_panic fn(info) sync { … }` each
+entry, `task::scope fn(s) { … }` (since replaced by `async { … }`,
+[ADR-async-v7](specification/adr/adr-async-v7.md)) and `panic::on_panic fn(info) sync { … }` each
 parse as two expressions rather than one (`docs/spec-promises.md`).
 
 So:

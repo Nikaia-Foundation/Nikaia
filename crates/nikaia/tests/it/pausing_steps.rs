@@ -167,9 +167,18 @@ fn every_other_loop_keeps_its_shape() {
 #[test]
 fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
     for (call, expected) in [
-        ("count()", "__nikaia_count += 1;"),
-        ("collect()", "__nikaia_out"),
-        ("nth(2)", "__nikaia_found = Some("),
+        (
+            "count()",
+            "__nikaia_count += 1; } Ok::<_, nikaia_std::io::IoError>(__nikaia_count) }).await?",
+        ),
+        (
+            "collect()",
+            "__nikaia_out.push(nikaia_std::block::Text::from(__nikaia_view)); } Ok::<_, nikaia_std::io::IoError>(__nikaia_out) }).await?",
+        ),
+        (
+            "nth(2)",
+            "Ok::<_, nikaia_std::io::IoError>(__nikaia_found) }).await?",
+        ),
     ] {
         let rust = rust(&format!(
             "use std::io\n\nfn walk() -> i64 throws {{\n\

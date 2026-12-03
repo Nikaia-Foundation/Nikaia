@@ -539,7 +539,9 @@ pub(crate) fn loop_exact_step(arena: &logic::TermArena, name: &str, value: i64) 
 }
 
 pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
-    if prover_binds_anywhere(block, name, words) { return true; }
+    let mut one: collections::BTreeSet<String> = collections::BTreeSet::new();
+    one.insert(nikaia_std::block::Text::from(name.to_string()));
+    if prover_binds_anywhere(block, &one, words) { return true; }
     for stmt in block.stmts.iter() {
         let bound = match &stmt.node {
             Stmt::Let { names, .. } => any_symbol(names, name, words),
