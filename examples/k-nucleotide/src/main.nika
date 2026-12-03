@@ -150,9 +150,10 @@ fn main() throws {
     // cannot be mapped like a file. There is no `await`, yet while the pipe is
     // empty other tasks run. With `user-parallelism = "yes"` in nikaia.toml
     // `[build]` the read may resume on another thread; the output is the same.
-    // Standard input is untrusted unless the call says who wrote it: here it is
-    // the benchmark's own fixture, so the counts take the fast hash (ADR-365 D2).
-    let text = io::read_to_string(trusted: true) catch {
+    // Standard input is untrusted unless the manifest says who wrote it: here
+    // it is the benchmark's own fixture, so nikaia.toml says `stdin = true`
+    // under `[trust]` and the counts take the fast hash (ADR-trust-v1 D1).
+    let text = io::read_to_string() catch {
         eprintln(f"cannot read standard input: {error}")
         return
     }
@@ -164,9 +165,9 @@ fn main() throws {
 
     // The section to count, by the start of its header. Lines are uppercased,
     // since FASTA may write DNA in either case.
-    // The command line is untrusted too (ADR-399 D1); `trusted: true` says
-    // the challenge's runner chose it, so the maps keep the fast hash (D3).
-    let wanted = cli::args(trusted: true).nth(1) ?? "THREE"
+    // The command line is untrusted too (ADR-399 D1); `args = true` under
+    // `[trust]` says the challenge's runner chose it (ADR-trust-v1 D1).
+    let wanted = cli::args().nth(1) ?? "THREE"
 
     let mut dna = String()
     for section in sections {

@@ -222,7 +222,7 @@ fn thrower_named(call: ref Expr, words: ref winnow_grammar::InternerContext, una
 
 /// **Whether a value came from outside the program** (ADR-010 D2): it names
 /// a binding in `tainted`, or calls a source `std`'s ledger calls untrusted
-/// without writing `trusted: true` (ADR-365 D2) and not as the operator's
+/// that `[trust]` does not cover (ADR-trust-v1 D1-D3) and not as the operator's
 /// read of the environment (ADR-397 D2) - anywhere inside it, as `contracts::sync`'s walk reads it: every
 /// expression, not into its blocks, the holes of its literals included; an
 /// `if`, a `match` and a block by the value each ends in.
@@ -233,11 +233,12 @@ fn from_outside(expr: ref Expr, tainted: ref collections::BTreeSet[String], word
                 return true
             }
         },
-        Expr::Call { func, args, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let source = outside_source_named(func, words)
             // **A read of the environment the operator chose** (ADR-397 D1,
-            // D2) is no outside data, by the name it reads.
-            if source != null && untrusted(library, source ?? "") && !says_trusted(words, config) && !operator_read(library, source ?? "", args) {
+            // D2) is no outside data, by the name it reads; nor is a read
+            // the program's `[trust]` covers (ADR-trust-v1 D1).
+            if source != null && untrusted(library, source ?? "") && covered_call(library, words, source ?? "", args) == null && !operator_read(library, source ?? "", args) {
                 return true
             }
             // **A function that hands back its proof** (ADR-raw-sinks-1
@@ -259,26 +260,20 @@ fn from_outside(expr: ref Expr, tainted: ref collections::BTreeSet[String], word
                 return true
             }
         },
-        // **A source method marked `trusted: true`** (ADR-365 D2): what it
-        // hands back is the operator's, whatever its receiver came from.
-        // Unmarked, the method the checker resolved it to (`callees`, by
-        // the receiver's node) says whether it reads from outside (#1446).
-        Expr::MethodCall { receiver, method, config, .. } => {
-            if says_trusted(words, config) && a_source_method(library, words.resolve(method)) {
-                return false
-            }
-            if untrusted(library, state.method_callees.get(id_of(receiver) as i64) ?? "") && !says_trusted(words, config) {
+        // **A source method**: the method the checker resolved it to
+        // (`callees`, by the receiver's node) says whether it reads from
+        // outside (#1446), and `[trust]` whether the operator chose it
+        // (ADR-trust-v1 D1).
+        Expr::MethodCall { receiver, .. } => {
+            if untrusted_method(library, words, state.method_callees.get(id_of(receiver) as i64) ?? "") {
                 return true
             }
             if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
                 return true
             }
         },
-        Expr::SafeMethod { receiver, method, config, .. } => {
-            if says_trusted(words, config) && a_source_method(library, words.resolve(method)) {
-                return false
-            }
-            if untrusted(library, state.method_callees.get(id_of(receiver) as i64) ?? "") && !says_trusted(words, config) {
+        Expr::SafeMethod { receiver, .. } => {
+            if untrusted_method(library, words, state.method_callees.get(id_of(receiver) as i64) ?? "") {
                 return true
             }
             if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
@@ -407,9 +402,9 @@ fn outside_source(expr: ref Expr, tainted: ref collections::BTreeSet[String], so
             }
             return null
         },
-        Expr::Call { func, args, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let source = outside_source_named(func, words)
-            if source != null && untrusted(library, source ?? "") && !says_trusted(words, config) {
+            if source != null && untrusted(library, source ?? "") && covered_call(library, words, source ?? "", args) == null {
                 return source
             }
             if source != null {
@@ -420,9 +415,9 @@ fn outside_source(expr: ref Expr, tainted: ref collections::BTreeSet[String], so
             }
             return outside_source_in(args, tainted, sources, words, library, state, holes_of)
         },
-        Expr::MethodCall { receiver, args, config, .. } => {
+        Expr::MethodCall { receiver, args, .. } => {
             let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-            if untrusted(library, callee) && !says_trusted(words, config) {
+            if untrusted_method(library, words, callee) {
                 return callee.clone()
             }
             let own = state.outside.results[callee]
@@ -431,9 +426,9 @@ fn outside_source(expr: ref Expr, tainted: ref collections::BTreeSet[String], so
             }
             return outside_source(receiver, tainted, sources, words, library, state, holes_of) ?? outside_source_in(args, tainted, sources, words, library, state, holes_of)
         },
-        Expr::SafeMethod { receiver, args, config, .. } => {
+        Expr::SafeMethod { receiver, args, .. } => {
             let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-            if untrusted(library, callee) && !says_trusted(words, config) {
+            if untrusted_method(library, words, callee) {
                 return callee.clone()
             }
             let own = state.outside.results[callee]
@@ -692,18 +687,10 @@ fn outside_source_named(func: ref Expr, words: ref winnow_grammar::InternerConte
     }
 }
 
-/// Whether `name` is the last name of a method `library` calls an untrusted
-/// source (ADR-010 D2): the prover reads the tree, not the receiver's type.
-fn a_source_method(library: ref Ledger, name: ref String) -> bool {
-    let tail = f"::{name}"
-    for (key, contract) in library.functions {
-        let provenance = contract.provenance ?? continue
-        let a_method = contract.signature?.takes_a_receiver() ?? false
-        if provenance == Provenance::Untrusted && a_method && key.ends_with(tail) {
-            return true
-        }
-    }
-    return false
+/// Whether the method `name` resolved to reads untrusted bytes `[trust]`
+/// does not cover (ADR-trust-v1 D1).
+fn untrusted_method(library: ref Ledger, words: ref winnow_grammar::InternerContext, name: ref String) -> bool {
+    return untrusted(library, name) && covered_call(library, words, name, []) == null
 }
 
 fn untrusted(library: ref Ledger, name: ref String) -> bool {

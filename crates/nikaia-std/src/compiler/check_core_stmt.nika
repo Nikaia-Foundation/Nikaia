@@ -2925,7 +2925,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable
         let copied = (lent || lent_by_a_call) && !mut_view && name != "_" && a_copy_by_value(element)
         if copied {
-            state.facts.copied_loop_bindings.insert((span.start as i64, name.clone()))
+            state.facts.copied_loop_bindings.insert((id_of(iter) as i64, name.clone()))
         }
         // **An element of a type that copies by declaration is the value**
         // (`selfhosting_defects::a_loop_over_copies_binds_the_value`): a type
@@ -2948,7 +2948,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         let option_copy = lent && !mut_view && name != "_" && !copied && an_option_that_copies
         let a_view = declared_copy || option_copy || (lent && !mut_view && name != "_" && !copied && element.is_a_view())
         if a_view {
-            state.facts.copied_view_bindings.insert((span.start as i64, name.clone()))
+            state.facts.copied_view_bindings.insert((id_of(iter) as i64, name.clone()))
         }
         // **A binding lent something that does not copy is a view of it.**
         let named = match element {
@@ -2995,7 +2995,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         // A lending walk's tuple whose parts all copy is read out of it too
         // (#2754): `pairs.iter()` hands `&(u32, u64)`.
         if !lent && !mutable && name != "_" && lent_parts.len() > at - 1 && lent_parts[at - 1] && parts_copy {
-            state.facts.copied_view_bindings.insert((span.start as i64, name.clone()))
+            state.facts.copied_view_bindings.insert((id_of(iter) as i64, name.clone()))
         }
         let mut local = CheckLocal::free(name, bound, id)
         local.written_mut = name_mut
@@ -3038,7 +3038,7 @@ fn check_core_stmt_for[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             // walk binds the value** (#938), as one over `Vec[i64]` does
             // above.
             if lent && !mut_view && frame[0].name != "_" {
-                state.facts.copied_loop_bindings.insert((span.start as i64, frame[0].name.clone()))
+                state.facts.copied_loop_bindings.insert((id_of(iter) as i64, frame[0].name.clone()))
                 frame[0].lent = false
             }
         } else if list.1 >= 2 && check_core_stmt_unknown_list_levels(frame[0].ty.unseen()) == list.1 - 1 {

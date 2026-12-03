@@ -3669,7 +3669,7 @@ pub mod names {
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
-    pub use super::{NodeNumbersItems, NodeNumbersExpr, node_numbers_items, node_numbers_expr};
+    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again};
 }
 pub mod order {
     #[allow(unused_imports)]
@@ -3892,7 +3892,7 @@ pub mod tree_build {
 }
 pub mod trust {
     #[allow(unused_imports)]
-    pub use super::{Wrote, spelled, Reason, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
+    pub use super::{Wrote, spelled, Reason, covered_by, root_dir, root_position, covered_call, trust_key_of, trusted_help, trust_sources, trust_lines, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, render_trust, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
 }
 pub mod ty {
     #[allow(unused_imports)]
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d97eb4723fa88c4ca90f6dc2487697a77525c31b2af67661f4ad12341a71e461";
+pub const LOWERED_DIGEST: &str = "89330640088873340571f7ea4a0121e3a3748cccac6b919be77ecdc93bec7f0a";

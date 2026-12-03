@@ -66,26 +66,170 @@ fn ends_with_variant(names: ref winnow_grammar::InternerContext, segments: ref V
 pub struct Reason {
     pub source: String,
     pub untrusted: bool,
-    /// Where a call wrote `trusted: true` (ADR-365 D2), as `file:line`, or
-    /// empty where the ledger's provenance is the answer.
-    pub marked_at: String,
+    /// The `[trust]` key that makes the source trusted (ADR-trust-v1 D5),
+    /// as `stdin` or `files: data`, or empty where the ledger's provenance
+    /// is the answer.
+    pub covered_by: String,
 }
 
-/// **Whether a call writes `trusted: true`** (ADR-365 D2, ADR-010 D3): the
-/// one marker that makes a source's bytes the operator's. Only the literal
-/// counts: a value worked out while the program runs says nothing the
-/// compiler can read, so the source stays as untrusted as its ledger says
-/// (fail closed).
-fn says_trusted(names: ref winnow_grammar::InternerContext, config: ref Vec[ConfigArg]) -> bool {
-    for option in config {
-        if names.resolve(option.name) == "trusted" {
-            return match option.value {
-                Expr::LitBool(value, _) => value,
-                else => false,
-            }
+/// **The `[trust]` key that covers a read of this source**
+/// (ADR-trust-v1 D1, D2): `stdin`, `args` or `files` where the program's
+/// manifest names the source's key (`trust_sources` wrote it into the
+/// build's ledger), and for a `files` list the listed directory `root`
+/// lies at or below, as `files: data`. `root` is the directory a
+/// `fs::Root::Dir` literal writes; any other root, `Anywhere` included, is
+/// covered by `files = true` only (fail closed).
+pub fn covered_by(contract: ref FnContract, root: String?) -> String? {
+    if contract.trusted_by.is_empty() {
+        return null
+    }
+    if contract.trusted_by != "files" || contract.trusted_below.is_empty() {
+        return contract.trusted_by.clone()
+    }
+    let dir = root ?? return null
+    for listed in contract.trusted_below {
+        if at_or_below(dir, listed) {
+            return f"files: {listed}"
         }
     }
-    return false
+    return null
+}
+
+/// **Whether directory `dir` lies at or below `listed`**, by path component
+/// (ADR-trust-v1 D2, ADR-raw-sinks-1 D14): `data/x` lies below `data`,
+/// `database` does not. An empty or `.` component says nothing; a `..` in
+/// `dir` leaves it unproved, and an absolute path is below an absolute one
+/// only.
+fn at_or_below(dir: ref String, listed: ref String) -> bool {
+    if dir.starts_with("/") != listed.starts_with("/") {
+        return false
+    }
+    let mine = path_components(dir) ?? return false
+    let theirs = path_components(listed) ?? return false
+    return theirs.is_empty() || mine == theirs || mine.starts_with(f"{theirs}/")
+}
+
+/// A path's components joined by `/`, without empty and `.` ones; null where
+/// one is `..`.
+fn path_components(path: ref String) -> String? {
+    let mut parts: Vec[String] = []
+    for part in path.split("/") {
+        if part.is_empty() || part == "." {
+            continue
+        }
+        if part == ".." {
+            return null
+        }
+        parts.push(part.clone())
+    }
+    return parts.join("/")
+}
+
+/// **The directory a root argument writes** (ADR-trust-v1 D2):
+/// `Root::Dir("data")`'s literal, under whatever module path; null for any
+/// other root.
+pub fn root_dir(names: ref winnow_grammar::InternerContext, arg: ref Expr) -> String? {
+    let (func, args) = match arg {
+        Expr::Call { func, args, .. } => (func, args),
+        else => return null,
+    }
+    let is_dir = match func {
+        Expr::Path(segments, _) => ends_with_variant(names, segments, "Dir"),
+        else => false,
+    }
+    return null if !is_dir || args.len() == 0
+    return match args[0] {
+        Expr::LitStr { text, .. } => text.clone(),
+        else => null,
+    }
+}
+
+/// Which argument of a source is its `root` (ADR-108 D4), or -1.
+pub fn root_position(contract: ref FnContract) -> i64 {
+    let signature = contract.signature ?? return -1
+    for (at, param) in signature.params.iter().enumerate() {
+        if param.0 == "root" {
+            return at as i64
+        }
+    }
+    return -1
+}
+
+/// **The `[trust]` key that covers this call of `source`** (ADR-trust-v1
+/// D2), by the root its arguments write; null where none does.
+pub fn covered_call(library: ref Ledger, names: ref winnow_grammar::InternerContext, source: ref String, args: ref Vec[Expr]) -> String? {
+    let contract = library.functions[source] ?? return null
+    let at = root_position(contract)
+    let root: String? = if at >= 0 && at < args.len() { root_dir(names, args[at]) } else { null }
+    return covered_by(contract, root)
+}
+
+/// **The sources each `[trust]` key names** (ADR-trust-v1 D1, D2).
+pub fn trust_key_of(source: ref String) -> String {
+    return match source {
+        "io::read" | "io::read_to_string" | "io::lines" | "io::read_line" | "io::read_exact" => "stdin",
+        "cli::args" => "args",
+        "fs::map" | "fs::read" | "fs::read_to_string" | "fs::read_to_string_into" | "fs::walk" | "fs::read_dir" => "files",
+        else => "",
+    }
+}
+
+/// **The help of `NK1109` on a `trusted:` option** (ADR-trust-v1 D4): the
+/// `[trust]` line that says the same for the whole program.
+pub fn trusted_help(source: ref String) -> String {
+    let key = trust_key_of(source)
+    if key.is_empty() {
+        return "No call takes `trusted:` (ADR-trust-v1 D4); a claim about what this source hands back is proved with a guard before it."
+    }
+    return f"Write `{key} = true` under `[trust]` in the program's nikaia.toml where the operator chooses this input (ADR-trust-v1 D4)."
+}
+
+/// **The build's ledger under the program's `[trust]`** (ADR-trust-v1 D1-D3):
+/// each source a key of `trust` names gets that key, and a `files` list its
+/// directories. Provenance stays as the ledger says; `covered_by` is what
+/// the analyses ask.
+pub fn trust_sources(mut ledger: Ledger, trust: ref Vec[String]) {
+    let mut below: Vec[String] = []
+    for entry in trust {
+        match entry.strip_prefix("files:") {
+            dir => below.push(dir.clone()),
+            null => {},
+        }
+    }
+    let names: Vec[String] = ledger.functions.keys().map(fn(name) { name.clone() }).collect()
+    for name in names {
+        let key = trust_key_of(name)
+        if key.is_empty() {
+            continue
+        }
+        let named = trust.iter().any(fn(entry) { entry == key })
+        let listed = key == "files" && !below.is_empty()
+        if !named && !listed {
+            continue
+        }
+        let mut contract = ledger.functions.get(name)?.clone() ?? continue
+        contract.trusted_by = key
+        contract.trusted_below = if named { [] } else { below.clone() }
+        ledger.functions.insert(name.clone(), contract)
+    }
+}
+
+/// **The `[trust]` table as the manifest writes it** (ADR-trust-v1 D5): one
+/// line per key, `files`' list as one line.
+pub fn trust_lines(trust: ref Vec[String]) -> Vec[String] {
+    let mut lines: Vec[String] = []
+    let mut dirs: Vec[String] = []
+    for entry in trust {
+        match entry.strip_prefix("files:") {
+            dir => dirs.push(f"\"{dir}\""),
+            null => lines.push(f"{entry} = true"),
+        }
+    }
+    if !dirs.is_empty() {
+        let listed = dirs.join(", ")
+        lines.push(f"files = [{listed}]")
+    }
+    return lines
 }
 
 /// **The meta-variables a CGI host fills** (ADR-397 D2, RFC 3875 4.1):
@@ -140,15 +284,16 @@ fn operator_read(library: ref Ledger, source: ref String, args: ref Vec[Expr]) -
     return read_by_operator(contract, first_literal(args))
 }
 
-/// **One call of a source** (ADR-365 D2): the function it stands in and
+/// **One call of a source** (ADR-010 D3): the function it stands in and
 /// the source, both as the ledger keys them, whether it is a method, and
-/// whether it wrote `trusted: true`. `at` is the first byte of the
-/// statement it stands in, the place `--trust` names too.
+/// the `[trust]` key that covers it, if one does (ADR-trust-v1 D5). `at` is
+/// the first byte of the statement it stands in, the place `--trust` names
+/// too.
 pub struct SourceCall {
     pub function: String,
     pub source: String,
     pub method: bool,
-    pub marked: bool,
+    pub covered: String?,
     pub at: i64,
 }
 
@@ -197,20 +342,22 @@ fn sc_block(function: ref String, block: ref Block, names: ref winnow_grammar::I
 
 fn sc_expr(function: ref String, expr: ref Expr, at: i64, names: ref winnow_grammar::InternerContext, library: ref Ledger, callees: ref collections::BTreeMap[i64, String], holes_of: fn(ref Expr) -> Vec[Expr] sync, mut out: Vec[SourceCall]) {
     match expr {
-        Expr::Call { func, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let name = match func {
                 Expr::Variable(one, _) => names.resolve(one).clone(),
                 Expr::Path(segments, _) => written_path(names, segments),
                 else => "",
             }
             if a_source(library, name) {
-                out.push(sc_call(function, name, false, config, at, names))
+                let covered = covered_call(library, names, name, args)
+                out.push(SourceCall { function: function.clone(), source: name.clone(), method: false, covered: covered, at: at })
             }
         }
-        Expr::MethodCall { receiver, config, .. } => {
+        Expr::MethodCall { receiver, .. } => {
             let key: String = callees.get(id_of(receiver) as i64)?.clone() ?? ""
             if a_source(library, key) {
-                out.push(sc_call(function, key, true, config, at, names))
+                let covered = covered_call(library, names, key, [])
+                out.push(SourceCall { function: function.clone(), source: key.clone(), method: true, covered: covered, at: at })
             }
         }
         // **A task's body is the function's text** (ADR-010 D3): a marker
@@ -231,20 +378,31 @@ fn sc_expr(function: ref String, expr: ref Expr, at: i64, names: ref winnow_gram
     }
 }
 
-fn sc_call(function: ref String, source: ref String, method: bool, config: ref Vec[ConfigArg], at: i64, names: ref winnow_grammar::InternerContext) -> SourceCall {
-    return SourceCall { function: function.clone(), source: source.clone(), method: method, marked: says_trusted(names, config), at: at }
-}
-
 /// **The `trusted` key of each function this file holds** (Part III 13.5,
-/// ADR-365 D2): every marked call, `SOURCE at FILE:LINE`, sorted by place.
-/// `file` is the file as the ledger's `[sources]` names it. A function the
-/// ledger has no entry for gets none.
-pub fn mark_trusted(mut ledger: Ledger, calls: ref Vec[SourceCall], file: ref String, text: ref String) {
+/// ADR-trust-v1 D5): every call `[trust]` covers, `SOURCE at FILE:LINE
+/// (KEY)`, sorted by place. `file` is the file as the ledger's `[sources]`
+/// names it. A function the ledger has no entry for gets none. The
+/// program's `main` records the table itself first, a key as `[trust] KEY =
+/// true` and each directory `files` lists as `[trust] files: DIR` (the
+/// ledger's quotes hold no quote), so a diff of the ledger shows a new key.
+pub fn mark_trusted(mut ledger: Ledger, calls: ref Vec[SourceCall], file: ref String, text: ref String, trust: ref Vec[String]) {
     let mut marks: Vec[(String, i64, String)] = []
+    if ledger.functions.contains_key("main") {
+        let mut place: i64 = -1000000
+        for entry in trust {
+            let line = match entry.strip_prefix("files:") {
+                dir => f"files: {dir}",
+                null => f"{entry} = true",
+            }
+            marks.push(("main", place, f"[trust] {line}"))
+            place += 1
+        }
+    }
     for call in calls {
-        if call.marked && ledger.functions.contains_key(call.function) {
+        let key = call.covered ?? continue
+        if ledger.functions.contains_key(call.function) {
             let line = line_of_byte(text, call.at)
-            marks.push((call.function.clone(), call.at, f"{call.source} at {file}:{line}"))
+            marks.push((call.function.clone(), call.at, f"{call.source} at {file}:{line} ({key})"))
         }
     }
     marks.sort()
@@ -262,8 +420,8 @@ pub fn main_parameters_source() -> String {
 
 /// **Whether the file's free `main` takes parameters** (ADR-cli-v1 D1,
 /// ADR-399 D1): they are read from the words of the command line, so they
-/// are an untrusted source with no call to see. No marker makes them
-/// trusted (owner, 2026-11-14): `cli::args(trusted: true)` is the way.
+/// are a source with no call to see, trusted where the program's manifest
+/// says `args = true` in `[trust]` (ADR-trust-v1 D1), as `cli::args` is.
 pub fn takes_the_command_line(program: ref Program, names: ref winnow_grammar::InternerContext) -> bool {
     for item in program.items {
         match item.node {
@@ -317,10 +475,10 @@ pub fn render(untrusted: bool, reasons: ref Array[Reason], places: ref Array[Pla
         out.push_str("    no source is read, so nothing entered from outside\n")
     }
     for reason in reasons {
-        if reason.marked_at.is_empty() {
+        if reason.covered_by.is_empty() {
             out.push_str(ref f"    {reason.source} is {provenance(reason.untrusted)}\n")
         } else {
-            out.push_str(ref f"    {reason.source} is {provenance(reason.untrusted)}: `trusted: true` at {reason.marked_at}\n")
+            out.push_str(ref f"    {reason.source} is {provenance(reason.untrusted)} ({reason.covered_by})\n")
         }
     }
     let hash = if untrusted {
@@ -350,6 +508,20 @@ pub fn render_allowed(allow: ref Vec[String]) -> String {
     }
     for word in allow {
         out.push_str(ref f"    {word}\n")
+    }
+    return out
+}
+
+/// **What the program's manifest trusts**, as `--trust` lists it first
+/// (ADR-trust-v1 D5): each line of `[trust]` as `nikaia.toml` writes it.
+pub fn render_trust(trust: ref Vec[String]) -> String {
+    let mut out: String = "sources the operator chose ([trust] in nikaia.toml):\n"
+    let lines = trust_lines(trust)
+    if lines.len() == 0 {
+        out.push_str("    none - every source counts as data from outside\n")
+    }
+    for line in lines {
+        out.push_str(ref f"    {line}\n")
     }
     return out
 }
@@ -1380,13 +1552,9 @@ fn tm_deps_of(value: ref Expr, words: ref winnow_grammar::InternerContext, libra
         Expr::Index { base, index, .. } => tm_join(tm_deps_of(base, words, library, env, walk), tm_deps_of(index, words, library, env, walk)),
         Expr::Coalesce { value, fallback, .. } => tm_join(tm_deps_of(value, words, library, env, walk), tm_deps_of(fallback, words, library, env, walk)),
         Expr::Call { func, args, config, .. } => tm_call_deps(func, args, config, words, library, env, walk),
-        Expr::MethodCall { receiver, method, args, config, .. } => {
+        Expr::MethodCall { receiver, method, args, .. } => {
             let name = words.resolve(method)
-            // **A source method marked `trusted: true`** (ADR-365 D2): the
-            // operator chose what it hands back, as at a call by name.
-            if env.sources.contains(name) && !env.own.contains(name) && says_trusted(words, config) {
-                tm_nothing()
-            } else if env.sources.contains(name) && !env.own.contains(name) {
+            if env.sources.contains(name) && !env.own.contains(name) {
                 tm_from(name)
             } else if env.own.contains(name) {
                 tm_never()
@@ -1422,7 +1590,7 @@ fn tm_call_deps(func: ref Expr, args: ref Vec[Expr], config: ref Vec[ConfigArg],
     let contract = library.functions[name] ?? return tm_never()
     if contract.provenance != null {
         let provenance = contract.provenance ?? return tm_never()
-        if provenance == Provenance::Trusted || says_trusted(words, config) || read_by_operator(contract, first_literal(args)) {
+        if provenance == Provenance::Trusted || covered_call(library, words, name, args) != null || read_by_operator(contract, first_literal(args)) {
             return tm_nothing()
         }
         return tm_from(name)

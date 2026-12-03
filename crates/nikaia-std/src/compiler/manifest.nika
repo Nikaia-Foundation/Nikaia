@@ -365,6 +365,11 @@ pub struct ManifestFile {
     /// from `[allow.packages.NAME]`, as `NAME:untrusted-shell`, the words
     /// `--allow` takes.
     pub allow: Vec[String],
+    /// **What `[trust]` says the operator chose** (ADR-trust-v1 D1, D2):
+    /// `stdin`, `args` and `files` for a key set to `true`, and `files:DIR`
+    /// for each directory a `files` list names. Only the program's own
+    /// manifest's is read (D3).
+    pub trust: Vec[String],
     /// The directory the manifest was found in, and therefore the project root.
     /// `None` when there was no manifest at all.
     pub root: fs::Path?,
@@ -386,6 +391,7 @@ pub fn manifest_empty() -> ManifestFile {
         rust_library: null,
         notes: [],
         allow: [],
+        trust: [],
         root: null,
     }
 }
@@ -481,6 +487,7 @@ pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
     manifest.features = manifest_features(items)
     manifest.rust_library = manifest_rust_library(items)
     manifest.allow = manifest_allow(items)
+    manifest.trust = manifest_trust(items)
 
     for value in items {
         if value.section != "build" || value.name.len() == 0 || value.key.len() > 0 {
@@ -589,6 +596,51 @@ fn manifest_allow(items: ref Vec[ManifestItem]) -> Vec[String] throws {
         }
     }
     return allowed
+}
+
+/// **The keys `[trust]` may carry** (ADR-trust-v1 D1): the sources whose
+/// bytes the operator may choose, each named once for the whole program.
+fn trust_keys() -> Vec[String] {
+    return ["stdin", "args", "files"]
+}
+
+/// **`[trust]`** (ADR-trust-v1 D1, D2): each key set to `true` as its name,
+/// and each directory a `files` list names as `files:DIR`. A key outside
+/// `trust_keys`, any other value (`false` included), or a directory with a
+/// `..` component is refused naming what is allowed, as an `[allow]` typo is.
+fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
+    let mut trusted: Vec[String] = []
+    for item in items {
+        if item.section != "trust" || item.name.len() == 0 || item.key.len() > 0 {
+            continue
+        }
+        let key = item.name.clone()
+        if !contains(trust_keys(), key) {
+            let expected = choices(trust_keys())
+            throw Refused::Because(f"`[trust]` has no key called `{key}`. The keys are: {expected}.")
+        }
+        let value = item.text.trim()
+        if value == "true" {
+            trusted.push(key)
+            continue
+        }
+        let listed = value.starts_with("[") && value.ends_with("]") && !value.contains("\\")
+        if key != "files" || !listed {
+            let ways = if key == "files" { "`true` or a list of directories, as `files = [\"data\"]`" } else { "`true`" }
+            throw Refused::Because(f"`{key}` in `[trust]` is {ways}, not `{value}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.")
+        }
+        let mut at = 0
+        for piece in value.split("\"") {
+            if at % 2 == 1 {
+                if piece.is_empty() || piece.split("/").any(fn(part) { part == ".." }) {
+                    throw Refused::Because(f"`files` in `[trust]` lists `{piece}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.")
+                }
+                trusted.push(f"files:{piece}")
+            }
+            at += 1
+        }
+    }
+    return trusted
 }
 
 /// Whether this manifest says anything about how to build.

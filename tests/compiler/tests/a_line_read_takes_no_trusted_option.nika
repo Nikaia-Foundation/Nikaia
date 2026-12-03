@@ -1,6 +1,7 @@
 // `io::read_line` and `io::read_exact` take no `trusted:` option
-// (ADR-raw-sinks-1 D16.1): a line from standard input is proved by a guard,
-// not marked at its source.
+// (ADR-raw-sinks-1 D16.1, ADR-trust-v1 D4): a line from standard input is
+// proved by a guard, or the program's manifest says `stdin = true` under
+// `[trust]`, which the help names.
 use std::io
 
 fn main() throws {
