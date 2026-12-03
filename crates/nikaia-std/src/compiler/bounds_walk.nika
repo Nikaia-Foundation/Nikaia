@@ -422,6 +422,10 @@ struct BoundsWalk {
 	/// **How many invariant searches past a loop a trial walk left out**:
 	/// where one did, the walk that stands is walked again in full.
 	past_skipped: i64,
+	/// **The loops whose search past them settled in a trial walk**, by the
+	/// byte each starts at (#3111): a later trial leaves their search out
+	/// at once, since the walk that stands searches them again anyway.
+	trial_settled: collections::BTreeSet[i64],
 	/// **What held where a `bool` name was set `true`** (ADR-361 D4, #1634),
 	/// by the name: a loop that sets a flag offers `!flag || fact` for each
 	/// fact that reads a name it changes, so what held where the flag went up
@@ -1009,6 +1013,7 @@ fn bounding_new(
 		settled_loops: collections::BTreeSet(),
 		past_trial: 0,
 		past_skipped: 0,
+		trial_settled: collections::BTreeSet(),
 		flagged: collections::BTreeMap(),
 		typed: collections::BTreeMap(),
 		rules: [],
@@ -1989,6 +1994,21 @@ fn bounding_asked(
 		walk.answers.insert(key, 2)
 		return true
 	}
+	// **A question asked before under other fresh names** (#3111): the
+	// arena makes a node for each term it is handed, and a walk past a loop
+	// or a search names its ghosts anew, so one question comes back under
+	// new ids; its shape (`bounding_shape_key`) answers it as it was. A
+	// check's question not kept yet is asked, to be kept.
+	let shape = bounding_shape_key(walk.arena, key, goal)
+	let alike = walk.answers.get(shape)
+	if alike != null {
+		let state = alike ?? 0
+		if state > 0 || !check {
+			key.push(goal)
+			walk.answers.insert(key, state)
+			return state == 2
+		}
+	}
 	walk.asks += 1
 	let proved = ask(walk.arena, key, goal)
 	let mut state = 0
@@ -2002,7 +2022,92 @@ fn bounding_asked(
 	}
 	key.push(goal)
 	walk.answers.insert(key, state)
+	walk.answers.insert(shape, state)
 	return proved
+}
+
+/// **The shape of the question `facts` ⊢ `goal`** (#3111): `-1` (no term
+/// id is negative, so it shares `answers` with the questions by id), the
+/// count of facts, then each term in preorder, a node by its kind and its
+/// value; a fresh name (`#` or `@` in it) by its first place in the
+/// question, any other name by its number. Two questions of one shape
+/// differ only in the names of their ghosts, and one follows where the
+/// other does.
+fn bounding_shape_key(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> Vec[i64] {
+	let mut out: Vec[i64] = [-1, facts.len()]
+	let mut fresh: Vec[i64] = []
+	for fact in facts {
+		bounding_shape(arena, fact, fresh, out)
+	}
+	bounding_shape(arena, goal, fresh, out)
+	return out
+}
+
+/// The term at `id` in preorder onto `out` (`bounding_shape_key`), the
+/// fresh names met so far in `fresh`.
+fn bounding_shape(arena: ref logic::TermArena, id: i64, mut fresh: Vec[i64], mut out: Vec[i64]) {
+	let (kind, a, b) = bounding_two_children(arena, id)
+	if kind != 0 {
+		out.push(kind)
+		bounding_shape(arena, a, fresh, out)
+		bounding_shape(arena, b, fresh, out)
+		return
+	}
+	match arena.nodes[id] {
+		logic::SolverTerm::Int(v) => {
+			out.push(10)
+			out.push(v)
+		},
+		logic::SolverTerm::Bool(v) => out.push(if v { 12 } else { 11 }),
+		logic::SolverTerm::Var(name) => {
+			let n = arena.variable_id(name) ?? -1
+			if name.contains("#") || name.contains("@") {
+				let at = match fresh.iter().position(fn(seen) { seen == n }) {
+					null => {
+						fresh.push(n)
+						fresh.len() - 1
+					},
+					found => found,
+				}
+				out.push(13)
+				out.push(at)
+			} else {
+				out.push(14)
+				out.push(n)
+			}
+		},
+		logic::SolverTerm::Neg(x) => {
+			out.push(15)
+			bounding_shape(arena, x, fresh, out)
+		},
+		logic::SolverTerm::Not(x) => {
+			out.push(16)
+			bounding_shape(arena, x, fresh, out)
+		},
+		logic::SolverTerm::Quot(x, d) => {
+			out.push(17)
+			out.push(d)
+			bounding_shape(arena, x, fresh, out)
+		},
+		logic::SolverTerm::And(parts) => {
+			out.push(18)
+			out.push(parts.len())
+			for part in parts {
+				bounding_shape(arena, part, fresh, out)
+			}
+		},
+		logic::SolverTerm::Or(parts) => {
+			out.push(19)
+			out.push(parts.len())
+			for part in parts {
+				bounding_shape(arena, part, fresh, out)
+			}
+		},
+		else => {
+			out.push(20)
+			out.push(id)
+		},
+	}
 }
 
 /// **Whether `facts` ⊢ `goal` holds before any question** (#3089, under
@@ -6895,6 +7000,15 @@ fn bounding_past_loop(
 	if wanted.is_empty() {
 		return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
 	}
+	// **A search a trial settled before is left out of a later trial at
+	// once** (#3111): it is skipped as below, and the walk that stands
+	// searches it. Where it would not settle this time, the walk that
+	// stands walks the statements again, as each trial's caller does for a
+	// skipped search: the cost of a walk, never a proof.
+	if walk.past_trial > 0 && walk.trial_settled.contains(start) {
+		walk.past_skipped += 1
+		return leaves
+	}
 	let end = bounding_mark(walk, facts, bound)
 	let found = bounding_loop_invariant(
 		walk,
@@ -6916,6 +7030,7 @@ fn bounding_past_loop(
 		if invariant.settled && walk.past_trial > 0 {
 			// A trial walks the statements after this loop once: the walk
 			// that stands walks them with the invariant (#2918).
+			walk.trial_settled.insert(start)
 			bounding_back(walk, facts, bound, end)
 			walk.past_skipped += 1
 			return leaves

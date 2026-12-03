@@ -47,7 +47,6 @@ trace .nx`)Q-t(#o6V_b~18l3pO(/1-d5DBwdj?$^j2Wl
 /jgW4IhKwG2~oEb7f7]lfEMRkD.uY/s7{#uBl*Mp refuted d0,1,-1,0
 /mkipll=:H}]:WC6g=ji(y6AUs}vU_0BIK!wLzA! proved st:f4.49/l5.l48/1.1/1,l/2.26.27
 /s%0l~ARX/9eHwcX(BCvj/IaI9-$(M[ZC)Df6(-q proved S0[R(h5)|R(h1,h6,c1:1:0:1)]
-trace /xAwfS%/pSLD/IKcly1{F6yN#/gs$D/MtgWi_Lko
 trace 0!_2_~^)?5u3idF{o=kSB88{2W.*KH=b$g)Pi+*C
 0#-t-mfQSv]=BFKMVBDklIj^Wj$_2Xt`!@lpWo3K unknown fourier-motzkin-1+sv-1
 trace 0)L1Nf%PGF:-y^RiJchTRXGGNJmU`X9Tok+JHPYG
@@ -249,6 +248,7 @@ trace ZjT25a8w)yE.(`e(K=z-TlNxMXypFf)kTt8EZ*3]
 trace Zyeo-8AMY$BR*aeEKN]OuQyLwzgac5aE~/+2/Zol
 trace [-@IjJ0XR$RY[(-!^r:6q^tMIw}a0aE8R5^D+dPs
 [A3r#^4~*dnGi@.Gz}x+1V(`kb#BVFCX(eNhbvba proved S1[R(h2)|R(h3)]
+trace [_WDEMH`TuUcKvz}DssS9N)pXPKSC~7GMOQ8*UaX
 [m+hf[HaBiQ1QNfFt[~ejI(8a*`F1:s[#kTz28}y proved R(h4,h17,c0:1:1:1)
 ]+fJ9yCSrxghC0+5UEZ)3NS*bp=d841HM6(`xeIX unknown fourier-motzkin-1+sv-1
 ]/ORpT65$UVeb+5*?m:U4s=Znb3Pz*P}XKF?876L proved st:f4.59/l5.l58/1.1/1,l/2.32.33
@@ -264,6 +264,7 @@ trace [-@IjJ0XR$RY[(-!^r:6q^tMIw}a0aE8R5^D+dPs
 ^VZL**s]:%0SfG9^QO$-0_uBxxc-w^r$aecoc$`} proved st:f20.35/l21.l34/1.1/1,l/10.17.18
 ^ehXu22z0(-PM-xlkgPUN=#uVy/c+dtXM[GOO5VN proved S0[R(h7)|R(h0,h8,c1:1:0:1)]
 ^gf/fhyBos[NcK)Oj-U0%4xf2^ICCY*NN%Ye8%dI proved R(h17,h18,c1:1:0:1)
+trace _:cz/4F??1?KBI5Ots#dUhRxsiap$krr4zFim^Lv
 trace _A7x!Y5mUgfw!JknvATRtN/fs6qN^GJnKI=YH^X%
 _N^x6a$I02n~9NT5wa_B[D]MBK8(JC5uy8ktN@qF proved st:f12.37/l13.l36/1.1/1,l/6.18.19
 _O{Fp:mTlq2?ba[7o$mSD9tx}92~:]9))o:a!H7# proved R(h0,h5,h6,c2:1:1:1,c3:1:0:1)
@@ -286,7 +287,6 @@ b%]m1-Z}L9@j75(O-FN`yUoi0[$P#0FHjc?(7akG proved R(h1,h3,c0:1:1:1)
 b*r(Y8s(~/GWB=TNE%jO)pGf56umIkB(fT$lUL4~ proved st:f4.57/l5.l56/1.1/1,l/2.31.32
 b2DvR/=?gmNvHBpuj/LvhJJ6Ho.+Q?zj]$E^/-nF proved S0[R(h2)|R(h0,h3,c1:1:0:1)]
 trace b7JuF1koC$Me8=$Ev$b!V5^abCzFUzu2Xes)/qJJ
-trace b:G(~VUxiaAp]$B^OAk._]mzjReSrp^)@bPVy@xG
 b:Vny5i6dl?Ru#U-c1I.)K2^G5{b)RH1eiAObzln proved R(h0,h3,c1:1:0:1)
 b=@Md.%./3/^(3d-u%~}C07CNr8c%m+TN(b9HeqC proved st:f10.11/l11.l10/1.1/1,l/5.17.18
 trace b=_/zC1KIvzPm#c)Eoq)8dWG(dSY!#@{sd9_9-6.
