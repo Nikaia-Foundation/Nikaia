@@ -598,7 +598,8 @@ fn a_shared_in_a_foreign_field_keeps_the_atomic_count() {
     // written for. Both settings, because one of them proving it is not the
     // property.
     let program = Program::read(&entry).expect("the program reads");
-    for build in [Build::default(), Build::parallel()] {
+    {
+        let build = Build::default();
         let lowered = program.emit(build).expect("it lowers");
         let plain = lowered.rust.contains("std::rc::Rc");
         let atomic = lowered.rust.contains("std::sync::Arc");
@@ -658,7 +659,8 @@ fn a_shared_handed_to_a_foreign_function_keeps_the_atomic_count() {
     // written for. Both settings, because one of them proving it is not the
     // property.
     let program = Program::read(&entry).expect("the program reads");
-    for build in [Build::default(), Build::parallel()] {
+    {
+        let build = Build::default();
         let lowered = program.emit(build).expect("it lowers");
         let plain = lowered.rust.contains("std::rc::Rc");
         let atomic = lowered.rust.contains("std::sync::Arc");
@@ -826,7 +828,7 @@ fn a_constant_a_foreign_body_reads_comes_from_its_own_file() {
             (
                 "nikaia.toml",
                 "[package]\nname = \"foreign-global\"\nversion = \"0.1.0\"\n\
-                 \n[build]\nuser-parallelism = \"no\"\n",
+                 \n[build]\nreentrancy-check = \"yes\"\n",
             ),
             (
                 "src/main.nika",

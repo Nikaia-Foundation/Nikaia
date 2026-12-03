@@ -124,7 +124,7 @@ pub fn admitted(strategy: impl Admission + 'static) -> Box<dyn Admission> {
 /// **`admission: s` on a form that starts one task whose task never
 /// pauses** (D15, D18): the strategy is asked where the task starts, and the
 /// task runs there to its end whatever it says, as every task that never
-/// pauses does (D20 at `user_parallelism = no`): none of its form runs then.
+/// pauses does (D20 at `user-pool = 1`): none of its form runs then.
 pub fn asked(mut strategy: Box<dyn Admission>) {
     crate::block::granted(strategy.decide(load_of(0, 1)).budget);
 }

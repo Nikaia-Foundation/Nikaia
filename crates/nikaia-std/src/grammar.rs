@@ -177,7 +177,7 @@ where
 /// [`parse`] for a `par_fold` rule: `run` is the generated
 /// `parse_<rule>_pieces` applied to `source` and to how it is cut.
 ///
-/// **At `user_parallelism = yes` the pieces are claimed while the work runs**
+/// **At a `user-pool` above 1 the pieces are claimed while the work runs**
 /// ([ADR-372](../../../docs/specification/adr/adr-372.md) D4-D6): cut near
 /// `options.piece` bytes, merged in the order `options.order` says, on a pool
 /// of `options.limit`. **At `no`** (`parallel` is `false`) it is one parse

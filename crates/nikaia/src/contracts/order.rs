@@ -34,7 +34,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // two operations in flight, or two closures carrying the program's own code -
 // is read off the statements and is therefore this file's (ADR-292 D6).
 // Whether this build *has* that vehicle is two methods on `emit::Build`, and
-// the answers differ: one of them is `user_parallelism`'s and the other is not.
+// the answers differ: one of them is the thread pool's and the other is not.
 //
 // **The shapes it sees** (ADR-292's first item). The first increment read
 // one shape: a `let` bound to exactly one call. Measuring it found that 101 of

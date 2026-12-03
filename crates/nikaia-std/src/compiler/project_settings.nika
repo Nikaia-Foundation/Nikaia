@@ -28,7 +28,6 @@ impl Error for ProjectSettingsRefusal {
 /// `Settings::build` holds beside them.
 pub struct ProjectWords {
     pub target: String,
-    pub user_parallelism: String,
     pub reentrancy_check: String,
     /// `--optimization`, or `[build] optimization`: `name:level` words,
     /// comma-separated, the last one for a name deciding
@@ -266,7 +265,7 @@ pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: Over
     // A package lowered for its own `tests/` programs has every item `pub`,
     // a build of its own beside the private one (ADR-403 D4).
     let open = if every_item_public { "/every-item-pub" } else { "" }
-    return f"{words.target}/{words.user_parallelism}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
+    return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -307,7 +306,6 @@ pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String
 /// The variables that carry the resolved words to the `rustc` wrapper: Cargo
 /// owns the wrapper's arguments, so the environment is the one channel.
 comptime PROJECT_SETTINGS_TARGET_VAR: ref String = "NIKAIA_BUILD_TARGET"
-comptime PROJECT_SETTINGS_PARALLELISM_VAR: ref String = "NIKAIA_USER_PARALLELISM"
 /// The third switch's word, down the same channel
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md) D36).
 comptime PROJECT_SETTINGS_REENTRANCY_VAR: ref String = "NIKAIA_REENTRANCY_CHECK"
@@ -355,23 +353,22 @@ pub trait ProjectSettingsHost {
 /// refuted and unproved claims' words and the artifact. The symbol prefix, the
 /// target's words and the optimizations are parsed by the Rust adapter, after
 /// these, in this order.
-fn project_settings_checked(target: String, user_parallelism: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: String?) -> ProjectWords throws {
+fn project_settings_checked(target: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: String?) -> ProjectWords throws {
     let refuted_claims = refuted_claims(refuted)
     let unproved_claims = unproved_claims(unproved)
     let unproved_checks = unproved_checks(checks)
     let raw_sinks = raw_sinks(sinks)
     let environment = environment(environment_word)
     let artifact = artifact(made)
-    return ProjectWords { target: target, user_parallelism: user_parallelism, reentrancy_check: reentrancy_check, optimization: optimization, refuted_claims: refuted_claims, unproved_claims: unproved_claims, unproved_checks: unproved_checks, raw_sinks: raw_sinks, environment: environment, allow: [], trust: [], artifact: artifact, symbol_prefix: symbol_prefix, tests: tests, bind: null, bind_features: null, cpu: cpu }
+    return ProjectWords { target: target, reentrancy_check: reentrancy_check, optimization: optimization, refuted_claims: refuted_claims, unproved_claims: unproved_claims, unproved_checks: unproved_checks, raw_sinks: raw_sinks, environment: environment, allow: [], trust: [], artifact: artifact, symbol_prefix: symbol_prefix, tests: tests, bind: null, bind_features: null, cpu: cpu }
 }
 
 /// **The words, flag over manifest over built-in default.** `manifest` is
 /// the manifest's `[build]` word for a key, or the default it is given;
 /// `package` the package's name, which names the symbol prefix where
 /// `[build]` does not.
-pub fn project_settings_resolve(manifest: fn(ref String, ref String) -> String sync, package: String?, target: String?, user_parallelism: String?, default_target: String) -> ProjectWords throws {
+pub fn project_settings_resolve(manifest: fn(ref String, ref String) -> String sync, package: String?, target: String?, default_target: String) -> ProjectWords throws {
     let target = target?.clone() ?? manifest("target", default_target)
-    let user_parallelism = user_parallelism?.clone() ?? manifest("user-parallelism", "no")
     // **No flag of its own** ([ADR-281](../../../docs/specification/adr/adr-281.md)
     // D8): it *lives in the manifest*, because otherwise a shipped build is
     // not reproducible, and Part I 1.2 names the two that a single build may
@@ -387,14 +384,13 @@ pub fn project_settings_resolve(manifest: fn(ref String, ref String) -> String s
     let made = manifest("artifact", "program")
     let named = (package ?? "program").replace("-", "_")
     let symbol_prefix = manifest("symbol-prefix", named)
-    return project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, null)
+    return project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, null)
 }
 
 /// **What the driver put in the environment.** Absent means the wrapper was
 /// run by hand, and the built-in defaults are the honest answer.
 pub fn project_settings_from_env[H: ProjectSettingsHost](default_target: String, host: ref H) -> ProjectWords throws {
     let target = host.env_var(PROJECT_SETTINGS_TARGET_VAR) ?? default_target
-    let user_parallelism = host.env_var(PROJECT_SETTINGS_PARALLELISM_VAR) ?? "no"
     let reentrancy_check = host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR) ?? "yes"
     let optimization = host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR) ?? ""
     let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
@@ -407,7 +403,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](default_target: String,
     let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR) != null
     let level = host.env_var(PROJECT_SETTINGS_CPU_VAR) ?? ""
     let cpu: String? = if level.is_empty() { null } else { level }
-    let mut words = project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)
+    let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)
     let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
     if !trusted.is_empty() {
         words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
@@ -535,7 +531,6 @@ pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](words: ref Project
 pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)] {
     let mut env: Vec[(String, String)] = [
         (PROJECT_SETTINGS_TARGET_VAR.clone(), words.target.clone()),
-        (PROJECT_SETTINGS_PARALLELISM_VAR.clone(), words.user_parallelism.clone()),
         (PROJECT_SETTINGS_REENTRANCY_VAR.clone(), words.reentrancy_check.clone()),
         (PROJECT_SETTINGS_OPTIMIZATION_VAR.clone(), words.optimization.clone()),
         (PROJECT_SETTINGS_REFUTED_VAR.clone(), words.refuted_claims.clone()),

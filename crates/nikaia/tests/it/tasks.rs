@@ -3,7 +3,7 @@
 //!
 //! This is what the whole of ADR-055 was written for. `spawn` had no runtime
 //! binding because nobody had asked what a task *means* at
-//! `user_parallelism = no`: Part II 11.2 says *"interleaved on the same
+//! `user-pool = 1`: Part II 11.2 says *"interleaved on the same
 //! thread"*, and two synchronous Rust closures cannot interleave because
 //! neither yields. With the executor (§6 step 1), `async fn` off the ledger
 //! (step 2) and `std` suspending for real (step 3), they can — and these are
@@ -36,12 +36,11 @@ fn lower(source: &str) -> String {
         .rust
 }
 
-/// Lower at a given `user_parallelism`, which is the one build switch a `spawn`
-/// reads.
-fn lower_at(source: &str, user_parallelism: &str) -> String {
+/// Lower for a target, whose threads are what a `spawn` reads
+/// (ADR-threads-v1 D1, D7).
+fn lower_at(source: &str, target: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let build =
-        emit::Build::parse("x86_64-linux", user_parallelism, "yes").expect("a known switch");
+    let build = emit::Build::parse(target, "yes").expect("a known target");
     emit::emit_program(&parsed, build)
         .expect("the source lowers")
         .rust
@@ -120,7 +119,7 @@ fn a_join_is_an_await() {
     let rust = lower(source);
     assert!(rust.contains(".join().await"), "{rust}");
     assert!(
-        rust.contains("nikaia_std::task::TaskHandle::start(async move"),
+        rust.contains("nikaia_std::task::TaskHandle::start_on_pool_pinned(move || async move"),
         "{rust}"
     );
 }
@@ -271,7 +270,12 @@ fn a_task_is_an_async_block_and_never_a_closure() {
          \x20   async(detached) fn { fs::read_to_string(\"x\", fs::Root::Anywhere) catch { \"\" } }\n\
          }",
     );
-    assert!(rust.contains("TaskHandle::start(async move"), "{rust}");
+    // The pool's starter takes a closure that *builds* the block (#2830); the
+    // body is still the `async move` block, never a closure around it.
+    assert!(
+        rust.contains("TaskHandle::start_on_pool_pinned(move || async move"),
+        "{rust}"
+    );
     // The pausing call inside the task takes its `.await`, which is the thing a
     // closure could not have held.
     assert!(
@@ -296,7 +300,7 @@ fn a_task_is_an_async_block_and_never_a_closure() {
 /// `nikaia-runtime.toml` naming a short one. The task loops on a read, which is
 /// a real suspension point since §6 step 3 — a loop that never pauses could not
 /// be abandoned by any deadline, because a task that never yields never gives
-/// the executor the thread back, which is what `user_parallelism = no` means.
+/// the executor the thread back, which is what `user-pool = 1` means.
 #[test]
 fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
     let dir = common::scratch_dir("tasks-drain-deadline");
@@ -363,30 +367,27 @@ fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **Which executor a `spawn` goes to is the switch's one reach into a task**
+/// **Which executor a `spawn` goes to is the target's one reach into a task**
 /// ([ADR-055](../../../docs/specification/adr/adr-055.md) §6 step 1,
-/// [ADR-037](../../../docs/specification/adr/adr-037.md) D2).
+/// ADR-threads-v1 D1, D7).
 ///
-/// One Nikaia line and two lowerings. At `user_parallelism = yes` a task runs
+/// One Nikaia line and two lowerings. On a target with threads a task runs
 /// on a worker that did not start it, so what builds its body has to be `Send`
 /// (§2 D6) and the pool's starter is what asks for that (the body itself stays
-/// on that worker, #2830); at `no` nothing crosses, so it does not — and asking
-/// there would refuse a task holding the plain count
-/// [ADR-312](../../../docs/specification/adr/adr-312.md) D9 gives a `Shared` at
-/// one user thread.
+/// on that worker, #2830); on one without, nothing crosses, so it does not.
 #[test]
-fn the_switch_decides_which_executor_a_task_is_started_on() {
+fn the_target_decides_which_executor_a_task_is_started_on() {
     let source = "fn work() -> i64 { return 1 }\n\
                   fn main() throws { let t = async(detached) fn { work() }\nprintln(f\"{t.join()}\") }";
 
-    let at_no = lower_at(source, "no");
+    let at_no = lower_at(source, "wasm32-unknown");
     assert!(
         at_no.contains("TaskHandle::start(async move"),
         "one thread, so no `Send` is asked for: {at_no}"
     );
     assert!(!at_no.contains("start_on_pool"), "{at_no}");
 
-    let at_yes = lower_at(source, "yes");
+    let at_yes = lower_at(source, "x86_64-linux");
     assert!(
         at_yes.contains("TaskHandle::start_on_pool_pinned(move || async move"),
         "the pool, one worker to its end, so the body need not be `Send` (#2830): {at_yes}"

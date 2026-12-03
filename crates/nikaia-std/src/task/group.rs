@@ -728,7 +728,7 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
     }
 
     /// **A handle to a task that never pauses**, which runs now, to its end
-    /// (D20 at `user_parallelism = no`), unless a crash before it cancelled it.
+    /// (D20 at `user-pool = 1`), unless a crash before it cancelled it.
     pub(super) fn now(
         group: &'g dyn Receiver<E>,
         body: impl FnOnce() -> Result<T, E> + 'g,

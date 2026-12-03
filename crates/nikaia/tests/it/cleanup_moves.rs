@@ -139,7 +139,8 @@ fn a_parameter_put_into_a_list_literal_is_kept() {
     let look = own.functions.get("look").expect("look is in the ledger");
     assert!(look.keeps.contains(&"h".to_text()), "{look:#?}");
 
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let rust = emit_program(&parsed, how).expect("the source lowers").rust;
         let dir = common::scratch_dir("cleanup-moves");
         let path = dir.join("program.rs");

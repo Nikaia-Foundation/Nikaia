@@ -1,11 +1,11 @@
 // The runtime file named by `NIKAIA_RUNTIME_CONFIG` (ADR-303 D5) is read
 // with its four keys, and each mistake in it is named by its line rather
-// than ignored: an unknown key (a build switch such as `user-parallelism` is
+// than ignored: an unknown key (the withdrawn build switch `user-parallelism` is
 // not an operating property, ADR-037 D5), zero I/O workers (ADR-303 D4), a
 // method that names no mechanism, a line that is not `key = value` and a
 // deadline that is not a duration. A bad file starts the program on its
 // default settings, exit 0. A valid file shows its `user-pool` in
-// `task::cores()` at `user-parallelism = yes` and its `cleanup-deadline` in
+// `task::cores()` on a pool above one thread and its `cleanup-deadline` in
 // an expired drain (ADR-297 D6), exit 70. The keys are not counted: ADR-289
 // D24 adds `send-file` (#120). Each message is named once, from the first
 // stderr line that holds it, with the temp path cut off. Moved from the
@@ -66,7 +66,7 @@ fn main() throws {
 	)
 	let out = process::run(
 		toolchain(),
-		["run", "--user-parallelism", "yes", "cores.nika"]; dir: tmp.path().to_text(),
+		["run", "cores.nika"]; dir: tmp.path().to_text(),
 		env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
 	)
 	println(f"valid: {shown(out.stderr)}; {out.stdout.trim()}; exit {out.code}")

@@ -224,10 +224,10 @@ impl EmitState {
     ///
     /// The runtime is started *before* the program's first statement and
     /// drained after its last, so an operation inside the program costs no
-    /// thread start and no thread wake-up (ADR-292). What starts is what
-    /// ADR-037 D2 allows, and the *compiler* is what knows which:
-    /// `user_parallelism` is a build switch, so it is written into this call
-    /// rather than read from the operator's runtime configuration file.
+    /// thread start and no thread wake-up (ADR-292). Whether the target has
+    /// threads for user code is the *compiler's* to know, so it is written
+    /// into this call; how many run it is `user-pool`, read at run time
+    /// (ADR-threads-v1 D2).
     fn emit_program_entry_point[H: EmitHost](ref self, world: ref EmitWorld, mut out: EmitOut, host: ref H) {
         let channel = self.error_channel(world, "main", true, EmitLifetimes::Elided.params(), EmitLifetimes::Static.params(), false)
         // **`main`'s parameters as its definition spells them**
@@ -264,7 +264,7 @@ impl EmitState {
                 passing.push("{}")
             }
         }
-        let entry = self.entry_point(world, host.user_parallelism(), channel, types, passing)
+        let entry = self.entry_point(world, host.overlaps_user_code(), channel, types, passing)
         if entry.is_empty() {
             return
         }

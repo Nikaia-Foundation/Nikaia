@@ -1,7 +1,7 @@
 // A call through a function field fails in the box (ADR-351 D2). A handler
 // that pauses and does not read the error must not hold the caught `Result`
 // across the pause, or the task is not `Send` and cannot go to the pool at
-// `user-parallelism = "yes"` (#1715).
+// a pool above one thread (#1715).
 use std::time
 
 enum Bad { Neg }

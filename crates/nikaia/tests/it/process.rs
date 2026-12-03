@@ -2,8 +2,7 @@
 //! ([ADR-243](../../../docs/specification/adr/adr-243.md), on
 //! [ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D14).
 //!
-//! Every test here **runs a program**, at both settings of
-//! `user_parallelism`, because what is claimed is behaviour: the exit code and
+//! Every test here **runs a program**, because what is claimed is behaviour: the exit code and
 //! both streams arrive, a non-zero exit is an answer rather than a failure, a
 //! program that is not there is a `catch`, and the wait gives the thread up.
 
@@ -60,7 +59,8 @@ fn ran(purpose: &str, source: &str, how: Build) -> String {
 fn runs(purpose: &str, source: &str, expected: &str) {
     let found = findings(source);
     assert!(found.is_empty(), "{purpose}: {found:#?}");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }
@@ -129,7 +129,7 @@ fn a_program_that_is_not_there_is_caught() {
 /// **The wait gives the thread up** (D3), which is the claim a timing test
 /// could only suggest.
 ///
-/// At `user_parallelism = no` there is one thread for user code. The first
+/// At `user-pool = 1` there is one thread for user code. The first
 /// branch starts a child that waits - bounded, so a failure is an answer and
 /// not a hang - for a file the second branch's child makes. If waiting for the
 /// first child held the thread, the second branch could not start its child

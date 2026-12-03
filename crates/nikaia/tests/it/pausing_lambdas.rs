@@ -6,7 +6,7 @@
 //! one of them was refused by the lowering before, as *not something this
 //! compiler can build yet*.
 //!
-//! What the programs compute, at both settings of `user_parallelism`, is
+//! What the programs compute, at both settings of `user-pool`, is
 //! `tests/language/src/pausing_lambdas.nika`; this file keeps what the lowering
 //! writes and what is refused.
 

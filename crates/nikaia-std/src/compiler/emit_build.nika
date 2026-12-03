@@ -1,24 +1,6 @@
 // The build switches a manifest or a flag sets (ADR-037, ADR-281 D36), and
 // the target triples Rust knows; `emit/mod.rs` re-exports them.
 
-use std::text
-
-/// Whether the **user's** code may run concurrently at all (ADR-037 D2).
-///
-/// A yes-or-no question, deliberately: *how many* threads or cores serve that
-/// answer is the runtime's business, and a number in the language would be a
-/// promise the language cannot keep on a machine it has not seen.
-///
-/// It does not bind the compiler - `fs::map` may still validate its text on
-/// four cores at `No`, because that is not code the user wrote and it changes
-/// nothing the program prints (ADR-016 D3).
-pub enum UserParallelism {
-    /// `no` - the default. Nothing the user wrote ever runs concurrently.
-    No,
-    /// `yes` - it may, and the runtime decides how widely.
-    Yes,
-}
-
 /// **Whether the program carries the runtime re-entrancy check**
 /// ([ADR-281](../../docs/specification/adr/adr-281.md) D36).
 ///
@@ -47,9 +29,8 @@ impl ReentrancyCheck {
         return match value {
             "yes" => ReentrancyCheck::Yes,
             "no" => ReentrancyCheck::No,
-            // **A third spelling is refused rather than guessed at**, which is
-            // what `user-parallelism` does one switch over: `on` and `off` read
-            // like this option and are not it, and a build that silently took
+            // **A third spelling is refused rather than guessed at**: `on`
+            // and `off` read like this option and are not it, and a build that silently took
             // the default for a word it did not know would ship the guarantee
             // the manifest declined.
             other => throw Refused::Because(f"`reentrancy-check` is `yes` or `no`, not `{other}`."),
@@ -62,38 +43,13 @@ impl ReentrancyCheck {
     }
 }
 
-impl UserParallelism {
-    pub fn parse(value: String) -> UserParallelism sync throws {
-        return match value {
-            "no" => UserParallelism::No,
-            "yes" => UserParallelism::Yes,
-            // A number is the plausible mistake, and it has a reason rather
-            // than a typo behind it. Say which.
-            other if (text::parse_u64(other) ?? 18446744073709551615) <= 4294967295 => throw Refused::Because("`user-parallelism` is `yes` or `no`, not a number: the runtime decides how many threads to use."),
-            other => throw Refused::Because(f"`user-parallelism` is `yes` or `no`, not `{other}`."),
-        }
-    }
-
-    /// Whether any code the user wrote may run concurrently.
-    pub fn is_concurrent(self) -> bool sync {
-        return (match self { UserParallelism::Yes => true, else => false })
-    }
-
-    /// How the generated driver is asked to cut the input.
-    ///
-    /// A target without threads pins this to `Off` whatever was asked for: the
-    /// switch bounds what may run at once, it cannot conjure a thread the
-    /// machine does not have.
-    /// `has_threads` is the target's answer (`Target::has_threads`).
-    pub fn parallelism(self, has_threads: bool) -> String sync {
-        if !has_threads {
-            return "Parallelism::Off"
-        }
-        return match self {
-            UserParallelism::No => "Parallelism::Off",
-            UserParallelism::Yes => "Parallelism::Auto",
-        }
-    }
+/// **How the generated driver is asked to cut the input**: on every core
+/// where the target has threads, `user-pool` deciding how many at run time
+/// (ADR-threads-v1 D1, D2), and `Off` on a target without them, which runs
+/// one worker (D7). `has_threads` is the target's answer
+/// (`Target::has_threads`).
+pub fn emit_build_parallelism(has_threads: bool) -> String sync {
+    return if has_threads { "Parallelism::Auto" } else { "Parallelism::Off" }
 }
 
 /// **The machine a program is built for** ([ADR-037](../../docs/specification/adr/adr-037.md) D1).
@@ -179,8 +135,8 @@ impl Target {
         }
     }
 
-    /// Whether this machine has threads at all. A target without them bounds
-    /// `user_parallelism` to `0` however it is set.
+    /// Whether this machine has threads at all. A target without them runs
+    /// one worker, whatever `user-pool` says (ADR-threads-v1 D7).
     pub fn has_threads(self) -> bool sync {
         return match self {
             Target::X86_64Linux | Target::Aarch64Linux => true,

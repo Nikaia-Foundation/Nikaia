@@ -4002,7 +4002,7 @@ signature = "[V](self: Entry[V]) -> ref V"
 # here: what it expands to is Rust - a reference count chosen per value
 # (ADR-037 D7), the atomic one where the value may reach another thread and the
 # plain one where `contracts::sharing` proves it cannot. At
-# `user_parallelism = no` every one of them is plain, because nothing can cross
+# `user-pool = 1` every one of them is plain, because nothing can cross
 # there (ADR-312 D10).
 #
 # **There is no constructor entry, and there must not be one.** The annotation
@@ -4869,7 +4869,7 @@ signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 # **The list's elements on every core at once** (Part II 12.6,
 # [ADR-235](../../docs/specification/adr/adr-235.md) D1). A `Par` has `Seq`'s
 # surface; a lambda handed to it may not pause (`NK2209`) and may not change a
-# name outside it (`NK2107`). At `user_parallelism = no` it is the list's `iter`.
+# name outside it (`NK2107`). At `user-pool = 1` it is the list's `iter`.
 # The list's elements, walked on every core at once.
 #
 # What `map`, `filter` and `for_each` are handed runs in parallel, so it may not
@@ -4896,7 +4896,7 @@ signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i6
 # functions are a `par_iter` walk's lambdas, asked `NK2209` and `NK2107`.
 # `limit:` and `order:` change no answer of a fold that keeps its order's
 # promise; `limit:` below 1 panics (`limit:` replaced `workers:`, ADR-async-v7
-# D27). At `user_parallelism = no` it is one sequential fold and `merge` is
+# D27). At `user-pool = 1` it is one sequential fold and `merge` is
 # never called (D7).
 # Every element folded into accumulators made by `init`, merged into one.
 #
@@ -6868,7 +6868,7 @@ variants = ["Kept", "Any"]
 
 # How many workers parallel work uses.
 #
-# At `user_parallelism = yes` the size of the pool that runs user code
+# At a `user-pool` above 1 the size of the pool that runs user code
 # (`user-pool`; `0` there is the threads the process may run on); at `no`, 1.
 # Always at least 1.
 [fn."task::cores"]
@@ -7629,7 +7629,7 @@ variants = ["Code(i64)"]
 # **Nothing here is `sync`**, and that is the point: `accept`, `read` and `write`
 # give the thread up rather than holding it, on ADR-121 D4's awaitable readiness.
 # The same park `fs` uses, so one thread serves many connections at
-# `user_parallelism = no` exactly as at `yes`.
+# `user-pool = 1` exactly as at `yes`.
 
 # A bound socket, waiting for connections.
 #
@@ -8278,7 +8278,7 @@ signature = "(ref self, set: bytes::ByteSet) -> Seq[ref(self) Bytes] sync"
 
 # **Pieces claimed while the work runs** ([ADR-372](../../docs/specification/adr/adr-372.md)
 # D3, D4): a fold over them is a scan written by hand on every core. At
-# `user_parallelism = no` they are walked in order on one thread (D7). `piece:`
+# `user-pool = 1` they are walked in order on one thread (D7). `piece:`
 # below 1 panics; where it is left out the runtime decides, and the `0`
 # written here is never read: the call is lowered without it.
 # The bytes in pieces that each end just after a byte `sep`, the last at the

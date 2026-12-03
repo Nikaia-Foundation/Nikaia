@@ -18,9 +18,9 @@ fn run(name: &str, source: &str, files: &[(&str, &[u8])], parallel: &str) -> Out
         std::fs::write(dir.join(file), content).expect("the input");
     }
     std::fs::write(dir.join("main.nika"), source).expect("the source");
-    let run = Command::new(env!("CARGO_BIN_EXE_nikaia"))
+    let run = common::at_pool(&mut Command::new(env!("CARGO_BIN_EXE_nikaia")), parallel)
         .current_dir(&dir)
-        .args(["run", "--user-parallelism", parallel, "main.nika"])
+        .args(["run", "main.nika"])
         .output()
         .expect("the nikaia binary runs");
     let _ = std::fs::remove_dir_all(&dir);
@@ -112,7 +112,7 @@ const BRC: &str = include_str!("../../../../examples/1brc.nika");
 /// as an error at its position, one after another and in parallel.
 #[test]
 fn a_grammar_over_a_mapping_reports_the_bad_byte_where_it_is() {
-    for parallel in ["no", "yes"] {
+    for parallel in ["1", "default"] {
         let ran = run(
             &format!("mapped-brc-{parallel}"),
             BRC,

@@ -3,7 +3,7 @@
 // for a statement task, a binding nothing names and a child handle never
 // joined alike, and the group ends with its value. A deadline binds the task
 // inside its fallback, which stands in for `task::TimedOut` too (D16).
-// The failing tasks run on the pool at `user-parallelism = yes` (D20, #3044),
+// The failing tasks run on the pool when it has more than one thread (D20, #3044),
 // so each waits its turn and the group's own line is printed after its end.
 use std::time
 

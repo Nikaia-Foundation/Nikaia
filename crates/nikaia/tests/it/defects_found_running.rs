@@ -3,7 +3,7 @@
 //! that found it. What those programs compute is
 //! `tests/language/src/defects_found_running.nika`; here is what the checker
 //! refuses beside them, what the lowering writes, and the programs that read
-//! files, run at both settings of `user_parallelism`.
+//! files, run at both settings of `user-pool`.
 use crate::common;
 use nikaia::check::CodeOps;
 #[allow(unused_imports)]
@@ -26,13 +26,13 @@ fn findings(source: &str) -> Vec<nikaia::check::Finding> {
         .collect()
 }
 
-/// Checks a program has no error, compiles and runs it at both settings of
-/// `user_parallelism` in a scratch directory once `prepare` has put there what
+/// Checks a program has no error, compiles and runs it in a scratch directory once `prepare` has put there what
 /// the program reads, and compares what it prints.
 fn runs_in(purpose: &str, source: &str, expected: &str, prepare: fn(&std::path::Path)) {
     let found = findings(source);
     assert!(found.is_empty(), "{purpose}: {found:#?}");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let parsed = parse_to_ast(source).expect("the source parses");
         let rust = emit_program(&parsed, how).expect("it lowers").rust;
         let dir = common::scratch_dir(&format!("found-running-{purpose}"));

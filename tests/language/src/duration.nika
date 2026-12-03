@@ -8,7 +8,7 @@ use std::time
 // between this and the language below's `thread::sleep`.
 //
 // A task started before the wait has its value by the time the wait is over,
-// on the **one** thread `user_parallelism = no` gives the program — so the
+// on the **one** thread `user-pool = 1` gives the program — so the
 // only way the join below can answer is if the executor kept polling while
 // the waiting task was asleep.
 test "a sleep lets the other task run" {

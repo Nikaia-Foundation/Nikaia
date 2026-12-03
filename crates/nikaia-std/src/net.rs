@@ -16,7 +16,7 @@
 //! [`crate::rt::io::waiting`]([ADR-121](../../../docs/specification/adr/adr-121.md)
 //! D4) for readiness and awaits it. That is the same park `fs` uses and the
 //! same one a task uses, so one thread serves many connections at
-//! `user_parallelism = no` exactly as it does at `yes`.
+//! `user-pool = 1` exactly as it does at `yes`.
 //!
 //! `bind` and `connect` are the two that do **not**. Binding is a syscall that
 //! answers immediately; connecting is not, and this one blocks on it — stated
@@ -199,7 +199,7 @@ impl Connection {
     /// Bytes already there come back however little time is left; where there
     /// are none, the wait is the same readiness registration as `read`'s with
     /// the time left on it, so the poller's own deadline ends it and no task or
-    /// timer is started per read, at either value of `user_parallelism`.
+    /// timer is started per read, at any `user-pool`.
     /// Running out is [`crate::task::TimedOut`], and the connection stays open.
     pub async fn read_within(
         &mut self,
@@ -287,7 +287,7 @@ impl Connection {
 /// one place a protocol accepts, and `http` is one of its users. It is
 /// `listen` followed by [`Listener::serve`] (D10).
 ///
-/// One thread runs every connection at `user_parallelism = no`, each giving the
+/// One thread runs every connection at `user-pool = 1`, each giving the
 /// thread up where it waits; [`serve_on_pool`] is the same at `yes`, which the
 /// emitter writes there, as `spawn` is two functions for the same reason. A
 /// handler that panics ends its own task (D4), and one that throws ends its
@@ -299,7 +299,7 @@ pub async fn serve(address: &str, handler: Handler, tls: Option<Tls>) -> Result<
     listen(address, tls).await?.serve(handler, 0).await
 }
 
-/// [`serve`] where tasks run on threads (`user_parallelism = yes`): the
+/// [`serve`] where tasks run on threads (a `user-pool` above 1): the
 /// handler and its futures cross one.
 pub async fn serve_on_pool(
     address: &str,
@@ -341,8 +341,7 @@ impl Listener {
         Ok(())
     }
 
-    /// [`Listener::serve`] where tasks run on threads (`user_parallelism =
-    /// yes`).
+    /// [`Listener::serve`] where tasks run on threads (a `user-pool` above 1).
     pub async fn serve_on_pool(
         &self,
         handler: PoolHandler,
@@ -407,7 +406,7 @@ impl std::fmt::Display for ReadFailed {
 
 impl std::error::Error for ReadFailed {}
 
-/// [`serve`]'s handler at `user_parallelism = no`.
+/// [`serve`]'s handler at `user-pool = 1`.
 pub type Handler = crate::func::Kept<dyn Fn(Connection) -> crate::func::Boxed<Outcome>>;
 
 /// [`serve_on_pool`]'s handler, which crosses threads.

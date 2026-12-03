@@ -1,10 +1,10 @@
 // A task that never pauses takes an owned value to the pool at its last use
-// (ADR-async-v7 D20, #3039): at `user-parallelism = yes` a task that names a
+// (ADR-async-v7 D20, #3039): on a pool above one thread a task that names a
 // `String` or a list the main line neither reads nor changes again runs on a
 // thread of the pool, so `thread::id()` read in it differs from the main
 // line's. One whose value is read after it (`read again`), changed after its
 // join (`changed after`) or named by another task too (`two tasks`) stays
-// where it starts. At `no` every task runs on the one thread. The runtime
+// where it starts. At `user-pool = 1` every task runs on the one thread. The runtime
 // config pins the pool at two threads (ADR-303 D5).
 use std::env
 use std::fs
@@ -18,18 +18,19 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	fs::write("runtime.toml", tmp, "user-pool = 2\n")
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
 	fs::write(
 		"child.nika",
 		tmp,
 		"use std::thread\n\nfn elsewhere(s: String, main: thread::Id) -> bool {\n\treturn s.len() > 0 && thread::id() != main\n}\n\nfn elsewhere_list(v: Vec[i64], main: thread::Id) -> bool {\n\treturn v.len() > 0 && thread::id() != main\n}\n\nfn side(n: i64) -> i64 {\n\tlet mut t = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\tt += i\n\t\ti += 1\n\t}\n\treturn t + 1\n}\n\nfn moved_text(n: i64) -> bool {\n\tlet main = thread::id()\n\tlet s = f\"row {n}\"\n\tlet a = async elsewhere(s, main)\n\tlet b = side(n)\n\treturn a && b > 0\n}\n\nfn moved_list(n: i64) -> bool {\n\tlet main = thread::id()\n\tlet v = [n, n + 1]\n\tlet a = async elsewhere_list(v, main)\n\tlet b = side(n)\n\treturn a && b > 0\n}\n\nfn read_again(n: i64) -> String {\n\tlet main = thread::id()\n\tlet s = f\"row {n}\"\n\tlet a = async elsewhere(s, main)\n\tlet b = side(n)\n\treturn f\"{a} {s.len()} {b}\"\n}\n\nfn changed_after(n: i64) -> String {\n\tlet main = thread::id()\n\tlet mut s = f\"row {n}\"\n\tlet a = async elsewhere(s, main)\n\tlet b = side(n)\n\tlet c = a\n\ts = \"other\"\n\treturn f\"{c} {s} {b}\"\n}\n\nfn two_tasks(n: i64) -> String {\n\tlet main = thread::id()\n\tlet s = f\"row {n}\"\n\tlet a = async elsewhere(s, main)\n\tlet b = async elsewhere(s, main)\n\tlet c = side(n)\n\treturn f\"{a} {b} {c}\"\n}\n\nfn main() throws {\n\tprintln(f\"moved text: {moved_text(1)}\")\n\tprintln(f\"moved list: {moved_list(1)}\")\n\tprintln(f\"read again: {read_again(1)}\")\n\tprintln(f\"two tasks: {two_tasks(1)}\")\n\tprintln(f\"changed after: {changed_after(1)}\")\n}\n",
 	)
-	for setting in ["no", "yes"] {
+	for setting in ["1", "2"] {
 		let out = process::run(
 			toolchain(),
-			["run", "--user-parallelism", setting.clone(), "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
+			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
 		)
-		println(f"{setting}, exit {out.code}:")
+		println(f"user-pool {setting}, exit {out.code}:")
 		println(out.stdout.trim())
 		println(out.stderr.trim())
 	}

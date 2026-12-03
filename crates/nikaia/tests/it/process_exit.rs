@@ -109,7 +109,8 @@ fn main() throws {
 /// cleaned up, in the order they die, before the process ends with the code.
 #[test]
 fn exit_two_levels_deep_runs_the_cleanups() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, code) = ran("cleaned", CLEANED, how);
         assert_eq!(code, Some(4), "{err}");
         assert_eq!(
@@ -249,7 +250,7 @@ fn a_task_error_reaches_join() {
 }
 
 /// ADR-346 D5: a `catch` at `join` names the body's error type; at
-/// `user_parallelism = yes` a body failing in the opaque channel still hands
+/// a `user-pool` above 1 a body failing in the opaque channel still hands
 /// its `Exit` to the joiner.
 #[test]
 fn a_catch_at_join_names_the_body_error() {
@@ -258,7 +259,7 @@ fn a_catch_at_join_names_the_body_error() {
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "7");
     let exit = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(4)\n    return 1\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
-    let (out, err, code) = ran("spawn-exit-pool", exit, Build::parallel());
+    let (out, err, code) = ran("spawn-exit-pool", exit, Build::default());
     assert_eq!(code, Some(4), "{err}");
     assert_eq!(out, "");
 }
@@ -270,7 +271,7 @@ fn a_detached_error_reaches_the_log_at_the_end() {
     let source = "use std::process\nuse std::time\n\nenum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn stop() -> i64 throws {\n    process::exit(5)\n    return 1\n}\n\nfn main() throws {\n    let w = async(detached) fn { work(7) }\n    w.detach()\n    time::sleep(20.millis())\n    async(detached) fn { stop() }\n    time::sleep(20.millis())\n    println(\"end\")\n}\n";
     for (purpose, how) in [
         ("detached", Build::default()),
-        ("detached-pool", Build::parallel()),
+        ("detached-pool", Build::default()),
     ] {
         let (out, err, code) = ran(purpose, source, how);
         assert_eq!(out.trim(), "end", "{err}");
@@ -308,7 +309,7 @@ fn a_program_fatal_type_is_fatal_in_tasks() {
     );
     for (purpose, how) in [
         ("detached-own-fatal", Build::default()),
-        ("detached-own-fatal-pool", Build::parallel()),
+        ("detached-own-fatal-pool", Build::default()),
     ] {
         let (out, err, code) = ran(purpose, &detached, how);
         assert_eq!(out.trim(), "end", "{err}");
@@ -324,13 +325,13 @@ fn a_program_fatal_type_is_fatal_in_tasks() {
 #[test]
 fn a_typed_error_crosses_the_pool() {
     let source = "enum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn main() throws {\n    let b = async(detached) fn { work(7) }\n    let y = b.join() catch {\n        match error {\n            Bad::Oops(c) => c,\n            else => 0,\n        }\n    }\n    println(f\"{y}\")\n}\n";
-    let (out, err, code) = ran("spawn-join-typed-pool", source, Build::parallel());
+    let (out, err, code) = ran("spawn-join-typed-pool", source, Build::default());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "7");
     let supervised = "use std::supervisor\n\nenum Doom { Over(i64) }\nimpl Error for Doom {\n    fn message(ref self) -> String { return \"doom\" }\n}\nimpl Fatal for Doom {}\n\nfn stop() throws {\n    throw Doom::Over(3)\n}\n\nfn watch() throws {\n    supervisor::run([\n        supervisor::child(fn { stop() }; restart: supervisor::Kind::Permanent),\n    ])\n}\n\nfn main() throws {\n    watch() catch {\n        match error {\n            Doom::Over(c) => println(f\"taken {c}\"),\n            else => throw error,\n        }\n    }\n}\n";
     for (purpose, how) in [
         ("supervisor-own-type", Build::default()),
-        ("supervisor-own-type-pool", Build::parallel()),
+        ("supervisor-own-type-pool", Build::default()),
     ] {
         let (out, err, code) = ran(purpose, supervised, how);
         assert_eq!(code, Some(0), "{err}");
@@ -518,7 +519,8 @@ fn main() throws {
 /// fatal one passes a plain `catch` (ADR-345 D2).
 #[test]
 fn a_scope_hands_its_tasks_errors_on() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, code) = ran("scope-caught", SCOPE_FAILS, how);
         assert_eq!(code, Some(0), "{err}");
         assert_eq!(out, "7\n");
@@ -607,7 +609,8 @@ fn main() throws {
 /// `catch` into a typed channel keeps the site it was raised at.
 #[test]
 fn a_scope_joins_in_a_sum_and_keeps_a_fatal_site() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, code) = ran("scope-joins", SCOPE_JOINS, how);
         assert_eq!(code, Some(1), "{err}");
         assert_eq!(out, "");
@@ -678,7 +681,8 @@ fn skip_free_at_exit_keeps_output_cleanups_and_status() {
         skip_free_at_exit: true,
         ..how
     };
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         for (purpose, source, expected) in [
             (
                 "os-throws",
@@ -765,7 +769,8 @@ fn main() throws {
 /// pause and without (it was `task::scope`'s, where the tasks' came first).
 #[test]
 fn a_scope_whose_function_throws() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, code) = ran("scope-body-throws", SCOPE_BODY_THROWS, how);
         assert_eq!(code, Some(0), "{err}");
         assert_eq!(out, "6\n");

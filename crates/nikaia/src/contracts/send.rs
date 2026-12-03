@@ -11,7 +11,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // ADR-303 D7 states the first half as "a value may only cross into a foreign
 // thread if it may cross any thread", and the reason the answer is a property of
 // the type rather than of the particular crossing is ADR-005 Group B: it has to
-// be **the same at both settings of `user_parallelism`**, so that a library
+// be **the same at every `user-pool`**, so that a library
 // written at one setting cannot turn out to be un-compilable where it is used. A
 // check that consulted the switch would answer `yes` for a type whose expansion
 // is safe at one setting and not at the other, and `no` for the same type at the
@@ -27,13 +27,13 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // justification may differ per setting; the answer may not. Before ADR-312 the
 // lock had to take the worse of the two settings and answer `MayNot`
 // everywhere, which made Part II 12.2's counter - the program
-// `user_parallelism = yes` exists to serve - impossible to write: at `yes` a real
+// a `user-pool` above 1 exists to serve - impossible to write: there a real
 // operating-system lock stands in the emitted program, under which that counter
 // is entirely safe, and it was refused on account of an implementation that does
 // not occur in it.
 //
 // So the destination is the axis the verdict was missing, and not a reading of
-// the switch. Nothing below asks what `user_parallelism` is.
+// the switch. Nothing below asks what `user-pool` is.
 //
 // ## What ADR-037 D6 changed here, and what it did not
 //
@@ -44,7 +44,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // `CONTAINERS` and is answered by what it holds.
 //
 // **The rule above is untouched.** The verdict still never reads
-// `user_parallelism`, and it is still a property of the type. What changed is
+// `user-pool`, and it is still a property of the type. What changed is
 // one row of a table.
 //
 // **And one row came back** ([ADR-312](../../../../docs/specification/adr/adr-312.md)
@@ -100,7 +100,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //
 // **[`CHOSEN`] is that day, and the column it needed turned out to be the
 // destination** (ADR-312 predicted this file would want two columns here). A
-// lock at `user_parallelism = no` may be moved to another thread and may not be
+// lock at `user-pool = 1` may be moved to another thread and may not be
 // looked at from one, so on the move/look axis it does belong in one column and
 // not the other. It never has to be asked that way, because both destinations
 // answer before the distinction matters: into our own code the lock may go

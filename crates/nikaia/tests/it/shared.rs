@@ -8,7 +8,7 @@
 //! in nothing a program can observe except speed and `Send`-ness
 //! (ADR-037 D7), so a test that compared text would pass on a lowering that does
 //! not run. **What the programs compute** is therefore in
-//! `tests/language/src/shared.nika`, run at both settings of `user_parallelism`,
+//! `tests/language/src/shared.nika`, run at both settings of `user-pool`,
 //! because [ADR-037](../../../docs/specification/adr/adr-037.md) D6 is the claim
 //! that one count serves both. The tests here hold the same programs' lowerings.
 
@@ -95,31 +95,6 @@ fn a_shared_value_is_made_by_calling_the_type_and_lent_out_by_a_view() {
     );
 }
 
-/// One count at both settings of `user_parallelism`.
-///
-/// ADR-037 D6's whole claim: the representation came off the switch, so a
-/// library built at one setting keeps working at the other. The *count* a value
-/// gets is per value and never reads the switch either (D4's note), so the two
-/// lowerings are byte for byte the same here - which is a stronger statement
-/// than "they print the same" and is the one D4 makes.
-#[test]
-fn the_switches_agree_about_a_shared_value() {
-    let one = lowered("shared-sequential", BORROWED, &["--user-parallelism", "no"]);
-    let two = lowered("shared-parallel", BORROWED, &["--user-parallelism", "yes"]);
-    // **What may not move is the meaning, and it does not.** The count itself
-    // may: since [ADR-312](../../../docs/specification/adr/adr-312.md) D10 one
-    // user thread is a build where nothing can cross, so every count there is
-    // plain. This value is plain at both settings anyway - nothing crosses with
-    // it at either - which is why the two lowerings are still byte for byte the
-    // same about the count. The files are not identical and never were - the
-    // runtime line names the pool - so it is the count that is compared.
-    assert_eq!(
-        one.contains("std::rc::Rc<Connection>"),
-        two.contains("std::rc::Rc<Connection>"),
-        "--- no ---\n{one}\n--- yes ---\n{two}"
-    );
-}
-
 /// A value the analysis cannot prove stays put gets the atomic floor (that the
 /// program still computes the same thing is in `tests/language`).
 ///
@@ -147,21 +122,11 @@ fn main() throws {
     serve(db)
 }
 ";
-    // **At `yes`**, because that is where the fallback has anything to protect:
-    // at one user thread nothing can cross, so there is nothing for a caller in
-    // a unit this build cannot see to do with the value
-    // ([ADR-312](../../../docs/specification/adr/adr-312.md) D10) and the count
-    // is plain there whatever the signature says.
-    let rust = lowered("shared-atomic", source, &["--user-parallelism", "yes"]);
+    let rust = lowered("shared-atomic", source, &[]);
     assert!(
         rust.contains("std::sync::Arc<Connection>"),
         "a public signature is the one fallback no contract can lift:\n{rust}"
     );
-
-    // …and the same program at one user thread, which prints the same thing and
-    // pays nothing for a crossing that cannot happen.
-    let rust = lowered("shared-atomic-no", source, &["--user-parallelism", "no"]);
-    assert!(rust.contains("std::rc::Rc<Connection>"), "{rust}");
 }
 
 /// A field whose declared type says the value is shared is the other place the
@@ -444,7 +409,7 @@ fn a_function_returning_a_shared_value_wraps_on_a_line_of_its_own() {
 
 // --- the shared mutable type, end to end (ADR-281) ---------------------------
 
-/// Part II 12.2's counter, which is the program `user_parallelism` exists for.
+/// Part II 12.2's counter, which is the program a pool of threads exists for.
 const COUNTER: &str = "\
 fn zaehle(counter: SharedMut[i64]) {
     counter.update fn(mut alt) { alt += 1 }
@@ -469,12 +434,9 @@ fn main() throws {
 /// local and the parameter it is handed to - had to agree about the count.
 #[test]
 fn the_counter_of_part_ii_12_2_lowers_at_both_settings() {
-    for setting in ["no", "yes"] {
-        let rust = lowered(
-            &format!("sharedmut-{setting}"),
-            COUNTER,
-            &["--user-parallelism", setting],
-        );
+    {
+        let setting = "default";
+        let rust = lowered("sharedmut", COUNTER, &[]);
 
         // **One name above, two hulls below, and always a matching pair** -
         // never an atomic count around a cheap lock (ADR-312 D10, ADR-281 D7).
@@ -485,7 +447,6 @@ fn the_counter_of_part_ii_12_2_lowers_at_both_settings() {
         // ([ADR-037](../../../docs/specification/adr/adr-037.md) D7). The test
         // below spawns, and takes the other pair.
         let (count, lock) = ("std::rc::Rc", "lock::Local");
-        let _ = setting;
         assert!(
             rust.contains(&*format!("{count}::new(nikaia_std::{lock}::weighed(0, ")),
             "the constructor writes both hulls at `{setting}`:\n{rust}"
@@ -551,27 +512,16 @@ fn main() throws {
 
 #[test]
 fn a_handle_a_task_uses_is_duplicated_and_the_name_survives() {
-    for setting in ["no", "yes"] {
-        let rust = lowered(
-            &format!("task-handle-{setting}"),
-            SHARED_WITH_A_TASK,
-            &["--user-parallelism", setting],
-        );
-        assert!(
-            rust.contains("{ let counter = counter.clone(); nikaia_std::task::TaskHandle::start"),
-            "the step is written outside the future at `{setting}`:\n{rust}"
-        );
-    }
+    let crossing = lowered("task-handle-pair", SHARED_WITH_A_TASK, &[]);
+    assert!(
+        crossing.contains("{ let counter = counter.clone(); nikaia_std::task::TaskHandle::start"),
+        "the step is written outside the future:\n{crossing}"
+    );
 
     // A value a task takes may reach another thread, so both hulls are the
     // robust shape - and only where it does (ADR-037 D7, ADR-281 D7). For a
     // counter the robust lock is the word itself, a compare-and-swap
     // (ADR-281 D8): the count is atomic either way.
-    let crossing = lowered(
-        "task-handle-pair",
-        SHARED_WITH_A_TASK,
-        &["--user-parallelism", "yes"],
-    );
     assert!(
         crossing.contains("std::sync::Arc::new(nikaia_std::lock::Word::new("),
         "a counter a task takes is atomic, and its lock a word:\n{crossing}"
@@ -620,22 +570,14 @@ fn main() throws {
 }
 ";
 
-    for setting in ["no", "yes"] {
-        let rust = lowered(
-            &format!("lock-in-tasks-{setting}"),
-            SHARED_COUNTER,
-            &["--user-parallelism", setting],
-        );
-        // The lowering is what says the tasks are on threads at all: at `yes`
-        // the pool's starter, which is where the `Send` bound is, and at `no`
-        // the one-thread queue, which has none.
-        let on_the_pool = rust.contains("start_on_pool");
-        assert_eq!(
-            on_the_pool,
-            setting == "yes",
-            "`{setting}` picked the wrong executor:\n{rust}"
-        );
-    }
+    // The lowering is what says the tasks can be on threads at all: the
+    // pool's starter, which is where the `Send` bound is. How many threads
+    // the pool has is `user-pool`'s, where the program runs (ADR-threads-v1 D2).
+    let rust = lowered("lock-in-tasks", SHARED_COUNTER, &[]);
+    assert!(
+        rust.contains("start_on_pool"),
+        "the tasks are not on the pool:\n{rust}"
+    );
 }
 // --- a door over several locks (ADR-281) -------------------------------------
 
@@ -662,19 +604,13 @@ fn main() throws {
 
 #[test]
 fn a_transfer_between_two_locks_lowers_at_both_settings() {
-    for setting in ["no", "yes"] {
-        let rust = lowered(
-            &format!("two-locks-{setting}"),
-            TRANSFER,
-            &["--user-parallelism", setting],
-        );
-        // The locks go in by reference and the block is the last argument -
-        // which is what the trailing-lambda rule already made of it.
-        assert!(
-            rust.contains("nikaia_std::lock::update_all(&konto_a, &konto_b, |von, nach|"),
-            "at `{setting}`:\n{rust}"
-        );
-    }
+    let rust = lowered("two-locks", TRANSFER, &[]);
+    // The locks go in by reference and the block is the last argument -
+    // which is what the trailing-lambda rule already made of it.
+    assert!(
+        rust.contains("nikaia_std::lock::update_all(&konto_a, &konto_b, |von, nach|"),
+        "{rust}"
+    );
 }
 
 /// **A door over several locks takes locks**, and says so in this language's

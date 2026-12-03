@@ -1,11 +1,11 @@
-no, exit 0:
+user-pool 1, exit 0:
 written after the join: false 5 row 1!
 a large list across a pause: false 1 100001
 a view handed back: row row 1
 lent for a stretch: false 1 row 1
 lent across a pause: false row 1
 shared across a pause: false row 1
-yes, exit 0:
+user-pool 2, exit 0:
 written after the join: true 5 row 1!
 a large list across a pause: true 1 100001
 a view handed back: row row 1

@@ -28,7 +28,7 @@
 //! ```
 //!
 //! What starts is what [ADR-037](../../../../docs/specification/adr/adr-037.md)
-//! D2 allows. At `user_parallelism = no`: the I/O workers, and everything the
+//! D2 allows. At `user-pool = 1`: the I/O workers, and everything the
 //! user wrote on the main thread. At `yes`: a pool for user code as well. The
 //! asymmetry is D2's own - the compiler's threads were never bounded by that
 //! switch, and the I/O thread is one of the compiler's ([ADR-016](../../../../docs/specification/adr/adr-016.md) D3).
@@ -109,12 +109,12 @@ use std::sync::{Condvar, Mutex, OnceLock};
 /// of D5's four settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UserCode {
-    /// `user_parallelism = no`. Nothing the user wrote ever runs concurrently,
+    /// `user-pool = 1`. Nothing the user wrote ever runs concurrently,
     /// so no pool for user code starts. The I/O workers still do: they are the
     /// compiler's.
     #[default]
     Sequential,
-    /// `user_parallelism = yes`. A pool for user code starts with the runtime.
+    /// a `user-pool` above 1. A pool for user code starts with the runtime.
     Concurrent,
 }
 
@@ -164,7 +164,7 @@ pub struct Runtime {
     /// (`park_in_ring`): whoever lets the ring go tells them.
     #[cfg(all(target_os = "linux", feature = "async-io"))]
     parkers: std::sync::atomic::AtomicUsize,
-    /// The executor for user tasks, at `user_parallelism = yes` with more
+    /// The executor for user tasks, at a `user-pool` above 1 with more
     /// than one worker, and not otherwise
     /// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
     /// D2, D6).
@@ -222,7 +222,7 @@ pub(crate) fn ring_the_bell() {
         let mut count = FINISHED.lock().unwrap_or_else(|e| e.into_inner());
         *count += 1;
         // Every parked thread, because any of them may be the one waiting for
-        // this operation - and at `user_parallelism = no` there is exactly one.
+        // this operation - and at `user-pool = 1` there is exactly one.
         BELL.notify_all();
     }
     // **After the count**, and outside the lock it is under. Both orderings
@@ -288,7 +288,7 @@ pub fn on_demand(user_code: UserCode) -> Started {
 
 /// **How many threads run user code** (ADR-372 D1): the pool's, where the
 /// runtime has started; otherwise what it would start with - one at
-/// `user_parallelism = no`, `user-pool` at `yes`, `0` there being the threads
+/// `user-pool = 1`, `user-pool` at `yes`, `0` there being the threads
 /// the process may run on (`available_parallelism` counts its CPU affinity and
 /// quota). Asking does not start the runtime: a `main` that cannot pause
 /// starts nothing it does not need (ADR-270 D8). At least one.
@@ -556,7 +556,7 @@ impl Runtime {
         self.files
     }
 
-    /// What `user_parallelism` said.
+    /// What `user-pool` said.
     pub fn user_code(&self) -> UserCode {
         self.user_code
     }
@@ -569,7 +569,7 @@ impl Runtime {
     }
 
     /// The executor a spawn puts its task on, started here the first time
-    /// one needs it (ADR-threads-v1 D2): at `user_parallelism = yes` with more
+    /// one needs it (ADR-threads-v1 D2): at a `user-pool` above 1 with more
     /// than one worker. `None` is the program's own thread (D6).
     pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
         if self.user_code != UserCode::Concurrent || self.pool_size <= 1 {
@@ -797,7 +797,7 @@ pub mod io {
     /// is what puts the number on it.
     ///
     /// It is `std`'s own function over `std`'s own operations, which is why it
-    /// exists at `user_parallelism = no`: nothing the *user* wrote runs
+    /// exists at `user-pool = 1`: nothing the *user* wrote runs
     /// concurrently here, and the two reads are `std`'s
     /// ([ADR-037](../../../../docs/specification/adr/adr-037.md) D2).
     pub fn read_both(a: &Path, b: &Path) -> (Result<Vec<u8>>, Result<Vec<u8>>) {
@@ -975,7 +975,7 @@ pub mod io {
     ///   ([`crate::task::inside_a_block`]). A block's branches are no tasks,
     ///   and its first branch would otherwise read to the end before its second
     ///   began.
-    /// * **No task lives on the pool** (`user_parallelism = yes`).
+    /// * **No task lives on the pool** (a `user-pool` above 1).
     /// * **No operation is outstanding** on a worker, the readiness poller or
     ///   the ring, and **no timer is armed**.
     ///
@@ -1286,7 +1286,7 @@ pub mod io {
     /// **Wait for the bell**, which is what a thread that is *not* driving the
     /// I/O has to wait on.
     ///
-    /// At `user_parallelism = yes` the pool's pilot owns the I/O park
+    /// At a `user-pool` above 1 the pool's pilot owns the I/O park
     /// ([`crate::rt::pool`] says why exactly one thread may), so the main
     /// thread cannot take it — and on the completion path it must not try:
     /// a thread inside `io_uring_enter` is woken by the kernel and by nothing

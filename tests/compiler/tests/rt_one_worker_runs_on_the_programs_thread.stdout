@@ -1,18 +1,11 @@
-no, user-pool one, exit 0:
+user-pool one, exit 0:
 cores 1
 workers before a spawn 0
 workers after a group's tasks 0
 a worker after a detached task: false, squared 49
 order: 11 21 12 22
 joined: 3
-yes, user-pool one, exit 0:
-cores 1
-workers before a spawn 0
-workers after a group's tasks 0
-a worker after a detached task: false, squared 49
-order: 11 21 12 22
-joined: 3
-yes, user-pool four, exit 0:
+user-pool four, exit 0:
 cores 4
 workers before a spawn 0
 workers after a group's tasks 0

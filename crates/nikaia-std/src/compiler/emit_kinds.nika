@@ -255,8 +255,6 @@ impl Error for EmitRefused {
 pub struct EmitBuild {
     /// User code may run on more than one thread, on a target that has them.
     pub overlaps_user_code: bool,
-    /// `--user-parallelism=yes`.
-    pub user_parallelism: bool,
     /// Values may cross threads, or the program is called from C.
     pub crossings_are_possible: bool,
     /// The build counts steps.

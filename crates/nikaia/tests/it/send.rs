@@ -1,9 +1,9 @@
 //! The structural `Send` check - `NK2501` and `NK2502`.
 //!
 //! [ADR-005](../../../docs/specification/adr/adr-005.md) §1 Group B decides it:
-//! "`Send`-ness checked **structurally in the frontend** at *every* setting of
-//! `user_parallelism`, so a library written at [`no`] cannot turn out
-//! un-compilable at [`yes`]".
+//! "`Send`-ness checked **structurally in the frontend** at *every* setting", so
+//! a library cannot turn out un-compilable where it runs on more threads; one
+//! build serves every `user-pool` now (ADR-threads-v1 D1).
 //! [ADR-037](../../../docs/specification/adr/adr-037.md) §3 and
 //! [ADR-303](../../../docs/specification/adr/adr-303.md) D7 both rely on it, and
 //! the experiment in `docs/history/foreign-runtime.md` is what found it missing.
@@ -108,9 +108,9 @@ fn describing(crosses: &str) -> String {
     )
 }
 
-/// What `project::check` does with a program, which is where the build switch
-/// meets the severity and nothing else.
-fn refused_at(source: &str, user_parallelism: &str) -> Option<String> {
+/// What `project::check` does with a program: `NK25xx` is an error at every
+/// build (ADR-threads-v1 D1).
+fn refused(source: &str) -> Option<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     nikaia::project::check(
@@ -134,7 +134,6 @@ fn refused_at(source: &str, user_parallelism: &str) -> Option<String> {
         },
         Path::new("app.nika"),
         source,
-        user_parallelism,
         "error",
         "error",
         // `unproved-checks` at its default (ADR-prover-refusals-v1 D5).
@@ -202,7 +201,7 @@ fn a_value_whose_type_is_not_written_down_is_not_refused() {
 /// This program was `NK2501`'s own example until the count stopped moving with
 /// the switch. `Shared[Vec[i64]]` is answered by `Vec[i64]` now, which may
 /// cross, so the task may take it. The verdict is still a property of the type
-/// and still never reads `user_parallelism`; what moved is one row of
+/// and still never reads a setting; what moved is one row of
 /// `contracts::send`'s table.
 #[test]
 fn a_shared_crosses_into_a_task() {
@@ -230,7 +229,7 @@ fn a_struct_that_holds_a_shared_crosses_into_a_task() {
 /// **Part II 12.2's counter goes into a task** - ADR-312 D7, and the program that
 /// could not be written before it.
 ///
-/// This is what `user_parallelism = yes` exists to serve, and the verdict refused
+/// This is what a `user-pool` above 1 exists to serve, and the verdict refused
 /// it: a lock's implementation follows the switch, the verdict may not consult the
 /// switch, so it took the worse of the two settings and answered "may not"
 /// everywhere. At `yes` a real operating-system lock stands in the emitted
@@ -270,7 +269,7 @@ fn a_lock_goes_into_a_task_of_our_own() {
 /// D3, which is `NK2502`'s first occupant.
 ///
 /// The conservative answer, and the record says so rather than implying a proof:
-/// at `user_parallelism = yes` this would be safe. It is refused at both settings
+/// at a `user-pool` above 1 this would be safe. It is refused at both settings
 /// because a lock's Rust type differs per setting while a Rust library has one
 /// signature, so a library written against one would compile at one setting and
 /// fail at the other - the asymmetry Group B exists to prevent.
@@ -392,19 +391,10 @@ fn a_call_this_compiler_can_see_is_not_a_crossing() {
 
 // --- the asymmetry Group B exists to prevent --------------------------------
 
-/// **One verdict at both settings**, which is the property ADR-037 §5 asks this
-/// file to assert - and it is asserted by comparing verdicts rather than exit
-/// codes, because that is the only comparison that catches the failure.
-///
-/// Accepted at `yes` and refused at `no` - or silent at `no` and refused at
-/// `yes` - is what Group B was written to prevent. Both halves are asserted:
-/// the programs that are accepted are accepted at both, and the one that is
-/// refused is refused at both.
-///
-/// **The severity split is what has no input now.** `lint_where_nothing_crosses`
-/// downgrades `NK2501` at `no` and leaves `NK2502` alone, and both arms are
-/// still there for the next type whose expansion moves with the switch - which
-/// is exactly why D6 removed the cause and not the mechanism.
+/// **One verdict for every pool**, which is the property ADR-037 §5 asks this
+/// file to assert: one build runs at every `user-pool` (ADR-threads-v1 D1), so
+/// the programs that are accepted are accepted everywhere, and the ones that
+/// are refused are refused everywhere.
 #[test]
 fn the_verdict_is_the_same_at_both_settings() {
     for source in [
@@ -418,17 +408,12 @@ fn the_verdict_is_the_same_at_both_settings() {
         // The analysis never sees a switch, so there is one verdict to compare.
         let found = crossings(source);
         assert!(found.is_empty(), "{found:#?}");
-        assert_eq!(
-            refused_at(source, "no"),
-            refused_at(source, "yes"),
-            "{source}"
-        );
-        assert_eq!(refused_at(source, "no"), None, "{source}");
+        assert_eq!(refused(source), None, "{source}");
     }
 
     // And the same, from the refusing side: ADR-312 D9 and ADR-312 D8 are both
-    // properties of a **type**, so a program either compiles at both settings
-    // or at neither. This is the half the file could not assert while no
+    // properties of a **type**, so a program either compiles everywhere or
+    // nowhere. This is the half the file could not assert while no
     // program was refused at all.
     for source in [
         "fn ueber(handle: Shared[String]) {\n\
@@ -438,18 +423,15 @@ fn the_verdict_is_the_same_at_both_settings() {
              fremd::irgendwas(counter)\n\
          }",
     ] {
-        let at_no = refused_at(source, "no");
-        assert_eq!(at_no, refused_at(source, "yes"), "{source}");
-        assert!(at_no.is_some(), "refused at both settings: {source}");
+        assert!(refused(source).is_some(), "refused: {source}");
     }
 }
 
-/// Part II 12.2's counter, at both settings, which is the program D3's open
+/// Part II 12.2's counter, which is the program D3's open
 /// question was wanted for.
 ///
 /// `Shared` no longer stands in front of it: into a task of ours the handle may
-/// cross at both settings - at `yes` under an atomic count, at `no` because
-/// nothing crosses there at all (ADR-312 D10). What is left is the **lock**, and this
+/// cross, under an atomic count. What is left is the **lock**, and this
 /// test says exactly what the compiler says about it today - nothing, because
 /// nothing written down describes `Locked`. Which of `RefCell` and `Mutex` it
 /// expands to is ADR-037 D3's second half and is not decided here, so this
@@ -460,9 +442,7 @@ fn the_shared_half_of_part_ii_12_2s_counter_no_longer_refuses() {
                       counter.access(fn(a) { a })\n\
                       async(detached) fn { println(f\"{counter.get()}\") }\n\
                   }";
-    for setting in ["no", "yes"] {
-        assert_eq!(refused_at(source, setting), None, "at `{setting}`");
-    }
+    assert_eq!(refused(source), None);
     assert!(crossings(source).is_empty());
 }
 

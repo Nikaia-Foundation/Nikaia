@@ -50,19 +50,6 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub target: Option<String>,
 
-    /// Whether *your* code may run concurrently at all (ADR-037 D2): `yes`
-    /// or `no`.
-    ///
-    /// Not a count - how many threads serve a `yes` is the runtime's to
-    /// decide. And it bounds the program, not the compiler: `fs::map` may
-    /// still validate its text on several cores at `no`, because that is not
-    /// code you wrote and it changes nothing the program prints.
-    ///
-    /// Overrides `nikaia.toml`'s `[build] user-parallelism`; the default is
-    /// `no` where neither says (D5).
-    #[arg(long, global = true)]
-    pub user_parallelism: Option<String>,
-
     /// An optimization that changes nothing a program means, as `NAME:on` or
     /// `NAME:off` (ADR-prover-checks-v1 D9). `remove-bounds-checks:on` writes an index
     /// the compiler proved inside without its check, and
@@ -451,9 +438,10 @@ pub enum Command {
     Test {
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Run every test at `user_parallelism = no` and at `yes`, and fail a
-        /// test whose outcome differs between them: a program means the same
-        /// at both (Part I 1.2), so a difference is a compiler fault (D7).
+        /// Run every test at `user-pool = 1` and at the default `user-pool`
+        /// (ADR-threads-v1 D2), and fail a test whose outcome differs between
+        /// them: a program means the same at both (Part I 1.2), so a
+        /// difference is a compiler fault (D7).
         #[arg(long)]
         both_settings: bool,
         /// Write each output test's expectations from what the program did:
@@ -755,11 +743,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 Some(directory) => directory.clone(),
                 None => std::env::current_dir().context("finding the working directory")?,
             };
-            let mut project = Project::open(
-                &start,
-                args.target.as_deref(),
-                args.user_parallelism.as_deref(),
-            )?;
+            let mut project = Project::open(&start, args.target.as_deref())?;
             // `--features` on a program is the drive's `NK1346` (ADR-393 D5).
             let program = features.is_some() && project.settings.words.artifact != "rust-library";
             if !project.settings.library() && !program {
@@ -791,7 +775,6 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 && let Some(code) = project::run_again(
                     file,
                     args.target.as_deref(),
-                    args.user_parallelism.as_deref(),
                     args.no_cache,
                     args.allow_read_from_list.as_deref(),
                     &|settings| command_line_settings(args, settings),
@@ -803,7 +786,6 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             let project = project::project_for_file(
                 file,
                 args.target.as_deref(),
-                args.user_parallelism.as_deref(),
                 args.no_cache,
                 args.allow_read_from_list.as_deref(),
                 &|settings| command_line_settings(args, settings),
@@ -883,11 +865,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         None => std::env::current_dir().context("finding the working directory")?,
     };
 
-    let mut project = Project::open(
-        &start,
-        args.target.as_deref(),
-        args.user_parallelism.as_deref(),
-    )?;
+    let mut project = Project::open(&start, args.target.as_deref())?;
     project.settings.optimize(&args.optimization)?;
     project.settings.choose_cpu(args.cpu.as_deref())?;
     project.settings.refutations(
@@ -942,7 +920,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
 }
 
 /// `nikaia test` ([ADR-269](../../docs/specification/adr/adr-269.md) D1, D12,
-/// D8): the test build and the program, each once per setting asked for, then
+/// D8): the test build and the program, each built once, then
 /// every test run against them. The steps are `cli_commands_test`
 /// (`tools/cli_commands.nika`); the project and the tests read from it stay
 /// here, behind `TestHost`.
@@ -958,11 +936,7 @@ fn test_command(
         Some(directory) => directory,
         None => std::env::current_dir().context("finding the working directory")?,
     };
-    let mut project = Project::open(
-        &start,
-        args.target.as_deref(),
-        args.user_parallelism.as_deref(),
-    )?;
+    let mut project = Project::open(&start, args.target.as_deref())?;
     project.settings.optimize(&args.optimization)?;
     project.settings.choose_cpu(args.cpu.as_deref())?;
     project.settings.refutations(
@@ -996,7 +970,6 @@ fn test_command(
     let done = cli_commands::cli_commands_test(
         &host,
         &project.root,
-        &project.settings.words.user_parallelism,
         !host.tests.is_empty(),
         !host.outputs.is_empty(),
         !host.program_tests.is_empty(),
@@ -1053,14 +1026,9 @@ struct TestHost<'a> {
 }
 
 impl TestHost<'_> {
-    fn build_once(
-        &self,
-        setting: &str,
-        testing: bool,
-        variant: &str,
-    ) -> Result<(i32, Option<PathBuf>)> {
+    fn build_once(&self, testing: bool, variant: &str) -> Result<(i32, Option<PathBuf>)> {
         let args = self.args;
-        let mut built = Project::open(self.start, args.target.as_deref(), Some(setting))?;
+        let mut built = Project::open(self.start, args.target.as_deref())?;
         built.settings.words.tests = testing;
         built.variant = Some(variant.to_text());
         built.settings.optimize(&args.optimization)?;
@@ -1088,11 +1056,10 @@ impl TestHost<'_> {
 impl cli_commands::CliTestHost for TestHost<'_> {
     fn build(
         &self,
-        setting: &str,
         testing: bool,
         variant: &str,
     ) -> std::result::Result<(i32, Option<PathBuf>), Box<dyn std::error::Error>> {
-        held(self.build_once(setting, testing, variant), &self.failed)
+        held(self.build_once(testing, variant), &self.failed)
     }
 
     fn run_tests(
@@ -1148,11 +1115,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     // than any name this switch replaced (ADR-037 D1).
     let manifest = Manifest::find(input)?;
     report_moved_keys(&manifest);
-    let mut settings = Settings::resolve(
-        &manifest,
-        args.target.as_deref(),
-        args.user_parallelism.as_deref(),
-    )?;
+    let mut settings = Settings::resolve(&manifest, args.target.as_deref())?;
     settings.optimize(&args.optimization)?;
     settings.refutations(
         args.refuted_claims.as_deref(),
@@ -1193,7 +1156,6 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                 let project = project::project_for_file(
                     input,
                     args.target.as_deref(),
-                    args.user_parallelism.as_deref(),
                     args.no_cache,
                     args.allow_read_from_list.as_deref(),
                     &|settings| command_line_settings(args, settings),

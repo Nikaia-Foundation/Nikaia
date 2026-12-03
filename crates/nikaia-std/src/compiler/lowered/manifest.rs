@@ -7,7 +7,7 @@ pub enum Switch {
     Moved(String),
 }
 
-pub fn known() -> Vec<String> { vec![String::from("target"), String::from("user-parallelism"), String::from("reentrancy-check"), String::from("cleanup-deadline"), String::from("optimization"), String::from("refuted-claims"), String::from("unproved-claims"), String::from("unproved-checks"), String::from("artifact"), String::from("symbol-prefix"), String::from("raw-sinks"), String::from("environment")] }
+pub fn known() -> Vec<String> { vec![String::from("target"), String::from("reentrancy-check"), String::from("cleanup-deadline"), String::from("optimization"), String::from("refuted-claims"), String::from("unproved-claims"), String::from("unproved-checks"), String::from("artifact"), String::from("symbol-prefix"), String::from("raw-sinks"), String::from("environment")] }
 
 pub(crate) fn raw_sinks_allow_keys() -> Vec<String> { vec![String::from("untrusted-shell"), String::from("untrusted-sql"), String::from("untrusted-markup"), String::from("untrusted-program"), String::from("untrusted-option"), String::from("untrusted-paths-read"), String::from("untrusted-paths-write"), String::from("untrusted-paths-remove"), String::from("untrusted-paths-anywhere")] }
 
@@ -47,6 +47,7 @@ pub(crate) fn raw_sinks_allow_key(table: &str, key: &str) -> Result<(), nikaia_s
 
 pub(crate) fn withdrawn(key: &str) -> &'static str {
     if key == "ordering" { return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write them as tasks of an `async` group; `--overlaps` shows which tasks it starts"; }
+    if key == "user-parallelism" { return "a program is built once, and how many threads run your code is set where it runs: write `user-pool = 1` in the runtime configuration file `nikaia-runtime.toml` to run it on one thread"; }
     ""
 }
 
@@ -554,23 +555,23 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("user_parallelism"), String::from(""), String::from("yes"))];
+    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("reentrancy_check"), String::from(""), String::from("yes"))];
     let said = manifest_test_refusal(&items);
-    if !(said.contains("user_parallelism")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"user_parallelism\"))", None, &[]) };
-    if !(said.contains("user-parallelism")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"user-parallelism\"))", None, &[]) };
+    if !(said.contains("reentrancy_check")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"reentrancy_check\"))", None, &[]) };
+    if !(said.contains("reentrancy-check")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"reentrancy-check\"))", None, &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let items = vec![manifest_test_table(String::from("package"), String::from(""), false), manifest_test_word(String::from("package"), String::from("user-parallelism"), String::from(""), String::from("yes"))];
+    let items = vec![manifest_test_table(String::from("package"), String::from(""), false), manifest_test_word(String::from("package"), String::from("reentrancy-check"), String::from(""), String::from("yes"))];
     let said = manifest_test_refusal(&items);
-    if !(said.contains("user-parallelism")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"user-parallelism\"))", None, &[]) };
+    if !(said.contains("reentrancy-check")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"reentrancy-check\"))", None, &[]) };
     if !(said.contains("[build]")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"[build]\"))", None, &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("user-parallelism"), String::from(""), String::from("yes")), manifest_test_table(String::from("build"), String::from("x86_64-linux"), true), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("opt-level"), String::from("3"), Some(3)), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("lto"), String::from("true"), None), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("incremental"), String::from("false"), None), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("debug"), String::from("2"), Some(2))];
+    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("reentrancy-check"), String::from(""), String::from("yes")), manifest_test_table(String::from("build"), String::from("x86_64-linux"), true), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("opt-level"), String::from("3"), Some(3)), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("lto"), String::from("true"), None), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("incremental"), String::from("false"), None), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("debug"), String::from("2"), Some(2))];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
         Err(_error) => {
@@ -578,7 +579,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
             return Ok(());
         },
     };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "user-parallelism"), || "") == "yes") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"user-parallelism\"] ?? \"\") == \"yes\")", None, &[("manifest.build[\"user-parallelism\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "user-parallelism"), || "")))).shown()), ]) };
+    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "") == "yes") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"yes\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")))).shown()), ]) };
     let codegen = nikaia_std::index::or(match *nikaia_std::index::get(&manifest.codegen, "x86_64-linux") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -678,7 +679,7 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 }
 
 pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_value(String::from("build"), String::from("user-parallelism"), String::from(""), String::from("false"), None)];
+    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_value(String::from("build"), String::from("reentrancy-check"), String::from(""), String::from("false"), None)];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
         Err(_error) => {
@@ -686,7 +687,15 @@ pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::E
             return Ok(());
         },
     };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "user-parallelism"), || "") == "false") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"user-parallelism\"] ?? \"\") == \"false\")", None, &[("manifest.build[\"user-parallelism\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "user-parallelism"), || "")))).shown()), ]) };
+    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "") == "false") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"false\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("user-parallelism"), String::from(""), String::from("yes"))];
+    let said = manifest_test_refusal(&items);
+    if !(said.contains("user-pool")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"user-pool\"))", None, &[]) };
+    if !(said.contains("nikaia-runtime.toml")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"nikaia-runtime.toml\"))", None, &[]) };
     Ok(())
 }
 
@@ -707,5 +716,6 @@ pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), s
         ("manifest::a_manifest_without_a_moved_key_has_nothing_to_say", __nikaia_test_10),
         ("manifest::a_withdrawn_key_is_refused_saying_what_replaced_it", __nikaia_test_11),
         ("manifest::a_non_string_reaches_the_switch_that_can_explain_it", __nikaia_test_12),
+        ("manifest::user_parallelism_is_refused_naming_user_pool", __nikaia_test_13),
     ]
 }

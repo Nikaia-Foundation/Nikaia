@@ -117,7 +117,7 @@ fn shared_zaehle(counter: SharedMut[i64]) {
     counter.update fn(mut alt) { alt += 1 }
 }
 
-// Part II 12.2's counter, which is the program `user_parallelism` exists for
+// Part II 12.2's counter, which is the program `user-pool` exists for
 // (ADR-281): it runs at both settings.
 test "the counter of part ii 12 2 runs at both settings" {
     let counter = SharedMut(0)
@@ -146,7 +146,7 @@ fn shared_bump(counter: SharedMut[i64], times: i64) {
 }
 
 // Four tasks on four threads, one lock, and the count is exact (ADR-312 D7).
-// A count that came out short would be the lock failing to be one; at `no` the
+// A count that came out short would be the lock failing to be one; at `user-pool = 1` the
 // same program has to compute the same number, which is the uniform API of
 // Part II 11.2 applied to the thing hardest to keep uniform.
 test "a lock shared by four tasks counts every increment" {

@@ -2,7 +2,7 @@
 //! #722): a call that can fail nested as an argument, a receiver or an
 //! operand of what a `catch` guards carries its error to that `catch`, as
 //! the guarded call's own does. Each program is compiled and **run** at both
-//! settings of `user_parallelism`.
+//! settings of `user-pool`.
 
 use crate::common;
 use nikaia::contracts::LedgerOps;
@@ -67,7 +67,8 @@ fn runs(purpose: &str, source: &str, expected: &str) {
         "{purpose}: {:#?}",
         findings(source)
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

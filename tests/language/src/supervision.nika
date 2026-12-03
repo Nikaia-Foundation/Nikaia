@@ -13,7 +13,7 @@ fn supervision_flaky(attempts: SharedMut[i64]) throws {
     }
 }
 
-// Crashes as `supervision_flaky` does, once its sibling has started: at `yes`
+// Crashes as `supervision_flaky` does, once its sibling has started: on a larger pool
 // the two run at once, and a crash before the sibling's first attempt ran
 // would cancel that attempt uncounted.
 fn supervision_flaky_after(attempts: SharedMut[i64], starts: SharedMut[i64]) throws {

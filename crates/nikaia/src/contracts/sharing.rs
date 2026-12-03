@@ -10,7 +10,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //     It may only ever take an atomic away.
 //
 // ADR-037 D6 made the atomic count the **floor**, and ADR-312 D10 lowered that
-// floor at `user_parallelism = no`, where nothing a user writes can cross and D1
+// floor at `user-pool = 1`, where nothing a user writes can cross and D1
 // closed the last way out of the program. So the floor is the atomic count at
 // `yes` and the plain one at `no`, and this file is an **optimisation** on top of
 // whichever floor the build has and nothing else. What does *not* move with the
@@ -135,7 +135,7 @@ pub fn analyse_program(
 ) -> Sharing {
     // **Where nothing can cross, there is nothing to decide**
     // ([ADR-312](../../../../docs/specification/adr/adr-312.md) D10). At
-    // `user_parallelism = no` one thread runs the user's code; the runtime's I/O
+    // `user-pool = 1` one thread runs the user's code; the runtime's I/O
     // thread carries none of it, a task interleaves on the same thread, and since
     // D1 a `Shared` may not be handed to code this compiler cannot see - which
     // was the last way out. So every count is plain, and the seven reasons to

@@ -580,7 +580,6 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
         },
         &path,
         source,
-        "no",
         "error",
         "error",
         // `unproved-checks` at its default (ADR-prover-refusals-v1 D5).

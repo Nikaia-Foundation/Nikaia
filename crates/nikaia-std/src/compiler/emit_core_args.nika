@@ -1548,7 +1548,7 @@ fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 }
 
 /// `std`'s entries that run a kept function in a task of their own and have a
-/// twin for `user_parallelism = yes`, named `<name>_on_pool`: a function, or a
+/// twin for a target with threads (ADR-threads-v1 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
 fn emit_call_on_the_pool(key: ref String) -> bool {
     return key == "net::serve" || key == "net::Listener::serve" || key == "supervisor::child" || key == "supervisor::run"

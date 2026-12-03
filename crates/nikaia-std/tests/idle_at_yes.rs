@@ -1,5 +1,5 @@
 //! [ADR-263](../../../docs/specification/adr/adr-263.md) D1 and D2 at
-//! `user_parallelism = yes`, in a process of its own: the runtime is one per
+//! a `user-pool` above 1, in a process of its own: the runtime is one per
 //! process (ADR-303 D4), and D2 asks the whole of it - the pool included.
 
 #[path = "idle/cases.rs"]

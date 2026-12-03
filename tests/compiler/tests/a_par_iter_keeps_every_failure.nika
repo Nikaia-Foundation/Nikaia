@@ -1,7 +1,7 @@
 // **A `par_iter` walk whose lambda fails keeps every failure** (ADR-async-v7
 // D26, Part II 12.6, #2681): every element runs, the first failure in input
 // order is thrown where the call returns, and the later ones are its
-// `secondary` list, in input order, at both settings of `user_parallelism`:
+// `secondary` list, in input order, at both pool sizes:
 // through `map` and `filter` into `collect`, through `for_each`, and with
 // `limit:`. Where nothing fails the values come back in input order. A
 // sequence's `iter()` stops at the first failure instead (#2736).

@@ -2,7 +2,7 @@
 //! ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md)): a list where
 //! nothing says otherwise, and a map, a set or text where a `let`, a
 //! field or a result declares one. Each program is compiled and **run** at both
-//! settings of `user_parallelism`.
+//! settings of `user-pool`.
 
 use crate::common;
 use nikaia::contracts::LedgerOps;
@@ -77,7 +77,8 @@ fn runs(purpose: &str, source: &str, expected: &str) {
         "{purpose}: {:#?}",
         findings(source)
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

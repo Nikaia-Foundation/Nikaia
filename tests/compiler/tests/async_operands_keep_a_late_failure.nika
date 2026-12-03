@@ -1,6 +1,6 @@
 // The tasks of one tuple, call or operation all reach the group, a failure
 // that comes late included (ADR-async-v7 D6, D20, #3137): the second task
-// works a while before it fails, so at `user-parallelism = yes`, where both
+// works a while before it fails, so on a pool above one thread, where both
 // run on the pool, the first failure always arrives first. The group waits
 // for the second task before it throws and joins its failure with
 // `and then:`; it left at the first one, and the second was lost.

@@ -350,7 +350,7 @@ impl Key {
     ///
     /// * `toolchain` is in both: an rlib is only loadable by the `rustc` that
     ///   wrote it.
-    /// * `target` is in, and `user_parallelism` is deliberately **not**: the
+    /// * `target` is in, and `user-pool` is deliberately **not**: the
     ///   switch reaches `std` as a runtime value, never as a `cfg`, so there is
     ///   one compiled `std` per machine rather than one per build switch
     ///   (ADR-002 D4).

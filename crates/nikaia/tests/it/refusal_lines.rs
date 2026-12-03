@@ -97,13 +97,13 @@ fn a_malformed_literal_is_refused_on_its_line() {
 #[test]
 fn a_refusal_about_no_statement_has_no_line() {
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-        .args(["lower", "/dev/null", "--user-parallelism", "vielleicht"])
+        .args(["lower", "/dev/null", "--target", "vielleicht"])
         .output()
         .expect("the compiler runs");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
     assert!(
-        said.contains("`user-parallelism` is `yes` or `no`, not `vielleicht`."),
+        said.contains("There's no target called `vielleicht`."),
         "{said}"
     );
     assert!(

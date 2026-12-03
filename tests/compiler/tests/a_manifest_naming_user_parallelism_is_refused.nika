@@ -1,0 +1,26 @@
+// A manifest that still names `[build] user-parallelism` is refused, not
+// ignored (ADR-threads-v1 D1, #3038): a program is built once, and the
+// message names `user-pool` in `nikaia-runtime.toml`, where how many threads
+// run its code is set when it runs (D2).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nuser-parallelism = \"no\"\n")
+    fs::write("src/main.nika", tmp, "fn main() throws { println(\"hi\") }\n")
+    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    println(f"exit {out.code}")
+    let said = out.stderr.trim().replace(tmp.path().to_text(), "TMP")
+    println(said)
+    println(f"names user-pool: {said.contains("user-pool") && said.contains("nikaia-runtime.toml")}")
+}

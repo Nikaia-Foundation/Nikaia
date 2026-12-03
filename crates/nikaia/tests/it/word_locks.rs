@@ -3,7 +3,7 @@
 //! its `update` runs the block on a copy and compare-and-swaps it in, and no
 //! lock is taken. A value a door over several locks holds, a published one and
 //! one that is not a word keep the lock. That the program computes the same at
-//! both settings of `user_parallelism` is `tests/language/src/word_locks.nika`,
+//! both settings of `user-pool` is `tests/language/src/word_locks.nika`,
 //! run by `nikaia test`; here stay the rows and what `--sharing` says.
 
 use nikaia::contracts::sharing::{self, Count};
@@ -70,7 +70,7 @@ const PROGRAM: &str = "fn bump(c: SharedMut[i64], by: i64) {\n\
 /// value passed to a function takes the function's parameter with it.
 #[test]
 fn a_crossing_word_is_a_word_and_the_rest_keep_their_lock() {
-    let rust = lowered(PROGRAM, Build::parallel());
+    let rust = lowered(PROGRAM, Build::default());
     for word in [
         "fn bump(c: std::sync::Arc<nikaia_std::lock::Word<i64>>",
         "let hits = std::sync::Arc::new(nikaia_std::lock::Word::new(0))",

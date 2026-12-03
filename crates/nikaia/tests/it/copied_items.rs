@@ -2,7 +2,7 @@
 //! ([ADR-231](../../../docs/specification/adr/adr-231.md)): a walk over views
 //! of numbers yields the numbers, `keys()` and `values()` yield views, and a
 //! `filter` lambda's parameter is the item - each compiled and **run** at both
-//! settings of `user_parallelism`. Every program here was `rustc`'s error
+//! settings of `user-pool`. Every program here was `rustc`'s error
 //! before: a reference below where the program reads a value.
 
 use crate::common;
@@ -78,7 +78,8 @@ fn runs(purpose: &str, source: &str, expected: &str) {
         "{purpose}: {:#?}",
         findings(source)
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

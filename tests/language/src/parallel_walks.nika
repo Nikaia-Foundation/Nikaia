@@ -1,5 +1,5 @@
 // `par_iter()`: a list walked on every core at once (ADR-235, Part II 12.6),
-// meaning the same at both settings of `user_parallelism`. What a parallel
+// meaning the same at both pool sizes. What a parallel
 // lambda may not do, and what each setting lowers to, stays in
 // `crates/nikaia/tests/parallel_walks.rs`.
 
@@ -8,7 +8,7 @@ fn parallel_walks_weight(x: i64) -> i64 {
 }
 
 // D1: the walks, the order of a `collect`, a `for` over one, and a `SharedMut`
-// changed through `update` - at `no` the list's `iter()`, at `yes` every core,
+// changed through `update` - at `user-pool = 1` the list's `iter()`, on a larger pool every core,
 // and the same values at both.
 test "a parallel walk means the same at both settings" {
     let xs: Vec[i64] = [1, 2, 3, 4, 5]

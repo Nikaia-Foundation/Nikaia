@@ -188,7 +188,6 @@ impl std::error::Error for EmitRefused {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitBuild {
     pub overlaps_user_code: bool,
-    pub user_parallelism: bool,
     pub crossings_are_possible: bool,
     pub counts_steps: bool,
     pub parallelism: String,

@@ -34,23 +34,24 @@ impl Error for CliCommandsRefusal {
 /// What `cli_commands_test` asks of the compiler (`main.rs`'s `TestHost`):
 /// it holds the project, the command line and the tests read from it.
 pub trait CliTestHost {
-    /// **Builds the package once**, at the `user_parallelism` `setting`, as
-    /// the test build (`testing`) or as the program, under the name
-    /// `variant`: the exit code and the binary it made.
-    fn build(ref self, setting: ref String, testing: bool, variant: ref String) -> (i32, fs::Path?) sync throws
+    /// **Builds the package once**, as the test build (`testing`) or as the
+    /// program, under the name `variant`: the exit code and the binary it
+    /// made.
+    fn build(ref self, testing: bool, variant: ref String) -> (i32, fs::Path?) sync throws
     /// Runs every test against the test builds and the programs, each a
     /// setting and the binary kept for it: the exit code.
     fn run_tests(ref self, test_builds: ref Vec[(String, fs::Path)], programs: ref Vec[(String, fs::Path)], settings: ref Vec[String], bless: bool, stderr: bool) -> i32 sync throws
 }
 
 /// **`nikaia test`** ([ADR-269](../../../../docs/specification/adr/adr-269.md)
-/// D1, D12, D8): the test build and the program, each once per setting asked
-/// for, then every test run against them. `blocks`, `outputs` and `own` say
+/// D1, D12, D8): the test build and the program, each built once
+/// (ADR-threads-v1 D1), then every test run against them at each `user-pool`
+/// setting asked for: `1` and the runtime's `default` under `both_settings`,
+/// else the `default`. `blocks`, `outputs` and `own` say
 /// whether the package has `test` blocks, `NAME.stdout` tests and test
-/// programs; `root` is the project's root, `user_parallelism` the setting a
-/// single run builds at; `filters` are the `--filter` texts the tests
+/// programs; `root` is the project's root; `filters` are the `--filter` texts the tests
 /// were chosen by, empty for all.
-pub fn cli_commands_test[H: CliTestHost](host: ref H, root: ref fs::Path, user_parallelism: String, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: ref Vec[String]) -> i32 sync throws {
+pub fn cli_commands_test[H: CliTestHost](host: ref H, root: ref fs::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: ref Vec[String]) -> i32 sync throws {
     if !blocks && !outputs && !own && !filters.is_empty() {
         println(f"no tests: no test's name holds any of the `--filter` texts {filters.join(", ")}")
         // **A pattern is said to be one** (#1760): `a|b` matched nothing and
@@ -65,35 +66,35 @@ pub fn cli_commands_test[H: CliTestHost](host: ref H, root: ref fs::Path, user_p
         return 0
     }
     let settings: Vec[String] = match both_settings {
-        true => ["no", "yes"],
-        false => [user_parallelism.clone()],
+        true => ["1", "default"],
+        false => ["default"],
     }
     // **Each binary is kept where the next build will not overwrite it**: the
-    // test build and the program land at the same path, and so do the two
-    // settings.
+    // test build and the program land at the same path. One binary serves
+    // every setting: the pool's size is read when it runs (ADR-threads-v1 D2).
     let kept = root.join("target").join("nikaia").join("tests")
     fs::create_dir(kept, fs::Root::Anywhere; recursive: true) catch { throw CliCommandsRefusal::Failed(f"making a place for the test builds: {error}") }
     let mut test_builds: Vec[(String, fs::Path)] = []
     let mut programs: Vec[(String, fs::Path)] = []
-    for setting in settings {
-        for (wanted, testing) in [(blocks, true), (outputs, false)] {
-            if !wanted {
-                continue
-            }
-            let kind = match testing {
-                true => "tests",
-                false => "program",
-            }
-            let (code, binary) = host.build(setting, testing, f"{setting}-{kind}")
-            if code != 0 {
-                return code
-            }
-            let binary = binary ?? throw CliCommandsRefusal::Failed("the build finished and named no program to run")
-            let copy = kept.join(f"{kind}-{setting}")
-            fs::copy(binary, copy, fs::Root::Anywhere) catch { throw CliCommandsRefusal::Failed(f"keeping {binary.display()}: {error}") }
+    for (wanted, testing) in [(blocks, true), (outputs, false)] {
+        if !wanted {
+            continue
+        }
+        let kind = match testing {
+            true => "tests",
+            false => "program",
+        }
+        let (code, binary) = host.build(testing, kind)
+        if code != 0 {
+            return code
+        }
+        let binary = binary ?? throw CliCommandsRefusal::Failed("the build finished and named no program to run")
+        let copy = kept.join(kind)
+        fs::copy(binary, copy, fs::Root::Anywhere) catch { throw CliCommandsRefusal::Failed(f"keeping {binary.display()}: {error}") }
+        for setting in settings {
             match testing {
-                true => test_builds.push((setting.clone(), copy)),
-                false => programs.push((setting.clone(), copy)),
+                true => test_builds.push((setting.clone(), copy.clone())),
+                false => programs.push((setting.clone(), copy.clone())),
             }
         }
     }

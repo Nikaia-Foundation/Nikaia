@@ -4,7 +4,7 @@
 //! these before the first statement the user wrote, so that an operation costs
 //! no thread wake-up. [ADR-037](../../../../docs/specification/adr/adr-037.md)
 //! D2 says whose thread it is: *the compiler's*, not the user's - which is the
-//! only reason it may exist at `user_parallelism = no` at all.
+//! only reason it may exist at `user-pool = 1` at all.
 //!
 //! ## Where that boundary is, in the code
 //!
@@ -114,7 +114,7 @@ pub fn on_io_worker() -> bool {
 pub(super) struct Workers {
     /// `mpsc::Sender` is `Send` but not `Sync`, and the runtime is a
     /// `&'static` every thread reaches - so the handle is behind a lock. At
-    /// `user_parallelism = no` there is one user thread and it is uncontended
+    /// `user-pool = 1` there is one user thread and it is uncontended
     /// by construction (ADR-037 D2).
     inbox: Mutex<Sender<Op>>,
     /// Operations queued and not yet answered. Shutdown's deadline watches

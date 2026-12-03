@@ -10,7 +10,7 @@
 //! whose `tests/` says what it must print and write - `NAME.stdout`,
 //! `NAME.out/`, with `NAME.in/`, `.args` and `.stdin` as what it is given - and
 //! this file runs `nikaia test --both-settings --locked` on each, in place. At **both
-//! settings of `user_parallelism`**, because that is the claim the switches
+//! settings of `user-pool`**, because that is the claim the switches
 //! rest on (Part I 1.2): the same source means the same thing either way.
 //!
 //! `1brc.nika` has a test of its own (`one_brc.rs`), because it checks more

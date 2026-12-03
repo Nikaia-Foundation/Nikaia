@@ -25,14 +25,14 @@ impl std::fmt::Display for CliCommandsRefusal {
 impl std::error::Error for CliCommandsRefusal {}
 
 pub trait CliTestHost {
-    fn build(&self, setting: &str, testing: bool, variant: &str) -> Result<(i32, Option<fs::Path>), std::boxed::Box<dyn std::error::Error>>;
+    fn build(&self, testing: bool, variant: &str) -> Result<(i32, Option<fs::Path>), std::boxed::Box<dyn std::error::Error>>;
     fn run_tests(&self, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)], settings: &[String], bless: bool, stderr: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>>;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, user_parallelism: &str, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
     if !blocks && !outputs && !own && !filters.is_empty() {
         nikaia_std::io::println(format_args!("no tests: no test's name holds any of the `--filter` texts {}", nikaia_std::block::Text::from(filters.join(", "))))?;
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match filters.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |text| { text.contains('|') || text.contains('*') || text.contains('^') || text.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::io::println(format_args!("`--filter` matches plain text, not a pattern: give one `--filter` per name"))?; }
@@ -43,8 +43,8 @@ pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, user_
         return Ok(0);
     }
     let settings: Vec<String> = match both_settings {
-        true => vec![String::from("no"), String::from("yes")],
-        false => vec![nikaia_std::block::Text::from(user_parallelism.to_string())],
+        true => vec![String::from("1"), String::from("default")],
+        false => vec![String::from("default")],
     };
     let kept = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("target")))), std::path::Path::new(&("nikaia")))), std::path::Path::new(&("tests")));
     match fs::create_dir(&kept, &fs::Root::Anywhere, true) {
@@ -53,24 +53,24 @@ pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, user_
     };
     #[allow(unused_mut)] let mut test_builds: Vec<(String, fs::Path)> = vec![]; #[allow(clippy::redundant_locals)] let settings = settings;
     let mut programs: Vec<(String, fs::Path)> = vec![]; #[allow(clippy::redundant_locals)] let settings = settings; #[allow(unused_mut, clippy::redundant_locals)] let mut test_builds = test_builds;
-    for setting in settings.iter() {
-        for (wanted, testing) in [(blocks, true), (outputs, false)] {
-            if !wanted { continue; }
-            let kind = match testing {
-                true => "tests",
-                false => "program",
-            };
-            let (code, binary) = host.build(setting, testing, &format!("{}-{}", setting, kind))?;
-            if code != 0 { return Ok(code); }
-            let binary = match binary { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(CliCommandsRefusal::Failed(String::from("the build finished and named no program to run")), &"cli_commands_test")) };
-            let copy = nikaia_std::fs::path::join(&(kept), std::path::Path::new(&(format!("{}-{}", kind, setting))));
-            match fs::copy(&binary, &copy, &fs::Root::Anywhere) {
-                Ok(_) => {},
-                Err(error) => { return Err(nikaia_std::error::raise(CliCommandsRefusal::Failed(format!("keeping {}: {}", nikaia_std::fs::path::display(&(binary)), error)), &"cli_commands_test")); },
-            };
+    for (wanted, testing) in [(blocks, true), (outputs, false)] {
+        if !wanted { continue; }
+        let kind = match testing {
+            true => "tests",
+            false => "program",
+        };
+        let (code, binary) = host.build(testing, kind)?;
+        if code != 0 { return Ok(code); }
+        let binary = match binary { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(CliCommandsRefusal::Failed(String::from("the build finished and named no program to run")), &"cli_commands_test")) };
+        let copy = nikaia_std::fs::path::join(&(kept), std::path::Path::new(&(kind)));
+        match fs::copy(&binary, &copy, &fs::Root::Anywhere) {
+            Ok(_) => {},
+            Err(error) => { return Err(nikaia_std::error::raise(CliCommandsRefusal::Failed(format!("keeping {}: {}", nikaia_std::fs::path::display(&(binary)), error)), &"cli_commands_test")); },
+        };
+        for setting in settings.iter() {
             match testing {
-                true => { test_builds.push((nikaia_std::block::Text::from(setting.to_string()), copy)); },
-                false => { programs.push((nikaia_std::block::Text::from(setting.to_string()), copy)); },
+                true => { test_builds.push((nikaia_std::block::Text::from(setting.to_string()), nikaia_std::fs::path::clone(&(copy)))); },
+                false => { programs.push((nikaia_std::block::Text::from(setting.to_string()), nikaia_std::fs::path::clone(&(copy)))); },
             }
         }
     }

@@ -122,7 +122,7 @@ winnow-grammar = { workspace = true }
 winnow = { workspace = true }
 # The UTF-8 check `fs::map` owes its `&str` views is chunked across this pool.
 # The same pool the parallel piece driver uses, so a program has one - and the
-# pool ADR-303 D4 starts for user code at `user_parallelism = yes`.
+# pool ADR-303 D4 starts for user code at a `user-pool` above 1.
 rayon = "1.10"
 # **A grapheme is the standard library's** (ADR-320 D9): `s.graphemes` follows
 # UAX #29 as this crate implements it (1.13.3: Unicode 17.0.0, see

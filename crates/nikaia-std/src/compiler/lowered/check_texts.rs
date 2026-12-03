@@ -143,6 +143,7 @@ pub(crate) fn check_texts_ends_in_literal(expr: &Expr, text: bool) -> bool {
     match expr {
         Expr::LitStr { .. } => return text,
         Expr::LitChar(_, _) => return true,
+        Expr::ListLit { items, .. } => return text && !items.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { a_text_literal_expr(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::If { then_branch, else_branch, .. } => {
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
             let first = block_tail(then_branch);

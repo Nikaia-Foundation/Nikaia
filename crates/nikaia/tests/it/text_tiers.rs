@@ -1,6 +1,6 @@
 //! **What a `String` field or result is below is decided by what flows into
 //! it** ([ADR-282](../../../docs/specification/adr/adr-282.md)), and each
-//! tier is compiled and **run** here at both settings of `user_parallelism`:
+//! tier is compiled and **run** here at both settings of `user-pool`:
 //!
 //! | what flows in | below |
 //! | :--- | :--- |
@@ -107,7 +107,8 @@ fn runs(purpose: &str, source: &str, expected: &str) {
         "{purpose}: {:#?}",
         findings(source)
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

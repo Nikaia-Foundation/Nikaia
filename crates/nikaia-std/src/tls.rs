@@ -7,7 +7,7 @@
 //! the system's roots (`Tls::trusting`). A [`Session`] is one connection's
 //! `rustls` state, driven here by the same readiness waits a plain socket uses
 //! ([`crate::rt::io`]), so a handshake, a read and a write give the thread up
-//! where the kernel says *not yet* at both values of `user_parallelism`.
+//! where the kernel says *not yet* at every `user-pool`.
 //!
 //! **`rustls` runs on the `ring` provider** (D34), named on every config rather
 //! than installed as a process default, so no other crate's choice can change

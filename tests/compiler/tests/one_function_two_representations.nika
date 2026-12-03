@@ -36,9 +36,9 @@ fn main() throws {
     let tmp = fs::scratch()
     fs::write("main.nika", tmp, PROGRAM)
     let file = f"{tmp.path().to_text()}/main.nika"
-    let checked = process::run(nikaia, ["check", "--user-parallelism", "yes", "--sharing", file.clone()]; env: [("RUST_BACKTRACE", "0")])
+    let checked = process::run(nikaia, ["check", "--sharing", file.clone()]; env: [("RUST_BACKTRACE", "0")])
     println(f"check exit {checked.code}")
     println(checked.stdout.trim().replace(tmp.path().to_text(), "TMP"))
-    let ran = process::run(nikaia, ["run", "--user-parallelism", "yes", file]; env: [("RUST_BACKTRACE", "0")])
+    let ran = process::run(nikaia, ["run", file]; env: [("RUST_BACKTRACE", "0")])
     println(f"run exit {ran.code}: {ran.stdout.trim()}")
 }

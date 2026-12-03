@@ -23,7 +23,6 @@ impl std::error::Error for ProjectSettingsRefusal {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectWords {
     pub target: String,
-    pub user_parallelism: String,
     pub reentrancy_check: String,
     pub optimization: String,
     pub refuted_claims: String,
@@ -144,7 +143,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
-    format!("{}/{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.user_parallelism, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
+    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -175,8 +174,6 @@ pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -
 }
 
 pub(crate) const PROJECT_SETTINGS_TARGET_VAR: &str = "NIKAIA_BUILD_TARGET";
-
-pub(crate) const PROJECT_SETTINGS_PARALLELISM_VAR: &str = "NIKAIA_USER_PARALLELISM";
 
 pub(crate) const PROJECT_SETTINGS_REENTRANCY_VAR: &str = "NIKAIA_REENTRANCY_CHECK";
 
@@ -210,25 +207,21 @@ pub trait ProjectSettingsHost {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn project_settings_checked(target: String, user_parallelism: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: Option<String>) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+pub(crate) fn project_settings_checked(target: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: Option<String>) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let refuted_claims = refuted_claims(refuted)?;
     let unproved_claims = unproved_claims(unproved)?;
     let unproved_checks = unproved_checks(checks)?;
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, user_parallelism, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
+    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
 }
 
-pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, user_parallelism: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
+pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
     let target = nikaia_std::index::or(match target.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || manifest("target", default_target).into());
-    let user_parallelism = nikaia_std::index::or(match user_parallelism.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || manifest("user-parallelism", "no").into());
     let reentrancy_check = manifest("reentrancy-check", "yes");
     let optimization = manifest("optimization", "");
     let refuted = manifest("refuted-claims", "error");
@@ -239,12 +232,11 @@ pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String,
     let made = manifest("artifact", "program");
     let named = nikaia_std::block::Text::from(nikaia_std::index::or(package, || "program").replace('-', "_"));
     let symbol_prefix = manifest("symbol-prefix", &named);
-    Ok(project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?)
+    Ok(project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?)
 }
 
 pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, host: &H) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let target = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TARGET_VAR).map(String::from), || String::from(default_target));
-    let user_parallelism = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_PARALLELISM_VAR), || "no".into());
     let reentrancy_check = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR), || "yes".into());
     let optimization = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR), || "".into());
     let refuted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_REFUTED_VAR), || "error".into());
@@ -257,7 +249,7 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR).is_some();
     let level = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CPU_VAR), || "".into());
     let cpu: Option<String> = if level.is_empty() { None } else { Some(level) };
-    #[allow(unused_mut)] let mut words = project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
+    #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
     let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     Ok(words)
@@ -365,7 +357,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
 }
 
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PARALLELISM_VAR.to_string()), nikaia_std::block::Text::from(words.user_parallelism.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
+    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
     if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }
     match match words.cpu.as_ref() {

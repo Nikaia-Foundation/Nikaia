@@ -1,7 +1,8 @@
-// A crash in an `async` group at both settings (Part I 8.1.2, ADR-async-v7
-// D3, D21), run as children with `nikaia run --user-parallelism no` and
-// `yes`. A crash is thrown where the group ends, and at `no` the task after it
-// does not start (at `yes` it may run first, so its count is not shown). A
+// A crash in an `async` group at both pool sizes (Part I 8.1.2, ADR-async-v7
+// D3, D21), run as children with `nikaia run` at `user-pool = 1` and at the
+// default (ADR-threads-v1 D2, D6). A crash is thrown where the group ends, and
+// at one thread the task after it does not start (on a larger pool it may run
+// first, so its count is not shown). A
 // crash after a pause cancels the siblings still running, each at its pause,
 // so each one's cleanup runs once; the task that does not pause ran before
 // it. A group inside a free task runs a task that pauses beside one that does
@@ -104,8 +105,8 @@ fn crossing() -> String {
 // (the tasks are dropped in no fixed order) and the lines that start with
 // `hidden` left out.
 fn child(tmp: ref fs::Root, file: String, setting: String, hidden: String) throws {
-    let out = process::run(toolchain(), ["run", "--user-parallelism", setting.clone(), file.clone()]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
-    println(f"== {file} at {setting}: exit {out.code}")
+    let out = process::run(toolchain(), ["run", file.clone()]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")])
+    println(f"== {file} at user-pool {setting}: exit {out.code}")
     let mut cleaned: Vec[String] = []
     let mut rest: Vec[String] = []
     for line in out.stdout.lines() {
@@ -125,10 +126,12 @@ fn main() throws {
     fs::write("crash.nika", tmp, crash())
     fs::write("cleanup.nika", tmp, cleanup())
     fs::write("crossing.nika", tmp, crossing())
-    child(tmp, "crash.nika", "no", "")
-    child(tmp, "crash.nika", "yes", "ran:")
-    child(tmp, "cleanup.nika", "no", "")
-    child(tmp, "cleanup.nika", "yes", "")
-    child(tmp, "crossing.nika", "no", "")
-    child(tmp, "crossing.nika", "yes", "")
+    fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+    fs::write("pool-default.toml", tmp, "# the defaults\n")
+    child(tmp, "crash.nika", "1", "")
+    child(tmp, "crash.nika", "default", "ran:")
+    child(tmp, "cleanup.nika", "1", "")
+    child(tmp, "cleanup.nika", "default", "")
+    child(tmp, "crossing.nika", "1", "")
+    child(tmp, "crossing.nika", "default", "")
 }

@@ -1,5 +1,5 @@
 // A detached task joined with h.join() keeps the task lines of error.full()
-// at both settings of user parallelism (Part I 7.1, ADR-async-v7 D23; #2803).
+// at both pool sizes (Part I 7.1, ADR-async-v7 D23; #2803).
 struct Broke {}
 
 impl Error for Broke {

@@ -1,6 +1,6 @@
-// A trait method whose group's parts throw builds at user-parallelism yes
+// A trait method whose group's parts throw builds on a pool above one thread
 // and its caller catches the error at both settings (#2819; the build at
-// `yes` was NK1343 "future cannot be sent between threads safely" until
+// a pool above one thread was NK1343 "future cannot be sent between threads safely" until
 // trait methods stopped promising Send, ADR-async-v7 D20).
 enum Failed { Missing }
 

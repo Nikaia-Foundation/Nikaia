@@ -8,7 +8,7 @@
 //
 // One rule, and everything is downstream of it: **it may only ever take an
 // atomic away.** The atomic count is the floor (ADR-037 D6, lowered to the
-// plain one at `user_parallelism = no` by ADR-312 D10); a value may be lowered
+// plain one on a target without threads, ADR-312 D10 and ADR-threads-v1 D7); a value may be lowered
 // to a plain count only where the analysis *proves* nothing crosses a thread
 // with it, and every case it cannot decide stays atomic with a reason from a
 // **closed list** - `Fallback`, the enumeration ADR-037 D8 answers "would an
@@ -1865,7 +1865,7 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
         }
         // **A lambda kept as a value goes wherever what holds it goes**
         // (#532): a field, a `let`, a result or a list element holds it as one
-        // shared closure, and at `user-parallelism = yes` that closure may be
+        // shared closure, and on a pool that closure may be
         // called on any thread. It takes a handle of its own of each hull it
         // uses (ADR-230 D4). A lambda handed straight to a call is the call's
         // (`sharing_arguments`).
@@ -1915,7 +1915,7 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
             // of a keep a child task uses is a crossing (ADR-tether-v1 D28).
             for named in names_used_by(inner, asked) {
                 if walk.keep_holders.contains(named) {
-                    walk.slots.force(walk.function, KEEP, f"`{named}` holds a view of it: a child task borrows it, and at `user_parallelism = yes` a task runs on a thread of its own", null)
+                    walk.slots.force(walk.function, KEEP, f"`{named}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", null)
                 }
             }
             sharing_expression(inner, asked, holes_of, ty_of, walk)

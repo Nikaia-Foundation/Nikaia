@@ -1,8 +1,7 @@
 //! **A fold over a walk on every core, and the cores it runs on**
 //! ([ADR-372](../../../docs/specification/adr/adr-372.md) D1, D2, D5-D7, Part
 //! II 12.6): `task::cores()`, `Par::fold(init, step, merge; order:, limit:)`
-//! and `par_iter(piece:)`, each meaning the same at both settings of
-//! `user_parallelism`.
+//! and `par_iter(piece:)`, each meaning the same at every `user-pool`.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -89,9 +88,9 @@ fn main() throws {
 }
 "#;
 
-/// Lower `source` at a setting of `user_parallelism`, compile it, and hand
+/// Lower `source` at a setting of `user-pool`, compile it, and hand
 /// back the binary and the emitted Rust.
-fn build(dir: &Path, source: &str, parallel: &str) -> (PathBuf, String) {
+fn build(dir: &Path, source: &str) -> (PathBuf, String) {
     std::fs::create_dir_all(dir).expect("a directory");
     let input = dir.join("main.nika");
     std::fs::write(&input, source).expect("the source");
@@ -99,7 +98,7 @@ fn build(dir: &Path, source: &str, parallel: &str) -> (PathBuf, String) {
     let lowered = Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .args(["lower", input.to_str().unwrap()])
         .args(["--output", output.to_str().unwrap()])
-        .args(["--no-cache", "--user-parallelism", parallel])
+        .args(["--no-cache"])
         .env("NIKAIA_CACHE_DIR", dir.join("cache"))
         .output()
         .expect("the nikaia binary runs");
@@ -167,32 +166,28 @@ fn the_folds(out: &Output) -> Vec<String> {
     lines
 }
 
-/// **D1, D2, D5-D7**: the same answers at both settings and both orders, and
-/// `task::cores()` is 1 at `no`, `user-pool` at `yes`, and the threads the
-/// process may run on where `user-pool` is `0`.
+/// **D1, D2, D5-D7**: the same answers at every pool and both orders, and
+/// `task::cores()` is 1 at `user-pool = 1`, `user-pool` above it, and the
+/// threads the process may run on where `user-pool` is `0`. One build serves
+/// them all (ADR-threads-v1 D1).
 #[test]
 fn a_fold_is_the_sequential_fold_at_both_settings_and_both_orders() {
     let dir = common::scratch_dir("parallel-folds");
-    let (at_no, rust) = build(&dir.join("no"), FOLDS, "no");
-    assert!(rust.contains(".fold_merged("), "{rust}");
-    assert!(rust.contains("nikaia_std::par::pieced("), "{rust}");
-    assert!(!rust.contains("nikaia_std::par::iter("), "{rust}");
-    let lines = the_folds(&run(&at_no, &dir.join("run-no"), Some("user-pool = 3\n")));
-    assert_eq!(lines[0], "1");
-
-    let (at_yes, rust) = build(&dir.join("yes"), FOLDS, "yes");
+    let (binary, rust) = build(&dir.join("built"), FOLDS);
     assert!(
         rust.contains("nikaia_std::par::iter_in_pieces(&xs, 1)"),
         "{rust}"
     );
     assert!(rust.contains(".fold_merged("), "{rust}");
+    let lines = the_folds(&run(&binary, &dir.join("run-one"), Some("user-pool = 1\n")));
+    assert_eq!(lines[0], "1");
     let lines = the_folds(&run(
-        &at_yes,
+        &binary,
         &dir.join("run-three"),
         Some("user-pool = 3\n"),
     ));
     assert_eq!(lines[0], "3");
-    let lines = the_folds(&run(&at_yes, &dir.join("run-default"), None));
+    let lines = the_folds(&run(&binary, &dir.join("run-default"), None));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     assert_eq!(lines[0], threads.to_text());
 }
@@ -306,15 +301,14 @@ fn the_pieces(out: &Output) {
 #[test]
 fn bytes_are_cut_into_pieces_that_end_after_the_separator() {
     let dir = common::scratch_dir("parallel-pieces");
-    let (at_no, rust) = build(&dir.join("no"), PIECES, "no");
-    assert!(
-        rust.contains("nikaia_std::par::pieces_in_order(&"),
-        "{rust}"
-    );
-    the_pieces(&run(&at_no, &dir.join("run-no"), None));
-    let (at_yes, rust) = build(&dir.join("yes"), PIECES, "yes");
+    let (binary, rust) = build(&dir.join("built"), PIECES);
     assert!(rust.contains("nikaia_std::par::pieces(&"), "{rust}");
-    the_pieces(&run(&at_yes, &dir.join("run-yes"), Some("user-pool = 4\n")));
+    the_pieces(&run(&binary, &dir.join("run-one"), Some("user-pool = 1\n")));
+    the_pieces(&run(
+        &binary,
+        &dir.join("run-four"),
+        Some("user-pool = 4\n"),
+    ));
 }
 
 fn findings(source: &str) -> Vec<nikaia::check::Finding> {
@@ -476,13 +470,13 @@ fn main() throws {
 fn a_fold_that_changes_its_accumulator_in_place_is_the_returning_fold() {
     let dir = common::scratch_dir("parallel-folds-in-place");
     let expected = format!("100000 {}", (0..100_000_i64).sum::<i64>());
-    for parallel in ["no", "yes"] {
-        let (binary, rust) = build(&dir.join(parallel), IN_PLACE, parallel);
+    for parallel in ["1", "3"] {
+        let (binary, rust) = build(&dir.join(parallel), IN_PLACE);
         assert!(rust.contains("nikaia_std::par::in_place("), "{rust}");
         let out = run(
             &binary,
             &dir.join(format!("run-{parallel}")),
-            Some("user-pool = 3\n"),
+            Some(&format!("user-pool = {parallel}\n")),
         );
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
@@ -493,16 +487,12 @@ fn a_fold_that_changes_its_accumulator_in_place_is_the_returning_fold() {
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines, vec![expected.as_str(); 7], "at {parallel}");
 
-        let (binary, rust) = build(
-            &dir.join(format!("grammar-{parallel}")),
-            GRAMMAR_IN_PLACE,
-            parallel,
-        );
+        let (binary, rust) = build(&dir.join(format!("grammar-{parallel}")), GRAMMAR_IN_PLACE);
         assert!(rust.contains("nikaia_std::par::in_place("), "{rust}");
         let out = run(
             &binary,
             &dir.join(format!("run-grammar-{parallel}")),
-            Some("user-pool = 3\n"),
+            Some(&format!("user-pool = {parallel}\n")),
         );
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
@@ -633,9 +623,13 @@ fn main() throws {
 fn an_in_place_fold_hands_its_arguments_on_as_the_callee_takes_them() {
     let dir = common::scratch_dir("parallel-folds-in-place-762");
     for (name, source) in [("value", IN_PLACE_BY_VALUE), ("handed", IN_PLACE_HANDED_ON)] {
-        for parallel in ["no", "yes"] {
-            let (binary, _) = build(&dir.join(format!("{name}-{parallel}")), source, parallel);
-            let out = run(&binary, &dir.join(format!("run-{name}-{parallel}")), None);
+        for parallel in ["1", "3"] {
+            let (binary, _) = build(&dir.join(format!("{name}-{parallel}")), source);
+            let out = run(
+                &binary,
+                &dir.join(format!("run-{name}-{parallel}")),
+                Some(&format!("user-pool = {parallel}\n")),
+            );
             let stdout = String::from_utf8_lossy(&out.stdout);
             assert!(
                 out.status.success(),

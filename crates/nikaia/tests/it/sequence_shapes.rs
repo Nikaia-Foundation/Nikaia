@@ -12,7 +12,7 @@
 //!   `step_by`, `chunks` or `windows` at all (D5).
 //!
 //! What the programs compute is in `tests/language/src/sequence_shapes.nika`,
-//! run at both settings of `user_parallelism`; every refusal is asked of the
+//! run at both settings of `user-pool`; every refusal is asked of the
 //! checker here.
 use nikaia::check::CodeOps;
 #[allow(unused_imports)]

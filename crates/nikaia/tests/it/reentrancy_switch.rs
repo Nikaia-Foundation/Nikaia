@@ -24,7 +24,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn settings(manifest: &str) -> Settings {
     let manifest = Manifest::parse(manifest).expect("the manifest parses");
-    Settings::resolve(&manifest, None, None).expect("the switches resolve")
+    Settings::resolve(&manifest, None).expect("the switches resolve")
 }
 
 /// **The key exists, and `yes` is the default.**
@@ -47,13 +47,13 @@ fn the_manifest_carries_it_and_it_is_on_by_default() {
 }
 
 /// **A third spelling is refused rather than guessed at**, which is what
-/// `user-parallelism` does one switch over: `on` reads like this option and is
+/// every yes-or-no key does: `on` reads like this option and is
 /// not it, and a build that took the default for a word it did not know would
 /// ship the guarantee the manifest declined.
 #[test]
 fn a_third_spelling_is_refused() {
     let manifest = Manifest::parse("[build]\nreentrancy-check = \"on\"\n").expect("parses");
-    let refused = Settings::resolve(&manifest, None, None).expect_err("`on` is not a value");
+    let refused = Settings::resolve(&manifest, None).expect_err("`on` is not a value");
     assert!(
         refused.to_text().contains("is `yes` or `no`, not `on`"),
         "{refused}"

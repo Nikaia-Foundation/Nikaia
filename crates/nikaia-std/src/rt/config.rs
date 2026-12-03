@@ -5,14 +5,14 @@
 //! person running it on the machine it runs on - which is why they are *not*
 //! `nikaia.toml` keys: a build-time value cannot be tuned by an operator, who
 //! is not the person who compiled it. `nikaia.toml` keeps what the compiler
-//! must know (`target` and `user_parallelism`,
+//! must know (`target`,
 //! [ADR-037](../../../../docs/specification/adr/adr-037.md) D5) and nothing
 //! else.
 //!
 //! | key | what it decides | default |
 //! | :--- | :--- | :--- |
 //! | `io-workers` | how many I/O threads run | `1` |
-//! | `user-pool` | how large the pool for user code is, at `user_parallelism = yes`; started at the first spawn, and at `1` never: the program's thread runs every task | `0` = as many as the machine has |
+//! | `user-pool` | how large the pool for user code is; started at the first spawn, and at `1` never: the program's thread runs every task | `0` = as many as the machine has |
 //! | `io-method` | which mechanism serves a file: `auto`, `uring`, `blocking` | `auto` |
 //! | `cleanup-deadline` | how long shutdown drains before cancelling the rest | `30s` |
 //!

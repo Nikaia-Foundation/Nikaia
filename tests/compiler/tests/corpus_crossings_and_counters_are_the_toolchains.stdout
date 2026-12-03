@@ -4,7 +4,7 @@ examples/foreign-runtime/crossing:
 examples/foreign-runtime/smuggled:
   findings: error[NK2502]
   exit 1
-examples/hello-http, --user-parallelism yes, main:
+examples/hello-http, main:
   word    `asked` (SharedMut[i64])
     crosses: a kept lambda uses it, and a kept function may be called on any thread
   word    `crashed` (SharedMut[i64])

@@ -13,11 +13,7 @@
 name = "http"
 version = "0.1.0"
 
-# The setting the specification's server example names.  Written down although
-# it is the default, because a server is the program where the other setting is
-# the interesting one.
 [build]
-user-parallelism = "no"
 # A library: `build` makes it a Rust library and compares its ledgers
 # (Part III 13.3, #1591); `examples/hello-http/` builds it as a dependency.
 artifact = "rust-library"

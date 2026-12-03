@@ -163,10 +163,6 @@ impl EmitHost for Emitter<'_> {
         self.build.crossings_are_possible()
     }
 
-    fn user_parallelism(&self) -> bool {
-        matches!(self.build.user_parallelism, super::UserParallelism::Yes)
-    }
-
     fn parallelism(&self) -> String {
         self.build.parallelism()
     }

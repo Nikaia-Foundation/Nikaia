@@ -208,12 +208,19 @@ fn summarize() {
 "#;
 
 #[test]
-fn user_parallelism_chooses_the_parallelism_and_nothing_else() {
-    // ADR-grammar-parallel-v1 D2 and ADR-037 D2: parallelism is not a dialect. The same source
-    // compiles at either setting; at `0` the driver is told not to cut, which
-    // is what "degrades to a sequential fold" means in code.
-    let parallel = emit(WITH_DSL, Build::parallel());
-    let sequential = emit(WITH_DSL, Build::default());
+fn the_target_chooses_the_parallelism_and_nothing_else() {
+    // ADR-grammar-parallel-v1 D2 and ADR-threads-v1 D1, D7: parallelism is not
+    // a dialect. The same source compiles for every target; on one without
+    // threads the driver is told not to cut, which is what "degrades to a
+    // sequential fold" means in code.
+    let parallel = emit(WITH_DSL, Build::default());
+    let sequential = emit(
+        WITH_DSL,
+        Build {
+            target: nikaia::emit::Target::Wasm32Unknown,
+            ..Build::default()
+        },
+    );
 
     assert!(
         parallel.contains(
@@ -227,11 +234,9 @@ fn user_parallelism_chooses_the_parallelism_and_nothing_else() {
         ),
         "{sequential}"
     );
-
-    // Only the executor differs.
-    assert_eq!(
-        parallel.replace("(), true, |source, how|", "(), false, |source, how|"),
-        sequential
+    assert!(
+        !sequential.contains("(), true, |source, how|"),
+        "{sequential}"
     );
     // **The options are made beside the grammar** (ADR-372 D6), the defaults
     // where the `par_fold` names none.
@@ -241,22 +246,6 @@ fn user_parallelism_chooses_the_parallelism_and_nothing_else() {
         ),
         "{sequential}"
     );
-}
-
-/// ADR-037 D2: a target without threads pins the driver to `Off` however
-/// `user_parallelism` was set - a switch bounds what may run at once, it
-/// cannot conjure a thread the machine does not have.
-#[test]
-fn a_target_without_threads_pins_the_driver_sequential() {
-    let asked_for_parallel = Build {
-        target: nikaia::emit::Target::Wasm32Unknown,
-        user_parallelism: nikaia::emit::UserParallelism::Yes,
-        ..Build::default()
-    };
-    let emitted = emit(WITH_DSL, asked_for_parallel);
-
-    assert!(emitted.contains("(), false, |source, how|"), "{emitted}");
-    assert!(!emitted.contains("(), true, |source, how|"), "{emitted}");
 }
 
 #[test]
@@ -311,7 +300,7 @@ fn a_dsl_with_a_catch_is_handed_the_result_and_not_the_value() {
 fn a_rejected_parse_is_rendered_against_the_input_it_parsed() {
     let emitted = emit(WITH_DSL, Build::default());
     assert!(
-        emitted.contains("nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| "),
+        emitted.contains("nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| "),
         "{emitted}"
     );
     // `std` renders it against the text it was handed (0.0.297): the line and

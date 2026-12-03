@@ -13,7 +13,6 @@ pub trait EmitHost {
     fn order_of(&self, block: &Block) -> Vec<i64>;
     fn overlaps_user_code(&self) -> bool;
     fn crossings_are_possible(&self) -> bool;
-    fn user_parallelism(&self) -> bool;
     fn parallelism(&self) -> String;
     fn written(&self, expr: &Expr) -> String;
     fn seeds_shape(&self, key: &str) -> Option<EmitSeedsShape>;

@@ -3,12 +3,12 @@
 // **How the emitter writes a type** (ADR-294, #125, #558, E9 unit U1a): the
 // type group of `emit/mod.rs` - `ty`, `ty_counted`, the tethered wrapper, the
 // pointer an `extern` parameter takes and the small words that depend on the
-// build's user parallelism. Methods of `EmitState`; the build's settings arrive
+// build's target (ADR-threads-v1 D7). Methods of `EmitState`; the build's settings arrive
 // as `crossings` (`Build::crossings_are_possible`) and `overlaps`
 // (`Build::overlaps_user_code`), the walk as `mut walk`. Nothing here calls back
 // into the Rust emitter, so there is no `EmitHost` in the signatures.
 
-/// The queues a settle point drains: at `user_parallelism = yes` only the one
+/// The queues a settle point drains: on a target with threads only the one
 /// whose work may cross threads, so the settle point may too (ADR-297 D2).
 fn emit_settle_kind(overlaps: bool) -> String {
     if overlaps {

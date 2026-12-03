@@ -45,7 +45,7 @@ fn lower(file: &str) -> String {
     lower_with(file, Build::default())
 }
 
-/// [`lower`], at a setting of `user_parallelism` of the caller's choosing.
+/// [`lower`], at a setting of `user-pool` of the caller's choosing.
 fn lower_with(file: &str, how: Build) -> String {
     let path = repo_root().join("benches").join(file);
     let source =
@@ -363,7 +363,7 @@ fn what_a_jump_saves_against_the_shape_that_replaces_it() {
 /// **What being `async` costs a program that never overlaps** (#106).
 ///
 /// The emitted Rust is `async` ([ADR-055](../../../docs/specification/adr/adr-055.md))
-/// at both settings of `user_parallelism`, and nothing had been measured
+/// at both settings of `user-pool`, and nothing had been measured
 /// against the blocking lowering it replaced. `benches/awaits.nika` reads one
 /// small file `n` times, one read after the other, each three `.await`s deep.
 /// The A/B is one tree and one emitter: the "blocking" variant is the emitted
@@ -380,8 +380,8 @@ fn what_a_jump_saves_against_the_shape_that_replaces_it() {
 fn what_an_await_costs_a_program_that_never_overlaps() {
     let file = repo_root().join("benches/awaits.nika");
     let file = file.to_str().expect("utf-8 path");
-    for (setting, how) in [("no", Build::default()), ("yes", Build::parallel())] {
-        let awaited = lower_with("awaits.nika", how);
+    {
+        let awaited = lower_with("awaits.nika", Build::default());
         let blocking = without_the_executor(&awaited);
         // **And the two halves apart**: `async` and the executor kept, only
         // the read made blocking - what the futures cost, without the hand-off
@@ -395,7 +395,7 @@ fn what_an_await_costs_a_program_that_never_overlaps() {
             ];
             report(
                 "a program that never overlaps",
-                &format!("{reads} reads, user_parallelism = {setting}"),
+                &format!("{reads} reads"),
                 &runs,
             );
             let n: u64 = reads.parse().expect("a count");

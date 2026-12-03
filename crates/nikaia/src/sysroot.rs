@@ -250,8 +250,8 @@ impl Codegen {
 ///
 /// **One setting, and that is now a promise rather than an accident.** The
 /// build switches reach this as `target = x86_64-linux` (named, not defaulted,
-/// since the default is the host) and `user_parallelism = no`, whatever the
-/// consuming program is built at, because there is one compiled `std` per
+/// since the default is the host), whatever the consuming program is built
+/// at, because there is one compiled `std` per
 /// machine and the Nikaia half of it is lowered
 /// once, at release time. Nobody decided that while it was a build script; it is
 /// decided now (ADR-002 D4), and it is sound for exactly as long as **nothing
@@ -259,7 +259,7 @@ impl Codegen {
 ///
 /// **`Shared` is what would break it**, and it has been on both sides of that
 /// sentence. [ADR-037](../../../docs/specification/adr/adr-037.md) D3 made it
-/// `Rc` at `user_parallelism = no` and `Arc` at `yes`; D6 took the
+/// `Rc` at one user thread and `Arc` at several; D6 took the
 /// representation off the switch and it was safe here for as long as that held;
 /// [ADR-312](../../../docs/specification/adr/adr-312.md) D10 put the **emission**
 /// back on it - at one user thread every count is the cheap one, because nothing
@@ -376,11 +376,9 @@ fn sync_refusals(
 /// offers - `compiler::ty::Ty`, `compiler::ledger::read` - so a Rust caller still
 /// says which file a name is in, and the name is one name underneath.
 ///
-/// **At `user_parallelism = yes`, whatever this binary's default**
-/// ([ADR-363](../../../docs/specification/adr/adr-363.md) D1): only the
-/// compiler runs this code, and the compiler may be concurrent (Part I 1.2).
-/// Code lowered at `yes` is correct where one thread runs it; code lowered at
-/// `no` is not correct where several do.
+/// **At the build every program has** ([ADR-363](../../../docs/specification/adr/adr-363.md)
+/// D1, ADR-threads-v1 D1): only the compiler runs this code, and the
+/// compiler may be concurrent (Part I 1.2); there is no setting of its own.
 pub fn lower_compiler(dir: &Path) -> Result<Package> {
     lower_compiler_at(dir, tools_build())
 }
@@ -389,7 +387,6 @@ pub fn lower_compiler(dir: &Path) -> Result<Package> {
 pub fn tools_build() -> crate::emit::Build {
     crate::emit::Build {
         target: crate::emit::Target::X86_64Linux,
-        user_parallelism: crate::emit::UserParallelism::Yes,
         // **The D26 default** ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,

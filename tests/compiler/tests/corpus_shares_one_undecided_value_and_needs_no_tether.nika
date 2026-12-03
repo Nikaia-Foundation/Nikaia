@@ -8,7 +8,7 @@
 //   handle given to a method nothing describes, comes out atomic because the
 //   analysis could not decide. Every other `Shared` of the corpus is decided:
 //   hello-http's counters cross through a kept lambda under
-//   `--user-parallelism yes` (corpus_crossings_and_counters_are_the_toolchains).
+//   its one build (corpus_crossings_and_counters_are_the_toolchains).
 // * **Nothing needs a tether** (ADR-tether-v1's worked check): no position of
 //   the `--tethers` report is `tethered`, and no file is refused NK2303.
 // * A file refused for another reason keeps its codes here, verbatim: when
@@ -35,7 +35,7 @@ fn main() throws {
         files.push(line.clone())
     }
     let outs = files.par_iter(limit: 8).map fn(file) {
-        process::run(nikaia.clone(), ["check", "--sharing", "--tethers", "--user-parallelism", "yes", file.clone()]; dir: repo.clone())
+        process::run(nikaia.clone(), ["check", "--sharing", "--tethers", file.clone()]; dir: repo.clone())
     }.collect()
     let prefix = f"{repo}/"
     let mut seen: Vec[String] = []

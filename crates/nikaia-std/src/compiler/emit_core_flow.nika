@@ -1865,7 +1865,7 @@ impl EmitState {
             throw EmitRefused { message: "`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw.", at: flow.statement }
         }
         // **And which of the two starters**, which is the one place
-        // `user_parallelism` reaches a `spawn` (ADR-037 D2).
+        // the target's threads reach a `spawn` (ADR-threads-v1 D7).
         // **A task whose body can fail hands its error to `join`** (ADR-346
         // D5): the body runs in the starter's channel. Whether it can fail is
         // read off the body written that way: a `?` or a `return` in it.

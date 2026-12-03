@@ -145,8 +145,7 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
 
 /// **`par_fold`'s options change no answer** (ADR-372 D4-D8, Part II 10.7):
 /// the example with `order: Kept` and `order: Any`, small pieces and a pool of
-/// three, at `user_parallelism` `no` and `yes`, prints what the example as
-/// written prints at `no`; and a file broken in two places reports the first,
+/// three, prints what the example as written prints; and a file broken in two places reports the first,
 /// the same under every one of them.
 #[test]
 fn the_1brc_example_means_the_same_under_every_order_and_setting() {
@@ -195,12 +194,12 @@ fn the_1brc_example_means_the_same_under_every_order_and_setting() {
         (
             "kept-yes",
             with("order: par::Order::Kept, piece: 64"),
-            Build::parallel(),
+            Build::default(),
         ),
         (
             "any-yes",
             with("order: par::Order::Any, piece: 64, limit: 3"),
-            Build::parallel(),
+            Build::default(),
         ),
         (
             "any-no",

@@ -1,4 +1,4 @@
-no, exit 0:
+user-pool 1, exit 0:
 a failure: false 2
 a failure that fails: bad
 a throw: false 2
@@ -14,7 +14,7 @@ a child's fallback that falls: 7 3
 a hold: -45 2
 a hold that fails: 9 3
 a group: false 2
-yes, exit 0:
+user-pool 2, exit 0:
 a failure: true 2
 a failure that fails: bad
 a throw: true 2

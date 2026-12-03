@@ -170,7 +170,7 @@ impl std::error::Error for Escalated {}
 /// What a child's function ends with: nothing, or what it threw.
 pub type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-/// A child at `user_parallelism = no`.
+/// A child at `user-pool = 1`.
 pub struct Child {
     body: crate::func::Kept<dyn Fn() -> crate::func::Boxed<Outcome>>,
     kind: Kind,

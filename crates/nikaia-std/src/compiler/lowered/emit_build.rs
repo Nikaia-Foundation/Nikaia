@@ -2,12 +2,6 @@
 // Edit emit_build.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum UserParallelism {
-    No,
-    Yes,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReentrancyCheck {
     Yes,
     No,
@@ -28,30 +22,9 @@ impl ReentrancyCheck {
     pub fn is_on(&self) -> bool { matches!(self, ReentrancyCheck::Yes) }
 }
 
-impl UserParallelism {
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn parse(value: &str) -> Result<UserParallelism, nikaia_std::error::Thrown<Refused>> {
-        Ok(match value {
-            "no" => UserParallelism::No,
-            "yes" => UserParallelism::Yes,
-            other if nikaia_std::index::or(text::parse_u64(other), || 18446744073709551615u64) <= 4294967295u64 => return Err(nikaia_std::error::throwing(Refused::Because(String::from("`user-parallelism` is `yes` or `no`, not a number: the runtime decides how many threads to use.")), &"parse")),
-            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`user-parallelism` is `yes` or `no`, not `{}`.", other)), &"parse")),
-        })
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn is_concurrent(&self) -> bool { matches!(self, UserParallelism::Yes) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn parallelism(&self, has_threads: bool) -> String {
-        if !has_threads { return String::from("Parallelism::Off"); }
-        match self {
-            UserParallelism::No => String::from("Parallelism::Off"),
-            UserParallelism::Yes => String::from("Parallelism::Auto"),
-        }
-    }
-}
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn emit_build_parallelism(has_threads: bool) -> String { if has_threads { String::from("Parallelism::Auto") } else { String::from("Parallelism::Off") } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Target {

@@ -73,7 +73,7 @@ pub fn nothing_exported() -> anyhow::Error {
 /// The wrappers and the header for every entry point the program's own files
 /// declare.
 ///
-/// `concurrent` is `user_parallelism = yes`: the runtime the library starts
+/// `concurrent` is a target with threads: the runtime the library starts
 /// has a pool for user code. `kept` narrows the entry points to the items a
 /// binding of some features carries (ADR-393 D5), for its bindings only.
 /// Everything it writes is `tools/cexport*.nika`'s (ADR-294, #125); this

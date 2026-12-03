@@ -456,7 +456,7 @@ pub(crate) fn keeps_count(item: &Item, owner: &str, walk: &BufferWalk, plan: &mu
         }
     }
     if function != "main" && call_pauses(ask.own, &function) {
-        plan.count_why = Some(format!("`{}` pauses, and at `user_parallelism = yes` a task that awaits it may resume on another thread", function));
+        plan.count_why = Some(format!("`{}` pauses, and a task that awaits it may resume on another thread", function));
         return;
     }
     let mut holders: collections::BTreeSet<String> = collections::BTreeSet::new();

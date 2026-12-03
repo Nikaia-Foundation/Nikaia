@@ -4,10 +4,10 @@
 // /proc/self/task) before any spawn, after two tasks of `main`'s group that
 // interleave at a pause (a group stays on its thread, ADR-async-v7 D20, so
 // they start no worker), and after an `async(detached)` task, the one that
-// goes to the pool; and it reads `task::cores()`. At `no`, and at `yes` with
+// goes to the pool; and it reads `task::cores()`. At `user-pool = 1`, and on a larger pool with
 // `user-pool = 1` in the runtime config named by `NIKAIA_RUNTIME_CONFIG`
 // (ADR-303 D5), no worker ever starts, `cores` is 1 and the tasks interleave
-// in `no`'s order (rt_two_tasks_interleave_at_a_pause). At `user-pool = 4`
+// in one thread's order (rt_two_tasks_interleave_at_a_pause). At `user-pool = 4`
 // no worker runs until the detached task, and one has run it then (a worker
 // names itself as it starts, so a count of all four could race); `cores` is
 // 4. A program that never spawns starts no worker: the `before` rows.
@@ -30,13 +30,12 @@ fn main() throws {
 		tmp,
 		"use std::fs\nuse std::task\n\nfn workers() -> i64 throws {\n\tlet mut n = 0\n\tlet tasks = fs::Root::Dir(\"/proc/self/task\")\n\tfor name in fs::read_dir(\".\", tasks) {\n\t\tlet comm = fs::read_to_string(f\"{name.display()}/comm\", tasks)\n\t\tif comm.starts_with(\"nikaia-task\") {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\nfn work(order: SharedMut[Vec[i64]], name: i64) -> i64 {\n\torder.update fn(mut list) { list.push(name * 10 + 1) }\n\ttask::yield()\n\torder.update fn(mut list) { list.push(name * 10 + 2) }\n\treturn name\n}\n\nfn square(n: i64) -> i64 {\n\treturn n * n\n}\n\nfn main() throws {\n\tprintln(f\"cores {task::cores()}\")\n\tprintln(f\"workers before a spawn {workers()}\")\n\tlet order: SharedMut[Vec[i64]] = SharedMut([])\n\tlet first = async(handle) fn { work(order, 1) }\n\tlet second = async(handle) fn { work(order, 2) }\n\tlet done = first.join() + second.join()\n\tprintln(f\"workers after a group's tasks {workers()}\")\n\tlet alone = async(detached) fn { square(7) }\n\tlet squared = alone.join()\n\tprintln(f\"a worker after a detached task: {workers() > 0}, squared {squared}\")\n\tlet seen = order.get()\n\tif task::cores() == 1 {\n\t\tprintln(f\"order: {seen[0]} {seen[1]} {seen[2]} {seen[3]}\")\n\t}\n\tprintln(f\"joined: {done}\")\n}\n",
 	)
-	for run in [("no", "one"), ("yes", "one"), ("yes", "four")] {
-		let (setting, pool) = run
+	for pool in ["one", "four"] {
 		let out = process::run(
 			toolchain(),
-			["run", "--user-parallelism", setting.clone(), "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
+			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
 		)
-		println(f"{setting}, user-pool {pool}, exit {out.code}:")
+		println(f"user-pool {pool}, exit {out.code}:")
 		println(out.stdout.trim())
 		if out.code != 0 { eprintln(out.stderr) }
 	}

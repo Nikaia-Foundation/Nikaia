@@ -2,7 +2,7 @@
 // thread give equal ids, and an id is a map key and a set member. That another
 // thread's id differs is shown by a library's kept threads, in
 // `a_library_thread_is_kept_for_the_next_call`: a task gets no thread of its
-// own at `user_parallelism = no`, so a test of one would mean two things.
+// own at `user-pool = 1`, so a test of one would mean two things.
 use std::collections
 use std::thread
 

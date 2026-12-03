@@ -1,4 +1,4 @@
-no, exit 101:
+user-pool 1, exit 101:
 no pause: false false false 3
 after a pause: false 1 row 1
 across a pause: false 1 row 1
@@ -7,7 +7,7 @@ at the end: false false 1 row 1
 pausing task crashed: crashed: a task before it in its group crashed, which cancelled it
 task stopped: true
 program stopped: true
-yes, exit 101:
+user-pool 2, exit 101:
 no pause: true true false 3
 after a pause: true 1 row 1
 across a pause: true 1 row 1

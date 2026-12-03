@@ -575,30 +575,28 @@ fn main() throws {
 /// **`+ Send` follows the executor, not the type**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D26).
 ///
-/// At `no` nothing crosses, the counts are plain
-/// ([ADR-037](../../../docs/specification/adr/adr-037.md) D7) and a `Send`
-/// demand would refuse them; at `yes` a task runs on one worker of the pool to
-/// its end and asks no `Send` of its body either (#2830), which a body holding
-/// a group could not give (ADR-async-v7 D20). So neither setting writes it.
+/// A task runs on one worker of the pool to its end and asks no `Send` of
+/// its body (#2830), which a body holding a group could not give
+/// (ADR-async-v7 D20); on a target without threads nothing crosses at all. So
+/// no build writes it.
 #[test]
 fn the_send_bound_follows_the_setting() {
-    use nikaia::emit::{Build, UserParallelism, emit_program};
+    use nikaia::emit::{Build, Target, emit_program};
 
     let parsed = parse_to_ast(SUMMARIZE).expect("the source parses");
-    for (setting, expected) in [(UserParallelism::Yes, false), (UserParallelism::No, false)] {
+    for target in [Target::X86_64Linux, Target::Wasm32Unknown] {
         let rust = emit_program(
             &parsed,
             Build {
-                user_parallelism: setting,
+                target,
                 ..Build::default()
             },
         )
         .expect("it lowers")
         .rust;
-        assert_eq!(
-            rust.contains("Output = String> + Send"),
-            expected,
-            "at {setting:?}:\n{rust}"
+        assert!(
+            !rust.contains("Output = String> + Send"),
+            "at {target:?}:\n{rust}"
         );
     }
 }

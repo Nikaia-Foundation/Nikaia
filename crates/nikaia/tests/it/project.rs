@@ -326,7 +326,7 @@ fn a_machine_the_toolchain_cannot_build_for_is_refused() {
         HELLO,
     );
 
-    let error = Project::open(&dir, None, None).expect_err("wasm is not buildable yet");
+    let error = Project::open(&dir, None).expect_err("wasm is not buildable yet");
     let text = format!("{error:#}");
     assert!(text.contains("wasm32-unknown"), "{text}");
     assert!(
@@ -480,7 +480,7 @@ fn aarch64_linux_is_a_target_and_the_default_is_the_host() {
         "[package]\nname = \"host\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let project = Project::open(&dir, None, None).expect("the project opens");
+    let project = Project::open(&dir, None).expect("the project opens");
     assert_eq!(
         Some(project.settings.build.target),
         nikaia::emit::host_target()
@@ -656,7 +656,7 @@ fn the_manifest_becomes_a_cargo_manifest() {
 
     // Named, because the default is the machine this runs on and the table
     // asserted below is `x86_64-linux`'s.
-    let project = Project::open(&dir, Some("x86_64-linux"), None).expect("the project opens");
+    let project = Project::open(&dir, Some("x86_64-linux")).expect("the project opens");
     let members = project.members().expect("the packages resolve");
     let workspace = project
         .cargo_workspace(&members, &["fn main() {}".to_text()])
@@ -703,7 +703,7 @@ fn the_manifest_becomes_a_cargo_manifest() {
 #[test]
 fn a_directory_without_a_manifest_is_not_a_project() {
     let dir = common::scratch_dir("project-none");
-    let error = Project::open(&dir, None, None).expect_err("no manifest, no project");
+    let error = Project::open(&dir, None).expect_err("no manifest, no project");
     let text = format!("{error:#}");
     assert!(text.contains("nikaia.toml"), "{text}");
     assert!(
@@ -1410,7 +1410,7 @@ fn the_rules_that_come_with_a_path_dependency() {
     std::fs::write(
         dir.join("http/nikaia.toml"),
         "[package]\nname = \"http\"\nversion = \"0.1.0\"\n\n\
-         [build]\nuser-parallelism = \"yes\"\n",
+         [build]\nreentrancy-check = \"no\"\n",
     )
     .expect("its own build section");
     let ran = nikaia(&["run"], &app);

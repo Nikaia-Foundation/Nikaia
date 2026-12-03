@@ -1,9 +1,9 @@
-no, exit 0:
+user-pool 1, exit 0:
 shared mut: false 3 3
 shared small: false 3 10
 struct: false 3 3
-crossing: false
-yes, exit 0:
+crossing: true
+user-pool 2, exit 0:
 shared mut: true 3 3
 shared small: true 3 10
 struct: false 3 3
