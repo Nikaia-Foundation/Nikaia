@@ -1,0 +1,6 @@
+--- made up
+std.contracts names `walk::visit`, which is the toolchain's and not std's: a module under `src/compiler` is not offered to a Nikaia program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the entry out
+std.contracts names `walk::Cursor`, which is the toolchain's and not std's: a module under `src/compiler` is not offered to a Nikaia program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the entry out
+--- the real ones
+toolchain modules read: true
+std.contracts names no toolchain declaration

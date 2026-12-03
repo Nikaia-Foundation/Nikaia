@@ -474,21 +474,61 @@ impl LedgerOps for Ledger {
 /// [`environment_untrusted`]) it is the same ledger with `provenance_by`
 /// cleared on every entry: `env::var` and `env::vars` are then untrusted by
 /// whatever name they read, as their `provenance` says.
+///
+/// **Where the program's manifest has a `[trust]`** (ADR-trust-v1 D1-D3,
+/// [`program_trust`]) each source a key names carries that key
+/// (`trust::trust_sources`), which every analysis asks through
+/// `trust::covered_by`. One ledger per pair of settings, leaked: a process
+/// resolves one program's settings, or a test a handful.
 pub(crate) fn std_ledger() -> &'static Ledger {
     static PARSED: std::sync::OnceLock<Ledger> = std::sync::OnceLock::new();
-    static UNTRUSTED: std::sync::OnceLock<Ledger> = std::sync::OnceLock::new();
+    type Variants = Vec<((bool, Vec<String>), &'static Ledger)>;
+    static VARIANTS: std::sync::Mutex<Variants> = std::sync::Mutex::new(Vec::new());
     let parsed = PARSED
         .get_or_init(|| Ledger::parse(STD).expect("std ships a ledger this compiler can read"));
-    if !ENVIRONMENT_UNTRUSTED.load(std::sync::atomic::Ordering::Relaxed) {
+    let untrusted = ENVIRONMENT_UNTRUSTED.load(std::sync::atomic::Ordering::Relaxed);
+    let trust = program_trust_table();
+    if !untrusted && trust.is_empty() {
         return parsed;
     }
-    UNTRUSTED.get_or_init(|| {
-        let mut ledger = parsed.clone();
+    let key = (untrusted, trust);
+    let mut variants = VARIANTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((_, ledger)) = variants.iter().find(|(made, _)| *made == key) {
+        return ledger;
+    }
+    let mut ledger = parsed.clone();
+    if untrusted {
         for contract in ledger.functions.values_mut() {
             contract.provenance_by = String::new();
         }
-        ledger
-    })
+    }
+    nikaia_std::compiler::trust::trust_sources(&mut ledger, &key.1);
+    let ledger: &'static Ledger = Box::leak(Box::new(ledger));
+    variants.push((key, ledger));
+    ledger
+}
+
+/// **The program's `[trust]`** (ADR-trust-v1 D1-D3), as the manifest reader
+/// wrote it (`stdin`, `args`, `files`, `files:DIR`): set once the settings
+/// are resolved, by the driver and by the wrapper, before anything reads
+/// [`std_ledger`].
+static PROGRAM_TRUST: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The program's `[trust]` for this process's build (ADR-trust-v1 D3).
+pub(crate) fn program_trust(trust: &[String]) {
+    *PROGRAM_TRUST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = trust.iter().cloned().collect();
+}
+
+/// What [`program_trust`] last set.
+pub(crate) fn program_trust_table() -> Vec<String> {
+    PROGRAM_TRUST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 /// Whether this build's environment is untrusted (ADR-397 D4): set once the

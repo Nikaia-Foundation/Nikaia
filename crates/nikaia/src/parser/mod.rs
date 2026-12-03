@@ -892,6 +892,12 @@ fn expand_grammar_types(parsed: &mut Parsed) -> anyhow::Result<()> {
         &mut |text| interner.intern_string(text),
     );
     parsed.program.items = expanded.items;
+    // A copy's node, which took an id of its own, stands where the rule's did.
+    for (made, was) in expanded.again {
+        if let Some(span) = parsed.expr_spans.get(&was).copied() {
+            parsed.expr_spans.insert(made, span);
+        }
+    }
     match expanded.refused.into_iter().next() {
         Some(first) => Err(a_types_refusal(first)),
         None => Ok(()),
@@ -2531,9 +2537,12 @@ grammar! {
                     Span::from(_span),
                 )
             }
-          | name:NAME values:called -> {
+          | name:NAME generics:generic_type_args? values:called -> {
                 let (args, config) = values;
-                Spanned::new(Pattern::Call { name, args, config }, Span::from(_span))
+                Spanned::new(
+                    Pattern::Call { name, generics: generics.unwrap_or_default(), args, config },
+                    Span::from(_span),
+                )
             }
           | name:NAME generics:generic_type_args? -> {
                 Spanned::new(

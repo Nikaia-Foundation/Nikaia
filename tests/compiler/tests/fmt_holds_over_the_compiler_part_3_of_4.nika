@@ -1,0 +1,7 @@
+use compiler_tests
+
+// The formatter's guard holds over the compiler's `.nika` files, part 3 of 4
+// (`compiler_tests::fmt_holds`, `src/fmt_holds_beside.nika`).
+fn main() throws {
+	compiler_tests::fmt_holds(["crates/nikaia-std/src/compiler"], [], 2, 4)
+}

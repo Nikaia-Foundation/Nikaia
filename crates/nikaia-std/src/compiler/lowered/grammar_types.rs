@@ -37,6 +37,7 @@ pub struct GrammarTypesRefusal {
 pub struct GrammarTypesExpanded {
     pub items: Vec<Spanned<Item>>,
     pub refused: Vec<GrammarTypesRefusal>,
+    pub again: Vec<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,11 +57,12 @@ pub(crate) struct GrammarTypesWork {
     pub(crate) structs: collections::BTreeMap<String, (Vec<GenericParam>, Vec<FieldDef>)>,
     pub(crate) from: i64,
     pub(crate) path: Vec<String>,
+    pub(crate) again: Vec<(u32, u32)>,
 }
 
 pub(crate) fn grammar_types_expand(items: &mut Vec<Spanned<Item>>, calls: &[GrammarTypesCall], words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> GrammarTypesExpanded {
     let none: Vec<String> = vec![];
-    let mut work = GrammarTypesWork { queue: vec![], refused: vec![], shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), from: -1, path: none };
+    let mut work = GrammarTypesWork { queue: vec![], refused: vec![], shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), from: -1, path: none, again: vec![] };
     for item in items.iter() {
         match &item.node {
             Item::Struct { name, generics, fields, .. } => {
@@ -95,7 +97,7 @@ pub(crate) fn grammar_types_expand(items: &mut Vec<Spanned<Item>>, calls: &[Gram
         }
         out.push(kept);
     }
-    GrammarTypesExpanded { items: out, refused: work.refused }
+    GrammarTypesExpanded { items: out, refused: work.refused, again: work.again }
 }
 
 pub(crate) fn grammar_types_chooses(alts: &[GrammarAlt]) -> bool {
@@ -274,7 +276,10 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
         config.push(c);
     }
     copy.config = config;
-    copy.alts = grammar_types_alts(&rule.alts, bound, &format!("{}", words.resolve(rule.name)), generic, owner, words, &mut *intern, work);
+    let alts = grammar_types_alts(&rule.alts, bound, &format!("{}", words.resolve(rule.name)), generic, owner, words, &mut *intern, work);
+    let again = node_numbers_alts_again(alts);
+    copy.alts = again.alts;
+    work.again.extend(again.pairs);
     copy
 }
 
@@ -488,11 +493,21 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
                 None => None,
             } };
         },
-        Pattern::Call { name, args, config } => {
+        Pattern::Call { name, generics, args, config } => {
             let name = *name;
             let mut config2: Vec<ConfigArg> = vec![];
             config2.reserve(config.iter().size_hint().0); for one in config.iter() { config2.push(ConfigArg { name: one.name, value: grammar_types_put_expr(&one.value, bound, words, &mut &mut *intern) }); }
-            copy.node = Pattern::Call { name, args: grammar_types_put_exprs(args, bound, words, &mut &mut *intern), config: config2 };
+            let values = grammar_types_put_exprs(args, bound, words, &mut &mut *intern);
+            let mut types: Vec<Type> = vec![];
+            types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
+            let called = words.resolve(name);
+            if generic.contains_key(nikaia_std::index::as_text(&called)) && !types.is_empty() {
+                let copied = __keep_frame.put(grammar_types_copy_name(words, called, &types));
+                let mut path = work.path.copy_owned();
+                path.push(grammar_types_called(words, called, &types));
+                work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: name, types }, from: work.from, path });
+                copy.node = Pattern::Call { name: intern(copied), generics: vec![], args: values, config: config2 };
+            } else { copy.node = Pattern::Call { name, generics: types, args: values, config: config2 }; }
         },
         Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
@@ -646,12 +661,12 @@ pub(crate) fn grammar_types_plain(name: winnow_grammar::Symbol, bound: &collecti
 pub fn grammar_types_whole(items: Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> GrammarTypesExpanded {
     let generic = grammar_types_generic(&items);
     let mut all = items;
-    if generic.rules.is_empty() && !generic.chooses { return GrammarTypesExpanded { items: all, refused: vec![] }; }
+    if generic.rules.is_empty() && !generic.chooses { return GrammarTypesExpanded { items: all, refused: vec![], again: vec![] }; }
     let mut walk = GrammarTypesWalk { putting: false, bound: collections::BTreeMap::new(), rules: generic.rules, calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from("") };
     for item in all.iter_mut() { grammar_types_walk_item(&mut (*item).node, words, &mut *intern, &mut walk); }
     if walk.refused_at.is_some() {
         let at = nikaia_std::index::or(parsed_span_of(spans, nikaia_std::index::or(walk.refused_at, || 0u32)), || Span { start: 0, end: 0 });
-        return GrammarTypesExpanded { items: all, refused: vec![grammar_types_value_refused(&walk.refused_callee, &at)] };
+        return GrammarTypesExpanded { items: all, refused: vec![grammar_types_value_refused(&walk.refused_callee, &at)], again: vec![] };
     }
     let mut expanded = grammar_types_expand(&mut all, &walk.calls, words, &mut *intern);
     if !expanded.refused.is_empty() { grammar_types_placed(&mut (*unsafe { nikaia_std::proven::slot(&mut expanded.refused, (0) as usize) }), &walk.call_ids, spans); }

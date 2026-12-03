@@ -24,11 +24,15 @@ fn the_map_made_by(rust: &str, name: &str) -> String {
         .to_text()
 }
 
+// The trusted source of these programs is a variable of the environment no
+// CGI host fills (ADR-397 D1): a file read counts as the operator's only
+// where the program's `[trust]` names it (ADR-trust-v1 D1, D2), and these
+// programs have no manifest. `from_file` keeps its name from those days.
 const BOTH: &str = "use std::net\n\
-     use std::fs\n\
+     use std::env\n\
      use std::collections\n\
      fn main() throws {\n\
-     \x20   let text = fs::read_to_string(\"words.txt\", fs::Root::Anywhere; trusted: true)\n\
+     \x20   let text = env::var(\"WORDS\") ?? \"\"\n\
      \x20   let mut from_file = collections::HashMap()\n\
      \x20   for w in text.split(\" \") { from_file.insert(w, 1) }\n\
      \x20   let mut c = net::connect(\"127.0.0.1:1\")\n\
@@ -97,10 +101,10 @@ fn a_key_from_an_own_function_is_untrusted() {
 /// **A program with no untrusted source is as before**: every map is fast.
 #[test]
 fn a_program_that_reads_only_files_keeps_every_map_fast() {
-    let source = "use std::fs\n\
+    let source = "use std::env\n\
          use std::collections\n\
          fn main() throws {\n\
-         \x20   let text = fs::read_to_string(\"words.txt\", fs::Root::Anywhere; trusted: true)\n\
+         \x20   let text = env::var(\"WORDS\") ?? \"\"\n\
          \x20   let mut m = collections::HashMap()\n\
          \x20   for w in text.split(\" \") { m.insert(w, 1) }\n\
          \x20   println(f\"{m.len()}\")\n\
@@ -285,13 +289,13 @@ fn the_order_of_the_files_does_not_change_the_hasher() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// **No regression**: a package that reads only files keeps the fast map in
-/// every file.
+/// **No regression**: a package that reads only what the operator chose keeps
+/// the fast map in every file.
 #[test]
 fn a_package_that_reads_only_files_keeps_the_fast_map_in_every_file() {
-    let reads_a_file = "use std::fs\nuse std::collections\n\n\
+    let reads_a_file = "use std::env\nuse std::collections\n\n\
          pub fn counted() -> i64 throws {\n\
-         \x20   let text = fs::read_to_string(\"words.txt\", fs::Root::Anywhere; trusted: true)\n\
+         \x20   let text = env::var(\"WORDS\") ?? \"\"\n\
          \x20   let mut m = collections::HashMap()\n\
          \x20   for w in text.split(\" \") { m.insert(w, 1) }\n\
          \x20   return size(m)\n}\n";
@@ -484,14 +488,14 @@ fn a_helper_given_a_file_map_and_a_socket_map_keys_both() {
 }
 
 /// **And without the socket map in it**: the same helper over two maps from
-/// files is fast, in its signature and in both maps.
+/// the operator's input is fast, in its signature and in both maps.
 #[test]
 fn a_helper_given_two_file_maps_is_fast_in_all_three() {
-    let source = "use std::fs\n\
+    let source = "use std::env\n\
          use std::collections\n\
          fn count(m: collections::HashMap[i64, i64]) -> i64 {\n    return m.len()\n}\n\
          fn main() throws {\n\
-         \x20   let text = fs::read_to_string(\"words.txt\", fs::Root::Anywhere; trusted: true)\n\
+         \x20   let text = env::var(\"WORDS\") ?? \"\"\n\
          \x20   let mut a = collections::HashMap()\n\
          \x20   let mut b = collections::HashMap()\n\
          \x20   for w in text.split(\" \") { a.insert(w.len(), 1) }\n\
@@ -515,16 +519,16 @@ fn a_helper_given_two_file_maps_is_fast_in_all_three() {
 // and no key that reaches the class is untrusted.
 // ---------------------------------------------------------------------------
 
-/// A program that reads a file and a socket; `a` is filled from the file and
-/// handed to `count`, `b` from the socket.
+/// A program that reads the operator's input and a socket; `a` is filled from
+/// the first and handed to `count`, `b` from the socket.
 fn classes_program(call: &str, helpers: &str) -> String {
     format!(
         "use std::net\n\
-         use std::fs\n\
+         use std::env\n\
          use std::collections\n\
          {helpers}\
          fn main() throws {{\n\
-         \x20   let text = fs::read_to_string(\"words.txt\", fs::Root::Anywhere; trusted: true)\n\
+         \x20   let text = env::var(\"WORDS\") ?? \"\"\n\
          \x20   let mut a = collections::HashMap()\n\
          \x20   for w in text.split(\" \") {{ a.insert(w.len(), 1) }}\n\
          \x20   let mut c = net::connect(\"127.0.0.1:1\")\n\

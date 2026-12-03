@@ -1,0 +1,30 @@
+// An action whose `throw` stands inside a `for` or an `if` of its body fails
+// as one that calls a throwing function does (ADR-grammar-actions-v1 D3,
+// #2602): the parse's error carries its message and the place.
+struct Twice { key: String }
+impl Error for Twice { fn message(ref self) -> String { return f"`{self.key}` is given twice" } }
+
+grammar G {
+	rule WS = "" -> { }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	rule Key -> String = k:text(L+) -> { k.clone() }
+	entry rule keys -> i64 = ks:list(Key, ",") eof -> {
+		let mut seen: Vec[String] = []
+		for k in ks {
+			if seen.contains(k) {
+				throw Twice { key: k.clone() }
+			}
+			seen.push(k.clone())
+		}
+		seen.len() as i64
+	}
+}
+fn main() throws {
+	for input in ["a,b,c", "a,b,a"] {
+		let n = G::keys(input) catch {
+			println(f"{input}: {error}")
+			0
+		}
+		println(f"{input} = {n}")
+	}
+}

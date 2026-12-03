@@ -1,0 +1,7 @@
+use compiler_tests
+
+// The formatter's guard holds over the tests' `.nika` files, part 2 of 3
+// (`compiler_tests::fmt_holds`, `src/fmt_holds_beside.nika`).
+fn main() throws {
+	compiler_tests::fmt_holds(["tests"], [], 1, 3)
+}

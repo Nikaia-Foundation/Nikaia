@@ -1502,9 +1502,12 @@ pub enum Pattern {
     Fold(FoldSpec),
     /// `Block(n + 1; c: Ctx::BlockOut)`: a rule of the grammar handed values,
     /// as a function is called (ADR-grammar-syntax-v1 D12). A built-in called with
-    /// patterns (`until(";")`, `list(item, sep)`) is a `Ref`.
+    /// patterns (`until(";")`, `list(item, sep)`) is a `Ref`. A rule that
+    /// takes types gets them in brackets before its values,
+    /// `SubKey[V](open)` (Part II 10.8), in `generics`.
     Call {
         name: winnow_grammar::Symbol,
+        generics: Vec[Type],
         args: Vec[Expr],
         config: Vec[ConfigArg],
     },

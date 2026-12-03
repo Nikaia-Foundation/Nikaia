@@ -363,11 +363,12 @@ impl EmitState {
                 out.push("}\n")
                 // **A copy kept past its buffer is a buffer of its own**
                 // (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): written
-                // for a struct of text views a copy of reaches, and for a
-                // published one, which another package may copy.
-                let copied_by = is_public || self.facts.struct_copies.len() > 0
+                // for every struct of text views of a unit that copies one or
+                // publishes one, which another package may copy: one rule for
+                // the unit, as a struct's `__copied` calls its fields' own.
+                let copied_by = self.facts.struct_copies.len() > 0 || emit_item_publishes_views(world, self.borrowing)
                 if self.borrowing.contains(text) && generics.is_empty() && !self.is_std && !is_extern && copied_by {
-                    out.push(emit_item_copied(escaped_name(text), slots.len(), lowered_fields, vis, emit_item_copied_structs(world, self.borrowing)))
+                    walk.copied.push(EmitCopied { name: escaped_name(text), lifetimes: slots.len(), fields: lowered_fields, public: vis != "" })
                 }
                 if by_hand {
                     let declares = emit_angled(emit_seeds_declared(0, hidden, false))
@@ -971,7 +972,16 @@ fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BT
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
         return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
     }
-    let named = ty.strip_suffix("<'a>") ?? return null
+    // A struct of views with one lifetime or several, each renamed to `'a`
+    // above (`N<'a>`, `N<'a, 'a>`): its own `__copied` gives it with `'k`.
+    let open = ty.find("<") ?? return null
+    let named = ty.before(open.start).clone()
+    let lifetimes = (ty.after(open.end).strip_suffix(">") ?? return null).clone()
+    for one in lifetimes.split(",") {
+        if one.trim() != "'a" {
+            return null
+        }
+    }
     if borrowing.contains(named) {
         return f"{at}.__copied(keep)"
     }
@@ -983,20 +993,46 @@ fn emit_item_copied_inner(ty: ref String, open: ref String) -> String? {
     return (rest.strip_suffix(">") ?? return null).clone()
 }
 
-/// The structs of the unit that hold a view and have no type parameters:
-/// those `__copied` is written for, which a field of one may call.
-fn emit_item_copied_structs(world: ref EmitWorld, borrowing: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
-    let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+/// Whether the unit publishes a struct of views: `__copied` is then written
+/// for each of its structs of views, so a published one's reaches its fields'.
+fn emit_item_publishes_views(world: ref EmitWorld, borrowing: ref collections::BTreeSet[String]) -> bool {
     for item in world.items {
         match item.node {
-            Item::Struct { name, generics, is_extern, .. } => {
-                let text = emit_text(world, name)
-                if borrowing.contains(text) && generics.is_empty() && !is_extern {
-                    out.insert(text)
+            Item::Struct { name, is_public, .. } => {
+                if is_public && borrowing.contains(emit_text(world, name)) {
+                    return true
                 }
             },
             else => {},
         }
     }
-    return out
+    return false
+}
+
+/// **The `__copied` of each gathered struct whose every field has a copy**:
+/// a fixpoint, as a struct's copy calls the copy of each struct it holds,
+/// so a struct holding one with no copy (an enum of views, a view of a
+/// list) has none either, and nothing calls a copy that is not written.
+fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
+    let mut copyable: collections::BTreeSet[String] = collections::BTreeSet()
+    for one in gathered {
+        copyable.insert(one.name.clone())
+    }
+    let mut changed = true
+    while changed {
+        changed = false
+        for one in gathered {
+            if copyable.contains(one.name) && emit_item_copied(one.name.clone(), one.lifetimes, one.fields, if one.public { "pub " } else { "" }, copyable) == "" {
+                copyable.remove(one.name)
+                changed = true
+            }
+        }
+    }
+    let mut out: Vec[String] = []
+    for one in gathered {
+        if copyable.contains(one.name) {
+            out.push(emit_item_copied(one.name.clone(), one.lifetimes, one.fields, if one.public { "pub " } else { "" }, copyable))
+        }
+    }
+    return out.join("\n")
 }

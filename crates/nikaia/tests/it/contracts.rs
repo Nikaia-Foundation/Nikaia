@@ -749,53 +749,8 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
     assert!(checked > 0, "no Nikaia module in std was checked");
 }
 
-/// **A `.nika` under `src/compiler` is not `std`**, and `std.contracts` must not
-/// name it.
-///
-/// The test above says what a module beside `lib.rs` means: `std` offers it,
-/// and the shipped ledger has to carry every `pub` thing it declares. That rule
-/// is the reason `tools/` exists — `tools/rust.nika` is the reading half of
-/// `nikaia describe` ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md)
-/// D3), which the compiler calls as an ordinary Rust module
-/// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D16) and which no
-/// Nikaia program is offered.
-///
-/// Written as a test because the failure it guards against is quiet: a `pub fn`
-/// of the toolchain's arriving in `std.contracts` would become part of the
-/// language's standard library, and nothing else would say so.
-#[test]
-fn a_toolchain_module_is_not_part_of_std() {
-    let shipped = std::fs::read_to_string(repo_root().join("crates/nikaia-std/std.contracts"))
-        .expect("std ships a ledger");
-    let shipped = Ledger::parse(&shipped).expect("std's ledger parses");
-
-    let tools = repo_root().join("crates/nikaia-std/src/compiler");
-    let mut checked = 0;
-
-    for entry in std::fs::read_dir(&tools).expect("read the toolchain's sources") {
-        let path = entry.expect("dir entry").path();
-        if path.extension().and_then(|e| e.to_str()) != Some("nika") {
-            continue;
-        }
-        let module = path.file_stem().expect("stem").to_string_lossy().to_text();
-        let source = std::fs::read_to_string(&path).expect("read the module");
-        let inferred = Ledger::infer(&parse_to_ast(&source).expect("the module parses"));
-
-        for name in inferred.functions.keys() {
-            let key = format!("{module}::{name}");
-            assert!(
-                !shipped.functions.contains_key(&key),
-                "std.contracts names `{key}`, which is the toolchain's and not \
-                 std's. A module under `src/compiler` is not offered to a Nikaia \
-                 program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the \
-                 entry out."
-            );
-            checked += 1;
-        }
-    }
-
-    assert!(checked > 0, "no toolchain module was checked");
-}
+// `a_toolchain_module_is_not_part_of_std` is a Nikaia test now, read as text:
+// tests/compiler/tests/a_toolchain_module_is_not_part_of_std.nika.
 
 /// Every module `std` exposes has an entry, so a caller never has to guess.
 ///
@@ -933,28 +888,36 @@ fn a_call_that_cannot_be_resolved_is_not_a_violation() {
 use nikaia::contracts::{Provenance, trust};
 
 fn provenance(source: &str) -> trust::Trust {
+    provenance_under(source, &[])
+}
+
+/// The same under a program's `[trust]` (ADR-trust-v1 D1), as the manifest
+/// reader writes it (`stdin`, `args`, `files`, `files:DIR`).
+fn provenance_under(source: &str, table: &[&str]) -> trust::Trust {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let mut library = Ledger::parse(STD).expect("std's ledger parses");
+    let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
+    nikaia_std::compiler::trust::trust_sources(&mut library, &table);
     trust::analyse(&parsed, &library)
 }
 
 /// A file read while the program runs is untrusted (ADR-365 D1) unless the
-/// call says `trusted: true` (D2): then the program is trusted, and its maps
-/// may have the fast hash.
+/// program's `[trust]` names files (ADR-trust-v1 D1): then the program is
+/// trusted, and its maps may have the fast hash. The reason names the key.
 #[test]
-fn a_program_that_reads_a_file_is_trusted_where_the_read_says_so() {
-    let t = provenance(
-        "use std::fs\n\
-         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere) }",
-    );
+fn a_program_that_reads_a_file_is_trusted_where_its_trust_says_so() {
+    let read = "use std::fs\n\
+         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere) }";
+    let t = provenance(read);
     assert_eq!(t.provenance, Provenance::Untrusted);
-    let t = provenance(
-        "use std::fs\n\
-         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere; trusted: true) }",
-    );
+    let t = provenance_under(read, &["files"]);
     assert_eq!(t.provenance, Provenance::Trusted);
     assert_eq!(t.reasons.len(), 1);
     assert_eq!(t.reasons[0].source, "fs::map");
+    assert_eq!(t.reasons[0].covered.as_deref(), Some("files"));
+    // `stdin = true` does not cover a file (D1).
+    let t = provenance_under(read, &["stdin"]);
+    assert_eq!(t.provenance, Provenance::Untrusted);
 }
 
 /// A program that reads nothing has no input to distrust: its maps are keyed by
@@ -1093,12 +1056,14 @@ fn a_method_call_nothing_resolves_is_untrusted() {
     );
 }
 
-/// **A file alone stays trusted** (#472 step 3): 1BRC keeps its fast map.
+/// **A file alone stays trusted** (#472 step 3): 1BRC keeps its fast map
+/// under the `[trust]` its header writes (`args = true`, `files = true`,
+/// ADR-trust-v1 D1, D2).
 #[test]
 fn the_billion_rows_example_stays_trusted() {
     let source =
         std::fs::read_to_string(repo_root().join("examples/1brc.nika")).expect("the example");
-    let t = provenance(&source);
+    let t = provenance_under(&source, &["args", "files"]);
     assert_eq!(t.provenance, Provenance::Trusted, "{:?}", t.reasons);
 }
 
