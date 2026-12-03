@@ -160,6 +160,26 @@ half lowers the same at every build option holds; what it now permits is a
 analysis picks per value at the program's use. The toolchain's own package is
 no longer lowered at a setting of its own.
 
+How the parameter is carried (the supervisor, 2026-12-03, [#3107](https://github.com/Nikaia-Foundation/Nikaia/issues/3107)):
+
+* **Nikaia source does not show it.** A representation comes from the analysis
+  and from nothing else (D3), and there is no way to ask for one (ADR-037 D8);
+  a parameter the source could name would be such a way. `std`'s Nikaia half
+  writes `Shared[T]` and `Locked[T]` as the program does.
+* **In the lowered Rust it is one parameter `R: Repr`**, a trait whose
+  associated types are the count (`Rc` or `Arc`) and the lock (`RefCell` or
+  `Mutex`), with the two implementations `Plain` and `Crossing`. One parameter
+  carries both, since D3 decides count and lock of a value by the same proof.
+* **It carries as a generic does.** A `std` type that holds a `Shared`, a
+  `Locked` or a type that has the parameter takes it too, transitively; a `std`
+  function that names such a type takes it.
+* **`std`'s ledger records it as a type parameter** of the item, so a program
+  compiled against the cached `std` sees which items take it.
+* **The emitter picks the argument at each use** from the class the analysis
+  proved for the value at that use (D4): `Plain` where nothing crosses,
+  `Crossing` elsewhere; a public signature of the program stays at the floor
+  (D4), so it passes `Crossing`.
+
 ### D6 — At one worker, a run keeps today's `no` order.
 
 At `user-pool = 1` the executor is the program's own thread: no worker thread
