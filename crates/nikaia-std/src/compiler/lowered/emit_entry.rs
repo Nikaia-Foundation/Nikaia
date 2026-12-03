@@ -167,21 +167,7 @@ impl EmitState {
     pub(crate) fn crossing_registrations(&self, world: &EmitWorld<'_, '_, '_, '_>) -> String {
         let errors = match self.own_contracts.implementations.get("Error") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut text: String = String::from("");
-        for item in world.items.iter() {
-            let mut bare: String = String::from("");
-            match &item.node {
-                Item::Struct { name, generics, .. } => {
-                    let name = *name;
-                    if generics.is_empty() { bare = nikaia_std::block::Text::from(world.words.resolve(name).to_string()); }
-                },
-                Item::Enum { name, .. } => {
-                    let name = *name;
-                    bare = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
-                },
-                _ => { },
-            }
-            if !bare.is_empty() && errors.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", text, escaped_name(&bare)); }
-        }
+        for bare in self.crossing_candidates.iter() { if errors.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", text, escaped_name(bare)); } }
         text
     }
     pub(crate) fn held_structs(&self, world: &EmitWorld<'_, '_, '_, '_>) -> String {

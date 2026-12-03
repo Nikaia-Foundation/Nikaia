@@ -47,6 +47,7 @@ pub struct EmitState {
     pub pausing_reach: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub code_cycle_graph: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub declared_errors: collections::BTreeSet<String>,
+    pub crossing_candidates: collections::BTreeSet<String>,
     pub sums: collections::BTreeMap<Vec<String>, String>,
     pub sums_written: collections::BTreeSet<String>,
     pub dsl_drivers: collections::BTreeSet<String>,
