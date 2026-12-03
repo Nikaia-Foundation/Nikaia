@@ -37,8 +37,8 @@ pub fn format(source: &str) -> Result<String> {
     if comments_of(source, &parsed.comments) != comments_of(&formatted, &again.comments) {
         bail!("formatting would move or lose a comment");
     }
-    let before = placeless(&format!("{:#?}", parsed.program));
-    if before != placeless(&format!("{:#?}", again.program)) {
+    let before = placeless(&format!("{:?}", parsed.program));
+    if before != placeless(&format!("{:?}", again.program)) {
         bail!("formatting would change what the file means");
     }
     Ok(formatted)
@@ -56,34 +56,42 @@ fn comments_of<'a>(source: &'a str, spans: &[crate::ast::Span]) -> Vec<&'a str> 
         .collect()
 }
 
-/// A tree's printed form, one field a line (`{:#?}`), with every place in
-/// the text taken out: a span's two ends, a node's offset, and a node's id,
-/// which counts the parser's attempts rather than anything written, and a
-/// name's number, renumbered by first appearance ([`renumbered_symbols`]).
+/// A tree's printed form (`{:?}`, on one line: the indented `{:#?}` cost
+/// three quarters of formatting a file), with every place in the text taken
+/// out: a span's two ends, a node's offset, and a node's id, which counts the
+/// parser's attempts rather than anything written, and a name's number,
+/// renumbered by first appearance ([`renumbered_symbols`]). A place is a
+/// field `start`, `end` or `at` whose value is a bare number; its digits are
+/// dropped and the field's name stays.
 fn placeless(tree: &str) -> String {
     let mut idless = String::with_capacity(tree.len());
     let mut rest = tree;
-    while let Some(at) = rest.find("NodeId(") {
-        idless.push_str(&rest[..at + "NodeId(".len()]);
-        rest = rest[at + "NodeId(".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+    while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
+        let before = &rest[..at];
+        let digits = rest[at..]
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len() - at);
+        let after = &rest[at + digits..];
+        let place = before.ends_with("NodeId(")
+            || ([
+                "{ start: ",
+                ", start: ",
+                "{ end: ",
+                ", end: ",
+                "{ at: ",
+                ", at: ",
+            ]
+            .iter()
+            .any(|field| before.ends_with(field))
+                && (after.starts_with(',') || after.starts_with(" }")));
+        idless.push_str(before);
+        if !place {
+            idless.push_str(&rest[at..at + digits]);
+        }
+        rest = after;
     }
     idless.push_str(rest);
-    let idless = renumbered_symbols(&idless);
-    idless
-        .lines()
-        .filter(|line| {
-            let field = line.trim_start();
-            let place = ["start: ", "end: ", "at: "]
-                .iter()
-                .find_map(|name| field.strip_prefix(name));
-            !place.is_some_and(|rest| {
-                let digits = rest.trim_end_matches(',');
-                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-            })
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .into()
+    renumbered_symbols(&idless)
 }
 
 /// A tree with its `Symbol(n)` numbered by first appearance. A symbol's
