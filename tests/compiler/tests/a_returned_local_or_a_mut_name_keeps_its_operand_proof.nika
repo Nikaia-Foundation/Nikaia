@@ -1,0 +1,63 @@
+// A name bound to a proved operand keeps the proof (ADR-raw-sinks-1 D14,
+// D18): `merged` hands back a local bound without `mut` to the result of
+// a function that checks with `process::is_operand`, `pushed` passes a
+// `mut` name every assignment of which is proved, and `lease` a `mut`
+// name every assignment of which starts with a literal the program wrote.
+// Their twins stay `NK1308` (here warnings, `raw-sinks = "warn"`):
+// `loose` hands back a local bound to text read from outside, `swapped`
+// assigns outside text to a proved `mut` name.
+// The programs run in a branch not taken.
+use std::cli
+use std::io
+use std::process
+
+fn op(word: String) -> String throws {
+    if !process::is_operand(word) { throw io::IoError::Other("refused") }
+    return word
+}
+
+fn merged() -> String throws {
+    let m = op(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+    return m
+}
+
+fn loose() -> String throws {
+    let m = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+    return m
+}
+
+fn sink(p: String) throws {
+    process::run("git", ["show", p])
+}
+
+fn pushed() throws {
+    let sha = op(cli::args().nth(2) ?? "HEAD")
+    let mut tip = sha.clone()
+    if sha == "HEAD" { tip = op(cli::args().nth(3) ?? "main") }
+    process::run("git", ["show", tip])
+}
+
+fn swapped() throws {
+    let sha = op(cli::args().nth(2) ?? "HEAD")
+    let mut tip = sha.clone()
+    if sha == "HEAD" { tip = cli::args().nth(3) ?? "main" }
+    process::run("git", ["show", tip])
+}
+
+fn lease() throws {
+    let tip = cli::args().nth(2) ?? ""
+    let mut lease = "--force-with-lease=main"
+    if tip != "" { lease = "--force-with-lease=main:" + tip }
+    process::run("git", ["push", lease])
+}
+
+fn main() throws {
+    if cli::args().len() > 7 {
+        sink(merged())
+        sink(loose())
+        pushed()
+        swapped()
+        lease()
+    }
+    println("built")
+}

@@ -728,11 +728,11 @@ pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerConte
     while at < sites.len() as i64 {
         let key = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&sites, (at) as usize) }.function.to_string());
         let mut count: i64 = 0;
-        while at + count < sites.len() as i64 && unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, count)) as usize) }.function == key { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
+        while unsafe { nikaia_std::proven::add::<i64>(at, count) } < sites.len() as i64 && unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, count)) as usize) }.function == key { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         let noun = if count == 1 { "call" } else { "calls" };
         out.push_str(&format!("{}: {} `par_iter` {}\n", key, count, noun));
         for k in 0..count {
-            let site: &ParSite = nikaia_std::index::get(&sites, nikaia_std::index::at(at + k));
+            let site: &ParSite = unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, k)) as usize) };
             let line = line_at(&lines, site.start).0 + 1;
             let written = (*nikaia_std::index::get(&lines, nikaia_std::index::at(line - 1))).trim();
             out.push_str(&format!("    par_iter {}, line {}: `{}`\n", site.number, line, written));
@@ -742,7 +742,7 @@ pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerConte
             };
             out.push_str(&format!("        runs        {}\n", runs));
         }
-        at += count;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, count) };
     }
     out
 }

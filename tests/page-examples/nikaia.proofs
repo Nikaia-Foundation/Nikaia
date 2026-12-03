@@ -5,9 +5,9 @@
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
 trace !.q~OhUysDI:82Z{#?[lIC7UGkPmT)p6Hm`4Id*F
+(MKkKFA)-u`}XZfBRi?SWdDSg:!Mo9*t(h#:Dusn refuted d0,1,0,-1
 (NK:LVjOWiNQzkyVETLk*F[^rrA3oDFYdX9(AgOh proved S0[R(h4,h8,h11,h17,h18,c4:1:1:1,c5:1:3:1,c6:1:2:1,c7:1:0:1)|R(h2,h19,c0:1:1:1)]
 (_V@IPx/R){$FqBU^@$V+@zp=uh~pZ[IJp/-h@5V proved R(h4,h8,c0:1:1:1)
-)wNqTm#Di1AVSMQsn~Yq~fa0)~oj/1oRnG3Cl%a% refuted d0,2,1,0
 *jOaDvCcI8_F(TH?U=k8SAQ1:%m6YoqxBuhl`r3j proved R(h0,h18,c0:1:1:1)
 +TTZ$?nS2d6S+KCr*%)y-lPHaw(?u3GifK^K@M=] proved R(h1,h5,h10,c0:1:2:1,c1:1:3:1)
 +Y$nLtDIR6A@xkBus4NqL/G?*/+gG*f[P]@kDai1 proved S0[R(h8)|R(h7,h9,c1:1:0:1)]
@@ -64,6 +64,7 @@ I-]Mxv/uu/lTyfHle6uUDlk1vcO]R1-FID3?fhkX proved R(h5,h9,c0:1:1:1)
 I[s!*awM$7jU-:kUK{`(oEuSfk_qJ_l+vkFlvNz: proved S0[R(h2,h8,c1:1:0:1)|R(h0,h9,c0:1:1:1)]
 J).+]Ar^Zmv+Kl2xaN3m*nv2@eczJA[zXeJAmD*d refuted b7.e3
 J888kA-7(cUWYl?sA{J^(rsHk)]eG$J(SQEtw^)w proved R(h3,h22,c1:1:0:1)
+JQ!=$Y)sI2uIMqOSC-S?[gk~Aboviwt0RnNfv(4p refuted d0,2,1,0
 J]I@[=IUPIT`DWUf2DJK~U$F_k:2=a2GC%#v.{-* proved R(h0,h11,c0:1:1:1)
 KK#_GaNdH1H3X{[szZZl1!?21s)_5~a-Ebt+qh%@ unknown fourier-motzkin-1+sv-1
 KoKY_LnN4PA%+W}}i+@+}%7*A5i/}`{AqS-V!#L: unknown fourier-motzkin-1+sv-1
@@ -115,7 +116,6 @@ fpS:f.5%UJ:DWv5:BXqiyDTn})lL1g@*WnHR5W2_ proved R(h0,h10,c0:1:1:1)
 gPt88R@FnbtZiB-wM*a_alJyNwb[b`niEa1RuBsX proved R(h1,h7,h12,c0:1:2:1,c1:1:3:1)
 gg^-:Xp62llO^+yVD-=}]yYac.ydew{`U3SKbmQ~ refuted d0,2,3
 g}nl/7A?)Hs}m_ISS]_*IhUf*]$y+ujy-sF4)mzW unknown fourier-motzkin-1+sv-1
-hExS8hF6NA6{v1iYSe%bk(Qx?Q?fpg*2*ioF^6`d refuted d0,1,0,-1
 ib}xt/8B^fG9qh?1q-wnug^CM5kU9Y3u~_xc3{Gf proved S0[R(h1,h6,c1:1:0:1)|R(h0,h7,c0:1:1:1)]
 i~UU-]28+mMXj*$K!o6DjplL1`!Qlwupso45:KCq proved R(h3,h13,c1:1:0:1)
 j+-=n/o@H@AUIKh@~46*z[:%JW._mu7{3:BYbg!A proved S0[R(h6,h8,h9,c2:1:0:1,c3:1:1:1)|R(h11,h10,c0:1:1:1)]

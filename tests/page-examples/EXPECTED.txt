@@ -74,11 +74,13 @@ guide/syntax.md #14 lowered (items, then a body)  use std::collections
 guide/syntax.md #15 lowered (as written) [sketch]  enum AgeError {
 guide/syntax.md #16 lowered (as written)  fn count_words(text: String) -> int {
 guide/syntax.md #17 lowered (as written)  struct TooLong { words: int }
-guide/syntax.md #18 lowered (as written)  fn main() throws {
-guide/syntax.md #19 refused (as written) [NK2105]  struct Person { name: String, age: int }
-guide/syntax.md #20 lowered (as written)  // file: src/stock.nika
-guide/syntax.md #21 refused (as written) [NK1135]  // file: src/main.nika
-guide/syntax.md #22 lowered (as written)  grammar Pairs {
+guide/syntax.md #18 lowered (as written)  use std::time
+guide/syntax.md #19 lowered (as written)  use std::time
+guide/syntax.md #20 lowered (as written)  fn main() throws {
+guide/syntax.md #21 refused (as written) [NK2105]  struct Person { name: String, age: int }
+guide/syntax.md #22 lowered (as written)  // file: src/stock.nika
+guide/syntax.md #23 refused (as written) [NK1135]  // file: src/main.nika
+guide/syntax.md #24 lowered (as written)  grammar Pairs {
 website/easy/async-without-colouring.html #1 lowered (as written)  struct TooLong { words: int }
 website/easy/formats-as-grammar.html #1 fragment (as written)  grammar Calc {
 website/easy/index.html #1 refused (a body) [NK1117,NK1117,NK1117,NK1117]  let a = async count_words(first)    // starts at once

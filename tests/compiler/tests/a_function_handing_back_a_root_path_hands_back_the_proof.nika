@@ -1,0 +1,95 @@
+// #2694, ADR-raw-sinks-1 D18 items 2 and 4: a function that hands back the
+// path of a root hands back its proof, since the path starts with the root's
+// own text: `fs::Root::Dir(dir)` with a `dir` the program wrote or read from
+// no parameter (also through `fs::canonical(..).display()`), and
+// `fs::scratch()`, whatever is joined under them. `Anywhere` has no text of
+// its own, so its path starts with the first joined part, and a `Dir` made
+// from outside starts with outside text: both stay `NK1308`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn said(
+	nikaia: String,
+	label: String,
+	manifest: String,
+	body: String,
+	rest: String,
+	verb: Vec[String],
+) throws {
+	let root = fs::scratch()
+	let tmp = f"{root.path().display()}"
+	fs::create_dir("src", root)
+	fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
+	fs::write(
+		"src/main.nika",
+		root,
+		f"use std::io\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n{rest}",
+	)
+	let mut args = verb.clone()
+	args.push("src/main.nika")
+	let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+	println(f"-- {label}")
+	println(f"exit {out.code}")
+	let mut listing = false
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("raw sinks allowed") {
+			listing = true
+		} else if !line.starts_with("    ") {
+			listing = false
+		}
+		if listing || line.contains("NK1308") || line.contains("= help") || line.contains(" --> ") {
+			println(line.replace(tmp, "TMP").trim())
+		}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let check: Vec[String] = ["check"]
+	said(
+		nikaia,
+		"a Dir the program wrote, joined with a name from outside",
+		"",
+		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Dir(\"target\").join(name).path().to_text()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"the scratch root, joined with a name from outside",
+		"",
+		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::scratch().join(name).path().to_text()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"the canonical working directory, as a text",
+		"",
+		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    let cwd = fs::canonical(\".\", fs::Root::Dir(\".\")).display()\n    return fs::Root::Dir(cwd).join(name).path().to_text()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"Anywhere, joined with a name from outside",
+		"",
+		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Anywhere.join(name).path().to_text()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a Dir made from outside",
+		"",
+		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Dir(name).join(\"x\").path().to_text()\n}\n",
+		check,
+	)
+}

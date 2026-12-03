@@ -438,33 +438,113 @@ caught: 5 words is too long
 ```
 
 A failure that nobody reads, such as one of a task started as a statement, is thrown at the
-end of its group. Older programs use `overlap { … }` and `spawn`, which the compiler still
-accepts; `async` replaces both.
+end of its group, and every failure is kept: the first is thrown, the others come with it.
+A failure meets its handlers in one order, in every form: a `catch` inside the task, then
+a `catch` around the `join` of a handle, then the fallback written right after the
+`async` expression, and otherwise it goes on to the group. Older programs use
+`overlap { … }`, `task::scope` and `spawn`; the compiler still accepts them, warns, and
+shows the `async` form that replaces each.
 
-Some of the design is specified and still being built
-([#988](https://github.com/Nikaia-Foundation/Nikaia/issues/988),
-[#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983)). A task whose call pauses,
-such as reading a file, is not yet translated. `async(handle)` is to give a handle with
-`join` and `cancel`, `async(deferred)` a handle whose task starts only when asked to, and
-`async(detached)` a task that may outlive its function. The options `limit:`, `within:` and
-`admission:` are to bound how many tasks run at once, how long they may take and when they
-start, and work over every element of a list is to be `xs.par_iter()`, whose lambdas may
-pause. With `user_parallelism: yes` the tasks of a group still run one after another for
-now.
+### Handles, deadlines and cancelling
+
+```nika
+use std::time
+
+fn fetch(name: String, ms: i64) -> String throws {
+    time::sleep(ms.millis())
+    return f"{name} page"
+}
+
+fn main() throws {
+    let quick = async(handle) fn { fetch("quick", 1) }
+    let slow = async(handle) fn { fetch("slow", 500) }
+    println(quick.join())
+    slow.cancel()                                   // stops it at its pause
+
+    let page = async(within: 20.millis()) fetch("late", 500) catch { "empty page" }
+    println(page)                                   // the deadline ran out
+
+    let h = async(detached) fn { fetch("mirror", 300) }
+    let other = h.join(within: 20.millis(), on_timeout: task::OnTimeout::Cancel) catch {
+        "no mirror"
+    }
+    println(other)
+}
+```
+
+```text
+quick page
+empty page
+no mirror
+```
+
+Every task is a task, and the word in brackets after `async` says only how its group
+treats it. `async(handle) fn { … }` starts at once and gives a handle: `join()` waits for
+the value, and `cancel()` stops the task at its next pause and drops what it would have
+given, a failure too. Only a handle cancels a task, so a value that may need cancelling
+is started with a handle. `async(deferred) fn { … }` gives a handle whose task starts only
+at `start()`, and `async(detached) fn { … }` a task that may outlive the function that
+started it: it takes the variables it uses with it.
+
+`within:` is a deadline counted from where the task starts. When it runs out, the task is
+cancelled and fails with `task::TimedOut`, so its fallback runs, as for `page` above.
+`within:` on a `join` is different: it limits only this wait. By default the task runs on
+and the handle can be joined again later; with `on_timeout: task::OnTimeout::Cancel`, as
+for `other`, the wait cancels the task too. `limit:` on a group, `async(limit: 2) { … }`,
+lets at most that many of its tasks run at once, and `admission:` decides when a waiting
+task starts.
+
+Other forms start tasks under the same rules and differ only in their policy. A server's
+`serve` runs one task per connection, a supervisor restarts a task that fails, and
+`select { … }` takes the first task that ends and cancels the others; the specification
+writes it `async(race) { … }`, which is still being built
+([#1237](https://github.com/Nikaia-Foundation/Nikaia/issues/1237)).
+
+### Work over every element
+
+```nika
+use std::time
+
+fn size(url: String) -> i64 {
+    time::sleep(1.millis())                        // stands for a download
+    return url.len()
+}
+
+fn main() throws {
+    let urls = ["a.org", "bb.org", "ccc.org"]
+    let sizes: Vec[i64] = urls.par_iter().map(fn(u) { size(u) }).collect()
+    println(f"{sizes[0]} {sizes[1]} {sizes[2]}")
+    let total = urls.par_iter().map(fn(u) { size(u) }).fold(fn() { 0 }, fn(sum, n) { sum + n }, fn(a, b) { a + b })
+    println(f"{total} bytes")
+}
+```
+
+```text
+5 6 7
+18 bytes
+```
+
+Work over every element of a list is the `par_iter` chain. The lambdas of `map`, `filter`
+and `for_each` may pause, as `size` does here; the compiler then runs one task per
+element, and otherwise it splits the list into pieces over the cores. Either way the
+results come back in the order of the list, and every failure is kept. The lambdas of
+`fold` never pause, since one worker folds at a time: a fold over values that need a
+pause is written as a pausing `map` followed by the `fold`, as for `total`. `limit:`
+bounds how many elements are worked on at once.
 
 ### What the compiler checks about tasks
 
 The compiler checks that a task has something to run beside: an `async` whose value is
 needed in the very next line is refused, and the message suggests removing the word. It
-refuses a jump such as `return` out of a task, and a group that starts no task. The
-specification also refuses two tasks that would change the same value at once, or both
-write to standard output, and names what they share; for `async` this check is still being
-built ([#988](https://github.com/Nikaia-Foundation/Nikaia/issues/988)). Where the compiler
-cannot tell what a call touches, it does not refuse. A task's error reaches the place where
-the program waits, and the compiler asks for it to be handled there. Each task is to get a
-memory budget of its own, and a task that uses it up ends with `task::OverBudget` while the
-rest of the program runs on; this is specified and not built yet, and memory a Rust crate
-or a C library allocates for itself is not counted.
+refuses a jump such as `return` out of a task, a group that starts no task, and an `async`
+inside a loop's body, where the number of tasks would not stand in the source (use
+`par_iter`). It refuses two tasks that could change the same value at once, or both write
+to standard output, and a line that changes a value a running task reads (`NK2104`), and
+names what they share. Where the compiler cannot tell what a call touches, it does not
+refuse. A task's error reaches the place where the program waits, and the compiler asks
+for it to be handled there. Each task gets a memory block of its own, and a task that
+uses it up ends with `task::OverBudget` while the rest of the program runs on; memory a
+Rust crate or a C library allocates for itself is not counted.
 
 **Specification:** [Part I, Chapter 8 Concurrency](../docs/specification/10-nikaia-light.md#chapter-8-concurrency-doing-things-at-the-same-time)
 

@@ -1,0 +1,14 @@
+-- a call of a function handing back a root path, then a literal
+exit 0
+-- two calls deep
+exit 0
+-- a callee handing back outside text
+exit 0
+warning[NK1308]: `name` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+--> src/main.nika:6:5
+= help: Check it where it arrives: `if !process::is_operand(name) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + name` or as the path of a root it is joined under (`dir.join(name).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+-- a function calling itself
+exit 0
+warning[NK1308]: `place(name)` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+--> src/main.nika:6:5
+= help: Check it where it arrives: `if !process::is_operand(place(name)) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + place(name)` or as the path of a root it is joined under (`dir.join(place(name)).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

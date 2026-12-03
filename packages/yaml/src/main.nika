@@ -2468,8 +2468,9 @@ pub enum EventKind {
 // `tag:yaml.org,2002:int`, a verbatim `!<t>` is `t`); `style` and `value` a
 // scalar's as written (`Node.raw`), and `text` a `Value::Str`'s value through
 // `text()` (null for every other event); `value` is an alias's name; `""` and
-// `Plain` elsewhere. An event owns its text (ADR-grammar-typed-read-v2 D7): it
-// outlives the input, so a walk of `Yaml::events` may keep it.
+// `Plain` elsewhere. An event views its input (ADR-grammar-typed-read-v2 D7,
+// #2834): `anchor` and `value` are the tree's views of it, so an event lives
+// as long as the input it was read from, and nothing is copied for it.
 pub struct Event {
 	pub kind: EventKind,
 	pub start: u32,
@@ -2575,7 +2576,7 @@ fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 		end: n.end,
 		explicit: false,
 		flow: n.flow,
-		anchor: n.anchor?.clone(),
+		anchor: n.anchor,
 		tag: resolved(ds, n.tag),
 		style: Style::Plain,
 		value: "",
@@ -2612,7 +2613,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			anchor: null,
 			tag: null,
 			style: Style::Plain,
-			value: a.clone(),
+			value: a,
 			text: null,
 		})
 		Value::Str(s) => out.push(Event {
@@ -2621,10 +2622,10 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			end: n.end,
 			explicit: false,
 			flow: false,
-			anchor: n.anchor?.clone(),
+			anchor: n.anchor,
 			tag: resolved(ds, n.tag),
 			style: s.style,
-			value: n.raw.clone(),
+			value: n.raw,
 			text: text(s),
 		})
 		else => out.push(Event {
@@ -2633,10 +2634,10 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			end: n.end,
 			explicit: false,
 			flow: false,
-			anchor: n.anchor?.clone(),
+			anchor: n.anchor,
 			tag: resolved(ds, n.tag),
 			style: n.style,
-			value: n.raw.clone(),
+			value: n.raw,
 			text: null,
 		})
 	}

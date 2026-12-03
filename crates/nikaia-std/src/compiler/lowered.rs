@@ -3774,7 +3774,7 @@ pub mod prove_text {
 }
 pub mod prover_calls {
     #[allow(unused_imports)]
-    pub use super::{FreeFunction, ProverOutside};
+    pub use super::{FreeFunction, prover_mut_params, prover_mut_param_in, ProverOutside, ProverLeaving};
 }
 pub mod prover_claims {
     #[allow(unused_imports)]
@@ -3802,11 +3802,11 @@ pub mod prover_solver {
 }
 pub mod prover_state {
     #[allow(unused_imports)]
-    pub use super::{ProverState, ProverWhere, GoalAtCall, CallOutcome, AssertOutcome};
+    pub use super::{ProverState, ProverWhere, GoalAtCall, CallOutcome, AssertOutcome, MutScan, MutLent, MutPlan};
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
-    pub use super::{ProverWalk};
+    pub use super::{ProverWalk, raw_check_markup, raw_check_sql, raw_sink_unchecked_note};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -3871,7 +3871,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_given, error_type, Thrown, Contribution};
+    pub use super::{AS_VALUE, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_given, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "bbb1110862859af1690e85f74ec442aeb88fe8ccaddb664ccd68e7c81c678752";
+pub const LOWERED_DIGEST: &str = "e68995298ab56abbe6eb7c37e6a1170a2b1a6b16e35221815bf4493a0f1d279b";
