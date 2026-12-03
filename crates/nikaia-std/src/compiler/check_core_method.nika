@@ -643,8 +643,9 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     }
     let outer_door = state.flow.at_a_write_door
     state.flow.at_a_write_door = at_a_door
-    // **And `access` holds one open too** (ADR-281 D10).
-    let holding = (name == "update" || name == "access") && locked_content_of(on) != null
+    // **And `access` holds one open too** (ADR-281 D10), and `wait_until`
+    // while its test runs (D39).
+    let holding = (name == "update" || name == "access" || name == "wait_until") && locked_content_of(on) != null
     // **What an `access` block hands back of its view** (#1454): a copy, or `NK1131`.
     let door_content = if name == "access" { locked_content_of(on) } else { null }
     if door_content != null && args.len() > 0 {

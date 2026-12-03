@@ -474,7 +474,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     }
     let outer_door = state.flow.at_a_write_door;
     state.flow.at_a_write_door = at_a_door;
-    let holding = (name == "update" || name == "access") && locked_content_of(&on).is_some();
+    let holding = (name == "update" || name == "access" || name == "wait_until") && locked_content_of(&on).is_some();
     let door_content = if name == "access" { locked_content_of(&on) } else { None };
     if door_content.is_some() && !args.is_empty() {
         match unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) } {
