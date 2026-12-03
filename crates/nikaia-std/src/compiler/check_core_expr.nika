@@ -580,46 +580,7 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             if state.facts.async_shared.contains(id_of(expr) as i64) && copies_plainly(value) {
                 state.facts.async_shared_copies.insert(id_of(expr) as i64)
             }
-            // **A task that is not small runs on the pool** (ADR-async-v7
-            // D20, #3011): where all it names from outside is copied words,
-            // or owned values it can take at their last use (#3039), and its
-            // value crosses threads as it is. Whether a moved one is used
-            // again is known where the body ends (`pool_moves_decided`).
-            if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
-                match check_core_task_moves_in(state, world, reads_from, floor) {
-                    // **Or borrows them for one stretch** (#3042): where all
-                    // it reads from outside is shared freely, the lowering
-                    // may run it beside the statements up to its first use.
-                    null => {
-                        if check_core_task_lends_in(state, world, reads_from, floor) {
-                            state.facts.async_pooled_lent.insert(id_of(expr) as i64)
-                        }
-                    },
-                    moved => {
-                        if moved.len() == 0 {
-                            state.facts.async_pooled.insert(id_of(expr) as i64)
-                        } else {
-                            state.flow.pool_moves.push((id_of(expr) as i64, state.reads_on_paths.len() as i64, moved))
-                        }
-                    },
-                }
-                // **Or shares them for its run** (#3043): an owned `let` the
-                // main line reads again goes into an `Arc` at its start, a
-                // handle is copied, and the lowering runs it from its start
-                // across a pause.
-                match check_core_task_shares_in(state, world, reads_from, floor) {
-                    null => {},
-                    found => {
-                        let (owned, handles) = found
-                        if owned.len() > 0 {
-                            state.facts.async_pool_shared.insert(id_of(expr) as i64, owned)
-                        }
-                        if handles.len() > 0 {
-                            state.facts.async_pool_handles.insert(id_of(expr) as i64, handles)
-                        }
-                    },
-                }
-            }
+            check_core_task_pools(state, world, id_of(expr) as i64, inner, value, reads_from, floor)
             value
         },
         // **`async { … }`, the group** (D9): its value is its block's, and it
@@ -742,6 +703,10 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             let ty = check_core_ops_spawn(state, world, host, body, written_async, child, span)
             if child {
                 state.a_task_names_noted(id_of(expr) as i64, reads_from, floor)
+                match ty {
+                    Ty::Named { args, .. } if args.len() == 1 => check_core_task_pools(state, world, id_of(expr) as i64, body, args[0], reads_from, floor),
+                    else => {},
+                }
             }
             check_core_async_crash(state, world, host, body, span)
             let raw = check_core_expr_task_held(state, held)
@@ -1207,6 +1172,53 @@ fn check_core_async_one_at_a_time(limit: ref Expr?) -> bool sync {
     }
 }
 
+/// **Where a task that never pauses runs** (ADR-async-v7 D20): the pool
+/// facts of the task `id`, whose value is `value`, read off what its walk
+/// recorded since `reads_from`; for `async e` and for a child task,
+/// `async(handle)` or `async(deferred)` (#3044).
+fn check_core_task_pools(mut state: CheckState, world: ref CheckWorld, id: i64, inner: ref Expr, value: ref Ty, reads_from: i64, floor: i64) sync {
+    // **A task that is not small runs on the pool** (ADR-async-v7
+    // D20, #3011): where all it names from outside is copied words,
+    // or owned values it can take at their last use (#3039), and its
+    // value crosses threads as it is. Whether a moved one is used
+    // again is known where the body ends (`pool_moves_decided`).
+    if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
+        match check_core_task_moves_in(state, world, reads_from, floor) {
+            // **Or borrows them for one stretch** (#3042): where all
+            // it reads from outside is shared freely, the lowering
+            // may run it beside the statements up to its first use.
+            null => {
+                if check_core_task_lends_in(state, world, reads_from, floor) {
+                    state.facts.async_pooled_lent.insert(id)
+                }
+            },
+            moved => {
+                if moved.len() == 0 {
+                    state.facts.async_pooled.insert(id)
+                } else {
+                    state.flow.pool_moves.push((id, state.reads_on_paths.len() as i64, moved))
+                }
+            },
+        }
+        // **Or shares them for its run** (#3043): an owned `let` the
+        // main line reads again goes into an `Arc` at its start, a
+        // handle is copied, and the lowering runs it from its start
+        // across a pause.
+        match check_core_task_shares_in(state, world, reads_from, floor) {
+            null => {},
+            found => {
+                let (owned, handles) = found
+                if owned.len() > 0 {
+                    state.facts.async_pool_shared.insert(id, owned)
+                }
+                if handles.len() > 0 {
+                    state.facts.async_pool_handles.insert(id, handles)
+                }
+            },
+        }
+    }
+}
+
 /// **A small task stays in place** (ADR-async-v7 D20): a value, a name, a
 /// field or an operator on them is cheaper to compute than to hand over.
 fn check_core_task_small(task: ref Expr) -> bool {
@@ -1236,6 +1248,11 @@ fn check_core_task_moves_in(state: ref CheckState, world: ref CheckWorld, from: 
             continue
         }
         let name = a_root_segment(read.path)
+        // `self` is the method's borrow of its value (#3044): lent, never
+        // copied or moved.
+        if name == "self" {
+            return null
+        }
         let ty: Ty = state.binding_type_if(name, bound) ?? return null
         if state.a_word_by_its_kind(world, ty) {
             continue
@@ -1294,6 +1311,9 @@ fn check_core_task_shares_in(state: ref CheckState, world: ref CheckWorld, from:
             continue
         }
         let name = a_root_segment(read.path)
+        if name == "self" {
+            return null
+        }
         let ty: Ty = state.binding_type_if(name, bound) ?? return null
         if state.a_word_by_its_kind(world, ty) {
             continue
