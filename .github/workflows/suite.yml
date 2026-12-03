@@ -202,6 +202,7 @@ jobs:
 
       - name: Restore the solver's rustc store
         if: inputs.tests
+        id: solver-store
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -270,6 +271,13 @@ jobs:
           path: target/nikaia-project-tests/rustc
           key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Drop the solver's store of the earlier run
+        if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.solver-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+
       # After the artifact, so the shards do not wait for it. The solver's
       # caches and binary are not part of the build (their own keys). Only the newest
       # incremental session of each crate is kept; rustc would otherwise
@@ -316,6 +324,18 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+      # **One build entry per tree, not one per commit** (owner, 2026-12-03):
+      # each commit saved its own ~870 MB (x86, as much again on ARM), and
+      # GitHub evicts by age once the repository holds 10 GB, so a few
+      # commits pushed out the entries the next ones would restore. The entry
+      # this job restored from is replaced by the one just saved and dropped.
+      - name: Drop the build of the earlier commit
+        if: inputs.tests && github.ref == 'refs/heads/develop'
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.incr.outputs.cache-matched-key }}
+          new: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
       # **The performance gate** (#2811, owner 2026-12-02): every row of
       # `benches/perf.baseline` the basis `perf-aarch64` reads - the three
@@ -372,8 +392,10 @@ jobs:
   # test of the `it` binary (round-robin over the sorted names, so each module
   # spreads over all three), `it-0` also every other test binary; `heavy-*`
   # are the whole-tree tests, two or three to a runner where they fit beside
-  # each other; `compiler-K` is every K-th program of `tests/compiler`, at
-  # both settings - the test `the_compiler_test_package_passes_at_both_settings`
+  # each other; `compiler-K` is the K-th part of the programs of
+  # `tests/compiler`, dealt by their measured times (`scripts/shards.nika`,
+  # `.github/test-durations.tsv`, #2477; the short tests of `it` print no
+  # time, so they stay round-robin), at both settings - the test `the_compiler_test_package_passes_at_both_settings`
   # runs that package in one go and is skipped in the `it` shards for it.
   # A new whole-tree test that makes an `it` shard slow belongs in `HEAVY`.
   test:
@@ -388,11 +410,10 @@ jobs:
           - it-0
           - it-1
           - it-2
-          - heavy-map-trust
+          - heavy-map-trust-http
           - heavy-sysroot-cores
           - heavy-sysroot-pair
           - heavy-corpus
-          - heavy-rest
           - compiler-0
           - compiler-1
           - compiler-2
@@ -418,14 +439,18 @@ jobs:
       IT_SHARDS: 3
       COMPILER_SHARDS: 9
       # The whole-tree tests of `it`, by shard; every one is skipped in `it-K`.
-      HEAVY_MAP_TRUST: map_trust::the_real_tools_package_lowers_the_same_read_backwards
+      # The http example's test (31 s) shares the map-trust test's runner
+      # (126 s): alone it was a runner for 30 s, and the two together end
+      # before the `compiler-*` shards (run 47124759146, x86, #2477).
+      HEAVY_MAP_TRUST_HTTP: >-
+        map_trust::the_real_tools_package_lowers_the_same_read_backwards
+        project::the_http_package_serves_its_example
       HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
       HEAVY_SYSROOT_PAIR: >-
         sysroot::the_committed_rust_is_what_this_compiler_lowers
       HEAVY_CORPUS: >-
         sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
         language::the_build_time_package_passes_its_own_tests
-      HEAVY_REST: project::the_http_package_serves_its_example
       HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
     steps:
       - name: Checkout Code
@@ -500,13 +525,13 @@ jobs:
       # without `src/compiler` (the `compiler` feature, off in a program's
       # `std`, #723), so a push that changes only the compiler hits exactly.
       # A near tree (another std) is restored too: Cargo rebuilds only the
-      # path crates, never the registry ones. `heavy-rest` restores it too:
-      # its one test builds `examples/hello-http`, which links this `std`,
+      # path crates, never the registry ones. `heavy-map-trust-http`
+      # restores it too: its http test builds `examples/hello-http`, which links this `std`,
       # and built cold that took 33 s of the test's 34 (20 s per test at
       # most, owner 2026-12-03).
       - name: Name the program std
         id: rlib-key
-        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-rest'
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http'
         run: |
           echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
           # Every source is older than this; every unit Cargo builds in this
@@ -515,7 +540,7 @@ jobs:
 
       - name: Restore the program std
         id: rlib
-        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-rest'
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http'
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
@@ -532,6 +557,7 @@ jobs:
       # first (D12.5), and "Keep only the std" touches only `rlib`.
       - name: Restore the rustc store
         if: startsWith(matrix.shard, 'compiler-')
+        id: rustc-store
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -571,7 +597,7 @@ jobs:
           export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
           it=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)
           itdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)
-          heavy="$HEAVY_MAP_TRUST $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_REST $HEAVY_ELSEWHERE"
+          heavy="$HEAVY_MAP_TRUST_HTTP $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_ELSEWHERE"
           run_it() { (cd "$itdir" && "$it" --exact "$@"); }
           case "$SHARD" in
           it-*)
@@ -607,8 +633,16 @@ jobs:
             ;;
           compiler-*)
             k=${SHARD#compiler-}
-            filters=$(ls tests/compiler/tests/*.nika | sed 's|.*/||; s|\.nika$||' | sort |
-              awk -v k="$k" -v n="$COMPILER_SHARDS" 'NR % n == k {printf " --filter %s", $0}')
+            # Dealt by the times `.github/test-durations.tsv` holds, longest
+            # first onto the shard with the least so far; a program it does
+            # not know goes round-robin by name (#2477).
+            mkdir -p target/shards
+            ls tests/compiler/tests/*.nika | sed 's|.*/||; s|\.nika$||' >target/shards/all
+            ./target/release/nikaia run scripts/shards.nika -- pick "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
+            # No filter would run the whole package.
+            [ -s target/shards/mine ] || { echo "::error::no program dealt to $SHARD"; exit 1; }
+            echo "$(wc -l <target/shards/mine) of $(wc -l <target/shards/all) programs of tests/compiler"
+            filters=$(awk '{printf " --filter %s", $0}' target/shards/mine)
             # As the test `the_compiler_test_package_passes_at_both_settings` runs it.
             # No dump: `nikaia test` builds every one of these programs with rustc
             # itself, so the accepted-sweep would only check and prove them again.
@@ -617,6 +651,18 @@ jobs:
               tee "$RUNNER_TEMP/test.log"
             ;;
           esac
+
+      # **Each program's time, into the log** (#2477): `nikaia run
+      # scripts/shards.nika -- record LOG...` reads these lines from the logs
+      # of a run and rewrites `.github/test-durations.tsv`, which deals the
+      # `compiler-*` shards. Only the programs this shard ran: the restored
+      # times file also holds those an earlier dealing gave it.
+      - name: Print the test times
+        if: always() && startsWith(matrix.shard, 'compiler-')
+        run: |
+          [ -s target/shards/mine ] || exit 0
+          cat target/nikaia-project-tests/test-times/*tests-compiler 2>/dev/null |
+            awk -F'\t' 'NR == FNR {mine[$1]; next} ($1 in mine) {print "test-time\t" $1 "\t" $2}' target/shards/mine - || true
 
       - name: Save the test times
         if: always() && startsWith(matrix.shard, 'compiler-')
@@ -633,6 +679,13 @@ jobs:
         with:
           path: target/nikaia-project-tests/rustc
           key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Drop the rustc store of the earlier run
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.rustc-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # **Saved once per key, by one shard**: compiler-0 builds the same std
       # as the others, and a key is written once (an exact hit saves
