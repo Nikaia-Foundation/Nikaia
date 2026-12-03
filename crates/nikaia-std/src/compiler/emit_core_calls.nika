@@ -1617,6 +1617,41 @@ impl EmitState {
     }
 
     /// The method call, its arguments bound or not.
+    /// **`xs.push(v)` and `xs.extend(items)` proved within the room of
+    /// `xs`** (ADR-prover-checks-v1 D13): the value, or the items as the
+    /// slice `extend_from_slice` would take, bound first, then the append
+    /// into the room without the growth path. False where the receiver is
+    /// no list by name or a field path of one.
+    fn emit_core_proven_append[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, target: ref Expr, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
+        let lent_on = match target {
+            Expr::Variable(named, _) => self.changes_in_place(scope.function, emit_text(world, named)),
+            Expr::Field { .. } => false,
+            else => return false,
+        }
+        if name == "push" {
+            out.push("{ let __nikaia_pushed = ")
+            self.emit_core_args(world, walk, out, host, name, args, [], depth, flow, scope)
+            out.push("; ")
+            out.open_unsafe()
+            out.push(if lent_on { "nikaia_std::proven::push(&mut *" } else { "nikaia_std::proven::push(&mut " })
+            self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
+            out.push(", __nikaia_pushed)")
+        } else {
+            // A written-out list is an array and a cut a run of a list or of
+            // a `Bytes`: lent, either reads as a slice.
+            out.push("{ let __nikaia_items = &")
+            self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+            out.push("; ")
+            out.open_unsafe()
+            out.push(if lent_on { "nikaia_std::proven::extend(&mut *" } else { "nikaia_std::proven::extend(&mut " })
+            self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
+            out.push(", __nikaia_items)")
+        }
+        out.close_unsafe()
+        out.push(" }")
+        return true
+    }
+
     fn emit_core_method_call_body[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr?, on_node: i64, method: winnow_grammar::Symbol, args: ref Vec[Expr], config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let name = emit_text(world, method)
         // **A chain over a stream's lines is one loop** (ADR-chain-loop-v2
@@ -2022,6 +2057,17 @@ impl EmitState {
                     return
                 },
                 else => {}
+            }
+        }
+        // **An append proved within the list's room** (ADR-prover-checks-v1
+        // D13): `proven::push` and `proven::extend`, without the growth path.
+        // What is appended is made first, so the list is not read while it
+        // is lent `mut`.
+        if (name == "push" || name == "extend") && args.len() == 1 && receiver != null {
+            let target = receiver ?? return
+            let copied = name == "push" || self.facts.slice_extends.contains(node_key(args[0]))
+            if copied && self.proven_indices.contains(node_key(target)) && self.emit_core_proven_append(world, walk, out, host, target, name, args, depth, flow, scope) {
+                return
             }
         }
         // **A written-out list of plain values for `extend` is copied in one

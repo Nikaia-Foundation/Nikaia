@@ -474,7 +474,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     }
     let outer_door = state.flow.at_a_write_door;
     state.flow.at_a_write_door = at_a_door;
-    let holding = (name == "update" || name == "access") && locked_content_of(&on).is_some();
+    let holding = (name == "update" || name == "access" || name == "wait_until") && locked_content_of(&on).is_some();
     let door_content = if name == "access" { locked_content_of(&on) } else { None };
     if door_content.is_some() && !args.is_empty() {
         match unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) } {
@@ -552,6 +552,14 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             state.facts.array_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64);
             if plain_items { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
         }
+        if plain_items && (a_cut || written_out) { state.facts.list_indices.insert(id_of(receiver) as i64); }
+    }
+    if name == "push" && args.len() == 1 {
+        let plain_list = match on {
+            Ty::Named { name: ref list, args: ref held, .. } => (list == "Vec" || list == "List") && held.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&held, (0) as usize) }),
+            _ => false,
+        };
+        if plain_list { state.facts.list_indices.insert(id_of(receiver) as i64); }
     }
     let bytes = match on {
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),

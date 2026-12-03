@@ -3560,6 +3560,13 @@ fn bounding_in_elements(path: ref String, name: ref String) -> bool {
 /// more, its own length aside: a method changed the value they are part of.
 fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let length = length_of(name)
+	// Its room aside too (ADR-prover-checks-v1 D13): what is known of it is
+	// at least what it is, and a change that may shrink it forgets it
+	// itself (`bounding_forget_room`).
+	let room = capacity_of(name)
+	// A length set anew keeps its old value under a name of its own
+	// (`xs.len()#3`, #3097), which no change moves.
+	let earlier = f"{length}#"
 	let under = f"{name}."
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
@@ -3567,7 +3574,7 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref
 		for n in walk.arena.variable_ids(fact) {
 			let v = walk.arena.variable_name(n)
 			// A loop's value where it was reached (`at.len()@98`) is no part.
-			if (v.starts_with(under) || v.starts_with(f"{name}[")) && v != length && !v.contains("@") {
+			if (v.starts_with(under) || v.starts_with(f"{name}[")) && v != length && v != room && !v.starts_with(earlier) && !v.contains("@") {
 				touched = true
 			}
 		}
@@ -3576,6 +3583,37 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref
 		}
 	}
 	facts.facts = kept
+}
+
+/// **The room of the list `name`** (ADR-prover-checks-v1 D13): the walk
+/// knows only that it is at least something, never that it is at most,
+/// since Rust may give more than asked.
+fn capacity_of(name: ref String) -> String {
+	return f"{name}.capacity()"
+}
+
+/// Nothing known of the room of the list `name` holds any more: a change
+/// the walk cannot tell from a growth into room it has.
+fn bounding_forget_room(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+	let room = capacity_of(name)
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		if !walk.arena.mentions(fact, room) {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
+}
+
+/// Whether anything is known of the room of the list `name`.
+fn bounding_knows_room(walk: ref BoundsWalk, facts: ref BoundsFacts, name: ref String) -> bool {
+	let room = capacity_of(name)
+	for fact in facts.facts {
+		if walk.arena.mentions(fact, room) {
+			return true
+		}
+	}
+	return false
 }
 
 fn bounding_forget_length(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
@@ -8417,6 +8455,9 @@ fn bounding_steps_block(
 /// **`xs.push(v)` of a list a turn counts** (ADR-prover-found-facts-v1 D4): one more for
 /// `xs.len()`, and what `v` changes is no counter. False where the
 /// statement is no such push: a jump in `v` may end the turn before it.
+/// **`xs.extend(...)` of a count the turn always appends** counts it too
+/// (ADR-prover-checks-v1 D13, as #3086 grows the length by it): the items
+/// written out, an `Array[T, N]`'s `N`.
 fn bounding_steps_push(
 	each: ref Spanned[Stmt],
 	receiver: ref Expr,
@@ -8427,8 +8468,13 @@ fn bounding_steps_push(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	if words.resolve(method) != "push" || args.len() != 1 {
+	if args.len() != 1 {
 		return false
+	}
+	let by = match words.resolve(method) {
+		"push" => 1,
+		"extend" => bounding_steps_extended(args[0], context) ?? return false,
+		else => return false,
 	}
 	let list = path_of(receiver, words) ?? return false
 	let x = length_of(list)
@@ -8449,8 +8495,17 @@ fn bounding_steps_push(
 	for name in assigned_in_expr(args[0], words) {
 		bad.insert(name.clone())
 	}
-	bounding_steps_add(state, k, 1)
+	bounding_steps_add(state, k, by)
 	return true
+}
+
+/// The items `extend` appends where their count is a constant: a list
+/// written out, an `Array[T, N]`. Nothing for any other.
+fn bounding_steps_extended(added: ref Expr, context: ref BoundsContext) -> i64? {
+	return match added {
+		Expr::ListLit { items, .. } => items.len() as i64,
+		else => context.array_lengths.get(node_key(added)),
+	}
 }
 
 fn bounding_steps_maybe(
@@ -9114,6 +9169,9 @@ fn bounding_let(
 	if names.len() == 1 {
 		let root = words.resolve(names[0])
 		measured = bounding_measured(walk, facts, root, root, value, context, program, words)
+		for fact in bounding_room_made(walk, facts, root, value, context, program, words) {
+			measured.push(fact)
+		}
 		field_facts = bounding_fields_found(walk, facts, root, value, field_paths, context, program, words, ask)
 	}
 	// **What `a.overflowing_add(b)` or `a.widening_mul(b)` says of its
@@ -10402,6 +10460,9 @@ fn bounding_assign(
 		let mut measured: Vec[i64] = []
 		if op == null {
 			measured = bounding_measured(walk, facts, name, name, value, context, program, words)
+			for fact in bounding_room_made(walk, facts, name, value, context, program, words) {
+				measured.push(fact)
+			}
 		}
 		bounding_forget(walk, facts, name)
 		bounding_built(walk, facts, name, value, words)
@@ -11742,6 +11803,7 @@ fn bounding_method_call(
 			// each element read by its index (ADR-prover-walk-v1 D5).
 			bounding_forget_element(walk, facts, f"{name}|*|", false)
 		}
+		bounding_append_room(walk, facts, name, receiver, method, args, context, program, words, ask)
 		bounding_method(walk, facts, name, method, args, context, program, words, ask)
 		for fact in left {
 			bounding_push(walk, facts, fact)
@@ -11759,6 +11821,76 @@ fn bounding_method_call(
 		}
 	}
 	rules_after_call(walk, facts, call, path_of(receiver, words), context, true, nothing_changed())
+}
+
+/// **An append into room the list has** (ADR-prover-checks-v1 D13): `push`
+/// and `extend` of a count the walk knows (`bounding_extend_count`), where
+/// `len + k <= capacity` is proved, are written without the growth path,
+/// and what is known of the room stays; one not proved may grow the list,
+/// and the room is forgotten. A method that may change the room otherwise
+/// forgets it too; one that only shortens the list, writes its items or
+/// reads it keeps it. Asked only where something is known of the room.
+fn bounding_append_room(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	receiver: ref Expr,
+	method: ref String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if (method != "push" && method != "extend") || args.len() != 1 {
+		if !bounding_keeps_room(method) {
+			bounding_forget_room(walk, facts, name)
+		}
+		return
+	}
+	if !bounding_knows_room(walk, facts, name) {
+		return
+	}
+	let mut added: i64? = null
+	if method == "push" {
+		added = walk.arena.int(1)
+	} else {
+		// A cut of the list itself is read while the list grows.
+		let own = match args[0] {
+			Expr::Index { base, .. } => (path_of(base, words) ?? "") == name,
+			else => false,
+		}
+		if !own {
+			added = bounding_extend_count(walk, args[0], facts, context, program, words)
+		}
+	}
+	if added != null && !walk.collecting && !walk.pinned.contains(path_root(name)) {
+		let len = walk.arena.var(length_of(name))
+		let room = walk.arena.var(capacity_of(name))
+		let grown = walk.arena.add(len, added ?? 0)
+		let goal = walk.arena.le(grown, room)
+		if bounding_proves_goal(walk, facts, goal, ask) {
+			walk.proven.indices.insert(node_key(receiver))
+			if bounding_tracing(walk) {
+				bounding_trace_row(walk, f"  append {name}: proved")
+			}
+			return
+		}
+		walk.open += 1
+		if bounding_tracing(walk) {
+			bounding_trace_row(walk, f"  append {name}: checked")
+		}
+	}
+	bounding_forget_room(walk, facts, name)
+}
+
+/// Whether a method of `std`'s on a list leaves its room as it is: one that
+/// reads it, writes its items in place or shortens it (`truncate`, `clear`,
+/// `pop`, `remove`), and `resize`, after which the room holds the new
+/// length (`bounding_method`).
+fn bounding_keeps_room(method: ref String) -> bool {
+	return keeps_length(method) || method == "truncate" || method == "clear" || method == "resize"
+		|| method == "pop" || method == "remove" || method == "swap_remove"
 }
 
 /// A method on a name: what it does to the name's length.
@@ -11807,6 +11939,12 @@ fn bounding_method(
 		let zero = walk.arena.int(0)
 		let least = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, least)
+		if method == "resize" {
+			// **The room holds what `resize` laid out** (ADR-prover-checks-v1 D13).
+			let room = walk.arena.var(capacity_of(name))
+			let holds = walk.arena.ge(room, len)
+			bounding_push(walk, facts, holds)
+		}
 		if method == "truncate" {
 			let most = walk.arena.le(len, old)
 			bounding_push(walk, facts, most)
@@ -11911,6 +12049,46 @@ fn bounding_method(
 		let fact = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, fact)
 	}
+}
+
+/// **A list made with room ahead has room for at least what it asked**
+/// (ADR-prover-checks-v1 D13): `Vec(capacity: n)` holds no item and room
+/// for `n` or more; Rust may give more, so it is a least and never a most.
+/// Read before the name is bound anew: an `n` that reads the name's old
+/// value is not carried.
+fn bounding_room_made(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: ref String,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	match value {
+		Expr::Call { func, args, config, .. } => {
+			if !args.is_empty() || config.len() != 1 || words.resolve(config[0].name) != "capacity" {
+				return out
+			}
+			match func {
+				Expr::Variable(made, _) => {
+					if words.resolve(made) != "Vec" {
+						return out
+					}
+				},
+				else => return out,
+			}
+			let n = bounding_lin(walk, config[0].value, facts, context, program, words) ?? return out
+			if bounding_touches(walk, n, name) {
+				return out
+			}
+			let room = walk.arena.var(capacity_of(name))
+			out.push(walk.arena.ge(room, n))
+		},
+		else => {},
+	}
+	return out
 }
 
 /// **A length about to be set anew** (#3097): what held of it is kept, read
@@ -12550,6 +12728,14 @@ fn bounding_by_frame(
 	}
 	let changed = frame_at_call(frame, path_of(on, words), frame_handed(args, words))
 	bounding_after_change(walk, facts, changed)
+	// **A list a call changes loses what was known of its room**
+	// (ADR-prover-checks-v1 D13): the call may grow it, or set it anew.
+	for name in changed.lengths {
+		bounding_forget_room(walk, facts, name)
+	}
+	for name in changed.parts {
+		bounding_forget_room(walk, facts, name)
+	}
 }
 
 /// What a call changes by its callee's frame, added to `out`.

@@ -3529,7 +3529,7 @@ pub mod emit_seeds {
 }
 pub mod emit_state {
     #[allow(unused_imports)]
-    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk};
+    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
 pub mod emit_sums {}
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ac1ee670dac2b6d7f8b8043293ca36fc110ac9b81e3477d1948daba7c29eae93";
+pub const LOWERED_DIGEST: &str = "d484e0e9d5b9256e119a02e6a4a78e01b7cb11f6ef050b7eddce27dddc6ad32c";

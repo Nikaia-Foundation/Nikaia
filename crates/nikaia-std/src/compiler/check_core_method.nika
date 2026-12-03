@@ -643,8 +643,9 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     }
     let outer_door = state.flow.at_a_write_door
     state.flow.at_a_write_door = at_a_door
-    // **And `access` holds one open too** (ADR-281 D10).
-    let holding = (name == "update" || name == "access") && locked_content_of(on) != null
+    // **And `access` holds one open too** (ADR-281 D10), and `wait_until`
+    // while its test runs (D39).
+    let holding = (name == "update" || name == "access" || name == "wait_until") && locked_content_of(on) != null
     // **What an `access` block hands back of its view** (#1454): a copy, or `NK1131`.
     let door_content = if name == "access" { locked_content_of(on) } else { null }
     if door_content != null && args.len() > 0 {
@@ -755,6 +756,23 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
             if plain_items {
                 state.facts.slice_extends.insert(id_of(args[0]) as i64)
             }
+        }
+        // **An append into room the list has is a candidate for a proof**
+        // (ADR-prover-checks-v1 D13), keyed by its receiver as a word read
+        // is: one copied in one run, `proven::extend` where proved.
+        if plain_items && (a_cut || written_out) {
+            state.facts.list_indices.insert(id_of(receiver) as i64)
+        }
+    }
+    // **And a `push` onto a list of plain values** (D13): `proven::push`
+    // where proved.
+    if name == "push" && args.len() == 1 {
+        let plain_list = match on {
+            Ty::Named { name: list, args: held, .. } => (list == "Vec" || list == "List") && held.len() == 1 && a_copy_by_value(held[0]),
+            else => false,
+        }
+        if plain_list {
+            state.facts.list_indices.insert(id_of(receiver) as i64)
         }
     }
     // **A `Bytes` is cut by a set through `std`'s own `split`** (ADR-375 D3).

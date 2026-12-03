@@ -207,7 +207,7 @@ pub(crate) fn sv_wide_reduced(ks: &[i128]) -> Option<Vec<i64>> {
     i = 0;
     while ((i) as usize) < ks.len() {
         let (q, _) = match { let __wide: i128 = *unsafe { nikaia_std::proven::read(&ks, (i) as usize) }; let __by = (by) as i128; match (__wide.checked_div(__by), __wide.checked_rem(__by)) { (Some(__q), Some(__r)) => Some((__q, __r as i64)), _ => None } } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        out.push(match { let __wide: i128 = q; i64::try_from(__wide).ok() } { Some(__nikaia_value) => __nikaia_value, None => return None });
+        { let __nikaia_pushed = match { let __wide: i128 = q; i64::try_from(__wide).ok() } { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Some(out)
