@@ -41,7 +41,12 @@ fn ran(nikaia: String, app: String, tmp: String, rev: String) -> String throws {
 		// The repository's place in the cache is this test's alone (its URL is the scratch
 		// directory's): it leaves the cache with the test.
 		let repository = pieces[0].replace("/REV", "")
-		process::run("rm", ["-rf", repository])
+		// An absolute path starts with `/`, which `process::run` refuses as an argument
+		// (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
+		let below = repository.strip_prefix("/") ?? ""
+		if process::is_operand(below) && below.len() > 0 {
+			process::run("rm", ["-rf", below.clone()]; dir: "/")
+		}
 		return f"exit {out.code}\n{parts[0]}remove CHECKOUT to fetch{pieces[1]}remove {parts[2]}"
 	}
 	return f"exit {out.code}\n{said}"
