@@ -946,6 +946,7 @@ impl Program {
             map: RefCell::new(crate::emit::SourceMap::default()),
             published: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
+            ahead: RefCell::new(None),
         };
         let rust = collecting::modules_emit_reading(
             &host,
@@ -1081,6 +1082,13 @@ struct EmitHost<'a> {
     map: RefCell<crate::emit::SourceMap>,
     published: RefCell<BTreeMap<String, crate::prove::Published>>,
     failed: RefCell<Option<anyhow::Error>>,
+    /// **Every own unit emitted at once** (#3112): the first [`emit_unit`]
+    /// emits them all on every core, and each call takes its unit's in the
+    /// units' order, so the source map and the first refusal are the ones
+    /// the serial loop made.
+    ///
+    /// [`emit_unit`]: collecting::ModulesEmitHost::emit_unit
+    ahead: RefCell<Option<BTreeMap<usize, Result<crate::emit::Lowered>>>>,
 }
 
 impl EmitHost<'_> {
@@ -1092,6 +1100,62 @@ impl EmitHost<'_> {
             .map(|u| &u.parsed)
             .collect()
     }
+
+    /// **The package's own units, emitted on every core** (#3112), the
+    /// largest first, with the build's book open on each worker
+    /// (`proofs::in_parallel`). `nikaia lsp` collects what it is told in the
+    /// order it is told, so there each unit waits for its turn.
+    fn emit_ahead(&self, provenance: crate::contracts::Provenance) {
+        if self.ahead.borrow().is_some() || crate::diagnostics::is_collecting() {
+            return;
+        }
+        let own: Vec<usize> = (0..self.program.units.len())
+            .filter(|at| self.program.units[*at].package.is_none())
+            .collect();
+        let mut order: Vec<usize> = (0..own.len()).collect();
+        order.sort_by_key(|k| {
+            std::cmp::Reverse(self.program.units[own[*k]].parsed.program.items.len())
+        });
+        let program = self.program;
+        let beside = &self.beside;
+        let (build, reads) = (self.build, self.reads);
+        let done = crate::proofs::in_parallel(&order, None, |k| {
+            unit_body(program, beside, build, reads, provenance, own[k])
+        });
+        *self.ahead.borrow_mut() = Some(own.into_iter().zip(done).collect());
+    }
+}
+
+/// The body of unit `at` as the emitter writes it, in its file.
+fn unit_body(
+    program: &Program,
+    beside: &[&Parsed],
+    build: crate::emit::Build,
+    reads: &crate::assets::Reads,
+    provenance: crate::contracts::Provenance,
+    at: usize,
+) -> Result<crate::emit::Lowered> {
+    let unit = &program.units[at];
+    crate::proofs::for_unit(&unit.path, &unit.source, false, || {
+        crate::emit::emit_module_body_at(
+            &unit.parsed,
+            beside,
+            build,
+            provenance,
+            &program.contracts,
+            &program.described,
+            // The entry is the only file ADR-303 D4's generated `fn main`
+            // may be written from.
+            at == 0,
+            reads,
+            program.checked_facts.get(&at).cloned(),
+            program
+                .raw_path_checks
+                .get(&at)
+                .cloned()
+                .unwrap_or_default(),
+        )
+    })
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
@@ -1161,26 +1225,23 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     ) -> std::result::Result<String, Box<dyn std::error::Error>> {
         let at = at as usize;
         let unit = &self.program.units[at];
-        let body = crate::proofs::for_unit(&unit.path, &unit.source, false, || {
-            crate::emit::emit_module_body_at(
-                &unit.parsed,
+        self.emit_ahead(*provenance);
+        let ahead = self
+            .ahead
+            .borrow_mut()
+            .as_mut()
+            .and_then(|all| all.remove(&at));
+        let body = match ahead {
+            Some(body) => body,
+            None => unit_body(
+                self.program,
                 &self.beside,
                 self.build,
-                *provenance,
-                &self.program.contracts,
-                &self.program.described,
-                // The entry is the only file ADR-303 D4's generated `fn main`
-                // may be written from.
-                at == 0,
                 self.reads,
-                self.program.checked_facts.get(&at).cloned(),
-                self.program
-                    .raw_path_checks
-                    .get(&at)
-                    .cloned()
-                    .unwrap_or_default(),
-            )
-        })
+                *provenance,
+                at,
+            ),
+        }
         // **A refusal from the lowering gets its line here**
         // ([ADR-171](../../../docs/specification/adr/adr-171.md) D2), which
         // is the one place that has both the byte and the file: the

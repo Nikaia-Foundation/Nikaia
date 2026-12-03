@@ -3,10 +3,10 @@
 // so throwing and catching it requests no memory, which `mem::allocations()`
 // counts (ADR-400 D1). The control joins a second error beside it in an
 // `overlap`: that moves the tail into a box, and requests more than the same
-// `overlap` where both halves succeed. And the success path of a call that
-// can fail holds no memory more (`mem::usage()`). Each count is read before
-// and after one operation and printed after both (#2319, the pattern of
-// #2215).
+// `overlap` where both halves succeed (the fewest of ten calls each, #3137).
+// And the success path of a call that can fail holds no memory more
+// (`mem::usage()`). Each count is read before and after its operation and
+// printed after both (#2319, the pattern of #2215).
 use std::mem
 
 enum Kind {
@@ -42,20 +42,33 @@ fn both(n: i64) -> i64 throws {
 	return pair.0 + pair.1
 }
 
+/// The fewest requests of ten calls of `both(n)`: at `user-parallelism =
+/// yes` its tasks run on the pool, whose hand-over requests a few more at
+/// some calls than at others (#3137), on the success path as on the failure
+/// path, so one call each would compare that noise, not the joined error.
+fn fewest_requests(n: i64) -> i64 {
+	let mut fewest = -1
+	for _ in 0..<10 {
+		let before = mem::allocations()
+		both(n) catch { -1 }
+		let requests = mem::allocations() - before
+		if fewest < 0 || requests < fewest {
+			fewest = requests
+		}
+	}
+	return fewest
+}
+
 fn main() throws {
 	let before = mem::allocations()
 	let caught = load(5) catch { -1 }
 	let after = mem::allocations()
 	println(f"a site alone caught ({caught}), requests: {after - before}")
 
-	let before = mem::allocations()
 	let fine = both(1) catch { -1 }
-	let after = mem::allocations()
-	let succeeded = after - before
-	let before = mem::allocations()
 	let joined = both(5) catch { -1 }
-	let after = mem::allocations()
-	let failed = after - before
+	let succeeded = fewest_requests(1)
+	let failed = fewest_requests(5)
 	println(f"a second error joined ({fine}, {joined}), more requests: {failed > succeeded}")
 
 	let before = mem::usage()

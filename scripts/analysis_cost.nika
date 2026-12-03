@@ -127,7 +127,7 @@ fn tally(path: String, all: Vec[(String, Vec[String])]) -> (collections::BTreeMa
     // next cost line is that call's.
     let mut callee: String = ""
     let mut a_call = false
-    let dumped = fs::read_to_string(path, fs::Root::Anywhere)
+    let dumped = fs::read_to_string(path, fs::Root::Dir("."))
     for line in dumped.lines() {
         if line.starts_with("fn=") {
             here = analysis_of(line.strip_prefix("fn=") ?? "", all)
@@ -214,7 +214,7 @@ fn per_file(read: String, root: String, want: i64) throws {
     let mut rows: Vec[(i64, String, Vec[i64], i64)] = Vec()
     let mut file = 0
     let mut k = 1
-    while fs::exists(f"{read}.{k}", fs::Root::Anywhere) {
+    while fs::exists(f"{read}.{k}", fs::Root::Dir(".")) {
         let (counted, total, trigger) = tally(f"{read}.{k}", all)
         k += 1
         // A dump another function triggered (the package's ledger, before
