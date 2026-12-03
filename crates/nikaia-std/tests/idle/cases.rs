@@ -64,7 +64,8 @@ pub fn run(name: &str, start_on_pool: bool) {
     // And written there, on the path that has a ring to skip; the fallback
     // writes on the calling thread anyway.
     let written = dir.join("written");
-    let wrote = exec::block_on(async { io::begin_write(&written, b"Kiel;8.5\n", false, true) });
+    let wrote =
+        exec::block_on(async { io::begin_write(written.as_path(), b"Kiel;8.5\n", false, true) });
     assert!(here(&wrote), "`main` alone wrote through the runtime");
     finish(wrote).expect("write");
     assert_eq!(std::fs::read(&written).expect("read back"), b"Kiel;8.5\n");

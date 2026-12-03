@@ -581,6 +581,7 @@ dependencies = [
  "rayon",
  "ref-or-box",
  "regex-automata",
+ "rustix 1.1.6",
  "rustls",
  "rustls-native-certs",
  "sha256-ni",

@@ -164,6 +164,10 @@ libc = "0.2"
 # ADR-303 D3's completion half, with the bell ADR-121 D1 hangs on it: the ring
 # and the `unsafe` it takes live in their own crate (ADR-218).
 file-ring = { path = "../unsafe/file-ring", optional = true }
+# **A name opened beneath its root** (ADR-010 D1, ADR-platform-layer-v1):
+# `openat2` with `RESOLVE_BENEATH`, safe. Already in every build through
+# `polling`, with the same features.
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 
 # **No build dependencies, and that is the point** (ADR-002 D4). This crate used
 # to build the Stage 0 compiler to lower its own `src/*.nika`, which meant Cargo

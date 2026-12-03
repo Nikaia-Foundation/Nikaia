@@ -1,5 +1,6 @@
 // A name is checked against the root it was given (ADR-108 D1, D3): `.`, a
-// `..` that stays inside and an absolute name inside pass; a `..` out, an
+// `..` that stays inside, one that steps out and back in, an absolute name
+// inside and a link whose absolute target lies inside pass; a `..` out, an
 // absolute name outside, `store2` beside `store` (a string prefix would let
 // it in) and a link pointing out are `Outside`; the joined name, not the
 // resolved one, is used (`gone/../ok.txt` is `NotFound`); a missing root is
@@ -34,15 +35,16 @@ fn main() throws {
     fs::write("outside.txt", scratch, "secret")
     fs::write("store2/near.txt", scratch, "near")
     let top = fs::canonical(".", scratch).to_text()
-    process::run("sh", ["-c", "ln -s ../outside.txt store/link.txt; ln -s ../outside.txt store/out"]; dir: top.clone())
+    process::run("sh", ["-c", "ln -s ../outside.txt store/link.txt; ln -s ../outside.txt store/out; ln -s \"$PWD/store/ok.txt\" store/abs.txt"]; dir: top.clone())
     let root = fs::Root::Dir(f"{top}/store")
     let base = fs::canonical(".", root).to_text()
-    for name in ["ok.txt", "./ok.txt", "sub/deep.txt", "sub/../ok.txt", "../outside.txt", "sub/../../outside.txt", "../store2/near.txt", "link.txt", "gone/../ok.txt"] {
+    for name in ["ok.txt", "./ok.txt", "sub/deep.txt", "sub/../ok.txt", "../outside.txt", "sub/../../outside.txt", "../store2/near.txt", "../store/ok.txt", "link.txt", "abs.txt", "gone/../ok.txt"] {
         println(f"{name}: {checked(name, root)}")
     }
     println(f"<root>/ok.txt: {checked(f"{base}/ok.txt", root)}")
     println(f"<top>/outside.txt: {checked(f"{top}/outside.txt", root)}")
     println(f"<top>/store2/near.txt: {checked(f"{top}/store2/near.txt", root)}")
+    println(f"read abs.txt: {fs::read_to_string("abs.txt", root)}, ../store/ok.txt: {fs::read_to_string("../store/ok.txt", root)}")
     fs::read_to_string("gone/../ok.txt", root) catch { println(f"read gone/../ok.txt: {answer(error)}") }
     let nowhere = fs::Root::Dir(f"{top}/no-such-store")
     println(f"a missing root: {checked("ok.txt", nowhere)}")
