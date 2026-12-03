@@ -1,0 +1,28 @@
+// A rule taking a text value is called with any text: a label, an owned
+// `String` a function returns, a literal, as a function is (Part II 10.8;
+// ADR-grammar-syntax-v1 D12). The value goes in as the `&str` the rule
+// takes, also as the key of a `members` (#3115).
+struct Inner { a: i64, b: i64, }
+grammar G {
+	rule WS = "" -> { }
+	entry rule read -> String = tag:Name ":" k:Key(same(tag)) eof -> { k }
+	entry rule fixed -> String = k:Key("x") eof -> { k }
+	entry rule block[T] -> T = v:Block[T] eof -> { v }
+	rule Name -> String = s:text(L+) -> { s }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	rule Key(tag: String) -> String = t:Name "." k:Name if(t == tag) -> { k }
+	rule KeyEq(tag: String) -> String = t:Name "." k:Name "=" if(t == tag) -> { k }
+	rule Block[S: Struct] -> S = tag:Name ":" m:members[S](KeyEq(same(tag)), Value[_], ",") -> { m }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+fn main() throws {
+	println(G::read("x:x.b"))
+	println(G::fixed("x.c"))
+	let i: Inner = G::block[Inner]("x:x.b=2,x.a=1")
+	println(f"{i.a} {i.b}")
+}
+fn same(t: String) -> String {
+	return t.clone()
+}

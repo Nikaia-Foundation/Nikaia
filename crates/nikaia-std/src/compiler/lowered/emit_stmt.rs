@@ -1249,19 +1249,19 @@ impl EmitState {
         match walk.deferred_streams.remove(&deferred_at) {
             None => { },
             Some(ref call) => {
-                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, at, depth, flow, scope)?;
+                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, at, id_of(iter) as i64, depth, flow, scope)?;
                 return Ok(());
             },
         }
-        self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, depth, flow, scope)?;
+        self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, id_of(iter) as i64, depth, flow, scope)?;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_stmt_for_walked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_stmt_for_walked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, at: i64, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let each = self.emit_stmt_each_walk(world, iter, at, &flow);
-        if each && self.emit_stmt_for_each(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, depth, flow, scope)? { return Ok(()); }
+        if each && self.emit_stmt_for_each(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, key, depth, flow, scope)? { return Ok(()); }
         walk.stream_use = if each || self.facts.pausing_loops.contains(&at) { String::from("is walked by a `for` whose body pauses") } else if flow.caught { String::from("is walked by a `for` inside a `catch`") } else if !flow.can_throw { String::from("is walked by a `for` in a function that doesn't throw") } else if self.facts.timed_loops.contains(&at) { String::from("is walked by a `for` with a time limit") } else { String::from("is walked by a `for` that can't run inside the parser's walk") };
         let fallible = self.facts.fallible_loops.contains(&at);
         let mut each: Vec<String> = vec![];
@@ -1392,7 +1392,7 @@ impl EmitState {
             return Ok(());
         }
         if !viewed && !self.facts.fallible_loops.contains(&at) && !self.facts.timed_loops.contains(&at) && !self.facts.lent_stream_loops.contains(&at) {
-            let copied = self.emit_stmt_loop_copies(world, bindings, at);
+            let copied = self.emit_stmt_loop_copies(world, bindings, key);
             if self.emit_list_for(world, walk, out, host, iter, &bound, allowed, &copied, body, depth, flow, scope)? { return Ok(()); }
         }
         let lent_walk = is_a_place(iter) && !viewed && !self.facts.owned_loops.contains(&at) && !self.facts.timed_loops.contains(&at);
@@ -1420,7 +1420,7 @@ impl EmitState {
         let mut unwrap: Option<String> = None;
         let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
         if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("let {} = {}{}?;", names, lent_item, nikaia_std::block::Text::from(each.join(", ")))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
-        let copied = self.emit_stmt_loop_copies(world, bindings, at);
+        let copied = self.emit_stmt_loop_copies(world, bindings, key);
         let mut opening: Option<String> = None;
         if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
         let mut inside = scope.clone();
@@ -1471,7 +1471,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_stmt_for_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_stmt_for_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, at: i64, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         #[allow(unused_mut)] let mut names: Vec<String> = vec![];
         let mut index: i64 = 0;
         for one in bindings.iter() {
@@ -1490,7 +1490,7 @@ impl EmitState {
         inner.push(&format!("let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {}> = (|| {{ ", scope.channel));
         inner.push(&format!("{}for {} in ::std::iter::once({}).chain(::std::iter::from_fn(|| {{ __nikaia_went_on = true; ::std::option::Option::None }})) ", allowed, bound, one));
         let inside = EmitFlow { returns_out: true, ..flow.inside_a_loop() };
-        let copied = self.emit_stmt_loop_copies(world, bindings, at);
+        let copied = self.emit_stmt_loop_copies(world, bindings, key);
         let opening: Option<String> = if copied == "" { None } else { Some(copied) };
         self.emit_stmt_block_opening_with(world, walk, &mut inner, host, body, depth, inside, scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), opening))?;
         if inner.buf.contains(".await") { return Ok(false); }
@@ -1506,18 +1506,18 @@ impl EmitState {
         out.push(&format!("; match __nikaia_each {{ ::std::option::Option::Some(Ok(::std::option::Option::Some(__nikaia_value))) => return {}, ::std::option::Option::Some(Err(__nikaia_error)) => return Err(__nikaia_error), _ => {{}} }} }}", handed));
         Ok(true)
     }
-    pub(crate) fn emit_stmt_loop_copies(&self, world: &EmitWorld<'_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], at: i64) -> String {
+    pub(crate) fn emit_stmt_loop_copies(&self, world: &EmitWorld<'_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], key: i64) -> String {
         let mut copied: String = String::from("");
         for one in bindings.iter() {
             let one = *one;
-            if self.facts.copied_loop_bindings.contains(&(at, emit_text(world, one))) {
+            if self.facts.copied_loop_bindings.contains(&(key, emit_text(world, one))) {
                 let name = self.emit_stmt_local(&emit_text(world, one));
                 copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = nikaia_std::num::value({});", name, name));
             }
         }
         for one in bindings.iter() {
             let one = *one;
-            if self.facts.copied_view_bindings.contains(&(at, emit_text(world, one))) {
+            if self.facts.copied_view_bindings.contains(&(key, emit_text(world, one))) {
                 let name = self.emit_stmt_local(&emit_text(world, one));
                 copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name));
             }

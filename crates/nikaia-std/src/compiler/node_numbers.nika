@@ -33,29 +33,56 @@ pub struct NodeNumbersExpr {
     pub next: u32,
 }
 
-/// What the walk carries: the next number and the spans given so far.
+/// A copy's alternatives with an id of their own on every node, and each
+/// new number with the number it replaced (`node_numbers_alts_again`).
+pub struct NodeNumbersAgain {
+    pub alts: Vec[GrammarAlt],
+    pub pairs: Vec[(u32, u32)],
+}
+
+/// What the walk carries: the next number and the spans given so far, or,
+/// numbering a copy `again`, the new numbers with the old.
 struct NodeNumbersState {
     next: u32,
     spans: Vec[Span?],
+    again: bool,
+    pairs: Vec[(u32, u32)],
 }
 
 /// Numbers a parsed file's items from `first`.
 pub fn node_numbers_items(items: Vec[Spanned[Item]], first: u32) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: [] }
+    let mut st = NodeNumbersState { next: first, spans: [], again: false, pairs: [] }
     let numbered = numbers_items(items, st)
     return NodeNumbersItems { items: numbered, spans: st.spans, next: st.next }
 }
 
 /// Numbers one parsed expression from `first`.
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { next: first, spans: [] }
+    let mut st = NodeNumbersState { next: first, spans: [], again: false, pairs: [] }
     let numbered = numbers_expr(expr, st)
     return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
+/// **A rule copied once per list of types gives each copy's nodes ids of
+/// their own** (ADR-grammar-typed-read-v2 D1, ADR-340 D2): what the checker
+/// learns of a node is keyed on its id (ADR-383 D4), so two copies sharing
+/// one would type the second's actions by the first's types (#2602). Every
+/// node gets a fresh id; `pairs` holds each with the one it replaced, whose
+/// span the caller gives it.
+pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
+    let mut st = NodeNumbersState { next: 0, spans: [], again: true, pairs: [] }
+    let numbered = numbers_alts(alts, st)
+    return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
+}
+
 /// The next number for a parsed id, with its span recorded; any other id as
-/// it is.
+/// it is. Numbering a copy again, a fresh id for any.
 fn numbers_id(id: node_id::NodeId, mut st: NodeNumbersState) -> node_id::NodeId {
+    if st.again {
+        let made = node_id::NodeId::fresh()
+        st.pairs.push((made.get(), id.get()))
+        return made
+    }
     if !id.is_parsed() {
         return id
     }
@@ -256,8 +283,8 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
         Pattern::Group(pat) => {
             return Pattern::Group(numbers_spanned_pattern(pat, st))
         },
-        Pattern::Call { name, args, config } => {
-            return Pattern::Call { name: name, args: numbers_exprs(args, st), config: numbers_config(config, st) }
+        Pattern::Call { name, generics, args, config } => {
+            return Pattern::Call { name: name, generics: generics.clone(), args: numbers_exprs(args, st), config: numbers_config(config, st) }
         },
         Pattern::Counted { pat, low, high, comma } => {
             let inner = numbers_spanned_pattern(pat, st)

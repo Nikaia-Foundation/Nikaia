@@ -1022,7 +1022,7 @@ pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::Interne
             derived_maybe((spec.merge).as_ref(), 0, words, scan);
             derived_settings(&spec.config, 0, words, scan);
         },
-        Pattern::Call { name, args, config } => {
+        Pattern::Call { name, args, config, .. } => {
             let name = *name;
             scan.values.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             derived_all(args, 0, words, scan);

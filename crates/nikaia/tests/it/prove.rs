@@ -1092,11 +1092,20 @@ fn an_integer_comptime_binding_is_its_value() {
 /// build has (ADR-321 D19): one build-time directory for the file, under Cargo's scratch
 /// directory.
 fn checked_building(source: &str) -> nikaia::check::Checked {
+    checked_building_under(source, &[])
+}
+
+/// The same under a program's `[trust]` (ADR-trust-v1 D1), as the manifest
+/// reader writes it (`stdin`, `args`, `files`, `files:DIR`).
+fn checked_building_under(source: &str, table: &[&str]) -> nikaia::check::Checked {
     let build_time_dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("claims-run");
     let reads = nikaia::assets::Reads::at(&build_time_dir).building_in(&build_time_dir);
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let mut library = Ledger::parse(STD).expect("std's ledger");
+    let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
+    nikaia_std::compiler::trust::trust_sources(&mut library, &table);
+    // The program's own contracts follow the same `[trust]`.
+    let own = Ledger::infer_package(&[&parsed], &library);
     nikaia::check::check_against(
         &parsed,
         &[],
@@ -1243,7 +1252,7 @@ fn a_callee_that_reads_the_arguments_or_does_io_is_not_run() {
                   }\n\
                   \n\
                   fn counted(n: i64) -> i64 {\n\
-                  \x20   return cli::args(trusted: true).len() + n\n\
+                  \x20   return cli::args().len() + n\n\
                   }\n\
                   \n\
                   fn main() throws {\n\
@@ -1253,7 +1262,14 @@ fn a_callee_that_reads_the_arguments_or_does_io_is_not_run() {
                   \x20   assert(c > 1)\n\
                   \x20   println(f\"{a} {c}\")\n\
                   }\n";
-    let held = held_building(source);
+    // The program's `[trust]` names the command line (ADR-trust-v1 D1), so
+    // the claim about `counted(1)` is one the compiler checks as any other.
+    let held: Vec<nikaia::prove::Held> = checked_building_under(source, &["args"])
+        .facts
+        .claims
+        .into_values()
+        .filter_map(|c| c.held)
+        .collect();
     let [AtRunTime(io), AtRunTime(args)] = held.as_slice() else {
         panic!("{held:#?}");
     };

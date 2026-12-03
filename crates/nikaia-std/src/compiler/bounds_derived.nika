@@ -1588,7 +1588,7 @@ fn derived_pattern(
 			derived_maybe(spec.merge, 0, words, scan)
 			derived_settings(spec.config, 0, words, scan)
 		},
-		Pattern::Call { name, args, config } => {
+		Pattern::Call { name, args, config, .. } => {
 			scan.values.insert(words.resolve(name).clone())
 			derived_all(args, 0, words, scan)
 			derived_settings(config, 0, words, scan)

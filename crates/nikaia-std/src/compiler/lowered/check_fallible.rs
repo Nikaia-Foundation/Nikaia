@@ -50,7 +50,6 @@ impl CheckState {
         if signature.config.is_empty() { return; }
         #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
         for option in lowered_options(contract) {
-            if contract.provenance.is_some() && option.name == "trusted" { continue; }
             if option.default.starts_with("\"") && a_plain_string(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("String::from({})", option.default)));
                 continue;

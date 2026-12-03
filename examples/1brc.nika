@@ -8,6 +8,12 @@
 // To parse on every core, add `user-parallelism = "yes"` under `[build]` in
 // nikaia.toml; for timing, also `opt-level = 3` under `[build.x86_64-linux]`.
 // Name the project `brc`, not `1brc`: a package name cannot start with a digit.
+// The operator chooses the command line and the measurements, so its
+// nikaia.toml says so (ADR-trust-v1 D1, D2):
+//
+//     [trust]
+//     args = true
+//     files = true
 //
 // Shows: a `grammar` that describes the whole file, a parallel `par_fold`,
 // names that are slices of a memory-mapped file rather than copies, and a
@@ -151,18 +157,19 @@ impl Summary {
 // ---------------------------------------------------------------------------
 
 fn main() throws {
-    // The command line is untrusted too (ADR-399 D1); `trusted: true` says
-    // the challenge's runner chose it, so the maps keep the fast hash (D3).
-    let path = cli::args(trusted: true).nth(1) ?? "measurements.txt"
+    // The command line is untrusted too (ADR-399 D1); `args = true` under
+    // `[trust]` in the manifest says the challenge's runner chose it, so the
+    // maps keep the fast hash (ADR-trust-v1 D1).
+    let path = cli::args().nth(1) ?? "measurements.txt"
 
     // `fs::map` maps the file into memory instead of reading it, so a file of
     // many gigabytes is never copied, and every station name points into it.
     // No `async` or `await` is written: I/O does not block, and the code reads
     // straight through. `catch` runs its block when the call fails, with the
-    // failure named `error`. A file is untrusted unless the call says who
-    // wrote it: `trusted: true` says this one is the challenge's own
-    // measurements, so the stations' map takes the fast hash (ADR-365 D2).
-    let data = fs::map(path, fs::Root::Anywhere; trusted: true) catch {
+    // failure named `error`. A file is untrusted unless the manifest says who
+    // wrote it: `files = true` under `[trust]` says these are the challenge's
+    // own measurements, so the stations' map takes the fast hash.
+    let data = fs::map(path, fs::Root::Anywhere) catch {
         eprintln(f"cannot open {path}: {error}")
         return
     }

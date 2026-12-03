@@ -14,7 +14,7 @@ throws = ["io::IoError"]
 locks = true
 panics = true
 places = true
-trusted = ["cli::args at main.nika:60"]
+trusted = ["[trust] args = true", "cli::args at main.nika:60 (args)"]
 signature = "()"
 
 [fn."summary"]

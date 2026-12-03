@@ -41,7 +41,7 @@ throws = ["io::IoError"]
 locks = true
 panics = true
 places = true
-trusted = ["io::read_to_string at main.nika:155", "cli::args at main.nika:169"]
+trusted = ["[trust] args = true", "[trust] stdin = true", "io::read_to_string at main.nika:156 (stdin)", "cli::args at main.nika:170 (args)"]
 signature = "()"
 
 [fn."report_fragment"]

@@ -1010,13 +1010,17 @@ fn a_private_struct_that_holds_a_pub_struct_compiles_in_both_programs() {
 #[test]
 fn a_grammar_rule_type_takes_the_hasher_the_package_fills() {
     let example = include_str!("../../../../examples/access-log/src/main.nika");
-    // The log is read as a file the program vouches for (ADR-365 D2), so the
-    // package fills its maps with trusted keys and the rule's type is `Fast`.
+    // The log is read from a variable of the environment no CGI host fills
+    // (ADR-397 D1), the operator's, so the package fills its maps with
+    // trusted keys and the rule's type is `Fast`. (A file is the operator's
+    // only under the program's `[trust]`, ADR-trust-v1 D1, which this
+    // lowering of one package does not resolve.)
     let source = example
-        .replace("cli::args().nth(1)", "cli::args(trusted: true).nth(1)")
+        .replace("use std::fs\nuse std::cli\n", "use std::env\n")
+        .replace("cli::args().nth(1) ?? \"access.log\"", "\"access.log\"")
         .replace(
-            "fs::map(path, fs::Root::Anywhere)",
-            "fs::map(path, fs::Root::Anywhere; trusted: true)",
+            "fs::map(path, fs::Root::Anywhere) catch {\n        eprintln(f\"cannot open {path}: {error}\")",
+            "env::var(\"ACCESS_LOG\") ?? {\n        eprintln(f\"no {path} in ACCESS_LOG\")",
         )
         .replace(
             "fn main() throws {",

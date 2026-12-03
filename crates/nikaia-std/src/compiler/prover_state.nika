@@ -662,10 +662,10 @@ impl ProverState {
             // **A word of the command line has three ways out** (ADR-399
             // D2, D3): the guard, taking it as a parameter of `main`, whose
             // preconditions are checked where the words arrive, or the
-            // marker that says the operator chose them.
+            // `[trust]` line that says the operator chose them (ADR-trust-v1).
             let from_the_command_line = (scope.sources[first]?.clone() ?? "") == "cli::args"
             let help = if from_the_command_line {
-                f"{guard} Or take the word as a parameter of `main`: an `assert` about it there is checked where the words arrive (ADR-cli-v1 D4). Or write `cli::args(trusted: true)` where the operator chooses the command line."
+                f"{guard} Or take the word as a parameter of `main`: an `assert` about it there is checked where the words arrive (ADR-cli-v1 D4). Or write `args = true` under `[trust]` in the program's nikaia.toml where the operator chooses the command line."
             } else {
                 guard
             }
