@@ -34,7 +34,7 @@ pub mod template;
 use winnow_grammar::Symbol;
 
 use crate::assets::Reads;
-use crate::ast::{Block, Expr, Span, Spanned, Stmt, Type};
+use crate::ast::{Expr, Span, Type};
 use crate::parser::Parsed;
 use crate::refused;
 
@@ -871,26 +871,6 @@ impl<'p> Emitter<'p> {
             written,
         )
     }
-
-    // --- Statements and expressions ---
-
-    /// Whether a **branch of an `overlap`** can pause
-    /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D6).
-    ///
-    /// A walk and not a lookup, because the question is about *this statement*
-    /// and the answers the ledger and the checker give are keyed one by callee
-    /// and one by statement. Both are consulted here: a free call by the key it
-    /// resolves to, a method call by what the checker said about the statement
-    /// it stands in - which is the same pair of sources `call` and the method
-    /// arm use, asked ahead of time.
-    ///
-    /// It was ADR-292's, for the pair the compiler chose to overlap; D1
-    /// withdrew that and D6 asks the same question about a branch the
-    /// programmer chose.
-    fn branch_pauses(&self, stmt: &Spanned<Stmt>) -> bool {
-        self.s
-            .branch_pauses(&self.world, &stmt.node, stmt.span.at() as i64)
-    }
 }
 
 /// What `tools/emit_contracts.nika` asks of the parsed file and the analyses
@@ -1049,41 +1029,12 @@ pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet
     nikaia_std::compiler::emit_tables::emit_tables_package_borrowing(&views)
 }
 
-/// **Which branches an `overlap` starts first**, for `--overlaps`
-/// ([ADR-292](../../../docs/specification/adr/adr-292.md) D6).
-///
-/// The report is `contracts::order`'s and the answer is the emitter's: whether a
-/// branch can pause is the ledger's `sync` column and the checker's answers
-/// about method calls, and no analysis in that file may reach for either
-/// (ADR-292b, which is why nothing in that file takes a build setting). So
-/// it is handed over as a function, closed over an emitter built exactly as the
-/// one that will lower the program.
-pub fn branch_starts_first<'p>(
-    parsed: &'p Parsed,
-    build: Build,
-    contracts: &crate::contracts::Ledger,
-) -> impl Fn(&Spanned<Stmt>) -> bool + 'p + use<'p> {
-    let emitter = Emitter::with_contracts(
-        parsed,
-        &[],
-        build,
-        crate::contracts::Provenance::Trusted,
-        contracts.clone(),
-        &crate::contracts::Ledger::blank(),
-        // This asks whether a branch pauses, which no file a build read can
-        // change — so D1's default is the honest answer here.
-        &Reads::none(),
-        None,
-        None,
-    );
-    move |stmt| emitter.branch_pauses(stmt)
-}
-
 /// **Every task an `async` form starts**, for `--overlaps`
 /// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md) D32): the
 /// report is `tools/order.nika`'s; what it reads is the check's record of each
 /// task's wait point and group, and whether a task pauses, both the emitter's
-/// (ADR-292b), so it is handed an emitter built as `branch_starts_first`'s.
+/// (ADR-292b), so it is handed an emitter built as the one that will lower
+/// the program.
 pub fn task_report(
     parsed: &Parsed,
     source: &str,
@@ -1125,12 +1076,6 @@ pub fn task_report(
             },
             &mut |call: &Expr| emitter.s.task_pauses(&emitter.world, call),
         )
-}
-
-pub(crate) fn visit_block<'a>(block: &'a Block, f: &mut impl FnMut(&'a Expr)) {
-    for expr in nikaia_std::compiler::emit_walk::visited_in_block(block) {
-        f(expr);
-    }
 }
 
 /// **An `f"…"` as the format string the language below reads**

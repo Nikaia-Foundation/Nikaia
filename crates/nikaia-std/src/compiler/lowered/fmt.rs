@@ -276,7 +276,7 @@ pub(crate) fn fmt_joins(before: &[FmtToken], line: &[FmtToken]) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn fmt_head(word: &str) -> bool { matches!(word, "fn" | "pub" | "if" | "else" | "for" | "while" | "loop" | "match" | "struct" | "enum" | "impl" | "trait" | "grammar" | "rule" | "entry" | "test" | "select" | "overlap" | "seq" | "extern" | "unsafe" | "async" | "mod" | "bench" | "frame" | "describe" | "}") }
+pub(crate) fn fmt_head(word: &str) -> bool { matches!(word, "fn" | "pub" | "if" | "else" | "for" | "while" | "loop" | "match" | "struct" | "enum" | "impl" | "trait" | "grammar" | "rule" | "entry" | "test" | "select" | "extern" | "unsafe" | "async" | "mod" | "bench" | "frame" | "describe" | "}") }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

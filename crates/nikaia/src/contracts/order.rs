@@ -56,7 +56,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use std::collections::BTreeSet;
 
-use crate::ast::{Expr, Spanned, Stmt};
+use crate::ast::{Expr, Stmt};
 use crate::parser::Parsed;
 
 use super::Ledger;
@@ -159,55 +159,3 @@ pub(super) fn names_in_block(
 ) {
     nikaia_std::compiler::names::names_in_block(block, &parsed.interner, out);
 }
-
-/// **Every `overlap { … }` block in a program, and what it was allowed**
-/// ([ADR-292](../../../docs/specification/adr/adr-292.md) D3).
-///
-/// The answer to *"did these branches actually run together"*, which is the
-/// question a language without an `allow_parallel` owes its user. Nothing prints
-/// it on its own: it is asked for (`--overlaps`), because a compiler that
-/// volunteered a paragraph per block would be noise in exactly the programs that
-/// are fine.
-///
-/// **It used to be a report about pairs the compiler chose**, and D1 withdrew
-/// that choice — statements run in the order they are written. So the report is
-/// about the blocks the *programmer* wrote, and what it has to say is the thing
-/// the source does not show: **which branches are started first** (D6). A block
-/// whose branches meet on anything never reaches here, because `NK2104` refused
-/// the program.
-pub fn overlap_report(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    pauses: Pauses<'_>,
-) -> String {
-    // The report is `tools/order.nika`'s (#125); the blocks a body holds are
-    // found by the emitter's walk, and whether a branch pauses is its answer.
-    nikaia_std::compiler::order::overlap_report(
-        &parsed.program.items,
-        &parsed.interner,
-        &nikaia_std::compiler::threads::Walking {
-            own,
-            library,
-            into: super::send::Destination::Ours,
-        },
-        &mut |body: &crate::ast::Block| {
-            let mut blocks = Vec::new();
-            crate::emit::visit_block(body, &mut |expr| {
-                if let Expr::Overlap(block, _) = expr {
-                    blocks.push(block.clone());
-                }
-            });
-            blocks
-        },
-        &mut |stmt: &Spanned<Stmt>| pauses(stmt),
-    )
-}
-
-/// Whether a branch can pause, which is what decides the starting order (D6).
-///
-/// A function and not a lookup here, because no switch and no build setting may
-/// reach this file (ADR-292b): the answer is the *emitter's*, read off the
-/// ledger's `sync` column and the checker's answers about method calls, and no
-/// analysis in this file may reach for either.
-pub type Pauses<'a> = &'a dyn Fn(&Spanned<Stmt>) -> bool;

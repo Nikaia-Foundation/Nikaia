@@ -1,4 +1,3 @@
-this program writes no `overlap { … }` block.
 main: 2 `par_iter` calls
     par_iter 1, line 10: `let quick: Vec[i64] = xs.par_iter().map(fn(x) { x * 2 }).collect()`
         runs        in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)

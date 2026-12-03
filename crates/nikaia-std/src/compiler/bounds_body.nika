@@ -3,8 +3,8 @@
 // **What a loop's body does, as the aggressive bounds and overflow walk asks
 // it** (ADR-prover-walk-v1 D1, ADR-prover-found-facts-v1 D1), moved from the compiler's `bounds` (ADR-294, #125):
 // whether a `break` leaves the loop from its body, which lists a turn pushes
-// onto exactly once, and which names a lambda, a task, an `overlap` branch or
-// a `select` arm changes or hands on - a name the walk may not keep a fact
+// onto exactly once, and which names a lambda, a task or a
+// `select` arm changes or hands on - a name the walk may not keep a fact
 // about, since what runs there runs when it likes.
 //
 // Each is a question asked of every statement and expression in a body, so
@@ -74,7 +74,7 @@ fn turn_jumps(body: ref Block, words: ref winnow_grammar::InternerContext) -> i6
     return found.count
 }
 
-/// **The names a lambda, a task, an `overlap` branch or a `select` arm in
+/// **The names a lambda, a task or a `select` arm in
 /// `body` changes or hands on**: what it assigns (through an index or a
 /// field to the name under them), a method's receiver, and a call's
 /// arguments that are names.
@@ -524,7 +524,7 @@ fn tally_here(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_gr
 }
 
 /// The expression, then each expression and each block directly inside it.
-/// A lambda, a task, an `overlap` and a `select` arm's body are deferred, and
+/// A lambda, a task and a `select` arm's body are deferred, and
 /// a question about this loop's own `break` does not look inside a lambda or
 /// a task.
 fn tally_expr(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_grammar::InternerContext, mut tally: Tally) {
@@ -630,7 +630,6 @@ fn tally_expr(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_gr
         },
         Expr::Block(b, _) => tally_block(b, ask, deferred, words, tally),
         Expr::AsyncGroup(b, _, _, _, _) => tally_block(b, ask, deferred, words, tally),
-        Expr::Overlap(b, _) => tally_block(b, ask, true, words, tally),
         Expr::Unsafe(b, _) => tally_block(b, ask, deferred, words, tally),
         Expr::Closure { body, .. } => tally_block(body, ask, true, words, tally),
         else => {},

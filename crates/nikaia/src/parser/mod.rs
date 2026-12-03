@@ -1634,8 +1634,7 @@ grammar! {
         // already decided that what follows is a member: after `::` and after
         // `.`. No construct begins in either position, so a reserved word there
         // is a name whatever it is elsewhere - which is what lets `Self::dsl`
-        // (ADR-grammar-build-time-v1 D12) and `scope.spawn fn { … }` (Part II 12.5) keep their
-        // spellings.
+        // (ADR-grammar-build-time-v1 D12) keep its spelling.
         //
         // Everywhere a name is *declared* or stands on its own, `NAME` is what
         // the grammar uses, and that is where the list bites.
@@ -3681,23 +3680,17 @@ grammar! {
             e:primary_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
         rule primary_expr_bare -> Expr =
-            sp:spawn_expr -> { sp }
-          | a:async_expr -> { a }
+            a:async_expr -> { a }
           | d:dsl_block_expr -> { d }
           | d:dsl_from_expr -> { d }
           | i:if_expr -> { i }
           | m:match_expr -> { m }
-          // Before `struct_lit` and `path_expr`, and both orders matter: a PEG
-          // keeps the first alternative that matches, so `seq { … }` would
-          // otherwise be read as a struct literal called `seq` - its statements
-          // taken for shorthand fields - or as a variable followed by a block
-          // of its own, which is the trap the `while` rule records.
-          | o:overlap_expr -> { o }
-          // Its pair ([ADR-292](../../../../docs/specification/adr/adr-292.md)
-          // D4), and here for the same reason: a keyword and a braced body,
-          // which a PEG would read as a struct literal called `select`.
+          // Before `struct_lit` and `path_expr`: a keyword and a braced body,
+          // which a PEG keeps the first alternative of, would otherwise be read
+          // as a struct literal called `select`
+          // ([ADR-292](../../../../docs/specification/adr/adr-292.md) D4).
           | s:select_expr -> { s }
-          // Part III 15.1's other half, and it sits here for `overlap`'s reason
+          // Part III 15.1's other half, and it sits here for `select`'s reason
           // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D3): a
           // keyword and a block, which a PEG would otherwise read as a struct
           // literal called `unsafe`. `unsafe` is a reserved word now, so it
@@ -3995,7 +3988,7 @@ grammar! {
         // ([ADR-301](../../../../docs/specification/adr/adr-301.md) D4). What is
         // absent is absent for that one reason and the list is short enough to
         // give in full: `struct_lit`, `block_expr`, `if_expr`, `match_expr`,
-        // `overlap_expr`, a `dsl … { … } eod` and a `spawn`, whose lambda is a
+        // a `dsl … { … } eod` and an `async(detached)`, whose lambda is a
         // brace. Each of them is written in a head by putting it in parentheses,
         // which `paren_expr` takes a whole `expr` inside (D2).
         //
@@ -4101,7 +4094,7 @@ grammar! {
 
         // **Part I 8.1.2: `async`, the prefix that starts a task**
         // ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md)
-        // D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D22). `async(detached) fn { … }` is `spawn fn { … }` (D13),
+        // D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D22). `async(detached) fn { … }` is a free task (D13),
         // so it parses into `Expr::Spawn`, and a lambda that names an argument
         // meets `NK2103` there. `async e` (`async fn { … }` its lambda form,
         // and the statement `expr_stmt` reads) is `Expr::Async`, `async { … }`
@@ -4266,32 +4259,6 @@ grammar! {
         rule OPT_WITHIN = "within" not(ident)
         rule OPT_RACE = "race" not(ident)
         rule OPT_ADMISSION = "admission" not(ident)
-
-        // **Part I 8.2: `spawn fn { … }`, and that is the one spelling.**
-        //
-        // It used to be `spawn ( expr )`, which the specification called a bug
-        // in the parser rather than a second form - so `spawn` takes the
-        // trailing lambda of 5.3, the same rule every other lambda position
-        // takes, and there is one lambda form in the language.
-        //
-        // The parenthesised form is kept as a `fail` and not as an alternative,
-        // because programs were written against it: the arm reaches further
-        // than the lambda arm can at a `(`, so a reader gets the sentence
-        // rather than *"expected `fn`"*.
-        rule spawn_expr -> Expr =
-            KW_SPAWN body:trailing_lambda -> {
-                Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async: false, child: false, deferred: false, within: nikaia_std::block::Boxed::new(None), admission: nikaia_std::block::Boxed::new(None), id: NodeId::parsed() }
-            }
-          | KW_SPAWN "(" fail("`spawn` takes a lambda. Write `spawn fn { … }`.") -> {
-                Expr::Spawn {
-                    body: nikaia_std::block::Boxed::new(Expr::Closure {
-                        params: Vec::new(),
-                        mutable: Vec::new(),
-                        body: Block { stmts: Vec::new() }, id: NodeId::parsed()
-                    }),
-                    written_async: false, child: false, deferred: false, within: nikaia_std::block::Boxed::new(None), admission: nikaia_std::block::Boxed::new(None), id: NodeId::parsed()
-                }
-            }
 
         // Part II, 10.2: a named grammar run over an input, which is a call now
         // Part II, 10.5: a DSL block ends with `} eod`, and the end cannot be
@@ -4560,14 +4527,12 @@ grammar! {
         rule KW_MATCH = "match" not(ident)
         rule KW_MUT = "mut" not(ident)
         rule KW_NULL = "null" not(ident)
-        rule KW_OVERLAP = "overlap" not(ident)
         rule KW_PAR_FOLD = "par_fold" not(ident)
         rule KW_PUB = "pub" not(ident)
         rule KW_RETURN = "return" not(ident)
         rule KW_RULE = "rule" not(ident)
         rule KW_SELECT = "select" not(ident)
         rule KW_SELF = "self" not(ident)
-        rule KW_SPAWN = "spawn" not(ident)
         rule KW_STRUCT = "struct" not(ident)
         rule KW_SYNC = "sync" not(ident)
         rule KW_THROW = "throw" not(ident)
@@ -4666,14 +4631,8 @@ grammar! {
             KW_MATCH -> { 0 }
           | KW_MUT -> { 0 }
           | KW_NULL -> { 0 }
-          // **`overlap` left this list**
-          // ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md)):
-          // `async { … }` is the group now. Its construct still parses, keyword
-          // first in `primary_expr_bare`, until #991 removes it; as a name it is
-          // free.
           | KW_PUB -> { 0 }
           | KW_RETURN -> { 0 }
-          | KW_SPAWN -> { 0 }
           | KW_STRUCT -> { 0 }
           | KW_SYNC -> { 0 }
           | KW_THROW -> { 0 }
@@ -4829,26 +4788,13 @@ grammar! {
         rule block_expr -> Expr =
             b:block -> { Expr::Block(b, NodeId::parsed()) }
 
-        // Part I 8.1.1: `seq { … }` states an order the compiler cannot see
-        // (ADR-292 D7). The statements inside keep the order they were written
-        // in, whatever their touch sets say - which is why it is a block and
-        // not an attribute on a statement: what it constrains is a *sequence*.
-        //
-
-        // Part I 8.1.2: `overlap { … }`, where each statement is a branch
-        // (ADR-292 D2). The same shape `seq` has, and deliberately so - both are
-        // a keyword and a block, and the difference is entirely in what they
-        // mean.
-        rule overlap_expr -> Expr =
-            KW_OVERLAP b:block -> { Expr::Overlap(b, NodeId::parsed()) }
-
         // Part II 12.4: `select { … }`, where each **arm** is a branch and the
         // first to finish wins ([ADR-292](../../../../docs/specification/adr/adr-292.md)
         // D1).
         //
-        // Not a block, which is the difference from `overlap` one rule up and
-        // the whole of why this costs a keyword: an arm binds a name and then
-        // runs a block, and no function parameter can be given that shape.
+        // Not a block: an arm binds a name and then runs a block, and that is
+        // the whole of why this costs a keyword, since no function parameter
+        // can be given that shape.
         rule select_expr -> Expr =
             KW_SELECT "{" arms:select_arm+ "}" -> {
                 Expr::Select(arms, NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), false)
@@ -4918,15 +4864,15 @@ grammar! {
         // `Summary::new` is a path; `println(...)` a call; `acc` a variable.
         //
         // The trailing lambda belongs here as well as on a method (Kap 5.3):
-        // `access_all(a, b) fn(x, y) { … }` (Part II, 12.3) and `task::scope
-        // fn(s) { … }` (Part II, 12.7) are calls whose last argument stands
+        // `access_all(a, b) fn(x, y) { … }` (Part II, 12.3) is a call whose
+        // last argument stands
         // outside the parentheses, and without this the lambda is a statement
         // of its own and the call is made with one argument fewer - which
         // type-checks in Rust often enough to be a different program rather
         // than an error.
         //
         // A lambda with no parentheses before it is the *only* argument, so
-        // `task::scope fn(s) { … }` is a call even though `task::scope` on its
+        // `tasks::run fn(s) { … }` is a call even though `tasks::run` on its
         // own is a path. Nothing else can follow a path here, so the optional
         // lambda cannot take a `{` that belonged to something else: it has to
         // start with the keyword `fn`.

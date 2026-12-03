@@ -8,7 +8,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "anonymous_constructors.nika" = "d16687668d90e194dba2753efc81129fcd42ed87e3419bf5ef5cd7b3ee84ec0c"
-"async_groups.nika" = "7b0151a3ed6d90d18af03b47507f4f64fc8e1e401094acbd33ad1ec4b9e80ada"
+"async_groups.nika" = "70b757a7be0cd8b1747216152f916ff7be7340868f6272c7a20053532636c97c"
 "bits.nika" = "9fe954a60b2700a10591cb3d6998c1e5c12641d7d39818a0dd6aa342de9892f9"
 "borrowed_subject.nika" = "69f3f5817f127269c4534ebd4cf56fe1a33d05b90a099f7aa784462f21704e37"
 "byte_literals.nika" = "c6004771e803b6fff00b2e1ab74d3d8cddf212b525dbd3c3bb356a780e6b7831"

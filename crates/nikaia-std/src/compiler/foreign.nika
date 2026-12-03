@@ -51,7 +51,7 @@ pub enum Seen {
     /// Something else that runs what nobody can name: a `dsl` statement, or a
     /// call of something that is not a name (`calls::callee_of`'s `Opaque`).
     Opaque { span: Span },
-    /// An `overlap` or a `select`, which joins on the executor and so pauses
+    /// A `select`, which joins on the executor and so pauses
     /// whatever it stands in (ADR-292 D16).
     Joins { construct: String, span: Span },
 }
@@ -172,7 +172,6 @@ fn expression_paths(expr: ref Expr, span: ref Span, names: ref winnow_grammar::I
     match expr {
         Expr::Spawn { .. } => found.seen.push(Seen::Spawn { span: span.clone() }),
         Expr::Dsl { .. } => found.seen.push(Seen::Opaque { span: span.clone() }),
-        Expr::Overlap(_, _) => found.seen.push(Seen::Joins { construct: "overlap", span: span.clone() }),
         Expr::Select(_, _, _, _, _, _) => found.seen.push(Seen::Joins { construct: "select", span: span.clone() }),
         // An `async` form waits for the tasks it starts (ADR-288 D1, D32, as
         // ADR-async-v7 cites them), so a body holding one is not `sync`.
@@ -320,7 +319,6 @@ fn expression_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext,
         Expr::Block(block, _) => block_names(block, names, unaliased, holes_of, root_at, found),
         Expr::AsyncGroup(block, _, _, _, _) => block_names(block, names, unaliased, holes_of, root_at, found),
         Expr::Unsafe(block, _) => block_names(block, names, unaliased, holes_of, root_at, found),
-        Expr::Overlap(block, _) => block_names(block, names, unaliased, holes_of, root_at, found),
         Expr::Closure { body, .. } => block_names(body, names, unaliased, holes_of, root_at, found),
         Expr::Call { func, args, config, .. } => {
             expression_blocks(func, names, unaliased, holes_of, root_at, found)

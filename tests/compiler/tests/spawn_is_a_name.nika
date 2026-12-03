@@ -1,0 +1,13 @@
+// `spawn` is no reserved word any more (ADR-async-v7 D39, #991): `spawn fn { … }`
+// is gone, `async(detached) fn { … }` starts that task, so a function, a
+// parameter and a local may be named `spawn`.
+
+fn spawn(spawn: i64) -> i64 {
+    return spawn * 2
+}
+
+fn main() throws {
+    let spawn = spawn(4)
+    let h = async(detached) fn { spawn + 1 }
+    println(f"{spawn} {h.join()}")
+}

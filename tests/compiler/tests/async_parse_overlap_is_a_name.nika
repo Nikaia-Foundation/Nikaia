@@ -1,5 +1,5 @@
 // `overlap` left the reserved words (ADR-async-v7): a program may name a
-// value so, and `overlap { … }` still parses and runs until #991 removes it.
+// value so, beside the `async` form that replaced `overlap { … }`.
 
 fn sum(xs: Vec[i64]) -> i64 {
     let mut s = 0

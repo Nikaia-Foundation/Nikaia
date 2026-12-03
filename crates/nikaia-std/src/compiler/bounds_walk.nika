@@ -311,7 +311,7 @@ struct BoundsWalk {
 	/// little its elements take - only the upper bound depends on memory. Its
 	/// upper bound is its type's (`typed`, ADR-prover-walk-v1 D13).
 	floors: collections::BTreeMap[String, i64],
-	/// Names a lambda, a task or an `overlap` branch changes: they may change
+	/// Names a lambda, or a task changes: they may change
 	/// whenever one runs, so no fact is kept about them anywhere.
 	pinned: collections::BTreeSet[String],
 	/// Whole numbers that are never negative anywhere in the body.
@@ -11086,7 +11086,6 @@ fn bounding_expr(
 		// Not entered: a lambda or a task may run at any later moment.
 		Expr::Closure { .. } => {},
 		Expr::Spawn { .. } => {},
-		Expr::Overlap(_, _) => {},
 		Expr::Select(_, _, _, _, _, _) => {},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			bounding_derived_call(
@@ -12598,7 +12597,6 @@ fn changed_in_expr(
 		},
 		Expr::Block(b, _) => changed_in_block(b, context, words, out),
 		Expr::AsyncGroup(b, _, _, _, _) => changed_in_block(b, context, words, out),
-		Expr::Overlap(b, _) => changed_in_block(b, context, words, out),
 		Expr::Unsafe(b, _) => changed_in_block(b, context, words, out),
 		Expr::Closure { body, .. } => changed_in_block(body, context, words, out),
 		else => {},

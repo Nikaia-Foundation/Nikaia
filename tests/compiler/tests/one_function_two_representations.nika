@@ -24,7 +24,7 @@ fn main() throws {
     let a = total(local)
     let crossing = Shared([4, 5])
     let c = crossing
-    let h = spawn fn() { c.len() }
+    let h = async(detached) fn { c.len() }
     let n = h.join()
     let b = total(crossing)
     println(f\"{a} {b} {n}\")

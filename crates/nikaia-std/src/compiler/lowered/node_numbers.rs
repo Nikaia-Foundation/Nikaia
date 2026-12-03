@@ -431,10 +431,6 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let admission2 = numbers_maybe_expr(admission, st);
             return Expr::AsyncGroup(numbers_block(block, st), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(limit2), nikaia_std::block::Boxed::new(admission2));
         },
-        Expr::Overlap(block, id) => {
-            let id2 = numbers_id(id, st);
-            return Expr::Overlap(numbers_block(block, st), id2);
-        },
         Expr::Select(arms, id, policy, within, limit, raced) => {
             let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit);
             let id2 = numbers_id(id, st);

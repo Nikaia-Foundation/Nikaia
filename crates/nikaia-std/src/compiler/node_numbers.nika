@@ -526,10 +526,6 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
             let admission2 = numbers_maybe_expr(admission, st)
             return Expr::AsyncGroup(numbers_block(block, st), id2, within2, limit2, admission2)
         },
-        Expr::Overlap(block, id) => {
-            let id2 = numbers_id(id, st)
-            return Expr::Overlap(numbers_block(block, st), id2)
-        },
         Expr::Select(arms, id, policy, within, limit, raced) => {
             let id2 = numbers_id(id, st)
             let policy2 = numbers_maybe_expr(policy, st)

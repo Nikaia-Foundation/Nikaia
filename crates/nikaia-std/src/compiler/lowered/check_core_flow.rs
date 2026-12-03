@@ -227,53 +227,6 @@ pub(crate) fn check_core_flow_unsafe<H: CheckHost>(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_branch<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, span: &Span) -> Ty {
-    match stmt {
-        Stmt::Expr(value) => { return check_core_expr(state, world, host, value, span); },
-        _ => { check_core_stmt(state, world, host, stmt, span); },
-    }
-    Ty::Unknown
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_overlap<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, whole: &Expr, block: &Block, span: &Span) -> Ty {
-    let in_a_loop = state.flow.loops > 0;
-    let caught = state.flow.caught_overlap;
-    state.flow.caught_overlap = false;
-    state.scope.push(vec![]);
-    let mut parts: Vec<Ty> = vec![];
-    let mut ranges: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for stmt in block.stmts.iter() {
-        let saved = state.enter_boundary("`overlap` branch");
-        let from = state.changed.len() as i64;
-        let ty = check_core_flow_branch(state, world, host, &stmt.node, &stmt.span);
-        ranges.push((from, state.changed.len() as i64));
-        state.leave_boundary(&saved);
-        parts.push(ty);
-    }
-    state.scope.pop();
-    let mut changed_by: Vec<collections::BTreeSet<String>> = vec![];
-    changed_by.reserve(ranges.iter().size_hint().0); for (from, to) in ranges.iter() {
-        let from = nikaia_std::num::value(from);let to = nikaia_std::num::value(to);
-        let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut at = from;
-        while at < to {
-            let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.changed, nikaia_std::index::at(at))).to_string());
-            if state.binding(&name).is_some() { names.insert(name); }
-            at = at + 1;
-        }
-        changed_by.push(names);
-    }
-    state.branches_meet_on_nothing(world, block, &changed_by);
-    let mut meet = false;
-    for names in changed_by.iter() { if !names.is_empty() { meet = true; } }
-    state.an_overlap_replaced(world, whole, block, &parts, in_a_loop || meet, caught, span);
-    Ty::Tuple(parts)
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_select_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, binding: Option<winnow_grammar::Symbol>, raced: Ty) -> Vec<CheckLocal> {
     let name = match binding { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let id = state.a_new_binding();

@@ -460,7 +460,6 @@ pub(crate) fn holds_throw(expr: &Expr, bound: bool) -> bool {
         Expr::Throw(_, _) => true,
         Expr::Block(block, _) => diverts_within(&block.stmts, bound),
         Expr::AsyncGroup(block, _, _, _, _) => diverts_within(&block.stmts, bound),
-        Expr::Overlap(block, _) => diverts_within(&block.stmts, bound),
         Expr::If { then_branch, else_branch, .. } => diverts_within(&then_branch.stmts, bound) || else_diverts((else_branch).as_ref(), bound),
         Expr::Match { arms, .. } => an_arm_throws(arms, bound),
         _ => false,
@@ -477,82 +476,9 @@ pub(crate) fn an_arm_throws(arms: &[MatchArm], bound: bool) -> bool {
     false
 }
 
-pub fn overlap_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, overlaps_in: &mut impl FnMut(&Block) -> Vec<Block>, pauses: &mut impl FnMut(&Spanned<Stmt>) -> bool) -> String {
-    let mut out: String = String::from("");
-    for item in items.iter() {
-        match &item.node {
-            Item::Fn { .. } => { block_report(&item.node, None, names, walking, &mut *overlaps_in, &mut *pauses, &mut out); },
-            Item::Impl { target, methods, .. } => {
-                let owner: Option<String> = Some(nikaia_std::block::Text::from(names.resolve(target.name).to_string()));
-                for method in methods.iter() { block_report(&method.node, (owner).as_deref(), names, walking, &mut *overlaps_in, &mut *pauses, &mut out); }
-            },
-            _ => { },
-        }
-    }
-    if out.is_empty() { out.push_str("this program writes no `overlap { … }` block.\n"); }
-    out
-}
-
-pub(crate) fn block_report(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, overlaps_in: &mut impl FnMut(&Block) -> Vec<Block>, pauses: &mut impl FnMut(&Spanned<Stmt>) -> bool, out: &mut String) {
-    match item {
-        Item::Fn { name, body, .. } => {
-            let name = *name;
-            let own_name = function_name(names, name);
-            let key = keyed(target, &own_name);
-            for block in overlaps_in(body) { one_block_report(&key, &block, names, walking, &mut *pauses, out); }
-        },
-        _ => { },
-    }
-}
-
 pub(crate) fn keyed(target: Option<&str>, own_name: &str) -> String {
     let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(own_name.to_string()) };
     format!("{}::{}", owner, own_name)
-}
-
-pub(crate) fn one_block_report(key: &str, block: &Block, names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, pauses: &mut impl FnMut(&Spanned<Stmt>) -> bool, out: &mut String) {
-    if block.stmts.is_empty() { return; }
-    let mut operations: Vec<Operation> = vec![];
-    let mut present: Vec<bool> = vec![];
-    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    lines.reserve(block.stmts.iter().size_hint().0); for stmt in block.stmts.iter() {
-        let answer = accounted_beside(&stmt.node, names, walking);
-        let named = match answer {
-            Accounted::Operation(ref operation) => nikaia_std::block::Text::from(operation.callee.to_string()),
-            _ => String::from("…"),
-        };
-        match answer {
-            Accounted::Operation(ref operation) => {
-                operations.push(operation.clone());
-                present.push(true);
-            },
-            _ => {
-                operations.push(Operation { binds: None, mentions: collections::BTreeSet::new(), reaches: vec![], callee: String::from("") });
-                present.push(false);
-            },
-        }
-        let when = if pauses(stmt) { "started first" } else { "runs while they wait" };
-        lines.push(format!("    {} {}", padded_right(when, 22), named));
-    }
-    let count = block.stmts.len() as i64;
-    let refused = first_refused(&operations, &present);
-    if refused.is_empty() { out.push_str(&format!("{}: an `overlap` of {} branches, which meet on nothing\n", key, count)); } else { out.push_str(&refused_header(key, count, &operations, &refused)); }
-    for line in lines.iter() {
-        out.push_str(line);
-        out.push('\n');
-    }
-}
-
-pub(crate) fn first_refused(operations: &[Operation], present: &[bool]) -> Vec<i64> {
-    for i in 0..operations.len() as i64 { for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..operations.len() as i64 { if *nikaia_std::index::get(&present, (i) as usize) && *nikaia_std::index::get(&present, nikaia_std::index::at(j)) && !verdict(unsafe { nikaia_std::proven::read(&operations, (i) as usize) }, unsafe { nikaia_std::proven::read(&operations, (j) as usize) }).is_overlap() { return vec![i, j]; } } }
-    vec![]
-}
-
-pub(crate) fn refused_header(key: &str, count: i64, operations: &[Operation], pair: &[i64]) -> String {
-    let first = *unsafe { nikaia_std::proven::read(&pair, (0) as usize) } + 1;
-    let second = *nikaia_std::index::get(&pair, 1) + 1;
-    let why = verdict(nikaia_std::index::get(&operations, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&pair, (0) as usize) })), nikaia_std::index::get(&operations, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&pair, (1) as usize) }))).why();
-    format!("{}: an `overlap` of {} branches, and branches {} and {} may not run together - {}\n", key, count, first, second, why)
 }
 
 pub(crate) fn padded_right(text: &str, width: i64) -> String {
@@ -701,7 +627,6 @@ pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dy
                     if !inner.stmts.is_empty() { walk.groups.insert(id_of(each) as i64, unsafe { nikaia_std::proven::read(&inner.stmts, (nikaia_std::proven::sub::<i64>(inner.stmts.len() as i64, 1)) as usize) }.span.end as i64); }
                 },
                 Expr::Unsafe(inner, _) => { tasks_in_block(inner, walk, &mut &mut *pauses); },
-                Expr::Overlap(inner, _) => { tasks_in_block(inner, walk, &mut &mut *pauses); },
                 Expr::If { then_branch, else_branch, .. } => {
                     tasks_in_block(then_branch, walk, &mut &mut *pauses);
                     let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue };

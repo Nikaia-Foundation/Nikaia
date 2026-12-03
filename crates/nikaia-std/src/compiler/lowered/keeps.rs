@@ -419,7 +419,6 @@ pub(crate) fn keeps_blocks_in(expr: &Expr, interner: &winnow_grammar::InternerCo
         Expr::Block(block, _) => { keeps_block(block, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::AsyncGroup(block, _, _, _, _) => { keeps_block(block, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Unsafe(block, _) => { keeps_block(block, interner, &mut &mut *holes_of, context, own, library, walk); },
-        Expr::Overlap(block, _) => { keeps_block(block, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Closure { body, .. } => { keeps_block(body, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);

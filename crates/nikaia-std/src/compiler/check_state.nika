@@ -928,9 +928,6 @@ pub struct CheckState {
     /// ([ADR-235](../../docs/specification/adr/adr-235.md) D2). `None`
     /// elsewhere.
     pub in_parallel: i64?,
-    /// **The parallel context is a task of `task::scope`** (Part II 12.7)
-    /// rather than a `par_iter()` walk: the same rules, said of a task.
-    pub scoped_task: bool,
     /// **The parallel context is a `par_iter` chain's `map`, `filter` or
     /// `for_each`**, whose lambda may pause (ADR-async-v7 D24): `NK2209` is
     /// not asked there, and a pausing lambda runs one task per element.

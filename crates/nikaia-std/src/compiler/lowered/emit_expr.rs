@@ -340,7 +340,6 @@ impl EmitState {
                 if !only_checked_assumes { out.push("unsafe "); }
                 self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?;
             },
-            Expr::Overlap(block, _) => { self.emit_core_overlap(world, walk, out, host, block, depth, &flow, scope)?; },
             Expr::Select(arms, _, policy, within, limit, raced) => {
                 let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
                 if raced { self.emit_core_race(world, walk, out, host, node, arms, (policy).as_ref(), (within).as_ref(), (limit).as_ref(), depth, &flow, scope)?; } else { self.emit_core_select(world, walk, out, host, arms, depth, flow, scope)?; }

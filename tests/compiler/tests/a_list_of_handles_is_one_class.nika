@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 comptime PROGRAM: ref String = "fn main() throws {
     let local = Shared([1])
     let v = [local]
-    let h = spawn fn() { v.len() }
+    let h = async(detached) fn { v.len() }
     let n = h.join()
     println(f\"{n}\")
 }

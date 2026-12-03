@@ -46,7 +46,7 @@ pub(crate) fn raw_sinks_allow_key(table: &str, key: &str) -> Result<(), nikaia_s
 }
 
 pub(crate) fn withdrawn(key: &str) -> &'static str {
-    if key == "ordering" { return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write `overlap { … }`; `--overlaps` shows which branches did"; }
+    if key == "ordering" { return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write them as tasks of an `async` group; `--overlaps` shows which tasks it starts"; }
     ""
 }
 
@@ -672,7 +672,7 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
     if !(said.contains("`ordering`")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"`ordering`\"))", None, &[]) };
     if !(said.contains("no longer supported")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"no longer supported\"))", None, &[]) };
     if !(said.contains("in the order they are written")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"in the order they are written\"))", None, &[]) };
-    if !(said.contains("overlap")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"overlap\"))", None, &[]) };
+    if !(said.contains("async")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"async\"))", None, &[]) };
     if !(!said.contains("expected one of")) { nikaia_std::abort::assertion_failed("assert(!said.contains(\"expected one of\"))", None, &[]) };
     Ok(())
 }

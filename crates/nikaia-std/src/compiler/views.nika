@@ -1713,7 +1713,6 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
         Expr::Block(block, _) => block_mentions(unit, asked, here, block),
         Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
         Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-        Expr::Overlap(block, _) => block_mentions(unit, asked, here, block),
         Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
         // An arm holds both: what is raced is an expression, and what runs if
         // it wins is a block (ADR-292 D12).
@@ -1937,7 +1936,6 @@ fn descend(unit: ref Unit, asked: ref Asked, node: ref Expr, span: ref Span, own
         Expr::Block(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
         Expr::AsyncGroup(block, _, _, _, _) => walk_block(unit, asked, block, false, own_buffer, here),
         Expr::Unsafe(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
-        Expr::Overlap(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
         Expr::Closure { body, .. } => walk_block(unit, asked, body, false, own_buffer, here),
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
@@ -2404,7 +2402,6 @@ fn rsrc_passes_whole(node: ref Expr) -> bool {
         Expr::Block(_, _) => true,
         Expr::AsyncGroup(_, _, _, _, _) => true,
         Expr::Unsafe(_, _) => true,
-        Expr::Overlap(_, _) => true,
         Expr::If { .. } => true,
         Expr::Match { .. } => true,
         Expr::Coalesce { .. } => true,
@@ -2453,7 +2450,6 @@ fn rsrc_eval_node(unit: ref Unit, asked: ref Asked, here: ref Here, known: ref c
         Expr::Block(block, _) => rsrc_block(unit, asked, here, known, own_buffer, block, flow),
         Expr::AsyncGroup(block, _, _, _, _) => rsrc_block(unit, asked, here, known, own_buffer, block, flow),
         Expr::Unsafe(block, _) => rsrc_block(unit, asked, here, known, own_buffer, block, flow),
-        Expr::Overlap(block, _) => rsrc_block(unit, asked, here, known, own_buffer, block, flow),
         Expr::If { cond, then_branch, else_branch, .. } => rsrc_if(unit, asked, here, known, own_buffer, cond, then_branch, else_branch, flow),
         Expr::Match { value, arms, .. } => rsrc_match(unit, asked, here, known, own_buffer, value, arms, flow),
         Expr::Closure { body, .. } => rsrc_closure(unit, asked, here, known, own_buffer, body, flow),

@@ -134,7 +134,6 @@ pub(super) fn hollow() -> Box<CheckState> {
         next_binding: 1 << 40,
         handed_over: None,
         in_parallel: None,
-        scoped_task: false,
         pausing_walk: false,
         inside_unsafe: false,
         repeats: Vec::new(),

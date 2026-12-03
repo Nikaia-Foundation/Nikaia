@@ -13,7 +13,6 @@
 //! what stays here needs the order of a program's output, files, a runtime
 //! configuration, a build switch, the checker or the emitted Rust.
 use crate::common;
-use nikaia::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -27,14 +26,7 @@ fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    // `spawn`, `overlap` and `task::scope` stay accepted, with the deprecation
-    // warnings NK2123-NK2125 (ADR-async-v7 D39), until they are removed; these
-    // tests are about what a task means, so the warnings are left out.
-    check::check(&parsed, &own, &library)
-        .findings
-        .into_iter()
-        .filter(|f| !matches!(f.code_str(), "NK2123" | "NK2124" | "NK2125"))
-        .collect()
+    check::check(&parsed, &own, &library).findings
 }
 
 fn lower(source: &str) -> String {
@@ -263,22 +255,6 @@ fn a_shared_handle_into_a_task_is_not_refused() {
     );
 }
 
-/// The parenthesised `spawn ( … )` says what happened to it.
-///
-/// Part I 8.2 called it *"a bug in the parser and not a second form"*, and
-/// programs were written against it — so the arm stays, as a sentence rather
-/// than as an alternative.
-#[test]
-fn the_parenthesised_form_says_what_happened_to_it() {
-    let source = "fn main() { spawn(1) }";
-    let refused = parse_to_ast(source).expect_err("refused");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let message = nikaia::diagnostics::render_finding(finding, "app.nika", source);
-    assert!(message.contains("`spawn` takes a lambda"), "{message}");
-    assert!(message.contains("spawn fn"), "{message}");
-}
-
 /// The emitted Rust has no closure in it, and that is the decision.
 ///
 /// A task's body may **pause**, and a body is a **block** rather than something
@@ -441,60 +417,4 @@ fn data_a_kept_child_took_and_the_program_used_again_is_refused() {
         "{:?}",
         taken[0]
     );
-}
-
-/// **A scope with a task that pauses polls it, and pauses itself** (ADR-328
-/// D10): the scope is made where it is opened, its function is an `async`
-/// block, and the call is awaited; the pausing task is handed to the scope.
-#[test]
-fn a_scope_with_a_pausing_task_is_awaited_and_polls_it() {
-    let source = "use std::task\n\
-                  use std::time\n\
-                  fn main() throws {\n\
-                  \x20   let data = [1, 2, 3]\n\
-                  \x20   task::scope fn(s) {\n\
-                  \x20       s.spawn fn { println(f\"{data.len()}\") catch { } }\n\
-                  \x20       s.spawn fn {\n\
-                  \x20           time::sleep(5.millis())\n\
-                  \x20           println(f\"{data[0]}\") catch { }\n\
-                  \x20       }\n\
-                  \x20   }\n\
-                  }";
-    let sequential = lower_at(source, "no");
-    let parallel = lower_at(source, "yes");
-    assert!(
-        sequential.contains("{ let s = &nikaia_std::task::PausedScope::<")
-            && sequential.contains(">::new(); nikaia_std::task::scope_paused(s, async {"),
-        "{sequential}"
-    );
-    assert!(
-        sequential.contains("s.spawn_paused(nikaia_std::task::plain_paused(async || {"),
-        "{sequential}"
-    );
-    assert!(sequential.contains("}).await }?;"), "{sequential}");
-    assert!(
-        sequential.contains("async fn __nikaia_main"),
-        "{sequential}"
-    );
-    assert!(
-        parallel.contains("nikaia_std::task::scope_paused_on_pool(s, async {"),
-        "{parallel}"
-    );
-}
-
-/// **One written scope, two lowerings** (Part II 12.7): the pool's twin at
-/// `yes`, where the tasks run on every core.
-#[test]
-fn the_switch_decides_where_a_scopes_tasks_run() {
-    let source = "use std::task\n\
-                  fn main() throws {\n\
-                  \x20   let data = [1, 2, 3]\n\
-                  \x20   task::scope fn(s) {\n\
-                  \x20       s.spawn fn { println(f\"{data.len()}\") }\n\
-                  \x20   }\n\
-                  }";
-    let sequential = lower_at(source, "no");
-    let parallel = lower_at(source, "yes");
-    assert!(sequential.contains("task::scope::<_, "), "{sequential}");
-    assert!(parallel.contains("task::scope_on_pool::<_, "), "{parallel}");
 }

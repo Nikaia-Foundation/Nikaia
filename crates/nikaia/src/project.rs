@@ -3199,24 +3199,19 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         let (program, settings, library) = (self.program, self.settings, self.library);
         let unit = &program.units[at as usize];
         match kind {
-            // The `overlap { … }` blocks, then the tasks `async` forms start
-            // (ADR-async-v7 D32).
+            // The tasks `async` forms start (ADR-async-v7 D32).
             "overlaps" => {
-                crate::contracts::order::overlap_report(
-                    &unit.parsed,
-                    &program.contracts,
-                    library,
-                    &crate::emit::branch_starts_first(
-                        &unit.parsed,
-                        settings.build,
-                        &program.contracts,
-                    ),
-                ) + &crate::emit::task_report(
+                let tasks = crate::emit::task_report(
                     &unit.parsed,
                     &unit.source,
                     settings.build,
                     &program.contracts,
-                )
+                );
+                if tasks.is_empty() {
+                    "this program starts no task.\n".into()
+                } else {
+                    tasks
+                }
             }
             "sharing" => crate::contracts::sharing::report(
                 &unit.parsed,

@@ -10,29 +10,6 @@ pub(crate) fn check_not_pure_because(contract: &FnContract) -> Option<&'static s
     None
 }
 
-pub(crate) fn check_walks_clash(earlier: &Accounted, later: &Accounted) -> Option<Verdict> {
-    match earlier {
-        Accounted::Operation(first) => match later {
-            Accounted::Operation(second) => {
-                let verdict = verdict(first, second);
-                if verdict.is_overlap() { return None; }
-                Some(verdict)
-            },
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-pub(crate) fn check_walks_shared(changed_by: &[collections::BTreeSet<String>], mentioned: &[collections::BTreeSet<String>], i: i64, j: i64) -> Option<(String, bool)> {
-    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(i))).iter() {
-        if (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
-        if (*unsafe { nikaia_std::proven::read(&mentioned, (j) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
-    }
-    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).iter() { if (*unsafe { nikaia_std::proven::read(&mentioned, (i) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); } }
-    None
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckWalksTask {
     pub(crate) span: Span,
@@ -492,54 +469,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn branches_meet_on_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, changed_by: &[collections::BTreeSet<String>]) {
-        for stmt in block.stmts.iter() {
-            match &stmt.node {
-                Stmt::Let { names, .. } => {
-                    let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                    bound.reserve(names.iter().size_hint().0); for name in names.iter() {
-                        let name = *name;
-                        bound.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
-                    }
-                    let name = nikaia_std::block::Text::from(bound.join("`, `"));
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: format!("A branch of an `overlap` can't declare `{}`.", name), notes: vec![String::from("Each statement in the block runs as its own branch, and the block's value is their results in the order they're written.")], help: Some(format!("Take the value from the block instead: `let ({}, …) = overlap {{ … }}`.", name)), labels: vec![], edit: None });
-                },
-                _ => { },
-            }
-        }
-        let mut operations: Vec<Accounted> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        operations.reserve(block.stmts.iter().size_hint().0); for stmt in block.stmts.iter() { operations.push(accounted_beside(&stmt.node, world.words, &Walking { own: world.own, library: world.library, into: Going::Ours })); }
-        let mut mentioned: Vec<collections::BTreeSet<String>> = vec![];
-        mentioned.reserve(block.stmts.iter().size_hint().0); for stmt in block.stmts.iter() {
-            let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-            match &stmt.node {
-                Stmt::Expr(value) => { names_in(value, world.words, &mut names); },
-                Stmt::Let { value, .. } => { names_in(value, world.words, &mut names); },
-                _ => { },
-            }
-            mentioned.push(names);
-        }
-        for i in 0..operations.len() as i64 {
-            for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..operations.len() as i64 {
-                let shared = check_walks_shared(changed_by, &mentioned, i, j);
-                if shared.is_some() {
-                    let (name, both) = nikaia_std::index::or(shared, || ("".into(), false.into()));
-                    let note = if both { format!("Both change `{}`.", name) } else { format!("One changes `{}`, and the other reads it.", name) };
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.span.clone(), code: String::from("NK2104"), message: String::from("These two branches can't run at the same time."), notes: vec![note, String::from("`overlap` runs its branches at once, so a binding one changes can't be touched by the other.")], help: Some(String::from("If they should run in order, write them as ordinary statements.")), labels: vec![], edit: None });
-                    break;
-                }
-                let clash = check_walks_clash(unsafe { nikaia_std::proven::read(&operations, (i) as usize) }, unsafe { nikaia_std::proven::read(&operations, (j) as usize) });
-                if clash.is_some() {
-                    let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
-                    let why = capitalised(&verdict.why());
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.span.clone(), code: String::from("NK2104"), message: String::from("These two branches can't run at the same time."), notes: vec![format!("{}.", why), String::from("`overlap` runs its branches at once, so they can't depend on each other.")], help: Some(String::from("If they should run in order, write them as ordinary statements.")), labels: vec![], edit: None });
-                    break;
-                }
-            }
-        }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn tasks_meet_on_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, group: i64) {
         let mut count = 0;
         for (_, wait) in self.facts.async_waits.iter() {
@@ -734,7 +663,6 @@ pub(crate) fn check_walks_form(expr: &Expr) -> &'static str {
         Expr::Spawn { .. } => "starts a task",
         Expr::Async(_, _, _, _) => "starts a task",
         Expr::Select(_, _, _, _, _, _) => "waits in a `select`",
-        Expr::Overlap(_, _) => "runs an `overlap`",
         Expr::Dsl { .. } => "runs a `dsl` block",
         Expr::Asm { .. } => "runs `unsafe` code",
         Expr::Unsafe(_, _) => "runs `unsafe` code",

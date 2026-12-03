@@ -6589,7 +6589,6 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
         },
         Expr::Closure { .. } => { },
         Expr::Spawn { .. } => { },
-        Expr::Overlap(_, _) => { },
         Expr::Select(_, _, _, _, _, _) => { },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -7453,7 +7452,6 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
         },
         Expr::Block(b, _) => { changed_in_block(b, context, words, out); },
         Expr::AsyncGroup(b, _, _, _, _) => { changed_in_block(b, context, words, out); },
-        Expr::Overlap(b, _) => { changed_in_block(b, context, words, out); },
         Expr::Unsafe(b, _) => { changed_in_block(b, context, words, out); },
         Expr::Closure { body, .. } => { changed_in_block(body, context, words, out); },
         _ => { },

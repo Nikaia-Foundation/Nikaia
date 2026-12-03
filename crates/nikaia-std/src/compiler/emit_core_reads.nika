@@ -5,8 +5,8 @@
 // lives long enough (`?.` receivers, an owned receiver under a view, an index
 // that reads what the write borrows), a comparison against a length, the
 // receiver of a method call, a call of a field that holds a function, a read
-// through the brackets, and the two constructs that run branches at once,
-// `overlap` and `select`. Methods of `EmitState`, `emit_core_*[H: EmitHost]`;
+// through the brackets, and the construct that races its arms, `select` and
+// `async(race)`. Methods of `EmitState`, `emit_core_*[H: EmitHost]`;
 // the Rust method of the same name is a one-line stub. `expr` and
 // `block_opening_with` stay host methods until U10.
 
@@ -855,190 +855,6 @@ impl EmitState {
         return self.channel_of(world, joined, true, "'_", "'static", false)
     }
 
-    /// **`overlap { .. }`** - Part I 8.1.2, ADR-292 D2 and D6. Each statement is a
-    /// branch, each branch an `async` block, and `task::overlap<n>` polls all of
-    /// them in one pass. The branches that can pause are handed over first (D6),
-    /// and the value goes back into written order (D2).
-    fn emit_core_overlap[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, block: ref Block, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        let count = block.stmts.len()
-        if count < 2 {
-            throw EmitRefused { message: "An `overlap` block needs at least two branches to run at the same time.", at: flow.statement }
-        }
-        if count > 8 {
-            throw EmitRefused { message: f"This `overlap` block has {count} branches, but at most 8 are supported.", at: flow.statement }
-        }
-        // D6: the branches that can pause, in written order among themselves,
-        // then the ones that cannot.
-        let mut pauses: Vec[bool] = []
-        let mut any_fails = false
-        for stmt in block.stmts {
-            pauses.push(self.branch_pauses(world, stmt.node, stmt.span.start as i64))
-            match stmt.node {
-                Stmt::Expr(value) => {
-                    if self.branch_can_fail(world, stmt.span.start as i64, value) {
-                        any_fails = true
-                    }
-                },
-                else => {}
-            }
-        }
-        let mut order: Vec[i64] = []
-        for k in 0..<count {
-            if pauses[k] {
-                order.push(k)
-            }
-        }
-        for k in 0..<count {
-            if !pauses[k] {
-                order.push(k)
-            }
-        }
-        // **D5: a branch whose failure is uncaught fails the block, and the first
-        // in written order wins.** All or none: a branch that cannot fail is
-        // wrapped in `Ok` too. **Or handled at the block itself** (D18).
-        let fallible = (flow.can_throw || flow.handled_here) && any_fails
-        // **Whose channel the branches travel in** (D19): the function's where
-        // the failure leaves it, the set the branches throw where a `catch` on
-        // the block handles it.
-        let mut channel = scope.channel.clone()
-        if flow.handled_here {
-            let branches = emit_branch_values(block)
-            channel = self.emit_read_joined_channel(world, branches)
-        }
-        // **Each branch settles what it parks, where a value with a cleanup may
-        // die in this function** (ADR-297 D3, ADR-292 D10).
-        let mut queued = false
-        let mut wrapper: String = ""
-        if self.facts.settle_fns.contains_key(scope.function) {
-            queued = true
-            let failing = self.facts.settle_fns.get(scope.function) ?? false
-            let kind = emit_settle_kind(host.overlaps_user_code())
-            if failing && fallible && channel == "std::boxed::Box<dyn std::error::Error>" {
-                wrapper = f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>"
-            } else {
-                wrapper = f"nikaia_std::cleanup::branch::<{kind}, _, _>"
-            }
-        }
-        let pad = "    ".repeat(depth)
-        let inner = "    ".repeat(depth + 1)
-        let mut reordered = false
-        for at in 0..<count {
-            if order[at] != at {
-                reordered = true
-            }
-        }
-        let bound = reordered || fallible
-        if bound {
-            out.push("{\n")
-            out.push(inner)
-            out.push(f"// ADR-292 D6: started in this order, answered in the written one.\n{inner}")
-            out.push("let (")
-            for at in 0..<count {
-                if at > 0 {
-                    out.push(", ")
-                }
-                out.push(f"__nikaia_branch_{at}")
-            }
-            out.push(") = ")
-        }
-        out.push(f"nikaia_std::task::overlap{count}(\n")
-        let mut extra = 0
-        if bound {
-            extra = 1
-        }
-        let body = "    ".repeat(depth + 1 + extra)
-        for from in order {
-            let mut k = 0
-            for stmt in block.stmts {
-                if k == from {
-                    self.emit_read_branch(world, walk, out, host, stmt, body, fallible, queued, wrapper, channel, depth, flow, scope)
-                }
-                k += 1
-            }
-        }
-        out.push("    ".repeat(depth + extra))
-        out.push(")")
-        // **A pause of a gated main line starts the waiting tasks** (ADR-async-v7
-        // D37): the read's wait is one, as a call's is.
-        let pause = emit_async_pause(walk)
-        if !bound {
-            out.push(pause)
-            return
-        }
-        out.push(f"{pause};\n{inner}")
-        // **The branches become one outcome in `std`** (ADR-292 D18): `combine<n>`
-        // takes them in written order and answers the first `Err` among them
-        // (D5).
-        if fallible {
-            out.push(f"nikaia_std::task::combine{count}(")
-        } else {
-            out.push("(")
-        }
-        // Written order out of start order: branch `written` was handed over at
-        // the position `order` has it, so that is the name it came back under.
-        for written in 0..<count {
-            if written > 0 {
-                out.push(", ")
-            }
-            let mut at = 0
-            for position in 0..<count {
-                if order[position] == written {
-                    at = position
-                }
-            }
-            out.push(f"__nikaia_branch_{at}")
-        }
-        out.push(")")
-        // **And the `?` is one, on the block** - unless the handler is right
-        // here, in which case the `match` around this takes the outcome apart.
-        if fallible && !flow.handled_here {
-            out.push("?")
-        }
-        out.push(f"\n{pad}}}")
-    }
-
-    /// One branch of an `overlap`, as an `async` block.
-    fn emit_read_branch[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, stmt: ref Spanned[Stmt], body: ref String, fallible: bool, queued: bool, wrapper: ref String, channel: ref String, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        out.push(body)
-        out.push("async { ")
-        // A branch's own statement, as an expression. A plain flow for the reason
-        // a lambda's body gets one: a `return` inside a branch would leave the
-        // branch, and `catch` is how D5 says a branch handles its own failure. A
-        // branch is still inside this function, so a nested vehicle in one names
-        // the same channel (ADR-292 D17).
-        let inside = EmitFlow::plain() with { can_throw: fallible, statement: stmt.span.start as i64 }
-        let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: scope.channel.clone() }
-        match stmt.node {
-            Stmt::Expr(value) => {
-                if queued {
-                    out.push(f"{wrapper}(async {{ ")
-                }
-                if fallible {
-                    // **The enclosing function's channel** (ADR-292 D2), because
-                    // the `?` below converts into it.
-                    out.push(f"Ok::<_, {channel}>(")
-                }
-                let st = out.mark()
-                self.emit_expr(world, walk, out, host, value, depth + 1, inside, inside_scope)
-                out.record(stmt.span, st)
-                if fallible {
-                    out.push(")")
-                }
-                if queued {
-                    if wrapper.contains("branch_after") {
-                        out.push(f" }}, &\"{scope.origin}\").await")
-                    } else {
-                        out.push(" }).await")
-                    }
-                }
-            },
-            else => {
-                throw EmitRefused { message: "Each branch of an `overlap` has to be an expression.", at: flow.statement }
-            }
-        }
-        out.push(" },\n")
-    }
-
     /// **`select { .. }`** - Part II 12.4, ADR-292 D12 and D13. Each arm's
     /// expression becomes an `async` block, `task::race<n>` polls all of them in
     /// one pass, and what comes back says **which** arm won; the construct
@@ -1052,8 +868,8 @@ impl EmitState {
         if count > 8 {
             throw EmitRefused { message: f"This `select` has {count} arms, but at most 8 are supported.", at: flow.statement }
         }
-        // The same all-or-none the `overlap` writes (D1), and handled at the
-        // block exactly as an `overlap`'s is.
+        // All or none (D1): one channel for every arm where any fails, handled
+        // at the block.
         let mut any_fails = false
         let values = emit_arm_values(arms)
         for arm in arms {
@@ -1074,7 +890,7 @@ impl EmitState {
         for arm in arms {
             out.push(inner)
             out.push("async { ")
-            // A plain flow for the reason an `overlap` branch gets one: a `return`
+            // A plain flow, as a task's body gets one: a `return`
             // written inside the *raced expression* would leave that block. What
             // an arm's **body** does is the function's, and the body is emitted
             // below with the flow it was called with.

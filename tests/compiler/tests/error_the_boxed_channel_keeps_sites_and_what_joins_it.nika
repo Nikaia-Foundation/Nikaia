@@ -20,10 +20,7 @@ fn typed_load() -> String throws {
 }
 
 fn both() -> String throws {
-	let pair = overlap {
-		typed_load()
-		typed_load()
-	}
+	let pair = (async typed_load(), async typed_load())
 	return pair.0 + pair.1
 }
 
@@ -58,24 +55,15 @@ fn main() throws {
 		println(f"full:\n{error.full()}")
 		""
 	}
-	let b = overlap {
-		disk.load()
-		disk.load()
-	} catch {
+	let b = async { (async disk.load(), async disk.load()) } catch {
 		println(f"joined:\n{error.full()}")
 		("", "")
 	}
-	let c = overlap {
-		disk.listed()
-		disk.listed()
-	} catch {
+	let c = async { (async disk.listed(), async disk.listed()) } catch {
 		println(f"lists:\n{error.full()}")
 		("", "")
 	}
-	let d = overlap {
-		disk.missing()
-		disk.load()
-	} catch {
+	let d = async { (async disk.missing(), async disk.load()) } catch {
 		println(f"bare:\n{error.full()}")
 		("", "")
 	}

@@ -5480,7 +5480,6 @@ fn late_expr(expr: ref Expr, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
         Expr::Block(block, _) => late_block(block, leaf, ask, late),
         Expr::AsyncGroup(block, _, _, _, _) => late_block(block, leaf, ask, late),
         Expr::Unsafe(block, _) => late_block(block, false, ask, late),
-        Expr::Overlap(block, _) => late_block(block, false, ask, late),
         Expr::LitInterpolated { parts, .. } => {
             for part in parts {
                 match part {
@@ -6410,7 +6409,6 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
             tier_block(block, ask, walk)
         }
         Expr::Unsafe(block, _) => tier_block(block, ask, walk),
-        Expr::Overlap(block, _) => tier_block(block, ask, walk),
         // A lambda's `return` is the lambda's, not the function's.
         Expr::Closure { body, .. } => {
             let held = walk.result?.clone()
@@ -9258,7 +9256,6 @@ fn tw_lets_expr(mut expr: Expr, job: ref TwLets) {
         Expr::Block(block, _) => tw_lets_block(block, job),
         Expr::AsyncGroup(block, _, _, _, _) => tw_lets_block(block, job),
         Expr::Unsafe(block, _) => tw_lets_block(block, job),
-        Expr::Overlap(block, _) => tw_lets_block(block, job),
         Expr::Closure { body, .. } => tw_lets_block(body, job),
         Expr::Spawn { body, .. } => tw_lets_expr(body, job),
         else => {},
@@ -10832,7 +10829,6 @@ fn hb_ways_out(body: ref Block) -> Vec[ref Expr] {
             Expr::Block(block, _) => out.extend(hb_returns_of(block)),
             Expr::AsyncGroup(block, _, _, _, _) => out.extend(hb_returns_of(block)),
             Expr::Unsafe(block, _) => out.extend(hb_returns_of(block)),
-            Expr::Overlap(block, _) => out.extend(hb_returns_of(block)),
             Expr::If { then_branch, else_branch, .. } => {
                 out.extend(hb_returns_of(then_branch))
                 out.extend(hb_returns_of_maybe(else_branch))

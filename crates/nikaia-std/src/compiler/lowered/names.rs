@@ -80,7 +80,6 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
         Expr::Block(block, _) => { names_in_block(block, words, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { names_in_block(block, words, out); },
         Expr::Unsafe(block, _) => { names_in_block(block, words, out); },
-        Expr::Overlap(block, _) => { names_in_block(block, words, out); },
         Expr::Closure { body, .. } => { names_in_block(body, words, out); },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {

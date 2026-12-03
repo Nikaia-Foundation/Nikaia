@@ -71,11 +71,10 @@ impl CheckState {
         self.note_a_pause()
         // **`NK2209` in a lambda that runs on several cores at once** (Part II
         // 12.6, ADR-235 D2): a core is not given up, so a pause there holds one
-        // for as long as the wait takes. **A pausing task of `task::scope` is
-        // polled by the scope itself** (ADR-328 D10), so it is not refused here,
-        // **nor is a `par_iter` chain's `map`, `filter` or `for_each`**, which
-        // runs one task per element when its lambda pauses (ADR-async-v7 D24).
-        if self.in_parallel != null && !self.scoped_task && !self.pausing_walk {
+        // for as long as the wait takes. **A `par_iter` chain's `map`, `filter`
+        // or `for_each` is not refused here**: it runs one task per element when
+        // its lambda pauses (ADR-async-v7 D24).
+        if self.in_parallel != null && !self.pausing_walk {
             let mut parallel: Vec[String] = ["Only the lambda of a `par_iter()` chain's `map`, `filter` or `for_each` may pause, and runs one task per element; this one runs on every core at once, and a core that waits holds up its share of the work, so it must never pause (ADR-async-v7 D29)."]
             if pause.unpromised != null {
                 parallel.push(why.clone())

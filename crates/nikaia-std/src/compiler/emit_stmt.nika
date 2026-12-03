@@ -314,7 +314,7 @@ impl EmitState {
         let rests = walk.async_rests.len()
         // **Statements run in the order they are written** (ADR-292 D1), and no
         // analysis stands between the source and the schedule. A program that
-        // wants overlap writes `overlap { ... }` and has the claim checked
+        // wants overlap writes an `async` group and has the claim checked
         // (D3). One exception no program can tell: an assignment that runs
         // unconditionally is written before the `if`s directly in front of it
         // that neither touch what it touches nor can stop the program
@@ -2299,7 +2299,6 @@ impl EmitState {
             Expr::If { .. } => true,
             Expr::Block(_, _) => true,
             Expr::Unsafe(_, _) => true,
-            Expr::Overlap(_, _) => true,
             else => false,
         }
         if !tail.is_value() && !block_shaped {

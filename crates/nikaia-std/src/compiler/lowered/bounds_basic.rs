@@ -238,7 +238,6 @@ pub(crate) fn counted_blocks(expr: &Expr, over: &[CountedLoop], words: &winnow_g
     match expr {
         Expr::Block(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::AsyncGroup(b, _, _, _, _) => { counted_block(b, &mut copied(over), words, out); },
-        Expr::Overlap(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::Unsafe(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::If { then_branch, else_branch, .. } => {
             counted_block(then_branch, &mut copied(over), words, out);
@@ -546,7 +545,6 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
         Expr::Select(arms, _, _, _, _, _) => seek_select(arms, seek, words),
         Expr::Block(b, _) => seek_block(b, seek, words),
         Expr::AsyncGroup(b, _, _, _, _) => seek_block(b, seek, words),
-        Expr::Overlap(b, _) => seek_block(b, seek, words),
         Expr::Unsafe(b, _) => seek_block(b, seek, words),
         Expr::Closure { body, .. } => seek_block(body, seek, words),
         _ => false,

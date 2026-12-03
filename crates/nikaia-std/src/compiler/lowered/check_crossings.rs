@@ -430,24 +430,6 @@ pub(crate) fn check_crossings_language_impls(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_crossings_a_task_of_a_scope(state: &mut CheckState, args: &[Expr]) {
-    if state.in_parallel.is_none() { state.in_parallel = Some(state.scope.len() as i64); }
-    state.scoped_task = true;
-    if !args.is_empty() { state.facts.scope_tasks.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_crossings_a_scope_that_pauses(state: &mut CheckState, args: &[Expr], paused: &[i64], span: &Span) {
-    if args.is_empty() { return; }
-    let body = id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64;
-    if !paused.contains(&body) { return; }
-    state.facts.paused_scopes.insert(body);
-    state.a_call_that_may_pause("task::scope", true, false, span);
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_entry(state: &CheckState, key: &str, chained: bool) -> Option<FactPausing> {
     if key == "Seq::map" {
         if chained { return Some(FactPausing::Method(String::from("then"))); }
@@ -468,7 +450,6 @@ pub(crate) fn check_crossings_entry(state: &CheckState, key: &str, chained: bool
         return Some(FactPausing::Lent(String::from("sort_by_key")));
     }
     if key == "Entry::or_insert_with" { return Some(FactPausing::Function(String::from("or_insert_with"))); }
-    if key == "task::Scope::spawn" { return Some(FactPausing::Method(String::from("spawn_paused"))); }
     if key == "Entry::and_modify" { return Some(FactPausing::Function(String::from("and_modify"))); }
     None
 }

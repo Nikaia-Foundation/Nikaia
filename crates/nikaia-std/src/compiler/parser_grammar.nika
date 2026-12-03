@@ -129,14 +129,12 @@ grammar ParserGrammar {
         | KW_MATCH -> { }
         | KW_MUT -> { }
         | KW_NULL -> { }
-        | KW_OVERLAP -> { }
         | KW_PAR_FOLD -> { }
         | KW_PUB -> { }
         | KW_RETURN -> { }
         | KW_RULE -> { }
         | KW_SELECT -> { }
         | KW_SELF -> { }
-        | KW_SPAWN -> { }
         | KW_STRUCT -> { }
         | KW_SYNC -> { }
         | KW_THROW -> { }
@@ -182,14 +180,12 @@ grammar ParserGrammar {
     rule KW_MATCH = "match" not(ident) -> { }
     rule KW_MUT = "mut" not(ident) -> { }
     rule KW_NULL = "null" not(ident) -> { }
-    rule KW_OVERLAP = "overlap" not(ident) -> { }
     rule KW_PAR_FOLD = "par_fold" not(ident) -> { }
     rule KW_PUB = "pub" not(ident) -> { }
     rule KW_RETURN = "return" not(ident) -> { }
     rule KW_RULE = "rule" not(ident) -> { }
     rule KW_SELECT = "select" not(ident) -> { }
     rule KW_SELF = "self" not(ident) -> { }
-    rule KW_SPAWN = "spawn" not(ident) -> { }
     rule KW_STRUCT = "struct" not(ident) -> { }
     rule KW_SYNC = "sync" not(ident) -> { }
     rule KW_THROW = "throw" not(ident) -> { }
@@ -234,10 +230,8 @@ grammar ParserGrammar {
           KW_MATCH -> { 0 }
         | KW_MUT -> { 0 }
         | KW_NULL -> { 0 }
-        | KW_OVERLAP -> { 0 }
         | KW_PUB -> { 0 }
         | KW_RETURN -> { 0 }
-        | KW_SPAWN -> { 0 }
         | KW_STRUCT -> { 0 }
         | KW_SYNC -> { 0 }
         | KW_THROW -> { 0 }

@@ -271,12 +271,12 @@ pub struct Pause {
     /// Another package's function that does not pause today and whose source
     /// does not say `sync` (ADR-288 D28).
     pub unpromised: bool,
-    /// An `overlap` or a `select` block rather than a call (ADR-292 D16).
+    /// A `select` block rather than a call (ADR-292 D16).
     pub construct: bool,
 }
 
-/// What `NK2202` says. A construct has no ledger entry to name: an `overlap`
-/// and a `select` hand their branches to the executor and park until they
+/// What `NK2202` says. A construct has no ledger entry to name: a
+/// `select` hands its arms to the executor and parks until they
 /// answer, which is the pause. And a call the callee never promised is not one
 /// *which can pause* - what is missing is a word in the other package, and
 /// that is what the message names.

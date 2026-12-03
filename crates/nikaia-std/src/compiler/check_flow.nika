@@ -182,19 +182,13 @@ pub struct CheckFlow {
     pub guarded: CheckGuarded?,
     /// How many loops are open around the statement, from the nearest boundary.
     pub loops: i64,
-    /// **The `overlap` about to be checked is what a `catch` guards** (#990):
-    /// `(async a(), async b())` hands a branch's failure on where its value is
-    /// read, after the `catch`, so `NK2124`'s edit puts the tuple in a group,
-    /// whose end the `catch` encloses.
-    pub caught_overlap: bool,
     /// **How many right sides of `&&` / `||` stand around the expression**
     /// (#1567): one runs only where its left side lets it, so a divisor the
     /// checker folds to zero there is left to the walk (`NK1207`), which reads
     /// the guard, and is no certain `NK1118`. A branch of an `if` whose
     /// condition folds the other way counts too (#1588).
     pub short_circuited: i64,
-    /// The nearest boundary a jump may not cross (a lambda, a task, an
-    /// `overlap` branch).
+    /// The nearest boundary a jump may not cross (a lambda or a task).
     pub barrier: String?,
     /// **The innermost `async { }` around the expression in this function**
     /// (ADR-async-v7 D9), by its node; a lambda starts again with none.
@@ -662,7 +656,6 @@ impl CheckFlow {
             caught_one: null,
             guarded: null,
             loops: 0,
-            caught_overlap: false,
             short_circuited: 0,
             barrier: null,
             async_group: null,

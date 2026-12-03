@@ -4,7 +4,7 @@
 // #125, #558, E9 unit U1b): the small questions below `expr` that had real
 // Rust left - which `?.` receivers a statement holds first, whether `let xs = []`
 // and `xs.resize(n, v)` are one allocation, which options a call fills in, which
-// sum or named channel a `catch` guards, which branch of an `overlap` pauses,
+// sum or named channel a `catch` guards, which task of an `async` form pauses,
 // the keeps a statement declares, how a map key goes into brackets and what a
 // reflected read stands for. Methods of `EmitState` (and of `EmitWalk` where
 // they read the walk); a function that hands back references into the tree is
@@ -269,18 +269,6 @@ fn emit_resize_args(next: ref Stmt) -> Vec[ref Expr] {
     return out
 }
 
-/// The expressions an `overlap`'s statements are.
-fn emit_branch_values(block: ref Block) -> Vec[ref Expr] {
-    let mut out: Vec[ref Expr] = []
-    for stmt in block.stmts {
-        match stmt.node {
-            Stmt::Expr(value) => out.push(value),
-            else => {},
-        }
-    }
-    return out
-}
-
 /// The expressions a `select`'s arms start.
 fn emit_arm_values(arms: ref Vec[SelectArm]) -> Vec[ref Expr] {
     let mut out: Vec[ref Expr] = []
@@ -346,7 +334,6 @@ impl EmitState {
     /// (ADR-292 D19): the union of its branches'.
     fn emit_joined_set(ref self, world: ref EmitWorld, expr: ref Expr) -> Vec[String]? {
         return match expr {
-            Expr::Overlap(block, _) => call_joined_throws(world.words, world.aliases, self.own_contracts, world.library, emit_branch_values(block)),
             Expr::Select(arms, id, _, within, _, raced) => {
                 // **A `FirstOk` race fails only as `task::AllFailed`** (ADR-async-v7 D44),
                 // and one `within:` bounds as `task::TimedOut` too (D16).
@@ -424,23 +411,6 @@ impl EmitState {
         let contract = self.own_contracts.functions.get(name) ?? return null
         let sum = self.sums.get(contract.fails_with) ?? return null
         return sum.clone()
-    }
-
-    /// Whether a **branch of an `overlap`** can pause (ADR-292 D6): a free
-    /// call by the key it resolves to, a method call by what the checker said
-    /// about the statement it stands in (`at`).
-    pub fn branch_pauses(ref self, world: ref EmitWorld, stmt: ref Stmt, at: i64) -> bool {
-        match stmt {
-            Stmt::Expr(value) => {
-                for each in visited_in_expr(value) {
-                    if self.expr_pauses(world, each) {
-                        return true
-                    }
-                }
-                return false
-            },
-            else => return false,
-        }
     }
 
     /// Whether **a task an `async` form starts** can pause (ADR-async-v7 D20,

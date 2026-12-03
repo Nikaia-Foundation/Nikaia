@@ -988,7 +988,7 @@ pub(crate) fn emit_arg_passing(names: &[String], lent: &[i64]) -> String {
     nikaia_std::block::Text::from(passed.join(", "))
 }
 
-pub(crate) fn emit_call_on_the_pool(key: &str) -> bool { key == "net::serve" || key == "net::Listener::serve" || key == "supervisor::child" || key == "supervisor::run" || key == "task::scope" }
+pub(crate) fn emit_call_on_the_pool(key: &str) -> bool { key == "net::serve" || key == "net::Listener::serve" || key == "supervisor::child" || key == "supervisor::run" }
 
 pub(crate) fn emit_async_holding(hold: &str, start: &str) -> String { format!("{{ let {} = nikaia_std::task::Hold::new(); let __handing = {}.clone(); ({}).holding(__handing) }}", hold, hold, start) }
 
@@ -997,11 +997,6 @@ pub(crate) fn emit_call_tasks_channel(flow: &EmitFlow, scope: &EmitScope) -> Str
     if flow.can_throw { return nikaia_std::block::Text::from(scope.channel.to_string()); }
     if flow.breaks_to >= 0 { return String::from("std::boxed::Box<dyn std::error::Error>"); }
     String::from("nikaia_std::task::Crashed")
-}
-
-pub(crate) fn emit_call_scope_channel(channel: &str) -> String {
-    if channel == "std::boxed::Box<dyn std::error::Error>" { return String::from("nikaia_std::task::Boxed"); }
-    nikaia_std::block::Text::from(channel.to_string())
 }
 
 pub(crate) fn emit_async_wait(gates: &[i64]) -> String {
@@ -1167,33 +1162,12 @@ impl EmitState {
         let read_into = emit_call_read_into(world, func, (walk.read_into).as_deref());
         walk.read_into = None;
         if self.emit_call_special(world, walk, out, host, func, args, config, depth, flow, scope)? { return Ok(()); }
-        if self.opens_a_paused_scope(world, func, args) && self.emit_call_paused_scope(world, walk, out, host, args, depth, &flow, scope)? { return Ok(()); }
         if read_into.is_some() { out.push("nikaia_std::fs::read_to_string_into"); } else { self.emit_expr(world, walk, out, host, func, depth, flow, scope)?; }
         if host.overlaps_user_code() {
             match func {
                 Expr::Path(segments, _) => { if emit_call_on_the_pool(&unaliased_in(world.aliases, &emit_arg_joined(world, segments))) { out.push("_on_pool"); } },
                 _ => { },
             }
-        }
-        let mut tasks: Option<String> = None;
-        let mut valued = false;
-        match func {
-            Expr::Path(segments, _) => {
-                if unaliased_in(world.aliases, &emit_arg_joined(world, segments)) == "task::scope" {
-                    let mut channel = emit_call_tasks_channel(&flow, scope);
-                    if channel != "nikaia_std::task::Crashed" {
-                        let mut owner: String = String::from("");
-                        if channel == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
-                        let tried = EmitScope { tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: owner, ..scope.clone() };
-                        let mut probe = EmitOut::empty();
-                        self.emit_core_args(world, walk, &mut probe, host, &self.emit_call_callee(world, func), args, &self.takes_a_handle_at(world, func), depth, flow, &tried)?;
-                        if !probe.buf.contains('?') { channel = String::from("nikaia_std::task::Crashed"); }
-                    }
-                    out.push(&format!("::<_, {}>", emit_call_scope_channel(&channel)));
-                    tasks = Some(channel);
-                }
-            },
-            _ => { },
         }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
@@ -1214,33 +1188,7 @@ impl EmitState {
         out.push("(");
         let takes = self.takes_a_handle_at(world, func);
         let callee = self.emit_call_callee(world, func);
-        if tasks.is_some() {
-            let channel = nikaia_std::block::Text::from(nikaia_std::index::or(tasks.as_deref(), || "").to_string());
-            let mut owner: String = String::from("");
-            if channel == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
-            let boxed = flow.handled_here && channel == "std::boxed::Box<dyn std::error::Error>";
-            let mut written = false;
-            if channel != "nikaia_std::task::Crashed" && args.len() == 1 {
-                match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-                    Expr::Closure { params, body, .. } => {
-                        if params.len() == 1 {
-                            let named = emit_local_name(&self.facts.comptime_names, &emit_text(world, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }));
-                            out.push(&format!("|{}| {{ let __scope_body: {}<_, {}> = (|| {{ let {} = {}; Ok(", named, self.rust_result(), channel, named, named));
-                            self.emit_call_scope_body(world, walk, out, host, body, depth, &flow, scope, &channel, &owner, false)?;
-                            out.push(&format!(") }})(); {}.settled(__scope_body) }}", named));
-                            written = true;
-                        }
-                    },
-                    _ => { },
-                }
-            }
-            if !written {
-                let inner = EmitScope { tasks_channel: channel, tasks_function: owner, ..scope.clone() };
-                self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, &inner)?;
-            }
-            valued = written;
-            walk.boxed_scope = boxed;
-        } else { self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?; }
+        self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?;
         if read_into.is_some() { out.push(&format!(", {}.take()", nikaia_std::index::or(read_into.as_deref(), || ""))); }
         match func {
             Expr::Variable(name, _) => { let name = *name; self.emit_core_dsl_parameters(world, walk, out, host, &emit_text(world, name), args.len() as i64, config, depth, flow, scope)?; },
@@ -1265,7 +1213,6 @@ impl EmitState {
             out.push(&keep);
         }
         out.push(")");
-        if valued { out.push(".map(nikaia_std::task::valued)"); }
         Ok(())
     }
     pub(crate) fn emit_call_callee(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> String {
@@ -2113,49 +2060,6 @@ impl EmitState {
     pub(crate) fn emit_async_share_before(&self, walk: &mut EmitWalk, out: &mut EmitOut, start: i64, pad: &str) {
         let prelude = match walk.async_share_at.get(&start) { Some(__nikaia_value) => __nikaia_value, None => return };
         out.push(&format!("{}\n{}", prelude, pad));
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_paused_scope<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, args: &[Expr], depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        if args.is_empty() { return Ok(false); }
-        Ok(match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Expr::Closure { params, body, .. } => {
-                if params.len() != 1 { return Ok(false); }
-                let mut made = "PausedScope";
-                let mut run = "scope_paused";
-                if host.overlaps_user_code() {
-                    made = "PausedPoolScope";
-                    run = "scope_paused_on_pool";
-                }
-                let named = emit_local_name(&self.facts.comptime_names, &emit_text(world, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }));
-                let mut channel = emit_call_tasks_channel(&flow, scope);
-                let mut owner: String = String::from("");
-                if channel == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
-                if channel != "nikaia_std::task::Crashed" {
-                    let mut probe = EmitOut::empty();
-                    let tried = EmitScope { changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: nikaia_std::block::Text::from(owner.to_string()), ..EmitScope::plain() };
-                    self.emit_core_block(world, walk, &mut probe, host, body, depth, EmitFlow::plain().at(flow.statement), &tried, &EmitTail::Return)?;
-                    if !probe.buf.contains('?') { channel = String::from("nikaia_std::task::Crashed"); }
-                }
-                let boxed = flow.handled_here && channel == "std::boxed::Box<dyn std::error::Error>";
-                out.push(&format!("{{ let {} = &nikaia_std::task::{}::<{}>::new(); nikaia_std::task::{}({}, async ", named, made, emit_call_scope_channel(&channel), run, named));
-                if channel != "nikaia_std::task::Crashed" {
-                    out.push(&format!("{{ let __scope_body: {}<_, {}> = async {{ let {} = {}; Ok(", self.rust_result(), channel, named, named));
-                    self.emit_call_scope_body(world, walk, out, host, body, depth, &flow, scope, &channel, &owner, true)?;
-                    out.push(&format!(") }}.await; {}.settled(__scope_body) }}", named));
-                    walk.boxed_scope = boxed;
-                    out.push(").await.map(nikaia_std::task::valued) }");
-                    return Ok(true);
-                }
-                let inner = EmitScope { changed: scope.changed.copy_owned(), tasks_channel: channel, tasks_function: owner, ..EmitScope::plain() };
-                self.emit_core_block(world, walk, out, host, body, depth, EmitFlow::plain().at(flow.statement), &inner, &EmitTail::Return)?;
-                walk.boxed_scope = boxed;
-                out.push(").await }");
-                return Ok(true);
-            },
-            _ => return Ok(false),
-        })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

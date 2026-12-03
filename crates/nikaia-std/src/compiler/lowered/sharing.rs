@@ -1312,7 +1312,6 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             sharing_option((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_block(block, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
-        Expr::Overlap(block, _) => { sharing_block(block, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             sharing_expression(cond, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
@@ -1456,7 +1455,7 @@ pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &
         let waited = named_handle(receiver, asked.names, &walk.scope);
         if waited.is_none() { walk.slots.unresolved_wait = true; } else { walk.slots.waited.push(slot(&walk.function, nikaia_std::index::or(waited.as_deref(), || ""))); }
     }
-    if a_parallel_method(&method) || method == "spawn" || walks_in_parallel(receiver, asked.names, &walk.parallel) {
+    if a_parallel_method(&method) || walks_in_parallel(receiver, asked.names, &walk.parallel) {
         let why = format!("a lambda handed to `{}` uses it, and that lambda runs on a thread the program asked for", method);
         for arg in args.iter() { for named in names_used_by(arg, asked) { a_crossing_reaches(&named, &why, None, asked, walk); } }
     }

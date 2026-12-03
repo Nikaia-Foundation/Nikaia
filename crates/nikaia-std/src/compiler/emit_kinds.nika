@@ -358,9 +358,9 @@ pub struct EmitScope {
     pub bound: String,
     pub changed: Vec[winnow_grammar::Symbol],
     pub awaited: Vec[winnow_grammar::Symbol],
-    /// **The channel a `task::scope`'s tasks fail in** (ADR-346 D7), and the
-    /// function whose channel it is (`""` where it is the box): set at the
-    /// scope's call, and carried into its lambdas.
+    /// **The channel a group's tasks fail in** (ADR-346 D7), and the
+    /// function whose channel it is (`""` where it is the box): set where the
+    /// group opens, and carried into its lambdas.
     pub tasks_channel: String,
     pub tasks_function: String,
 }

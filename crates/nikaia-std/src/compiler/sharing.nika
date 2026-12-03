@@ -1880,7 +1880,6 @@ fn sharing_expression(expr: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -
             sharing_option(admission, asked, holes_of, ty_of, walk)
             sharing_block(block, asked, holes_of, ty_of, walk)
         }
-        Expr::Overlap(block, _) => sharing_block(block, asked, holes_of, ty_of, walk),
         Expr::If { cond, then_branch, else_branch, .. } => {
             sharing_expression(cond, asked, holes_of, ty_of, walk)
             sharing_block(then_branch, asked, holes_of, ty_of, walk)
@@ -2081,10 +2080,7 @@ fn sharing_method(call: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -> Ve
             walk.slots.waited.push(slot(walk.function, waited ?? ""))
         }
     }
-    // **A scope's task** (`s.spawn fn { … }`, Part II 12.7) runs on a core of
-    // its own at `yes`. Asked of every method named `spawn`, whatever its
-    // receiver: one that is not a scope's costs an atomic count, never a race.
-    if a_parallel_method(method) || method == "spawn" || walks_in_parallel(receiver, asked.names, walk.parallel) {
+    if a_parallel_method(method) || walks_in_parallel(receiver, asked.names, walk.parallel) {
         let why = f"a lambda handed to `{method}` uses it, and that lambda runs on a thread the program asked for"
         for arg in args {
             for named in names_used_by(arg, asked) {

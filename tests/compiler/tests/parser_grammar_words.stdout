@@ -1,7 +1,7 @@
 == case1.txt
 res as@0 | res ref@3 | res catch@7 | res dsl@13 | res else@17 | res enum@22 | res false@27 | res fn@33 | res for@36 | res grammar@40 | res if@48 | res impl@51 | res in@56 | res let@59
 == case2.txt
-res match@0 | res mut@6 | res null@10 | res overlap@15 | res pub@23 | res return@27 | res spawn@34 | res struct@40 | res sync@47 | res throw@52 | res throws@58 | res true@65 | res use@70 | res while@74
+res match@0 | res mut@6 | res null@10 | name overlap@15 | res pub@23 | res return@27 | name spawn@34 | res struct@40 | res sync@47 | res throw@52 | res throws@58 | res true@65 | res use@70 | res while@74
 == case3.txt
 res break@0 | res comptime@6 | res continue@15 | res trait@24 | res with@30 | res extern@35 | res unsafe@42 | res select@49 | res test@56 | res async@61
 == case4.txt

@@ -199,10 +199,6 @@ fn check_visit_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
             out.push(block)
             return out
         },
-        Expr::Overlap(block, _) => {
-            out.push(block)
-            return out
-        },
         Expr::Closure { body, .. } => {
             out.push(body)
             return out

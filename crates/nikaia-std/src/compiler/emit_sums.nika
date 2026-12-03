@@ -453,12 +453,11 @@ impl EmitState {
                 out.push(f"            {name}::{variant}(e) => std::fmt::Debug::fmt(e, f),\n")
             }
             out.push("        }\n    }\n}\n")
-            // **A scope's tasks fail in it** (ADR-346 D7): the first failure is
-            // the scope's, and one channel crosses the pool as itself. **An
-            // `overlap` joins its branches' failures in it too** (ADR-292 D8),
+            // **A group's tasks fail in it** (ADR-346 D7): the first failure is
+            // the group's, and one channel crosses the pool as itself,
             // whatever the members: a function that prints fails with
-            // `io::IoError` beside its own (ADR-392), so the channel of an
-            // `overlap` in it is a sum without `task::Crashed` (#1360).
+            // `io::IoError` beside its own (ADR-392), so the channel of a
+            // group in it is a sum without `task::Crashed` (#1360).
             // A later failure of the first one's member joins its list; one
             // of another member joins it in the box, so nothing is lost.
             out.push(f"impl{decl} nikaia_std::error::Joined for {name}{params} {{\n    fn joined_by(&mut self, later: Self) {{\n        #[allow(unreachable_patterns)]\n        match (self, later) {{\n")

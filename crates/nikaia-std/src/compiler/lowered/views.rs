@@ -1176,7 +1176,6 @@ pub(crate) fn mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, node
         Expr::Block(block, _) => block_mentions(unit, asked, here, block),
         Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
         Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-        Expr::Overlap(block, _) => block_mentions(unit, asked, here, block),
         Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
         Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
         Expr::TryCatch { expr, handler, .. } => { let expr = nikaia_std::boxed::open(expr); mentions(unit, asked, here, expr) || block_mentions(unit, asked, here, handler) },
@@ -1350,7 +1349,6 @@ pub(crate) fn descend(unit: &Unit, asked: &Asked<'_, '_, '_>, node: &Expr, span:
         Expr::Block(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::AsyncGroup(block, _, _, _, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::Unsafe(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
-        Expr::Overlap(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::Closure { body, .. } => { walk_block(unit, asked, body, false, &mut &mut *own_buffer, here); },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { stores(unit, asked, &arm.value, span, &mut &mut *own_buffer, here); }
@@ -1660,7 +1658,7 @@ pub(crate) fn rsrc_eval(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kno
     rsrc_derived(&reach)
 }
 
-pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::Overlap(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _)) }
+pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _)) }
 
 pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
@@ -1694,7 +1692,6 @@ pub(crate) fn rsrc_eval_node(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here
         Expr::Block(block, _) => rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, block, flow),
         Expr::AsyncGroup(block, _, _, _, _) => rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, block, flow),
         Expr::Unsafe(block, _) => rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, block, flow),
-        Expr::Overlap(block, _) => rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, block, flow),
         Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); rsrc_if(unit, asked, here, known, &mut &mut *own_buffer, cond, then_branch, (else_branch).as_ref(), flow) },
         Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); rsrc_match(unit, asked, here, known, &mut &mut *own_buffer, value, arms, flow) },
         Expr::Closure { body, .. } => rsrc_closure(unit, asked, here, known, &mut &mut *own_buffer, body, flow),

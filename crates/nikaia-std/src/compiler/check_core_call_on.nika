@@ -6,7 +6,7 @@
 // (`check_core_pilot.nika`): a free function over the state, the world and a
 // host; the walk comes back through the hub `check_core_expr`. What stays Rust is
 // asked through the host: `arguments` (C-5h), `a_standard_bound_not_met`,
-// `a_lambda_that_pauses_at_an_entry`, and the task of a `task::scope` (#605).
+// and `a_lambda_that_pauses_at_an_entry`.
 //
 // `args` is the call's argument list without the receiver everywhere here,
 // as it was in Rust: a method call's receiver is never one of its arguments.
@@ -1634,7 +1634,6 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     // **A lambda handed to a walk of a `Par[T]` runs on several cores at
     // once** (Part II 12.6, ADR-235 D2).
     let outer_parallel: i64? = state.in_parallel
-    let outer_scoped = state.scoped_task
     let outer_pausing = state.pausing_walk
     let parallel = match on {
         Ty::Seq { parallel, .. } => parallel,
@@ -1643,20 +1642,9 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     if parallel {
         let depth = state.scope.len() as i64
         state.in_parallel = state.in_parallel ?? depth
-        state.scoped_task = false
         // **`map`, `filter` and `for_each` take a lambda that may pause**
         // (ADR-async-v7 D24); `fold`'s never does (D29).
         state.pausing_walk = key == "Seq::map" || key == "Seq::filter" || key == "Seq::for_each"
-    }
-    // **A task of `task::scope` runs beside the others** (Part II 12.7): the
-    // task work's (#605), asked of the host.
-    if key == "task::Scope::spawn" {
-        check_crossings_a_task_of_a_scope(state, args)
-        // **And hands back nothing** (ADR-346 D7, #1321): its body's value
-        // is dropped.
-        for arg in args {
-            state.a_lambda_hands_back_nothing(id_of(arg) as i64, null)
-        }
     }
     // **The items of a walk of an open number are that number** (ADR-285
     // D34, #594): handed to a lambda, and handed on. So are a list
@@ -1843,7 +1831,6 @@ fn check_core_call_on_described[H: CheckHost](mut state: CheckState, world: ref 
     state.open_walk_result(world, contract, args, items)
     state.flow.walk_lent = state.a_walk_that_lends(contract, receiver)
     state.in_parallel = outer_parallel
-    state.scoped_task = outer_scoped
     state.pausing_walk = outer_pausing
     // **A key looked up is a use of a map's open keys** (ADR-285 D43).
     if (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") && args.len() == 1 {

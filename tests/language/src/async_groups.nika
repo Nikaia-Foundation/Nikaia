@@ -3,7 +3,7 @@
 // crashed makes the group throw `task::Crashed` where it ends, and cancels the
 // siblings still running (ADR-async-v7 D3, D21). The same at both settings: at
 // `yes` the tasks that never pause run on the pool. These replace the tests of
-// `task::scope` (#990).
+// the earlier scope function (#990).
 
 use std::channel
 use std::time

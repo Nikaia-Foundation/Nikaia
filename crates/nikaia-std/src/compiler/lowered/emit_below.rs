@@ -172,15 +172,6 @@ impl EmitState {
         for each in entry.variants.iter() { if each.name == variant { return true; } }
         false
     }
-    pub(crate) fn opens_a_paused_scope(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr, args: &[Expr]) -> bool {
-        match func {
-            Expr::Path(_, _) => { },
-            _ => { return false; },
-        }
-        let name = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if unaliased_in(world.aliases, &name) != "task::scope" || args.is_empty() { return false; }
-        self.facts.paused_scopes.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) }))
-    }
     pub(crate) fn decided_by_its_lambda(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> bool {
         let name = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.lambda_decides(&unaliased_in(world.aliases, &name))

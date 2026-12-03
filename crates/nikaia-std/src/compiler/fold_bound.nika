@@ -520,10 +520,6 @@ fn fb_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
             out.push(block)
             return out
         },
-        Expr::Overlap(block, _) => {
-            out.push(block)
-            return out
-        },
         Expr::If { then_branch, else_branch, .. } => {
             out.push(then_branch)
             if else_branch != null {

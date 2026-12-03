@@ -198,7 +198,6 @@ fn blocks_leave(expr: ref Expr, throwing: fn(ref Expr) -> bool sync, holes_of: f
         Expr::Block(block, _) => leaves_block_at(block, throwing, holes_of, with_continue, in_loop),
         Expr::AsyncGroup(block, _, _, _, _) => leaves_block_at(block, throwing, holes_of, with_continue, in_loop),
         Expr::Unsafe(block, _) => leaves_block_at(block, throwing, holes_of, with_continue, in_loop),
-        Expr::Overlap(block, _) => leaves_block_at(block, throwing, holes_of, with_continue, in_loop),
         Expr::Closure { body, .. } => leaves_block_at(body, throwing, holes_of, with_continue, in_loop),
         Expr::Call { func, args, config, .. } => {
             if blocks_leave(func, throwing, holes_of, with_continue, in_loop) {

@@ -1,0 +1,9 @@
+// `task::scope` is gone (ADR-async-v7, #991): the tasks it started are the
+// tasks of an `async { }` group, and the name is an unknown function.
+use std::task
+
+fn main() throws {
+    task::scope fn(s) {
+        s.spawn fn { println("a task") }
+    }
+}

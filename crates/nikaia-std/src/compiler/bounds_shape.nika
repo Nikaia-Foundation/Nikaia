@@ -631,7 +631,7 @@ fn look_expr_here(
 			else => {},
 		},
 		Look::Lost => {
-			// Anything a lambda, a task, an `overlap` branch or a `select`
+			// Anything a lambda, a task or a `select`
 			// arm names: it may run whenever.
 			if deferred {
 				match expr {
@@ -758,7 +758,7 @@ fn look_fields(
 }
 
 /// The expression, then each expression directly inside it, then each block:
-/// the order the aliases are read in. A lambda, a task, an `overlap` and a
+/// the order the aliases are read in. A lambda, a task and a
 /// `select` arm's body are deferred.
 fn look_expr(
 	expr: ref Expr,
@@ -863,7 +863,6 @@ fn look_expr(
 		},
 		Expr::Block(b, _) => look_block(b, look, deferred, around, words, seen),
 		Expr::AsyncGroup(b, _, _, _, _) => look_block(b, look, deferred, around, words, seen),
-		Expr::Overlap(b, _) => look_block(b, look, true, around, words, seen),
 		Expr::Unsafe(b, _) => look_block(b, look, deferred, around, words, seen),
 		Expr::Closure { body, .. } => look_block(body, look, true, around, words, seen),
 		else => {},

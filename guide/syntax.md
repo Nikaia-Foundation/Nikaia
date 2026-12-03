@@ -441,9 +441,7 @@ A failure that nobody reads, such as one of a task started as a statement, is th
 end of its group, and every failure is kept: the first is thrown, the others come with it.
 A failure meets its handlers in one order, in every form: a `catch` inside the task, then
 a `catch` around the `join` of a handle, then the fallback written right after the
-`async` expression, and otherwise it goes on to the group. Older programs use
-`overlap { … }`, `task::scope` and `spawn`; the compiler still accepts them, warns, and
-shows the `async` form that replaces each.
+`async` expression, and otherwise it goes on to the group.
 
 ### Handles, deadlines and cancelling
 

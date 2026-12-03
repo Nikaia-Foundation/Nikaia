@@ -200,7 +200,6 @@ pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &winnow_grammar::Interne
         },
         Expr::Block(block, _) => { calls_in_block(block, span, words, bound, takers, found); },
         Expr::AsyncGroup(block, _, _, _, _) => { calls_in_block(block, span, words, bound, takers, found); },
-        Expr::Overlap(block, _) => { calls_in_block(block, span, words, bound, takers, found); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             calls_in(cond, span, words, bound, takers, found);
@@ -273,7 +272,6 @@ pub(crate) fn statements_in(expr: &Expr, words: &winnow_grammar::InternerContext
         },
         Expr::Block(block, _) => { statements_in_block(block, words, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { statements_in_block(block, words, out); },
-        Expr::Overlap(block, _) => { statements_in_block(block, words, out); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             statements_in(cond, words, out);

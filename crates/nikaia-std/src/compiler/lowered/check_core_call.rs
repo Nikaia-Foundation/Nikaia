@@ -812,9 +812,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         }, || FnContract::empty());
         check_core_call_feed_params(state, world, host, &key, &contract, args, &frame);
     }
-    let paused_here: Vec<i64> = state.flow.paused_args.copy_owned();
     state.flow.paused_args = outer_paused;
-    if have && key == "task::scope" { check_crossings_a_scope_that_pauses(state, args, &paused_here, span); }
     if have && key == "supervisor::child" && !args.is_empty() { state.a_child_that_keeps_state(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     let passed = check_core_call_passed(state, world, host, config, span);
     if variant.is_some() {

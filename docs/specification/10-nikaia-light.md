@@ -205,8 +205,8 @@ reserved word. The reserved words are:
 as        async     break     catch     comptime  continue  dsl       else
 enum      extern    false     fn        for       grammar   if        immutable
 impl      in        let       match     mut       null      pub       ref
-return    select    self      spawn     struct    sync      test      throw
-throws    trait     true      unsafe    use       while     with
+return    select    self      struct    sync      test      throw     throws
+trait     true      unsafe    use       while     with
 ```
 
 A name that is a reserved word does not parse, and the parse error names the
@@ -240,7 +240,7 @@ waits and takes the first to finish (Part II, 12.4).
 
 **`async` is reserved for its construct**: the prefix that starts a task (8.1.2).
 
-**`spawn` stays reserved until the move to `async(detached)` is built** (8.2): `spawn fn { … }` is still accepted and means `async(detached) fn { … }`, and the commit that removes the form releases the word ([ADR-async-v7](adr/adr-async-v7.md) D13).
+**`spawn` and `overlap` are names** (8.2): `async(detached) fn { … }` replaced `spawn fn { … }` and an `async` group replaced `overlap { … }`, and the removal of the forms released the words ([ADR-async-v7](adr/adr-async-v7.md) D13).
 
 **`test` is reserved for its construct**: a `test "name" { … }` block of the
 package it stands in (Part III 14.1).
@@ -4204,9 +4204,6 @@ whether it holds one line or several.
 ```nika
 async(detached) fn { println("I am running in the background!") }
 ```
-
-`spawn fn { … }`, the form this replaces, is still accepted and means the same
-until every program is moved; then `spawn` is released ([ADR-async-v7](adr/adr-async-v7.md) D13).
 
 A free task does not end the program. An error that arrives in a task ends the task, `process::Exit` (7.1) included, and every such error has a receiver ([ADR-346](adr/adr-346.md)):
 

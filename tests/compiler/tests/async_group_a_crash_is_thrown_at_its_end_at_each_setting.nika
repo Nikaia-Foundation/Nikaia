@@ -5,7 +5,7 @@
 // crash after a pause cancels the siblings still running, each at its pause,
 // so each one's cleanup runs once; the task that does not pause ran before
 // it. A group inside a free task runs a task that pauses beside one that does
-// not. These replace the `task::scope` children of this test (#990), which
+// not. These replace the earlier scope children of this test (#990), which
 // replaced the Rust tests of `task.rs` (#2206).
 use std::env
 use std::fs

@@ -537,25 +537,12 @@ pub enum Expr {
     // Kap 3.1: Blöcke sind Expressions
     Block(Block, node_id::NodeId),
 
-    /// Part I 8.1.2: `overlap { … }` - **each statement in the block is a
-    /// branch**, the block starts every branch and waits for all of them, and
-    /// its value is the tuple of their results in written order
-    /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D2).
-    ///
-    /// A `Block` and not a `Vec<Expr>`, because a branch is a *statement* in the
-    /// source and the one thing that makes it a branch is standing here. What a
-    /// branch may be is narrower than what a statement may be, and that is the
-    /// checker's to say rather than the grammar's: `let` inside an `overlap`
-    /// would bind a name the block's own value already carries.
-    Overlap(Block, node_id::NodeId),
-
     /// Part II 12.4: `select { … }` — **every arm is started and the first one
     /// to finish wins** ([ADR-292](../../../docs/specification/adr/adr-292.md)
     /// D1).
     ///
-    /// [ADR-292](../../../docs/specification/adr/adr-292.md)'s `overlap` is the
-    /// other half of the pair: it runs its branches at once and keeps **every**
-    /// result; this one keeps the **first** and cancels the rest (D4).
+    /// It keeps the **first** result and cancels the rest (D4); an `async`
+    /// group keeps every one.
     ///
     /// A `Vec<SelectArm>` and not a `Block`, because an arm is not a statement:
     /// it binds a name and then runs a block, which is the whole of why this
@@ -908,7 +895,6 @@ pub fn id_of(expr: ref Expr) -> u32 sync {
         Expr::LitBool(_, id) => id.get(),
         Expr::Variable(_, id) => id.get(),
         Expr::Block(_, id) => id.get(),
-        Expr::Overlap(_, id) => id.get(),
         Expr::Select(_, id, _, _, _, _) => id.get(),
         Expr::Path(_, id) => id.get(),
         Expr::Try(_, id) => id.get(),

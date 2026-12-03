@@ -1,6 +1,6 @@
 // A group's task that changes a name bound outside it is refused (NK2107);
 // one that reads, and one that pauses, are not (ADR-328 D10; moved from the
-// `task::scope` test in it/tasks.rs, #990).
+// earlier scope test in it/tasks.rs, #990).
 use std::time
 
 fn main() throws {

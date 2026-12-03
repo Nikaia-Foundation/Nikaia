@@ -274,7 +274,7 @@ impl CheckState {
     }
 
     /// **Walk something the language below makes a function of its own**: a
-    /// lambda, a task, an `overlap` branch. A loop outside one of them is not
+    /// lambda or a task. A loop outside one of them is not
     /// reachable from inside it, so the count starts again at zero and the word
     /// for what stands in the way is carried for the message. What a lambda was
     /// seen to do stops here too (ADR-277 D7), and so does the enclosing `sync`
