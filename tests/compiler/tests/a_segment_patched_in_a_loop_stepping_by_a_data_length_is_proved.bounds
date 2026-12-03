@@ -1,0 +1,11 @@
+bounds in tests/a_segment_patched_in_a_loop_stepping_by_a_data_length_is_proved.nika: 3 indexes, 3 proved; 7 operations, 7 proved
+    12  (…) + 1           proved
+    12  chars[i]          proved
+    13  i += 1            proved
+    14  n - i             proved
+    18  i + len           proved
+    19  out.len() - from  proved
+    22  chars[g]          proved
+    23  out[at + g]       proved
+    23  at + g            proved
+    26  i += len          proved

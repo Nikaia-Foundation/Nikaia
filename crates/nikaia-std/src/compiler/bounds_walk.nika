@@ -12066,10 +12066,15 @@ fn bounding_method(
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			walk.arena.variables(by, read)
 			if !read.contains(length) {
-				bounding_shift(walk, facts, length, by)
+				// **The length before it was never negative either** (#3156),
+				// carried as `len - by >= 0`: in a loop whose turns forgot the
+				// length, `at = out.len() - from` before an `extend` of
+				// `xs[from..<to]` then keeps `at + g >= 0` for `g >= from`.
 				let len = walk.arena.var(length)
 				let zero = walk.arena.int(0)
 				let fact = walk.arena.ge(len, zero)
+				bounding_push(walk, facts, fact)
+				bounding_shift(walk, facts, length, by)
 				bounding_push(walk, facts, fact)
 				return
 			}

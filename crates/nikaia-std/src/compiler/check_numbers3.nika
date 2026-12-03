@@ -69,8 +69,9 @@ impl CheckState {
             sums.insert(head, receivers)
         }
         self.flow.open_sums.clear()
-        // **A `widening_mul` on it is the type's** (#1555): the halves are
-        // written by the receiver's width.
+        // **A `widening_mul`, a `min` or a `max` on it is the type's** (#1555,
+        // #3156): the halves are written by the receiver's width, and the
+        // bounds walk bounds a `min` or `max` of whole numbers.
         let mut wides: collections::BTreeMap[i64, Vec[i64]] = collections::BTreeMap()
         for (call, number) in self.flow.open_wides {
             let head = self.open_root(number)

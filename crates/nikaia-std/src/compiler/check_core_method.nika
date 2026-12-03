@@ -797,7 +797,11 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     // the uses decide it, and the emitter writes the halves by its width;
     // so does a `narrowing_div_rem` (#2013), whose wide value is cut by it.
     let wide = (name == "widening_mul" && args.len() == 1) || (name == "narrowing_div_rem" && args.len() == 2)
-    if std_type == "" && wide {
+    // **So does a `min` or a `max`** (#3156): `let mut i = 0`, then
+    // `i.max(0)`, is a whole number the bounds walk bounds by the two once
+    // the uses decide its type, as `k.max(0)` of an `i64` parameter is.
+    let picked = (name == "min" || name == "max") && args.len() == 1
+    if std_type == "" && (wide || picked) {
         let numbers = state.open_numbers_in(world, receiver)
         if numbers.len() > 0 {
             state.flow.open_wides.insert(id_of(expr) as i64, numbers[0])

@@ -7067,10 +7067,11 @@ pub(crate) fn bounding_method(walk: &mut BoundsWalk, facts: &mut BoundsFacts, na
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             walk.arena.variables(by, &mut read);
             if !read.contains(nikaia_std::index::as_text(&length)) {
-                bounding_shift(walk, facts, &length, by);
                 let len = walk.arena.var(&length);
                 let zero = walk.arena.int(0);
                 let fact = walk.arena.ge(len, zero);
+                bounding_push(&walk, facts, fact);
+                bounding_shift(walk, facts, &length, by);
                 bounding_push(&walk, facts, fact);
                 return;
             }
