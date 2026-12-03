@@ -509,7 +509,7 @@ impl CheckState {
         if !on.is_unknown() || a_lit_int(receiver) || !self.number_shaped(world, receiver) { return; }
         if !self.open_numbers_in(world, receiver).is_empty() { return; }
         let at = -(id_of(receiver) as i64) - 1;
-        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], typed: false, sites: vec![] });
+        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
         self.flow.open_literal_lists.insert(at);
         self.flow.open_receivers.insert(id_of(receiver) as i64, at);
         self.open_number_given(world, at, receiver, span);
@@ -741,7 +741,7 @@ impl CheckState {
                 for item in items.iter() { if all_numbers && !self.number_shaped(world, item) { all_numbers = false; } }
                 if !all_numbers { return; }
                 let at = -node - 1;
-                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], typed: false, sites: vec![] });
+                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
                 self.flow.open_literal_lists.insert(at);
                 for item in items.iter() { self.open_number_given(world, at, item, span); }
                 self.flow.open_walks.insert(node, at);

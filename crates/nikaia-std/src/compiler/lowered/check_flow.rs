@@ -22,6 +22,7 @@ pub struct CheckOpenNumber {
     pub written: Vec<(i64, Vec<(i64, Integer)>, bool)>,
     pub casts: Vec<(i64, String)>,
     pub shifts: Vec<(CheckConstant, Span)>,
+    pub met: Vec<(CheckConstant, Span, bool)>,
     pub typed: bool,
     pub sites: Vec<i64>,
 }

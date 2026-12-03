@@ -657,7 +657,7 @@ impl CheckState {
             return
         }
         let at = -(id_of(receiver) as i64) - 1
-        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
         self.flow.open_literal_lists.insert(at)
         self.flow.open_receivers.insert(id_of(receiver) as i64, at)
         self.open_number_given(world, at, receiver, span)
@@ -947,7 +947,7 @@ impl CheckState {
                     return
                 }
                 let at = -node - 1
-                self.flow.open_numbers.insert(at, CheckOpenNumber { name: "[…]", element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+                self.flow.open_numbers.insert(at, CheckOpenNumber { name: "[…]", element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
                 self.flow.open_literal_lists.insert(at)
                 for item in items {
                     self.open_number_given(world, at, item, span)

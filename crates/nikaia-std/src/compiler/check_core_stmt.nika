@@ -733,7 +733,7 @@ fn check_core_stmt_a_path(ty: ref Ty) -> bool sync {
 
 /// A fresh open number at a `let` or a `for`.
 fn check_core_stmt_open_number(name: ref String, element: bool, span: ref Span) -> CheckOpenNumber {
-    return CheckOpenNumber { name: name.clone(), element: element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] }
+    return CheckOpenNumber { name: name.clone(), element: element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] }
 }
 
 /// **A `let` whose declared type is a number and whose value is a `for`
