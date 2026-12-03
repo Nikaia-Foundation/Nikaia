@@ -1,3 +1,6 @@
 [package]
 name = "access-log"
 version = "0.1.0"
+
+[trust]
+args = true

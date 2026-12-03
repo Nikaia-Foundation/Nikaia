@@ -3529,7 +3529,7 @@ pub mod emit_seeds {
 }
 pub mod emit_state {
     #[allow(unused_imports)]
-    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk, EmitCopied};
+    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk};
 }
 pub mod emit_stmt {}
 pub mod emit_sums {}
@@ -3669,7 +3669,7 @@ pub mod names {
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
-    pub use super::{NodeNumbersItems, NodeNumbersExpr, node_numbers_items, node_numbers_expr};
+    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again};
 }
 pub mod order {
     #[allow(unused_imports)]
@@ -3806,7 +3806,7 @@ pub mod prover_state {
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
-    pub use super::{ProverWalk, raw_check_markup, raw_check_sql, raw_sink_unchecked_note};
+    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_sink_unchecked_note};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -3892,7 +3892,7 @@ pub mod tree_build {
 }
 pub mod trust {
     #[allow(unused_imports)]
-    pub use super::{Wrote, spelled, Reason, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
+    pub use super::{Wrote, spelled, Reason, covered_by, root_dir, root_position, covered_call, trust_key_of, trusted_help, trust_sources, trust_lines, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, render_trust, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
 }
 pub mod ty {
     #[allow(unused_imports)]
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3dfda7a50a4049ff5b936030085d64ac1105ec6a2aec0cdb2f9757a7c427eb93";
+pub const LOWERED_DIGEST: &str = "e80231c69ecfa603f3b3e56b9d1734be444dcc32601a02671fc42de5c0a7ebea";

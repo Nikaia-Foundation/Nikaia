@@ -433,7 +433,7 @@ pub enum Pattern {
     Group(nikaia_std::block::Boxed<Spanned<Pattern>>),
     Cut,
     Fold(FoldSpec),
-    Call { name: winnow_grammar::Symbol, args: Vec<Expr>, config: Vec<ConfigArg> },
+    Call { name: winnow_grammar::Symbol, generics: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg> },
     Counted { pat: nikaia_std::block::Boxed<Spanned<Pattern>>, low: Expr, high: Option<Expr>, comma: bool },
     Guard { cond: Expr, expected: Option<String> },
     Choose { value: Expr, arms: Vec<GrammarArm> },

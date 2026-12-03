@@ -1244,14 +1244,24 @@ fn emit_passes_a_cut(pattern: ref Pattern) -> bool {
 }
 
 impl EmitState {
-    /// Whether one of an action's statements can fail.
+    /// Whether one of an action's statements can fail, those inside a `for`,
+    /// a `while`, an `if` or a `match` of the action included: a `throw`
+    /// there is the parse's failure as one at the top is (ADR-grammar-actions-v1
+    /// D3, #2602).
     fn emit_action_can_fail(ref self, world: ref EmitWorld, action: ref Block) -> bool {
         for stmt in action.stmts {
             let at = stmt.span.start as i64
             let fails = match stmt.node {
-                Stmt::Expr(value) => self.branch_can_fail(world, at, value),
-                Stmt::Let { value, .. } => self.branch_can_fail(world, at, value),
-                Stmt::Emit(value) => self.branch_can_fail(world, at, value),
+                Stmt::Expr(value) => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Let { value, .. } => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Emit(value) => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Assign { value, .. } => self.emit_action_value_can_fail(world, at, value),
+                Stmt::For { iter, body, .. } => self.emit_action_value_can_fail(world, at, iter) || self.emit_action_can_fail(world, body),
+                Stmt::While { cond, body } => self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, body),
+                Stmt::Return(value) => match value {
+                    given => self.emit_action_value_can_fail(world, at, given),
+                    null => false,
+                },
                 else => false,
             }
             if fails {
@@ -1259,6 +1269,30 @@ impl EmitState {
             }
         }
         return false
+    }
+
+    /// Whether a value an action computes can fail, through the branches of
+    /// an `if` or a `match` too.
+    fn emit_action_value_can_fail(ref self, world: ref EmitWorld, at: i64, value: ref Expr) -> bool {
+        match value {
+            Expr::If { cond, then_branch, else_branch, .. } => {
+                if self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, then_branch) {
+                    return true
+                }
+                return match else_branch {
+                    other => self.emit_action_can_fail(world, other),
+                    null => false,
+                }
+            },
+            Expr::Match { value, arms, .. } => {
+                if self.emit_action_value_can_fail(world, at, value) {
+                    return true
+                }
+                return arms.iter().any(fn(arm) { self.emit_action_value_can_fail(world, at, arm.body) })
+            },
+            Expr::Block(block, _) => return self.emit_action_can_fail(world, block),
+            else => return self.branch_can_fail(world, at, value),
+        }
     }
 
     /// **A member's value into its field** (ADR-grammar-typed-read-v2 D3,
@@ -1322,10 +1356,18 @@ impl EmitState {
                     nothing.push("None")
                 }
                 let piece = emit_members_tuple(slots)
+                // **The key's and the separator's values come in from the
+                // call** (#2602): `members[T](SubKey(toml_path(h)), ..)`
+                // reads `h`, a label of the alternative the call stands in,
+                // so each rule below takes the values as parameters.
+                let mut held = self.members_held(world, walk, host, key, "__wg_key")
+                held.extend(self.members_held(world, walk, host, sep, "__wg_sep"))
+                let params = members_held_params(held)
+                let passed = members_held_passed(held)
                 let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, "
                 // The fields, from the pieces, by the mapping rule.
-                out.push(f"\n        rule {rule} -> {built} =\n")
-                out.push(f"          pieces:{rule}_all\n")
+                out.push(f"\n        rule {rule}{params} -> {built} =\n")
+                out.push(f"          pieces:{rule}_all{passed}\n")
                 out.push("            -> { ")
                 for i in 0..<fields.len() {
                     out.push(f"let mut f{i}: {slots[i]} = None; ")
@@ -1360,20 +1402,20 @@ impl EmitState {
                 }
                 out.push(f"{escaped_name(owner)} {{ {built_fields.join(", ")} }} }}\n")
                 // The members, or none.
-                out.push(f"\n        rule {rule}_all -> Vec<{piece}> =\n")
-                out.push(f"          first:{rule}_one rest:{rule}_more*\n")
+                out.push(f"\n        rule {rule}_all{params} -> Vec<{piece}> =\n")
+                out.push(f"          first:{rule}_one{passed} rest:{rule}_more{passed}*\n")
                 out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n")
                 out.push("        | \"\"\n")
                 out.push("            -> { Vec::new() }\n")
-                out.push(f"\n        rule {rule}_more -> {piece} =\n")
+                out.push(f"\n        rule {rule}_more{params} -> {piece} =\n")
                 out.push("          ")
-                self.emit_members_part(world, walk, out, host, sep)
-                out.push(f" p:{rule}_one\n")
+                self.emit_members_part(world, walk, out, host, sep, "__wg_sep")
+                out.push(f" p:{rule}_one{passed}\n")
                 out.push("            -> { p }\n")
                 // One member: the key, then the value its field takes.
-                out.push(f"\n        rule {rule}_one -> {piece} =\n")
+                out.push(f"\n        rule {rule}_one{params} -> {piece} =\n")
                 out.push("          k:")
-                self.emit_members_part(world, walk, out, host, key)
+                self.emit_members_part(world, walk, out, host, key, "__wg_key")
                 out.push(f" => p:{rule}_value(i = ::nikaia_std::grammar::member_index(&k, &[{names.join(", ")}]))\n")
                 out.push(f"            -> {{ match p {{ Some(p) => p, None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
                 out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
@@ -1412,7 +1454,17 @@ impl EmitState {
     }
 
     /// A pattern a `members[S]` is given, in brackets unless it is a rule.
-    fn emit_members_part[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, part: ref Spanned[Pattern]) sync throws {
+    fn emit_members_part[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, part: ref Spanned[Pattern], prefix: ref String) sync throws {
+        let held = self.members_held(world, walk, host, part, prefix)
+        if held.len() > 0 {
+            // The call reads the parameters its members rule took.
+            let mut given: Vec[String] = []
+            for one in held {
+                given.push(f"{one.arg} = {one.param}")
+            }
+            out.push(f"{held[0].callee}({given.join(", ")}{held[0].options})")
+            return
+        }
         match part.node {
             Pattern::Ref { args, .. } => {
                 if args.len() == 0 {
@@ -1420,11 +1472,102 @@ impl EmitState {
                     return
                 }
             },
+            // A call is one item as a rule is: `k:(Key(..))` would leave
+            // `k` unbound in the engine (#2602).
+            Pattern::Call { .. } => {
+                self.emit_pattern(world, walk, out, host, part)
+                return
+            },
             else => {},
         }
         out.push("(")
         self.emit_pattern(world, walk, out, host, part)
         out.push(")")
+    }
+
+    /// **The values a `members` key or separator is called with**
+    /// (#2602): for `SubKey(toml_path(h))`, one per value, the parameter
+    /// the members rules take it as (`__wg_key0: &str`), the callee's
+    /// parameter it fills, and the value as written at the call. Any other
+    /// pattern holds none.
+    fn members_held[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, host: ref H, part: ref Spanned[Pattern], prefix: ref String) -> Vec[MembersHeld] sync throws {
+        let mut held: Vec[MembersHeld] = []
+        match part.node {
+            Pattern::Call { name, args, config, .. } => {
+                let callee = emit_text(world, name)
+                let found: GrammarRule? = walk.grammar_values.get(callee.clone())?.clone()
+                let rule = found ?? throw EmitRefused { message: f"There's no rule called `{callee}` in this grammar.", at: null }
+                if args.len() == 0 {
+                    return held
+                }
+                let mut options = ""
+                for option in rule.config {
+                    let named = emit_text(world, option.name)
+                    let mut value = option.default.clone()
+                    for c in config {
+                        if emit_text(world, c.name) == named {
+                            value = c.value.clone()
+                        }
+                    }
+                    let mut written = EmitOut::empty()
+                    self.emit_grammar_value(world, walk, written, host, value)
+                    options = f"{options}, {named} = {written.buf}"
+                }
+                for i in 0..<rule.args.len() {
+                    if i < args.len() {
+                        let arg = rule.args[i]
+                        let mut owned = arg.ty.clone()
+                        owned.is_view = false
+                        let mut ty = host.ty_named(walk, owned)
+                        if arg.ty.is_view && ty == "String" {
+                            ty = "&str"
+                        } else if arg.ty.is_view {
+                            ty = f"&{ty}"
+                        }
+                        held.push(MembersHeld { callee: callee.clone(), options: options.clone(), param: f"{prefix}{i}", ty: ty, arg: emit_text(world, arg.name), value: args[i].clone(), view: arg.ty.is_view })
+                    }
+                }
+            },
+            else => {},
+        }
+        return held
+    }
+
+    /// What a `members` call hands its rules (`emit_members_rules`): each
+    /// value of its key and its separator, as the call of the callee would.
+    fn emit_members_handed[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, pattern: ref Spanned[Pattern]) sync throws {
+        match pattern.node {
+            Pattern::Members { key, sep, .. } => {
+                let mut held = self.members_held(world, walk, host, key, "__wg_key")
+                held.extend(self.members_held(world, walk, host, sep, "__wg_sep"))
+                if held.len() == 0 {
+                    return
+                }
+                out.push("(")
+                let mut first = true
+                for one in held {
+                    if !first {
+                        out.push(", ")
+                    }
+                    first = false
+                    out.push(f"{one.param} = ")
+                    if one.view && one.ty == "&str" {
+                        // A text goes in as `&str`, owned or lent (#3115).
+                        out.push("&*(")
+                        self.emit_grammar_value(world, walk, out, host, one.value)
+                        out.push(")")
+                    } else if one.view {
+                        out.push("&(")
+                        self.emit_grammar_value(world, walk, out, host, one.value)
+                        out.push(")")
+                    } else {
+                        self.emit_grammar_value(world, walk, out, host, one.value)
+                    }
+                }
+                out.push(")")
+            },
+            else => {},
+        }
     }
 
     fn emit_failing_action[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, action: ref Block, cut: bool) sync throws {
@@ -1461,4 +1604,40 @@ fn member_text_inside(world: ref EmitWorld, ty: ref Type) -> bool {
         return true
     }
     return member_lists_text(world, ty)
+}
+
+/// One value a `members` key or separator is called with, taken by the
+/// members rules as a parameter (`EmitState::members_held`, #2602).
+struct MembersHeld {
+    callee: String,
+    options: String,
+    param: String,
+    ty: String,
+    arg: String,
+    value: Expr,
+    view: bool,
+}
+
+/// The parameters of the members rules, `(__wg_key0: &str)`, or nothing.
+fn members_held_params(held: ref Vec[MembersHeld]) -> String {
+    if held.len() == 0 {
+        return ""
+    }
+    let mut all: Vec[String] = []
+    for one in held {
+        all.push(f"{one.param}: {one.ty}")
+    }
+    return f"({all.join(", ")})"
+}
+
+/// The parameters handed on between the members rules, `(__wg_key0 = __wg_key0)`.
+fn members_held_passed(held: ref Vec[MembersHeld]) -> String {
+    if held.len() == 0 {
+        return ""
+    }
+    let mut all: Vec[String] = []
+    for one in held {
+        all.push(f"{one.param} = {one.param}")
+    }
+    return f"({all.join(", ")})"
 }

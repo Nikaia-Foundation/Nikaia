@@ -20,7 +20,7 @@ signature = "(keep input: ?) -> Vec[Section]"
 [fn."main"]
 throws = ["io::IoError"]
 locks = true
-trusted = ["cli::args at main.nika:66"]
+trusted = ["[trust] args = true", "cli::args at main.nika:66 (args)"]
 signature = "()"
 
 [type."Section"]

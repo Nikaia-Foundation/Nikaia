@@ -1,0 +1,48 @@
+// #1357, ADR-trust-v1 D5, ADR-010 D3: every source call the program's
+// `[trust]` covers is recorded in its ledger, on the calling function's
+// entry, as the source, its place and the key (`trusted = ["SOURCE at
+// FILE:LINE (KEY)"]`), and `main`'s entry records the table, so a diff of the
+// ledger shows a new key as a review item. No key covers a child's output:
+// `process::Child::wait` stays untrusted, an `assert` about it is `NK1202`,
+// and the `trusted:` option it took is gone (`NK1109`, D4).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, source: String, verb: Vec[String]) throws {
+    fs::write("nikaia.toml", tmp, "[trust]\nfiles = true\n")
+    fs::write("p.nika", tmp, source)
+    let mut args = verb.clone()
+    args.push("p.nika")
+    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        let kept = line.starts_with("error") || line.starts_with("Checked") || line.contains("= help: No call takes") || line.starts_with("    ") && line.contains(" is ")
+        if kept {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let two = "use std::fs\nuse std::process\n\nfn config() -> String throws {\n    return fs::read_to_string(\"in.txt\", fs::Root::Anywhere)\n}\n\nfn main() throws {\n    let mut child = process::spawn(\"echo\", [\"a\"])\n    let out = child.wait()\n    let mut again = process::spawn(\"echo\", [\"b\"])\n    let other = again.wait()\n    println(f\"{config()} {out.stdout} {other.stdout}\")\n}\n"
+    said(nikaia, tmp, "a covered read and two uncovered ones, lowered", two, ["lower", "--trust", "-o", "p.rs"])
+    println("-- the ledger")
+    for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+        if line.starts_with("[fn.") || line.starts_with("trusted") {
+            println(line)
+        }
+    }
+    let head = "use std::process\nuse std::text\n\nfn main() throws {\n    let mut child = process::spawn(\"echo\", [\"5\"])\n"
+    let tail = "    let n: i64 = text::parse_i64(out.stdout.trim()) ?? 0\n    assert(n > 0)\n    println(n)\n}\n"
+    said(nikaia, tmp, "a method read no key covers", f"{head}    let out = child.wait()\n{tail}", ["check"])
+    said(nikaia, tmp, "a method read takes no trusted option", f"{head}    let out = child.wait(trusted: true)\n{tail}", ["check"])
+}

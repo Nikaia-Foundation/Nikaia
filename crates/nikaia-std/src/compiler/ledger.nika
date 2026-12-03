@@ -456,8 +456,8 @@ fn function_key(mut entry: FnContract, name: ref String, key: ref String, value:
     } else if key == "provenance" {
         entry.provenance = provenance_of(unquoted(value, n), n)
     } else if key == "trusted" {
-        // **Each `trusted: true` the body wrote, with its place** (ADR-365
-        // D2): a review item, read back as written.
+        // **Each source call `[trust]` covers, with its place and key**
+        // (ADR-trust-v1 D5): a review item, read back as written.
         entry.trusted = entries(value, n)
     } else if key == "provenance_by" {
         // **Whose text, by the first argument** (ADR-397 D2): a name or a

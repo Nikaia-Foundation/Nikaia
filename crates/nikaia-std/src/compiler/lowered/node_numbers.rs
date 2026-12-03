@@ -15,25 +15,44 @@ pub struct NodeNumbersExpr {
     pub next: u32,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeNumbersAgain {
+    pub alts: Vec<GrammarAlt>,
+    pub pairs: Vec<(u32, u32)>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct NodeNumbersState {
     pub(crate) next: u32,
     pub(crate) spans: Vec<Option<Span>>,
+    pub(crate) again: bool,
+    pub(crate) pairs: Vec<(u32, u32)>,
 }
 
 pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![] };
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![] };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { next: first, spans: vec![] };
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![] };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
+pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
+    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![] };
+    let numbered = numbers_alts(alts, &mut st);
+    NodeNumbersAgain { alts: numbered, pairs: st.pairs }
+}
+
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {
+    if st.again {
+        let made = node_id::NodeId::fresh();
+        st.pairs.push((made.get(), id.get()));
+        return made;
+    }
     if !id.is_parsed() { return id; }
     let read = id.span();
     if read.is_none() {
@@ -217,7 +236,7 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             let pat = nikaia_std::boxed::open(pat);
             return Pattern::Group(nikaia_std::block::Boxed::new(numbers_spanned_pattern(pat, st)));
         },
-        Pattern::Call { name, args, config } => { return Pattern::Call { name, args: numbers_exprs(args, st), config: numbers_config(config, st) }; },
+        Pattern::Call { name, ref generics, args, config } => { return Pattern::Call { name, generics: generics.copy_owned(), args: numbers_exprs(args, st), config: numbers_config(config, st) }; },
         Pattern::Counted { pat, low, high, comma } => {
             let pat = nikaia_std::boxed::open(pat);
             let inner = numbers_spanned_pattern(pat, st);

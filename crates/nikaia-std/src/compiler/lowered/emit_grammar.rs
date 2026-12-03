@@ -781,14 +781,40 @@ impl EmitState {
         for stmt in action.stmts.iter() {
             let at = stmt.span.start as i64;
             let fails = match &stmt.node {
-                Stmt::Expr(value) => self.branch_can_fail(world, at, value),
-                Stmt::Let { value, .. } => self.branch_can_fail(world, at, value),
-                Stmt::Emit(value) => self.branch_can_fail(world, at, value),
+                Stmt::Expr(value) => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Let { value, .. } => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Emit(value) => self.emit_action_value_can_fail(world, at, value),
+                Stmt::Assign { value, .. } => self.emit_action_value_can_fail(world, at, value),
+                Stmt::For { iter, body, .. } => self.emit_action_value_can_fail(world, at, iter) || self.emit_action_can_fail(world, body),
+                Stmt::While { cond, body } => self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, body),
+                Stmt::Return(value) => match value {
+                    Some(given) => self.emit_action_value_can_fail(world, at, given),
+                    None => false,
+                },
                 _ => false,
             };
             if fails { return true; }
         }
         false
+    }
+    pub(crate) fn emit_action_value_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, at: i64, value: &Expr) -> bool {
+        match value {
+            Expr::If { cond, then_branch, else_branch, .. } => {
+                let cond = nikaia_std::boxed::open(cond);
+                if self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, then_branch) { return true; }
+                return match else_branch {
+                    Some(other) => self.emit_action_can_fail(world, other),
+                    None => false,
+                };
+            },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                if self.emit_action_value_can_fail(world, at, value) { return true; }
+                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { self.emit_action_value_can_fail(world, at, &arm.body) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            },
+            Expr::Block(block, _) => return self.emit_action_can_fail(world, block),
+            _ => return self.branch_can_fail(world, at, value),
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -825,9 +851,13 @@ impl EmitState {
                     nothing.push(String::from("None"));
                 }
                 let piece = emit_members_tuple(&slots);
+                let mut held = self.members_held(world, walk, host, key, "__wg_key")?;
+                held.extend(self.members_held(world, walk, host, sep, "__wg_sep")?);
+                let params = members_held_params(&held);
+                let passed = members_held_passed(&held);
                 let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, "; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                out.push(&format!("\n        rule {} -> {} =\n", rule, built));
-                out.push(&format!("          pieces:{}_all\n", rule));
+                out.push(&format!("\n        rule {}{} -> {} =\n", rule, params, built));
+                out.push(&format!("          pieces:{}_all{}\n", rule, passed));
                 out.push("            -> { ");
                 for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
                 out.push("for piece in pieces { ");
@@ -849,19 +879,19 @@ impl EmitState {
                     built_fields.push(format!("{}: {}", escaped_name(&field), given));
                 }
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
-                out.push(&format!("\n        rule {}_all -> Vec<{}> =\n", rule, piece));
-                out.push(&format!("          first:{}_one rest:{}_more*\n", rule, rule));
+                out.push(&format!("\n        rule {}_all{} -> Vec<{}> =\n", rule, params, piece));
+                out.push(&format!("          first:{}_one{} rest:{}_more{}*\n", rule, passed, rule, passed));
                 out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
                 out.push("        | \"\"\n");
                 out.push("            -> { Vec::new() }\n");
-                out.push(&format!("\n        rule {}_more -> {} =\n", rule, piece));
+                out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, piece));
                 out.push("          ");
-                self.emit_members_part(world, walk, out, host, sep)?;
-                out.push(&format!(" p:{}_one\n", rule));
+                self.emit_members_part(world, walk, out, host, sep, "__wg_sep")?;
+                out.push(&format!(" p:{}_one{}\n", rule, passed));
                 out.push("            -> { p }\n");
-                out.push(&format!("\n        rule {}_one -> {} =\n", rule, piece));
+                out.push(&format!("\n        rule {}_one{} -> {} =\n", rule, params, piece));
                 out.push("          k:");
-                self.emit_members_part(world, walk, out, host, key)?;
+                self.emit_members_part(world, walk, out, host, key, "__wg_key")?;
                 out.push(&format!(" => p:{}_value(i = ::nikaia_std::grammar::member_index(&k, &[{}]))\n", rule, nikaia_std::block::Text::from(names.join(", "))));
                 out.push(&format!("            -> {{ match p {{ Some(p) => p, None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
                 out.push(&format!("\n        rule {}_value(i: usize) -> {}<{}> =\n", rule, self.rust_option(), piece));
@@ -904,7 +934,14 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_members_part<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, part: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_members_part<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, part: &Spanned<Pattern>, prefix: &str) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let held = self.members_held(world, walk, host, part, prefix)?;
+        if !held.is_empty() {
+            let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            given.reserve(held.iter().size_hint().0); for one in held.iter() { given.push(format!("{} = {}", one.arg, one.param)); }
+            out.push(&format!("{}({}{})", unsafe { nikaia_std::proven::read(&held, (0) as usize) }.callee, nikaia_std::block::Text::from(given.join(", ")), unsafe { nikaia_std::proven::read(&held, (0) as usize) }.options));
+            return Ok(());
+        }
         match &part.node {
             Pattern::Ref { args, .. } => {
                 if args.is_empty() {
@@ -912,11 +949,84 @@ impl EmitState {
                     return Ok(());
                 }
             },
+            Pattern::Call { .. } => {
+                self.emit_pattern(world, walk, out, host, part)?;
+                return Ok(());
+            },
             _ => { },
         }
         out.push("(");
         self.emit_pattern(world, walk, out, host, part)?;
         out.push(")");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn members_held<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, part: &Spanned<Pattern>, prefix: &str) -> Result<Vec<MembersHeld>, std::boxed::Box<dyn std::error::Error>> {
+        let mut held: Vec<MembersHeld> = vec![];
+        match &part.node {
+            Pattern::Call { name, args, config, .. } => {
+                let name = *name;
+                let callee = emit_text(world, name);
+                let found: Option<GrammarRule> = match walk.grammar_values.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(callee.to_string())))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                let rule = match found { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(EmitRefused { message: format!("There's no rule called `{}` in this grammar.", callee), at: None }, &"members_held")) };
+                if args.is_empty() { return Ok(held); }
+                let mut options = String::from("");
+                for option in rule.config.iter() {
+                    let named = emit_text(world, option.name);
+                    let mut value = option.default.clone();
+                    for c in config.iter() { if emit_text(world, c.name) == named { value = c.value.clone(); } }
+                    let mut written = EmitOut::empty();
+                    self.emit_grammar_value(world, walk, &mut written, host, &value)?;
+                    options = format!("{}, {} = {}", options, named, written.buf);
+                }
+                for i in 0..rule.args.len() as i64 {
+                    if ((i) as usize) < args.len() {
+                        let arg = unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) };
+                        let mut owned = arg.ty.clone();
+                        owned.is_view = false;
+                        let mut ty = host.ty_named(walk, &owned)?;
+                        if arg.ty.is_view && ty == "String" { ty = String::from("&str"); } else if arg.ty.is_view { ty = format!("&{}", ty); }
+                        held.push(MembersHeld { callee: nikaia_std::block::Text::from(callee.to_string()), options: nikaia_std::block::Text::from(options.to_string()), param: format!("{}{}", prefix, i), ty, arg: emit_text(world, arg.name), value: (*unsafe { nikaia_std::proven::read(&args, (i) as usize) }).clone(), view: arg.ty.is_view });
+                    }
+                }
+            },
+            _ => { },
+        }
+        Ok(held)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_members_handed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        match &pattern.node {
+            Pattern::Members { key, sep, .. } => {
+                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+                let mut held = self.members_held(world, walk, host, key, "__wg_key")?;
+                held.extend(self.members_held(world, walk, host, sep, "__wg_sep")?);
+                if held.is_empty() { return Ok(()); }
+                out.push("(");
+                let mut first = true;
+                for one in held.iter() {
+                    if !first { out.push(", "); }
+                    first = false;
+                    out.push(&format!("{} = ", one.param));
+                    if one.view && one.ty == "&str" {
+                        out.push("&*(");
+                        self.emit_grammar_value(world, walk, out, host, &one.value)?;
+                        out.push(")");
+                    } else if one.view {
+                        out.push("&(");
+                        self.emit_grammar_value(world, walk, out, host, &one.value)?;
+                        out.push(")");
+                    } else { self.emit_grammar_value(world, walk, out, host, &one.value)?; }
+                }
+                out.push(")");
+            },
+            _ => { },
+        }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -943,5 +1053,30 @@ pub(crate) fn member_text_inside(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -
     if ty.is_view && !ty.either || ty.is_tuple || (*ty.code).is_some() { return false; }
     if emit_text(world, ty.name) == "String" && ty.generics.is_empty() { return true; }
     member_lists_text(world, ty)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MembersHeld {
+    pub(crate) callee: String,
+    pub(crate) options: String,
+    pub(crate) param: String,
+    pub(crate) ty: String,
+    pub(crate) arg: String,
+    pub(crate) value: Expr,
+    pub(crate) view: bool,
+}
+
+pub(crate) fn members_held_params(held: &[MembersHeld]) -> String {
+    if held.is_empty() { return String::from(""); }
+    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    all.reserve(held.iter().size_hint().0); for one in held.iter() { all.push(format!("{}: {}", one.param, one.ty)); }
+    format!("({})", nikaia_std::block::Text::from(all.join(", ")))
+}
+
+pub(crate) fn members_held_passed(held: &[MembersHeld]) -> String {
+    if held.is_empty() { return String::from(""); }
+    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    all.reserve(held.iter().size_hint().0); for one in held.iter() { all.push(format!("{} = {}", one.param, one.param)); }
+    format!("({})", nikaia_std::block::Text::from(all.join(", ")))
 }
 

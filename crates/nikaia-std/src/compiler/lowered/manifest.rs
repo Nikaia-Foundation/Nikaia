@@ -174,10 +174,11 @@ pub struct ManifestFile {
     pub rust_library: Option<ManifestRustLibrary>,
     pub notes: Vec<String>,
     pub allow: Vec<String>,
+    pub trust: Vec<String>,
     pub root: Option<fs::Path>,
 }
 
-pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], root: None } }
+pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], root: None } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ManifestFeature {
@@ -239,6 +240,7 @@ pub fn manifest_parse(items: &[ManifestItem]) -> Result<ManifestFile, nikaia_std
     manifest.features = manifest_features(items);
     manifest.rust_library = manifest_rust_library(items);
     manifest.allow = manifest_allow(items)?;
+    manifest.trust = manifest_trust(items)?;
     for value in items.iter() {
         if value.section != "build" || value.name.is_empty() || !value.key.is_empty() { continue; }
         if value.table {
@@ -306,6 +308,39 @@ pub(crate) fn manifest_allow(items: &[ManifestItem]) -> Result<Vec<String>, nika
         for one in raw_sinks_allow_value(&table, &key, &word, &item.text)? { allowed.push(one); }
     }
     Ok(allowed)
+}
+
+pub(crate) fn trust_keys() -> Vec<String> { vec![String::from("stdin"), String::from("args"), String::from("files")] }
+
+pub(crate) fn manifest_trust(items: &[ManifestItem]) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
+    let mut trusted: Vec<String> = vec![];
+    for item in items.iter() {
+        if item.section != "trust" || item.name.is_empty() || !item.key.is_empty() { continue; }
+        let key = nikaia_std::block::Text::from(item.name.to_string());
+        if !contains(&trust_keys(), &key) {
+            let expected = choices(&trust_keys());
+            return Err(nikaia_std::error::throwing(Refused::Because(format!("`[trust]` has no key called `{}`. The keys are: {}.", key, expected)), &"manifest_trust"));
+        }
+        let value = item.text.trim();
+        if value == "true" {
+            trusted.push(key);
+            continue;
+        }
+        let listed = value.starts_with('[') && value.ends_with(']') && !value.contains("\\");
+        if key != "files" || !listed {
+            let ways = if key == "files" { "`true` or a list of directories, as `files = [\"data\"]`" } else { "`true`" };
+            return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[trust]` is {}, not `{}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.", key, ways, value)), &"manifest_trust"));
+        }
+        let mut at = 0;
+        for piece in value.split("\"") {
+            if at % 2 == 1 {
+                if piece.is_empty() || piece.split('/').any(|part| { part == ".." }) { return Err(nikaia_std::error::throwing(Refused::Because(format!("`files` in `[trust]` lists `{}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.", piece)), &"manifest_trust")); }
+                trusted.push(format!("files:{}", piece));
+            }
+            at += 1;
+        }
+    }
+    Ok(trusted)
 }
 
 pub fn manifest_has_build_section(manifest: &ManifestFile) -> bool { !manifest.build.is_empty() || !manifest.codegen.is_empty() }

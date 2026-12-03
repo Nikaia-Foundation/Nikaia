@@ -148,7 +148,7 @@ impl EmitState {
             },
             Pattern::Cut => out.push("=>"),
             Pattern::Fold(spec) => self.emit_fold(world, walk, out, host, spec),
-            Pattern::Call { name, args, config } => self.emit_pattern_call(world, walk, out, host, name, args, config),
+            Pattern::Call { name, args, config, .. } => self.emit_pattern_call(world, walk, out, host, name, args, config),
             Pattern::Counted { pat, low, high, comma } => {
                 let group = match pat.node {
                     Pattern::Seq(_) => true,
@@ -187,6 +187,7 @@ impl EmitState {
             // D3), written after the grammar's (`emit_members_rules`).
             Pattern::Members { .. } => {
                 out.push(f"__nikaia_members_{walk.grammar_members.len()}")
+                self.emit_members_handed(world, walk, out, host, pattern)
                 walk.grammar_members.push(pattern.clone())
             },
             Pattern::Guard { cond, expected } => {
@@ -259,9 +260,17 @@ impl EmitState {
             first = false
             out.push(f"{emit_text(world, rule.args[i].name)} = ")
             // **A lent value is handed as a reference** (ADR-grammar-actions-v1 D7); a
-            // value made here lives in a temporary for the call.
+            // value made here lives in a temporary for the call. A text
+            // goes in as the `&str` the rule takes, whether it was a label
+            // or an owned `String` a function returned (#3115).
             if i < args.len() && rule.args[i].ty.is_view {
-                out.push("&(")
+                let mut owned = rule.args[i].ty.clone()
+                owned.is_view = false
+                if host.ty_named(walk, owned) == "String" {
+                    out.push("&*(")
+                } else {
+                    out.push("&(")
+                }
                 self.emit_grammar_value(world, walk, out, host, args[i])
                 out.push(")")
             } else if i < args.len() {
