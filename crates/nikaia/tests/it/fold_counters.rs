@@ -206,7 +206,8 @@ fn the_1brc_output_is_unchanged_without_the_counters_checks() {
     )
     .expect("write the input");
     let ran = std::process::Command::new(&binary)
-        .arg(&input)
+        .current_dir(&dir)
+        .arg("measurements.txt")
         .output()
         .expect("runs");
     let _ = std::fs::remove_dir_all(&dir);
