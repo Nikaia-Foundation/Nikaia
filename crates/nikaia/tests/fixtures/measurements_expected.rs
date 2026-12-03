@@ -48,16 +48,17 @@ pub struct Reading<'a> {
     name: &'a str,
     temp: i32,
 }
-impl<'a> Reading<'a> {
-    #[allow(dead_code)]
-    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Reading<'k> {
-        Reading { name: keep.copied(self.name), temp: self.temp }
-    }
-}
 #[automatically_derived]
 impl<'a> nikaia_std::block::DeepSize for Reading<'a> {
     fn heap(&self) -> usize {
         0 + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.temp)
+    }
+}
+
+impl<'a> Reading<'a> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Reading<'k> {
+        Reading { name: keep.copied(self.name), temp: self.temp }
     }
 }
 
