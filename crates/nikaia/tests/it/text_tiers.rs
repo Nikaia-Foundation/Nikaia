@@ -1619,11 +1619,9 @@ fn the_map_examples_without_ref_on_their_keys_lower_as_their_ref_twins() {
         assert!(source.contains("HashMap[String, "), "{example}");
         assert!(!source.contains("HashMap[ref String, "), "{example}");
         let written = source.replace("HashMap[String, ", "HashMap[ref String, ");
-        assert!(
-            findings(&source).is_empty(),
-            "{example}: {:#?}",
-            findings(&source)
-        );
+        // With the `[trust]` it is built with (ADR-trust-v1 D1).
+        let found = example_findings(&path, &source);
+        assert!(found.is_empty(), "{example}: {found:#?}");
         let rust = lowered(&source, Build::default());
         assert!(!rust.contains("EitherText"), "{example}: {rust}");
         assert_eq!(rust, lowered(&written, Build::default()), "{example}");

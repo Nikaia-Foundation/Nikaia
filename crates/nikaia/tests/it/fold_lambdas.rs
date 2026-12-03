@@ -198,7 +198,11 @@ fn nothing_in_the_corpus_is_newly_refused() {
             }
             looked_at += 1;
             let own = Ledger::infer(&parsed);
-            let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+            // With the program's `[trust]`, as the build reads it (ADR-trust-v1 D1).
+            let library = common::trusted_library(
+                &path,
+                &Ledger::parse(STD).expect("std's shipped ledger parses"),
+            );
             let found =
                 check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
                     .findings

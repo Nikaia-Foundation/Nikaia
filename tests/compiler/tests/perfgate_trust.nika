@@ -1,0 +1,55 @@
+// scripts/perfgate.nika (#3121): a `nikaia` line's `trust=args,files` writes
+// those keys under the project's `[trust]` (ADR-trust-v1 D1), and a line
+// without it writes none; a package word beside it stays a dependency. The
+// gate runs from a copy of the script in a stand-in repository whose
+// `target/release/nikaia` writes a "binary" that prints its project's
+// manifest.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(script: String) -> String throws {
+	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let fake = f"{tmp.path().to_text()}/repo"
+	sh(f"mkdir -p {fake}/scripts {fake}/target/release && cp {root()}/scripts/perfgate.nika {fake}/scripts/")
+	fs::write(f"{fake}/prog.nika", fs::Root::Anywhere, "fn main() {\n}\n")
+	// The stand-in compiler: `build` in a project writes `target/nikaia/bin/perf`.
+	fs::write(
+		f"{fake}/target/release/nikaia",
+		fs::Root::Anywhere,
+		"#!/bin/sh\nmkdir -p target/nikaia/bin\nprintf 'built\\n' > target/nikaia/bin/perf\n",
+	)
+	sh(f"chmod +x {fake}/target/release/nikaia")
+	fs::write(
+		f"{fake}/perf.baseline",
+		fs::Root::Anywhere,
+		"nikaia brc prog.nika trust=args,files\nnikaia plain prog.nika\nnikaia both prog.nika logic trust=stdin\n",
+	)
+	let out = process::run(
+		toolchain(),
+		["run", f"{fake}/scripts/perfgate.nika", "--", "--baseline", "perf.baseline", "--work", "w"]; dir: fake.clone(),
+		env: [("PERFGATE_METHOD", "callgrind"), ("PERFGATE_MACHINE", "x86_64")],
+	)
+	println(out.stdout.trim().replace(fake, "REPO"))
+	println(f"exit {out.code}")
+	for name in ["brc", "plain", "both"] {
+		println(f"== {name}")
+		println(sh(f"cat {fake}/w/{name}/nikaia.toml").replace(fake, "REPO"))
+	}
+}
