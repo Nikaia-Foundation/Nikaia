@@ -49,6 +49,7 @@
 use std::cli
 use std::env
 use std::fs
+use std::io
 use std::path
 use std::process
 use std::text
@@ -84,26 +85,37 @@ fn agent_tools() -> String {
     return "Bash Read Edit Write Grep Glob"
 }
 
-// The argument list of `claude`, in the order the brief names.
-fn agent_args(brief: String, body: String, session: String) -> Vec[String] {
-    let agent = agent_front(body.clone(), "agent", "builder")
+// A value of the brief or the session handed to `claude` as an argument of
+// its own; refused where `claude` would read it as an option
+// (ADR-raw-sinks-1 D18 item 2).
+fn agent_word(word: String) -> String throws {
+    if !process::is_operand(word) {
+        throw io::IoError::Other(f"refused: {word} would reach claude as an option")
+    }
+    return word
+}
+
+// The argument list of `claude`, in the order the brief names; `more` goes
+// into the prompt after the brief's path (the facts and the issues).
+fn agent_args(brief: String, body: String, session: String, more: String) -> Vec[String] throws {
+    let agent = agent_word(agent_front(body.clone(), "agent", "builder"))
     let mut v: Vec[String] = []
     v.push("-p")
-    v.push(f"Read your brief at {brief}")
+    v.push(f"Read your brief at {brief}{more}")
     v.push("--agent")
     v.push(agent)
     v.push("--model")
-    v.push(agent_front(body.clone(), "model", "sonnet"))
+    v.push(agent_word(agent_front(body.clone(), "model", "sonnet")))
     v.push("--max-turns")
-    v.push(agent_front(body.clone(), "max_turns", "120"))
+    v.push(agent_word(agent_front(body.clone(), "max_turns", "120")))
     v.push("--max-budget-usd")
-    v.push(agent_front(body.clone(), "budget_usd", "20"))
+    v.push(agent_word(agent_front(body.clone(), "budget_usd", "20")))
     v.push("--effort")
-    v.push(agent_effort(body))
+    v.push(agent_word(agent_effort(body)))
     v.push("--output-format")
     v.push("json")
     v.push("--session-id")
-    v.push(session.clone())
+    v.push(agent_word(session.clone()))
     v.push("--allowedTools")
     v.push(agent_tools())
     return v
@@ -111,8 +123,8 @@ fn agent_args(brief: String, body: String, session: String) -> Vec[String] {
 
 // The arguments of a resumed run: those of a fresh one, with `--resume` for
 // `--session-id` and a prompt that says the run was interrupted.
-fn agent_resume_args(brief: String, body: String, session: String) -> Vec[String] {
-    let mut v = agent_args(brief.clone(), body, session)
+fn agent_resume_args(brief: String, body: String, session: String) -> Vec[String] throws {
+    let mut v = agent_args(brief.clone(), body, session, "")
     v[1] = f"Your run of the brief at {brief} was interrupted (a timeout or a killed driver). Check `git log` and `git status` for your own work (commits, changed files), then continue the brief to its report."
     for i in 0..<v.len() { if v[i] == "--session-id" { v[i] = "--resume" } }
     return v
@@ -190,18 +202,18 @@ fn agent_live(record: String) -> String throws {
 }
 
 // The debrief's question, asked in the run's own session without tools.
-fn agent_debrief_args(session: String, model: String, effort: String) -> Vec[String] {
+fn agent_debrief_args(session: String, model: String, effort: String) -> Vec[String] throws {
     let mut v: Vec[String] = []
     v.push("-p")
     v.push("Your run is over. Without using any tool, answer in at most 18 lines of Markdown: (1) what cost you the most turns or time; (2) what you had to look up (ADRs, the language, file locations) that the brief could have handed you; (3) which checks you ran and which were wasted; (4) one change to the brief or builder.md that would have saved the most; (5) what the issue lacked that would have helped (a fact, a probe, a file, an ADR, a ruled-out path), each item judged by docs/issues.md as `broke I<n>` (a rule asks for it, the issue lacks it), `rules-gap` (no rule asks for it), `wrong I<n>` (the issue has it, but false) or `knowledge: <section of docs/builder-facts-lookup.md, or Core> | <the fact, one sentence>` (something you had to find out that no rule asks an issue to hold; it becomes a facts line, not an issue); `complete` if nothing; (6) a trap the next builder will meet too, one line each as `Fact: <section of docs/builder-facts-lookup.md, or Core for a trap of every run> | <the line, one sentence>`, or `Fact: none`; (7) what the next builder in the same work area needs first, if your brief named a topic section (`Facts:`) or you worked in one (CI and caches, Ledger and bounds proofs, or a new one): key files, the measure command, a figure you measured, one line each as `Fact: <topic section> | <the line>`, every figure with its date and commit or run, or `Fact: none`.")
     v.push("--resume")
-    v.push(session)
+    v.push(agent_word(session))
     v.push("--max-turns")
     v.push("2")
     v.push("--model")
-    v.push(model)
+    v.push(agent_word(model))
     v.push("--effort")
-    v.push(effort)
+    v.push(agent_word(effort))
     v.push("--output-format")
     v.push("json")
     return v
@@ -614,7 +626,6 @@ fn main() throws {
     }
     let mut wanted: String = ""
     if fs::exists("/proc/sys/kernel/random/uuid", fs::Root::Anywhere) { wanted = fs::read_to_string("/proc/sys/kernel/random/uuid", fs::Root::Anywhere).trim().clone() }
-    let mut claude_args = agent_args(abs.clone(), text.clone(), wanted.clone())
     // Core and the sections of docs/builder-facts-lookup.md the brief names go into its prompt.
     let facts = agent_read("docs/builder-facts.md") + "\n" + agent_read("docs/builder-facts-lookup.md")
     let unknown = agent_facts_unknown(text.clone(), facts.clone())
@@ -628,7 +639,7 @@ fn main() throws {
     // The issues the brief names go into its prompt too, after the facts, which
     // are chosen from them where the brief names no `Facts:` sections.
     let issues = agent_issues(text.clone(), "Nikaia-Foundation/Nikaia")
-    claude_args[1] = claude_args[1].clone() + agent_facts(text.clone(), facts, issues.clone()) + issues
+    let mut claude_args = agent_args(abs.clone(), text.clone(), wanted.clone(), agent_facts(text.clone(), facts, issues.clone()) + issues)
     let record = f"{abs}.session"
     let sum = process::run("cksum", [abs.clone()]).stdout.trim().split(" ").collect()[0].clone()
     let mut resumed = agent_resumable(abs.clone(), agent_read(record.clone()), sum.clone())

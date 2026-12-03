@@ -201,9 +201,21 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_raw_sink_checked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let markup = nikaia_std::index::or(self.raw_path_checks.get(&node_key(node)), || 0) == raw_check_markup();
+        let check = nikaia_std::index::or(self.raw_path_checks.get(&node_key(node)), || 0);
+        let markup = check == raw_check_markup();
         let breaks = flow.breaks_to >= 0;
+        let each = check == raw_check_options();
+        let lent = (check == raw_check_option() || each) && out.take_lend();
         if breaks { out.push("match "); }
+        if check == raw_check_option() || each {
+            out.push("match ::std::convert::identity(");
+            if lent { out.push("&("); }
+            self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)?;
+            if lent { out.push(")"); }
+            if each { out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }"); } else { out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }"); }
+            if breaks { self.emit_expr_break_close(out, &flow); } else { out.push("?"); }
+            return Ok(());
+        }
         out.push("{ let __part = ::std::string::ToString::to_string(&(");
         self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)?;
         if markup { out.push(")); if nikaia_std::html::is_plain(&__part) { Ok(__part) } else { Err(nikaia_std::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }"); } else { out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }"); }
