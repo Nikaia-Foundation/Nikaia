@@ -219,7 +219,7 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	fs::write(
 		f"{at}/{name}/nikaia.toml",
 		fs::Root::Dir("."),
-		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[trust]\nargs = true\nfiles = true\n{uses}",
+		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
 	)
 	fs::write(f"{at}/{name}/runtime.toml", fs::Root::Dir("."), "io-method = \"blocking\"\n")
 	let built = sh(f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
