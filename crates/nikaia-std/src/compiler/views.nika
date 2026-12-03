@@ -3514,6 +3514,12 @@ fn rsrc_text_list(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
     return rsrc_plain_text(asked, element) || (!element.is_view && element.generics.len() == 0 && !rsrc_textless(unit, asked, element, []) && unit.fields.contains_key(asked.names.resolve(element.name)))
 }
 
+// Whether a type holds a view among its type arguments: `Vec[ref String]`,
+// `Vec[Vec[ref String]]` (#2924).
+fn rsrc_views_inside(ty: ref Type) -> bool {
+    return ty.generics.iter().any(fn(part) { part.is_view || rsrc_views_inside(part) })
+}
+
 fn rsrc_plain_text(asked: ref Asked, ty: ref Type) -> bool {
     return ty.code == null && !ty.is_nullable && ty.generics.len() == 0 && asked.names.resolve(ty.name) == "String"
 }
@@ -3788,6 +3794,12 @@ fn places_of(unit: ref Unit, asked: ref Asked, subject: ref Type?, at: ref Span,
                     // **A lent list of text, or of structs that hold it** (ADR-views-v4
                     // D32, #2478): a part of an element a `for` walks of it, pushed
                     // into the place, points into the caller's list.
+                    sources.push(named.clone())
+                } else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && rsrc_views_inside(arg.ty) {
+                    // **A list of views handed over** (ADR-tether-v1 D27,
+                    // #2924): `v: Vec[ref String]` the caller built of its
+                    // text, pushed into the place, points into the caller's
+                    // text as a lent one does.
                     sources.push(named.clone())
                 }
                 position += 1
