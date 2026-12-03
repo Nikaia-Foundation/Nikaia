@@ -227,10 +227,36 @@ fn resolve(path: &FilePath, root: &Root) -> Result<std::path::PathBuf, crate::io
 /// **A `..` with nothing to pop is `None`**, because a name that climbs above the
 /// filesystem root has left every directory it could have been joined to. The
 /// caller reads that as *outside*.
+///
+/// **One resolution where the name is there** (ADR-platform-layer-v1): a
+/// read names a file that exists, and `canonicalize` of the whole name is the
+/// walk's answer, since every prefix then exists. Where it is not there, the
+/// longest prefix that is there is found from the end, once, and the walk
+/// goes on from it; resolving each prefix from the start made a name of `n`
+/// parts cost about `n * n / 2` lookups. A name with a `..` keeps the walk
+/// from the start: the kernel reads `/..` as `/`, where the walk answers
+/// `None`.
 fn climb(path: &FilePath) -> Option<std::path::PathBuf> {
     use std::path::Component;
+    let parts: Vec<Component> = path.components().collect();
+    let climbs = parts.contains(&Component::ParentDir);
+    if !climbs && let Ok(real) = std::fs::canonicalize(path) {
+        return Some(real);
+    }
     let mut out = std::path::PathBuf::new();
-    for part in path.components() {
+    let mut from = 0;
+    let mut k = if climbs { 1 } else { parts.len() };
+    while k > 1 {
+        k -= 1;
+        let prefix: std::path::PathBuf = parts[..k].iter().collect();
+        if let Ok(real) = std::fs::canonicalize(&prefix) {
+            out = real;
+            from = k;
+            break;
+        }
+    }
+    for part in &parts[from..] {
+        let part = *part;
         match part {
             Component::CurDir => {}
             Component::ParentDir => {

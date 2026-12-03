@@ -43,7 +43,7 @@ nikaia kernels benches/solver-kernels.nika
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 51970703322 2 5546926279dcecce {nikaia} check --bounds scripts/drive.nika
+row check.drive compile 51970703322 2 d8c44855c2fb0047 {nikaia} check --bounds scripts/drive.nika
 count perf-aarch64 check.drive 49853705031
 row check.gate compile 1361648687 2 681d1bd37f5d6f9c {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1312766100
@@ -51,7 +51,12 @@ row check.game compile 1395570442 2 9b719908c0e8e93d {nikaia} check --bounds ben
 count perf-aarch64 check.game 772520064
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
-row brc.nikaia run 46687694 1 7d24c091bebf342a NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml {work}/bin/brc {work}/measurements.txt
+# brc.nikaia runs in {work} and names its input relatively: `examples/1brc.nika`
+# opens it under `fs::Root::Dir(".")` (ADR-raw-sinks-1 D2, 3f4b930f9), which
+# refuses the absolute `{work}/measurements.txt`, so the program printed nothing
+# (#3123). `$PERFGATE_CALLGRIND` is the counter (callgrind or perf), placed
+# after the `cd`.
+row brc.nikaia run 46687694 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
 count perf-aarch64 brc.nikaia 22315376
 on callgrind-x86_64 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
 row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
