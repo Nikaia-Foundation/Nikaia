@@ -638,6 +638,20 @@ fn outside_fills_stmt(stmt: ref Stmt, mut tainted: collections::BTreeSet[String]
                         }
                     }
                 },
+                Expr::Index { base, .. } => {
+                    // `v[i] = x` fills `v` from outside as `v.push(x)` does.
+                    let n = path_through_clone(base, words) ?? return
+                    if from_outside(value, tainted, words, library, state, holes_of) {
+                        let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? ""
+                        tainted.insert(n.clone())
+                        if !source.is_empty() && !sources.contains_key(n) {
+                            sources.insert(n.clone(), source.clone())
+                        }
+                        if !locals.contains(n) {
+                            fills.insert(n, source)
+                        }
+                    }
+                },
                 else => {},
             }
         },
@@ -851,9 +865,13 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
                 // proof on to what it starts (D14, #2694), asked where the
                 // function hands back a value.
                 let starts_proved = proof.returns && names.len() == 1 && !mutable && proof.operand_proved(value, state.outside, words)
+                let list = names.len() == 1 && proof.list_proved(value, state.outside, words)
                 proof.bind(names, mutable, value, words, holes_of)
                 if starts_proved {
                     proof.operands.insert(words.resolve(names[0]).clone())
+                }
+                if list {
+                    proof.lists.insert(words.resolve(names[0]).clone())
                 }
                 let outside = from_outside(value, tainted, words, library, state, holes_of)
                 if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, state.outside.returning, words, holes_of) {
@@ -872,8 +890,23 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
             },
             Stmt::Assign { target, value, .. } => {
                 match target {
+                    Expr::Index { base, .. } => {
+                        // `v[i] = x` keeps a proved list proved only where
+                        // `x` starts proved.
+                        let list = raw_sink_name(base, words) ?? ""
+                        if proof.lists.contains(list) && !proof.operand_proved(value, state.outside, words) {
+                            proof.lists.remove(list)
+                        }
+                        if list != "" && from_outside(value, tainted, words, library, state, holes_of) {
+                            tainted.insert(list.clone())
+                        }
+                    },
                     Expr::Variable(name, _) => {
+                        let list = proof.list_proved(value, state.outside, words)
                         proof.forget(words.resolve(name))
+                        if list {
+                            proof.lists.insert(words.resolve(name).clone())
+                        }
                         if from_outside(value, tainted, words, library, state, holes_of) {
                             let n = words.resolve(name).clone()
                             let source = outside_source(value, tainted, sources, words, library, state, holes_of)
@@ -906,10 +939,14 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
                 prover_outside_result(found, returned, key, tainted, sources, proof, words, library, state, holes_of)
             },
             Stmt::Expr(inner) => {
+                let kept = proof.list_changed(inner, state.outside, words)
                 let filled = outside_filled(inner, tainted, sources, words, library, state, holes_of)
                 if filled != null {
                     let (n, source) = filled ?? ("", "")
                     proof.forget(n)
+                    if (kept ?? "") == n {
+                        proof.lists.insert(n.clone())
+                    }
                     if !source.is_empty() {
                         sources.insert(n.clone(), source.clone())
                     }
@@ -924,8 +961,29 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
         for expr in check_visit_stmt(stmt.node) {
             prover_outside_expr(found, expr, key, tainted, sources, proof, words, library, state, holes_of)
         }
+        // A statement `if`'s first block is its `then` block, where what
+        // its condition proves holds (`guard_then`).
+        let mut then = match stmt.node {
+            Stmt::Expr(inner) => match inner {
+                Expr::If { .. } => true,
+                else => false,
+            },
+            else => false,
+        }
         for inner in check_visit_stmt_blocks(stmt.node) {
+            let saved = proof.operands.clone()
+            if then {
+                match stmt.node {
+                    Stmt::Expr(inner) => match inner {
+                        Expr::If { cond, .. } => proof.guard_then(cond, words),
+                        else => {},
+                    },
+                    else => {},
+                }
+                then = false
+            }
             prover_outside_block(found, inner, key, false, tainted, sources, proof, words, library, state, holes_of)
+            proof.operands = saved
         }
         proof.guard(stmt.node, words)
     }
@@ -936,8 +994,11 @@ fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref Str
 /// and a block's by their own last expression, a `match` by each arm's.
 fn prover_outside_tail(mut found: ProverOutside, expr: ref Expr, key: ref String, mut tainted: collections::BTreeSet[String], mut sources: collections::BTreeMap[String, String], mut proof: OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
     match expr {
-        Expr::If { then_branch, else_branch, .. } => {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let saved = proof.operands.clone()
+            proof.guard_then(cond, words)
             prover_outside_block(found, then_branch, key, true, tainted, sources, proof, words, library, state, holes_of)
+            proof.operands = saved
             let other = else_branch ?? return
             prover_outside_block(found, other, key, true, tainted, sources, proof, words, library, state, holes_of)
         },
@@ -1195,6 +1256,11 @@ struct OutsideProof {
     clean: collections::BTreeSet[String],
     /// The fixed names a guard proved `process::is_operand` of (D18 item 2).
     operands: collections::BTreeSet[String],
+    /// The lists whose every element starts proved (D18 items 2 and 3): bound
+    /// to a list literal of such elements or to a call that hands back such a
+    /// list, given only such elements since (`push`, `v[i] = ...`), so a
+    /// function that hands one back hands back its proof (#2694).
+    lists: collections::BTreeSet[String],
     /// The calls that never come back in this function (#2485).
     leaving: ProverLeaving,
     /// Whether the function hands back a value: only then is what starts
@@ -1204,7 +1270,7 @@ struct OutsideProof {
 
 impl OutsideProof {
     fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, returns: bool, words: ref winnow_grammar::InternerContext) -> OutsideProof {
-        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), leaving: leaving, returns: returns }
+        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), lists: collections::BTreeSet(), leaving: leaving, returns: returns }
         for (at, arg) in args.iter().enumerate() {
             if arg.mutable {
                 continue
@@ -1225,6 +1291,15 @@ impl OutsideProof {
         self.joined = before.joined
         self.clean = before.clean
         self.operands = before.operands
+        // A list a block gave an element that is not proved stays unproved
+        // after it; one it proved anew is forgotten with the block.
+        let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+        for name in before.lists {
+            if self.lists.contains(name) {
+                lists.insert(name.clone())
+            }
+        }
+        self.lists = lists
     }
 
     /// `name` bound or changed again: nothing proved of it holds.
@@ -1235,6 +1310,83 @@ impl OutsideProof {
         self.joined.remove(name)
         self.clean.remove(name)
         self.operands.remove(name)
+        self.lists.remove(name)
+    }
+
+    /// **Whether `value` is a list whose every element starts proved**
+    /// (`lists`, D18 items 2 and 3): a list literal of values that start
+    /// proved, a proved list's name or a call of a function that hands one
+    /// back (`operand_proved`).
+    fn list_proved(ref self, value: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
+        match value {
+            Expr::ListLit { items, .. } => {
+                for item in items {
+                    if !self.operand_proved(item, outside, words) {
+                        return false
+                    }
+                }
+                return true
+            },
+            Expr::Call { .. } => return self.operand_proved(value, outside, words),
+            else => {},
+        }
+        let name = raw_sink_name(value, words) ?? return false
+        return self.lists.contains(name)
+    }
+
+    /// **A statement that changes a proved list** (`lists`): `v.push(x)`, or
+    /// any other call on it, keeps it proved when every argument starts
+    /// proved, or the method only reads; else it is forgotten. The name kept,
+    /// for the caller to keep it past `outside_filled`.
+    fn list_changed(mut self, expr: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> String? {
+        match expr {
+            Expr::Try(inner, _) => return self.list_changed(inner, outside, words),
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let name = match receiver {
+                    Expr::Variable(name, _) => words.resolve(name).clone(),
+                    else => return null,
+                }
+                if !self.lists.contains(name) {
+                    return null
+                }
+                if mut_scan_reading(words.resolve(method)) {
+                    return name
+                }
+                for arg in args {
+                    if !self.operand_proved(arg, outside, words) {
+                        self.lists.remove(name)
+                        return null
+                    }
+                }
+                return name
+            },
+            else => return null,
+        }
+    }
+
+    /// `if cond { ... }`: a fixed name `cond` proves `process::is_operand`
+    /// of, by itself or as one side of an `&&`, is proved in the block
+    /// (D18 item 2), as `guard` proves it after a block that leaves.
+    fn guard_then(mut self, cond: ref Expr, words: ref winnow_grammar::InternerContext) {
+        match cond {
+            Expr::Binary { op, lhs, rhs, .. } => {
+                if op == BinaryOp::And {
+                    self.guard_then(lhs, words)
+                    self.guard_then(rhs, words)
+                }
+            },
+            Expr::Call { func, args, config, .. } => {
+                let called = outside_source_named(func, words) ?? return
+                if called != "process::is_operand" || args.len() != 1 || !config.is_empty() {
+                    return
+                }
+                let on = raw_sink_name(args[0], words) ?? return
+                if self.fixed.contains(on) {
+                    self.operands.insert(on)
+                }
+            },
+            else => {},
+        }
     }
 
     /// Whether `value`, handed back, starts with a part that is a literal
@@ -1277,7 +1429,7 @@ impl OutsideProof {
     fn operand_start(ref self, first: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
         let name = raw_sink_name(first, words) ?? ""
         if name != "" {
-            return self.operands.contains(name) || self.clean.contains(name)
+            return self.operands.contains(name) || self.clean.contains(name) || self.lists.contains(name)
         }
         match first {
             Expr::Call { func, .. } => return outside.operand_result(outside_source_named(func, words) ?? ""),

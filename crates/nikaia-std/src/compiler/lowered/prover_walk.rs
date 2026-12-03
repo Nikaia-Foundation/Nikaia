@@ -467,6 +467,15 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                     scope.carry(&n, (carried).as_deref());
                 },
                 Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; prover_field_write(walk, target, base, name, (op).as_ref(), value, span, &scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *condition); },
+                Expr::Index { base, .. } => {
+                    let base = nikaia_std::boxed::open(base);
+                    let n = match path_through_clone(base, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    if from_outside(value, &scope.tainted, words, library, &walk.state, &mut &mut *holes_of) {
+                        let source = outside_source(value, &scope.tainted, &scope.sources, words, library, &walk.state, &mut &mut *holes_of);
+                        if source.is_some() && !scope.sources.contains_key(nikaia_std::index::as_text(&n)) { scope.sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::index::or(source, || "".into())); }
+                        scope.tainted.insert(nikaia_std::block::Text::from(n.to_string()));
+                    }
+                },
                 _ => { },
             }
             false
@@ -2741,7 +2750,7 @@ pub(crate) fn raw_sink_options(walk: &mut ProverWalk, list: &Expr, through: &str
         _ => {
             let name = nikaia_std::index::or(raw_sink_name(list, words), || "".into());
             let state = nikaia_std::index::or(*nikaia_std::index::get(&walk.state.option_lists, &name), || 2);
-            if state == 0 { return; }
+            if state == 0 || raw_sink_operand_call(&walk, list, words) { return; }
             let sink = ParamSink { index: -1, kind: String::from("options"), sink: String::from("the arguments of `process::run`, each of which the program may read as an option"), operation: String::from(""), root_part: false, guard: String::from("") };
             raw_sink_part(walk, &sink, &format!("{}{}", sink.sink, through), list, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
         },
@@ -3191,13 +3200,24 @@ pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &P
                     for item in items.iter() { if state == 0 { state = raw_sink_option_pushed(walk, item, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of); } }
                     walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), state);
                 },
-                _ => { },
+                _ => { if raw_sink_operand_call(&walk, value, words) { walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), 0); } },
             }
         },
-        Stmt::Assign { target, op, .. } => {
+        Stmt::Assign { target, op, value, .. } => {
+            match target {
+                Expr::Index { base, .. } => {
+                    let base = nikaia_std::boxed::open(base);
+                    let name = match raw_sink_name(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+                    let state = match *nikaia_std::index::get(&walk.state.option_lists, &name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+                    if state == 0 { ({ let __nikaia_arg1 = raw_sink_option_pushed(walk, value, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of); walk.state.option_lists.insert(name, __nikaia_arg1) }); }
+                    return;
+                },
+                _ => { },
+            }
             if op.is_none() {
                 let name = match raw_sink_name(target, words) { Some(__nikaia_value) => __nikaia_value, None => return };
                 walk.state.option_lists.remove(nikaia_std::index::as_text(&name));
+                if raw_sink_operand_call(&walk, value, words) { walk.state.option_lists.insert(name, 0); }
             }
         },
         Stmt::Expr(inner) => {

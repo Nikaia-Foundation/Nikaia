@@ -652,6 +652,18 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
                     scope.carry(n, carried)
                 },
                 Expr::Field { base, name, .. } => prover_field_write(walk, target, base, name, op, value, span, scope, at, program, words, own, library, ask, model, escape, condition),
+                Expr::Index { base, .. } => {
+                    // **`v[i] = x` fills `v` from outside as `v.push(x)`
+                    // does** (ADR-raw-sinks-1 D2, #2694).
+                    let n = path_through_clone(base, words) ?? return false
+                    if from_outside(value, scope.tainted, words, library, walk.state, holes_of) {
+                        let source = outside_source(value, scope.tainted, scope.sources, words, library, walk.state, holes_of)
+                        if source != null && !scope.sources.contains_key(n) {
+                            scope.sources.insert(n.clone(), source ?? "")
+                        }
+                        scope.tainted.insert(n.clone())
+                    }
+                },
                 else => {},
             }
             false
@@ -3816,7 +3828,7 @@ fn raw_sink_options(mut walk: ProverWalk, list: ref Expr, through: ref String, s
         else => {
             let name = raw_sink_name(list, words) ?? ""
             let state = walk.state.option_lists[name] ?? 2
-            if state == 0 {
+            if state == 0 || raw_sink_operand_call(walk, list, words) {
                 return
             }
             let sink = ParamSink { index: -1, kind: "options", sink: "the arguments of `process::run`, each of which the program may read as an option", operation: "", root_part: false, guard: "" }
@@ -4467,13 +4479,34 @@ fn raw_sink_option_list(mut walk: ProverWalk, stmt: ref Stmt, scope: ref ProverS
                     }
                     walk.state.option_lists.insert(words.resolve(names[0]).clone(), state)
                 },
-                else => {},
+                else => {
+                    // A call of a function that hands back a list whose
+                    // every element starts proved (`OutsideProof::lists`).
+                    if raw_sink_operand_call(walk, value, words) {
+                        walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
+                    }
+                },
             }
         },
-        Stmt::Assign { target, op, .. } => {
+        Stmt::Assign { target, op, value, .. } => {
+            match target {
+                Expr::Index { base, .. } => {
+                    // `v[i] = x` puts `x` into the list as a `push` does.
+                    let name = raw_sink_name(base, words) ?? return
+                    let state = walk.state.option_lists[name] ?? return
+                    if state == 0 {
+                        walk.state.option_lists.insert(name, raw_sink_option_pushed(walk, value, scope, words, library, holes_of, ask, written_of))
+                    }
+                    return
+                },
+                else => {},
+            }
             if op == null {
                 let name = raw_sink_name(target, words) ?? return
                 walk.state.option_lists.remove(name)
+                if raw_sink_operand_call(walk, value, words) {
+                    walk.state.option_lists.insert(name, 0)
+                }
             }
         },
         Stmt::Expr(inner) => {
