@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1599] — 2026-12-03
+
+**A pausing task that shares nothing moves to the pool as a whole (ADR-async-v7 D45)**
+- Pausing tasks on several threads: an `async` child task that pauses and reads from outside only copied words and owned values it takes now moves to the pool as a whole, resuming on any worker (ADR-async-v7 D45, #1232).
+
 ## [0.0.1598] — 2026-12-03
 
 **moved-task: the cancel test waits until the pool left poll before cancelling (#3153)**
