@@ -202,6 +202,27 @@ pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_
     out
 }
 
+pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for unit in units.iter() {
+        if unit.package.is_some() { continue; }
+        for item in unit.items.iter() {
+            match &item.node {
+                Item::Struct { name, generics, .. } => {
+                    let name = *name;
+                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
+                },
+                Item::Enum { name, .. } => {
+                    let name = *name;
+                    out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string()));
+                },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, contract) in own.types.iter() { if !contract.tethered.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string())); } }

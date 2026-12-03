@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1591 (Draft)
+**Version:** 0.0.1593 (Draft)
 **Date:** 2026-12-03
 
 ---
@@ -1767,7 +1767,12 @@ Some modules are available, or behave restrictively, depending on the target. *N
   /G:file`, D18 item 6), and a literal `"--"` earlier in the list ends only
   the `-` options, so it does not prove an outside element after it. A
   function that checked `process::is_operand` of the value it returns hands
-  back the proof (D14). A `program` with no path separator is looked up on the
+  back the proof (D14). Under `raw-sinks = "warn"` an unproved element
+  written in the list literal, or a list bound or handed on whose elements
+  are not in sight (each element then asked), is checked where it runs, in a
+  function that `throws` or under a `catch` that guards the call: one that
+  `process::is_operand` refuses makes `run` start nothing and throw
+  `io::IoError::Other` naming it (D7). A `program` with no path separator is looked up on the
   **caller's** `PATH` as it is at the call, never on the child's, and started
   by the full name found. A name that is empty or holds `=` or a NUL, or a
   value that holds a NUL, is invalid: every entry is checked before anything

@@ -1,0 +1,32 @@
+no, exit 0:
+a failure: false 2
+a failure that fails: bad
+a throw: false 2
+a throw that throws: bad
+self: false 3
+self, off: false 3
+a fallback: false 2
+a fallback that falls: false 0
+a deadline: false 2
+a deferral: false 2
+a child's fallback: -45 2
+a child's fallback that falls: 7 3
+a hold: -45 2
+a hold that fails: 9 3
+a group: false 2
+yes, exit 0:
+a failure: true 2
+a failure that fails: bad
+a throw: true 2
+a throw that throws: bad
+self: true 3
+self, off: false 3
+a fallback: true 2
+a fallback that falls: false 0
+a deadline: true 2
+a deferral: true 2
+a child's fallback: 45 2
+a child's fallback that falls: 7 3
+a hold: 45 2
+a hold that fails: 9 3
+a group: true 2

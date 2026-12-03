@@ -590,15 +590,15 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         for (name, _) in nikaia_std::index::get(&atoms, nikaia_std::index::at(at)).terms.iter() { if !ranks.contains_key(nikaia_std::index::as_text(&name)) { ranks.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
     }
     let mut rank_names: Vec<String> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64)); #[allow(unused_mut, clippy::redundant_locals)] let mut round_names = round_names;
-    let mut quotients: Vec<bool> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(ranks.len() as i64), nikaia_std::block::Place::Block);
+    let mut quotients: Vec<bool> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64));
     for (name, rank) in ranks.iter_mut() {
         *rank = rank_names.len() as i64;
         { let __nikaia_pushed = name.starts_with("quot#"); unsafe { nikaia_std::proven::push(&mut quotients, __nikaia_pushed) } };
         rank_names.push(nikaia_std::block::Text::from(name.to_string()));
     }
-    let mut present: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut ups: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut downs: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut present: Vec<bool> = vec![];
+    let mut ups: Vec<i64> = vec![];
+    let mut downs: Vec<i64> = vec![];
     for _ in quotients.iter() {
         present.push(false);
         ups.push(0);
@@ -632,47 +632,9 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
             { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut now, __nikaia_pushed) } };
             kept = place;
         }
-        let mut cleared: i64 = 0;
-        while ((cleared) as usize) < present.len() {
-            { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut present, (cleared) as usize, __nikaia_stored) }; }
-            { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut ups, (cleared) as usize, __nikaia_stored) }; }
-            { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut downs, (cleared) as usize, __nikaia_stored) }; }
-            cleared = unsafe { nikaia_std::proven::add::<i64>(cleared, 1) };
-        }
-        for place in now.iter() {
-            let place = nikaia_std::num::value(place);
-            let form = &nikaia_std::index::get(&held, nikaia_std::index::at(place)).form;
-            let mut at: i64 = 0;
-            while at + 1 < form.len() as i64 {
-                let rank = *unsafe { nikaia_std::proven::read(&form, (at) as usize) };
-                let k = *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) };
-                { let __nikaia_stored = true; nikaia_std::index::set(&mut present, nikaia_std::index::at(rank), __nikaia_stored); }
-                if k > 0 { ups[nikaia_std::index::at(rank)] += 1; }
-                if k < 0 { downs[nikaia_std::index::at(rank)] += 1; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
-            }
-        }
-        let mut chosen: i64 = -1;
-        let mut have = false;
-        let mut fewest: i64 = 0;
-        let mut others = false;
-        let mut rank: i64 = 0;
-        while rank < quotients.len() as i64 {
-            if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } { others = true; }
-            rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
-        }
-        rank = 0;
-        while rank < quotients.len() as i64 {
-            if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !(others && *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) }) {
-                let made = *unsafe { nikaia_std::proven::read(&ups, (rank) as usize) } * *unsafe { nikaia_std::proven::read(&downs, (rank) as usize) };
-                if !have || made < fewest {
-                    have = true;
-                    chosen = rank;
-                    fewest = made;
-                }
-            }
-            rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
-        }
+        lg_count_ranks(&held, &now, &mut present, &mut ups, &mut downs);
+        let chosen = lg_fewest_made(&present, &quotients, &ups, &downs);
+        let have = chosen >= 0;
         if !have {
             let mut round_bounds: Vec<Vec<LgLin>> = vec![];
             round_bounds.reserve(round_places.iter().size_hint().0); for places in round_places.iter() {
@@ -690,6 +652,54 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         alive = lg_eliminate(&mut held, &now, chosen, budget, &mut steps, &mut round_places, &mut stop);
         if !stop.is_empty() { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
     }
+}
+
+pub(crate) fn lg_count_ranks(held: &[LgHeld], now: &[i64], present: &mut Vec<bool>, ups: &mut Vec<i64>, downs: &mut Vec<i64>) {
+    let mut cleared: i64 = 0;
+    while ((cleared) as usize) < present.len() {
+        { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut *present, (cleared) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = 0; nikaia_std::index::set(&mut *ups, (cleared) as usize, __nikaia_stored); }
+        { let __nikaia_stored = 0; nikaia_std::index::set(&mut *downs, (cleared) as usize, __nikaia_stored); }
+        cleared = unsafe { nikaia_std::proven::add::<i64>(cleared, 1) };
+    }
+    for place in now.iter() {
+        let place = nikaia_std::num::value(place);
+        let form = &nikaia_std::index::get(&held, nikaia_std::index::at(place)).form;
+        let mut at: i64 = 0;
+        while ((at + 1) as usize) < form.len() {
+            let rank = *unsafe { nikaia_std::proven::read(&form, (at) as usize) };
+            let k = *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) };
+            { let __nikaia_stored = true; nikaia_std::index::set(&mut *present, nikaia_std::index::at(rank), __nikaia_stored); }
+            if k > 0 { ups[nikaia_std::index::at(rank)] += 1; }
+            if k < 0 { downs[nikaia_std::index::at(rank)] += 1; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
+        }
+    }
+}
+
+pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], downs: &[i64]) -> i64 {
+    let mut chosen: i64 = -1;
+    let mut have = false;
+    let mut fewest: i64 = 0;
+    let mut others = false;
+    let mut rank: i64 = 0;
+    while ((rank) as usize) < quotients.len() {
+        if *nikaia_std::index::get(&present, (rank) as usize) && !*unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } { others = true; }
+        rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
+    }
+    rank = 0;
+    while ((rank) as usize) < quotients.len() {
+        if *nikaia_std::index::get(&present, (rank) as usize) && !(others && *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) }) {
+            let made = *nikaia_std::index::get(&ups, (rank) as usize) * *nikaia_std::index::get(&downs, (rank) as usize);
+            if !have || made < fewest {
+                have = true;
+                chosen = rank;
+                fewest = made;
+            }
+        }
+        rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
+    }
+    chosen
 }
 
 pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budget: &LgBudget, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {

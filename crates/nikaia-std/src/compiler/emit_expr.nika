@@ -302,15 +302,51 @@ impl EmitState {
     /// `html::Raw(...)` the prover did not prove is the text it makes when
     /// `html::is_plain` holds of it, and throws `html::HtmlError::NotPlain`
     /// otherwise; one of a `db::raw(...)` the same with `db::is_identifier`
-    /// and `db::NotIdentifier`. The part in the error is escaped as the log
+    /// and `db::NotIdentifier`; the start of an argument of `process::run`
+    /// with `process::is_operand` and the call's own `io::IoError::Other`
+    /// (D18). The part in the error is escaped as the log
     /// escapes it (ADR-398 D4). The error leaves as a failing call's does:
     /// to the handler of the `catch` that guards it, else out of the
     /// function, which `throws` (the prover keeps a part elsewhere refused).
     fn emit_raw_sink_checked[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        let markup = (self.raw_path_checks.get(node_key(node)) ?? 0) == raw_check_markup()
+        let check = self.raw_path_checks.get(node_key(node)) ?? 0
+        let markup = check == raw_check_markup()
         let breaks = flow.breaks_to >= 0
+        // **The value itself goes on, as it was written** (#2694): an
+        // argument handed to a function whose parameter carries the sink
+        // keeps its own type (a `Root`, a `&str`), so only its text is
+        // asked, never turned back into the value; a `&` written before it
+        // is taken inside, so a lent value is not moved. A `match` holds it,
+        // not a `let`: a temporary lent there lives to the end of the
+        // statement, as it does in the call written without the check.
+        let each = check == raw_check_options()
+        let lent = (check == raw_check_option() || each) && out.take_lend()
         if breaks {
             out.push("match ")
+        }
+        if check == raw_check_option() || each {
+            // `identity(…)`, not bare parentheses, which rustc warns of
+            // (`unused_parens`) around a plain name; `&(…)` it does not.
+            out.push("match ::std::convert::identity(")
+            if lent {
+                out.push("&(")
+            }
+            self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
+            if lent {
+                out.push(")")
+            }
+            // A list (`each`) asks each element; the first refused names it.
+            if each {
+                out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+            } else {
+                out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+            }
+            if breaks {
+                self.emit_expr_break_close(out, flow)
+            } else {
+                out.push("?")
+            }
+            return
         }
         out.push("{ let __part = ::std::string::ToString::to_string(&(")
         self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)

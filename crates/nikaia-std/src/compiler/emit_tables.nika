@@ -297,6 +297,34 @@ fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTree
     return out
 }
 
+/// The structs without parameters and the enums every unit declares, by name:
+/// the types `main` may register as ones that cross threads
+/// (`crossing_registrations`), wherever in the package they are written.
+fn emit_tables_crossing_candidates(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+    let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+    for unit in units {
+        // A dependency's file is not this package's: its types are written
+        // `lib::Fault` here, not by the bare name.
+        if unit.package != null {
+            continue
+        }
+        for item in unit.items {
+            match item.node {
+                Item::Struct { name, generics, .. } => {
+                    if generics.len() == 0 {
+                        out.insert(unit.words.resolve(name).clone())
+                    }
+                },
+                Item::Enum { name, .. } => {
+                    out.insert(unit.words.resolve(name).clone())
+                },
+                else => {},
+            }
+        }
+    }
+    return out
+}
+
 /// The types tied to the input: those this unit's ledger tethers, and the
 /// view-holding structs of the files beside it.
 fn emit_tables_tethered(own: ref Ledger, beside: ref Vec[ParsedView]) -> collections::BTreeSet[String] {

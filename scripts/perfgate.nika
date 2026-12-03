@@ -306,12 +306,12 @@ fn count(
 	sh(f"rm -f {out}.*.callgrind {out}.perf {out}.stdout {out}.log")
 	let wrap = counter(perf, tool, out)
 	let parts = split_env(command)
-	let script = if command.contains("$PERFGATE_CALLGRIND") {
-		f"cd {repo} && export PERFGATE_CALLGRIND='{wrap}'; {command} > {out}.stdout 2> {out}.log"
+	let run = if command.contains("$PERFGATE_CALLGRIND") {
+		f"export PERFGATE_CALLGRIND='{wrap}'; {command}"
 	} else {
-		f"cd {repo} && {parts[0]} {wrap} {parts[1]} > {out}.stdout 2> {out}.log"
+		f"{parts[0]} {wrap} {parts[1]}"
 	}
-	let r = sh(script)
+	let r = sh(f"cd {repo} && {run} > {out}.stdout 2> {out}.log")
 	if r.code != 0 {
 		let tail = sh(f"tail -20 {out}.log").stdout
 		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")

@@ -1,0 +1,109 @@
+// #2694, ADR-raw-sinks-1 D7, D18: under `raw-sinks = "warn"` an argument of
+// `process::run` that starts with data from outside and stays unproved is
+// checked where it runs: one `process::is_operand` refuses makes the call
+// throw `io::IoError::Other` naming it, before anything starts. The check
+// stands where the value is written in the list, and at the call of a
+// function whose parameter carries the sink, where the value keeps its own
+// type (a `String` handed on as it is, a lent one still usable after); a
+// list handed on, or bound and filled, is checked element by element at the
+// call, the first refused element named; and a `catch` that guards the call
+// takes the error in a function that does not `throw`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+    return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn ran(nikaia: String, tmp: String, label: String, input: String) throws {
+    let out = process::run(nikaia, ["run", "src/main.nika"]; dir: tmp, stdin: process::Input::Text(input), env: [("RUST_BACKTRACE", "0")])
+    println(f"-- {label}")
+    println(f"exit {out.code}")
+    print(out.stdout)
+    let mut warned = 0
+    let mut refused = 0
+    for line in out.stderr.lines() {
+        if line.starts_with("warning[NK1308]") {
+            warned += 1
+        }
+        if line.starts_with("error") {
+            refused += 1
+        }
+    }
+    println(f"NK1308 warnings {warned}, errors {refused}")
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let root = fs::scratch()
+    let tmp = f"{root.path().display()}"
+    fs::create_dir("src", root)
+    fs::write("nikaia.toml", root, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+    let source = "use std::io
+use std::process
+
+fn listed() throws {
+    let name = io::read_line() ?? \"\"
+    print(process::run(\"echo\", [\"-e\", name]).stdout)
+}
+
+fn handed(file: String) throws {
+    print(process::run(\"echo\", [file]).stdout)
+}
+
+fn lent(file: String) throws {
+    print(process::run(\"echo\", [file.clone()]).stdout)
+}
+
+fn each(files: Vec[String]) throws {
+    for file in files {
+        print(process::run(\"echo\", [file.clone()]).stdout)
+    }
+}
+
+fn bound() throws {
+    let name = io::read_line() ?? \"\"
+    let mut args: Vec[String] = [\"plain\"]
+    args.push(name)
+    print(process::run(\"echo\", args).stdout)
+}
+
+fn caught() {
+    let line = io::read_line() catch {
+        return
+    }
+    let name = line ?? \"\"
+    let out = process::run(\"echo\", [name]) catch {
+        println(f\"caught: {error}\") catch {}
+        return
+    }
+    print(out.stdout) catch {}
+}
+
+fn main() throws {
+    listed() catch {
+        println(f\"listed: {error}\")
+    }
+    let name = io::read_line() ?? \"\"
+    handed(name.clone()) catch {
+        println(f\"handed: {error}\")
+    }
+    each([name.clone()]) catch {
+        println(f\"each: {error}\")
+    }
+    lent(name) catch {
+        println(f\"lent: {error}\")
+    }
+    println(f\"still {name}\")
+    caught()
+    bound() catch {
+        println(f\"bound: {error}\")
+    }
+}
+"
+    fs::write("src/main.nika", root, source)
+    ran(nikaia, tmp, "operands", "plain\nplain\nplain\nplain\n")
+    ran(nikaia, tmp, "options", "-n\n-rf\n/G:file\n--x\n")
+}
