@@ -465,7 +465,7 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let door = nikaia_std::block::Text::from(names.resolve(method).to_string());
             let write = door == "set" || door == "update";
-            if write || door == "get" || door == "access" {
+            if write || door == "get" || door == "access" || door == "wait_until" {
                 let on = match receiver {
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
                     _ => String::from(""),
@@ -479,7 +479,7 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
         Expr::SafeMethod { method, .. } => {
             let method = *method;
             let door = nikaia_std::block::Text::from(names.resolve(method).to_string());
-            if door == "set" || door == "update" || door == "get" || door == "access" { doors.other = true; }
+            if door == "set" || door == "update" || door == "get" || door == "access" || door == "wait_until" { doors.other = true; }
         },
         _ => { },
     }

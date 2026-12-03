@@ -1429,7 +1429,7 @@ pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &
 }
 
 pub(crate) fn door_opened(method: &str, receiver: &Expr, args: &[Expr], asked: &Asked<'_, '_, '_>, walk: &SharingWalk) -> Option<(String, Ty)> {
-    if method != "update" && method != "access" || args.len() != 1 { return None; }
+    if method != "update" && method != "access" && method != "wait_until" || args.len() != 1 { return None; }
     let handle = match named_handle(receiver, asked.names, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ty = match *nikaia_std::index::get(&walk.scope, &handle) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let content = match ty {
