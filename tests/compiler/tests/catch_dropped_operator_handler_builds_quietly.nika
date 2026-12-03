@@ -1,0 +1,25 @@
+// A `catch` in statement position drops its value (#885), its handler's too:
+// a handler that ends in an operator, `{ -1 }` or `{ n + 1 }`, builds without
+// a warning on standard error (#3145).
+struct TooBig {}
+
+impl Error for TooBig {
+	fn message(ref self) -> String {
+		return "too big"
+	}
+}
+
+fn load(n: i64) -> i64 throws {
+	if n > 2 {
+		throw TooBig {}
+	}
+	return n
+}
+
+fn main() throws {
+	let n = 4
+	load(n) catch { -1 }
+	load(n) catch { n + 1 }
+	load(1) catch { -1 }
+	println("built quietly")
+}

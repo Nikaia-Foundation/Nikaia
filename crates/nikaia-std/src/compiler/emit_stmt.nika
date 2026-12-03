@@ -2275,6 +2275,18 @@ impl EmitState {
         if is_return && self.facts.lent_returns.contains(at) {
             out.push("&")
         }
+        // **An operator whose value is dropped is bound to `_`** (#3145):
+        // `-1;` or `a + b;` is rustc's `unused_must_use`, a warning on the
+        // build's standard error, as the handler of a `catch` in statement
+        // position writes its value.
+        let dropped_operator = is_statement && match expr {
+            Expr::Unary { .. } => true,
+            Expr::Binary { .. } => true,
+            else => false,
+        }
+        if dropped_operator {
+            out.push("let _ = ")
+        }
         let start = out.mark()
         self.emit_expr(world, walk, out, host, expr, depth, flow, scope)
         // `unsafe { add(i, 3) } == n` at the head of a statement is the block
