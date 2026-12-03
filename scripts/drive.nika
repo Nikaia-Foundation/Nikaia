@@ -1648,29 +1648,31 @@ fn drive_merge_fetched(cause: String, lower: String, build: String, badges: Stri
 // (#1862: a builder found a conflict marker in its uncommitted `lowered.rs`
 // and its files staged). git then stages each file of the stash it put back
 // cleanly, leaves the conflicted ones unmerged and keeps the stash. A
-// conflict only in lowered files is settled: they take HEAD's copy (the
-// agent's next `lower-std` writes theirs again from its `.nika`, which came
-// back) and the staged files are unstaged, so the tree is as before the merge
-// but for those lowered files; prints `MERGE autostash conflicted in PATHS,
-// took HEAD's copy, stash SHA keeps theirs`. A conflict in sources escalates
-// naming them and the stash.
+// conflict only in generated files (drive_is_generated: lowered files, the
+// ledgers, the badges) is settled: they take HEAD's copy (the agent's next
+// `lower-std` or build writes its lowered files and ledgers again from its
+// sources, which came back; the ledger refresh and the badge step write
+// HEAD's) and the staged files are unstaged, so the tree is as before the
+// merge but for those generated files; prints `MERGE autostash conflicted in
+// generated PATHS, took HEAD's copy, stash SHA keeps theirs`. A conflict in
+// sources escalates naming them and the stash.
 fn drive_autostash_settle(cause: String) throws {
 	let unmerged = process::run("git", ["diff", "--name-only", "--diff-filter=U"]).stdout.trim().clone()
 	if unmerged == "" { return }
 	let mut sources: Vec[String] = []
-	let mut lowered: Vec[String] = []
+	let mut generated: Vec[String] = []
 	for p in unmerged.split("\n") {
-		if drive_is_lowered(p.clone()) { lowered.push(p.clone()) } else { sources.push(p.clone()) }
+		if drive_is_generated(p.clone()) { generated.push(p.clone()) } else { sources.push(p.clone()) }
 	}
 	let stash = process::run("git", ["stash", "list", "-1", "--format=%h"]).stdout.trim().clone()
 	if sources.len() > 0 {
 		drive_escalate(f"{cause}, the merge is committed, but putting the uncommitted files back conflicted in {sources.join(" ")}: resolve them by hand, stash {stash} keeps the uncommitted side")
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
-	for p in lowered { take.push("./" + p) }
+	for p in generated.clone() { take.push("./" + p) }
 	let taken = process::run("git", take)
 	if !taken.ok {
-		drive_escalate(f"{cause}, putting the uncommitted files back conflicted in {lowered.join(" ")}, and taking HEAD's copy failed")
+		drive_escalate(f"{cause}, putting the uncommitted files back conflicted in generated {generated.join(" ")}, and taking HEAD's copy failed")
 	}
 	let staged = process::run("git", ["diff", "--cached", "--name-only"]).stdout.trim().clone()
 	if staged != "" {
@@ -1678,7 +1680,7 @@ fn drive_autostash_settle(cause: String) throws {
 		for p in staged.split("\n") { unstage.push("./" + p) }
 		process::run("git", unstage)
 	}
-	drive_log(f"MERGE autostash conflicted in {lowered.join(" ")}, took HEAD's copy, stash {stash} keeps theirs")
+	drive_log(f"MERGE autostash conflicted in generated {generated.join(" ")}, took HEAD's copy, stash {stash} keeps theirs")
 }
 
 // drive_merge_fetched once; RETRY says whether generated files in the way may
