@@ -254,7 +254,7 @@ fn a_kept_parameter_keeps_the_boxed_closure() {
          fn main() { }\n",
     );
     assert!(
-        rust.contains("nikaia_std::func::Kept<dyn Fn() -> nikaia_std::func::Boxed<String>>"),
+        rust.contains("nikaia_std::func::Kept<dyn Fn() -> nikaia_std::func::SendBoxed<String> + std::marker::Send + std::marker::Sync>"),
         "a kept parameter is a kept value, over a boxed future: {rust}"
     );
     assert!(!rust.contains("impl AsyncFn"), "{rust}");
