@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1598] — 2026-12-03
+
+**moved-task: the cancel test waits until the pool left poll before cancelling (#3153)**
+- none (test fix: the moved-task cancel test no longer races the worker still in poll)
+
 ## [0.0.1597] — 2026-12-03
 
 **A body run in place at user-pool = 1 is charged to its own task's budget, as on a pool thread (ADR-threads-v1 D6, ADR-327 D15) (#3148)**

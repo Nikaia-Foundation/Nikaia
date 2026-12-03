@@ -46,9 +46,19 @@ fn lower_at(source: &str, target: &str) -> String {
         .rust
 }
 
-/// Lower, compile and run, and hand back what it printed.
+/// Run the program in `dir` at `user-pool = 1`. A claim about the order in
+/// which `main` and a task print holds on one thread only: on the default pool
+/// a started task may run on another thread before `main` prints
+/// (ADR-threads-v1 D1, #3157).
+fn on_one_thread(dir: &std::path::Path) {
+    std::fs::write(dir.join("nikaia-runtime.toml"), "user-pool = 1\n")
+        .expect("the runtime configuration");
+}
+
+/// Lower, compile and run on one thread, and hand back what it printed.
 fn run(purpose: &str, source: &str) -> String {
     let dir = common::scratch_dir(purpose);
+    on_one_thread(&dir);
     let rust = lower(source);
     let file = dir.join("main.rs");
     std::fs::write(&file, &rust).expect("write the Rust");
@@ -135,6 +145,7 @@ fn two_tasks_are_in_flight_before_either_finishes() {
     let dir = common::scratch_dir("tasks-in-flight");
     std::fs::write(dir.join("eins.txt"), "eins").expect("write");
     std::fs::write(dir.join("zwei.txt"), "zweizwei").expect("write");
+    on_one_thread(&dir);
 
     let source = "use std::fs\n\
          \n\

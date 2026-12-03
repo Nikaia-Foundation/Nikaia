@@ -14,17 +14,20 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 
-/// A pool of `n` threads, ended by `stop`.
+/// A pool of `n` threads, ended by `stop`. The queue's state is the jobs,
+/// whether the pool stops, and how many jobs a worker runs right now.
 struct Pool {
-    queue: Mutex<(VecDeque<Runnable>, bool)>,
+    queue: Mutex<(VecDeque<Runnable>, bool, usize)>,
     ready: Condvar,
+    idle: Condvar,
 }
 
 impl Pool {
     fn start(n: usize) -> (Arc<Pool>, Vec<thread::JoinHandle<()>>) {
         let pool = Arc::new(Pool {
-            queue: Mutex::new((VecDeque::new(), false)),
+            queue: Mutex::new((VecDeque::new(), false, 0)),
             ready: Condvar::new(),
+            idle: Condvar::new(),
         });
         let workers = (0..n)
             .map(|_| {
@@ -35,6 +38,7 @@ impl Pool {
                             let mut queue = pool.queue.lock().unwrap();
                             loop {
                                 if let Some(job) = queue.0.pop_front() {
+                                    queue.2 += 1;
                                     break Some(job);
                                 }
                                 if queue.1 {
@@ -44,7 +48,11 @@ impl Pool {
                             }
                         };
                         match job {
-                            Some(job) => job.run(),
+                            Some(job) => {
+                                job.run();
+                                pool.queue.lock().unwrap().2 -= 1;
+                                pool.idle.notify_all();
+                            }
                             None => return,
                         }
                     }
@@ -59,6 +67,15 @@ impl Pool {
         move |job| {
             pool.queue.lock().unwrap().0.push_back(job);
             pool.ready.notify_one();
+        }
+    }
+
+    /// Waits until no job is queued and no worker runs one: every task the
+    /// pool polled has left `poll`.
+    fn idle(pool: &Arc<Pool>) {
+        let mut queue = pool.queue.lock().unwrap();
+        while !queue.0.is_empty() || queue.2 > 0 {
+            queue = pool.idle.wait(queue).unwrap();
         }
     }
 
@@ -189,7 +206,10 @@ fn a_paused_task_cancelled_is_dropped_by_the_group_at_once() {
     // SAFETY: the task takes its only holder along and borrows nothing.
     let (first, join) = unsafe { hand_over(task, Pool::schedule(&pool)) };
     Pool::schedule(&pool)(first);
-    // Wait until it paused, then cancel: its future is dropped here.
+    // Wait until it paused, then cancel: its future is dropped here. The
+    // waker is set inside `poll`, while the task still runs, and a cancel
+    // then leaves the drop to that worker; so wait for the pool to be idle
+    // too, the task out of `poll` (#3153).
     let waker = {
         let mut state = gate.state.lock().unwrap();
         while state.1.is_none() {
@@ -197,6 +217,7 @@ fn a_paused_task_cancelled_is_dropped_by_the_group_at_once() {
         }
         state.1.take()
     };
+    Pool::idle(&pool);
     join.cancel();
     assert_eq!(drops.load(Ordering::SeqCst), 1);
     // A wake-up after the end does nothing.
