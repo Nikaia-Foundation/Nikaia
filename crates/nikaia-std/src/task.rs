@@ -48,7 +48,7 @@ use group::{Group, ended, ran};
 /// fills a slot and wakes whoever is waiting on it, so joining gives the thread
 /// up rather than holding it. That is what makes Part II 11.2's *"uniform API"*
 /// true - the same two lines mean the same thing at either setting of
-/// `user_parallelism`, and the only difference is how many threads the executor
+/// `user-pool`, and the only difference is how many threads the executor
 /// has.
 ///
 /// **A task nobody joins still runs** (D5), which Part I 8.2's own example
@@ -431,7 +431,7 @@ thread_local! {
 
 /// **How many workers parallel work uses** (`task::cores()`,
 /// [ADR-372](../../../docs/specification/adr/adr-372.md) D1): at
-/// `user_parallelism = yes` the size of the pool that runs user code
+/// a `user-pool` above 1 the size of the pool that runs user code
 /// (`user-pool`, `0` the threads the process may run on), at `no` one. At
 /// least one, and asked without starting the runtime.
 pub fn cores() -> i64 {
@@ -567,7 +567,7 @@ impl<T> TaskHandle<T> {
         if let Some(waker) = waking {
             waker.wake();
         }
-        // And the thread that is not this one, at `user_parallelism = yes`.
+        // And the thread that is not this one, at a `user-pool` above 1.
         crate::rt::ring_the_bell();
     }
 }
@@ -579,7 +579,7 @@ impl<T: Send + 'static> TaskHandle<T> {
     ///
     /// **Two functions and not one with a bound**, because the bound is the
     /// difference and it belongs to the build rather than to the language. The
-    /// emitter writes this line at `user_parallelism = yes` and [`start`] at
+    /// emitter writes this line at a `user-pool` above 1 and [`start`] at
     /// `no`, from one Nikaia `spawn` — so a program at the default is never
     /// asked for a `Send` its setting does not need, which is what keeps
     /// [ADR-312](../../../docs/specification/adr/adr-312.md) D9's plain count
@@ -1961,7 +1961,7 @@ impl crate::error::Joined for OverBudget {
 /// **A group's tasks** (ADR-async-v7 D9, D21): they borrow what the
 /// function around the scope holds, and the scope waits for every one of them.
 ///
-/// At `user_parallelism = no` everything runs on one thread, so a task that
+/// At `user-pool = 1` everything runs on one thread, so a task that
 /// never pauses runs where it is started, to its end; a scope with a task that
 /// pauses is run by [`group_paused`]. A task that panicked
 /// cancels the ones not yet started, and the scope throws [`Crashed`] where it
@@ -2519,9 +2519,46 @@ pub fn unfailing<T, E: std::fmt::Display>(joined: Result<T, E>) -> T {
     }
 }
 
+/// **At `user-pool = 1` a task of [`on_pool`] runs where it is started**
+/// (ADR-threads-v1 D6: one user thread keeps the order the program is
+/// written in): a body queued on another thread would run beside the main
+/// line, which is the order one thread does not have.
+fn one_user_thread() -> bool {
+    crate::rt::handle().cores() <= 1
+}
+
+/// How many bodies of [`on_pool`] and [`on_pool_lent`] are queued or running
+/// and have not yet handed their value over: work the executor's park must
+/// wait for on the bell, since no I/O and no task of its own stands for it.
+static IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One body in [`IN_FLIGHT`], counted until it is dropped, which is after
+/// its waker was called: a park that reads none left has had its wake.
+struct InFlight;
+
+impl InFlight {
+    fn started() -> Self {
+        IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        InFlight
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        crate::rt::ring_the_bell();
+    }
+}
+
+/// The bodies of [`on_pool`] in flight, which the executor counts with the
+/// pool's tasks (`rt::exec::block_on`).
+pub(crate) fn in_flight() -> usize {
+    IN_FLIGHT.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// **A child task that never pauses, on the pool from its start**
 /// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
-/// #3011): at `user_parallelism = yes` the lowering hands it here where what
+/// #3011): at a `user-pool` above 1 the lowering hands it here where what
 /// it captures is copied into it, so it is owned and may run beside the main
 /// line, across the main line's pauses. Its value arrives as a future the
 /// group polls where the task is waited for, so the group's thread polls its
@@ -2536,7 +2573,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         value: None,
         waker: None,
     }));
-    if rayon::current_thread_index().is_some() {
+    if rayon::current_thread_index().is_some() || one_user_thread() {
         let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
             .map(|value| (value, 0))
             .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
@@ -2545,6 +2582,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
     }
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
+    let flight = InFlight::started();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {
@@ -2555,6 +2593,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         if let Some(waker) = waker {
             waker.wake();
         }
+        drop(flight);
     });
     OnPool { landing }
 }
@@ -2616,7 +2655,7 @@ impl<T> std::future::Future for OnPool<T> {
 /// **A child task that never pauses and borrows from the main line, on the
 /// pool from its start**
 /// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
-/// #3042): at `user_parallelism = yes` the lowering hands it here where it
+/// #3042): at a `user-pool` above 1 the lowering hands it here where it
 /// reads the main line's values in place, and only where no statement from
 /// its start to its first use pauses (the stretch the task runs beside). Its
 /// value arrives as a future like [`on_pool`]'s. Its body comes with the
@@ -2633,7 +2672,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         }),
         ended: std::sync::Condvar::new(),
     });
-    if rayon::current_thread_index().is_some() {
+    if rayon::current_thread_index().is_some() || one_user_thread() {
         let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
             .map(|value| (value, 0))
             .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
@@ -2645,6 +2684,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
     }
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
+    let flight = InFlight::started();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {
@@ -2657,6 +2697,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         if let Some(waker) = waker {
             waker.wake();
         }
+        drop(flight);
     });
     OnPoolLent { lent }
 }
