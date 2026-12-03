@@ -2574,9 +2574,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         waker: None,
     }));
     if rayon::current_thread_index().is_some() || one_user_thread() {
-        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
-            .map(|value| (value, 0))
-            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        let value = in_place(body);
         locked(&landing).value = Some(value);
         return OnPool { landing };
     }
@@ -2596,6 +2594,23 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         drop(flight);
     });
     OnPool { landing }
+}
+
+/// **A body of [`on_pool`] or [`on_pool_lent`] run where it is started.**
+/// On a thread of the pool it runs in the block of the piece around it, as
+/// before. At one user thread (ADR-threads-v1 D6) it runs as [`pooled`]
+/// runs it on a pool thread: as a task's, in a block of its task's budget
+/// (ADR-327 D13, D15), its value with what it still holds outside, so it
+/// is charged as it is at every other `user-pool` setting. In the task's
+/// own block instead, whose one segment its future already took, a list of
+/// half the budget was over it (#3148).
+fn in_place<T>(body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
+    if rayon::current_thread_index().is_some() {
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+    }
+    pooled(task_block::budget_of_running(), body)
 }
 
 /// A task's crash and the site the hook named for it on the thread it ran.
@@ -2673,9 +2688,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         ended: std::sync::Condvar::new(),
     });
     if rayon::current_thread_index().is_some() || one_user_thread() {
-        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
-            .map(|value| (value, 0))
-            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+        let value = in_place(body);
         let mut held = locked(&lent.landing);
         held.value = Some(value);
         held.done = true;
