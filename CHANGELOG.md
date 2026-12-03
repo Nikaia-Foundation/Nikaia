@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1587] — 2026-12-03
+
+**Builders' changes (#3117)**
+- CI's allow-list sweep judges only the dumps of a run whose test shards all finished green, so a cancelled or red run no longer reports allow-listed programs as unchecked
+- The driver's merge re-lowering copies the proofs books the lowering rewrites into the merge commit, not only the lowered Rust
+
 ## [0.0.1586] — 2026-12-03
 
 **Bounds walk: a question asked again under other fresh names takes its first answer, and a later trial does not search again a loop an earlier trial settled (#3111)**
