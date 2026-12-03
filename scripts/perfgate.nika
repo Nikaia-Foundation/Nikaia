@@ -61,7 +61,9 @@
 // the program `source` (from the root) as a project of its own under
 // `{work}/<name>` (opt-level 3, one codegen unit, not incremental; with
 // `packages/<package>` as a dependency) and copies the binary to
-// `{work}/bin/<name>`; it runs on the blocking I/O path through
+// `{work}/bin/<name>` (its manifest trusts the command line and the files, as
+// `benches/brc/brc.sh`'s does: the operator's workloads, ADR-trust-v1 D1, D2);
+// it runs on the blocking I/O path through
 // `{work}/<name>/runtime.toml` (#1874: valgrind 3.22 does not block in the
 // executor's `io_uring_enter` wait). `trust=args,files` writes those keys
 // under the project's `[trust]` (ADR-trust-v1 D1): the gate wrote the input
@@ -217,7 +219,7 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	fs::write(
 		f"{at}/{name}/nikaia.toml",
 		fs::Root::Dir("."),
-		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
+		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[trust]\nargs = true\nfiles = true\n{uses}",
 	)
 	fs::write(f"{at}/{name}/runtime.toml", fs::Root::Dir("."), "io-method = \"blocking\"\n")
 	let built = sh(f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
