@@ -1089,6 +1089,7 @@ body {
 
 .home-code.markdown-body pre.diagnostic b { color: #f2f5f9; }
 .home-code.markdown-body pre.diagnostic .d-error { color: #ff7b72; font-weight: 700; }
+.home-code.markdown-body pre.diagnostic .d-warning { color: #e3b341; font-weight: 700; }
 .home-code.markdown-body pre.diagnostic .d-note { color: #79c0ff; font-weight: 700; }
 .home-code.markdown-body pre.diagnostic .d-help { color: #7ee787; font-weight: 700; }
 .home-code.markdown-body pre.diagnostic .d-gutter { color: #6e7b8f; }

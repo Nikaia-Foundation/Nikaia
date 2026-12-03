@@ -1,0 +1,24 @@
+// A `let`-bound list of views handed to a function of the program that
+// keeps it in a `mut` list (#2924): the list's items point into the
+// caller's text, so the function is written with one lifetime over the
+// place and the list (ADR-tether-v1 D27), as for a single view, and the
+// program runs instead of failing in rustc (NK1343).
+fn who() -> String {
+    let mut s = String()
+    s.push_str("hi")
+    return s
+}
+
+fn hold(mut all: Vec[Vec[String]], v: Vec[String]) {
+    all.push(v)
+}
+
+fn main() throws {
+    let t = who()
+    let mut all: Vec[Vec[String]] = []
+    let args = ["-c", t]
+    hold(all, args)
+    println(all.len())
+    println(all[0][1])
+    println(t)
+}
