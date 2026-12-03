@@ -132,7 +132,15 @@ fn batch_issue_brief(dir: String, line: String) -> String throws {
     let file = f"{dir}/{name}"
     if !fs::exists(file.clone(), fs::Root::Dir(".")) {
         let template = fs::read_to_string("scripts/issue-brief.md", fs::Root::Anywhere)
-        fs::write(file.clone(), fs::Root::Dir("."), template.replace("{N}", n))
+        // A lane widens its area in `scripts/lane-areas/LANE.md` (LANE: DIR's last part); without it the slot stays empty.
+        let mut area = ""
+        let parts = dir.split("/").collect()
+        let lane = parts[parts.len() - 1]
+        let lane_area = f"scripts/lane-areas/{lane}.md"
+        if fs::exists(lane_area.clone(), fs::Root::Dir(".")) {
+            area = " " + fs::read_to_string(lane_area, fs::Root::Dir(".")).trim().clone()
+        }
+        fs::write(file.clone(), fs::Root::Dir("."), template.replace("{N}", n).replace("{AREA}", area))
         let abs = process::run("realpath", [file.clone()]).stdout.trim().clone()
         let text = fs::read_to_string(file.clone(), fs::Root::Dir("."))
         fs::write(file, fs::Root::Dir("."), text.replace("{REPORT}", f"{abs}.report.md"))
