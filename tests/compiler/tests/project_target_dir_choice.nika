@@ -60,9 +60,9 @@ fn main() throws {
 	println(f"this project recorded: {there(f"{rlib}/.nikaia-projects")}")
 
 	// A project whose root is gone left its program in the shared tree.
-	process::run("mkdir", ["-p", f"{rlib}/debug/deps", f"{rlib}/debug/build/gone_deadbeef/1"])
+	process::run("sh", ["-c", f"mkdir -p {rlib}/debug/deps {rlib}/debug/build/gone_deadbeef/1"])
 	process::run("sh", ["-c", f"echo {at}/no-such-project > {rlib}/.nikaia-projects/deadbeef"])
-	process::run("touch", [f"{rlib}/debug/deps/libgone_deadbeef.rlib", f"{rlib}/debug/gone-deadbeef", f"{rlib}/debug/deps/liblive_cafe.rlib"])
+	process::run("sh", ["-c", f"touch {rlib}/debug/deps/libgone_deadbeef.rlib {rlib}/debug/gone-deadbeef {rlib}/debug/deps/liblive_cafe.rlib"])
 	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	recorded(log)
 	println(f"gone project's library: {there(f"{rlib}/debug/deps/libgone_deadbeef.rlib")}")
