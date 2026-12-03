@@ -6917,6 +6917,10 @@ pub(crate) fn bounding_method_call(walk: &mut BoundsWalk, call: &Expr, receiver:
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_append_room(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    if method == "reserve" && args.len() == 1 {
+        bounding_room_reserved(walk, facts, name, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context, program, words, &mut *ask);
+        return;
+    }
     if method != "push" && method != "extend" || args.len() != 1 {
         if !bounding_keeps_room(method) { bounding_forget_room(&walk, facts, name); }
         return;
@@ -6944,6 +6948,30 @@ pub(crate) fn bounding_append_room(walk: &mut BoundsWalk, facts: &mut BoundsFact
         if bounding_tracing(&walk) { bounding_trace_row(walk, format!("  append {}: checked", name)); }
     }
     bounding_forget_room(&walk, facts, name);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_room_reserved(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, receiver: &Expr, more: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let k = bounding_lin(walk, more, &facts, context, program, words);
+    if !walk.collecting {
+        let mut counted = false;
+        if k.is_some() {
+            let zero = walk.arena.int(0);
+            let goal = walk.arena.ge(nikaia_std::index::or(k, || 0), zero);
+            counted = bounding_proves_goal(walk, &facts, goal, &mut *ask);
+        }
+        if counted { walk.proven.indices.insert(node_key(receiver)); } else { walk.open += 1; }
+        if bounding_tracing(&walk) {
+            let said = if counted { "proved" } else { "checked" };
+            bounding_trace_row(walk, format!("  reserve {}: {}", name, said));
+        }
+    }
+    let more_items = match k { Some(__nikaia_value) => __nikaia_value, None => return };
+    let len = walk.arena.var(&length_of(name));
+    let room = walk.arena.var(&capacity_of(name));
+    let wanted = walk.arena.add(len, more_items);
+    let fact = walk.arena.ge(room, wanted);
+    bounding_push(&walk, facts, fact);
 }
 
 pub(crate) fn bounding_keeps_room(method: &str) -> bool { keeps_length(method) || method == "truncate" || method == "clear" || method == "resize" || method == "pop" || method == "remove" || method == "swap_remove" }

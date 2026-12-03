@@ -11828,6 +11828,10 @@ fn bounding_append_room(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	if method == "reserve" && args.len() == 1 {
+		bounding_room_reserved(walk, facts, name, receiver, args[0], context, program, words, ask)
+		return
+	}
 	if (method != "push" && method != "extend") || args.len() != 1 {
 		if !bounding_keeps_room(method) {
 			bounding_forget_room(walk, facts, name)
@@ -11868,6 +11872,48 @@ fn bounding_append_room(
 		}
 	}
 	bounding_forget_room(walk, facts, name)
+}
+
+/// **`xs.reserve(k)` makes room for `k` more items** (ADR-collections-v4
+/// D45): after it `capacity >= len + k`, and what was known of the room
+/// still holds, since the room never shrinks there. Its count is checked,
+/// a negative one stops the program; proved `k >= 0`, the check is dropped
+/// (ADR-prover-checks-v1 D13), keyed by the receiver.
+fn bounding_room_reserved(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	receiver: ref Expr,
+	more: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let k = bounding_lin(walk, more, facts, context, program, words)
+	if !walk.collecting {
+		let mut counted = false
+		if k != null {
+			let zero = walk.arena.int(0)
+			let goal = walk.arena.ge(k ?? 0, zero)
+			counted = bounding_proves_goal(walk, facts, goal, ask)
+		}
+		if counted {
+			walk.proven.indices.insert(node_key(receiver))
+		} else {
+			walk.open += 1
+		}
+		if bounding_tracing(walk) {
+			let said = if counted { "proved" } else { "checked" }
+			bounding_trace_row(walk, f"  reserve {name}: {said}")
+		}
+	}
+	let more_items = k ?? return
+	let len = walk.arena.var(length_of(name))
+	let room = walk.arena.var(capacity_of(name))
+	let wanted = walk.arena.add(len, more_items)
+	let fact = walk.arena.ge(room, wanted)
+	bounding_push(walk, facts, fact)
 }
 
 /// Whether a method of `std`'s on a list leaves its room as it is: one that

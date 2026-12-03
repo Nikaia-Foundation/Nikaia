@@ -331,7 +331,7 @@ fn keeps_length(method: ref String) -> bool {
         "is_sorted" => true, "is_sorted_by_key" => true, "to_string" => true,
         "bytes" => true, "u32_le" => true, "u32_be" => true, "u64_le" => true,
         "u64_be" => true, "find_all" => true, "contains_key" => true,
-        "keys" => true, "values" => true,
+        "keys" => true, "values" => true, "reserve" => true,
         else => false,
     }
 }
