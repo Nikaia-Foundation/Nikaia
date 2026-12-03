@@ -4195,7 +4195,7 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
     bounding_stmt(walk, stmt, facts, context, program, words, &mut &mut *ask);
     let past = bounding_mark(&walk, &facts, &bound);
     let skipped = walk.past_skipped;
-    let trial: i64 = if bounding_loops_after(block, from + 1) >= 3 { 1 } else { 0 };
+    let trial: i64 = if bounding_past_trial(block, from + 1) { 1 } else { 0 };
     walk.past_trial += trial;
     let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, &mut &mut *ask);
     walk.past_trial -= trial;
@@ -4258,16 +4258,28 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
     bounding_past_whole(walk, block, from, facts, bound, &past, leaves, plain_whole, context, program, words, &mut &mut *ask)
 }
 
-pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> i64 {
-    let mut count: i64 = 0;
+pub(crate) fn bounding_past_trial(block: &Block, from: i64) -> bool {
+    let (own, all) = bounding_loops_after(block, from);
+    own >= 3 || all >= 6
+}
+
+pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> (i64, i64) {
+    let mut own = 0;
+    let mut all: i64 = 0;
     for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
         match &stmt.node {
-            Stmt::For { .. } => { count += 1; },
-            Stmt::While { .. } => { count += 1; },
+            Stmt::For { body, .. } => {
+                own += 1;
+                all += 1 + bounding_loops_after(body, 0).1;
+            },
+            Stmt::While { body, .. } => {
+                own += 1;
+                all += 1 + bounding_loops_after(body, 0).1;
+            },
             _ => { },
         }
     }
-    count
+    (own, all)
 }
 
 #[allow(clippy::too_many_arguments)]
