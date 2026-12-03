@@ -264,7 +264,7 @@ impl EmitState {
                 out.append(&body);
                 out.push("}\n");
                 let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
-                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { out.push(&emit_item_copied(&escaped_name(&text), slots.len() as i64, &lowered_fields, vis, &emit_item_copied_structs(world, &self.borrowing))); }
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
                 if by_hand {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
                     let applied = emit_angled(&emit_seeds_applied(0, hidden));
@@ -720,18 +720,21 @@ pub(crate) fn emit_item_publishes_views(world: &EmitWorld<'_, '_, '_, '_>, borro
     false
 }
 
-pub(crate) fn emit_item_copied_structs(world: &EmitWorld<'_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
-    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for item in world.items.iter() {
-        match &item.node {
-            Item::Struct { name, generics, is_extern, .. } => {
-                let is_extern = *is_extern; let name = *name;
-                let text = emit_text(world, name);
-                if borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern { out.insert(text); }
-            },
-            _ => { },
+pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied]) -> String {
+    let mut copyable: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for one in gathered.iter() { copyable.insert(nikaia_std::block::Text::from(one.name.to_string())); }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for one in gathered.iter() {
+            if copyable.contains(nikaia_std::index::as_text(&one.name)) && emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable) == "" {
+                copyable.remove(nikaia_std::index::as_text(&one.name));
+                changed = true;
+            }
         }
     }
-    out
+    let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable)); } }
+    nikaia_std::block::Text::from(out.join("\n"))
 }
 
