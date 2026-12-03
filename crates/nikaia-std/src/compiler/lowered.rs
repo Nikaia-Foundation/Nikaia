@@ -3118,7 +3118,7 @@ pub mod bounds_interval {
 }
 pub mod bounds_matched {
     #[allow(unused_imports)]
-    pub use super::{BmMatched};
+    pub use super::{BmMatched, bm_text_twins_agree, bm_names_text};
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
@@ -3617,7 +3617,7 @@ pub mod ledger_defaults {
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
-    pub use super::{types_this_file_declares, impl_parameters, a_literal, literal_of, PublishedEnsures, ComputedAt, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package};
+    pub use super::{types_this_file_declares, impl_parameters, a_literal, literal_of, PublishedEnsures, ComputedAt, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package};
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "da5404762ffdd89b792609e0c78ef10aeeb4c9c192a198694a5f1015f8960d78";
+pub const LOWERED_DIGEST: &str = "fcc71cb6c2a8a62e40982f1c7b6e525894827f02cf63d68378fefd005e82b43d";

@@ -278,6 +278,35 @@ pub(crate) fn bm_changing_methods(ledgers: &[&Ledger]) -> collections::BTreeSet<
     out
 }
 
+pub fn bm_text_twins_agree(ledger: &Ledger) -> bool {
+    for (key, contract) in ledger.functions.iter() {
+        let method = match key.strip_prefix("String::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = ledger.functions.get(nikaia_std::index::as_text(&(format!("str::{}", method))));
+        if found.is_none() {
+            if !contract.ensures.is_empty() || !contract.requires.is_empty() || !contract.ensures_each.is_empty() { return false; }
+            continue;
+        }
+        let twin = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if contract.ensures != twin.ensures || contract.requires != twin.requires || contract.ensures_each != twin.ensures_each { return false; }
+        if bm_read_params(contract) != bm_read_params(twin) { return false; }
+    }
+    true
+}
+
+pub fn bm_names_text(ledger: &Ledger) -> bool {
+    for (key, _) in ledger.functions.iter() { if key.starts_with("String::") || key.starts_with("str::") { return true; } }
+    false
+}
+
+pub(crate) fn bm_read_params(contract: &FnContract) -> (Vec<(String, bool)>, Vec<(String, String)>) {
+    #[allow(unused_mut)] let mut params: Vec<(String, bool)> = vec![];
+    let mut options: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return (params, options) };
+    for (name, ty) in signature.params.iter() { if name != "self" { params.push((nikaia_std::block::Text::from(name.to_string()), bm_char(ty))); } }
+    options.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string()))); }
+    (params, options)
+}
+
 pub(crate) fn bm_free_functions(ledgers: &[&Ledger]) -> collections::BTreeMap<String, Vec<bool>> {
     let mut out: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {

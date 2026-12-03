@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1589] — 2026-12-03
+
+**bounds: the lowering takes the ledger's proof where a String parameter keeps moves in, since std reads every String method as its str twin (#3114)**
+- check --bounds takes the ledger's proof of a unit whose String parameter keeps moves in, rather than walking it again (check.drive -7.6 %)
+
 ## [0.0.1588] — 2026-12-03
 
 **Builders' changes (#2773, #3115)**

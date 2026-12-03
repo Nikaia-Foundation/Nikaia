@@ -532,8 +532,8 @@ pub(crate) fn lg_form_of(terms: &collections::BTreeMap<String, i64>, ranks: &col
     let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, terms.len() as i64) }));
     for (name, k) in terms.iter() {
         let k = nikaia_std::num::value(k);
-        out.push(nikaia_std::index::or(ranks.get(nikaia_std::index::as_text(&name)), || -1));
-        out.push(k);
+        { let __nikaia_pushed = nikaia_std::index::or(ranks.get(nikaia_std::index::as_text(&name)), || -1); unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
+        { let __nikaia_pushed = k; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
     }
     out
 }
@@ -574,7 +574,7 @@ pub(crate) fn lg_sorted_places(held: &[LgHeld], places: &[i64]) -> Vec<i64> {
 
 pub(crate) fn lg_contradictory(bounds: &[LgLin], budget: &LgBudget) -> LgClosed {
     let mut places: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(bounds.len() as i64));
-    for at in 0..bounds.len() as i64 { places.push(at); }
+    for at in 0..bounds.len() as i64 { { let __nikaia_pushed = at; unsafe { nikaia_std::proven::push(&mut places, __nikaia_pushed) } }; }
     lg_contradictory_at(bounds, &places, budget)
 }
 
@@ -593,7 +593,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
     let mut quotients: Vec<bool> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(ranks.len() as i64), nikaia_std::block::Place::Block);
     for (name, rank) in ranks.iter_mut() {
         *rank = rank_names.len() as i64;
-        quotients.push(name.starts_with("quot#"));
+        { let __nikaia_pushed = name.starts_with("quot#"); unsafe { nikaia_std::proven::push(&mut quotients, __nikaia_pushed) } };
         rank_names.push(nikaia_std::block::Text::from(name.to_string()));
     }
     let mut present: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -609,7 +609,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         let at = nikaia_std::num::value(at);
         let bound = nikaia_std::index::get(&atoms, nikaia_std::index::at(at));
         steps.push(LgStep::Hypothesis(index));
-        alive.push(held.len() as i64);
+        { let __nikaia_pushed = held.len() as i64; unsafe { nikaia_std::proven::push(&mut alive, __nikaia_pushed) } };
         held.push(lg_tighten_step(lg_form_of(&bound.terms, &ranks), bound.constant, &mut steps));
         index += 1;
     }
@@ -621,7 +621,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         let mut live: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(alive.len() as i64));
         for place in alive.iter() {
             let place = nikaia_std::num::value(place);
-            if !nikaia_std::index::get(&held, nikaia_std::index::at(place)).form.is_empty() { live.push(place); }
+            if !nikaia_std::index::get(&held, nikaia_std::index::at(place)).form.is_empty() { { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut live, __nikaia_pushed) } }; }
         }
         let ordered = lg_sorted_places(&held, &live);
         let mut now: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(ordered.len() as i64));
@@ -629,7 +629,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         now.reserve(ordered.iter().size_hint().0); for place in ordered.iter() {
             let place = nikaia_std::num::value(place);
             if kept >= 0 && lg_form_cmp(&nikaia_std::index::get(&held, nikaia_std::index::at(kept)).form, &nikaia_std::index::get(&held, nikaia_std::index::at(place)).form) == 0 { continue; }
-            now.push(place);
+            { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut now, __nikaia_pushed) } };
             kept = place;
         }
         let mut cleared: i64 = 0;
@@ -701,11 +701,11 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
         let place = nikaia_std::num::value(place);
         let k = lg_form_coefficient(&nikaia_std::index::get(&held, nikaia_std::index::at(place)).form, rank);
         if k == 0 {
-            without.push(place);
+            { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut without, __nikaia_pushed) } };
             continue;
         }
-        with_places.push(place);
-        if k > 0 { up.push(place); } else { down.push(place); }
+        { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut with_places, __nikaia_pushed) } };
+        if k > 0 { { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut up, __nikaia_pushed) } }; } else { { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut down, __nikaia_pushed) } }; }
     }
     round_places.push(with_places);
     let pairs = up.len() as i64 * down.len() as i64;

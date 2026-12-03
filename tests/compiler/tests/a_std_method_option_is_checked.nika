@@ -1,10 +1,9 @@
 // An option at a call of a `std` method is checked against its entry, as at
-// a function (#1446, Part I 5.1): `process::Child::wait` has only
-// `trusted:`, so `bogus:` is `NK1109`.
-use std::process
-
+// a function (#1446, Part I 5.1): `str::find` has only `from:`, so `bogus:`
+// is `NK1109`. (It was `process::Child::wait`, which lost its one option,
+// `trusted:`, under ADR-trust-v1 D4.)
 fn main() throws {
-    let mut child = process::spawn("true", [])
-    let out = child.wait(bogus: 3)
-    println(out.stdout)
+    let text = "haystack"
+    let found = text.find("st"; bogus: 3)
+    println(f"{found != null}")
 }

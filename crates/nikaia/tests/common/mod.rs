@@ -225,6 +225,37 @@ pub fn standalone_programs(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// **The trust a corpus program is built with** (ADR-trust-v1 D1-D3): its
+/// manifest's `[trust]`, as the manifest reader writes it (`args`, `files`,
+/// `files:DIR`). `examples/1brc.nika` is a file of its own with no manifest:
+/// the harnesses that build it (`benches/brc/brc.sh`, `benches/perf.baseline`)
+/// write the `[trust]` its header names, `args` and `files`.
+#[allow(dead_code)]
+pub fn corpus_trust(path: &Path) -> Vec<String> {
+    if path.ends_with("examples/1brc.nika") {
+        return vec!["args".to_text(), "files".to_text()];
+    }
+    nikaia::manifest::Manifest::find(path)
+        .map(|manifest| manifest.file().trust.clone())
+        .unwrap_or_default()
+}
+
+/// **`library` with the program's `[trust]` applied** (ADR-trust-v1 D1), as
+/// the build's std ledger has it: each source a key names carries the key,
+/// so a path read from a trusted `cli::args` is no `NK1308`.
+#[allow(dead_code)]
+pub fn trusted_library(
+    path: &Path,
+    library: &nikaia::contracts::Ledger,
+) -> nikaia::contracts::Ledger {
+    let mut ledger = library.clone();
+    let trust = corpus_trust(path);
+    if !trust.is_empty() {
+        nikaia_std::compiler::trust::trust_sources(&mut ledger, &trust);
+    }
+    ledger
+}
+
 /// **What a corpus sweep finds in one of [`standalone_programs`], checked as
 /// `nikaia build` checks it** (#679): a file whose project declares Nikaia
 /// packages is checked against the program's ledger, with those packages'
@@ -237,6 +268,9 @@ pub fn standalone_programs(dir: &Path) -> Vec<PathBuf> {
 /// default such as `examples/http`'s `head_timeout: time::Duration =
 /// 10.seconds()` is computed by compiling it, and a check handed no place to
 /// compile refuses it with `NK1127` although `nikaia build` accepts it.
+///
+/// **With the program's `[trust]`** ([`trusted_library`]), as the build
+/// reads it (ADR-trust-v1 D1).
 #[allow(dead_code)]
 pub fn corpus_findings(
     path: &Path,
@@ -244,6 +278,7 @@ pub fn corpus_findings(
     library: &nikaia::contracts::Ledger,
 ) -> Vec<nikaia::check::Finding> {
     use nikaia::contracts::LedgerOps;
+    let library = &trusted_library(path, library);
     let build_time_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("corpus-build-time");
     let root = path.parent().unwrap_or(Path::new("."));
     let reads = nikaia::assets::Reads::at(root).building_in(build_time_dir);

@@ -150,11 +150,7 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
     let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
     let batch = host.in_a_batch();
     if !batch {
-        let mut ats: Vec<i64> = vec![];
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
-            if unit.dependency { ats.push(at as i64); }
-        } } } }
+        let ats: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();
         if ats.len() > 1 { host.check_ahead(&ats); }
     }
     if batch {

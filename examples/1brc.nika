@@ -162,6 +162,8 @@ fn main() throws {
     // maps keep the fast hash (ADR-trust-v1 D1).
     let path = cli::args().nth(1) ?? "measurements.txt"
 
+    // The file is opened under `Dir(".")`: a name from the command line cannot
+    // leave the working directory (ADR-raw-sinks-1 D2).
     // `fs::map` maps the file into memory instead of reading it, so a file of
     // many gigabytes is never copied, and every station name points into it.
     // No `async` or `await` is written: I/O does not block, and the code reads
@@ -169,7 +171,7 @@ fn main() throws {
     // failure named `error`. A file is untrusted unless the manifest says who
     // wrote it: `files = true` under `[trust]` says these are the challenge's
     // own measurements, so the stations' map takes the fast hash.
-    let data = fs::map(path, fs::Root::Anywhere) catch {
+    let data = fs::map(path, fs::Root::Dir(".")) catch {
         eprintln(f"cannot open {path}: {error}")
         return
     }
