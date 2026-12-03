@@ -393,7 +393,6 @@ jobs:
           - heavy-sysroot-pair
           - heavy-corpus
           - heavy-rest
-          - heavy-contracts
           - heavy-fmt
           - compiler-0
           - compiler-1
@@ -428,9 +427,8 @@ jobs:
         sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
         language::the_build_time_package_passes_its_own_tests
       HEAVY_REST: project::the_http_package_serves_its_example
-      # One runner each (CI speed, 2026-11-28): each ran 30-40 minutes and
-      # held its shard's wall time alone.
-      HEAVY_CONTRACTS: contracts::a_toolchain_module_is_not_part_of_std
+      # One runner (CI speed, 2026-11-28): it ran 30-40 minutes and held its
+      # shard's wall time alone.
       HEAVY_FMT: fmt::every_nika_file_formats_to_the_same_tree_and_a_fixed_point
       HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
     steps:
@@ -574,7 +572,7 @@ jobs:
           export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
           it=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)
           itdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)
-          heavy="$HEAVY_MAP_TRUST $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_REST $HEAVY_CONTRACTS $HEAVY_FMT $HEAVY_ELSEWHERE"
+          heavy="$HEAVY_MAP_TRUST $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_REST $HEAVY_FMT $HEAVY_ELSEWHERE"
           run_it() { (cd "$itdir" && "$it" --exact "$@"); }
           case "$SHARD" in
           it-*)
