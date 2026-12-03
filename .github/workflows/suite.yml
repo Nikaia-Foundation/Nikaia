@@ -781,9 +781,17 @@ jobs:
   # runs for the x86 leg only: which programs the tests emit does not depend
   # on the architecture, and the ARM leg skips the samples, whose programs
   # are in the list too.
+  #
+  # **It judges a complete dump only** (#3117): only when every shard ran
+  # all its tests to green. A cancelled run (`always()` ran this job even
+  # then) or a red shard leaves dumps out - a test that failed or never ran
+  # wrote none - and the entries those tests check read as "no longer
+  # checked": 19bc9b1bc took 6d50da730c46510d and d6592dcf2be31ee6 off the
+  # list on such a verdict (run 47009511568, it-2 cancelled), and the next
+  # run's it-2 refused them.
   sweep:
     needs: test
-    if: always() && inputs.arch == 'x64' && needs.test.result != 'skipped' && needs.test.result != 'cancelled'
+    if: ${{ !cancelled() && inputs.arch == 'x64' && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
