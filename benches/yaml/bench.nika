@@ -33,8 +33,10 @@ fn toolchain(repo: String) -> String throws {
 	return f"{repo}/target/release/nikaia"
 }
 
+// The script starts with a line of its own, so `sh` cannot read it as an
+// option where it starts with a path (ADR-raw-sinks-1 D18).
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::run("sh", ["-c", f"\n{script}"])
 }
 
 fn must(script: String, what: String) throws {
@@ -344,7 +346,10 @@ fn ratio(a: i64, b: i64) -> String {
 }
 
 fn tokens(repo: String, nikaia: String, source: String) -> String throws {
-	let r = process::run(nikaia, ["run", f"{repo}/scripts/tokens.nika", "--", source]; dir: repo)
+	// Paths below the repository, so no argument starts with `/`, which a
+	// program may read as an option (ADR-raw-sinks-1 D18).
+	let below = source.strip_prefix(f"{repo}/") ?? source
+	let r = process::run(nikaia, ["run", "./scripts/tokens.nika", "--", f"./{below}"]; dir: repo)
 	let fields: Vec[String] = r.stdout.trim().split_whitespace().collect()
 	return fields[0].clone()
 }
