@@ -117,6 +117,10 @@ pub struct Sharing {
     /// The functions reached by values of both kinds, and where each call
     /// goes (ADR-threads-v1 D4).
     pub instancing: Instancing,
+    /// **The slots no `wait_until` can see** (ADR-281 D39): their writes skip
+    /// the notification, so a lock nobody waits on pays nothing for it. A
+    /// slot that is not in here is watched, the safe answer.
+    pub quiet: collections::BTreeSet[String],
 }
 
 /// **One instance per representation** (ADR-threads-v1 D4): a function a
@@ -542,11 +546,16 @@ pub struct Slots {
     pub candidates: collections::BTreeSet[String],
     /// The handles handed to one of them, joined or instanced in `decided`.
     pub edges: Vec[HandedOn],
+    /// The slots a `wait_until` waits on (ADR-281 D39).
+    pub waited: Vec[String],
+    /// A `wait_until` whose receiver is no named handle: then every class
+    /// may be the one it waits on.
+    pub unresolved_wait: bool,
 }
 
 impl Slots {
     pub fn new(declared_here: collections::BTreeSet[String]) -> Slots {
-        return Slots { declared_here: declared_here, handles: collections::BTreeMap(), index: collections::BTreeMap(), parent: [], forced: [], duplicated: [], moved: [], held_together: [], copies: [], candidates: collections::BTreeSet(), edges: [] }
+        return Slots { declared_here: declared_here, handles: collections::BTreeMap(), index: collections::BTreeMap(), parent: [], forced: [], duplicated: [], moved: [], held_together: [], copies: [], candidates: collections::BTreeSet(), edges: [], waited: [], unresolved_wait: false }
     }
 
     /// A handle handed to `callee`'s parameter at the call `node`: one class
@@ -955,7 +964,66 @@ pub fn decided(mut slots: Slots) -> Sharing {
         }
         summaries.insert(function.clone(), in_class_order(found))
     }
-    return Sharing { decisions: decisions, summaries: summaries, counts: counts, instancing: instancing }
+    let quiet = quiet_slots(slots, keys, floor)
+    return Sharing { decisions: decisions, summaries: summaries, counts: counts, instancing: instancing, quiet: quiet }
+}
+
+// A `SharedMut[T]` or `Locked[T]` itself, whose doors the emitter writes
+// quiet - not a value that holds one, whose methods are its own.
+fn a_lock_itself(ty: ref Ty) -> bool {
+    return match ty {
+        Ty::Named { name, args, .. } => (name == "SharedMut" || name == "Locked") && args.len() == 1,
+        else => false,
+    }
+}
+
+/// **The slots no `wait_until` can see** (ADR-281 D39). Watched is a class a
+/// `wait_until` waits on, and every class this file cannot see the whole of:
+/// one the floor answered for, one with a struct's field in it or a
+/// function's parameter or result (another file of the package may reach
+/// those, and its pass is not this one), and every class a handle handed on
+/// joins to one of these. A `wait_until` on no named handle watches all.
+fn quiet_slots(mut slots: Slots, keys: ref Vec[String], floor: ref collections::BTreeSet[i64]) -> collections::BTreeSet[String] {
+    let mut quiet: collections::BTreeSet[String] = collections::BTreeSet()
+    if slots.unresolved_wait {
+        return quiet
+    }
+    let mut watched: collections::BTreeSet[i64] = floor.clone()
+    let waited = slots.waited.clone()
+    for key in waited {
+        watched.insert(slots.class_of(key))
+    }
+    let field_prefix = f"{FIELDS}::"
+    let mut all: Vec[String] = []
+    for key in slots.index.keys() {
+        all.push(key.clone())
+    }
+    for key in all {
+        let position = slots.handles[key]?.position ?? false
+        if position || key.starts_with(ref field_prefix) {
+            watched.insert(slots.class_of(key))
+        }
+    }
+    let edges = slots.edges.clone()
+    let mut grew = true
+    while grew {
+        grew = false
+        for edge in edges {
+            let from = slots.class_of(edge.from)
+            let to = slots.class_of(edge.to)
+            if watched.contains(from) != watched.contains(to) {
+                watched.insert(from)
+                watched.insert(to)
+                grew = true
+            }
+        }
+    }
+    for key in keys {
+        if !watched.contains(slots.class_of(key)) && a_lock_itself(handle_type(slots, key)) {
+            quiet.insert(key.clone())
+        }
+    }
+    return quiet
 }
 
 // The row a class's reason is, or none where the reason is a crossing.
@@ -2004,6 +2072,14 @@ fn sharing_method(call: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -> Ve
     }
     if method == "get" && args.len() == 0 {
         a_copy_out_of_the_lock(receiver, asked, walk)
+    }
+    if method == "wait_until" {
+        let waited = named_handle(receiver, asked.names, walk.scope)
+        if waited == null {
+            walk.slots.unresolved_wait = true
+        } else {
+            walk.slots.waited.push(slot(walk.function, waited ?? ""))
+        }
     }
     // **A scope's task** (`s.spawn fn { … }`, Part II 12.7) runs on a core of
     // its own at `yes`. Asked of every method named `spawn`, whatever its

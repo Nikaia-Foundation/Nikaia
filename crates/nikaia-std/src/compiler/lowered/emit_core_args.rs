@@ -1127,8 +1127,15 @@ pub(crate) fn emit_async_joined(handle: &str, channel: &str, fallback: bool, sit
     format!("{}?", arrived)
 }
 
-pub(crate) fn emit_async_joined_paused(handle: &str, channel: &str, fallback: bool, line: &str, site: &str) -> String {
-    let joined = emit_async_during(line, &format!("{}.join()", handle));
+pub(crate) fn emit_async_joined_paused(handle: &str, channel: &str, fallback: bool, line: &str, site: &str) -> String { emit_async_joined_waited(&format!("{}.join()", handle), channel, fallback, line, site) }
+
+pub(crate) fn emit_async_joined_settling(handle: &str, later: &str, channel: &str, line: &str, site: &str) -> String {
+    if later == "" { return emit_async_joined_paused(handle, channel, false, line, site); }
+    emit_async_joined_waited(&format!("nikaia_std::task::settled_after({}.join(), &[{}])", handle, later), channel, false, line, site)
+}
+
+pub(crate) fn emit_async_joined_waited(join: &str, channel: &str, fallback: bool, line: &str, site: &str) -> String {
+    let joined = emit_async_during(line, join);
     if fallback { return format!("nikaia_std::task::fallen({})", joined); }
     if channel == "nikaia_std::task::Crashed" { return format!("nikaia_std::task::unfailing({})", joined); }
     let arrived = format!("nikaia_std::error::arrived({}, {})", joined, site);
@@ -2037,6 +2044,8 @@ impl EmitState {
         let channel = self.emit_async_tasks_channel(&emit_call_tasks_channel(&flow, scope));
         let site = emit_async_site(scope);
         let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut joins: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut pauses = false;
         out.push("{ ");
         for part in parts.iter() {
             let part = *part;
@@ -2049,15 +2058,35 @@ impl EmitState {
                     let mut started = EmitOut::empty();
                     self.emit_async_task(world, walk, &mut started, host, task, id.get() as i64, "handle", depth, &flow, scope)?;
                     let mut joined = emit_async_joined(&handle, &channel, false, &site);
-                    if started.buf.ends_with(".await") { joined = emit_async_joined_paused(&handle, &channel, false, &emit_async_line(&walk.async_gates), &site); }
+                    if started.buf.ends_with(".await") {
+                        joined = emit_async_joined_paused(&handle, &channel, false, &emit_async_line(&walk.async_gates), &site);
+                        pauses = true;
+                    }
                     out.push(&format!("let {} = ", handle));
                     out.append(&started);
                     out.push("; ");
-                    walk.async_joining.insert(id.get() as i64, joined);
+                    joins.push(joined);
                     ids.push(id.get() as i64);
                 },
                 _ => { },
             }
+        }
+        let mut index: i64 = 0;
+        for id in ids.iter() {
+            let id = nikaia_std::num::value(id);
+            let mut joined = nikaia_std::block::Text::from((*nikaia_std::index::get(&joins, nikaia_std::index::at(index))).to_string());
+            if pauses {
+                let mut later: String = String::from("");
+                let mut each = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+                while each < ids.len() as i64 {
+                    if later != "" { later = format!("{}, ", later); }
+                    later = format!("{}&__task_{}", later, *unsafe { nikaia_std::proven::read(&ids, (each) as usize) });
+                    each = unsafe { nikaia_std::proven::add::<i64>(each, 1) };
+                }
+                joined = emit_async_joined_settling(&format!("__task_{}", id), &later, &channel, &emit_async_line(&walk.async_gates), &site);
+            }
+            walk.async_joining.insert(id, joined);
+            index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
         self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
         for id in ids.iter() {
@@ -2377,7 +2406,8 @@ impl EmitState {
     pub(crate) fn emit_call_by_name<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, text: &str, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if (text == "access_all" || text == "update_all") && !args.is_empty() {
             let copied = if text == "update_all" && self.facts.copied_doors.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) { "_copied" } else { "" };
-            out.push(&format!("nikaia_std::lock::{}{}(", text, copied));
+            let quiet = if text == "update_all" && args.len() == 3 && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { "_quiet" } else { "" };
+            out.push(&format!("nikaia_std::lock::{}{}{}(", text, copied, quiet));
             let last = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
             let mut at: i64 = 0;
             for lock in args.iter() {
