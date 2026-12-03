@@ -65,7 +65,7 @@ base
 base
 0
 == an uncommitted lowered change the merge changed too
-MERGE autostash conflicted in crates/nikaia-std/src/compiler/lowered.rs, took HEAD's copy, stash STASH keeps theirs
+MERGE autostash conflicted in generated crates/nikaia-std/src/compiler/lowered.rs, took HEAD's copy, stash STASH keeps theirs
 MERGE SHA pulled 1 commits
 exit ok: true
 theirs

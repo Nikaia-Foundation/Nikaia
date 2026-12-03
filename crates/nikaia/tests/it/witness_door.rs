@@ -133,7 +133,7 @@ fn a_catch_takes_the_failure_instead() {
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     let rust = lowered(source);
     assert!(
-        rust.contains("match kasse.set_after(stand + 1, &stand)"),
+        rust.contains("match kasse.set_after_quiet(stand + 1, &stand)"),
         "{rust}"
     );
 }
@@ -150,7 +150,7 @@ fn it_lowers_to_one_call_with_the_witness_as_an_argument() {
          }\n",
     );
     assert!(
-        rust.contains("kasse.set_after(stand + 100, &stand)?;"),
+        rust.contains("kasse.set_after_quiet(stand + 100, &stand)?;"),
         "{rust}"
     );
     // The witness is an argument of the door and never also an option, so the

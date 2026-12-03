@@ -3639,7 +3639,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
                             }
                             later += 1
                         }
-                        if views && needed && !check_core_stmt_is_a_jump(block.stmts[last].node) {
+                        if views && needed && !check_core_stmt_is_a_jump(block.stmts[last].node) && !check_core_stmt_hands_on(state, world, block.stmts[last].node, name) {
                             let key = block.stmts[last].span.start as i64
                             let mut ended = state.facts.view_list_drops.get(key)?.clone() ?? []
                             ended.push(name.clone())
@@ -3654,6 +3654,28 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
             else => {},
         }
         at += 1
+    }
+}
+
+/// **Whether the statement of a list's last use hands the list `name` on by
+/// value** (#2923): `all.push(args)`, `keep(args)` or `let b = args`. The
+/// list is gone after it, so no drop follows it (ADR-views-v4 D5: the list
+/// is moved, not ended); a drop there reads a moved value. An argument lent
+/// to its parameter (`lent_args`) stays the function's.
+fn check_core_stmt_hands_on(state: ref CheckState, world: ref CheckWorld, stmt: ref Stmt, name: ref String) -> bool sync {
+    return match stmt {
+        Stmt::Expr(value) => check_core_expr_hands_on(state, world, value, name),
+        Stmt::Let { value, .. } => check_core_is_the_name(world, value, name) || check_core_expr_hands_on(state, world, value, name),
+        else => false,
+    }
+}
+
+/// Whether the call `expr` takes the list `name` as an argument by value.
+fn check_core_expr_hands_on(state: ref CheckState, world: ref CheckWorld, expr: ref Expr, name: ref String) -> bool sync {
+    return match expr {
+        Expr::Call { args, .. } => args.iter().any(fn(arg) { check_core_is_the_name(world, arg, name) && !state.facts.lent_args.contains(node_key(arg)) }),
+        Expr::MethodCall { args, .. } => args.iter().any(fn(arg) { check_core_is_the_name(world, arg, name) && !state.facts.lent_args.contains(node_key(arg)) }),
+        else => false,
     }
 }
 
