@@ -4,3 +4,9 @@ version = "0.1.0"
 
 [trust]
 args = true
+
+# The files it reads and writes are the paths its user names on the command
+# line: opening them is the program's job (ADR-raw-sinks-1 D15).
+[allow]
+untrusted-paths-read = ["args"]
+untrusted-paths-write = ["args"]
