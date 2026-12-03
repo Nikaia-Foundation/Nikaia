@@ -159,6 +159,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "proven-index"
+version = "0.1.0"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -224,6 +228,7 @@ name = "task-block"
 version = "0.1.0"
 dependencies = [
  "allocator-api2",
+ "proven-index",
  "rayon",
  "tether",
  "winnow-grammar",

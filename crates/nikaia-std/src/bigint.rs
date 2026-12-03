@@ -47,10 +47,10 @@ fn magnitude_add(a: &[u64], b: &[u64]) -> Vec<u64> {
         let y: u64 = if ((at) as usize) < b.len() { *unsafe { nikaia_std::proven::read(&b, (at) as usize) } } else { 0u64 };
         let (s1, o1) = x.overflowing_add(y);
         let (s2, o2) = s1.overflowing_add(if carry { 1u64 } else { 0u64 });
-        sum.push(s2);
+        { let __nikaia_pushed = s2; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } };
         carry = o1 || o2;
     }
-    if carry { sum.push(1); }
+    if carry { { let __nikaia_pushed = 1; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } }; }
     sum
 }
 
@@ -63,7 +63,7 @@ fn magnitude_sub(a: &[u64], b: &[u64]) -> Vec<u64> {
         let y: u64 = if ((at) as usize) < b.len() { *unsafe { nikaia_std::proven::read(&b, (at) as usize) } } else { 0u64 };
         let (d1, o1) = (*unsafe { nikaia_std::proven::read(&a, (at) as usize) }).overflowing_sub(y);
         let (d2, o2) = d1.overflowing_sub(if borrow { 1u64 } else { 0u64 });
-        rest.push(d2);
+        { let __nikaia_pushed = d2; unsafe { nikaia_std::proven::push(&mut rest, __nikaia_pushed) } };
         borrow = o1 || o2;
     }
     trimmed(rest)
@@ -74,7 +74,7 @@ fn magnitude_sub(a: &[u64], b: &[u64]) -> Vec<u64> {
 fn magnitude_mul(a: &[u64], b: &[u64]) -> Vec<u64> {
     if a.is_empty() || b.is_empty() { return vec![]; }
     let mut product: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) }));
-    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) } { product.push(0); }
+    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) } { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut product, __nikaia_pushed) } }; }
     for i in 0..a.len() as i64 {
         let mut carry: u64 = 0u64;
         for j in 0..b.len() as i64 {
@@ -95,12 +95,12 @@ fn shifted_up(a: &[u64], by: u32) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) }));
     let mut carry: u64 = 0u64;
     for at in 0..a.len() as i64 {
-        if by == 0u32 { out.push(*unsafe { nikaia_std::proven::read(&a, (at) as usize) }); } else {
-            out.push(*unsafe { nikaia_std::proven::read(&a, (at) as usize) } << by | carry);
+        if by == 0u32 { { let __nikaia_pushed = *unsafe { nikaia_std::proven::read(&a, (at) as usize) }; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } }; } else {
+            { let __nikaia_pushed = *unsafe { nikaia_std::proven::read(&a, (at) as usize) } << by | carry; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
             carry = *unsafe { nikaia_std::proven::read(&a, (at) as usize) } >> 64u32 - by;
         }
     }
-    out.push(carry);
+    { let __nikaia_pushed = carry; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
     out
 }
 
@@ -109,9 +109,9 @@ fn shifted_up(a: &[u64], by: u32) -> Vec<u64> {
 fn shifted_down(a: &[u64], by: u32) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(a.len() as i64));
     for at in 0..a.len() as i64 {
-        if by == 0u32 { out.push(*unsafe { nikaia_std::proven::read(&a, (at) as usize) }); } else {
+        if by == 0u32 { { let __nikaia_pushed = *unsafe { nikaia_std::proven::read(&a, (at) as usize) }; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } }; } else {
             let above: u64 = if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < a.len() { *unsafe { nikaia_std::proven::read(&a, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } << 64u32 - by } else { 0u64 };
-            out.push(*unsafe { nikaia_std::proven::read(&a, (at) as usize) } >> by | above);
+            { let __nikaia_pushed = *unsafe { nikaia_std::proven::read(&a, (at) as usize) } >> by | above; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
         }
     }
     trimmed(out)
@@ -121,7 +121,7 @@ fn shifted_down(a: &[u64], by: u32) -> Vec<u64> {
 // this was written - see `contracts::sync`.
 fn magnitude_div_digit(a: &[u64], d: u64) -> (Vec<u64>, u64) {
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(a.len() as i64));
-    for _ in 0..a.len() as i64 { quotient.push(0); }
+    for _ in 0..a.len() as i64 { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
     let mut rest: u64 = 0u64;
     let mut at = a.len() as i64;
     while at > 0 {
@@ -144,7 +144,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     let top = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) }));
     let next = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 2) }));
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(m, 1) }));
-    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(m, 1) } { quotient.push(0); }
+    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(m, 1) } { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
     let mut j = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
     while j > 0 {
         j = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
@@ -196,7 +196,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
         { let __nikaia_stored = qhat; nikaia_std::index::set(&mut quotient, nikaia_std::index::at(j), __nikaia_stored); }
     }
     let mut low_part: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(n));
-    for i in 0..n { low_part.push(*nikaia_std::index::get(&u, (i) as usize)); }
+    for i in 0..n { { let __nikaia_pushed = *nikaia_std::index::get(&u, (i) as usize); unsafe { nikaia_std::proven::push(&mut low_part, __nikaia_pushed) } }; }
     (trimmed(quotient), shifted_down(&low_part, by))
 }
 

@@ -45,7 +45,7 @@ row check.drive compile 97332269256 2 07738cd9e7ab1900 {nikaia} check --bounds s
 count perf-aarch64 check.drive 62125972211
 row check.gate compile 2795089014 2 681d1bd37f5d6f9c {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1547771581
-row check.game compile 1395570442 2 02dc972ebca534a7 {nikaia} check --bounds benches/game/game.nika
+row check.game compile 1395570442 2 9b719908c0e8e93d {nikaia} check --bounds benches/game/game.nika
 count perf-aarch64 check.game 772520064
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.

@@ -599,11 +599,18 @@ fn bounds_report_site(
 		},
 		// **A word read of a `Bytes`** (ADR-320 D12), a candidate as the cut it
 		// reads is: keyed by its receiver.
-		Expr::MethodCall { receiver, args: given, .. } => {
+		Expr::MethodCall { receiver, method, args: given, .. } => {
 			let key = node_key(receiver)
 			if given.len() == 1 && facts.lists.contains(key) && !walk.seen.contains(key) {
 				walk.seen.insert(key)
 				let proved = facts.proven_indices.contains(key)
+				// **An append proved within the list's room** (ADR-prover-checks-v1
+				// D13) is listed; one not proved keeps its growth path, as every
+				// append does, and is no check the walk left.
+				let appends = words.resolve(method) == "push" || words.resolve(method) == "extend"
+				if appends && !proved {
+					return
+				}
 				let mut blocked: String? = null
 				if !proved {
 					blocked = blocked_index(receiver, given[0], args, body, words, source, walk.gate)
