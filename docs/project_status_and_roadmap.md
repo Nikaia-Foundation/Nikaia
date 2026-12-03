@@ -137,16 +137,38 @@ direction, in short:
   ([#118](https://github.com/Nikaia-Foundation/Nikaia/issues/118)).
 * **Safety against outside data** (safety lane): an index, a divisor or an
   overflow that data from outside reaches is proved or refused, `NK1302` and
-  `NK1303` ([ADR-prover-refusals-v1](specification/adr/adr-prover-refusals-v1.md),
-  [#1572](https://github.com/Nikaia-Foundation/Nikaia/issues/1572)); `--bounds` already shows each such index with its source,
-  and a request's query, header and body count as outside data. How outside
-  data may reach a shell, SQL, the terminal or a path is open
-  ([#1253](https://github.com/Nikaia-Foundation/Nikaia/issues/1253)): it waits for three decisions of the owner on running a
-  program named from outside, on arguments that start with `-` and on the
-  shell under Windows ([#1937](https://github.com/Nikaia-Foundation/Nikaia/issues/1937), [#1938](https://github.com/Nikaia-Foundation/Nikaia/issues/1938),
-  [#1939](https://github.com/Nikaia-Foundation/Nikaia/issues/1939)), and for reading the environment as untrusted
-  ([#1597](https://github.com/Nikaia-Foundation/Nikaia/issues/1597)). Text from outside already reaches the log escaped, and
-  the command line counts as outside data.
+  `NK1303` ([ADR-prover-refusals-v1](specification/adr/adr-prover-refusals-v1.md)).
+  A request, a file, standard input, the command line and the environment
+  count as outside data ([ADR-397](specification/adr/adr-397.md), `NK1202`);
+  which sources the operator trusts is written only under `[trust]` in the
+  manifest, an option in the code is refused (`NK1109`,
+  [ADR-trust-v1](specification/adr/adr-trust-v1.md)). Text from outside
+  reaches the log escaped. Raw sinks are built
+  ([ADR-raw-sinks-1](specification/adr/adr-raw-sinks-1.md)): data from outside
+  that reaches `db::raw`, `html::Raw`, a root, a name joined under one, a path
+  under `fs::Root::Anywhere`, the program `process::run` starts or the start
+  of one of its arguments needs a guard that proves the precondition, or an
+  `[allow]` key in the manifest, else `NK1308`; the check follows the data into
+  called functions, lists and a library's public parameters, a library's own
+  `[allow]` does not count (`NK1309`), `std` starts no shell (`NK1314`), and
+  `db::raw` and `html::Raw` check again while the program runs. A dependency's
+  build-time code runs only where its shipped ledger matches its sources
+  (`NK1152`). The platform calls under `std.contracts` are trusted, not proved
+  ([ADR-platform-layer-v1](specification/adr/adr-platform-layer-v1.md)).
+  Open: the raw-sink check warns by default and becomes a refusal with
+  "The raw path sink check (NK1308) is switched from warn to deny"
+  ([#2332](https://github.com/Nikaia-Foundation/Nikaia/issues/2332)), after "No raw sink refuses data from outside the program
+  today" ([#2242](https://github.com/Nikaia-Foundation/Nikaia/issues/2242)) and "The compiler, scripts and packages pass the raw
+  path sink check by proof, not trusted" ([#2302](https://github.com/Nikaia-Foundation/Nikaia/issues/2302)), with "Where the
+  compiler states its own untrusted-paths allowance" ([#2442](https://github.com/Nikaia-Foundation/Nikaia/issues/2442)) and
+  "The compiler's build writes and outer record proved below their roots, its
+  manifest beside the sources" ([#2460](https://github.com/Nikaia-Foundation/Nikaia/issues/2460)); the run-time check of an
+  argument's start and the warnings left in `scripts/` ("Build ADR-raw-sinks-1
+  D18 item 6", [#2722](https://github.com/Nikaia-Foundation/Nikaia/issues/2722)); a shell or interpreter named as the program
+  ("Build ADR-raw-sinks-1 D19", [#2723](https://github.com/Nikaia-Foundation/Nikaia/issues/2723)); reading TOML through a
+  grammar ("The compiler reads TOML into a declared struct through a grammar",
+  [#2602](https://github.com/Nikaia-Foundation/Nikaia/issues/2602)); and the schema check of the database package
+  ([ADR-database-v1](specification/adr/adr-database-v1.md)).
 * **Self-hosting after that** (owner, 2026-10-27): until the compiler holds no
   logic in Rust, every round moves code into Nikaia, largest files first. The
   road and what is left: [`bootstrap.md`](bootstrap.md),
