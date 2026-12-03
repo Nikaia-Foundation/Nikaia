@@ -61,8 +61,8 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
     .expect("write the input");
 
     let run = Command::new(&binary)
-        .current_dir(&dir)
         .arg("measurements.txt")
+        .current_dir(&dir)
         .output()
         .expect("run the compiled example");
 
@@ -91,8 +91,8 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
     )
     .expect("write the input");
     let ties = Command::new(&binary)
-        .current_dir(&dir)
         .arg("measurements.txt")
+        .current_dir(&dir)
         .output()
         .expect("run the compiled example");
     assert_eq!(
@@ -107,8 +107,8 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
     std::fs::write(&measurements, " Hamburg;1.0\nHamburg ;2.0\nHamburg;3.0\n")
         .expect("write the input");
     let blanks = Command::new(&binary)
-        .current_dir(&dir)
         .arg("measurements.txt")
+        .current_dir(&dir)
         .output()
         .expect("run the compiled example");
     assert_eq!(
@@ -117,8 +117,8 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
     );
     std::fs::write(&measurements, "Hamburg;1.0\n\nBulawayo;2.0\n").expect("write the input");
     let blank_line = Command::new(&binary)
-        .current_dir(&dir)
         .arg("measurements.txt")
+        .current_dir(&dir)
         .output()
         .expect("run the compiled example");
     assert!(
@@ -129,8 +129,8 @@ fn the_1brc_example_compiles_and_prints_what_the_benchmark_asks_for() {
 
     // 4. And it says so when the file is not there, rather than panicking.
     let missing = Command::new(&binary)
-        .current_dir(&dir)
         .arg("not-a-file.txt")
+        .current_dir(&dir)
         .output()
         .expect("run the compiled example");
     assert!(missing.status.success());
@@ -231,8 +231,8 @@ fn the_1brc_example_means_the_same_under_every_order_and_setting() {
         );
         let ran = |input: &PathBuf| {
             Command::new(&binary)
-                .current_dir(&dir)
                 .arg(input.file_name().expect("a file name"))
+                .current_dir(&dir)
                 .output()
                 .expect("run the compiled example")
         };
