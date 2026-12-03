@@ -26,8 +26,12 @@ fn findings(source: &str) -> Vec<nikaia::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
+    // `select` draws NK2126 (#1237), which these tests of `select` itself expect.
     nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
         .findings
+        .into_iter()
+        .filter(|finding| finding.code != "NK2126")
+        .collect()
 }
 
 fn lowered(source: &str) -> String {

@@ -394,7 +394,7 @@ fn drive_log(line: String) throws {
 //     MERGE     read=-                do=resolve the named sources, restart
 //     BATCH     read=-                do=decide or file the waiting issues (ready), restart
 //     PROVED    read=DIR/proved.log   do=find and file the commit that lowered the proof figure
-//     BLAME     read=-                do=contact the sessions it names to turn develop green
+//     BLAME     read=-                do=file the red as an issue unless one is open, and take it
 //     ESCALATE  read=-                do=fix the cause it names, restart
 //
 // The action holds no `: `, so the first one after `do=` ends it.
@@ -449,7 +449,7 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 		act = "merge origin/develop by hand and resolve the sources it names, then restart the driver"
 	} else if body.starts_with("BLAME ") {
 		kind = "BLAME"
-		act = "send the sessions it names (send_message) the red run and ask them to turn develop green, their push made it red; the driver goes on"
+		act = "search the open issues for its run id and sha (docs/supervisor.md, Watching CI); none: file `develop red: <job> (run <id>, <sha8 of the guilty commit>)` as `wip`, its `#N` line first in batch.txt, and restart the driver once the round ends; the driver goes on"
 	} else if body.starts_with("PROVED FELL ") {
 		kind = "PROVED"
 		read = drive_wake_in(dir, "proved.log")
@@ -2363,7 +2363,9 @@ fn drive_develop_blamed(dir: String) -> String {
 // turns it green): once per red head, `BLAME develop red at <sha8> run <id>
 // by <sessions>` and its WAKE line, the sessions the Claude-Session trailers
 // of the commits develop holds and BASE lacks name (their author where a
-// commit has none). The supervisor contacts them; the driver goes on.
+// commit has none). The supervisor files the red as an issue with the run and
+// the guilty commit in its title, unless one is open already, and takes it
+// (owner, 2026-12-03); the driver goes on.
 fn drive_red_blame(dir: String, state: String, base: String) throws {
 	let words = state.split(" ").collect()
 	if words.len() < 3 || words[0] != "red" { return }

@@ -198,12 +198,20 @@ fn nothing_in_the_corpus_is_newly_refused() {
             }
             looked_at += 1;
             let own = Ledger::infer(&parsed);
-            let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+            // With the program's `[trust]`, as the build reads it (ADR-trust-v1 D1).
+            let library = common::trusted_library(
+                &path,
+                &Ledger::parse(STD).expect("std's shipped ledger parses"),
+            );
             let found =
                 check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
                     .findings
                     .into_iter()
                     .filter(|f| f.code != "NK1261")
+                    // A path from `args` is admitted by the package's `[allow]`
+                    // (ADR-raw-sinks-1 D15), which this harness does not read;
+                    // it is no refusal of a fold.
+                    .filter(|f| f.code != "NK1308")
                     .collect::<Vec<_>>();
             if !found.is_empty() {
                 refused.push(format!("{}: {found:#?}", path.display()));

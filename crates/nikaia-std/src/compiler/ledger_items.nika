@@ -508,6 +508,15 @@ fn declare_items(units: ref Vec[ParsedView], borrowing: ref Vec[collections::BTr
     return defaults
 }
 
+/// **The keys of the functions `units` declare**, which only the item loop
+/// writes: what `ledger_infer_package` holds of them, without the passes
+/// after it (#3112, the tethers report asks it of each file).
+pub fn ledger_declared_functions(units: ref Vec[ParsedView], mut ledger: Ledger) -> collections::BTreeSet[String] {
+    let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(u) { collections::BTreeSet() }).collect()
+    declare_items(units, borrowing, ledger)
+    return ledger.functions.keys().cloned().collect()
+}
+
 /// The options of `function` whose default is an expression to evaluate.
 fn computed_defaults(mut into: Vec[ComputedAt], key: ref String, unit: i64, item: i64, method: i64?, view: ref ParsedView, function: ref Item) {
     let config = match function {

@@ -622,7 +622,7 @@ fn tally_expr(expr: ref Expr, ask: ref Ask, deferred: bool, words: ref winnow_gr
             tally_expr(value, ask, deferred, words, tally)
             tally_expr(fallback, ask, deferred, words, tally)
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 tally_expr(arm.value, ask, deferred, words, tally)
                 tally_block(arm.body, ask, true, words, tally)

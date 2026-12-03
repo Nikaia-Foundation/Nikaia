@@ -976,9 +976,20 @@ fn thrown_in(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_o
             }
         }
         Expr::Return(value, _) => thrown_in(value ?? return, names, holes_of, contribution_of, in_a_handler, caught, out),
-        Expr::Select(arms, _) => {
+        // **`async(race: task::Race::FirstOk)`** (ADR-async-v7 D44, #1237):
+        // a task's failure is passed over, and the block fails with
+        // `task::AllFailed` once every task failed; under the default the
+        // block throws what any task throws.
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            let first_ok = raced && raced_first_ok(policy, names)
+            if first_ok && !caught {
+                out.direct.insert("task::AllFailed")
+            }
+            thrown_by_a_deadline(within, names, holes_of, contribution_of, in_a_handler, caught, out)
+            maybe_thrown_in(policy, names, holes_of, contribution_of, in_a_handler, caught, out)
+            maybe_thrown_in(limit, names, holes_of, contribution_of, in_a_handler, caught, out)
             for arm in arms {
-                thrown_in(arm.value, names, holes_of, contribution_of, in_a_handler, caught, out)
+                thrown_in(arm.value, names, holes_of, contribution_of, in_a_handler, caught || first_ok, out)
             }
         }
         else => {}
@@ -1068,8 +1079,11 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
                 thrown_in_blocks(arm.body, names, holes_of, contribution_of, in_a_handler, out)
             }
         }
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, raced) => {
             for arm in arms {
+                if raced {
+                    thrown_in_blocks(arm.value, names, holes_of, contribution_of, in_a_handler, out)
+                }
                 thrown_in_block(arm.body, names, holes_of, contribution_of, in_a_handler, out)
             }
         }
@@ -1231,6 +1245,15 @@ fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
         else => {},
     }
     return null
+}
+
+// `race: task::Race::FirstOk` written as the path (ADR-async-v7 D44).
+fn raced_first_ok(policy: ref Expr?, names: ref winnow_grammar::InternerContext) -> bool {
+    let p = policy ?? return false
+    return match p {
+        Expr::Path(segments, _) => segments.len() > 0 && names.resolve(segments[segments.len() - 1]) == "FirstOk",
+        else => false,
+    }
 }
 
 // `within: d` of an `async(…)` form (ADR-async-v7 D16): `d` itself, and the

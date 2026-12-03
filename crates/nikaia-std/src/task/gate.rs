@@ -315,6 +315,22 @@ impl Gate {
         self.take_place();
         Placed { gate: self }
     }
+
+    /// **A place waited for** by a task of `async(race, limit: n)`
+    /// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md)
+    /// D44, D15): the task waits, unstarted, until the gate has room, and
+    /// holds the place until it ends or loses.
+    pub async fn place(&self) -> Placed<'_> {
+        std::future::poll_fn(|cx| {
+            if self.room() {
+                return std::task::Poll::Ready(());
+            }
+            self.want(cx);
+            std::task::Poll::Pending
+        })
+        .await;
+        self.occupy()
+    }
 }
 
 /// **A place held**: given back where the task ends, is cancelled or
@@ -480,6 +496,22 @@ impl<'x> Waiting<'x> {
             gates,
             outer: None,
             parent,
+            members: RefCell::new(Vec::new()),
+            admitting: RefCell::new(None),
+        }
+    }
+
+    /// **The tasks of the same group started further down its body**, in
+    /// the function the emitted code runs that rest of the body in, so a
+    /// `throw`, a `?` or a `return` there waits for the tasks above it
+    /// (ADR-async-v7 D21, #3103): under the same gates as `outer`, whose
+    /// tasks it runs on while it waits; its own cells may die before
+    /// `outer`'s.
+    pub fn within<'y: 'x>(outer: &'x Waiting<'y>) -> Self {
+        Waiting {
+            gates: outer.gates.clone(),
+            outer: Some(outer),
+            parent: outer.parent.clone(),
             members: RefCell::new(Vec::new()),
             admitting: RefCell::new(None),
         }

@@ -472,7 +472,7 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             tally_expr(value, ask, deferred, words, tally);
             tally_expr(fallback, ask, deferred, words, tally);
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 tally_expr(&arm.value, ask, deferred, words, tally);
                 tally_block(&arm.body, ask, true, words, tally);

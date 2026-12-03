@@ -402,7 +402,14 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         Expr::Block(block, _) => check_core_block(state, world, host, block),
         Expr::Unsafe(block, _) => check_core_flow_unsafe(state, world, host, block),
         Expr::Overlap(block, _) => check_core_flow_overlap(state, world, host, expr, block, span),
-        Expr::Select(arms, _) => check_core_flow_select(state, world, host, arms, span),
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            if raced {
+                check_core_flow_race(state, world, host, expr, arms, policy, within, limit, span)
+            } else {
+                state.a_select_replaced(world, expr, arms, span)
+                check_core_flow_select(state, world, host, arms, span)
+            }
+        },
         Expr::If { cond, then_branch, else_branch, .. } => check_core_flow_if(state, world, host, expr, cond, then_branch, else_branch, span),
         Expr::Match { value, arms, .. } => check_reflect_match(state, world, host, expr, value, arms, span) ?? check_core_flow_match(state, world, host, expr, value, arms, span),
         Expr::Call { func, args, config, .. } => {

@@ -668,7 +668,15 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
             for field in fields.iter() { maybe_thrown_in((field.value).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); thrown_in(match value { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { thrown_in(&arm.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); } },
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
+            let first_ok = raced && raced_first_ok((policy).as_ref(), names);
+            if first_ok && !caught { out.direct.insert(String::from("task::AllFailed")); }
+            thrown_by_a_deadline((within).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            maybe_thrown_in((policy).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            maybe_thrown_in((limit).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            for arm in arms.iter() { thrown_in(&arm.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught || first_ok, out); }
+        },
         _ => { },
     }
 }
@@ -721,7 +729,13 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
             if !fallback_of_a_task { thrown_in_block(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of, true, out); }
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { thrown_in_blocks(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { thrown_in_block(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
+        Expr::Select(arms, _, _, _, _, raced) => {
+            let raced = *raced;
+            for arm in arms.iter() {
+                if raced { thrown_in_blocks(&arm.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
+                thrown_in_block(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            }
+        },
         _ => { },
     }
 }
@@ -830,6 +844,14 @@ pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar:
         _ => { },
     }
     None
+}
+
+pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &winnow_grammar::InternerContext) -> bool {
+    let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match p {
+        Expr::Path(segments, _) => !segments.is_empty() && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstOk",
+        _ => false,
+    }
 }
 
 pub(crate) fn thrown_by_a_deadline(within: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {

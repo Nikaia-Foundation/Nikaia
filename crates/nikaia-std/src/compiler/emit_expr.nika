@@ -515,7 +515,13 @@ impl EmitState {
             },
             // Part I 8.1.2 and Part II 12.4 (ADR-292 D2, D12).
             Expr::Overlap(block, _) => self.emit_core_overlap(world, walk, out, host, block, depth, flow, scope),
-            Expr::Select(arms, _) => self.emit_core_select(world, walk, out, host, arms, depth, flow, scope),
+            Expr::Select(arms, _, policy, within, limit, raced) => {
+                if raced {
+                    self.emit_core_race(world, walk, out, host, node, arms, policy, within, limit, depth, flow, scope)
+                } else {
+                    self.emit_core_select(world, walk, out, host, arms, depth, flow, scope)
+                }
+            },
             // An `if` in *expression* position hands its branch's value to
             // whoever asked for it.
             Expr::If { cond, then_branch, else_branch, .. } => self.emit_core_if_expr(world, walk, out, host, cond, then_branch, else_branch, depth, flow, scope, EmitTail::Value),

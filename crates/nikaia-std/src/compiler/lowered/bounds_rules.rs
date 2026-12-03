@@ -1067,7 +1067,7 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
             rules_built(value, owner, lists, defaults, built, dropped, words);
             rules_built(fallback, owner, lists, defaults, built, dropped, words);
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 rules_built(&arm.value, owner, lists, defaults, built, dropped, words);
                 rules_built_block(&arm.body, owner, lists, defaults, built, dropped, words);

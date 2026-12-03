@@ -650,7 +650,7 @@ fn keeps_expression(expr: ref Expr, interner: ref winnow_grammar::InternerContex
             }
             keeps_maybe(value, interner, holes_of, context, own, library, walk)
         }
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 keeps_expression(arm.value, interner, holes_of, context, own, library, walk)
             }
@@ -719,7 +719,7 @@ fn keeps_blocks_in(expr: ref Expr, interner: ref winnow_grammar::InternerContext
                 keeps_blocks_in(arm.body, interner, holes_of, context, own, library, walk)
             }
         }
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 keeps_block(arm.body, interner, holes_of, context, own, library, walk)
             }

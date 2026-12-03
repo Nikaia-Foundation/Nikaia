@@ -121,9 +121,13 @@ pub fn report(parsed: &Parsed, ledger: &Ledger) -> String {
     // **The words are Nikaia** (`tools/tether.nika`, ADR-294, #125). This
     // file's own entries, because a report is about one file and the ledger is
     // the package's: a key names a function of this unit exactly when this
-    // unit's own inference produced it.
-    let here: std::collections::BTreeSet<String> =
-        Ledger::infer(parsed).functions.keys().cloned().collect();
+    // unit's own inference produced it, and only its item loop writes a key:
+    // the keys are read off that loop, not off an inference of the file
+    // whole (#3112).
+    let here = nikaia_std::compiler::ledger_items::ledger_declared_functions(
+        &[crate::check::parsed_view_of(parsed)],
+        &mut Ledger::empty(),
+    );
     let library = crate::contracts::std_ledger();
     let plans = super::keep::buffer_plans(parsed, None, ledger, library);
     nikaia_std::compiler::tether::tethers_report(&parsed.text_tiers, ledger, &here, &plans, library)

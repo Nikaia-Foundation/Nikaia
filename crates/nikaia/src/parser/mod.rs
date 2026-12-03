@@ -689,6 +689,40 @@ pub fn fits(length: usize) -> Result<()> {
 /// **The options of a form that starts one task**, as `async_task_option`
 /// reads them (ADR-async-v7 D15, D16, D18): `[within, admission]`, a later
 /// one of the same name winning.
+/// **The arms of `async(race) { … }`** (ADR-async-v7 D44): each statement of
+/// the block is one task, raced as a `select` arm with no binding and an
+/// empty body. An expression statement races its expression; any other
+/// statement (`x = fetch()`) races a block holding it, which gives nothing.
+fn race_arms(block: ast::Block) -> Vec<ast::SelectArm> {
+    block
+        .stmts
+        .into_iter()
+        .map(|stmt| {
+            let at = stmt.span.start;
+            let end = stmt.span.end;
+            let value = match stmt.node {
+                ast::Stmt::Expr(e) => e,
+                other => ast::Expr::Block(
+                    ast::Block {
+                        stmts: vec![ast::Spanned {
+                            node: other,
+                            ..stmt
+                        }],
+                    },
+                    ast::NodeId::parsed(),
+                ),
+            };
+            ast::SelectArm {
+                binding: None,
+                value,
+                body: ast::Block { stmts: Vec::new() },
+                at,
+                end,
+            }
+        })
+        .collect()
+}
+
 fn async_task_options(
     head: Vec<(usize, ast::Expr)>,
     tail: Vec<(usize, ast::Expr)>,
@@ -4112,6 +4146,14 @@ grammar! {
                 let [within, admission] = async_task_options(h, t);
                 Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async: true, child: true, deferred: false, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id: NodeId::parsed() }
             }
+          | KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block -> {
+                let mut options: [Option<Expr>; 2] = [None, None];
+                for (which, value) in h.into_iter().chain(t) {
+                    options[which] = Some(value);
+                }
+                let [within, limit] = options;
+                Expr::Select(race_arms(b), NodeId::parsed(), nikaia_std::block::Boxed::new(race), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(limit), true)
+            }
           | KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block -> {
                 let mut options: [Option<Expr>; 3] = [None, None, None];
                 for (which, value) in std::iter::once(head).chain(tail) {
@@ -4137,7 +4179,7 @@ grammar! {
                 "`async(detached)` takes a lambda. Write `async(detached) fn { … }`."
             ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
           | KW_ASYNC "(" async_built_options fail(
-                "An `async` option is `handle`, `deferred`, `detached`, `limit:`, `within:` or \
+                "An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:` or \
                  `admission:`."
             ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
           | KW_ASYNC peek("{") b:block -> {
@@ -4189,6 +4231,18 @@ grammar! {
           | OPT_ADMISSION ":" d:expr -> { (2, d) }
         rule async_group_option_tail -> (usize, Expr) = "," o:async_group_option -> { o }
 
+        // **The options of `async(race) { … }`** (ADR-async-v7 D44): `race`,
+        // alone or `race: p` with its policy, and beside it, in any order,
+        // `within:` (0) and `limit:` (1) of the group (D15, D16).
+        rule async_race_word -> Option<Expr> =
+            OPT_RACE ":" p:expr -> { Some(p) }
+          | OPT_RACE -> { None }
+        rule async_race_option -> (usize, Expr) =
+            OPT_WITHIN ":" d:expr -> { (0, d) }
+          | OPT_LIMIT ":" d:expr -> { (1, d) }
+        rule async_race_head -> (usize, Expr) = o:async_race_option "," -> { o }
+        rule async_race_tail -> (usize, Expr) = "," o:async_race_option -> { o }
+
         // **`limit:` on a form that starts one task** (`NK2112`, D15): read
         // whole, the value form or a handle form, and refused once the parse
         // is through, as `async_before_stmt` is.
@@ -4210,6 +4264,7 @@ grammar! {
         rule OPT_DETACHED = "detached" not(ident)
         rule OPT_LIMIT = "limit" not(ident)
         rule OPT_WITHIN = "within" not(ident)
+        rule OPT_RACE = "race" not(ident)
         rule OPT_ADMISSION = "admission" not(ident)
 
         // **Part I 8.2: `spawn fn { … }`, and that is the one spelling.**
@@ -4795,7 +4850,9 @@ grammar! {
         // the whole of why this costs a keyword: an arm binds a name and then
         // runs a block, and no function parameter can be given that shape.
         rule select_expr -> Expr =
-            KW_SELECT "{" arms:select_arm+ "}" -> { Expr::Select(arms, NodeId::parsed()) }
+            KW_SELECT "{" arms:select_arm+ "}" -> {
+                Expr::Select(arms, NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), false)
+            }
 
 
         // `head_expr` and not `expr`, for the reason `match`'s arms give: what
@@ -4809,6 +4866,7 @@ grammar! {
                         value,
                         body,
                         at: crate::ast::offset(_span.start),
+                        end: _state.user().cut(_span).end,
                     }
                 }
 
