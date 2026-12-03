@@ -315,6 +315,22 @@ impl Gate {
         self.take_place();
         Placed { gate: self }
     }
+
+    /// **A place waited for** by a task of `async(race, limit: n)`
+    /// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md)
+    /// D44, D15): the task waits, unstarted, until the gate has room, and
+    /// holds the place until it ends or loses.
+    pub async fn place(&self) -> Placed<'_> {
+        std::future::poll_fn(|cx| {
+            if self.room() {
+                return std::task::Poll::Ready(());
+            }
+            self.want(cx);
+            std::task::Poll::Pending
+        })
+        .await;
+        self.occupy()
+    }
 }
 
 /// **A place held**: given back where the task ends, is cancelled or

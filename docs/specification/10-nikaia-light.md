@@ -3937,7 +3937,7 @@ Within one task, the order is the written order: `let a = fs::read("x", root)`
 pauses, and the line after it does not run until `a` is there. What runs
 meanwhile is some *other* task; a pause never starts one. A task exists only
 where the program starts one: with `async` (8.1.2), as an element of a
-`par_iter` chain (Part II 12.6), as a `select` arm (Part II 12.4), or under a
+`par_iter` chain (Part II 12.6), as a statement of `async(race) { … }` (Part II 12.4), or under a
 supervisor or a server. Where the program waits for one - the first use of its
 value, `h.join()`, its group's end - is where two tasks meet again. The marker
 for waiting stands where something branches, and nowhere else.
@@ -3972,7 +3972,7 @@ starts tasks states only its group's policy:
 | :--- | :--- | :--- |
 | `async` (here) | the enclosing `async { }` or block | wait for all, keep every failure |
 | `par_iter` (Part II 12.6) | the call | per element: results in input order, every failure kept |
-| `select` (Part II 12.4) | the block | the first wins, the rest are cancelled |
+| `async(race)` (Part II 12.4) | the block | the first to end wins, or the first value with `task::Race::FirstOk`; the rest are cancelled |
 | `supervisor::run` (Part II 12.8) | the call | restart by strategy and policy |
 | `serve` (Part III) | the server | one per connection, by admission |
 | `async(detached)` (8.2) | the process | nobody waits but `main`'s end; a bound handle is the receiver |

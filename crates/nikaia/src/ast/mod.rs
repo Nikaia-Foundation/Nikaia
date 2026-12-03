@@ -82,7 +82,7 @@ fn id_slot(expr: &mut Expr) -> &mut NodeId {
         | Expr::Variable(_, slot)
         | Expr::Block(_, slot)
         | Expr::Overlap(_, slot)
-        | Expr::Select(_, slot)
+        | Expr::Select(_, slot, _, _, _, _)
         | Expr::Path(_, slot)
         | Expr::Try(_, slot)
         | Expr::Async(_, slot, _, _)

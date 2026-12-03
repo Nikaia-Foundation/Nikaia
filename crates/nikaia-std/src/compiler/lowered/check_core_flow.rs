@@ -1722,3 +1722,56 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     Ty::Unknown
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_flow_race<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, arms: &[SelectArm], policy: Option<&Expr>, within: Option<&Expr>, limit: Option<&Expr>, span: &Span) -> Ty {
+    if policy.is_some() {
+        let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+        let walked = check_core_expr(state, world, host, p, span);
+        state.expect_type(world, &walked, &Ty::Named { name: String::from("task::Race"), args: vec![], view: false }, span, "argument", &mut |found_text, wanted_text| { format!("This policy is `{}`, but `race:` takes a `{}`.", found_text, wanted_text) });
+    }
+    check_core_async_within(state, world, host, within, span);
+    check_core_async_limit(state, world, host, limit, span);
+    let first_ok = race_first_ok(world, policy);
+    if first_ok { state.facts.race_first_ok.insert(id_of(expr) as i64); }
+    let mut seen = Ty::Unknown;
+    let mut any = false;
+    let mut agree = true;
+    for arm in arms.iter() {
+        let saved = state.enter_boundary("`async(race)` task");
+        let mut got = Ty::Unknown;
+        if first_ok {
+            let held = check_core_expr_hold_a_task(state);
+            got = check_core_expr(state, world, host, &arm.value, span);
+            check_core_expr_task_held(state, held);
+        } else { got = check_core_expr(state, world, host, &arm.value, span); }
+        state.leave_boundary(&saved);
+        if got.is_unknown() { continue; }
+        if !any {
+            seen = got;
+            any = true;
+        } else if seen != got { agree = false; }
+    }
+    if first_ok {
+        let function = nikaia_std::index::or(match state.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        check_core_async_fails(state, span, "task::AllFailed", "This function can fail, because every task of `async(race: task::Race::FirstOk)` can fail.", "When every task fails, the block fails with `task::AllFailed`, which keeps each failure in written order (ADR-async-v7 D44).", &format!("Add `throws` to `{}`, or write a fallback: `async(race: task::Race::FirstOk) {{ … }} catch {{ … }}`.", function));
+    }
+    if any && agree {
+        state.facts.race_values.insert(id_of(expr) as i64);
+        return seen;
+    }
+    Ty::Tuple(vec![])
+}
+
+pub(crate) fn race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, policy: Option<&Expr>) -> bool {
+    let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match p {
+        Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
+        _ => false,
+    }
+}
+

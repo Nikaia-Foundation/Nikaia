@@ -289,7 +289,13 @@ impl EmitState {
     pub(crate) fn emit_joined_set(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> Option<Vec<String>> {
         match expr {
             Expr::Overlap(block, _) => Some(call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_branch_values(block))),
-            Expr::Select(arms, _) => Some(call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_arm_values(arms))),
+            Expr::Select(arms, id, _, within, _, raced) => {
+                let within = nikaia_std::boxed::open(within); let id = *id; let raced = *raced;
+                let mut joined: Vec<String> = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_arm_values(arms));
+                if raced && self.facts.race_first_ok.contains(&(id.get() as i64)) { joined = vec![String::from("task::AllFailed")]; }
+                if raced && within.is_some() && !nikaia_std::list::contains(&joined, &"task::TimedOut") { joined.push(String::from("task::TimedOut")); }
+                Some(joined)
+            },
             Expr::MethodCall { .. } => self.emit_failing_through_set(expr),
             _ => None,
         }

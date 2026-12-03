@@ -1132,6 +1132,165 @@ impl EmitState {
         }
         out.push(f"{pad}}}")
     }
+
+    /// **`async(race) { … }`** (ADR-async-v7 D44, #1237): each statement a
+    /// task, raced as a `select`'s arms are. The block gives the winner's
+    /// value where every task gives the same type (`race_values`), else
+    /// nothing. Under the default the first task to end wins, a failure as
+    /// much as a value; under `race: task::Race::FirstOk` (`race_first_ok`)
+    /// `task::race_ok<n>` lets the first value win and hands every failure, in
+    /// written order, where all failed, which leaves as `task::AllFailed`.
+    /// The losers are cancelled by being dropped, which runs no fallback.
+    fn emit_core_race[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, expr: ref Expr, arms: ref Vec[SelectArm], policy: ref Expr?, within: ref Expr?, limit: ref Expr?, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        let count = arms.len()
+        if count < 2 {
+            throw EmitRefused { message: "An `async(race)` block needs at least two tasks to race.", at: flow.statement }
+        }
+        if count > 8 {
+            throw EmitRefused { message: f"This `async(race)` block has {count} tasks, but at most 8 are supported.", at: flow.statement }
+        }
+        let id = id_of(expr) as i64
+        if policy != null && !self.facts.race_first_ok.contains(id) && !emit_race_first_ends(world, policy) {
+            throw EmitRefused { message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.", at: flow.statement }
+        }
+        let gives = self.facts.race_values.contains(id)
+        let first_ok = self.facts.race_first_ok.contains(id)
+        let mut any_fails = false
+        let values = emit_arm_values(arms)
+        for arm in arms {
+            if self.branch_can_fail(world, arm.at as i64, arm.value) {
+                any_fails = true
+            }
+        }
+        let ok_race = first_ok && any_fails
+        // **`within: d`** (D16, D44): the race runs under the deadline, and
+        // its running out fails the block with `task::TimedOut`, which a
+        // `catch` on the block takes as one of its failures.
+        let deadline = self.emit_async_deadline(world, walk, host, within, depth, flow, scope)
+        if deadline != "" && !flow.can_throw && !flow.handled_here {
+            throw EmitRefused { message: "`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw.", at: flow.statement }
+        }
+        // **`limit: n`** (D15, D44): each task waits, unstarted, for a place
+        // in the race's gate and holds it until it ends or loses.
+        let cap = self.emit_async_option(world, walk, host, limit, depth, flow, scope)
+        let fallible = ok_race || ((flow.can_throw || flow.handled_here) && any_fails) || (deadline != "" && flow.handled_here)
+        let mut channel = scope.channel.clone()
+        if flow.handled_here || ok_race {
+            let mut set: Vec[String] = call_joined_throws(world.words, world.aliases, self.own_contracts, world.library, values)
+            if deadline != "" && flow.handled_here && !ok_race && !set.contains("task::TimedOut") {
+                set.push("task::TimedOut")
+            }
+            channel = self.channel_of(world, set, true, "'_", "'static", false)
+        }
+        let pad = "    ".repeat(depth)
+        let inner = "    ".repeat(depth + 1)
+        if cap != "" {
+            out.push(f"{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({cap}), nikaia_std::task::admitted(nikaia_std::task::Adaptive())); ")
+        }
+        if deadline != "" {
+            if flow.handled_here {
+                out.push(f"{deadline}.bound(async {{ ")
+            } else {
+                out.push(f"{deadline}.bound(async {{ Ok::<_, {scope.channel}>(")
+            }
+        }
+        if ok_race {
+            out.push(f"match nikaia_std::task::race_ok{count}(\n")
+        } else {
+            out.push(f"match nikaia_std::task::race{count}(\n")
+        }
+        for arm in arms {
+            out.push(inner)
+            out.push("async { ")
+            if cap != "" {
+                out.push("let _nikaia_place = __nikaia_race_gate.place().await; ")
+            }
+            let inside = EmitFlow::plain() with { can_throw: fallible, statement: arm.at as i64 }
+            let inside_scope = EmitScope::plain() with { origin: scope.origin.clone(), channel: channel.clone() }
+            if fallible {
+                out.push(f"Ok::<_, {channel}>(")
+            }
+            let st = out.mark()
+            self.emit_expr(world, walk, out, host, arm.value, depth + 1, inside, inside_scope)
+            out.record(Span { start: arm.at, end: arm.at }, st)
+            if fallible {
+                out.push(")")
+            }
+            out.push(" },\n")
+        }
+        out.push(f"{pad}){emit_async_pause(walk)} {{\n")
+        let mut at = 0
+        for _ in arms {
+            let variant = f"nikaia_std::task::Race{count}::{self.emit_read_ordinal(at)}"
+            at += 1
+            if ok_race {
+                // The winner gave a value: it is the block's.
+                if flow.handled_here {
+                    if gives {
+                        out.push(f"{inner}Ok({variant}(__nikaia_raced)) => Ok(__nikaia_raced),\n")
+                    } else {
+                        out.push(f"{inner}Ok({variant}(_)) => Ok(()),\n")
+                    }
+                } else if gives {
+                    out.push(f"{inner}Ok({variant}(__nikaia_raced)) => __nikaia_raced,\n")
+                } else {
+                    out.push(f"{inner}Ok({variant}(_)) => {{}}\n")
+                }
+            } else if fallible && flow.handled_here {
+                // **The block's own outcome** (D18): the `catch` around it takes
+                // the failure apart.
+                if gives {
+                    out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won,\n")
+                } else {
+                    out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won.map(|_| ()),\n")
+                }
+            } else if fallible {
+                // **A failure that ends first is the block's failure** (D44).
+                if gives {
+                    out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won?,\n")
+                } else {
+                    out.push(f"{inner}{variant}(__nikaia_won) => {{ __nikaia_won?; }}\n")
+                }
+            } else if gives {
+                out.push(f"{inner}{variant}(__nikaia_raced) => __nikaia_raced,\n")
+            } else {
+                out.push(f"{inner}{variant}(_) => {{}}\n")
+            }
+        }
+        if ok_race {
+            let failed = "nikaia_std::task::AllFailed::of(__nikaia_all)"
+            if flow.handled_here {
+                let mut all: Vec[String] = ["task::AllFailed"]
+                if deadline != "" {
+                    all.push("task::TimedOut")
+                }
+                let outer = self.channel_of(world, all, true, "'_", "'static", false)
+                out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as From<nikaia_std::task::AllFailed>>::from({failed})),\n")
+            } else {
+                out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
+            }
+        }
+        out.push(f"{pad}}}")
+        if deadline != "" {
+            if flow.handled_here {
+                out.push(f" }}){emit_async_pause(walk)}")
+            } else {
+                out.push(f") }}){emit_async_pause(walk)}?")
+            }
+        }
+        if cap != "" {
+            out.push(" }")
+        }
+    }
+}
+
+/// `race: task::Race::FirstEnds` written as the path (ADR-async-v7 D44).
+fn emit_race_first_ends(world: ref EmitWorld, policy: ref Expr?) -> bool {
+    let p = policy ?? return false
+    return match p {
+        Expr::Path(segments, _) => segments.len() > 0 && emit_text(world, segments[segments.len() - 1]) == "FirstEnds",
+        else => false,
+    }
 }
 
 /// Whether `end` is `base.len()`: the second half of `xs[a..<xs.len()]`.

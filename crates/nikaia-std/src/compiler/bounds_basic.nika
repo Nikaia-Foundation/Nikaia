@@ -283,7 +283,7 @@ fn counted_children(expr: ref Expr, over: ref Vec[CountedLoop], words: ref winno
             counted_expr(value, over, words, out)
             counted_expr(fallback, over, words, out)
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 counted_expr(arm.value, over, words, out)
             }
@@ -304,7 +304,7 @@ fn counted_blocks(expr: ref Expr, over: ref Vec[CountedLoop], words: ref winnow_
             counted_maybe_block(else_branch, over, words, out)
         },
         Expr::TryCatch { handler, .. } => counted_block(handler, copied(over), words, out),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 counted_block(arm.body, copied(over), words, out)
             }
@@ -723,7 +723,7 @@ fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::Interner
         Expr::Return(value, _) => seek_maybe(value, seek, words),
         Expr::Index { base, index, .. } => seek_expr(base, seek, words) || seek_expr(index, seek, words),
         Expr::Coalesce { value, fallback, .. } => seek_expr(value, seek, words) || seek_expr(fallback, seek, words),
-        Expr::Select(arms, _) => seek_select(arms, seek, words),
+        Expr::Select(arms, _, _, _, _, _) => seek_select(arms, seek, words),
         Expr::Block(b, _) => seek_block(b, seek, words),
         Expr::AsyncGroup(b, _, _, _, _) => seek_block(b, seek, words),
         Expr::Overlap(b, _) => seek_block(b, seek, words),

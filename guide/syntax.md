@@ -496,9 +496,29 @@ task starts.
 
 Other forms start tasks under the same rules and differ only in their policy. A server's
 `serve` runs one task per connection, a supervisor restarts a task that fails, and
-`select { … }` takes the first task that ends and cancels the others; the specification
-writes it `async(race) { … }`, which is still being built
-([#1237](https://github.com/Nikaia-Foundation/Nikaia/issues/1237)).
+`async(race) { … }` takes the first task that ends and cancels the others, and
+`async(race: task::Race::FirstOk) { … }` the first that gives a value:
+
+```nika
+use std::time
+
+fn slow() -> i64 {
+    time::sleep(50.millis())
+    return 1
+}
+
+fn fast() -> i64 {
+    return 2
+}
+
+fn main() throws {
+    let first = async(race) {
+        slow()
+        fast()
+    }
+    println(first)                                 // 2
+}
+```
 
 ### Work over every element
 

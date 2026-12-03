@@ -276,7 +276,7 @@ fn arith_structural(expr: ref Expr) -> bool {
         Expr::Block(_, _) => true,
         Expr::AsyncGroup(_, _, _, _, _) => true,
         Expr::Match { .. } => true,
-        Expr::Select(_, _) => true,
+        Expr::Select(_, _, _, _, _, _) => true,
         Expr::Return(_, _) => true,
         Expr::Throw(_, _) => true,
         Expr::TryCatch { .. } => true,
