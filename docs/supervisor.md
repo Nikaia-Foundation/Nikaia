@@ -70,15 +70,16 @@ reports under *Briefs and reports*.
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. The full suite runs again only for red short
   checks, a conflict outside `lowered/*.rs`, or an overlap in topic. CI on
-  `develop` stays the final gate; a red `develop` is fixed forward by
-  whoever turned it red, at once; the others push nothing until it is green
-  (owner, 2026-12-02).
+  `develop` stays the final gate; a red `develop` is fixed forward by the
+  QA session, a session the owner opens for that alone; the lanes push
+  nothing until it is green (owner, 2026-12-03, replacing "whoever turned it
+  red", 2026-12-02).
 
 ## Watching CI
 
 * **The supervisor checks CI on `develop` with `nikaia run scripts/release.nika
   -- --loop 20 DIR` in the background, or `scripts/status.nika` by hand.** A red
-  run is fixed forward at once (a fix-forward builder), because `main` and
+  run is fixed forward at once by the QA session (owner, 2026-12-03), because `main` and
   everything that hangs on it (the website, `promote`) stands still while
   `develop` is red.
 * **One background call per push**: `gh run watch <run id> --exit-status`
@@ -86,8 +87,9 @@ reports under *Briefs and reports*.
   -- --dry-run DIR` prints one `CI` line; never the MCP `actions_list` (tens of
   k tokens). CI logs: the proxy refuses the blob download; failing test names
   come from `gh api .../check-runs/<job id>/annotations`. A red run gets a
-  fix-forward from the supervisor (a `ready` issue, its `#N` line first in the
-  lane's `batch.txt`), or a revert. A revert of a commit that said `Fixes #N`
+  fix-forward from the QA session (owner, 2026-12-03): it files the cause as a
+  `ready` issue and builds it, or reverts. A lane that sees red tells the QA
+  session what it knows (send_message) and repairs nothing itself. A revert of a commit that said `Fixes #N`
   says `Reopens #N` on a line of its own: the driver skips an issue a `Fixes`
   on `develop` names until a newer `Reopens` takes it back (#2152), and the
   driver reopens the issue with `ready` when it pushes that `Reopens` line.
@@ -184,11 +186,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     while it is green;
   * **the push's CI run is the suite**: `drive.nika --ci-wait ... develop`
     follows it with `gh api`;
-  * **who turns `develop` red repairs it**: a red run of the lane's own push
-    (or red short checks) starts a QA agent (`.claude/agents/qa.md`) with the
-    briefs and reports of the commits, which fixes forward; its fix is the one
-    push a red `develop` takes, at most two rounds, then the driver escalates.
-    The other lanes wait.
+  * **the QA session repairs a red `develop`** (owner, 2026-12-03): a red CI
+    run, whoever's push it was, is fixed forward by the QA session the owner
+    opens for that alone; its fix is the one push a red `develop` takes. The
+    lanes wait and pass on what they know. Red short checks before a push stay
+    the lane's own: they start a QA agent (`.claude/agents/qa.md`) with the
+    briefs and reports of the commits, at most two rounds, then the driver
+    escalates.
   A green run whose job (or the whole run) took more
   than twice its median over the last 10 green runs on `develop` or a `ci/`
   branch and at least 10
