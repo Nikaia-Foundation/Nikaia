@@ -218,7 +218,7 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
 
 pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let write = door == "set" || door == "update";
-    if !write && door != "get" && door != "access" { return CheckWalksDoor::NotADoor; }
+    if !write && door != "get" && door != "access" && door != "wait_until" { return CheckWalksDoor::NotADoor; }
     let name = match receiver {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => return CheckWalksDoor::NotADoor,

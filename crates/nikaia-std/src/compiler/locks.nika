@@ -81,7 +81,7 @@ use std::collections
 /// know is answered *no*, and a name it knew wrongly would be a claim about a
 /// program nobody made. The witness door (D5) is under the key it is written
 /// with, and opens a lock exactly as `set` does.
-comptime DOORS: Array[ref String, 10] = ["Locked::get", "Locked::set", "Locked::set(after)", "Locked::access", "Locked::update", "SharedMut::get", "SharedMut::set", "SharedMut::set(after)", "SharedMut::access", "SharedMut::update"]
+comptime DOORS: Array[ref String, 12] = ["Locked::get", "Locked::set", "Locked::set(after)", "Locked::access", "Locked::update", "Locked::wait_until", "SharedMut::get", "SharedMut::set", "SharedMut::set(after)", "SharedMut::access", "SharedMut::update", "SharedMut::wait_until"]
 
 /// The doors over **several** locks, which are free calls rather than
 /// methods, and so are named here rather than found among the resolved
