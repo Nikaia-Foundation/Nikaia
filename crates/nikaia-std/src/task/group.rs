@@ -1196,6 +1196,60 @@ fn joined_end<T, E: From<Crashed>>(end: Ended<T, E>, name: &str) -> Result<T, E>
     }
 }
 
+/// **A task of one call, operation or tuple, waited for after a sibling's
+/// failure** (ADR-async-v7 D6, D20, #3137): its end is polled without being
+/// claimed, so the handle, dropped where that failure leaves, hands it to the
+/// group as an unread one.
+pub trait Settles {
+    /// One poll: `Ready` once the task has ended (or was joined, cancelled,
+    /// or never started).
+    fn poll_settled(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<()>;
+}
+
+impl<T, E> Settles for ChildHandle<'_, T, E> {
+    fn poll_settled(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<()> {
+        if self.claimed.get() || self.deferred.is_some() {
+            return std::task::Poll::Ready(());
+        }
+        self.held.poll_in_place(cx);
+        if let Some(kept) = self.kept {
+            kept.poll_rest(cx);
+        }
+        let mut held = locked(&self.slot);
+        if held.ended.is_some() {
+            return std::task::Poll::Ready(());
+        }
+        held.joiner = Some(cx.waker().clone());
+        std::task::Poll::Pending
+    }
+}
+
+/// **The join of one task of a call, operation or tuple** (ADR-async-v7 D6,
+/// D20, #3137): where it fails, the tasks after it in written order are
+/// waited for before the failure leaves, so each one's failure reaches the
+/// group and is joined to it with `and then:`. A task on the pool has not
+/// ended where the first failure arrives, and dropped live it was cancelled
+/// at its pause, its failure lost.
+pub async fn settled_after<T, E>(
+    joined: impl std::future::Future<Output = Result<T, E>>,
+    later: &[&dyn Settles],
+) -> Result<T, E> {
+    let end = joined.await;
+    if end.is_err() {
+        std::future::poll_fn(|cx| {
+            let mut all = std::task::Poll::Ready(());
+            for each in later {
+                if each.poll_settled(cx).is_pending() {
+                    all = std::task::Poll::Pending;
+                }
+            }
+            all
+        })
+        .await;
+    }
+    end
+}
+
 /// **A handle neither joined nor cancelled** hands its task's end to the
 /// group (D11): a failure there now is kept as unread, one still to come is
 /// handed over when the task ends.

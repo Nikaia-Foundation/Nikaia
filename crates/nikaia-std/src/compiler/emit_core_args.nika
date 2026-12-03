@@ -1819,7 +1819,23 @@ fn emit_async_joined(handle: ref String, channel: ref String, fallback: bool, si
 /// the task until it ends; under a gate (`line`, D37) the group's other tasks
 /// run meanwhile, and one waiting for a place starts when it frees.
 fn emit_async_joined_paused(handle: ref String, channel: ref String, fallback: bool, line: ref String, site: ref String) -> String {
-    let joined = emit_async_during(line, f"{handle}.join()")
+    return emit_async_joined_waited(f"{handle}.join()", channel, fallback, line, site)
+}
+
+/// **The join of one task of a call, operation or tuple whose later tasks
+/// pause** (D6, D20, #3137): where it fails, `later` (`&__task_N, …`, the
+/// handles after it in written order) are waited for before its failure
+/// leaves, so theirs reach the group too (`task::settled_after`).
+fn emit_async_joined_settling(handle: ref String, later: ref String, channel: ref String, line: ref String, site: ref String) -> String {
+    if later == "" {
+        return emit_async_joined_paused(handle, channel, false, line, site)
+    }
+    return emit_async_joined_waited(f"nikaia_std::task::settled_after({handle}.join(), &[{later}])", channel, false, line, site)
+}
+
+/// The wait `join` of a task as [`emit_async_joined_paused`] reads it.
+fn emit_async_joined_waited(join: ref String, channel: ref String, fallback: bool, line: ref String, site: ref String) -> String {
+    let joined = emit_async_during(line, join)
     if fallback {
         return f"nikaia_std::task::fallen({joined})"
     }
@@ -3288,6 +3304,13 @@ impl EmitState {
         let channel = self.emit_async_tasks_channel(emit_call_tasks_channel(flow, scope))
         let site = emit_async_site(scope)
         let mut ids: Vec[i64] = []
+        let mut joins: Vec[String] = []
+        // **A failure waits for the tasks after it** (D6, D20, #3137): where
+        // one of them pauses (on the pool, it has not ended when the first
+        // failure arrives), each join waits for the later ones before its
+        // failure leaves, so theirs reach the group instead of being
+        // cancelled with their dropped handles.
+        let mut pauses = false
         out.push("{ ")
         for part in parts {
             match part {
@@ -3300,15 +3323,34 @@ impl EmitState {
                     let mut joined = emit_async_joined(handle, channel, false, site)
                     if started.buf.ends_with(".await") {
                         joined = emit_async_joined_paused(handle, channel, false, emit_async_line(walk.async_gates), site)
+                        pauses = true
                     }
                     out.push(f"let {handle} = ")
                     out.append(started)
                     out.push("; ")
-                    walk.async_joining.insert(id.get() as i64, joined)
+                    joins.push(joined)
                     ids.push(id.get() as i64)
                 },
                 else => {},
             }
+        }
+        let mut index: i64 = 0
+        for id in ids {
+            let mut joined = joins[index].clone()
+            if pauses {
+                let mut later: String = ""
+                let mut each = index + 1
+                while each < ids.len() {
+                    if later != "" {
+                        later = f"{later}, "
+                    }
+                    later = f"{later}&__task_{ids[each]}"
+                    each += 1
+                }
+                joined = emit_async_joined_settling(f"__task_{id}", later, channel, emit_async_line(walk.async_gates), site)
+            }
+            walk.async_joining.insert(id, joined)
+            index += 1
         }
         self.emit_expr(world, walk, out, host, node, depth, flow, scope)
         for id in ids {
