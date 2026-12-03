@@ -1850,12 +1850,19 @@ fn drive_is_lowered(path: String) -> bool throws {
 	return false
 }
 
-// The lowered files the lowering writes: each directory and its index.
+// The files the lowering writes: each lowered directory, its index, and the
+// part's proofs book `nikaia.proofs` beside them (ADR-270 D4). Without the
+// book, a merge's re-lowering copied back the lowered Rust but left the
+// book as git merged its text, which no lowering writes (#3117: arm64's
+// test of the committed Rust found it drifted after 67108bc75).
 fn drive_lowered_paths() -> Vec[String] throws {
 	let mut paths: Vec[String] = []
 	for dir in drive_lowered_dirs() {
 		paths.push(dir.clone())
 		paths.push(dir.clone() + ".rs")
+		// drive_lowered_dirs names each part's directory `lowered`.
+		let part = dir.strip_suffix("/lowered") ?? ""
+		paths.push(f"{part}/nikaia.proofs")
 	}
 	return paths
 }
@@ -1870,7 +1877,7 @@ fn drive_lowered_print(dir: String) -> String throws {
 	let dirs = drive_lowered_paths().join(" ")
 	return process::run(
 		"sh",
-		["-c", f"cd '{dir}' && find {dirs} -type f | sort | while read -r f; do echo \"$f\"; sed '/^pub const LOWERED_DIGEST: /d' \"$f\"; done | sha256sum"],
+		["-c", f"cd '{dir}' && find {dirs} -type f 2>/dev/null | sort | while read -r f; do echo \"$f\"; sed '/^pub const LOWERED_DIGEST: /d' \"$f\"; done | sha256sum"],
 	).stdout.trim().clone()
 }
 

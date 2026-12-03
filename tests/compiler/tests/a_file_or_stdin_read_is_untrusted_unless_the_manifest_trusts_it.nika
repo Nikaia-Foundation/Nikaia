@@ -1,0 +1,50 @@
+// #649, ADR-365: standard input and every file read while the program runs
+// are untrusted. An `assert` about them is `NK1202`, the guard its help
+// writes proves it, and `stdin = true` under `[trust]` in the program's
+// nikaia.toml makes the claim one the compiler checks as any other
+// (`NK1300` where it is not proved, a check at run time under
+// `unproved-claims = "warn"`; ADR-trust-v1 D1). A map keyed by a file gets
+// the keyed hash unless `[trust]` names `files`, and `--trust` names the
+// key and the call it covers (D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String, verb: Vec[String]) throws {
+    fs::write("nikaia.toml", tmp, manifest)
+    fs::write("p.nika", tmp, source)
+    let mut args = verb.clone()
+    args.push("p.nika")
+    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        let kept = line.starts_with("error") || line.starts_with("warning[") || line.starts_with("Checked") || line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") || line.starts_with("hash for") || line.starts_with("sources the operator") || line == "    stdin = true" || line == "    files = true" || line.contains("= help: Check it where it arrives")
+        if kept {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let head = "use std::io\nuse std::text\n\nfn main() throws {\n"
+    let stdin = "    let n: i64 = text::parse_i64(io::read_to_string().trim()) ?? 0\n"
+    let tail = "    assert(n > 0)\n    println(n)\n}\n"
+    let stdin_trusted = "[trust]\nstdin = true\n"
+    said(nikaia, tmp, "an assert on standard input", "", f"{head}{stdin}{tail}", ["check"])
+    said(nikaia, tmp, "after the guard", "", f"{head}{stdin}    return if !(n > 0)\n{tail}", ["check"])
+    said(nikaia, tmp, "stdin = true, a claim as any other", stdin_trusted, f"{head}{stdin}{tail}", ["check"])
+    said(nikaia, tmp, "stdin = true, checked at run time", stdin_trusted, f"{head}{stdin}{tail}", ["check", "--unproved-claims=warn"])
+    let file = "use std::fs\nuse std::collections\n\nfn main() throws {\n    let s = fs::read_to_string(\"in.txt\", fs::Root::Anywhere"
+    let rest = ")\n    let mut m = collections::HashMap()\n    for line in s.lines() {\n        m.insert(line, 1)\n    }\n    println(m.len())\n}\n"
+    said(nikaia, tmp, "a file read, no [trust]", "", f"{file}{rest}", ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "a file read, files = true", "[trust]\nfiles = true\n", f"{file}{rest}", ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "stdin = true does not cover a file", stdin_trusted, f"{file}{rest}", ["lower", "--trust", "-o", "p.rs"])
+}

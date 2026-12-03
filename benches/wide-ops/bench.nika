@@ -61,7 +61,7 @@ fn build(nikaia: String, repo: String, out: String) throws {
 	fs::write(
 		f"{project}/nikaia.toml",
 		fs::Root::Anywhere,
-		"[package]\nname = \"wide\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\n",
+		"[package]\nname = \"wide\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\n\n[trust]\nargs = true\n",
 	)
 	must(f"cd {project} && {nikaia} build > /dev/null", "the build of wide.nika")
 	must(

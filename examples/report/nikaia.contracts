@@ -21,7 +21,7 @@ signature = "(keep input: ?) -> Vec[Entry]"
 throws = ["io::IoError"]
 locks = true
 panics = true
-trusted = ["cli::args at main.nika:65", "cli::args at main.nika:66"]
+trusted = ["[trust] args = true", "cli::args at main.nika:65 (args)", "cli::args at main.nika:66 (args)"]
 signature = "()"
 
 [fn."page"]

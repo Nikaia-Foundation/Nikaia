@@ -32,6 +32,7 @@ pub struct ProjectWords {
     pub raw_sinks: String,
     pub environment: String,
     pub allow: Vec<String>,
+    pub trust: Vec<String>,
     pub artifact: String,
     pub symbol_prefix: String,
     pub tests: bool,
@@ -127,6 +128,8 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" };
     let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" };
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" };
+    let trusted = nikaia_std::block::Text::from(words.trust.join(","));
+    let trust = if trusted.is_empty() { String::from("") } else { format!("/trust:{}", trusted) };
     let removed_bounds = match bounds {
         BoundsChecks::Kept => String::from(""),
         _ => format!("/remove-bounds-checks:{}", bounds.name()),
@@ -141,7 +144,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
-    format!("{}/{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.user_parallelism, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
+    format!("{}/{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.user_parallelism, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -157,7 +160,7 @@ pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     } {
-        Some(ref e) => e.split("\x1f").filter(|&f| { !f.is_empty() }).map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(),
+        Some(ref e) => e.split("\u{1f}").filter(|&f| { !f.is_empty() }).map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(),
         None => match match plain {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
@@ -168,7 +171,7 @@ pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -
     };
     flags.push(String::from("-C"));
     flags.push(format!("target-cpu={}", cpu));
-    Some(nikaia_std::block::Text::from(flags.join("\x1f")))
+    Some(nikaia_std::block::Text::from(flags.join("\u{1f}")))
 }
 
 pub(crate) const PROJECT_SETTINGS_TARGET_VAR: &str = "NIKAIA_BUILD_TARGET";
@@ -188,6 +191,8 @@ pub(crate) const PROJECT_SETTINGS_UNPROVED_CHECKS_VAR: &str = "NIKAIA_UNPROVED_C
 pub(crate) const PROJECT_SETTINGS_RAW_SINKS_VAR: &str = "NIKAIA_RAW_SINKS";
 
 pub(crate) const PROJECT_SETTINGS_ENVIRONMENT_VAR: &str = "NIKAIA_ENVIRONMENT";
+
+pub(crate) const PROJECT_SETTINGS_TRUST_VAR: &str = "NIKAIA_TRUST";
 
 pub(crate) const PROJECT_SETTINGS_ARTIFACT_VAR: &str = "NIKAIA_BUILD_ARTIFACT";
 
@@ -212,7 +217,7 @@ pub(crate) fn project_settings_checked(target: String, user_parallelism: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, user_parallelism, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
+    Ok(ProjectWords { target, user_parallelism, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, user_parallelism: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -252,7 +257,10 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR).is_some();
     let level = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CPU_VAR), || "".into());
     let cpu: Option<String> = if level.is_empty() { None } else { Some(level) };
-    Ok(project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?)
+    #[allow(unused_mut)] let mut words = project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
+    let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
+    if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
+    Ok(words)
 }
 
 pub fn project_settings_refutations(words: &ProjectWords, refuted: Option<&str>, unproved: Option<&str>) -> Result<(String, String), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
@@ -358,6 +366,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
 
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PARALLELISM_VAR.to_string()), nikaia_std::block::Text::from(words.user_parallelism.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
+    if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }
     match match words.cpu.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -416,7 +425,7 @@ pub fn project_settings_root_tag<H: ProjectSettingsHost>(root: &std::path::Path,
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     } {
-        Some(ref named) => format!("{}\x1f{}", nikaia_std::fs::path::display(&(root)), named),
+        Some(ref named) => format!("{}\u{1f}{}", nikaia_std::fs::path::display(&(root)), named),
         None => nikaia_std::fs::path::display(&(root)),
     };
     let bytes: Vec<u8> = named.bytes().collect::<Vec<_>>();

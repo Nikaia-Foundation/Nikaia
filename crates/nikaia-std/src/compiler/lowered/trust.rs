@@ -43,19 +43,120 @@ pub(crate) fn ends_with_variant(names: &winnow_grammar::InternerContext, segment
 pub struct Reason {
     pub source: String,
     pub untrusted: bool,
-    pub marked_at: String,
+    pub covered_by: String,
 }
 
-pub(crate) fn says_trusted(names: &winnow_grammar::InternerContext, config: &[ConfigArg]) -> bool {
-    for option in config.iter() {
-        if names.resolve(option.name) == "trusted" {
-            return match &option.value {
-                Expr::LitBool(value, _) => { let value = *value; value },
-                _ => false,
-            };
+pub fn covered_by(contract: &FnContract, root: Option<&str>) -> Option<String> {
+    if contract.trusted_by.is_empty() { return None; }
+    if contract.trusted_by != "files" || contract.trusted_below.is_empty() { return Some(nikaia_std::block::Text::from(contract.trusted_by.to_string())); }
+    let dir = match root { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for listed in contract.trusted_below.iter() { if at_or_below(dir, listed) { return Some(format!("files: {}", listed)); } }
+    None
+}
+
+pub(crate) fn at_or_below(dir: &str, listed: &str) -> bool {
+    if dir.starts_with('/') != listed.starts_with('/') { return false; }
+    let mine = match path_components(dir) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let theirs = match path_components(listed) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    theirs.is_empty() || mine == theirs || ::core::convert::identity(match (AsRef::<str>::as_ref(&(mine)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("/")).is_some() })
+}
+
+pub(crate) fn path_components(path: &str) -> Option<String> {
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for part in path.split('/') {
+        if part.is_empty() || AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&(".")) { continue; }
+        if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) { return None; }
+        parts.push(nikaia_std::block::Text::from(part.to_string()));
+    }
+    Some(nikaia_std::block::Text::from(parts.join("/")))
+}
+
+pub fn root_dir(names: &winnow_grammar::InternerContext, arg: &Expr) -> Option<String> {
+    let (func, args) = match arg {
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        _ => return None,
+    };
+    let is_dir = match func {
+        Expr::Path(segments, _) => ends_with_variant(names, segments, "Dir"),
+        _ => false,
+    };
+    if !is_dir || args.is_empty() { return None; }
+    match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+        Expr::LitStr { text, .. } => Some(nikaia_std::block::Text::from(text.to_string())),
+        _ => None,
+    }
+}
+
+pub fn root_position(contract: &FnContract) -> i64 {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
+        if param.0 == "root" { return at as i64; }
+    } } } }
+    -1
+}
+
+pub fn covered_call(library: &Ledger, names: &winnow_grammar::InternerContext, source: &str, args: &[Expr]) -> Option<String> {
+    let contract = match *nikaia_std::index::get(&library.functions, source) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let at = root_position(contract);
+    let root: Option<String> = if at >= 0 && at < args.len() as i64 { root_dir(names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }) } else { None };
+    covered_by(contract, (root).as_deref())
+}
+
+pub fn trust_key_of(source: &str) -> String {
+    match source {
+        "io::read" | "io::read_to_string" | "io::lines" | "io::read_line" | "io::read_exact" => String::from("stdin"),
+        "cli::args" => String::from("args"),
+        "fs::map" | "fs::read" | "fs::read_to_string" | "fs::read_to_string_into" | "fs::walk" | "fs::read_dir" => String::from("files"),
+        _ => String::from(""),
+    }
+}
+
+pub fn trusted_help(source: &str) -> String {
+    let key = trust_key_of(source);
+    if key.is_empty() { return String::from("No call takes `trusted:` (ADR-trust-v1 D4); a claim about what this source hands back is proved with a guard before it."); }
+    format!("Write `{} = true` under `[trust]` in the program's nikaia.toml where the operator chooses this input (ADR-trust-v1 D4).", key)
+}
+
+pub fn trust_sources(ledger: &mut Ledger, trust: &[String]) {
+    #[allow(unused_mut)] let mut below: Vec<String> = vec![];
+    for entry in trust.iter() {
+        match entry.strip_prefix("files:") {
+            Some(dir) => { below.push(nikaia_std::block::Text::from(dir.to_string())); },
+            None => { },
         }
     }
-    false
+    let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut below = below;
+    for name in names.iter() {
+        let key = trust_key_of(name);
+        if key.is_empty() { continue; }
+        let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match trust.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let listed = key == "files" && !below.is_empty();
+        if !named && !listed { continue; }
+        let mut contract = match match ledger.functions.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.trusted_by = key;
+        contract.trusted_below = if named { vec![] } else { below.copy_owned() };
+        ledger.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract);
+    }
+}
+
+pub fn trust_lines(trust: &[String]) -> Vec<String> {
+    #[allow(unused_mut)] let mut lines: Vec<String> = vec![];
+    let mut dirs: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
+    for entry in trust.iter() {
+        match entry.strip_prefix("files:") {
+            Some(dir) => { dirs.push(format!("\"{}\"", dir)); },
+            None => { lines.push(format!("{} = true", entry)); },
+        }
+    }
+    if !dirs.is_empty() {
+        let listed = nikaia_std::block::Text::from(dirs.join(", "));
+        lines.push(format!("files = [{}]", listed));
+    }
+    lines
 }
 
 pub(crate) fn host_names() -> Vec<&'static str> { vec!["AUTH_TYPE", "CONTENT_LENGTH", "CONTENT_TYPE", "GATEWAY_INTERFACE", "PATH_INFO", "PATH_TRANSLATED", "QUERY_STRING", "REMOTE_ADDR", "REMOTE_HOST", "REMOTE_IDENT", "REMOTE_USER", "REQUEST_METHOD", "SCRIPT_NAME", "SERVER_NAME", "SERVER_PORT", "SERVER_PROTOCOL", "SERVER_SOFTWARE"] }
@@ -90,7 +191,7 @@ pub struct SourceCall {
     pub function: String,
     pub source: String,
     pub method: bool,
-    pub marked: bool,
+    pub covered: Option<String>,
     pub at: i64,
 }
 
@@ -133,22 +234,28 @@ pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::In
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
     match expr {
-        Expr::Call { func, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let name = match func {
                 Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(names.resolve(one).to_string()) },
                 Expr::Path(segments, _) => written_path(names, segments),
                 _ => String::from(""),
             };
-            if a_source(library, &name) { out.push(sc_call(function, &name, false, config, at, names)); }
+            if a_source(library, &name) {
+                let covered = covered_call(library, names, &name, args);
+                out.push(SourceCall { function: nikaia_std::block::Text::from(function.to_string()), source: nikaia_std::block::Text::from(name.to_string()), method: false, covered, at });
+            }
         },
-        Expr::MethodCall { receiver, config, .. } => {
+        Expr::MethodCall { receiver, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let key: String = nikaia_std::index::or(match callees.get(&(id_of(receiver) as i64)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into());
-            if a_source(library, &key) { out.push(sc_call(function, &key, true, config, at, names)); }
+            if a_source(library, &key) {
+                let covered = covered_call(library, names, &key, &vec![]);
+                out.push(SourceCall { function: nikaia_std::block::Text::from(function.to_string()), source: nikaia_std::block::Text::from(key.to_string()), method: true, covered, at });
+            }
         },
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
@@ -159,14 +266,24 @@ pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_gramm
     if check_visit_has_holes(expr) { for hole in holes_of(expr) { for inner in check_visit_preorder(&hole) { sc_expr(function, inner, at, names, library, callees, &mut &mut *holes_of, out); } } }
 }
 
-pub(crate) fn sc_call(function: &str, source: &str, method: bool, config: &[ConfigArg], at: i64, names: &winnow_grammar::InternerContext) -> SourceCall { SourceCall { function: nikaia_std::block::Text::from(function.to_string()), source: nikaia_std::block::Text::from(source.to_string()), method, marked: says_trusted(names, config), at } }
-
-pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text: &str) {
+pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text: &str, trust: &[String]) {
     let mut marks: Vec<(String, i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    if ledger.functions.contains_key("main") {
+        let mut place: i64 = -1000000;
+        marks.reserve(trust.iter().size_hint().0); for entry in trust.iter() {
+            let line = match entry.strip_prefix("files:") {
+                Some(dir) => format!("files: {}", dir),
+                None => format!("{} = true", entry),
+            };
+            marks.push((String::from("main"), place, format!("[trust] {}", line)));
+            place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
+        }
+    }
     for call in calls.iter() {
-        if call.marked && ledger.functions.contains_key(nikaia_std::index::as_text(&call.function)) {
+        let key = match call.covered.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ledger.functions.contains_key(nikaia_std::index::as_text(&call.function)) {
             let line = line_of_byte(text, call.at);
-            marks.push((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{}", call.source, file, line)));
+            marks.push((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{} ({})", call.source, file, line, key)));
         }
     }
     marks.sort();
@@ -223,7 +340,7 @@ pub struct Place {
 pub fn render(untrusted: bool, reasons: &[Reason], places: &[Place], path: &str) -> String {
     let mut out = format!("input provenance: {}\n", provenance(untrusted));
     if reasons.is_empty() { out.push_str("    no source is read, so nothing entered from outside\n"); }
-    for reason in reasons.iter() { if reason.marked_at.is_empty() { out.push_str(&format!("    {} is {}\n", reason.source, provenance(reason.untrusted))); } else { out.push_str(&format!("    {} is {}: `trusted: true` at {}\n", reason.source, provenance(reason.untrusted), reason.marked_at)); } }
+    for reason in reasons.iter() { if reason.covered_by.is_empty() { out.push_str(&format!("    {} is {}\n", reason.source, provenance(reason.untrusted))); } else { out.push_str(&format!("    {} is {} ({})\n", reason.source, provenance(reason.untrusted), reason.covered_by)); } }
     let hash = if untrusted { "keyed, per-process random seed - key choice cannot be aimed at the table" } else { "fast, fixed seed - no adversary chooses these keys" };
     out.push_str(&format!("hash for a map keyed by the input: {}\n", hash));
     out.push_str("file access with no root to check against:\n");
@@ -236,6 +353,14 @@ pub fn render_allowed(allow: &[String]) -> String {
     let mut out: String = String::from("raw sinks allowed data from outside unproved ([allow] and --allow):\n");
     if allow.is_empty() { out.push_str("    none - every raw sink asks for a proof\n"); }
     for word in allow.iter() { out.push_str(&format!("    {}\n", word)); }
+    out
+}
+
+pub fn render_trust(trust: &[String]) -> String {
+    let mut out: String = String::from("sources the operator chose ([trust] in nikaia.toml):\n");
+    let lines = trust_lines(trust);
+    if lines.is_empty() { out.push_str("    none - every source counts as data from outside\n"); }
+    for line in lines.iter() { out.push_str(&format!("    {}\n", line)); }
     out
 }
 
@@ -1007,10 +1132,10 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); tm_join(&tm_deps_of(base, words, library, env, walk), &tm_deps_of(index, words, library, env, walk)) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); tm_join(&tm_deps_of(value, words, library, env, walk), &tm_deps_of(fallback, words, library, env, walk)) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); tm_call_deps(func, args, config, words, library, env, walk) },
-        Expr::MethodCall { receiver, method, args, config, .. } => {
+        Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = words.resolve(method);
-            if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) && says_trusted(words, config) { tm_nothing() } else if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) { tm_from(name) } else if env.own.contains(nikaia_std::index::as_text(&name)) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
+            if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) { tm_from(name) } else if env.own.contains(nikaia_std::index::as_text(&name)) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
         },
         _ => tm_never(),
     }
@@ -1035,7 +1160,7 @@ pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
     let contract = match *nikaia_std::index::get(&library.functions, &name) { Some(__nikaia_value) => __nikaia_value, None => return tm_never() };
     if contract.provenance.is_some() {
         let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => return tm_never() };
-        if provenance == Provenance::Trusted || says_trusted(words, config) || read_by_operator(contract, (first_literal(args)).as_deref()) { return tm_nothing(); }
+        if provenance == Provenance::Trusted || covered_call(library, words, &name, args).is_some() || read_by_operator(contract, (first_literal(args)).as_deref()) { return tm_nothing(); }
         return tm_from(&name);
     }
     let mut all = tm_all_deps(args, words, library, env, walk);

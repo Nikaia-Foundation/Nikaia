@@ -1,0 +1,16 @@
+// Under `raw-sinks = "warn"`, a part from outside that reaches `html::Raw`
+// through a parameter is checked at the site only in a function that
+// `throws` (ADR-raw-sinks-1 D7, #2773): `page` does not, so no check can
+// stand for the part, and the finding at the call stays `NK1308`, refused.
+use std::cli
+use std::html
+
+fn page(name: String) -> String {
+    let made = html::Raw(f"<p>{name}</p>")
+    return made.as_str().clone()
+}
+
+fn main() throws {
+    let name = cli::args().nth(1) ?? "<b>"
+    println(page(name))
+}

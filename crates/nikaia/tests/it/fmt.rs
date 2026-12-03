@@ -166,71 +166,9 @@ fn strings_and_literals_keep_their_spelling() {
     );
 }
 
-fn nika_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        if name == "target" || name.to_string_lossy().starts_with('.') {
-            continue;
-        }
-        if path.is_dir() {
-            nika_files(&path, found);
-        } else if path.extension().is_some_and(|e| e == "nika") {
-            found.push(path);
-        }
-    }
-}
-
-/// **The guard holds over the repository** (step 3 of #101): every `.nika`
-/// in the examples, the tests, the benchmarks and `std` that parses is
-/// formatted without the guard refusing it, and formatting it again changes
-/// nothing.
-#[test]
-fn every_nika_file_formats_to_the_same_tree_and_a_fixed_point() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut files = Vec::new();
-    for dir in [
-        "examples",
-        "tests",
-        "benches",
-        "crates/nikaia-std/src",
-        "crates/nikaia/tests",
-        "packages",
-    ] {
-        nika_files(&root.join(dir), &mut files);
-    }
-    assert!(files.len() > 100, "found only {} files", files.len());
-    let mut failures = Vec::new();
-    for path in &files {
-        let source = std::fs::read_to_string(path).expect("reads");
-        if parse_to_ast(&source).is_err() {
-            continue;
-        }
-        match nikaia::fmt::format(&source) {
-            Err(error) => failures.push(format!("{}: {error}", path.display())),
-            Ok(once) => match nikaia::fmt::format(&once) {
-                Ok(twice) if twice == once => {}
-                Ok(_) => failures.push(format!("{}: not idempotent", path.display())),
-                Err(error) => failures.push(format!("{}: again: {error}", path.display())),
-            },
-        }
-    }
-    assert!(
-        failures.is_empty(),
-        "{} of {} files:\n{}",
-        failures.len(),
-        files.len(),
-        failures
-            .iter()
-            .take(40)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
-}
+// The guard over the repository's `.nika` files (step 3 of #101) is the
+// `.nika` tests `fmt_holds_over_*` of `tests/compiler`, in parts of a few
+// seconds each (it took two minutes here in one test).
 
 /// A fresh package directory with these files under it, for `nikaia fmt`.
 fn package(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {

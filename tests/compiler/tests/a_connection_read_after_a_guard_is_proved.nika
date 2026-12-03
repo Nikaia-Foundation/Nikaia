@@ -1,6 +1,6 @@
 // After the guard its help writes, the claim about `conn.read()` is proved
-// (#1446, ADR-365); `trusted: true` at the read makes it a claim the prover
-// checks as any other. The function is not called, so nothing connects.
+// (#1446, ADR-365). No key of `[trust]` covers a socket (ADR-trust-v1 D4):
+// the guard is the one way. The function is not called, so nothing connects.
 use std::net
 
 pub fn talk(addr: String) -> i64 throws {

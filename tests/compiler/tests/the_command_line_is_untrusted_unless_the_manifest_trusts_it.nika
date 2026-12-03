@@ -1,11 +1,12 @@
 // #1599, ADR-399: the words of the command line are untrusted. An `assert`
 // about a `cli::args()` value is `NK1202`, whose help names the guard, a
-// parameter of `main` and the marker; `trusted: true` at the source makes the
-// claim one the compiler checks as any other (`NK1300` where it is not
-// proved). A precondition on a parameter of `main` is still checked where the
-// words arrive (status 2 and the usage). `--trust` names the command line,
-// through `cli::args` or `main`'s parameters, and the marker's place, and the
-// marker is recorded in the program's ledger.
+// parameter of `main` and the `[trust]` line; `args = true` under `[trust]`
+// in the program's nikaia.toml makes the claim one the compiler checks as any
+// other (`NK1300` where it is not proved; ADR-trust-v1 D1). A precondition on
+// a parameter of `main` is still checked where the words arrive (status 2 and
+// the usage). `--trust` names the command line, through `cli::args` or
+// `main`'s parameters, and the key that covers it, and the ledger records the
+// table and each covered call (D5).
 use std::env
 use std::fs
 use std::process
@@ -16,7 +17,8 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-fn said(nikaia: String, tmp: ref fs::Root, label: String, source: String, verb: Vec[String]) throws {
+fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String, verb: Vec[String]) throws {
+    fs::write("nikaia.toml", tmp, manifest)
     fs::write("p.nika", tmp, source)
     let mut args = verb.clone()
     args.push("p.nika")
@@ -35,15 +37,15 @@ fn main() throws {
     let nikaia = toolchain()
     let head = "use std::cli\nuse std::text\n\nfn main() throws {\n"
     let plain = "    let n: i64 = text::parse_i64(cli::args().nth(1) ?? \"8\") ?? 8\n"
-    let marked = "    let n: i64 = text::parse_i64(cli::args(trusted: true).nth(1) ?? \"8\") ?? 8\n"
+    let args = "[trust]\nargs = true\n"
     let tail = "    assert(n > 0)\n    println(n)\n}\n"
-    said(nikaia, tmp, "an assert on cli::args", f"{head}{plain}{tail}", ["check"])
-    said(nikaia, tmp, "after the guard", f"{head}{plain}    return if !(n > 0)\n{tail}", ["check"])
-    said(nikaia, tmp, "trusted: true, a claim as any other", f"{head}{marked}{tail}", ["check"])
+    said(nikaia, tmp, "an assert on cli::args", "", f"{head}{plain}{tail}", ["check"])
+    said(nikaia, tmp, "after the guard", "", f"{head}{plain}    return if !(n > 0)\n{tail}", ["check"])
+    said(nikaia, tmp, "args = true, a claim as any other", args, f"{head}{plain}{tail}", ["check"])
     let map = "use std::cli\nuse std::collections\n\nfn main() throws {\n    let mut m = collections::HashMap()\n    m.insert(cli::args("
     let rest = ").nth(1) ?? \"\", 1)\n    println(m.len())\n}\n"
-    said(nikaia, tmp, "a map keyed by cli::args, no marker", f"{map}{rest}", ["lower", "--trust", "-o", "p.rs"])
-    said(nikaia, tmp, "a map keyed by cli::args, trusted: true", f"{map}trusted: true{rest}", ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "a map keyed by cli::args, no [trust]", "", f"{map}{rest}", ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "a map keyed by cli::args, args = true", args, f"{map}{rest}", ["lower", "--trust", "-o", "p.rs"])
     println("-- the ledger")
     for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
         if line.starts_with("[fn.") || line.starts_with("trusted") {
@@ -51,7 +53,9 @@ fn main() throws {
         }
     }
     let param = "fn main(n: i64) throws {\n    assert(n > 0)\n    println(n)\n}\n"
-    said(nikaia, tmp, "a parameter of main", param, ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "a parameter of main", "", param, ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "a parameter of main, args = true", args, param, ["lower", "--trust", "-o", "p.rs"])
+    fs::remove("nikaia.toml", tmp)
     let ran = process::run(nikaia, ["run", "p.nika", "--", "0"]; dir: tmp.path().to_text())
     println(f"-- main(0) exits with {ran.code}")
     for line in ran.stderr.lines() {

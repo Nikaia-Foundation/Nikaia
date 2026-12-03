@@ -75,6 +75,10 @@ optimization = "${OPTIMIZATION-remove-bounds-checks:on,remove-overflow-checks:on
 opt-level = 3
 codegen-units = $2
 incremental = false
+
+[trust]
+args = true
+files = true
 TOML
 }
 
