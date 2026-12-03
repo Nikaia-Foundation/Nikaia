@@ -363,9 +363,10 @@ impl EmitState {
                 out.push("}\n")
                 // **A copy kept past its buffer is a buffer of its own**
                 // (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): written
-                // for a struct of text views a copy of reaches, and for a
-                // published one, which another package may copy.
-                let copied_by = is_public || self.facts.struct_copies.len() > 0
+                // for every struct of text views of a unit that copies one or
+                // publishes one, which another package may copy: one rule for
+                // the unit, as a struct's `__copied` calls its fields' own.
+                let copied_by = self.facts.struct_copies.len() > 0 || emit_item_publishes_views(world, self.borrowing)
                 if self.borrowing.contains(text) && generics.is_empty() && !self.is_std && !is_extern && copied_by {
                     out.push(emit_item_copied(escaped_name(text), slots.len(), lowered_fields, vis, emit_item_copied_structs(world, self.borrowing)))
                 }
@@ -971,16 +972,15 @@ fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BT
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
         return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
     }
-    // A struct of several lifetimes is a field here with all of them `'a`
-    // (`N<'a, 'a>`): its `__copied` takes every one into the keep.
-    let parts: Vec[ref String] = ty.splitn(2, "<").collect()
-    if parts.len() != 2 {
-        return null
-    }
-    let named = parts[0]
-    let lifetimes = parts[1].strip_suffix(">") ?? return null
-    if !lifetimes.split(", ").all fn(one) { one == "'a" } {
-        return null
+    // A struct of views with one lifetime or several, each renamed to `'a`
+    // above (`N<'a>`, `N<'a, 'a>`): its own `__copied` gives it with `'k`.
+    let open = ty.find("<") ?? return null
+    let named = ty.before(open.start).clone()
+    let lifetimes = (ty.after(open.end).strip_suffix(">") ?? return null).clone()
+    for one in lifetimes.split(",") {
+        if one.trim() != "'a" {
+            return null
+        }
     }
     if borrowing.contains(named) {
         return f"{at}.__copied(keep)"
@@ -991,6 +991,22 @@ fn emit_item_copied_field(at: String, ty: String, borrowing: ref collections::BT
 fn emit_item_copied_inner(ty: ref String, open: ref String) -> String? {
     let rest = ty.strip_prefix(open) ?? return null
     return (rest.strip_suffix(">") ?? return null).clone()
+}
+
+/// Whether the unit publishes a struct of views: `__copied` is then written
+/// for each of its structs of views, so a published one's reaches its fields'.
+fn emit_item_publishes_views(world: ref EmitWorld, borrowing: ref collections::BTreeSet[String]) -> bool {
+    for item in world.items {
+        match item.node {
+            Item::Struct { name, is_public, .. } => {
+                if is_public && borrowing.contains(emit_text(world, name)) {
+                    return true
+                }
+            },
+            else => {},
+        }
+    }
+    return false
 }
 
 /// The structs of the unit that hold a view and have no type parameters:
