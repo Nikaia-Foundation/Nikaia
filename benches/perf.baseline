@@ -29,8 +29,10 @@ on callgrind-x86_64 build mkdir -p {work}/bin && rustc --edition 2021 -C opt-lev
 # beside the naive Rust entry: `benches/brc/fast.nika`, the tuned one, does
 # not build at 0.0.1556 (NK1300 on `Table::slot_of` and `Table::run`).
 build {repo}/target/release/gen 100000 {work}/measurements.txt
-# The Nikaia programs, each a project of its own.
-nikaia brc examples/1brc.nika
+# The Nikaia programs, each a project of its own. The gate wrote brc's input
+# and chose its command line, so its project trusts both, as `brc.sh`'s and
+# the `[trust]` 1brc.nika's header names (ADR-trust-v1 D1, D2).
+nikaia brc examples/1brc.nika trust=args,files
 nikaia n-body benches/game/n-body/speed.nika
 nikaia spectral-norm benches/game/spectral-norm/speed.nika
 nikaia fannkuch-redux benches/game/fannkuch-redux/speed.nika

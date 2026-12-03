@@ -11,9 +11,16 @@ use nikaia::parser::parse_to_ast;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn codes(source: &str) -> Vec<String> {
+    codes_trusting(source, &[])
+}
+
+/// The codes `source` draws, built with the `[trust]` keys `trust` names
+/// (ADR-trust-v1 D1).
+fn codes_trusting(source: &str, trust: &[String]) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let mut library = Ledger::parse(STD).expect("std ships a ledger");
+    nikaia_std::compiler::trust::trust_sources(&mut library, trust);
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -23,7 +30,16 @@ fn codes(source: &str) -> Vec<String> {
 }
 
 fn lowered(source: &str) -> String {
-    assert_eq!(codes(source), Vec::<String>::new(), "{source}");
+    lowered_trusting(source, &[])
+}
+
+/// [`lowered`], for a program built with the `[trust]` keys `trust` names.
+fn lowered_trusting(source: &str, trust: &[String]) -> String {
+    assert_eq!(
+        codes_trusting(source, trust),
+        Vec::<String>::new(),
+        "{source}"
+    );
     let parsed = parse_to_ast(source).expect("the source parses");
     emit_program(&parsed, Build::default())
         .expect("the source lowers")
@@ -155,11 +171,8 @@ fn both_entries_of_a_checked_function_carry_the_hint() {
 /// gains (ADR-grammar-lowering-v1 D4).
 #[test]
 fn a_written_never_wins_over_the_fold_hint() {
-    let source = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/1brc.nika"
-    ))
-    .expect("read examples/1brc.nika");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/1brc.nika");
+    let source = std::fs::read_to_string(path).expect("read examples/1brc.nika");
     let fn_record = source
         .lines()
         .find(|l| l.trim_start().starts_with("fn record("))
@@ -170,7 +183,8 @@ fn a_written_never_wins_over_the_fold_hint() {
         &format!("{indent}@inline(never)\n{fn_record}"),
         1,
     );
-    let rust = lowered(&never);
+    // Built with the `[trust]` its harnesses give it (ADR-trust-v1 D1).
+    let rust = lowered_trusting(&never, &common::corpus_trust(std::path::Path::new(path)));
     assert!(hinted(&rust, "#[inline(always)]").is_empty(), "{rust}");
     let kept = hinted(&rust, "#[inline(never)]");
     assert_eq!(kept.len(), 1, "{rust}");

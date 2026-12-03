@@ -371,7 +371,7 @@ impl LedgerOps for Ledger {
         units: &[&Parsed],
         library: &Ledger,
     ) -> (Self, Vec<crate::check::Checked>, sync::Noted) {
-        infer_package_with(units, &[], library, false)
+        infer_package_with(units, &[], library, false, false)
     }
 
     /// A function by the name a caller wrote.
@@ -721,8 +721,8 @@ fn computed_literal(
 
 /// **A package's ledger, its units checked on every core** where `parallel`
 /// (#1277): `lower-std`'s tools package, whose files are checked on worker
-/// threads for the lowering too. A project's build checks its units on one
-/// thread; the panics proof runs on every core in both (#1949), with the
+/// threads for the lowering too. A project's build checks its units on every
+/// core as well (#3112); the panics proof runs on every core in both (#1949), with the
 /// thread-local state the build sets around it (the proofs' file, a
 /// default's build-time directory) carried to the workers by
 /// [`crate::proofs::in_parallel`].
@@ -730,27 +730,29 @@ pub fn infer_package_parallel(
     units: &[&Parsed],
     library: &Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>) {
-    let (ledger, checked, _) = infer_package_with(units, &[], library, true);
+    let (ledger, checked, _) = infer_package_with(units, &[], library, true, true);
     (ledger, checked)
 }
 
 /// [`LedgerOps::infer_package_noted`], with `beside` - the dependencies'
-/// units - at hand for a default that calls into one (#2255).
+/// units - at hand for a default that calls into one (#2255), the units
+/// checked on every core (#3112).
 pub(crate) fn infer_package_beside(
     units: &[&Parsed],
     beside: &[&Parsed],
     library: &Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
-    infer_package_with(units, beside, library, false)
+    infer_package_with(units, beside, library, true, false)
 }
 
 /// [`LedgerOps::infer_package_noted`], with the units checked in parallel
-/// where `parallel`.
+/// where `parallel`, and each pass's time told where `told` (`lower-std`).
 fn infer_package_with(
     units: &[&Parsed],
     beside: &[&Parsed],
     library: &Ledger,
     parallel: bool,
+    told: bool,
 ) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
     let mut ledger = Ledger::empty();
 
@@ -784,6 +786,7 @@ fn infer_package_with(
         noted: RefCell::new(None),
         column: RefCell::new(None),
         parallel,
+        told,
         spent: RefCell::new(
             std::env::var_os("NIKAIA_LOWER_TIMES")
                 .is_some()
@@ -827,6 +830,8 @@ struct InferHost<'a> {
     column: RefCell<Option<keeps::Column>>,
     /// Whether `check_units` checks the units on every core (#1277).
     parallel: bool,
+    /// Whether each pass's end and time go to stderr (`lower-std`'s run).
+    told: bool,
     /// The time each pass took, summed, where `NIKAIA_LOWER_TIMES` asks.
     spent: RefCell<Option<Vec<(&'static str, std::time::Duration)>>>,
 }
@@ -842,7 +847,7 @@ impl InferHost<'_> {
         let took = started.elapsed();
         // The pass's end, as it happens (#1979): a mark to take a profiler's
         // dump at, where the totals print only once the ledger is done.
-        if self.parallel {
+        if self.told {
             eprintln!(
                 "lower-std~ ledger {pass} ended ({:.3}s)",
                 took.as_secs_f64()
@@ -893,7 +898,7 @@ impl InferHost<'_> {
     fn report(&self) {
         // Only the toolchain's own run (`lower-std`) is broken down; the
         // inferences of `std`'s modules beside it would only repeat it.
-        if !self.parallel {
+        if !self.told {
             return;
         }
         for (pass, took) in self.spent.borrow().iter().flatten() {
