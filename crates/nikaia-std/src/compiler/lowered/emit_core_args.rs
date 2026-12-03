@@ -2377,7 +2377,8 @@ impl EmitState {
     pub(crate) fn emit_call_by_name<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, text: &str, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if (text == "access_all" || text == "update_all") && !args.is_empty() {
             let copied = if text == "update_all" && self.facts.copied_doors.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) { "_copied" } else { "" };
-            out.push(&format!("nikaia_std::lock::{}{}(", text, copied));
+            let quiet = if text == "update_all" && args.len() == 3 && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && self.quiet_lock(world, &walk, scope, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { "_quiet" } else { "" };
+            out.push(&format!("nikaia_std::lock::{}{}{}(", text, copied, quiet));
             let last = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
             let mut at: i64 = 0;
             for lock in args.iter() {

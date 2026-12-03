@@ -95,6 +95,9 @@ pub struct EmitState {
     /// The functions written once per representation, and where each call
     /// goes (ADR-threads-v1 D4).
     pub instancing: Instancing,
+    /// The slots no `wait_until` can see, whose doors skip the notification
+    /// (ADR-281 D39).
+    pub quiet: collections::BTreeSet[String],
     /// The functions a `comptime` calls, which the build runs.
     pub built_at_build_time: collections::BTreeSet[String],
     /// The pausing functions each pausing function reaches (`emit_reach.nika`).

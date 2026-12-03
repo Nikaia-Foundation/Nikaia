@@ -328,9 +328,20 @@ impl<T> Local<T> {
     where
         T: crate::block::DeepSize,
     {
+        let _changed = self.changes();
+        self.set_quiet(value)
+    }
+
+    /// [`set`](Self::set) on a value nobody waits on (ADR-281 D39): the
+    /// compiler writes it where no `wait_until` can see the lock, and it
+    /// touches nothing but the lock.
+    #[track_caller]
+    pub fn set_quiet(&self, value: T)
+    where
+        T: crate::block::DeepSize,
+    {
         let size = crate::block::deep_size(&value);
         crate::block::hand_over(size);
-        let _changed = self.changes();
         self.held(|held| {
             crate::block::received(size);
             *held = value
@@ -358,6 +369,12 @@ impl<T> Local<T> {
     #[track_caller]
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         let _changed = self.changes();
+        self.update_quiet(f)
+    }
+
+    /// [`update`](Self::update) on a value nobody waits on (ADR-281 D39).
+    #[track_caller]
+    pub fn update_quiet(&self, f: impl FnOnce(&mut T)) {
         self.held(f)
     }
 
@@ -371,6 +388,16 @@ impl<T> Local<T> {
         T: Copy,
     {
         let _changed = self.changes();
+        self.update_copied_quiet(f)
+    }
+
+    /// [`update_copied`](Self::update_copied) on a value nobody waits on
+    /// (ADR-281 D39).
+    #[track_caller]
+    pub fn update_copied_quiet(&self, f: impl FnOnce(&mut T))
+    where
+        T: Copy,
+    {
         self.unmarked(|held| on_a_copy(held, f))
     }
 
@@ -411,10 +438,24 @@ impl<T> Local<T> {
     where
         T: PartialEq + crate::block::DeepSize,
     {
+        let changes = self.changes();
+        let stored = self.set_after_quiet(value, seen);
+        if stored.is_err() {
+            changes.unchanged();
+        }
+        stored
+    }
+
+    /// [`set_after`](Self::set_after) on a value nobody waits on (ADR-281
+    /// D39).
+    #[track_caller]
+    pub fn set_after_quiet(&self, value: T, seen: &T) -> Result<(), Overtaken>
+    where
+        T: PartialEq + crate::block::DeepSize,
+    {
         let size = crate::block::deep_size(&value);
         let mut value = Some(value);
         crate::block::hand_over(size);
-        let changes = self.changes();
         let stored = self.held(|held| match *held == *seen {
             true => {
                 crate::block::received(size);
@@ -428,7 +469,6 @@ impl<T> Local<T> {
         if stored {
             return Ok(());
         }
-        changes.unchanged();
         // Back to the setter, which held it a moment ago: no new memory,
         // so nothing to refuse.
         crate::block::take_over(size);
@@ -548,9 +588,20 @@ impl<T> Crossing<T> {
     where
         T: crate::block::DeepSize,
     {
+        let _changed = self.changes();
+        self.set_quiet(value)
+    }
+
+    /// [`set`](Self::set) on a value nobody waits on (ADR-281 D39): the
+    /// compiler writes it where no `wait_until` can see the lock, and it
+    /// touches nothing but the lock.
+    #[track_caller]
+    pub fn set_quiet(&self, value: T)
+    where
+        T: crate::block::DeepSize,
+    {
         let size = crate::block::deep_size(&value);
         crate::block::hand_over(size);
-        let _changed = self.changes();
         self.hold(|slot| {
             crate::block::received(size);
             *slot = value
@@ -572,6 +623,12 @@ impl<T> Crossing<T> {
     #[track_caller]
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         let _changed = self.changes();
+        self.update_quiet(f)
+    }
+
+    /// [`update`](Self::update) on a value nobody waits on (ADR-281 D39).
+    #[track_caller]
+    pub fn update_quiet(&self, f: impl FnOnce(&mut T)) {
         self.hold(f);
     }
 
@@ -583,6 +640,16 @@ impl<T> Crossing<T> {
         T: Copy,
     {
         let _changed = self.changes();
+        self.update_copied_quiet(f)
+    }
+
+    /// [`update_copied`](Self::update_copied) on a value nobody waits on
+    /// (ADR-281 D39).
+    #[track_caller]
+    pub fn update_copied_quiet(&self, f: impl FnOnce(&mut T))
+    where
+        T: Copy,
+    {
         self.unmarked(|slot| on_a_copy(slot, f))
     }
 
@@ -600,10 +667,24 @@ impl<T> Crossing<T> {
     where
         T: PartialEq + crate::block::DeepSize,
     {
+        let changes = self.changes();
+        let stored = self.set_after_quiet(value, seen);
+        if stored.is_err() {
+            changes.unchanged();
+        }
+        stored
+    }
+
+    /// [`set_after`](Self::set_after) on a value nobody waits on (ADR-281
+    /// D39).
+    #[track_caller]
+    pub fn set_after_quiet(&self, value: T, seen: &T) -> Result<(), Overtaken>
+    where
+        T: PartialEq + crate::block::DeepSize,
+    {
         let size = crate::block::deep_size(&value);
         let mut value = Some(value);
         crate::block::hand_over(size);
-        let changes = self.changes();
         let stored = self.hold(|slot| match *slot == *seen {
             true => {
                 crate::block::received(size);
@@ -617,7 +698,6 @@ impl<T> Crossing<T> {
         if stored {
             return Ok(());
         }
-        changes.unchanged();
         // Back to the setter, which held it a moment ago: no new memory,
         // so nothing to refuse.
         crate::block::take_over(size);
@@ -873,6 +953,12 @@ impl<T: Bits> Word<T> {
         changed(self as *const Self as usize);
     }
 
+    /// [`set`](Self::set) on a value nobody waits on (ADR-281 D39): a plain
+    /// store, with no look for waiters.
+    pub fn set_quiet(&self, value: T) {
+        self.bits.store(value.to_bits(), Ordering::Release);
+    }
+
     /// **Reading in place**, which for a word is reading a copy: nothing can
     /// change what the block was handed.
     pub fn access<R>(&self, f: impl FnOnce(&T) -> R) -> R {
@@ -883,6 +969,12 @@ impl<T: Bits> Word<T> {
     /// `update` is already.
     pub fn update_copied(&self, f: impl FnMut(&mut T)) {
         self.update(f)
+    }
+
+    /// [`update_copied`](Self::update_copied) on a value nobody waits on
+    /// (ADR-281 D39).
+    pub fn update_copied_quiet(&self, f: impl FnMut(&mut T)) {
+        self.update_quiet(f)
     }
 
     /// **The block on a copy, swapped in; again on a collision**
@@ -899,6 +991,25 @@ impl<T: Bits> Word<T> {
                 Ordering::Acquire,
             ) {
                 Ok(_) => return changed(self as *const Self as usize),
+                Err(now) => seen = now,
+            }
+        }
+    }
+
+    /// [`update`](Self::update) on a value nobody waits on (ADR-281 D39):
+    /// the same compare-and-swap, with no look for waiters after it.
+    pub fn update_quiet(&self, mut f: impl FnMut(&mut T)) {
+        let mut seen = self.bits.load(Ordering::Acquire);
+        loop {
+            let mut value = T::from_bits(seen);
+            f(&mut value);
+            match self.bits.compare_exchange_weak(
+                seen,
+                value.to_bits(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return,
                 Err(now) => seen = now,
             }
         }
@@ -928,6 +1039,29 @@ impl<T: Bits> Word<T> {
                     changed(self as *const Self as usize);
                     return Ok(());
                 }
+                Err(moved) => now = moved,
+            }
+        }
+    }
+
+    /// [`set_after`](Self::set_after) on a value nobody waits on (ADR-281
+    /// D39).
+    pub fn set_after_quiet(&self, value: T, seen: &T) -> Result<(), Overtaken>
+    where
+        T: PartialEq,
+    {
+        let mut now = self.bits.load(Ordering::Acquire);
+        loop {
+            if T::from_bits(now) != *seen {
+                return Err(Overtaken);
+            }
+            match self.bits.compare_exchange_weak(
+                now,
+                value.to_bits(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(()),
                 Err(moved) => now = moved,
             }
         }
@@ -1123,6 +1257,16 @@ where
     B: Door,
 {
     let _changed = (Changes(a.ordering()), Changes(b.ordering()));
+    update_all_quiet(a, b, f)
+}
+
+/// [`update_all`] where nobody waits on either value (ADR-281 D39).
+#[track_caller]
+pub fn update_all_quiet<A, B>(a: &A, b: &B, f: impl FnOnce(&mut A::Held, &mut B::Held))
+where
+    A: Door,
+    B: Door,
+{
     match a.ordering() <= b.ordering() {
         true => a.changing(|x| b.changing(|y| f(x, y))),
         false => b.changing(|y| a.changing(|x| f(x, y))),
@@ -1142,6 +1286,18 @@ where
     B::Held: Copy,
 {
     let _changed = (Changes(a.ordering()), Changes(b.ordering()));
+    update_all_copied_quiet(a, b, f)
+}
+
+/// [`update_all_copied`] where nobody waits on either value (ADR-281 D39).
+#[track_caller]
+pub fn update_all_copied_quiet<A, B>(a: &A, b: &B, f: impl FnOnce(&mut A::Held, &mut B::Held))
+where
+    A: Door,
+    B: Door,
+    A::Held: Copy,
+    B::Held: Copy,
+{
     let both = |x: &mut A::Held, y: &mut B::Held| {
         let (mut cx, mut cy) = (*x, *y);
         f(&mut cx, &mut cy);
@@ -1165,8 +1321,11 @@ where
 /// task changed it back, or another lock at the same address) costs one more
 /// try and nothing else.
 ///
-/// **What a write door pays** is one load of [`WAITING`] after it has closed
-/// the lock; only where somebody waits does it take the list.
+/// **What a write door pays** depends on the lock (D39, owner 2026-12-03):
+/// only a lock a `wait_until` can see pays one load of [`WAITING`] after it
+/// has closed, and takes the list only where somebody waits. Every other lock
+/// is written through a `_quiet` door, which never looks at [`WAITING`]; the
+/// compiler's sharing analysis decides which locks those are.
 mod waiting {
     use std::future::Future;
     use std::pin::Pin;
