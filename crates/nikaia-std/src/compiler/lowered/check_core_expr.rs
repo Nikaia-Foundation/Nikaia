@@ -334,7 +334,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.declared_path(world, expr, &world.here.unaliased(&check_core_call_joined(world, segments)));
             nikaia_std::index::or(check_reflect_path(state, world, expr, segments, span), || check_core_expr_path(state, world, segments, span).into())
         },
-        Expr::Block(block, _) => check_core_block(state, world, host, block),
+        Expr::Block(block, _) => {
+            if state.discarded.contains(&(id_of(expr) as i64)) { check_core_stmt_body_discarded(state, block); }
+            check_core_block(state, world, host, block)
+        },
         Expr::Unsafe(block, _) => check_core_flow_unsafe(state, world, host, block),
         Expr::Overlap(block, _) => check_core_flow_overlap(state, world, host, expr, block, span),
         Expr::Select(arms, _, policy, within, limit, raced) => {

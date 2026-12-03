@@ -2278,8 +2278,9 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     // **The block supplies the replacement value** (Part I 7.1), so it is of
     // the type the guarded value has (#704): `fs::read(…) catch { "" }` is
     // refused, not handed to the backend. A block that ends in a statement
-    // hands back nothing and is not asked.
-    if !answers.is_unknown() && value.text() != "()" {
+    // hands back `()`, which is asked too where the value is used (#3127):
+    // a `catch` whose value is dropped took the `dropped` way above.
+    if !answers.is_unknown() {
         state.expect_type(world, value.owned(), answers, span, "catch", fn(found, wanted) { f"This `catch` hands back `{found}`, but the value it guards is `{wanted}`." })
     }
     return Ty::Unknown

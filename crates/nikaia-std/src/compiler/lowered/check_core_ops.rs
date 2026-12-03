@@ -898,6 +898,16 @@ pub(crate) fn check_core_ops_a_fn(declared: Option<&Ty>) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_hands_back_nothing(declared: Option<&Ty>) -> bool {
+    let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match ty {
+        Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); result.is_none() },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_promised(declared: Option<&Ty>) -> Option<CheckPromises> {
     let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
@@ -958,6 +968,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         state.flow.guarded = None;
     }
     let outer = check_core_lambda_enter(state);
+    if check_core_ops_hands_back_nothing((declared).as_ref()) { check_core_stmt_tail_catches_unused(state, body); }
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
