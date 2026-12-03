@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1591] — 2026-12-03
+
+**checker: a catch fallback of `()` where the value is used is refused (NK1103) (#3127)**
+- A `catch` whose fallback block ends in a statement, where the guarded value is used (`let k = f() catch { log() }`, on a call or any `async` block), is refused with NK1103 instead of NK1343; a `catch` at the tail of a function, lambda or block that hands nothing back drops its value.
+
 ## [0.0.1590] — 2026-12-03
 
 **Builders' changes (#1237, #3103)**
