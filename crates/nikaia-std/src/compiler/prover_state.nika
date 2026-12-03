@@ -104,6 +104,11 @@ pub struct ProverState {
     /// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
     /// list bound otherwise is not here, and is judged as a whole.
     pub option_lists: collections::BTreeMap[String, i64],
+    /// **How many `catch`es guard the expression walked**
+    /// (ADR-raw-sinks-1 D7, D18): an argument of `process::run` checked
+    /// where it runs fails with the call's own error, which the `catch`
+    /// takes, so it is checked in a function that does not `throw` too.
+    pub caught: i64,
     /// **The `mut` names of the function walked whose every value starts
     /// proved** (ADR-raw-sinks-1 D18, D14), by name: bound once, never
     /// lent `mut`, given only whole new values, each starting with text the
@@ -221,6 +226,7 @@ impl ProverState {
             map_indices: collections::BTreeSet(),
             method_callees: collections::BTreeMap(),
             option_lists: collections::BTreeMap(),
+            caught: 0,
             mut_starts: collections::BTreeMap(),
             mut_proved: collections::BTreeSet(),
             mut_plans: [],

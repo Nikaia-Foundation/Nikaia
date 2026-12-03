@@ -527,7 +527,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, method_callee: Option<&str>, arg: &Expr, i: i64, boxed_mask: &[bool], boxed_built: &str, part_counts: &[Count], takes_a_handle: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        if self.raw_path_checks.contains_key(&node_key(arg)) {
+        if nikaia_std::index::or(self.raw_path_checks.get(&node_key(arg)), || -1) >= 0 {
             out.push("&nikaia_std::runtime::root_confined(&(");
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
             out.push("))");

@@ -50,41 +50,74 @@ grammar! {
           | "'" s:text(LitCh*) "'"
             -> { s }
 
+        rule Path -> Vec<String> =
+            SP ks:__nikaia_list<&'a str>(item = KeyName, sep = (SP "." SP)) SP "]"
+            -> {
+                let mut o: Vec<String> = vec![];
+                o.reserve(ks.iter().size_hint().0); for k in ks.iter() {
+                    let k = *k;
+                    o.push(nikaia_std::block::Text::from(k.to_string()));
+                }
+                o
+            }
+
+        rule Header -> Vec<String> =
+            "[" h:Path
+            -> { h }
+
         rule LineKey -> &'a str =
             SP not("[") k:KeyName SP "=" SP
             -> { k }
 
-        rule RootKey -> &'a str =
-            SP "[" SP k:KeyName SP "]"
-            -> { k }
+        rule SubKey(open: &str) -> nikaia_std::either_text::EitherText<'a> =
+            SP h:peek(Header) if(toml_parent(&h) == open)
+            -> { let __wg_either = { nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
+          | SP h:peek(Header) if(h.len() >= 2 && toml_grand(&h) == open) "["
+            -> { let __wg_either = { nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 2) }))).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
           | k:LineKey
-            -> { k }
+            -> { let __wg_either = { k }; ::nikaia_std::either_text::either(__wg_either) }
 
         rule InlineKey -> &'a str =
             AS k:KeyName SP "=" SP
             -> { k }
 
         pub rule read__TomlManifest -> TomlManifest =
-            GAP m:__nikaia_members_0 eof
+            GAP m:__nikaia_members_0(__wg_key0 = &*("")) eof
+            -> { m }
+
+        pub rule read__TomlMaps -> TomlMaps =
+            GAP m:__nikaia_members_1(__wg_key0 = &*("")) eof
             -> { m }
 
         rule Line__TomlPackage -> TomlPackage =
             v:Inline__TomlPackage END
             -> { v }
-          | END m:__nikaia_members_1
+          | h:Header END m:__nikaia_members_2(__wg_key0 = &*(toml_path(&h)))
             -> { m }
 
         rule Line__TomlBuild_maybe -> Option<TomlBuild> =
             v:Line__TomlBuild
             -> { Some(v) }
 
-        rule Inline__TomlPackage -> TomlPackage =
-            "{" m:__nikaia_members_2 AS "}"
-            -> { m }
-
         rule Line__String -> &'a str =
             v:Value__String END
             -> { v }
+
+        rule Line__collections__BTreeMap_String_TomlDep__maybe -> Option<collections::BTreeMap<String, TomlDep>> =
+            v:Line__collections__BTreeMap_String_TomlDep_
+            -> { Some(v) }
+
+        rule Line__collections__BTreeMap_String_Vec_String___maybe -> Option<collections::BTreeMap<String, Vec<String>>> =
+            v:Line__collections__BTreeMap_String_Vec_String__
+            -> { Some(v) }
+
+        rule Line__collections__BTreeMap_String_String__maybe -> Option<collections::BTreeMap<String, String>> =
+            v:Line__collections__BTreeMap_String_String_
+            -> { Some(v) }
+
+        rule Inline__TomlPackage -> TomlPackage =
+            "{" m:__nikaia_members_3 AS "}"
+            -> { m }
 
         rule Line__i64 -> i64 =
             v:Value__i64 END
@@ -94,14 +127,14 @@ grammar! {
             v:Value__bool END
             -> { v }
 
-        rule Line__Vec_String_ -> Vec<&'a str> =
+        rule Line__Vec_String_ -> Vec<String> =
             v:Value__Vec_String_ END
             -> { v }
 
         rule Line__TomlBuild -> TomlBuild =
             v:Inline__TomlBuild END
             -> { v }
-          | END m:__nikaia_members_3
+          | h:Header END m:__nikaia_members_4(__wg_key0 = &*(toml_path(&h)))
             -> { m }
 
         rule Value__String -> &'a str =
@@ -109,6 +142,75 @@ grammar! {
             -> { s }
           | "'" s:text(LitCh*) "'"
             -> { s }
+
+        rule Line__collections__BTreeMap_String_TomlDep_ -> collections::BTreeMap<String, TomlDep> =
+            v:Value__collections__BTreeMap_String_TomlDep_ END
+            -> { v }
+          | h:Header END es:MapLine__TomlDep(open = &*(toml_path(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, TomlDep> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.clone());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+          | h:peek(Path) first:MapFirst__TomlDep es:MapLine__TomlDep(open = &*(toml_parent(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, TomlDep> = collections::BTreeMap::new();
+                m.insert(nikaia_std::block::Text::from(first.0.to_string()), first.1.clone());
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.clone());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+
+        rule Line__collections__BTreeMap_String_Vec_String__ -> collections::BTreeMap<String, Vec<String>> =
+            v:Value__collections__BTreeMap_String_Vec_String__ END
+            -> { v }
+          | h:Header END es:MapLine__Vec_String_(open = &*(toml_path(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.copy_owned());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+          | h:peek(Path) first:MapFirst__Vec_String_ es:MapLine__Vec_String_(open = &*(toml_parent(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                m.insert(nikaia_std::block::Text::from(first.0.to_string()), first.1.copy_owned());
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.copy_owned());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+
+        rule Line__collections__BTreeMap_String_String_ -> collections::BTreeMap<String, String> =
+            v:Value__collections__BTreeMap_String_String_ END
+            -> { v }
+          | h:Header END es:MapLine__String(open = &*(toml_path(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::Text::from(x.to_string()));
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+          | h:peek(Path) first:MapFirst__String es:MapLine__String(open = &*(toml_parent(&h)))*
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                m.insert(nikaia_std::block::Text::from(first.0.to_string()), nikaia_std::block::Text::from(first.1.to_string()));
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::Text::from(x.to_string()));
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
 
         rule Value__i64 -> i64 =
             n:dec<i64>(text(("-"? digit+)))
@@ -120,17 +222,85 @@ grammar! {
           | "false"
             -> { false }
 
-        rule Value__Vec_String_ -> Vec<&'a str> =
+        rule Value__Vec_String_ -> Vec<String> =
             "[" AS xs:__nikaia_list<&'a str>(item = Item__String, sep = ",") ","? AS "]"
-            -> { xs }
+            -> {
+                let mut o: Vec<String> = Vec::new();
+                o.reserve(xs.iter().size_hint().0); for x in xs.iter() {
+                    let x = *x;
+                    o.push(nikaia_std::block::Text::from(x.to_string()));
+                }
+                o
+            }
 
         rule Inline__TomlBuild -> TomlBuild =
-            "{" m:__nikaia_members_4 AS "}"
+            "{" m:__nikaia_members_5 AS "}"
             -> { m }
 
         rule Line__String_maybe -> Option<&'a str> =
             v:Line__String
             -> { Some(v) }
+
+        rule Line__TomlWasm_maybe -> Option<TomlWasm> =
+            v:Line__TomlWasm
+            -> { Some(v) }
+
+        rule Value__collections__BTreeMap_String_TomlDep_ -> collections::BTreeMap<String, TomlDep> =
+            "{" es:__nikaia_list<(String, TomlDep)>(item = InlineEntry__TomlDep, sep = (AS ",")) AS "}"
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, TomlDep> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.clone());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+
+        rule MapLine__TomlDep(open: &str) -> (String, TomlDep) =
+            k:SubKey(open = &*(open)) v:Line__TomlDep
+            -> { (nikaia_std::block::Text::from(k.to_string()), v.clone()) }
+
+        rule MapFirst__TomlDep -> (String, TomlDep) =
+            h:peek(Path) v:TableAt__TomlDep
+            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), v.clone()) }
+
+        rule Value__collections__BTreeMap_String_Vec_String__ -> collections::BTreeMap<String, Vec<String>> =
+            "{" es:__nikaia_list<(String, Vec<String>)>(item = InlineEntry__Vec_String_, sep = (AS ",")) AS "}"
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), x.copy_owned());
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+
+        rule MapLine__Vec_String_(open: &str) -> (String, Vec<String>) =
+            k:SubKey(open = &*(open)) v:Line__Vec_String_
+            -> { (nikaia_std::block::Text::from(k.to_string()), v.copy_owned()) }
+
+        rule MapFirst__Vec_String_ -> (String, Vec<String>) =
+            h:peek(Path) v:TableAt__Vec_String_
+            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), v.copy_owned()) }
+
+        rule Value__collections__BTreeMap_String_String_ -> collections::BTreeMap<String, String> =
+            "{" es:__nikaia_list<(String, String)>(item = InlineEntry__String, sep = (AS ",")) AS "}"
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+                let mut m: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                for (k, x) in es.iter() {
+                    if m.contains_key(nikaia_std::index::as_text(&k)) { return Err(nikaia_std::error::raise(TomlKeyTwice { key: nikaia_std::block::Text::from(k.to_string()) }, &"")); }
+                    m.insert(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::Text::from(x.to_string()));
+                }
+                m
+            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+
+        rule MapLine__String(open: &str) -> (String, String) =
+            k:SubKey(open = &*(open)) v:Line__String
+            -> { (nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::Text::from(v.to_string())) }
+
+        rule MapFirst__String -> (String, String) =
+            h:peek(Path) v:TableAt__String
+            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), nikaia_std::block::Text::from(v.to_string())) }
 
         rule Item__String -> &'a str =
             AS v:Value__String AS
@@ -140,22 +310,100 @@ grammar! {
             v:Value__String
             -> { Some(v) }
 
-        rule __nikaia_members_0 -> TomlManifest =
-          pieces:__nikaia_members_0_all
+        rule Value__TomlWasm_maybe -> Option<TomlWasm> =
+            v:Value__TomlWasm
+            -> { Some(v) }
+
+        rule Line__TomlWasm -> TomlWasm =
+            v:Inline__TomlWasm END
+            -> { v }
+          | h:Header END m:__nikaia_members_6(__wg_key0 = &*(toml_path(&h)))
+            -> { m }
+
+        rule InlineEntry__TomlDep -> (String, TomlDep) =
+            k:InlineKey v:Value__TomlDep
+            -> { (nikaia_std::block::Text::from(k.to_string()), v.clone()) }
+
+        rule Line__TomlDep -> TomlDep =
+            v:Inline__TomlDep END
+            -> { v }
+          | h:Header END m:__nikaia_members_7(__wg_key0 = &*(toml_path(&h)))
+            -> { m }
+
+        rule TableAt__TomlDep -> TomlDep =
+            h:Path END m:__nikaia_members_8(__wg_key0 = &*(toml_path(&h)))
+            -> { m }
+
+        rule InlineEntry__Vec_String_ -> (String, Vec<String>) =
+            k:InlineKey v:Value__Vec_String_
+            -> { (nikaia_std::block::Text::from(k.to_string()), v.copy_owned()) }
+
+        rule TableAt__Vec_String_ -> Vec<String> =
+            v:Line__Vec_String_
+            -> { v }
+
+        rule InlineEntry__String -> (String, String) =
+            k:InlineKey v:Value__String
+            -> { (nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::Text::from(v.to_string())) }
+
+        rule TableAt__String -> &'a str =
+            v:Line__String
+            -> { v }
+
+        rule Value__TomlWasm -> TomlWasm =
+            v:Inline__TomlWasm
+            -> { v }
+
+        rule Inline__TomlWasm -> TomlWasm =
+            "{" m:__nikaia_members_9 AS "}"
+            -> { m }
+
+        rule Line__TomlOpt_maybe -> Option<TomlOpt> =
+            v:Line__TomlOpt
+            -> { Some(v) }
+
+        rule Value__TomlDep -> TomlDep =
+            v:Inline__TomlDep
+            -> { v }
+
+        rule Inline__TomlDep -> TomlDep =
+            "{" m:__nikaia_members_10 AS "}"
+            -> { m }
+
+        rule Value__TomlOpt_maybe -> Option<TomlOpt> =
+            v:Value__TomlOpt
+            -> { Some(v) }
+
+        rule Line__TomlOpt -> TomlOpt =
+            v:Inline__TomlOpt END
+            -> { v }
+          | h:Header END m:__nikaia_members_11(__wg_key0 = &*(toml_path(&h)))
+            -> { m }
+
+        rule Value__TomlOpt -> TomlOpt =
+            v:Inline__TomlOpt
+            -> { v }
+
+        rule Inline__TomlOpt -> TomlOpt =
+            "{" m:__nikaia_members_12 AS "}"
+            -> { m }
+
+        rule __nikaia_members_0(__wg_key0: &str) -> TomlManifest =
+          pieces:__nikaia_members_0_all(__wg_key0 = __wg_key0)
             -> { let mut f0: Option<Option<TomlPackage>> = None; let mut f1: Option<Option<Option<TomlBuild>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("package", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("build", "is given twice")))); } f1 = Some(v); }; } TomlManifest { package: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("package", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("package", "is missing")))) }, build: match f1 { Some(Some(v)) => v, _ => None } } }
 
-        rule __nikaia_members_0_all -> Vec<(Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,)> =
-          first:__nikaia_members_0_one rest:__nikaia_members_0_more*
+        rule __nikaia_members_0_all(__wg_key0: &str) -> Vec<(Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,)> =
+          first:__nikaia_members_0_one(__wg_key0 = __wg_key0) rest:__nikaia_members_0_more(__wg_key0 = __wg_key0)*
             -> { let mut all = vec![first]; all.extend(rest); all }
         | ""
             -> { Vec::new() }
 
-        rule __nikaia_members_0_more -> (Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,) =
-          empty p:__nikaia_members_0_one
+        rule __nikaia_members_0_more(__wg_key0: &str) -> (Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,) =
+          empty p:__nikaia_members_0_one(__wg_key0 = __wg_key0)
             -> { p }
 
-        rule __nikaia_members_0_one -> (Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,) =
-          k:RootKey => p:__nikaia_members_0_value(i = ::nikaia_std::grammar::member_index(&k, &["package", "build"]))
+        rule __nikaia_members_0_one(__wg_key0: &str) -> (Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_0_value(i = ::nikaia_std::grammar::member_index(&k, &["package", "build"]))
             -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_0_value(i: usize) -> Option<(Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,)> =
@@ -166,25 +414,55 @@ grammar! {
         | if(i == 2) ""
             -> { None }
 
-        rule __nikaia_members_1 -> TomlPackage =
-          pieces:__nikaia_members_1_all
-            -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<String>> = None; let mut f2: Option<Option<i64>> = None; let mut f3: Option<Option<bool>> = None; let mut f4: Option<Option<Vec<String>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is given twice")))); } f1 = Some(v); }; if let Some(v) = piece.2 { if f2.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("edition", "is given twice")))); } f2 = Some(v); }; if let Some(v) = piece.3 { if f3.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("publish", "is given twice")))); } f3 = Some(v); }; if let Some(v) = piece.4 { if f4.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is given twice")))); } f4 = Some(v); }; } TomlPackage { name: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is missing")))) }, version: match f1 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is missing")))) }, edition: match f2 { Some(Some(v)) => v, _ => 2026 }, publish: match f3 { Some(Some(v)) => v, _ => false }, authors: match f4 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is missing")))) } } }
+        rule __nikaia_members_1(__wg_key0: &str) -> TomlMaps =
+          pieces:__nikaia_members_1_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<Option<collections::BTreeMap<String, TomlDep>>>> = None; let mut f2: Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>> = None; let mut f3: Option<Option<Option<collections::BTreeMap<String, String>>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("dependencies", "is given twice")))); } f1 = Some(v); }; if let Some(v) = piece.2 { if f2.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("features", "is given twice")))); } f2 = Some(v); }; if let Some(v) = piece.3 { if f3.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("names", "is given twice")))); } f3 = Some(v); }; } TomlMaps { name: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is missing")))) }, dependencies: match f1 { Some(Some(v)) => v, _ => None }, features: match f2 { Some(Some(v)) => v, _ => None }, names: match f3 { Some(Some(v)) => v, _ => None } } }
 
-        rule __nikaia_members_1_all -> Vec<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
-          first:__nikaia_members_1_one rest:__nikaia_members_1_more*
+        rule __nikaia_members_1_all(__wg_key0: &str) -> Vec<(Option<Option<String>>, Option<Option<Option<collections::BTreeMap<String, TomlDep>>>>, Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>>, Option<Option<Option<collections::BTreeMap<String, String>>>>,)> =
+          first:__nikaia_members_1_one(__wg_key0 = __wg_key0) rest:__nikaia_members_1_more(__wg_key0 = __wg_key0)*
             -> { let mut all = vec![first]; all.extend(rest); all }
         | ""
             -> { Vec::new() }
 
-        rule __nikaia_members_1_more -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
-          empty p:__nikaia_members_1_one
+        rule __nikaia_members_1_more(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<Option<collections::BTreeMap<String, TomlDep>>>>, Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>>, Option<Option<Option<collections::BTreeMap<String, String>>>>,) =
+          empty p:__nikaia_members_1_one(__wg_key0 = __wg_key0)
             -> { p }
 
-        rule __nikaia_members_1_one -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
-          k:LineKey => p:__nikaia_members_1_value(i = ::nikaia_std::grammar::member_index(&k, &["name", "version", "edition", "publish", "authors"]))
+        rule __nikaia_members_1_one(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<Option<collections::BTreeMap<String, TomlDep>>>>, Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>>, Option<Option<Option<collections::BTreeMap<String, String>>>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_1_value(i = ::nikaia_std::grammar::member_index(&k, &["name", "dependencies", "features", "names"]))
             -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
-        rule __nikaia_members_1_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
+        rule __nikaia_members_1_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<collections::BTreeMap<String, TomlDep>>>>, Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>>, Option<Option<Option<collections::BTreeMap<String, String>>>>,)> =
+          if(i == 0) v:Line__String
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
+        | if(i == 1) v:Line__collections__BTreeMap_String_TomlDep__maybe
+            -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
+        | if(i == 2) v:Line__collections__BTreeMap_String_Vec_String___maybe
+            -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
+        | if(i == 3) v:Line__collections__BTreeMap_String_String__maybe
+            -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 4) ""
+            -> { None }
+
+        rule __nikaia_members_2(__wg_key0: &str) -> TomlPackage =
+          pieces:__nikaia_members_2_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<String>> = None; let mut f2: Option<Option<i64>> = None; let mut f3: Option<Option<bool>> = None; let mut f4: Option<Option<Vec<String>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is given twice")))); } f1 = Some(v); }; if let Some(v) = piece.2 { if f2.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("edition", "is given twice")))); } f2 = Some(v); }; if let Some(v) = piece.3 { if f3.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("publish", "is given twice")))); } f3 = Some(v); }; if let Some(v) = piece.4 { if f4.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is given twice")))); } f4 = Some(v); }; } TomlPackage { name: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is missing")))) }, version: match f1 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is missing")))) }, edition: match f2 { Some(Some(v)) => v, _ => 2026 }, publish: match f3 { Some(Some(v)) => v, _ => false }, authors: match f4 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is missing")))) } } }
+
+        rule __nikaia_members_2_all(__wg_key0: &str) -> Vec<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
+          first:__nikaia_members_2_one(__wg_key0 = __wg_key0) rest:__nikaia_members_2_more(__wg_key0 = __wg_key0)*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_2_more(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
+          empty p:__nikaia_members_2_one(__wg_key0 = __wg_key0)
+            -> { p }
+
+        rule __nikaia_members_2_one(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_2_value(i = ::nikaia_std::grammar::member_index(&k, &["name", "version", "edition", "publish", "authors"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_2_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
           if(i == 0) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
         | if(i == 1) v:Line__String
@@ -198,25 +476,25 @@ grammar! {
         | if(i == 5) ""
             -> { None }
 
-        rule __nikaia_members_2 -> TomlPackage =
-          pieces:__nikaia_members_2_all
+        rule __nikaia_members_3 -> TomlPackage =
+          pieces:__nikaia_members_3_all
             -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<String>> = None; let mut f2: Option<Option<i64>> = None; let mut f3: Option<Option<bool>> = None; let mut f4: Option<Option<Vec<String>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is given twice")))); } f1 = Some(v); }; if let Some(v) = piece.2 { if f2.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("edition", "is given twice")))); } f2 = Some(v); }; if let Some(v) = piece.3 { if f3.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("publish", "is given twice")))); } f3 = Some(v); }; if let Some(v) = piece.4 { if f4.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is given twice")))); } f4 = Some(v); }; } TomlPackage { name: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("name", "is missing")))) }, version: match f1 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("version", "is missing")))) }, edition: match f2 { Some(Some(v)) => v, _ => 2026 }, publish: match f3 { Some(Some(v)) => v, _ => false }, authors: match f4 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("authors", "is missing")))) } } }
 
-        rule __nikaia_members_2_all -> Vec<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
-          first:__nikaia_members_2_one rest:__nikaia_members_2_more*
+        rule __nikaia_members_3_all -> Vec<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
+          first:__nikaia_members_3_one rest:__nikaia_members_3_more*
             -> { let mut all = vec![first]; all.extend(rest); all }
         | ""
             -> { Vec::new() }
 
-        rule __nikaia_members_2_more -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
-          (AS ",") p:__nikaia_members_2_one
+        rule __nikaia_members_3_more -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
+          (AS ",") p:__nikaia_members_3_one
             -> { p }
 
-        rule __nikaia_members_2_one -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
-          k:InlineKey => p:__nikaia_members_2_value(i = ::nikaia_std::grammar::member_index(&k, &["name", "version", "edition", "publish", "authors"]))
+        rule __nikaia_members_3_one -> (Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,) =
+          k:InlineKey => p:__nikaia_members_3_value(i = ::nikaia_std::grammar::member_index(&k, &["name", "version", "edition", "publish", "authors"]))
             -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
-        rule __nikaia_members_2_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
+        rule __nikaia_members_3_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
           if(i == 0) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
         | if(i == 1) v:Value__String
@@ -230,50 +508,226 @@ grammar! {
         | if(i == 5) ""
             -> { None }
 
-        rule __nikaia_members_3 -> TomlBuild =
-          pieces:__nikaia_members_3_all
-            -> { let mut f0: Option<Option<Option<String>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; } TomlBuild { artifact: match f0 { Some(Some(v)) => v, _ => None } } }
+        rule __nikaia_members_4(__wg_key0: &str) -> TomlBuild =
+          pieces:__nikaia_members_4_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<Option<String>>> = None; let mut f1: Option<Option<Option<TomlWasm>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("wasm", "is given twice")))); } f1 = Some(v); }; } TomlBuild { artifact: match f0 { Some(Some(v)) => v, _ => None }, wasm: match f1 { Some(Some(v)) => v, _ => None } } }
 
-        rule __nikaia_members_3_all -> Vec<(Option<Option<Option<String>>>,)> =
-          first:__nikaia_members_3_one rest:__nikaia_members_3_more*
+        rule __nikaia_members_4_all(__wg_key0: &str) -> Vec<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
+          first:__nikaia_members_4_one(__wg_key0 = __wg_key0) rest:__nikaia_members_4_more(__wg_key0 = __wg_key0)*
             -> { let mut all = vec![first]; all.extend(rest); all }
         | ""
             -> { Vec::new() }
 
-        rule __nikaia_members_3_more -> (Option<Option<Option<String>>>,) =
-          empty p:__nikaia_members_3_one
+        rule __nikaia_members_4_more(__wg_key0: &str) -> (Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,) =
+          empty p:__nikaia_members_4_one(__wg_key0 = __wg_key0)
             -> { p }
 
-        rule __nikaia_members_3_one -> (Option<Option<Option<String>>>,) =
-          k:LineKey => p:__nikaia_members_3_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact"]))
+        rule __nikaia_members_4_one(__wg_key0: &str) -> (Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_4_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact", "wasm"]))
             -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
-        rule __nikaia_members_3_value(i: usize) -> Option<(Option<Option<Option<String>>>,)> =
+        rule __nikaia_members_4_value(i: usize) -> Option<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
           if(i == 0) v:Line__String_maybe
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
+        | if(i == 1) v:Line__TomlWasm_maybe
+            -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 2) ""
+            -> { None }
+
+        rule __nikaia_members_5 -> TomlBuild =
+          pieces:__nikaia_members_5_all
+            -> { let mut f0: Option<Option<Option<String>>> = None; let mut f1: Option<Option<Option<TomlWasm>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("wasm", "is given twice")))); } f1 = Some(v); }; } TomlBuild { artifact: match f0 { Some(Some(v)) => v, _ => None }, wasm: match f1 { Some(Some(v)) => v, _ => None } } }
+
+        rule __nikaia_members_5_all -> Vec<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
+          first:__nikaia_members_5_one rest:__nikaia_members_5_more*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_5_more -> (Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,) =
+          (AS ",") p:__nikaia_members_5_one
+            -> { p }
+
+        rule __nikaia_members_5_one -> (Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,) =
+          k:InlineKey => p:__nikaia_members_5_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact", "wasm"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_5_value(i: usize) -> Option<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
+          if(i == 0) v:Value__String_maybe
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
+        | if(i == 1) v:Value__TomlWasm_maybe
+            -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 2) ""
+            -> { None }
+
+        rule __nikaia_members_6(__wg_key0: &str) -> TomlWasm =
+          pieces:__nikaia_members_6_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<Option<TomlOpt>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("opt", "is given twice")))); } f1 = Some(v); }; } TomlWasm { artifact: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is missing")))) }, opt: match f1 { Some(Some(v)) => v, _ => None } } }
+
+        rule __nikaia_members_6_all(__wg_key0: &str) -> Vec<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
+          first:__nikaia_members_6_one(__wg_key0 = __wg_key0) rest:__nikaia_members_6_more(__wg_key0 = __wg_key0)*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_6_more(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<Option<TomlOpt>>>,) =
+          empty p:__nikaia_members_6_one(__wg_key0 = __wg_key0)
+            -> { p }
+
+        rule __nikaia_members_6_one(__wg_key0: &str) -> (Option<Option<String>>, Option<Option<Option<TomlOpt>>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_6_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact", "opt"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_6_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
+          if(i == 0) v:Line__String
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
+        | if(i == 1) v:Line__TomlOpt_maybe
+            -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 2) ""
+            -> { None }
+
+        rule __nikaia_members_7(__wg_key0: &str) -> TomlDep =
+          pieces:__nikaia_members_7_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<String>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is given twice")))); } f0 = Some(v); }; } TomlDep { path: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is missing")))) } } }
+
+        rule __nikaia_members_7_all(__wg_key0: &str) -> Vec<(Option<Option<String>>,)> =
+          first:__nikaia_members_7_one(__wg_key0 = __wg_key0) rest:__nikaia_members_7_more(__wg_key0 = __wg_key0)*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_7_more(__wg_key0: &str) -> (Option<Option<String>>,) =
+          empty p:__nikaia_members_7_one(__wg_key0 = __wg_key0)
+            -> { p }
+
+        rule __nikaia_members_7_one(__wg_key0: &str) -> (Option<Option<String>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_7_value(i = ::nikaia_std::grammar::member_index(&k, &["path"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_7_value(i: usize) -> Option<(Option<Option<String>>,)> =
+          if(i == 0) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
         | if(i == 1) ""
             -> { None }
 
-        rule __nikaia_members_4 -> TomlBuild =
-          pieces:__nikaia_members_4_all
-            -> { let mut f0: Option<Option<Option<String>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; } TomlBuild { artifact: match f0 { Some(Some(v)) => v, _ => None } } }
+        rule __nikaia_members_8(__wg_key0: &str) -> TomlDep =
+          pieces:__nikaia_members_8_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<String>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is given twice")))); } f0 = Some(v); }; } TomlDep { path: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is missing")))) } } }
 
-        rule __nikaia_members_4_all -> Vec<(Option<Option<Option<String>>>,)> =
-          first:__nikaia_members_4_one rest:__nikaia_members_4_more*
+        rule __nikaia_members_8_all(__wg_key0: &str) -> Vec<(Option<Option<String>>,)> =
+          first:__nikaia_members_8_one(__wg_key0 = __wg_key0) rest:__nikaia_members_8_more(__wg_key0 = __wg_key0)*
             -> { let mut all = vec![first]; all.extend(rest); all }
         | ""
             -> { Vec::new() }
 
-        rule __nikaia_members_4_more -> (Option<Option<Option<String>>>,) =
-          (AS ",") p:__nikaia_members_4_one
+        rule __nikaia_members_8_more(__wg_key0: &str) -> (Option<Option<String>>,) =
+          empty p:__nikaia_members_8_one(__wg_key0 = __wg_key0)
             -> { p }
 
-        rule __nikaia_members_4_one -> (Option<Option<Option<String>>>,) =
-          k:InlineKey => p:__nikaia_members_4_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact"]))
+        rule __nikaia_members_8_one(__wg_key0: &str) -> (Option<Option<String>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_8_value(i = ::nikaia_std::grammar::member_index(&k, &["path"]))
             -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
-        rule __nikaia_members_4_value(i: usize) -> Option<(Option<Option<Option<String>>>,)> =
-          if(i == 0) v:Value__String_maybe
+        rule __nikaia_members_8_value(i: usize) -> Option<(Option<Option<String>>,)> =
+          if(i == 0) v:Line__String
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 1) ""
+            -> { None }
+
+        rule __nikaia_members_9 -> TomlWasm =
+          pieces:__nikaia_members_9_all
+            -> { let mut f0: Option<Option<String>> = None; let mut f1: Option<Option<Option<TomlOpt>>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is given twice")))); } f0 = Some(v); }; if let Some(v) = piece.1 { if f1.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("opt", "is given twice")))); } f1 = Some(v); }; } TomlWasm { artifact: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("artifact", "is missing")))) }, opt: match f1 { Some(Some(v)) => v, _ => None } } }
+
+        rule __nikaia_members_9_all -> Vec<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
+          first:__nikaia_members_9_one rest:__nikaia_members_9_more*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_9_more -> (Option<Option<String>>, Option<Option<Option<TomlOpt>>>,) =
+          (AS ",") p:__nikaia_members_9_one
+            -> { p }
+
+        rule __nikaia_members_9_one -> (Option<Option<String>>, Option<Option<Option<TomlOpt>>>,) =
+          k:InlineKey => p:__nikaia_members_9_value(i = ::nikaia_std::grammar::member_index(&k, &["artifact", "opt"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_9_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
+          if(i == 0) v:Value__String
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
+        | if(i == 1) v:Value__TomlOpt_maybe
+            -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 2) ""
+            -> { None }
+
+        rule __nikaia_members_10 -> TomlDep =
+          pieces:__nikaia_members_10_all
+            -> { let mut f0: Option<Option<String>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is given twice")))); } f0 = Some(v); }; } TomlDep { path: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("path", "is missing")))) } } }
+
+        rule __nikaia_members_10_all -> Vec<(Option<Option<String>>,)> =
+          first:__nikaia_members_10_one rest:__nikaia_members_10_more*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_10_more -> (Option<Option<String>>,) =
+          (AS ",") p:__nikaia_members_10_one
+            -> { p }
+
+        rule __nikaia_members_10_one -> (Option<Option<String>>,) =
+          k:InlineKey => p:__nikaia_members_10_value(i = ::nikaia_std::grammar::member_index(&k, &["path"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_10_value(i: usize) -> Option<(Option<Option<String>>,)> =
+          if(i == 0) v:Value__String
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 1) ""
+            -> { None }
+
+        rule __nikaia_members_11(__wg_key0: &str) -> TomlOpt =
+          pieces:__nikaia_members_11_all(__wg_key0 = __wg_key0)
+            -> { let mut f0: Option<Option<i64>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "is given twice")))); } f0 = Some(v); }; } TomlOpt { level: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "is missing")))) } } }
+
+        rule __nikaia_members_11_all(__wg_key0: &str) -> Vec<(Option<Option<i64>>,)> =
+          first:__nikaia_members_11_one(__wg_key0 = __wg_key0) rest:__nikaia_members_11_more(__wg_key0 = __wg_key0)*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_11_more(__wg_key0: &str) -> (Option<Option<i64>>,) =
+          empty p:__nikaia_members_11_one(__wg_key0 = __wg_key0)
+            -> { p }
+
+        rule __nikaia_members_11_one(__wg_key0: &str) -> (Option<Option<i64>>,) =
+          k:SubKey(open = __wg_key0) => p:__nikaia_members_11_value(i = ::nikaia_std::grammar::member_index(&k, &["level"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_11_value(i: usize) -> Option<(Option<Option<i64>>,)> =
+          if(i == 0) v:Line__i64
+            -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
+        | if(i == 1) ""
+            -> { None }
+
+        rule __nikaia_members_12 -> TomlOpt =
+          pieces:__nikaia_members_12_all
+            -> { let mut f0: Option<Option<i64>> = None; for piece in pieces { if let Some(v) = piece.0 { if f0.is_some() { return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "is given twice")))); } f0 = Some(v); }; } TomlOpt { level: match f0 { Some(Some(v)) => v, Some(None) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "takes no null")))), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_error("level", "is missing")))) } } }
+
+        rule __nikaia_members_12_all -> Vec<(Option<Option<i64>>,)> =
+          first:__nikaia_members_12_one rest:__nikaia_members_12_more*
+            -> { let mut all = vec![first]; all.extend(rest); all }
+        | ""
+            -> { Vec::new() }
+
+        rule __nikaia_members_12_more -> (Option<Option<i64>>,) =
+          (AS ",") p:__nikaia_members_12_one
+            -> { p }
+
+        rule __nikaia_members_12_one -> (Option<Option<i64>>,) =
+          k:InlineKey => p:__nikaia_members_12_value(i = ::nikaia_std::grammar::member_index(&k, &["level"]))
+            -> { match p { Some(p) => p, None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
+
+        rule __nikaia_members_12_value(i: usize) -> Option<(Option<Option<i64>>,)> =
+          if(i == 0) v:Value__i64
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
         | if(i == 1) ""
             -> { None }
@@ -291,6 +745,41 @@ grammar! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TomlKeyTwice {
+    pub key: String,
+}
+
+impl TomlKeyTwice {
+    pub fn message(&self) -> String { format!("the key `{}` is given twice", self.key) }
+}
+impl std::fmt::Display for TomlKeyTwice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+impl std::error::Error for TomlKeyTwice {}
+
+pub(crate) fn toml_path(ks: &[String]) -> String { nikaia_std::block::Text::from(ks.join("\n")) }
+
+pub(crate) fn toml_parent(ks: &[String]) -> String {
+    let mut p: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 1) }); for __nikaia_item in __nikaia_cursor {
+        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let k = __nikaia_item; 
+        p.push(nikaia_std::block::Text::from(k.to_string()));
+    } } } }
+    nikaia_std::block::Text::from(p.join("\n"))
+}
+
+pub(crate) fn toml_grand(ks: &[String]) -> String {
+    let mut p: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 2) }); for __nikaia_item in __nikaia_cursor {
+        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let k = __nikaia_item; 
+        p.push(nikaia_std::block::Text::from(k.to_string()));
+    } } } }
+    nikaia_std::block::Text::from(p.join("\n"))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlPackage {
     pub(crate) name: String,
     pub(crate) version: String,
@@ -299,9 +788,21 @@ pub(crate) struct TomlPackage {
     pub(crate) authors: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct TomlOpt {
+    pub(crate) level: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TomlWasm {
+    pub(crate) artifact: String,
+    pub(crate) opt: Option<TomlOpt>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlBuild {
     pub(crate) artifact: Option<String>,
+    pub(crate) wasm: Option<TomlWasm>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -319,17 +820,20 @@ pub(crate) fn toml_said(given: &str) -> String {
         },
     };
     let art = nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.artifact.as_deref()), || "-");
+    let level = nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.wasm.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.opt.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.level), || 0);
+    let opt = if level != 0 { format!("@{}", level) } else { String::from("") };
+    let wasm = format!("{}{}", nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.wasm.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.artifact.as_str()), || "-"), opt);
     let authors = nikaia_std::block::Text::from(m.package.authors.join(","));
-    format!("{} {} {} {} [{}] {}", m.package.name, m.package.version, m.package.edition, m.package.publish, authors, art)
+    format!("{} {} {} {} [{}] {} {}", m.package.name, m.package.version, m.package.edition, m.package.publish, authors, art, wasm)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let full = toml_said("# a manifest\n[package]\nname = \"demo\"  # the name\nversion = '0.1.0'\nedition = 2025\npublish = true\nauthors = [\n    \"a\",\n    \"b\", # the second\n]\n\n[build]\nartifact = \"lib\"\n");
-    if !(full == "demo 0.1.0 2025 true [a,b] lib") { nikaia_std::abort::assertion_failed("assert(full == \"demo 0.1.0 2025 true [a,b] lib\")", None, &[("full", (&&nikaia_std::abort::Operand(&(full))).shown()), ]) };
+    if !(full == "demo 0.1.0 2025 true [a,b] lib -") { nikaia_std::abort::assertion_failed("assert(full == \"demo 0.1.0 2025 true [a,b] lib -\")", None, &[("full", (&&nikaia_std::abort::Operand(&(full))).shown()), ]) };
     let inline = toml_said("package = { name = \"i\", version = \"2\", authors = [] }");
-    if !(inline == "i 2 2026 false [] -") { nikaia_std::abort::assertion_failed("assert(inline == \"i 2 2026 false [] -\")", None, &[("inline", (&&nikaia_std::abort::Operand(&(inline))).shown()), ]) };
+    if !(inline == "i 2 2026 false [] - -") { nikaia_std::abort::assertion_failed("assert(inline == \"i 2 2026 false [] - -\")", None, &[("inline", (&&nikaia_std::abort::Operand(&(inline))).shown()), ]) };
     let empty_build = toml_said("[package]\n\"name\" = \"x\"\nversion = \"1\"\nauthors = [\"c\"]\n\n[build]\n");
-    if !(empty_build == "x 1 2026 false [c] -") { nikaia_std::abort::assertion_failed("assert(empty_build == \"x 1 2026 false [c] -\")", None, &[("empty_build", (&&nikaia_std::abort::Operand(&(empty_build))).shown()), ]) };
+    if !(empty_build == "x 1 2026 false [c] - -") { nikaia_std::abort::assertion_failed("assert(empty_build == \"x 1 2026 false [c] - -\")", None, &[("empty_build", (&&nikaia_std::abort::Operand(&(empty_build))).shown()), ]) };
     Ok(())
 }
 
@@ -343,7 +847,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let unknown_key = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\nlicense = \"MIT\"\n");
     if !(unknown_key == "error: the member `license` names no field at line 5, column 11") { nikaia_std::abort::assertion_failed("assert(unknown_key == \"error: the member `license` names no field at line 5, column 11\")", None, &[("unknown_key", (&&nikaia_std::abort::Operand(&(unknown_key))).shown()), ]) };
     let unknown_table = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\n[tools]\n");
-    if !(unknown_table == "error: the member `tools` names no field at line 5, column 8") { nikaia_std::abort::assertion_failed("assert(unknown_table == \"error: the member `tools` names no field at line 5, column 8\")", None, &[("unknown_table", (&&nikaia_std::abort::Operand(&(unknown_table))).shown()), ]) };
+    if !(unknown_table == "error: the member `tools` names no field at line 5, column 1") { nikaia_std::abort::assertion_failed("assert(unknown_table == \"error: the member `tools` names no field at line 5, column 1\")", None, &[("unknown_table", (&&nikaia_std::abort::Operand(&(unknown_table))).shown()), ]) };
     let root_key = toml_said("name = \"x\"\n");
     if !(root_key == "error: the member `name` names no field at line 1, column 8") { nikaia_std::abort::assertion_failed("assert(root_key == \"error: the member `name` names no field at line 1, column 8\")", None, &[("root_key", (&&nikaia_std::abort::Operand(&(root_key))).shown()), ]) };
     let escape = toml_said("[package]\nname = \"a\\\"b\"\nversion = \"1\"\nauthors = []\n");
@@ -353,11 +857,73 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TomlDep {
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TomlMaps {
+    pub(crate) name: String,
+    pub(crate) dependencies: Option<collections::BTreeMap<String, TomlDep>>,
+    pub(crate) features: Option<collections::BTreeMap<String, Vec<String>>>,
+    pub(crate) names: Option<collections::BTreeMap<String, String>>,
+}
+
+pub(crate) fn toml_maps_said(given: &str) -> String {
+    let m: TomlMaps = match nikaia_std::grammar::parse(&*given, Toml::parse_read__TomlMaps()) {
+        Ok(value) => value,
+        Err(error) => {
+            for line in format!("{}", error).split("\n") { return format!("error: {}", line); }
+            return String::from("error");
+        },
+    };
+    let mut out = nikaia_std::block::Text::from(m.name.to_string());
+    for (k, v) in nikaia_std::index::or(m.dependencies, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" dep:{}={}", k, v.path)); }
+    for (k, v) in nikaia_std::index::or(m.features, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" feat:{}={}", k, nikaia_std::block::Text::from(v.join("+")))); }
+    for (k, v) in nikaia_std::index::or(m.names, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" name:{}={}", k, v)); }
+    out
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let inline = toml_maps_said("name = \"x\"\n[dependencies]\njson = { path = \"../json\" }\nhttp = { path = \"h\" }\n[features]\ndefault = [\"a\", \"b\"]\n");
+    if !(inline == "x dep:http=h dep:json=../json feat:default=a+b") { nikaia_std::abort::assertion_failed("assert(inline == \"x dep:http=h dep:json=../json feat:default=a+b\")", None, &[("inline", (&&nikaia_std::abort::Operand(&(inline))).shown()), ]) };
+    let tables = toml_maps_said("name = \"x\"\n[dependencies]\n[dependencies.b]\npath = \"pb\"\n[dependencies.a]\npath = \"pa\"\n[names]\nz = \"1\"\na = \"2\"\n");
+    if !(tables == "x dep:a=pa dep:b=pb name:a=2 name:z=1") { nikaia_std::abort::assertion_failed("assert(tables == \"x dep:a=pa dep:b=pb name:a=2 name:z=1\")", None, &[("tables", (&&nikaia_std::abort::Operand(&(tables))).shown()), ]) };
+    let no_parent = toml_maps_said("name = \"x\"\n[dependencies.a]\npath = \"pa\"\n");
+    if !(no_parent == "x dep:a=pa") { nikaia_std::abort::assertion_failed("assert(no_parent == \"x dep:a=pa\")", None, &[("no_parent", (&&nikaia_std::abort::Operand(&(no_parent))).shown()), ]) };
+    let one_line = toml_maps_said("name = \"x\"\nnames = { z = \"1\", a = \"2\" }\n");
+    if !(one_line == "x name:a=2 name:z=1") { nikaia_std::abort::assertion_failed("assert(one_line == \"x name:a=2 name:z=1\")", None, &[("one_line", (&&nikaia_std::abort::Operand(&(one_line))).shown()), ]) };
+    let twice = toml_maps_said("name = \"x\"\n[names]\na = \"1\"\na = \"2\"\n");
+    if !(twice == "error: the key `a` is given twice at line 5, column 1") { nikaia_std::abort::assertion_failed("assert(twice == \"error: the key `a` is given twice at line 5, column 1\")", None, &[("twice", (&&nikaia_std::abort::Operand(&(twice))).shown()), ]) };
+    let twice_inline = toml_maps_said("name = \"x\"\nnames = { a = \"1\", a = \"2\" }\n");
+    if !(twice_inline == "error: the key `a` is given twice at line 2, column 29") { nikaia_std::abort::assertion_failed("assert(twice_inline == \"error: the key `a` is given twice at line 2, column 29\")", None, &[("twice_inline", (&&nikaia_std::abort::Operand(&(twice_inline))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let nested = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\nartifact = \"lib\"\n[build.wasm]\nartifact = \"w\"\n");
+    if !(nested == "d 1 2026 false [] lib w") { nikaia_std::abort::assertion_failed("assert(nested == \"d 1 2026 false [] lib w\")", None, &[("nested", (&&nikaia_std::abort::Operand(&(nested))).shown()), ]) };
+    let wasm_only = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[build.wasm]\nartifact = \"w\"\n");
+    if !(wasm_only == "d 1 2026 false [] - w") { nikaia_std::abort::assertion_failed("assert(wasm_only == \"d 1 2026 false [] - w\")", None, &[("wasm_only", (&&nikaia_std::abort::Operand(&(wasm_only))).shown()), ]) };
+    let deeper = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[build.wasm]\nartifact = \"w\"\n[build.wasm.opt]\nlevel = 3\n");
+    if !(deeper == "d 1 2026 false [] - w@3") { nikaia_std::abort::assertion_failed("assert(deeper == \"d 1 2026 false [] - w@3\")", None, &[("deeper", (&&nikaia_std::abort::Operand(&(deeper))).shown()), ]) };
+    let two_down = toml_maps_said("name = \"x\"\n[dependencies]\n[dependencies.a]\npath = \"pa\"\n");
+    if !(two_down == "x dep:a=pa") { nikaia_std::abort::assertion_failed("assert(two_down == \"x dep:a=pa\")", None, &[("two_down", (&&nikaia_std::abort::Operand(&(two_down))).shown()), ]) };
+    let other_parent = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[other.wasm]\nartifact = \"w\"\n");
+    if !(other_parent == "error: the member `other` names no field at line 6, column 2") { nikaia_std::abort::assertion_failed("assert(other_parent == \"error: the member `other` names no field at line 6, column 2\")", None, &[("other_parent", (&&nikaia_std::abort::Operand(&(other_parent))).shown()), ]) };
+    let unopened = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build.wasm]\nartifact = \"w\"\n");
+    if !(unopened.starts_with("error: ") && unopened.contains("at line 5, column 2")) { nikaia_std::abort::assertion_failed("assert(unopened.starts_with(\"error: \") && unopened.contains(\"at line 5, column 2\"))", None, &[]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn toml_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("toml::toml_reads_a_declared_struct", __nikaia_test_0),
         ("toml::toml_refuses_what_the_struct_does_not_say", __nikaia_test_1),
+        ("toml::toml_reads_a_table_into_a_map", __nikaia_test_2),
+        ("toml::toml_a_dotted_header_nests", __nikaia_test_3),
     ]
 }
