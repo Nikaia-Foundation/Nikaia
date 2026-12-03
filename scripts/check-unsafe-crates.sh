@@ -21,5 +21,12 @@ for dir in "$@"; do
         cargo clippy --quiet --all-features --all-targets -- -D warnings
         cargo +"$NIGHTLY" miri test --quiet --all-features
         MIRIFLAGS=-Zmiri-tree-borrows cargo +"$NIGHTLY" miri test --quiet --all-features
+        # A crate whose manifest names Loom has a model of its interleavings
+        # (`tests/loom.rs`, behind `cfg(loom)`): every interleaving up to
+        # three preemptions, so it stays in minutes (#1232). Stable is enough.
+        if grep -q '^loom' Cargo.toml; then
+            RUSTFLAGS="--cfg loom" LOOM_MAX_PREEMPTIONS=3 \
+                cargo test --quiet --release --all-features --test loom
+        fi
     )
 done
