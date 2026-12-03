@@ -202,6 +202,7 @@ jobs:
 
       - name: Restore the solver's rustc store
         if: inputs.tests
+        id: solver-store
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -270,6 +271,13 @@ jobs:
           path: target/nikaia-project-tests/rustc
           key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Drop the solver's store of the earlier run
+        if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.solver-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+
       # After the artifact, so the shards do not wait for it. The solver's
       # caches and binary are not part of the build (their own keys). Only the newest
       # incremental session of each crate is kept; rustc would otherwise
@@ -316,6 +324,18 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+      # **One build entry per tree, not one per commit** (owner, 2026-12-03):
+      # each commit saved its own ~870 MB (x86, as much again on ARM), and
+      # GitHub evicts by age once the repository holds 10 GB, so a few
+      # commits pushed out the entries the next ones would restore. The entry
+      # this job restored from is replaced by the one just saved and dropped.
+      - name: Drop the build of the earlier commit
+        if: inputs.tests && github.ref == 'refs/heads/develop'
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.incr.outputs.cache-matched-key }}
+          new: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
       # **The performance gate** (#2811, owner 2026-12-02): every row of
       # `benches/perf.baseline` the basis `perf-aarch64` reads - the three
@@ -532,6 +552,7 @@ jobs:
       # first (D12.5), and "Keep only the std" touches only `rlib`.
       - name: Restore the rustc store
         if: startsWith(matrix.shard, 'compiler-')
+        id: rustc-store
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rustc
@@ -633,6 +654,13 @@ jobs:
         with:
           path: target/nikaia-project-tests/rustc
           key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Drop the rustc store of the earlier run
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.rustc-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # **Saved once per key, by one shard**: compiler-0 builds the same std
       # as the others, and a key is written once (an exact hit saves
