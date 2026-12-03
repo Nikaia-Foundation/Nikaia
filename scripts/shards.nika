@@ -1,0 +1,171 @@
+// CI's test shards, balanced by measured duration (#2477).
+//
+//     nikaia run scripts/shards.nika -- pick SHARD COUNT NAMES [DURATIONS]
+//     nikaia run scripts/shards.nika -- record [--to FILE] LOG...
+//
+// `pick` prints, one a line and sorted, the names of the file NAMES (one a
+// line) that shard SHARD of COUNT runs. The names DURATIONS holds a time
+// for are dealt longest first, each onto the shard with the least time so
+// far (the lowest-numbered of equals); the others go round-robin over the
+// sorted names, as the shards were dealt before (#2477): the n-th of them,
+// counted from 1, to shard n mod COUNT.
+// DURATIONS defaults to `durations_file()`; a missing file deals every name
+// round-robin. Every file named lies below the working directory.
+//
+// `record` rewrites FILE (default `durations_file()`) from the logs of a CI
+// run's test jobs (`gh run view RUN --log`, or a job's log from the API,
+// saved below the working directory): each line holding
+// `test-time<TAB>NAME<TAB>MS`, which the workflow prints after the tests of
+// a shard, gives NAME a time. A name in several logs (both architectures,
+// several runs) gets the mean of its times, rounded down; a name in no log
+// is left out, so a deleted test leaves the file with the next record.
+// Exit 1 when no log holds a time, which leaves the file as it was.
+//
+// The time a program of `tests/compiler` is given is `nikaia test`'s own
+// (#1600): its run at both settings, without the waits for the batch
+// builds. The short tests of `it` print none (libtest times a test only with
+// the unstable `--report-time`), so they go round-robin.
+
+use std::cli
+use std::collections
+use std::fs
+use std::path
+use std::process
+use std::text
+
+fn durations_file() -> String {
+	return ".github/test-durations.tsv"
+}
+
+fn usage() throws {
+	eprintln("usage: nikaia run scripts/shards.nika -- pick SHARD COUNT NAMES [DURATIONS] | record [--to FILE] LOG...") catch {}
+	process::exit(2)
+}
+
+// The lines of FILE, a path below the working directory, that are not
+// empty, trimmed; none for a missing file.
+fn lines_of(file: String) -> Vec[String] throws {
+	if !path::is_below(file) {
+		eprintln(f"refused: {file} does not lie below the working directory")
+		process::exit(2)
+	}
+	let raw = fs::read(file, fs::Root::Dir(".")) catch { return [] }
+	let mut out: Vec[String] = []
+	for line in raw.text_lossy().lines() {
+		let t = line.trim()
+		if t != "" { out.push(t.clone()) }
+	}
+	return out
+}
+
+// The times a durations file holds, `NAME<TAB>MS` a line; a comment (`#`
+// first) or a line that is not one is left out.
+fn durations_read(file: String) -> collections::BTreeMap[String, i64] throws {
+	let mut times: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for line in lines_of(file) {
+		if line.starts_with("#") { continue }
+		match line.split_once("\t") {
+			null => {}
+			(name, ms) => match text::parse_i64(ms.trim()) {
+				null => {}
+				given => times.insert(name.trim().clone(), given),
+			},
+		}
+	}
+	return times
+}
+
+// The shard each of NAMES (sorted) runs on, by index, as the head of this
+// file says.
+fn deal(names: Vec[String], times: collections::BTreeMap[String, i64], count: i64) -> Vec[i64] {
+	let mut shard_of: Vec[i64] = []
+	let mut timed: Vec[(i64, String, i64)] = []
+	let mut loads: Vec[i64] = []
+	let mut s = 0
+	while s < count {
+		loads.push(0)
+		s += 1
+	}
+	let mut untimed = 0
+	let mut k = 0
+	for name in names {
+		match times.get(name) {
+			null => {
+				untimed += 1
+				shard_of.push(untimed % count)
+			}
+			ms => {
+				timed.push((-ms, name.clone(), k))
+				shard_of.push(-1)
+			}
+		}
+		k += 1
+	}
+	timed.sort()
+	for (neg, _, at) in timed {
+		let mut least = 0
+		let mut i = 1
+		while i < count {
+			if loads[i] < loads[least] { least = i }
+			i += 1
+		}
+		loads[least] = loads[least] - neg
+		shard_of[at] = least
+	}
+	return shard_of
+}
+
+fn pick(args: Vec[String]) throws {
+	if args.len() < 5 || args.len() > 6 { usage() }
+	let shard = text::parse_i64(args[2]) ?? -1
+	let count = text::parse_i64(args[3]) ?? 0
+	if count < 1 || shard < 0 || shard >= count { usage() }
+	let mut names = lines_of(args[4].clone())
+	names.sort()
+	names.dedup()
+	let file = if args.len() == 6 { args[5].clone() } else { durations_file() }
+	let shard_of = deal(names.clone(), durations_read(file), count)
+	let mut k = 0
+	for name in names {
+		if shard_of[k] == shard { println(name) }
+		k += 1
+	}
+}
+
+fn record(args: Vec[String]) throws {
+	let mut to = durations_file()
+	let mut i = 2
+	if args.len() > 3 && args[2] == "--to" {
+		to = args[3].clone()
+		i = 4
+	}
+	if i >= args.len() || !path::is_below(to) { usage() }
+	let mut sums: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
+	while i < args.len() {
+		for line in lines_of(args[i].clone()) {
+			let (_, rest) = line.split_once("test-time\t") ?? continue
+			let (name, ms) = rest.split_once("\t") ?? continue
+			let given = text::parse_i64(ms.trim()) ?? continue
+			let (sum, n) = sums.get(name.trim()) ?? (0, 0)
+			sums.insert(name.trim().clone(), (sum + given, n + 1))
+		}
+		i += 1
+	}
+	if sums.is_empty() {
+		eprintln("no log holds a `test-time` line: the durations are left as they were")
+		process::exit(1)
+	}
+	let mut out = "# The measured time of each test of a CI shard, in milliseconds: the\n# mean over the logs `nikaia run scripts/shards.nika -- record` read.\n# Written by that command; `pick` deals the shards by it (#2477).\n"
+	for (name, pair) in sums.iter() {
+		out = out + f"{name}\t{pair.0 / pair.1}\n"
+	}
+	fs::write(to, fs::Root::Dir("."), out)
+	println(f"{sums.len()} tests timed, written to {to}")
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() < 2 { usage() }
+	if args[1] == "pick" { pick(args) } else if args[1] == "record" { record(args) } else { usage() }
+}

@@ -1,0 +1,35 @@
+round-robin, no times:
+c
+f
+exit 0
+a
+d
+exit 0
+b
+e
+exit 0
+record:
+3 tests timed, written to times.tsv
+exit 0
+# The measured time of each test of a CI shard, in milliseconds: the
+# mean over the logs `nikaia run scripts/shards.nika -- record` read.
+# Written by that command; `pick` deals the shards by it (#2477).
+a	150
+b	300
+c	250
+dealt by the times:
+b
+f
+exit 0
+c
+d
+exit 0
+a
+e
+exit 0
+no time in the logs:
+no log holds a `test-time` line: the durations are left as they were
+exit 1
+a path outside:
+refused: /etc/hostname does not lie below the working directory
+exit 2
