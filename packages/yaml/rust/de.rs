@@ -418,7 +418,7 @@ fn load(input: &[u8]) -> Result<Vec<Document<'_>>> {
                     continue;
                 }
                 match event.kind {
-                    native::EventKind::Alias => match anchors.get(event.value.as_str()) {
+                    native::EventKind::Alias => match anchors.get(event.value) {
                         Some(id) => Event::Alias(*id),
                         None => {
                             document.error = Some(Arc::new(ErrorImpl::UnknownAnchor(mark)));
@@ -442,7 +442,7 @@ fn load(input: &[u8]) -> Result<Vec<Document<'_>>> {
         };
         if let Some(anchor) = &event.anchor {
             let id = anchors.len();
-            anchors.insert(anchor.as_str().to_owned(), id);
+            anchors.insert((*anchor).to_owned(), id);
             document.aliases.insert(id, document.events.len());
         }
         document.events.push((converted, mark));
@@ -475,7 +475,7 @@ fn scalar<'de>(event: &native::Event, input: &'de [u8]) -> Scalar<'de> {
         native::Style::Literal => (Style::Block, true),
         native::Style::Folded => (Style::Block, false),
     };
-    let written = event.value.as_str();
+    let written = event.value;
     let Some(raw) = written_in(input, event, written) else {
         let value = match &event.text {
             Some(text) => text.as_str().to_owned(),
