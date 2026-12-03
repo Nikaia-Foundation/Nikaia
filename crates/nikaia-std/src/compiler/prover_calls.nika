@@ -12,6 +12,10 @@ pub struct FreeFunction {
     /// Its parameters' names, in order: the subject parameters, then the
     /// options (Part I 5.1) in the order they are declared.
     pub params: Vec[String],
+    /// Whether each of `params` is a text (`String`, `str`), in the same
+    /// order: an argument there may be checked where it runs as a text,
+    /// a list there never (ADR-raw-sinks-1 D18, #2694).
+    pub texts: Vec[bool],
     /// Its options' names and defaults, in the order they are declared.
     pub options: Vec[(String, Expr)],
     /// It `throws`.
@@ -65,15 +69,18 @@ fn free_function(program: ref Program, words: ref winnow_grammar::InternerContex
             Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
                 if receiver == null && named_as(name, words, wanted) {
                     let mut params: Vec[String] = []
+                    let mut texts: Vec[bool] = []
                     for arg in args {
                         params.push(words.resolve(arg.name).clone())
+                        texts.push(text_type(arg.ty, words))
                     }
                     let mut options: Vec[(String, Expr)] = []
                     for option in config {
                         params.push(words.resolve(option.name).clone())
+                        texts.push(text_type(option.ty, words))
                         options.push((words.resolve(option.name).clone(), option.default.clone()))
                     }
-                    return FreeFunction { params: params, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
+                    return FreeFunction { params: params, texts: texts, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
                 }
             },
             else => {},
@@ -107,15 +114,18 @@ fn own_impl_function(program: ref Program, words: ref winnow_grammar::InternerCo
                             Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
                                 if (receiver != null) == with_receiver && named_as(name, words, wanted) {
                                     let mut params: Vec[String] = []
+                                    let mut texts: Vec[bool] = []
                                     for arg in args {
                                         params.push(words.resolve(arg.name).clone())
+                                        texts.push(text_type(arg.ty, words))
                                     }
                                     let mut options: Vec[(String, Expr)] = []
                                     for option in config {
                                         params.push(words.resolve(option.name).clone())
+                                        texts.push(text_type(option.ty, words))
                                         options.push((words.resolve(option.name).clone(), option.default.clone()))
                                     }
-                                    return FreeFunction { params: params, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
+                                    return FreeFunction { params: params, texts: texts, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
                                 }
                             },
                             else => {},
@@ -150,6 +160,12 @@ fn arguments_in_order(function: ref FreeFunction, args: ref Vec[Expr], config: r
 fn named_as(named: ref winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext, name: ref String) -> bool {
     let symbol = named ?? return false
     return words.resolve(symbol) == name
+}
+
+/// Whether `ty` is a text, `String` or `str` (ADR-raw-sinks-1 D18, #2694).
+fn text_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+    let name = words.resolve(ty.name)
+    return ty.generics.is_empty() && (name == "String" || name == "str")
 }
 
 fn whole_type(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> bool {

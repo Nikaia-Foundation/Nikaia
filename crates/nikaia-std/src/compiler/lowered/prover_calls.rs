@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct FreeFunction {
     pub params: Vec<String>,
+    pub texts: Vec<bool>,
     pub options: Vec<(String, Expr)>,
     pub can_throw: bool,
     pub whole_result: bool,
@@ -44,13 +45,18 @@ pub(crate) fn free_function(program: &Program, words: &winnow_grammar::InternerC
                 let can_throw = *can_throw; let name = *name;
                 if receiver.is_none() && named_as((name).as_ref(), words, wanted) {
                     #[allow(unused_mut)] let mut params: Vec<String> = vec![];
-                    params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+                    let mut texts: Vec<bool> = vec![];
+                    for arg in args.iter() {
+                        params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()));
+                        texts.push(text_type(&arg.ty, words));
+                    }
                     let mut options: Vec<(String, Expr)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                     for option in config.iter() {
                         params.push(nikaia_std::block::Text::from(words.resolve(option.name).to_string()));
+                        texts.push(text_type(&option.ty, words));
                         options.push((nikaia_std::block::Text::from(words.resolve(option.name).to_string()), option.default.clone()));
                     }
-                    return Some(FreeFunction { params, options, can_throw, whole_result: whole_type((ret_type).as_ref(), words) });
+                    return Some(FreeFunction { params, texts, options, can_throw, whole_result: whole_type((ret_type).as_ref(), words) });
                 }
             },
             _ => { },
@@ -75,13 +81,18 @@ pub(crate) fn own_impl_function(program: &Program, words: &winnow_grammar::Inter
                                 let can_throw = *can_throw; let name = *name;
                                 if (receiver.is_some()) == with_receiver && named_as((name).as_ref(), words, wanted) {
                                     #[allow(unused_mut)] let mut params: Vec<String> = vec![];
-                                    params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+                                    let mut texts: Vec<bool> = vec![];
+                                    for arg in args.iter() {
+                                        params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()));
+                                        texts.push(text_type(&arg.ty, words));
+                                    }
                                     let mut options: Vec<(String, Expr)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                                     for option in config.iter() {
                                         params.push(nikaia_std::block::Text::from(words.resolve(option.name).to_string()));
+                                        texts.push(text_type(&option.ty, words));
                                         options.push((nikaia_std::block::Text::from(words.resolve(option.name).to_string()), option.default.clone()));
                                     }
-                                    return Some(FreeFunction { params, options, can_throw, whole_result: whole_type((ret_type).as_ref(), words) });
+                                    return Some(FreeFunction { params, texts, options, can_throw, whole_result: whole_type((ret_type).as_ref(), words) });
                                 }
                             },
                             _ => { },
@@ -108,6 +119,11 @@ pub(crate) fn arguments_in_order(function: &FreeFunction, args: &[Expr], config:
 pub(crate) fn named_as(named: Option<&winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, name: &str) -> bool {
     let symbol = match named { Some(__nikaia_value) => __nikaia_value, None => return false };
     words.resolve(*symbol) == name
+}
+
+pub(crate) fn text_type(ty: &Type, words: &winnow_grammar::InternerContext) -> bool {
+    let name = words.resolve(ty.name);
+    ty.generics.is_empty() && (name == "String" || name == "str")
 }
 
 pub(crate) fn whole_type(ty: Option<&Type>, words: &winnow_grammar::InternerContext) -> bool {
@@ -1030,7 +1046,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_68883 = nikaia_std::tether::Keep::new();
+        let __keep_69810 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

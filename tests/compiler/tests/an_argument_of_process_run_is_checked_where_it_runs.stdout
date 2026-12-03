@@ -1,0 +1,20 @@
+-- operands
+exit 0
+plain
+plain
+plain
+plain
+still plain
+plain
+plain plain
+NK1308 warnings 6, errors 0
+-- options
+exit 0
+listed: an argument of process::run that the program may read as an option: -n
+handed: an argument of process::run that the program may read as an option: -rf
+each: an argument of process::run that the program may read as an option: -rf
+lent: an argument of process::run that the program may read as an option: -rf
+still -rf
+caught: an argument of process::run that the program may read as an option: /G:file
+bound: an argument of process::run that the program may read as an option: --x
+NK1308 warnings 6, errors 0
