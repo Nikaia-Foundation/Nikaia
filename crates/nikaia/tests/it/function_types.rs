@@ -724,7 +724,8 @@ fn main() throws {
 }
 "#;
     assert!(
-        lowered(source).contains("Kept<dyn Fn(&str) -> i64>"),
+        lowered(source)
+            .contains("Kept<dyn Fn(&str) -> i64 + std::marker::Send + std::marker::Sync>"),
         "{}",
         lowered(source)
     );
