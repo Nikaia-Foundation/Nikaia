@@ -214,7 +214,8 @@ fn join(
     let checked = match checked {
         Some(checked) => checked,
         None => {
-            computed = Ledger::infer_package_checked(package, library).1;
+            // On every core (#3112): a package's join infers it again.
+            computed = super::infer_package_with(package, &[], library, true, false).1;
             &computed
         }
     };
