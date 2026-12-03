@@ -3323,6 +3323,45 @@ fn check_core_stmt_tail_unused(mut state: CheckState, body: ref Block) sync {
     }
 }
 
+/// **The `catch`es at an unused tail drop their values** (#3127): the
+/// tail of a lambda that hands nothing back, through its blocks and the
+/// arms of its `if` and `match`, as `check_core_stmt_value_unused` walks a
+/// function's, marking nothing else.
+fn check_core_stmt_tail_catches_unused(mut state: CheckState, body: ref Block) sync {
+    let count = body.stmts.len() as i64
+    if count == 0 {
+        return
+    }
+    match body.stmts[count - 1].node {
+        Stmt::Expr(value) => check_core_stmt_catch_unused(state, value),
+        else => {},
+    }
+}
+
+/// A value of a lambda's unused tail: a `catch` there drops its value.
+fn check_core_stmt_catch_unused(mut state: CheckState, value: ref Expr) sync {
+    match check_peeled(value) {
+        Expr::Block(block, _) => check_core_stmt_tail_catches_unused(state, block),
+        Expr::If { then_branch, else_branch, .. } => {
+            check_core_stmt_tail_catches_unused(state, then_branch)
+            if else_branch != null {
+                let otherwise: ref Block = else_branch ?? then_branch
+                check_core_stmt_tail_catches_unused(state, otherwise)
+            }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms {
+                check_core_stmt_catch_unused(state, arm.body)
+            }
+        },
+        Expr::TryCatch { .. } => {
+            state.discarded.insert(id_of(value) as i64)
+            state.discarded.insert(id_of(check_peeled(value)) as i64)
+        },
+        else => {},
+    }
+}
+
 /// A value of an unused tail: what it makes is dropped (#2588).
 fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
     match check_peeled(value) {
@@ -3338,6 +3377,13 @@ fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
             for arm in arms {
                 check_core_stmt_value_unused(state, arm.body)
             }
+        },
+        // **A `catch` at an unused tail drops its value** (#3127), as one
+        // used as a statement does (#885): its block's tail is not asked
+        // for the guarded type.
+        Expr::TryCatch { .. } => {
+            state.discarded.insert(id_of(value) as i64)
+            state.discarded.insert(id_of(check_peeled(value)) as i64)
         },
         else => {
             if check_core_expr_makes_a_value(value) {

@@ -1718,7 +1718,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         }
         return answers;
     }
-    if !answers.is_unknown() && value.text() != "()" { state.expect_type(world, &value.owned(), &answers, span, "catch", &mut |found, wanted| { format!("This `catch` hands back `{}`, but the value it guards is `{}`.", found, wanted) }); }
+    if !answers.is_unknown() { state.expect_type(world, &value.owned(), &answers, span, "catch", &mut |found, wanted| { format!("This `catch` hands back `{}`, but the value it guards is `{}`.", found, wanted) }); }
     Ty::Unknown
 }
 

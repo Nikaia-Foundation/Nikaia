@@ -1376,6 +1376,15 @@ fn check_core_ops_a_fn(declared: ref Ty?) -> bool sync {
     }
 }
 
+/// A declared function type with no `-> R`: its lambda hands nothing back.
+fn check_core_ops_hands_back_nothing(declared: ref Ty?) -> bool sync {
+    let ty: ref Ty = declared ?? return false
+    return match ty {
+        Ty::Fn { result, .. } => result == null,
+        else => false,
+    }
+}
+
 /// What a declared function type allows the lambda it names (ADR-277 D2):
 /// none where no function type is declared.
 fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
@@ -1439,6 +1448,11 @@ fn check_core_ops_closure[H: CheckHost](mut state: CheckState, world: ref CheckW
         state.flow.guarded = null
     }
     let outer = check_core_lambda_enter(state)
+    // **A `catch` at the tail of a lambda that hands nothing back** drops its
+    // value (#3127), as one at such a function's tail does.
+    if check_core_ops_hands_back_nothing(declared) {
+        check_core_stmt_tail_catches_unused(state, body)
+    }
     let walked = check_core_block(state, world, host, body)
     // **A map's read as its last value is copied out** (#997), as a lambda's
     // handed to a call is.
