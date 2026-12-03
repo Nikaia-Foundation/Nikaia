@@ -318,9 +318,10 @@ fn a_package_without_tests_says_so() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **Both settings, run again, build nothing again** (ADR-269 D12): both
-/// `user-pool` settings run the one test build (ADR-threads-v1 D1), so the first
-/// run lowers it once and the second finds it fresh.
+/// **Both settings, run again, build nothing again** (ADR-269 D12): the test
+/// build at `no` and at `yes` each keep a directory and a name of their own, so
+/// neither makes the other stale. While they shared one, every run lowered and
+/// compiled both again.
 #[test]
 fn both_settings_run_again_build_nothing_again() {
     let dir = a_project(
@@ -354,7 +355,7 @@ fn both_settings_run_again_build_nothing_again() {
     assert_eq!(
         lowered("first.log"),
         1,
-        "the first run lowers the one test build both settings run (ADR-threads-v1 D1)"
+        "the first run lowers the test build once: a program is built once, the settings (user-pool) only run it"
     );
     assert_eq!(lowered("second.log"), 0, "the second run finds both fresh");
     std::fs::remove_dir_all(&dir).ok();

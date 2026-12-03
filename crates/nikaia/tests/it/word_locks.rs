@@ -65,9 +65,9 @@ const PROGRAM: &str = "fn bump(c: SharedMut[i64], by: i64) {\n\
     \x20   println(f\"{hits.get()} {a.get()} {b.get()} {p.get()} {big.get()} {total.get()}\")\n\
     }\n";
 
-/// **D1: the rows.** A word that crosses is a word, and a value passed to a
-/// function takes the function's parameter with it. There is one build
-/// (ADR-threads-v1 D1), so no setting lowers the cheap shape for every value.
+/// **D1: the rows.** A program is built once (ADR-threads-v1 D1): a word
+/// that crosses is a word, and a value passed to a function takes the
+/// function's parameter with it.
 #[test]
 fn a_crossing_word_is_a_word_and_the_rest_keep_their_lock() {
     let rust = lowered(PROGRAM, Build::default());
