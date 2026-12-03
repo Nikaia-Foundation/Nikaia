@@ -10,7 +10,7 @@
 //     curl localhost:8080/who             you asked localhost:8080
 //     curl -d hello localhost:8080/       you sent 5 bytes
 //     curl localhost:8080/source          this file, which the program never reads
-//     curl localhost:8080/refreshed       how often the refresher ran
+//     curl localhost:8080/refreshed       how often the refresher started
 //     curl localhost:8080/crash           the refresher crashes, and is restarted
 //     curl localhost:8080/crashes         how often it did
 //     curl localhost:8080/elsewhere       not found
@@ -25,7 +25,6 @@ use http
 use std::cli
 use std::fs
 use std::supervisor
-use std::time
 
 fn main() throws {
     // An address may be given as an argument. Port `0` picks any free port,
@@ -33,9 +32,10 @@ fn main() throws {
     // every restart is lent the same text, and nothing copies it.
     let at = cli::args().nth(1) ?? "127.0.0.1:8080"
 
-    // What the two children share: how often the refresher ran, and how often
-    // it was asked to crash and did. A `SharedMut` is changed only through its
-    // methods.
+    // What the two children share: how often the refresher started, and how
+    // often it was asked to crash and did. A `SharedMut` is changed only
+    // through its methods, and `wait_until` waits until one of them changes it
+    // so that a test holds.
     let refreshed = SharedMut(0)
     let asked = SharedMut(0)
     let crashed = SharedMut(0)
@@ -49,16 +49,14 @@ fn main() throws {
 }
 
 // A cache refresher, standing for any work a server does beside answering:
-// it counts its rounds, and crashes when it is asked to.
+// it counts its starts, and crashes when it is asked to. Until then it waits,
+// and holds no lock while it does (ADR-281 D39).
 fn refresh(refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[i64]) {
-    while true {
-        time::sleep(20.millis())
-        if asked.get() > crashed.get() {
-            crashed.update fn(mut v) { v += 1 }
-            panic("the refresher was asked to crash")
-        }
-        refreshed.update fn(mut v) { v += 1 }
-    }
+    refreshed.update fn(mut v) { v += 1 }
+    let seen = crashed.get()
+    asked.wait_until fn(v) { v > seen }
+    crashed.update fn(mut v) { v += 1 }
+    panic("the refresher was asked to crash")
 }
 
 fn serve(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[i64]) throws {
@@ -85,9 +83,14 @@ fn serve(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: 
             let rounds = refreshed.get()
             return http::Response::text(f"{rounds}")
         }
+        // The answer waits for the restart: the refresher starts once more
+        // than it was asked to crash, so a count above the asks means it
+        // crashed and runs again.
         if path == "/crash" {
             asked.update fn(mut v) { v += 1 }
-            return http::Response::text("the refresher will crash")
+            let asks = asked.get()
+            refreshed.wait_until fn(v) { v > asks }
+            return http::Response::text("the refresher crashed and was restarted")
         }
         if path == "/crashes" {
             let times = crashed.get()

@@ -774,7 +774,7 @@ fn door_at(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_of:
         Expr::MethodCall { receiver, method, .. } => {
             let door = names.resolve(method).clone()
             let write = door == "set" || door == "update"
-            if write || door == "get" || door == "access" {
+            if write || door == "get" || door == "access" || door == "wait_until" {
                 let on = match receiver {
                     Expr::Variable(name, _) => names.resolve(name).clone(),
                     else => "",
@@ -791,7 +791,7 @@ fn door_at(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_of:
         }
         Expr::SafeMethod { method, .. } => {
             let door = names.resolve(method).clone()
-            if door == "set" || door == "update" || door == "get" || door == "access" {
+            if door == "set" || door == "update" || door == "get" || door == "access" || door == "wait_until" {
                 doors.other = true
             }
         }

@@ -5237,6 +5237,16 @@ sync = "sync(f)"
 locks = true
 signature = "[T, R](self: ref Locked[T], f: fn(ref T) -> R) -> R"
 
+# **Pause until the block answers `true` of the value** (ADR-281 D39). Each try
+# reads as `access` does, and nothing is held while the task waits: a door that
+# changes the value wakes it to ask again.
+[fn."Locked::wait_until"]
+pub = true
+panics = true
+touches = ["lock read"]
+locks = true
+signature = "[T](self: ref Locked[T], until: fn(ref T) -> bool)"
+
 # **Where locked data changes** (D2). The old value goes in by value and the new
 # one comes back, so no handle into the inside ever exists - and `old` is an
 # ordinary immutable parameter, which is why no lambda in this language is handed
@@ -5336,6 +5346,16 @@ touches = ["lock read"]
 sync = "sync(f)"
 locks = true
 signature = "[T, R](self: ref SharedMut[T], f: fn(ref T) -> R) -> R"
+
+# **Pause until the block answers `true` of the value** (ADR-281 D39). Each try
+# reads as `access` does, and nothing is held while the task waits: a door that
+# changes the value wakes it to ask again.
+[fn."SharedMut::wait_until"]
+pub = true
+panics = true
+touches = ["lock read"]
+locks = true
+signature = "[T](self: ref SharedMut[T], until: fn(ref T) -> bool)"
 
 # Change what this value holds: the old one goes in and the new one comes back.
 #

@@ -2039,7 +2039,7 @@ fn sharing_method(call: ref Expr, asked: ref Asked, holes_of: fn(ref Expr) -> Ve
 /// The lambda parameter of `h.update fn(mut v) { … }` or `h.access fn(v) {
 /// … }` on a named `SharedMut[T]` or `Locked[T]`, and its type `T`.
 fn door_opened(method: ref String, receiver: ref Expr, args: ref Vec[Expr], asked: ref Asked, walk: ref SharingWalk) -> (String, Ty)? {
-    if (method != "update" && method != "access") || args.len() != 1 {
+    if (method != "update" && method != "access" && method != "wait_until") || args.len() != 1 {
         return null
     }
     let handle = named_handle(receiver, asked.names, walk.scope) ?? return null
