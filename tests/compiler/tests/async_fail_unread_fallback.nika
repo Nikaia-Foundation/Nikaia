@@ -3,6 +3,8 @@
 // for a statement task, a binding nothing names and a child handle never
 // joined alike, and the group ends with its value. A deadline binds the task
 // inside its fallback, which stands in for `task::TimedOut` too (D16).
+// The failing tasks run on the pool at `user-parallelism = yes` (D20, #3044),
+// so each waits its turn and the group's own line is printed after its end.
 use std::time
 
 enum Bad { Oops(i64) }
@@ -21,23 +23,28 @@ fn work(n: i64) -> i64 throws {
 	return n
 }
 
+fn staggered(n: i64) -> i64 throws {
+	time::sleep(((n - 6) * 40).millis())
+	return work(n)
+}
+
 fn run() -> i64 throws {
 	let n = async {
-		async work(7) catch {
+		async staggered(7) catch {
 			println(f"statement fallback: {error}")
 			0
 		}
-		let _unread = async work(8) catch {
+		let _unread = async staggered(8) catch {
 			println(f"binding fallback: {error}")
 			0
 		}
-		let _h = async(handle) fn { work(9) } catch {
+		let _h = async(handle) fn { staggered(9) } catch {
 			println(f"handle fallback: {error}")
 			0
 		}
-		println("the group's statements run on")
 		1
 	}
+	println("the group's statements run on")
 	return n
 }
 

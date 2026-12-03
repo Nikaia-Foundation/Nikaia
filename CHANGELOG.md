@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1592] — 2026-12-03
+
+**async: a task that never pauses runs on the pool also with ?, throw, self, a fallback, a deadline, a hold or a deferral (ADR-async-v7 D20) (#3044)**
+- A task that never pauses runs on the pool beside the main line also where its body fails (`?`, `throw`), reads `self`, has a fallback, a deadline, a deferred start or a fallback its handle holds; its outcome is the one it has in place (ADR-async-v7 D20).
+
 ## [0.0.1591] — 2026-12-03
 
 **checker: a catch fallback of `()` where the value is used is refused (NK1103) (#3127)**
