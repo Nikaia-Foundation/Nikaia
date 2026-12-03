@@ -96,6 +96,15 @@ impl EmitState {
     fn emit_function_body[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, body: ref Block, depth: i64, throws_: bool, returns_value: bool, awaited: ref Vec[winnow_grammar::Symbol], key: ref String, channel: ref String, counts_steps: bool, skip_free_at_exit: bool) sync throws {
         walk.keep_function = key.clone()
         walk.kept_names.clear()
+        // **The result type of the group's function**, where this body is
+        // the body of a pausing group (ADR-async-v7 D21, #3103); a body
+        // written inside it is not.
+        let framed = walk.async_body_ret != null
+        let framing: String = match walk.async_body_ret {
+            null => String(),
+            r => r.clone(),
+        }
+        walk.async_body_ret = null
         let mut locals: collections::BTreeSet[String] = collections::BTreeSet()
         let known = host.known_nonnegative(body)
         match known {
@@ -184,6 +193,14 @@ impl EmitState {
             written.push(at as i64)
             at += 1
         }
+        // **Leaving early waits for the tasks started above** (ADR-async-v7
+        // D21, #3103): in a pausing group's body, the statements after one
+        // that declared rests run in a function of their own, so a `throw`, a
+        // `?` or a `return` leaves only it, and the rests are finished before
+        // its outcome leaves the group. Each such function is opened where
+        // the rests' borrows are live, so the wait never outlives them.
+        let mut frames: Vec[i64] = []
+        let mut base = rests
         let mut i = 0
         for index in emit_async_moved_order(walk, body, written) {
             let stmt = body.stmts[index]
@@ -212,7 +229,7 @@ impl EmitState {
             self.emit_async_share_before(walk, out, stmt.span.start as i64, inner_pad)
             // **The cells of rests this body declared** (Part I 8.2, #987) are
             // finished after its tail value, before it is handed back.
-            let ending = i == last && walk.async_rests.len() > rests && here.is_value()
+            let ending = i == last && walk.async_rests.len() > base && here.is_value()
             walk.async_keeps = i < last
             if ending {
                 out.push("let __nikaia_rested = { ")
@@ -245,10 +262,18 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64)
             self.emit_view_list_rebinds(out, stmt.span.start as i64)
             out.push("\n")
+            if framed && i < last && walk.async_rests.len() > base {
+                // Its tasks wait in a line of their own, whose cells die
+                // with the function, under the group's.
+                let line = emit_async_line(walk.async_gates)
+                out.push(f"{inner_pad}let __nikaia_rested_{frames.len()} = (async ||{framing} {{ let {line} = nikaia_std::task::Waiting::within(&{line});\n")
+                frames.push(base)
+                base = walk.async_rests.len()
+            }
             i += 1
         }
         walk.async_keeps = keeps
-        let finished = emit_stmt_finish_rests(walk, rests, inner_pad)
+        let finished = emit_stmt_finish_rests(walk, base, inner_pad)
         out.push(finished)
         if finished != "" && tail.is_value() {
             out.push(f"{inner_pad}__nikaia_rested\n")
@@ -258,6 +283,12 @@ impl EmitState {
         }
         if !returns_value && !leaves {
             out.push(f"{inner_pad}Ok(())\n")
+        }
+        while frames.len() > 0 {
+            let below = frames.pop() ?? break
+            out.push(f"{inner_pad}}})().await;\n")
+            out.push(emit_stmt_finish_rests(walk, below, inner_pad))
+            out.push(f"{inner_pad}__nikaia_rested_{frames.len()}\n")
         }
         out.push(pad)
         out.push("}")

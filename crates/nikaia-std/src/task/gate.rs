@@ -485,6 +485,22 @@ impl<'x> Waiting<'x> {
         }
     }
 
+    /// **The tasks of the same group started further down its body**, in
+    /// the function the emitted code runs that rest of the body in, so a
+    /// `throw`, a `?` or a `return` there waits for the tasks above it
+    /// (ADR-async-v7 D21, #3103): under the same gates as `outer`, whose
+    /// tasks it runs on while it waits; its own cells may die before
+    /// `outer`'s.
+    pub fn within<'y: 'x>(outer: &'x Waiting<'y>) -> Self {
+        Waiting {
+            gates: outer.gates.clone(),
+            outer: Some(outer),
+            parent: outer.parent.clone(),
+            members: RefCell::new(Vec::new()),
+            admitting: RefCell::new(None),
+        }
+    }
+
     /// The tasks of a group inside the gated group of `outer`, in the same
     /// function: each needs a place in every gate around it (D15).
     pub fn nested<'y: 'x>(outer: &'x Waiting<'y>, gate: &Gate) -> Self {
