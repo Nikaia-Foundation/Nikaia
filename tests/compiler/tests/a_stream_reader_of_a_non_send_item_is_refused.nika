@@ -1,9 +1,11 @@
 // A Rust user's reader of a `@stream` entry parses on a thread of its own and
 // sends each item over (ADR-grammar-typed-read-v2 D7, amended 2026-11-08, #1468): an item
 // type that is not `Send` is `NK1345` on the root of the feature that reaches
-// the entry, before rustc runs. A `SharedMut` at one thread is a count around
-// a cell; first the entry holds it in a field, then through a type of its own
-// with the grammar as the root.
+// the entry, before rustc runs. Nikaia builds once and its locks cross a
+// thread (ADR-threads-v1 D1), so the item no Nikaia type makes `!Send` is
+// refused for what the reader also needs: each item is sent as a copy, and a
+// `SharedMut` has none. First the entry holds it in a field, then through a
+// type of its own with the grammar as the root.
 use std::env
 use std::fs
 use std::process

@@ -665,7 +665,7 @@ impl<'a> Checker<'a> {
     // cross a thread only if it may cross any thread. What ADR-312 separates is
     // *which* thread is being talked about - one of ours, or one a library we
     // cannot read may start - and each answer is the same at both settings of
-    // `user_parallelism`, which is all Group B ever asked. `contracts::send` owns
+    // `user-pool`, which is all Group B ever asked. `contracts::send` owns
     // the walk and the reason; these two own the span and the sentence.
     //
     // Both report on `MayNot` and say nothing on `Undecided`, which is

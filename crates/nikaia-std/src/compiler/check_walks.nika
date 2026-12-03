@@ -1,8 +1,8 @@
 // crates/nikaia-std/src/compiler/check_walks.nika
 //
 // **What the checker asks of a block or an expression it walks again**, moved
-// from the compiler's checker (ADR-294, #125, #558, C-5f): the branches of an
-// `overlap` that meet on something (`NK2104`), the names a guard reads inside
+// from the compiler's checker (ADR-294, #125, #558, C-5f): the tasks of an
+// `async` group that meet on something (`NK2104`), the names a guard reads inside
 // a boxed part (ADR-246 D5), what a claim reaches (ADR-269 D3). Each walks with
 // `check_visit.nika` and asks the host for the holes of a literal.
 
@@ -27,44 +27,6 @@ fn check_not_pure_because(contract: ref FnContract) -> String? {
     }
     if contract.touches_a_lock.holds() {
         return "takes a lock"
-    }
-    return null
-}
-
-/// Whether two statements of an `overlap` meet on something, and the verdict
-/// that says so; `null` where either cannot be accounted for or they meet on
-/// nothing.
-fn check_walks_clash(earlier: ref Accounted, later: ref Accounted) -> Verdict? {
-    return match earlier {
-        Accounted::Operation(first) => match later {
-            Accounted::Operation(second) => {
-                let verdict = verdict(first, second)
-                if verdict.is_overlap() {
-                    return null
-                }
-                verdict
-            },
-            else => null,
-        },
-        else => null,
-    }
-}
-
-/// The first binding two branches meet on, where one of them changes it and
-/// the other names it: `(name, both change it)`. `null` for none.
-fn check_walks_shared(changed_by: ref Vec[collections::BTreeSet[String]], mentioned: ref Vec[collections::BTreeSet[String]], i: i64, j: i64) -> (String, bool)? {
-    for name in changed_by[i] {
-        if changed_by[j].contains(name) {
-            return (name.clone(), true)
-        }
-        if mentioned[j].contains(name) {
-            return (name.clone(), false)
-        }
-    }
-    for name in changed_by[j] {
-        if mentioned[i].contains(name) {
-            return (name.clone(), false)
-        }
     }
     return null
 }
@@ -118,8 +80,8 @@ fn check_walks_tasks_in(state: ref CheckState, block: ref Block, group: i64, mut
 /// **Where a child task runs beside the main line** (ADR-async-v7 D11,
 /// D12): from where it starts - an `async(handle)` where it stands, an
 /// `async(deferred)` at its `h.start()` - until the first later statement of
-/// its block that names the handle (its `join()` or `cancel()`), or its
-/// group's end where none does.
+/// its block that names the handle on every path (its `join()` or `cancel()`,
+/// in both branches of an `if`), or its group's end where none does.
 struct CheckWalksWindow {
     span: Span,
     until: i64,
@@ -153,6 +115,101 @@ fn check_walks_named_after(world: ref CheckWorld, block: ref Block, at: i64, nam
         index += 1
     }
     return count
+}
+
+/// The first statement of `block` after `at` that names one of `names` on
+/// every path through it, the block's length where none does: a handle
+/// joined or cancelled in one branch of an `if` stays live on the other, so
+/// that statement does not end the window (ADR-async-v7 D11, #3143). The
+/// window ends at an `if` whose branches all name it, or a `match` whose
+/// arms all do, the way `NK2109` merges paths.
+fn check_walks_taken_after(world: ref CheckWorld, block: ref Block, at: i64, names: ref Vec[String]) -> i64 {
+    let count = block.stmts.len() as i64
+    let mut index = 0
+    for stmt in block.stmts {
+        if index > at && check_walks_stmt_takes(world, stmt.node, names) {
+            return index
+        }
+        index += 1
+    }
+    return count
+}
+
+/// Whether `stmt` names one of `names` on every path through it.
+fn check_walks_stmt_takes(world: ref CheckWorld, stmt: ref Stmt, names: ref Vec[String]) -> bool {
+    return match stmt {
+        Stmt::Let { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Comptime { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Expr(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Emit(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Assign { target, value, .. } => check_walks_expr_takes(world, target, names) || check_walks_expr_takes(world, value, names),
+        Stmt::Return(value) => check_walks_expr_takes(world, value ?? return false, names),
+        // A loop's body may run no time at all.
+        Stmt::For { iter, .. } => check_walks_expr_takes(world, iter, names),
+        Stmt::While { cond, .. } => check_walks_expr_takes(world, cond, names),
+        Stmt::Break => false,
+        Stmt::Continue => false,
+    }
+}
+
+/// Whether some statement of `block` names one of `names` on every path.
+fn check_walks_block_takes(world: ref CheckWorld, block: ref Block, names: ref Vec[String]) -> bool {
+    for stmt in block.stmts {
+        if check_walks_stmt_takes(world, stmt.node, names) {
+            return true
+        }
+    }
+    return false
+}
+
+/// Whether `expr` names one of `names` on every path through it: an `if`
+/// only where its condition does or both branches do, a `match` where its
+/// value or every arm does, a `catch` and a `??` by what they guard.
+fn check_walks_expr_takes(world: ref CheckWorld, expr: ref Expr, names: ref Vec[String]) -> bool {
+    match expr {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            if check_walks_expr_takes(world, cond, names) {
+                return true
+            }
+            let other = else_branch ?? return false
+            return check_walks_block_takes(world, then_branch, names) && check_walks_block_takes(world, other, names)
+        },
+        Expr::Match { value, arms, .. } => {
+            if check_walks_expr_takes(world, value, names) {
+                return true
+            }
+            if arms.len() == 0 {
+                return false
+            }
+            for arm in arms {
+                if !check_walks_expr_takes(world, arm.body, names) {
+                    return false
+                }
+            }
+            return true
+        },
+        Expr::Block(inner, _) => return check_walks_block_takes(world, inner, names),
+        Expr::TryCatch { expr: guarded, .. } => return check_walks_expr_takes(world, guarded, names),
+        Expr::Coalesce { value, .. } => return check_walks_expr_takes(world, value, names),
+        else => {},
+    }
+    let children = check_visit_children(expr)
+    if children.len() == 0 {
+        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+        names_in(expr, world.words, seen)
+        for name in names {
+            if seen.contains(name) {
+                return true
+            }
+        }
+        return false
+    }
+    for child in children {
+        if check_walks_expr_takes(world, child, names) {
+            return true
+        }
+    }
+    return false
 }
 
 /// Whether a statement is the plain `h.start()` of the handle `names` binds.
@@ -205,19 +262,20 @@ fn check_walks_child_window(world: ref CheckWorld, block: ref Block, id: u32) ->
             at += 1
             continue
         }
-        let late = check_walks_named_after(world, block, at, names)
         if !(deferred ?? false) {
             let here = world.here.spans.get(id) ?? return null
+            let late = check_walks_taken_after(world, block, at, names)
             let mut until: i64 = 4611686018427387904
             if late < count {
                 until = block.stmts[late].span.start as i64
             }
             return CheckWalksWindow { span: Span { start: here.start, end: here.end }, until: until }
         }
+        let late = check_walks_named_after(world, block, at, names)
         if late >= count || !check_walks_starts_the_handle(world, block.stmts[late].node, names) {
             return null
         }
-        let after = check_walks_named_after(world, block, late, names)
+        let after = check_walks_taken_after(world, block, late, names)
         let mut until: i64 = 4611686018427387904
         if after < count {
             until = block.stmts[after].span.start as i64
@@ -622,64 +680,6 @@ impl CheckState {
         return local.ty.clone()
     }
 
-    /// **The branches of an `overlap` meet on nothing** (`NK2104`, ADR-292 D2):
-    /// a branch that binds is refused on its own, and two that depend on each
-    /// other are refused at the later one - one finding per branch.
-    fn branches_meet_on_nothing(ref mut self, world: ref CheckWorld, block: ref Block, changed_by: ref Vec[collections::BTreeSet[String]]) sync {
-        for stmt in block.stmts {
-            match stmt.node {
-                Stmt::Let { names, .. } => {
-                    let mut bound: Vec[String] = []
-                    for name in names {
-                        bound.push(world.words.resolve(name).clone())
-                    }
-                    let name = bound.join("`, `")
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: "NK2104", message: f"A branch of an `overlap` can't declare `{name}`.", notes: ["Each statement in the block runs as its own branch, and the block's value is their results in the order they're written."], help: f"Take the value from the block instead: `let ({name}, …) = overlap {{ … }}`.", labels: [], edit: null })
-                },
-                else => {},
-            }
-        }
-        // **A branch runs beside the others** (ADR-292 D11): a failure in it
-        // is the block's to combine, and what the others did has run by then,
-        // so it is no reason to leave the branch unaccounted for - a `println`
-        // that can fail (ADR-392) still writes stdout.
-        let mut operations: Vec[Accounted] = []
-        for stmt in block.stmts {
-            operations.push(accounted_beside(stmt.node, world.words, Walking { own: world.own, library: world.library, into: Going::Ours }))
-        }
-        let mut mentioned: Vec[collections::BTreeSet[String]] = []
-        for stmt in block.stmts {
-            let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-            match stmt.node {
-                Stmt::Expr(value) => names_in(value, world.words, names),
-                Stmt::Let { value, .. } => names_in(value, world.words, names),
-                else => {},
-            }
-            mentioned.push(names)
-        }
-        for i in 0..<operations.len() {
-            for j in (i + 1)..<operations.len() {
-                let shared = check_walks_shared(changed_by, mentioned, i, j)
-                if shared != null {
-                    let (name, both) = shared ?? ("", false)
-                    let note = if both { f"Both change `{name}`." } else { f"One changes `{name}`, and the other reads it." }
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: block.stmts[j].span.clone(), code: "NK2104", message: "These two branches can't run at the same time.", notes: [note, "`overlap` runs its branches at once, so a binding one changes can't be touched by the other."], help: "If they should run in order, write them as ordinary statements.", labels: [], edit: null })
-                    break
-                }
-                let clash = check_walks_clash(operations[i], operations[j])
-                if clash != null {
-                    let verdict = clash ?? Verdict::NotAccountedFor
-                    let why = capitalised(verdict.why())
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: block.stmts[j].span.clone(), code: "NK2104", message: "These two branches can't run at the same time.", notes: [f"{why}.", "`overlap` runs its branches at once, so they can't depend on each other."], help: "If they should run in order, write them as ordinary statements.", labels: [], edit: null })
-                    // One finding per branch: a branch that meets two others has
-                    // one thing wrong with it, and three messages about it is
-                    // the same mistake told three times.
-                    break
-                }
-            }
-        }
-    }
-
     /// **The tasks of one `async` group meet on nothing** (ADR-async-v7 D7):
     /// two that run at the same time - the later one starts before the
     /// earlier one is waited for - may not share a resource one of them
@@ -930,7 +930,6 @@ fn check_walks_form(expr: ref Expr) -> String {
         Expr::Spawn { .. } => "starts a task",
         Expr::Async(_, _, _, _) => "starts a task",
         Expr::Select(_, _, _, _, _, _) => "waits in a `select`",
-        Expr::Overlap(_, _) => "runs an `overlap`",
         Expr::Dsl { .. } => "runs a `dsl` block",
         Expr::Asm { .. } => "runs `unsafe` code",
         Expr::Unsafe(_, _) => "runs `unsafe` code",

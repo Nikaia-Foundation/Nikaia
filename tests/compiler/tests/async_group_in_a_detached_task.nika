@@ -1,5 +1,5 @@
 // A detached task whose body holds a group builds and runs at both
-// settings: at `yes` it runs on one worker of the pool to its end (#2830,
+// settings: on a larger pool it runs on one worker of the pool to its end (#2830,
 // ADR-async-v7 D20).
 enum Failed { Missing }
 

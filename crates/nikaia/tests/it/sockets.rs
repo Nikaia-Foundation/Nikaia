@@ -78,21 +78,21 @@ fn build(dir: &Path, source: &str, flags: &[&str]) -> PathBuf {
     binary
 }
 
-/// **Both ends, at both settings of `user_parallelism`**, and the same output
+/// **Both ends, at both settings of `user-pool`**, and the same output
 /// from each.
 ///
 /// That is the claim the switch rests on (Part I 1.2) and the one a socket
 /// could quietly break: `accept` gives the thread up rather than holding it, so
 /// a program that waits for a connection and then makes one is a program that
-/// deadlocks the moment the wait is a block. At `no` there is one thread and it
+/// deadlocks the moment the wait is a block. At `user-pool = 1` there is one thread and it
 /// is the same answer.
 #[test]
 fn a_program_binds_a_socket_and_both_ends_talk() {
     let mut said = Vec::new();
-    for switch in ["no", "yes"] {
+    for switch in ["1", "default"] {
         let dir = common::scratch_dir(&format!("sockets-{switch}"));
-        let binary = build(&dir, BOTH_ENDS, &["--user-parallelism", switch]);
-        let out = Command::new(&binary)
+        let binary = build(&dir, BOTH_ENDS, &[]);
+        let out = common::at_pool(&mut Command::new(&binary), switch)
             .current_dir(&dir)
             .output()
             .expect("run the compiled program");
@@ -228,15 +228,11 @@ fn ask(stream: &mut std::net::TcpStream, what: &[u8]) -> Vec<u8> {
 /// first one's connection is still waiting.
 #[test]
 fn net_serve_runs_each_connection_in_a_task_of_its_own() {
-    for switch in ["no", "yes"] {
+    for switch in ["1", "default"] {
         let dir = common::scratch_dir(&format!("serve-{switch}"));
         let address = free_address();
-        let binary = build(
-            &dir,
-            &SERVED.replace("ADDRESS", &address),
-            &["--user-parallelism", switch],
-        );
-        let mut server = Command::new(&binary)
+        let binary = build(&dir, &SERVED.replace("ADDRESS", &address), &[]);
+        let mut server = common::at_pool(&mut Command::new(&binary), switch)
             .current_dir(&dir)
             .stderr(std::process::Stdio::null())
             .spawn()

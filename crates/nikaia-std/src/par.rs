@@ -2,7 +2,7 @@
 //! ([ADR-235](../../../docs/specification/adr/adr-235.md), Part II 12.6).
 //!
 //! A `Par[T]` has `Seq[T]`'s surface, and this is that surface over rayon at
-//! `user_parallelism = yes`; at `no` the compiler writes the list's own
+//! a `user-pool` above 1; at `no` the compiler writes the list's own
 //! `iter()` and nothing here is used. So a program means the same at both
 //! settings: `collect` keeps the list's order, `count` counts in `usize` as
 //! `Iterator::count` does, and what the lambda may do - not change a name
@@ -61,7 +61,7 @@ pub fn iter_in_pieces<T: Sync>(
 /// **The options a grammar's `par_fold` names after its `;`**
 /// ([ADR-372](../../../docs/specification/adr/adr-372.md) D6, Part II 10.7),
 /// checked where they are made: a `limit:` or `piece:` below 1 is a panic
-/// at both settings of `user_parallelism`, and at `no` that is all they do.
+/// at every `user-pool`, and at `no` that is all they do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FoldOptions {
     /// D5: whether the pieces' results are merged in input order.
@@ -90,7 +90,7 @@ impl FoldOptions {
     }
 }
 
-/// A list's own walk at `user_parallelism = no`, where `piece:` is read and
+/// A list's own walk at `user-pool = 1`, where `piece:` is read and
 /// does nothing but be checked (ADR-372 D7).
 #[track_caller]
 pub fn pieced<I>(walk: I, piece: i64) -> I {
@@ -142,7 +142,7 @@ pub fn in_place<A, T, F: FnOnce(&mut A, T)>(acc: &mut A, x: T, f: F) {
 }
 
 /// **The fold of a walk that is not on every core** - a list's own `iter()` at
-/// `user_parallelism = no` (ADR-372 D7): one accumulator, every element in
+/// `user-pool = 1` (ADR-372 D7): one accumulator, every element in
 /// order, `merge` never called. The options are checked and do nothing else.
 pub trait SeqFold: Iterator + Sized {
     /// `fold(init, step, merge; order:, limit:)`, sequentially.
@@ -277,7 +277,7 @@ pub fn gated<'a, T: Sync, A>(
     )
 }
 
-/// [`gated`] at `user_parallelism = no` (ADR-372 D7): the list's own walk,
+/// [`gated`] at `user-pool = 1` (ADR-372 D7): the list's own walk,
 /// in order on this thread; the options are checked, and once the deadline
 /// has passed no element starts and the walk ends with `task::TimedOut`.
 #[track_caller]
@@ -305,7 +305,7 @@ pub fn gated_in_order<I: Iterator, A>(
     }
 }
 
-/// A list's own walk under a deadline, at `user_parallelism = no`.
+/// A list's own walk under a deadline, at `user-pool = 1`.
 pub struct InOrder<I> {
     walk: I,
     deadline: Option<Instant>,
@@ -348,7 +348,7 @@ impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<
 /// element, at most `limit` at once, polled on the thread that awaits the
 /// call until each has ended, and their results in input order, whatever
 /// order they end in. The call is their group (D4): it returns when every
-/// one has ended, and `user_parallelism` changes the duration only (D25).
+/// one has ended, and `user-pool` changes the duration only (D25).
 ///
 /// The platform part of such a step, and the whole of it here: polling
 /// futures is the language below's, and this is the one call that does it.
@@ -494,7 +494,7 @@ pub fn listed<I: IntoIterator>(walk: I) -> Result<Vec<I::Item>, crate::task::Tim
 /// order is the call's, and each later one joins its `secondary` list, in
 /// input order. The list of the others grows on the failure path alone (D28).
 /// The lowering writes it around a `collect` of the walk, and around a
-/// `for_each` gathered into `()`s; at `user_parallelism = no` over the list's
+/// `for_each` gathered into `()`s; at `user-pool = 1` over the list's
 /// own `iter()`, so both settings mean the same.
 pub fn kept_failures<C: FromIterator<T>, T, E: crate::error::Joined>(
     items: impl IntoIterator<Item = Result<T, E>>,
@@ -684,7 +684,7 @@ pub fn pieces<'a, B: AsRef<[u8]> + ?Sized>(
     )
 }
 
-/// [`pieces`] at `user_parallelism = no` (ADR-372 D7): the same pieces, in
+/// [`pieces`] at `user-pool = 1` (ADR-372 D7): the same pieces, in
 /// order, on this thread.
 #[track_caller]
 pub fn pieces_in_order<'a, B: AsRef<[u8]> + ?Sized>(

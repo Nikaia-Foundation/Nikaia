@@ -799,7 +799,7 @@ fn text_named(bytes: Vec<u8>, what: impl FnOnce() -> String) -> Result<String, c
 /// for the pair** - the cost §8.4 measured at ~46 µs for a pair on the pool and
 /// could not remove with any user-space vehicle.
 ///
-/// It is available at `user_parallelism = no`, and that is not a loophole: the
+/// It is available at `user-pool = 1`, and that is not a loophole: the
 /// two reads are `std`'s own operations and nothing the *user* wrote runs
 /// concurrently ([ADR-037](../../../docs/specification/adr/adr-037.md) D2,
 /// [ADR-016](../../../docs/specification/adr/adr-016.md) D3).

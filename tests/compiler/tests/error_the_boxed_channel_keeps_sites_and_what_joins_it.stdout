@@ -6,23 +6,39 @@ boom
 joined:
 boom
   raised at load
+  started at main
+  arrived at main
   (no trace; set NIKAIA_TRACE=1 to capture one)
   and then:
   boom
     raised at load
+    started at main
+    arrived at main
 lists:
 boom
   raised at typed_load
+  started at both
+  arrived at both
+  started at main
+  arrived at main
   (no trace; set NIKAIA_TRACE=1 to capture one)
   and then:
   boom
     raised at typed_load
+    started at both
+    arrived at both
   and then:
   boom
     raised at typed_load
+    started at both
+    arrived at both
+    started at main
+    arrived at main
     and then:
     boom
       raised at typed_load
+      started at both
+      arrived at both
 bare:
 no such file or directory: /nonexistent-2188/no-such-file.txt
   (raised below Nikaia; no site recorded)
@@ -30,4 +46,6 @@ no such file or directory: /nonexistent-2188/no-such-file.txt
   and then:
   boom
     raised at load
+    started at main
+    arrived at main
 after

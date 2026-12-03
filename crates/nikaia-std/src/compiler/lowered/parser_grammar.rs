@@ -154,8 +154,6 @@ grammar! {
             -> { }
           | KW_NULL
             -> { }
-          | KW_OVERLAP
-            -> { }
           | KW_PAR_FOLD
             -> { }
           | KW_PUB
@@ -167,8 +165,6 @@ grammar! {
           | KW_SELECT
             -> { }
           | KW_SELF
-            -> { }
-          | KW_SPAWN
             -> { }
           | KW_STRUCT
             -> { }
@@ -313,10 +309,6 @@ grammar! {
             "null" not(ident)
             -> { }
 
-        rule KW_OVERLAP =
-            "overlap" not(ident)
-            -> { }
-
         rule KW_PAR_FOLD =
             "par_fold" not(ident)
             -> { }
@@ -339,10 +331,6 @@ grammar! {
 
         rule KW_SELF =
             "self" not(ident)
-            -> { }
-
-        rule KW_SPAWN =
-            "spawn" not(ident)
             -> { }
 
         rule KW_STRUCT =
@@ -458,13 +446,9 @@ grammar! {
             -> { 0 }
           | KW_NULL
             -> { 0 }
-          | KW_OVERLAP
-            -> { 0 }
           | KW_PUB
             -> { 0 }
           | KW_RETURN
-            -> { 0 }
-          | KW_SPAWN
             -> { 0 }
           | KW_STRUCT
             -> { 0 }
@@ -800,8 +784,6 @@ grammar! {
             -> { }
           | KW_NULL
             -> { }
-          | KW_OVERLAP
-            -> { }
           | KW_PAR_FOLD
             -> { }
           | KW_PUB
@@ -813,8 +795,6 @@ grammar! {
           | KW_SELECT
             -> { }
           | KW_SELF
-            -> { }
-          | KW_SPAWN
             -> { }
           | KW_STRUCT
             -> { }
@@ -959,10 +939,6 @@ grammar! {
             "null" not(ident)
             -> { }
 
-        rule KW_OVERLAP =
-            "overlap" not(ident)
-            -> { }
-
         rule KW_PAR_FOLD =
             "par_fold" not(ident)
             -> { }
@@ -985,10 +961,6 @@ grammar! {
 
         rule KW_SELF =
             "self" not(ident)
-            -> { }
-
-        rule KW_SPAWN =
-            "spawn" not(ident)
             -> { }
 
         rule KW_STRUCT =
@@ -1104,13 +1076,9 @@ grammar! {
             -> { 0 }
           | KW_NULL
             -> { 0 }
-          | KW_OVERLAP
-            -> { 0 }
           | KW_PUB
             -> { 0 }
           | KW_RETURN
-            -> { 0 }
-          | KW_SPAWN
             -> { 0 }
           | KW_STRUCT
             -> { 0 }

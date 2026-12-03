@@ -677,7 +677,6 @@ fn keeps_blocks_in(expr: ref Expr, interner: ref winnow_grammar::InternerContext
         Expr::Block(block, _) => keeps_block(block, interner, holes_of, context, own, library, walk),
         Expr::AsyncGroup(block, _, _, _, _) => keeps_block(block, interner, holes_of, context, own, library, walk),
         Expr::Unsafe(block, _) => keeps_block(block, interner, holes_of, context, own, library, walk),
-        Expr::Overlap(block, _) => keeps_block(block, interner, holes_of, context, own, library, walk),
         Expr::Closure { body, .. } => keeps_block(body, interner, holes_of, context, own, library, walk),
         Expr::Call { func, args, config, .. } => {
             keeps_blocks_in(func, interner, holes_of, context, own, library, walk)

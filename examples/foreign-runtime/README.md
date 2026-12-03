@@ -46,7 +46,7 @@ nikaia run --project examples/foreign-runtime/smuggled
 
 # What the ordering analysis says about a call it knows nothing about.
 nikaia lower examples/foreign-runtime/overlaps/src/main.nika \
-       --overlaps --user-parallelism yes --output /tmp/o.rs
+       --overlaps --output /tmp/o.rs
 ```
 
 `serve` prints:

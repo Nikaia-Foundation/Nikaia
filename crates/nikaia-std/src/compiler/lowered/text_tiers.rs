@@ -3823,7 +3823,6 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
         Expr::Block(block, _) => { late_block(block, leaf, ask, late); },
         Expr::AsyncGroup(block, _, _, _, _) => { late_block(block, leaf, ask, late); },
         Expr::Unsafe(block, _) => { late_block(block, false, ask, late); },
-        Expr::Overlap(block, _) => { late_block(block, false, ask, late); },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
                 match part {
@@ -4529,7 +4528,6 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
             tier_block(block, ask, walk)
         },
         Expr::Unsafe(block, _) => tier_block(block, ask, walk),
-        Expr::Overlap(block, _) => tier_block(block, ask, walk),
         Expr::Closure { body, .. } => {
             let held = match walk.result.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -6619,7 +6617,6 @@ pub(crate) fn tw_lets_expr(expr: &mut Expr, job: &TwLets) {
         Expr::Block(block, _) => { tw_lets_block(&mut *block, job); },
         Expr::AsyncGroup(block, _, _, _, _) => { tw_lets_block(&mut *block, job); },
         Expr::Unsafe(block, _) => { tw_lets_block(&mut *block, job); },
-        Expr::Overlap(block, _) => { tw_lets_block(&mut *block, job); },
         Expr::Closure { body, .. } => { tw_lets_block(&mut *body, job); },
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tw_lets_expr(&mut *body, job); },
         _ => { },
@@ -7729,7 +7726,6 @@ pub(crate) fn hb_ways_out(body: &Block) -> Vec<&Expr> {
             Expr::Block(block, _) => { out.extend(hb_returns_of(block)); },
             Expr::AsyncGroup(block, _, _, _, _) => { out.extend(hb_returns_of(block)); },
             Expr::Unsafe(block, _) => { out.extend(hb_returns_of(block)); },
-            Expr::Overlap(block, _) => { out.extend(hb_returns_of(block)); },
             Expr::If { then_branch, else_branch, .. } => {
                 out.extend(hb_returns_of(then_branch));
                 out.extend(hb_returns_of_maybe((else_branch).as_ref()));

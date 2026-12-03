@@ -647,7 +647,7 @@ int main(void) {
 
 /// **Two of the caller's threads at once** (ADR-284 D1, D2, #113): a handle's
 /// `ref self` methods run together, and the `SharedMut` inside keeps the atomic
-/// count and the crossing lock a library needs at `user_parallelism = no` too.
+/// count and the crossing lock a library needs at `user-pool = 1` too.
 const THREADS_CALLER: &str = r#"#include <pthread.h>
 #include <stdio.h>
 #include "calc.h"

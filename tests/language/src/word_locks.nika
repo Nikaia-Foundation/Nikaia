@@ -1,5 +1,5 @@
 // A `SharedMut` that crosses to a task is a word where it can be (ADR-281 D13,
-// D14): the same values at both settings of `user_parallelism`. Which row a
+// D14): the same values at both pool sizes. Which row a
 // value takes, and what `--sharing` says about it, stays in
 // `crates/nikaia/tests/word_locks.rs`.
 
@@ -11,8 +11,8 @@ pub fn word_locks_published(c: SharedMut[i64]) {
     c.update fn(mut v) { v += 1 }
 }
 
-// D1: the rows, and the same program at both settings. At `no` every value is
-// the cheap shape; at `yes` a word that crosses is a word, and a value passed
+// D1: the rows, and the same program at both settings. At `user-pool = 1` every value is
+// the cheap shape; on a larger pool a word that crosses is a word, and a value passed
 // to a function takes the function's parameter with it.
 test "a crossing word is a word and the rest keep their lock" {
     let hits = SharedMut(0)

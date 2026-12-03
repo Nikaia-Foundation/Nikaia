@@ -561,6 +561,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         };
         if plain_list { state.facts.list_indices.insert(id_of(receiver) as i64); }
     }
+    if name == "reserve" && args.len() == 1 && check_core_method_a_list(&on) { state.facts.list_indices.insert(id_of(receiver) as i64); }
     let bytes = match on {
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
         _ => false,

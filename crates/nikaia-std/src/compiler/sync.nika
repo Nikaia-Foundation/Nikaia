@@ -523,7 +523,7 @@ fn sync_node(seen: ref Vec[Seen], items: ref Vec[Spanned[Item]], code: ref colle
     let mut node = SyncNode { reach: SyncReach { blocked: false, calls: collections::BTreeSet(), through_code: collections::BTreeSet(), pauses_here: false }, site: null, unit: unit }
     for one in seen {
         match one {
-            // An `overlap` and a `select` join on the executor (ADR-292 D16).
+            // A `select` and an `async` group join on the executor (ADR-292 D16).
             Seen::Joins { construct, span } => {
                 node.reach.blocked = true
                 first_site(span, f"an `{construct}` block", node)

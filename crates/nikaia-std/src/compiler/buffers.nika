@@ -564,7 +564,6 @@ fn group_blocks(block: ref Block, mut out: Vec[Block]) {
         match stmt.node {
             Stmt::Expr(value) => match value {
                 Expr::AsyncGroup(inner, _, _, _, _) => out.push(inner.clone()),
-                Expr::Overlap(inner, _) => out.push(inner.clone()),
                 Expr::If { then_branch, else_branch, .. } => {
                     group_blocks(then_branch, out)
                     group_blocks(else_branch ?? continue, out)
@@ -671,7 +670,7 @@ fn keeps_count(item: ref Item, owner: ref String, walk: ref BufferWalk, mut plan
         }
     }
     if function != "main" && call_pauses(ask.own, function) {
-        plan.count_why = f"`{function}` pauses, and at `user_parallelism = yes` a task that awaits it may resume on another thread"
+        plan.count_why = f"`{function}` pauses, and a task that awaits it may resume on another thread"
         return
     }
     // **The names that hold a view of a keep**: the buffers, the places that
@@ -738,7 +737,6 @@ fn returned_outside_tasks(value: ref Expr?, mut out: collections::BTreeSet[i64])
 fn expression_outside_tasks(expr: ref Expr, mut out: collections::BTreeSet[i64]) {
     match expr {
         Expr::Block(block, _) => statements_outside_tasks(block, out),
-        Expr::Overlap(block, _) => statements_outside_tasks(block, out),
         Expr::AsyncGroup(block, _, _, _, _) => statements_outside_tasks(block, out),
         Expr::If { then_branch, else_branch, .. } => {
             statements_outside_tasks(then_branch, out)
@@ -3014,7 +3012,6 @@ fn nested_blocks(expr: ref Expr, at: i64, ask: ref BufferAsk, holes_of: fn(ref E
         Expr::Block(block, _) => nested_arm(at, block, ask, holes_of, unaliased, walk),
         Expr::AsyncGroup(block, _, _, _, _) => nested_keeping_statement(at, block, ask, holes_of, unaliased, walk),
         Expr::Unsafe(block, _) => nested_arm(at, block, ask, holes_of, unaliased, walk),
-        Expr::Overlap(block, _) => nested_keeping_statement(at, block, ask, holes_of, unaliased, walk),
         Expr::Closure { body, .. } => nested_keeping_statement(at, body, ask, holes_of, unaliased, walk),
         Expr::Call { func, args, config, .. } => {
             nested_blocks(func, at, ask, holes_of, unaliased, walk)

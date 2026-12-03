@@ -36,7 +36,7 @@ fn main() throws {
         list = f"{list}{name}\t{at}/src/main.nika\n"
     }
     fs::write("batch.list", tmp, list)
-    let out = process::run("env", [f"NIKAIA_TEST_BATCH={tmp.path().to_text()}/batch.list", "NIKAIA_LOWER_THREADS=1", "CARGO_TERM_QUIET=true", nikaia, "build", "--user-parallelism", "no", "--project", f"{tmp.path().to_text()}/project"])
+    let out = process::run("env", [f"NIKAIA_TEST_BATCH={tmp.path().to_text()}/batch.list", "NIKAIA_LOWER_THREADS=1", "CARGO_TERM_QUIET=true", nikaia, "build", "--project", f"{tmp.path().to_text()}/project"])
     println(f"build exit: {out.code}")
     let said = out.stderr.lines().filter(fn(line) { line.starts_with("error[NK1103]") }).count()
     println(f"refusals said: {said}")

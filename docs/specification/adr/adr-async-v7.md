@@ -711,8 +711,8 @@ starts no task (D9); `NK2112` `limit:` on a form that starts one task (D15);
 (warning) a `par_iter` lambda starts to pause (D32); `NK2120` `async` inside a
 loop's body (D30); `NK2121` a deferred handle not started, or started twice, on
 some path (D12); `NK2122` a child handle that leaves its group (D11). `NK2123`, `NK2124` and `NK2125`
-(warnings) a `spawn`, an `overlap` block and a `task::scope` call, until #991
-removes them (D39). `NK2109`
+were warnings on a `spawn`, an `overlap` block and a `task::scope` call (D39);
+the forms are removed (#991), and the three codes are retired, not reused. `NK2109`
 is asked of a `join(within:)` as D17 says. `NK2113`, `NK2114`, `NK2116` and
 `NK2117` are retired and not reused.
 

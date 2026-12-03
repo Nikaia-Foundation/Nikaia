@@ -86,23 +86,8 @@ pub fn run(name: &str, start_on_pool: bool) {
     );
     finish(outside).expect("read");
 
-    // **Both branches of an `overlap` stay in flight together** - the case D2
-    // as written missed: the first branch finds nothing in flight, because the
-    // second has not started yet.
-    let (a, b) = exec::block_on(async {
-        nikaia_std::task::overlap2(async { io::begin_read(text) }, async {
-            io::begin_read(text)
-        })
-        .await
-    });
-    assert!(
-        !here(&a) && !here(&b),
-        "an overlap's branches were read one after the other"
-    );
-    finish(a).expect("read");
-    finish(b).expect("read");
-
-    // **A `select` arm** is the same question.
+    // **A `select` arm**: every arm stays in flight together - the case D2
+    // as written missed.
     let raced = exec::block_on(async {
         match nikaia_std::task::race2(async { io::begin_read(text) }, std::future::pending::<()>())
             .await

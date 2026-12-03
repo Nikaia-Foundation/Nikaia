@@ -1,5 +1,5 @@
 // A trait method whose body holds a group builds and runs at both
-// settings: at `yes` its head asks no `Send` (#2830, ADR-async-v7 D20).
+// settings: on a larger pool its head asks no `Send` (#2830, ADR-async-v7 D20).
 enum Failed { Missing }
 
 impl Error for Failed {

@@ -661,7 +661,7 @@ pub mod prelude {
     pub use crate::net;
     // **`par::Order` and a fold's default `order:`**
     // ([ADR-372](../../../docs/specification/adr/adr-372.md) D5), and the fold
-    // of three a list's own walk has at `user_parallelism = no` (D7).
+    // of three a list's own walk has at `user-pool = 1` (D7).
     pub use crate::par;
     pub use crate::par::SeqFold as _;
     // **Another program, started and waited for** (ADR-243). Here for `net`'s

@@ -34,7 +34,7 @@ pub mod template;
 use winnow_grammar::Symbol;
 
 use crate::assets::Reads;
-use crate::ast::{Block, Expr, Span, Spanned, Stmt, Type};
+use crate::ast::{Expr, Span, Type};
 use crate::parser::Parsed;
 use crate::refused;
 
@@ -61,9 +61,8 @@ pub fn default_target() -> Target {
     host_target().unwrap_or(Target::X86_64Linux)
 }
 
-/// Whether the user's code may run concurrently, and whether the program
-/// carries the re-entrancy check: `tools/emit_build.nika`.
-pub use nikaia_std::compiler::emit_build::{ReentrancyCheck, UserParallelism};
+/// Whether the program carries the re-entrancy check: `tools/emit_build.nika`.
+pub use nikaia_std::compiler::emit_build::ReentrancyCheck;
 
 /// The build switches together (ADR-037, [ADR-281](../../docs/specification/adr/adr-281.md) D36).
 ///
@@ -72,7 +71,6 @@ pub use nikaia_std::compiler::emit_build::{ReentrancyCheck, UserParallelism};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Build {
     pub target: Target,
-    pub user_parallelism: UserParallelism,
     pub reentrancy_check: ReentrancyCheck,
     /// `--optimization=remove-bounds-checks:on`
     /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
@@ -109,8 +107,8 @@ pub struct Build {
     pub leaves_values: bool,
     /// **A library C calls** (`artifact = "c-library"`,
     /// [ADR-284](../../docs/specification/adr/adr-284.md) D1, D2): its entry
-    /// points may be called from two of the caller's threads at once, whatever
-    /// `user_parallelism` says, so a `Shared` keeps the count the analysis
+    /// points may be called from two of the caller's threads at once, on any
+    /// target, so a `Shared` keeps the count the analysis
     /// gives it - the atomic floor at a public signature or field, the plain
     /// one only where nothing crosses (#113).
     pub called_from_c: bool,
@@ -135,7 +133,6 @@ impl Default for Build {
     fn default() -> Build {
         Build {
             target: default_target(),
-            user_parallelism: UserParallelism::No,
             reentrancy_check: ReentrancyCheck::Yes,
             bounds: crate::bounds::BoundsChecks::Kept,
             overflow: crate::bounds::OverflowChecks::Kept,
@@ -158,10 +155,9 @@ fn switch(thrown: nikaia_std::error::Thrown<nikaia_std::compiler::Refused>) -> a
 }
 
 impl Build {
-    pub fn parse(target: &str, user_parallelism: &str, reentrancy_check: &str) -> Result<Build> {
+    pub fn parse(target: &str, reentrancy_check: &str) -> Result<Build> {
         Ok(Build {
             target: Target::parse(target).map_err(switch)?,
-            user_parallelism: UserParallelism::parse(user_parallelism).map_err(switch)?,
             reentrancy_check: ReentrancyCheck::parse(reentrancy_check).map_err(switch)?,
             bounds: crate::bounds::BoundsChecks::Kept,
             overflow: crate::bounds::OverflowChecks::Kept,
@@ -178,51 +174,35 @@ impl Build {
     }
 
     /// Whether a value may cross a thread the program's own code did not
-    /// start: one of its tasks at `user_parallelism = yes`, or a caller's
-    /// thread for a library C calls.
+    /// start: one of its tasks on a target with threads, where a pool may run
+    /// it (ADR-threads-v1 D1, D2), or a caller's thread for a library C calls.
     pub fn crossings_are_possible(self) -> bool {
-        self.user_parallelism == UserParallelism::Yes || self.called_from_c
-    }
-
-    /// The default machine, with parallelism asked for.
-    pub fn parallel() -> Build {
-        Build {
-            user_parallelism: UserParallelism::Yes,
-            ..Build::default()
-        }
+        self.target.has_threads() || self.called_from_c
     }
 
     /// How the generated driver is asked to cut the input.
     fn parallelism(self) -> String {
-        self.user_parallelism.parallelism(self.target.has_threads())
+        nikaia_std::compiler::emit_build::emit_build_parallelism(self.target.has_threads())
     }
 
     /// **May two pieces of the program's own code run at the same time?**
-    /// (ADR-037 D2.)
+    /// (ADR-037 D2, ADR-threads-v1 D1.)
     ///
-    /// This gates `task::both` and nothing else. `task::both(|| …, || …)` puts
-    /// two user closures on two threads, so it is out at
-    /// `user_parallelism = no` whatever the analysis says - ADR-292 decides
-    /// whether two operations *may* overlap, and this decides whether there is
-    /// anything to overlap them with. A target without threads answers no for
-    /// the second reason: `rayon::join` does not link on `wasm32-unknown`
-    /// (Part III 15.3).
+    /// Yes wherever the target has threads: a program is built once, and how
+    /// many threads run its code is `user-pool`, read when it starts (D2). A
+    /// target without threads runs one worker (D7): `rayon::join` does not
+    /// link on `wasm32-unknown` (Part III 15.3).
     ///
     /// **Not the same question as [`Build::overlaps_operations`]**, and the
-    /// whole of ADR-292 D6 is that difference. "Two pieces of your code at
-    /// once" is forbidden at `no`; "two operations in flight at once" is not,
-    /// and never was - Part I 8.4's runtime has had a second thread at `no`
-    /// since ADR-303 D4, and it is safe precisely because *user code never
-    /// runs there*. What `no` forbids is that anything **you** wrote is in
-    /// flight twice at once (Part I 1.2), which is why the word in
-    /// `user_parallelism` is `user`.
+    /// whole of ADR-292 D6 is that difference: two operations in flight at
+    /// once carry no code the program wrote.
     pub fn overlaps_user_code(self) -> bool {
-        self.user_parallelism.is_concurrent() && self.target.has_threads()
+        self.target.has_threads()
     }
 
     /// **May two operations be in flight at the same time?** (ADR-292 D6.)
     ///
-    /// True at **both** settings of `user_parallelism`, because the vehicle it
+    /// True at every `user-pool`, because the vehicle it
     /// gates carries no code the program wrote: two reads handed to the
     /// runtime are two operations the kernel performs while the program is
     /// suspended at both of them, and `std` is what waits. Nothing of the
@@ -232,7 +212,7 @@ impl Build {
     /// carry a closure (ADR-303).
     ///
     /// What it asks of the build is therefore only whether `std`'s runtime is
-    /// there at all. `user_parallelism` has no say in it; the *target* does.
+    /// there at all. `user-pool` has no say in it; the *target* does.
     pub fn overlaps_operations(self) -> bool {
         self.target.has_runtime()
     }
@@ -413,7 +393,7 @@ pub fn emit_std_against(
 }
 
 /// The same at a given build, for the test that holds the package to lowering
-/// the same at both settings of `user_parallelism` (ADR-002 D4).
+/// the same at every `user-pool` (ADR-002 D4).
 #[allow(clippy::too_many_arguments)]
 pub fn emit_std_items_against_at(
     parsed: &Parsed,
@@ -871,26 +851,6 @@ impl<'p> Emitter<'p> {
             written,
         )
     }
-
-    // --- Statements and expressions ---
-
-    /// Whether a **branch of an `overlap`** can pause
-    /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D6).
-    ///
-    /// A walk and not a lookup, because the question is about *this statement*
-    /// and the answers the ledger and the checker give are keyed one by callee
-    /// and one by statement. Both are consulted here: a free call by the key it
-    /// resolves to, a method call by what the checker said about the statement
-    /// it stands in - which is the same pair of sources `call` and the method
-    /// arm use, asked ahead of time.
-    ///
-    /// It was ADR-292's, for the pair the compiler chose to overlap; D1
-    /// withdrew that and D6 asks the same question about a branch the
-    /// programmer chose.
-    fn branch_pauses(&self, stmt: &Spanned<Stmt>) -> bool {
-        self.s
-            .branch_pauses(&self.world, &stmt.node, stmt.span.at() as i64)
-    }
 }
 
 /// What `tools/emit_contracts.nika` asks of the parsed file and the analyses
@@ -1049,41 +1009,12 @@ pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet
     nikaia_std::compiler::emit_tables::emit_tables_package_borrowing(&views)
 }
 
-/// **Which branches an `overlap` starts first**, for `--overlaps`
-/// ([ADR-292](../../../docs/specification/adr/adr-292.md) D6).
-///
-/// The report is `contracts::order`'s and the answer is the emitter's: whether a
-/// branch can pause is the ledger's `sync` column and the checker's answers
-/// about method calls, and no analysis in that file may reach for either
-/// (ADR-292b, which is why nothing in that file takes a build setting). So
-/// it is handed over as a function, closed over an emitter built exactly as the
-/// one that will lower the program.
-pub fn branch_starts_first<'p>(
-    parsed: &'p Parsed,
-    build: Build,
-    contracts: &crate::contracts::Ledger,
-) -> impl Fn(&Spanned<Stmt>) -> bool + 'p + use<'p> {
-    let emitter = Emitter::with_contracts(
-        parsed,
-        &[],
-        build,
-        crate::contracts::Provenance::Trusted,
-        contracts.clone(),
-        &crate::contracts::Ledger::blank(),
-        // This asks whether a branch pauses, which no file a build read can
-        // change — so D1's default is the honest answer here.
-        &Reads::none(),
-        None,
-        None,
-    );
-    move |stmt| emitter.branch_pauses(stmt)
-}
-
 /// **Every task an `async` form starts**, for `--overlaps`
 /// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md) D32): the
 /// report is `tools/order.nika`'s; what it reads is the check's record of each
 /// task's wait point and group, and whether a task pauses, both the emitter's
-/// (ADR-292b), so it is handed an emitter built as `branch_starts_first`'s.
+/// (ADR-292b), so it is handed an emitter built as the one that will lower
+/// the program.
 pub fn task_report(
     parsed: &Parsed,
     source: &str,
@@ -1125,12 +1056,6 @@ pub fn task_report(
             },
             &mut |call: &Expr| emitter.s.task_pauses(&emitter.world, call),
         )
-}
-
-pub(crate) fn visit_block<'a>(block: &'a Block, f: &mut impl FnMut(&'a Expr)) {
-    for expr in nikaia_std::compiler::emit_walk::visited_in_block(block) {
-        f(expr);
-    }
 }
 
 /// **An `f"…"` as the format string the language below reads**

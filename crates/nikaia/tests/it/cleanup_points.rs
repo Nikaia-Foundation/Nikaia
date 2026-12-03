@@ -5,7 +5,7 @@
 //! dies in and around the function's body. A failing `cleanup` is the
 //! function's failure, or a secondary one when the function already failed;
 //! `close()` hands the failure back at the call. Each program prints the same
-//! at both settings of `user_parallelism`.
+//! at both settings of `user-pool`.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -106,7 +106,8 @@ const NOTED: &str = "struct Noted {\n\
 /// **D2: at the end of the block the value dies in, in the order they die.**
 #[test]
 fn a_cleanup_runs_where_its_value_dies() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("noted", NOTED, how);
         assert!(ok, "{err}");
         assert_eq!(
@@ -134,7 +135,8 @@ const WRITER: &str = "use std::fs\n\
 /// cleanup writes what it holds, at the end of `report`.
 #[test]
 fn a_buffered_writer_is_flushed_when_it_dies() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("writer", WRITER, how);
         assert!(ok, "{err}");
         assert_eq!(out, "eins\nzwei\n", "at {how:?}");
@@ -193,7 +195,8 @@ const FLAKY: &str = "enum FlushError {\n\
 /// nothing parked after it.
 #[test]
 fn a_failing_cleanup_fails_the_function_or_joins_its_failure() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("flaky", FLAKY, how);
         assert!(ok, "{err}");
         assert!(
@@ -259,7 +262,8 @@ fn a_cleanup_that_cannot_fail_leaves_a_typed_channel_as_it_is() {
         \x20   }\n\
         \x20   println(f\"{a} {b}\")\n\
         }\n";
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("typed", source, how);
         assert!(ok, "{err}");
         assert_eq!(
@@ -305,7 +309,8 @@ const WALKED: &str = "struct Noted {\n\
 /// `impl Drop` runs after its cleanup.
 #[test]
 fn a_lambda_and_a_task_clean_up_what_dies_in_them() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("walked", WALKED, how);
         assert!(ok, "{err}");
         assert_eq!(
@@ -324,7 +329,8 @@ fn a_panic_runs_only_the_drop() {
         "    t.join()\n",
         "    t.join()\n    let p = Noted { name: f\"p\" }\n    let none: i64? = null\n    let v = none ?? panic(\"boom\")\n",
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("panicked", &source, how);
         assert!(!ok, "{out}");
         assert!(err.contains("boom"), "{err}");
@@ -460,7 +466,8 @@ const HELD: &str = "struct Noted {\n\
 /// alike, and a parameter the callee keeps dies in the callee.
 #[test]
 fn a_holder_and_a_kept_parameter_are_settled_where_they_die() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("held", HELD, how);
         assert!(ok, "{err}");
         assert_eq!(
@@ -501,7 +508,8 @@ const CANCELLED: &str = "use std::time\n\
 #[test]
 fn a_cancelled_tasks_cleanup_is_finished_before_the_program_ends() {
     let source = CANCELLED.replace("WAIT", "10");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, status) = ran_with("cancelled", &source, how, None);
         assert_eq!(status, Some(0), "{err}");
         assert_eq!(out, "main finished\ncleanup cancelled\n", "at {how:?}");
@@ -513,7 +521,8 @@ fn a_cancelled_tasks_cleanup_is_finished_before_the_program_ends() {
 #[test]
 fn a_cleanup_the_deadline_cut_off_is_named_with_exit_70() {
     let source = CANCELLED.replace("WAIT", "5000");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, status) = ran_with(
             "cut-off",
             &source,
@@ -618,7 +627,8 @@ const BRANCHES: &str = "use std::time\n\
 /// to hold a list.
 #[test]
 fn a_group_task_settles_its_own_and_joins_its_own_error() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("branches", BRANCHES, how);
         assert!(ok, "{err}");
         assert!(
@@ -695,7 +705,8 @@ const LAMBDA_FAILS: &str = "enum FlushError {\n\
 /// and fails with it.
 #[test]
 fn a_cleanup_that_fails_in_a_lambda_fails_the_function_around_it() {
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         let (out, err, ok) = ran("lambda-fails", LAMBDA_FAILS, how);
         assert!(ok, "{err}");
         assert!(

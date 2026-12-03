@@ -1,5 +1,5 @@
 // A task runs as a function of its own: a `break` in it cannot reach the loop
-// it was started in (ADR-async-v7 D10, D42; moved from the `overlap` branch
+// it was started in (ADR-async-v7 D10, D42; moved from the old block branch
 // test in it/jumps.rs, #990).
 use std::fs
 

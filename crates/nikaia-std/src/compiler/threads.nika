@@ -7,7 +7,7 @@
 // One question, asked of a **type and a destination** (ADR-312 D6): may a
 // value of this type go to *this* destination? The answer is a property of
 // the type and the destination and **the same at both settings of
-// `user_parallelism`** (Group B), so no switch reaches this file, and none
+// `user-pool`** (Group B), so no switch reaches this file, and none
 // may. Into our own code a lock is answered by what it holds; into code
 // nothing describes it is refused (ADR-312 D8), and so is a shared count,
 // whose representation is chosen per value (ADR-312 D9). A described type

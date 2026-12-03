@@ -442,7 +442,7 @@ pub struct CheckFacts {
     /// (ADR-async-v7 D20, #3011), by the `async` node: each value from
     /// outside the task that it reads is copied into it, its value crosses
     /// threads, it cannot fail, and it is no small task. Where its body never
-    /// pauses, the lowering at `user_parallelism = yes` runs it there.
+    /// pauses, the lowering runs it there on a target with threads.
     pub async_pooled: collections::BTreeSet[i64],
     /// **Such a task that reads the main line's values in place**
     /// (ADR-async-v7 D20, #3042), by the `async` node: the lowering runs it
@@ -741,10 +741,6 @@ pub struct CheckFacts {
     /// result goes into** (ADR-chain-loop-v2 D1), by the call's id: the receiver is a
     /// list and the lambda touches nothing and changes no name outside it.
     pub fused_maps: collections::BTreeSet[i64],
-    pub paused_scopes: collections::BTreeSet[i64],
-    /// The lambdas handed to `task::Scope::spawn` (ADR-346 D7): each fails in
-    /// its scope's channel.
-    pub scope_tasks: collections::BTreeSet[i64],
     pub witnessed_sets: collections::BTreeSet[i64],
     pub pausing_methods: collections::BTreeSet[i64],
     pub nullable_sites: collections::BTreeMap[i64, FactWrap],
@@ -1297,8 +1293,6 @@ impl CheckFacts {
             generic_fn_slots: collections::BTreeMap(),
             pausing_lambdas: collections::BTreeMap(),
             fused_maps: collections::BTreeSet(),
-            paused_scopes: collections::BTreeSet(),
-            scope_tasks: collections::BTreeSet(),
             witnessed_sets: collections::BTreeSet(),
             pausing_methods: collections::BTreeSet(),
             nullable_sites: collections::BTreeMap(),

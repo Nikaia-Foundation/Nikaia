@@ -3938,7 +3938,7 @@ pub(crate) fn bounding_loop_invariant(walk: &mut BoundsWalk, stmt: &Stmt, start:
     };
     let mut reached = entry;
     let own_guesses = bounding_loop_guesses(walk, stmt, &reached, changed, context, program, words);
-    let proposals = bounding_loop_proposals(walk, stmt, start, &reached, changed, words, &mut &mut *ask);
+    let proposals = bounding_loop_proposals(walk, stmt, start, &reached, changed, context, words, &mut &mut *ask);
     let mut offered = proposals.candidates.copy_owned();
     offered.reserve(own_guesses.iter().size_hint().0); for guess in own_guesses.iter() {
         let guess = nikaia_std::num::value(guess);
@@ -4473,15 +4473,16 @@ pub(crate) struct BoundsProposals {
     pub(crate) candidates: Vec<(i64, String)>,
 }
 
-pub(crate) fn bounding_loop_proposals(walk: &mut BoundsWalk, stmt: &Stmt, start: i64, entry: &BoundsFacts, changed: &BoundsChanged, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_loop_proposals(walk: &mut BoundsWalk, stmt: &Stmt, start: i64, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
     match stmt {
-        Stmt::While { cond, body } => bounding_while_proposals(walk, start, cond, body, entry, changed, words, &mut *ask),
+        Stmt::While { cond, body } => bounding_while_proposals(walk, start, cond, body, entry, changed, context, words, &mut *ask),
         _ => BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] },
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: &Expr, body: &Block, entry: &BoundsFacts, changed: &BoundsChanged, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
+pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: &Expr, body: &Block, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
     #[allow(unused_mut)] let mut out = BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] };
     #[allow(unused_mut)] let mut state: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut ints = entry.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
@@ -4509,7 +4510,7 @@ pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: 
     if state.is_empty() { return out; }
     let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     let claims: collections::BTreeSet<(i64, i64)> = collections::BTreeSet::new();
-    let record = match loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let record = match loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }, &mut |e| { context.array_lengths.get(&node_key(e)).copied() }) { Some(__nikaia_value) => __nikaia_value, None => return out };
     for name in state.iter() {
         let here = walk.arena.var(name);
         let before = walk.arena.var(&loop_before_name(name, start));
@@ -6588,7 +6589,6 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
         },
         Expr::Closure { .. } => { },
         Expr::Spawn { .. } => { },
-        Expr::Overlap(_, _) => { },
         Expr::Select(_, _, _, _, _, _) => { },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -6928,6 +6928,10 @@ pub(crate) fn bounding_method_call(walk: &mut BoundsWalk, call: &Expr, receiver:
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_append_room(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    if method == "reserve" && args.len() == 1 {
+        bounding_room_reserved(walk, facts, name, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context, program, words, &mut *ask);
+        return;
+    }
     if method != "push" && method != "extend" || args.len() != 1 {
         if !bounding_keeps_room(method) { bounding_forget_room(&walk, facts, name); }
         return;
@@ -6955,6 +6959,30 @@ pub(crate) fn bounding_append_room(walk: &mut BoundsWalk, facts: &mut BoundsFact
         if bounding_tracing(&walk) { bounding_trace_row(walk, format!("  append {}: checked", name)); }
     }
     bounding_forget_room(&walk, facts, name);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_room_reserved(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, receiver: &Expr, more: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let k = bounding_lin(walk, more, &facts, context, program, words);
+    if !walk.collecting {
+        let mut counted = false;
+        if k.is_some() {
+            let zero = walk.arena.int(0);
+            let goal = walk.arena.ge(nikaia_std::index::or(k, || 0), zero);
+            counted = bounding_proves_goal(walk, &facts, goal, &mut *ask);
+        }
+        if counted { walk.proven.indices.insert(node_key(receiver)); } else { walk.open += 1; }
+        if bounding_tracing(&walk) {
+            let said = if counted { "proved" } else { "checked" };
+            bounding_trace_row(walk, format!("  reserve {}: {}", name, said));
+        }
+    }
+    let more_items = match k { Some(__nikaia_value) => __nikaia_value, None => return };
+    let len = walk.arena.var(&length_of(name));
+    let room = walk.arena.var(&capacity_of(name));
+    let wanted = walk.arena.add(len, more_items);
+    let fact = walk.arena.ge(room, wanted);
+    bounding_push(&walk, facts, fact);
 }
 
 pub(crate) fn bounding_keeps_room(method: &str) -> bool { keeps_length(method) || method == "truncate" || method == "clear" || method == "resize" || method == "pop" || method == "remove" || method == "swap_remove" }
@@ -7424,7 +7452,6 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
         },
         Expr::Block(b, _) => { changed_in_block(b, context, words, out); },
         Expr::AsyncGroup(b, _, _, _, _) => { changed_in_block(b, context, words, out); },
-        Expr::Overlap(b, _) => { changed_in_block(b, context, words, out); },
         Expr::Unsafe(b, _) => { changed_in_block(b, context, words, out); },
         Expr::Closure { body, .. } => { changed_in_block(body, context, words, out); },
         _ => { },

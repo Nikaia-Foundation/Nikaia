@@ -68,7 +68,6 @@ name = "brc"
 version = "0.1.0"
 
 [build]
-user-parallelism = "$1"
 optimization = "${OPTIMIZATION-remove-bounds-checks:on,remove-overflow-checks:on,skip-free-at-exit:on}"
 
 [build.x86_64-linux]

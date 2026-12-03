@@ -442,7 +442,6 @@ pub(crate) fn panics_blocks(expr: &Expr) -> Vec<&Block> {
         Expr::Block(block, _) => { out.push(block); },
         Expr::AsyncGroup(block, _, _, _, _) => { out.push(block); },
         Expr::Unsafe(block, _) => { out.push(block); },
-        Expr::Overlap(block, _) => { out.push(block); },
         Expr::Closure { body, .. } => { out.push(body); },
         Expr::If { then_branch, else_branch, .. } => {
             out.push(then_branch);

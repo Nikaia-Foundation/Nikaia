@@ -3,7 +3,7 @@
 // parameter as the impl writes it, every impl of the trait writes it alike,
 // and a call through a bound hands it so too. The methods are `sync`: a
 // trait method whose code parameter may pause is NK1343 at
-// `user-parallelism = "yes"` for another cause.
+// a pool above one thread for another cause.
 trait Walk {
     fn each(ref self, f: fn(i64) sync) sync
 }

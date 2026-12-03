@@ -8,9 +8,9 @@
 use std::collections
 
 /// The note every `NK25xx` carries, because it is the reason the code exists:
-/// the verdict may not depend on `user_parallelism`.
+/// the verdict may not depend on `user-pool` (ADR-threads-v1 D1).
 fn same_at_both() -> String {
-    return "This is checked even when the program runs on one thread, so code stays correct when `user-parallelism` is turned on."
+    return "This is checked even when the program runs on one thread, so code stays correct when `user-pool` gives it more."
 }
 
 /// Whether the verdict is the lock's (ADR-281 D32).

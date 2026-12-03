@@ -510,7 +510,7 @@ pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestF
             for i in unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.first..unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.last + 1 { text = format!("{}{}\n", text, *nikaia_std::index::get(&reach.lines, nikaia_std::index::at(i))); }
             let after = match text.split("Iterator<Item = Result<").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let item = match after.split(", nikaia_std::grammar::ParseError").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let (owner, field) = match features_unsendable(&reach.items, &reach.lines, item.trim()) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let (owner, field, copies) = match features_unsendable(&reach.items, &reach.lines, item.trim()) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut entry: String = String::from("");
             for one in features.iter() {
                 if one.name != feature { continue; }
@@ -520,15 +520,16 @@ pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestF
                 }
             }
             let holds = if !field.is_empty() { format!("`{}.{}` holds", owner, field) } else { String::from("it is") };
+            if copies { return Err(nikaia_std::error::throwing(FeaturesRefusal { code: String::from("NK1345"), feature: nikaia_std::block::Text::from(feature.to_string()), entry, message: format!("The `@stream` entry `{}` yields `{}`, which cannot be handed to the caller: `{}.{}` holds a lock, which has no copy. The reader the feature `{}` sends each item to the caller as a copy.", path, item.trim(), owner, field, feature), help: Some(format!("Give `{}` fields that can be copied, or take `{}` out of the feature `{}`.", owner, path, feature)) }, &"features_readers_sent")); }
             return Err(nikaia_std::error::throwing(FeaturesRefusal { code: String::from("NK1345"), feature: nikaia_std::block::Text::from(feature.to_string()), entry, message: format!("The `@stream` entry `{}` yields `{}`, which cannot move to another thread: {} a value that is not `Send`. The reader the feature `{}` adds parses on a thread of its own and sends each item to the caller.", path, item.trim(), holds, feature), help: Some(format!("Give `{}` fields that can cross a thread, or take `{}` out of the feature `{}`.", owner, path, feature)) }, &"features_readers_sent"));
         }
     }
     Ok(())
 }
 
-pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &str) -> Option<(String, String)> {
+pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &str) -> Option<(String, String, bool)> {
     let own: Vec<String> = vec![nikaia_std::block::Text::from(ty.to_string())];
-    if crosses(&own).may_not() { return Some((nikaia_std::block::Text::from(ty.to_string()), String::from(""))); }
+    if crosses(&own).may_not() { return Some((nikaia_std::block::Text::from(ty.to_string()), String::from(""), false)); }
     let mut lexer = FeatureLexer { depth: 0, comment: 0, string: false, hashes: -1 };
     #[allow(unused_mut)] let mut queue = features_scan_line(ty, &mut lexer).words;
     let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
@@ -544,12 +545,13 @@ pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &
                 let line = (*nikaia_std::index::get(&lines, nikaia_std::index::at(i))).trim();
                 if line.starts_with("#[") || line.starts_with("//") { continue; }
                 let field: Vec<String> = vec![nikaia_std::block::Text::from(line.to_string())];
-                if crosses(&field).may_not() {
+                let lock = line.contains("lock::Crossing<") || line.contains("lock::Local<") || line.contains("lock::Word<");
+                if crosses(&field).may_not() || lock {
                     let bare = nikaia_std::search::replaced(nikaia_std::block::Text::from(line.replace("pub(crate) ", "")), &"pub ", &"");
                     let named = nikaia_std::index::or(bare.split(':').next(), || "");
                     let named = nikaia_std::index::or(named.split('(').next(), || "");
                     let named = nikaia_std::index::or(named.split('{').next(), || "");
-                    return Some((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(named.trim().to_string())));
+                    return Some((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(named.trim().to_string()), lock && !crosses(&field).may_not()));
                 }
             }
             queue.reserve(item.words.iter().size_hint().0); for word in item.words.iter() { queue.push(nikaia_std::block::Text::from(word.to_string())); }

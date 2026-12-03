@@ -1,8 +1,8 @@
 // A value a panicking block held is never read again (ADR-327 D1, D2): the
 // list's `update` panics half-way in a task, and a `get` and a `set` in the
 // tasks after it stop as well, while a value nobody broke still reads. The
-// list crosses to a `spawn`, so at `user_parallelism = yes` it is the
-// crossing shape and at `no` the plain one.
+// list crosses to a `spawn`, so in the one build (ADR-threads-v1 D1) it
+// is the crossing shape.
 fn grow(list: SharedMut[Vec[i64]]) -> i64 {
 	list.update fn(mut v) {
 		v.push(99)

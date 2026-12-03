@@ -651,9 +651,9 @@ pub trait ProjectTestsProgramHost {
     fn manifest(&self, root: &std::path::Path) -> Result<ManifestFile, std::boxed::Box<dyn std::error::Error>>;
     fn compiler(&self, verb: &str, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
     fn explained(&self, args: &[String], entry: &std::path::Path, own: &std::path::Path, main: &std::path::Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>;
-    fn built(&self, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<Option<ProjectTestsRan>, std::boxed::Box<dyn std::error::Error>>;
+    fn built(&self, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<Option<ProjectTestsRan>, std::boxed::Box<dyn std::error::Error>>;
     fn batched(&self, setting: &str, project: &std::path::Path, own: &std::path::Path, list: &std::path::Path, within: i64, main: &std::path::Path) -> Result<ProjectTestsBatchBuilt, std::boxed::Box<dyn std::error::Error>>;
-    fn ran_batched(&self, binary: &std::path::Path, name: &str, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
+    fn ran_batched(&self, setting: &str, binary: &std::path::Path, name: &str, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -911,7 +911,7 @@ pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, pr
     match batched {
         None => { },
         Some(batch) => {
-            let out = host.ran_batched(&batch.binary, &program.name, root, own, &program.stdin, limit, processes, &main)?;
+            let out = host.ran_batched(setting, &batch.binary, &program.name, root, own, &program.stdin, limit, processes, &main)?;
             if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
             if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
             let ran = project_tests_ran_outcome(program, out.code, out.stdout, project_tests_relocated(&out.stderr, &batch.entry, &written, root));
@@ -930,7 +930,7 @@ pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, pr
         let refused = project_tests_refused_outcome(program, &project_tests_relocated(&built.stderr, &entry, &written, root));
         return Ok(project_tests_bounds_outcome(program, &refused, &report, &asserts, &sharing));
     }
-    let ran = match host.built(&project, root, own, &program.stdin, limit, processes, &main)? {
+    let ran = match host.built(setting, &project, root, own, &program.stdin, limit, processes, &main)? {
         None => {
             let out = host.compiler("run", setting, &project, root, own, &program.stdin, limit, processes, &main)?;
             let said = out.stderr.copy_of();
@@ -1062,8 +1062,8 @@ pub struct ProjectTestsFailed {
 }
 
 pub trait ProjectTestsHost {
-    fn block_outcome(&self, binary: &std::path::Path, k: i64) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>>;
-    fn output_outcome(&self, binary: &std::path::Path, output: &OutputTest) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>>;
+    fn block_outcome(&self, setting: &str, binary: &std::path::Path, k: i64) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>>;
+    fn output_outcome(&self, setting: &str, binary: &std::path::Path, output: &OutputTest) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>>;
     fn program_failures(&self, bless: bool, stderr: bool) -> Result<Vec<ProjectTestsFailed>, std::boxed::Box<dyn std::error::Error>>;
 }
 
@@ -1089,7 +1089,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
             false => one.outcomes.len() as i64,
         };
         for (setting, outcome) in nikaia_std::index::get(&one.outcomes, nikaia_std::index::at(0..shown)).iter() {
-            if !agree { nikaia_std::io::println(format_args!("at user-parallelism = {}:", setting))?; }
+            if !agree { nikaia_std::io::println(format_args!("at user-pool = {}:", setting))?; }
             match &one.output {
                 None => {
                     nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.stdout.text_lossy()))), false, false)?;
@@ -1109,7 +1109,7 @@ pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOu
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;
     for (setting, outcome) in nikaia_std::index::get(&outcomes, 1..).iter() {
         if outcome == base { continue; }
-        nikaia_std::io::println(format_args!("the settings differ (- at user-parallelism = {}, + at user-parallelism = {}):", named, setting))?;
+        nikaia_std::io::println(format_args!("the settings differ (- at user-pool = {}, + at user-pool = {}):", named, setting))?;
         if outcome.ended_well != base.ended_well || outcome.stopped != base.stopped {
             nikaia_std::io::println(format_args!("  - {}", project_tests_ending(base)))?;
             nikaia_std::io::println(format_args!("  + {}", project_tests_ending(outcome)))?;
@@ -1170,13 +1170,13 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
     for (title, path, line, number) in blocks.iter() {
         let line = nikaia_std::num::value(line);let number = nikaia_std::num::value(number);
         #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
-        outcomes.reserve(test_builds.iter().size_hint().0); for (setting, binary) in test_builds.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.block_outcome(binary, number)?)); }
+        outcomes.reserve(test_builds.iter().size_hint().0); for (setting, binary) in test_builds.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.block_outcome(setting, binary, number)?)); }
         let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: None }); }
     }
     for output in outputs.iter() {
         #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
-        outcomes.reserve(programs.iter().size_hint().0); for (setting, binary) in programs.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.output_outcome(binary, output)?)); }
+        outcomes.reserve(programs.iter().size_hint().0); for (setting, binary) in programs.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.output_outcome(setting, binary, output)?)); }
         let label = project_tests_output_label(output); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if bless {
             let blessed = project_tests_bless(output, &outcomes).await?;

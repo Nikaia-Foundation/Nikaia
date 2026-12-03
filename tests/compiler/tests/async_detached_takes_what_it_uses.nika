@@ -7,9 +7,3 @@ fn main() throws {
 	println(f"{names.len()} {h.join()}")
 }
 
-// The same taken by `spawn` keeps the `spawn` wording.
-fn spawned() throws {
-	let names: Vec[String] = ["a", "b"]
-	let h = spawn fn { names.len() }
-	println(f"{names.len()} {h.join()}")
-}

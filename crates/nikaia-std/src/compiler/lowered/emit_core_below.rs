@@ -219,17 +219,6 @@ pub(crate) fn emit_resize_args(next: &Stmt) -> Vec<&Expr> {
     out
 }
 
-pub(crate) fn emit_branch_values(block: &Block) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![];
-    for stmt in block.stmts.iter() {
-        match &stmt.node {
-            Stmt::Expr(value) => { out.push(value); },
-            _ => { },
-        }
-    }
-    out
-}
-
 pub(crate) fn emit_arm_values(arms: &[SelectArm]) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     for arm in arms.iter() {
@@ -288,7 +277,6 @@ impl EmitState {
     }
     pub(crate) fn emit_joined_set(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> Option<Vec<String>> {
         match expr {
-            Expr::Overlap(block, _) => Some(call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_branch_values(block))),
             Expr::Select(arms, id, _, within, _, raced) => {
                 let within = nikaia_std::boxed::open(within); let id = *id; let raced = *raced;
                 let mut joined: Vec<String> = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_arm_values(arms));
@@ -344,15 +332,6 @@ impl EmitState {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let sum = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(sum.to_string()))
-    }
-    pub fn branch_pauses(&self, world: &EmitWorld<'_, '_, '_, '_>, stmt: &Stmt, at: i64) -> bool {
-        match stmt {
-            Stmt::Expr(value) => {
-                for each in visited_in_expr(value) { if self.expr_pauses(world, each) { return true; } }
-                return false;
-            },
-            _ => return false,
-        }
     }
     pub fn task_pauses(&self, world: &EmitWorld<'_, '_, '_, '_>, task: &Expr) -> bool {
         for each in visited_in_expr(task) { if self.expr_pauses(world, each) { return true; } }

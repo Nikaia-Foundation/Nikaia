@@ -1,5 +1,5 @@
 // A trait method that runs code it is handed, code that may pause, builds
-// at both user-parallelism settings and means the same at each (Part I 1.2,
+// at both pool sizes and means the same at each (Part I 1.2,
 // ADR-269 D12, #2054).
 trait Walk {
     fn each(ref self, f: fn(i64))

@@ -32,11 +32,11 @@ pub enum Switch {
 
 /// The keys `[build]` may carry. A key outside these is a typo until proven
 /// otherwise, and saying so beats a switch that silently stayed at its
-/// default: `user_parallelism` with an underscore is the mistake this catches.
+/// default: `reentrancy_check` with an underscore is the mistake this catches.
 /// Part I 1.2 names the options rather than counting them, and this list is
 /// what a manifest is checked against.
 pub fn known() -> Vec[String] {
-    return ["target", "user-parallelism", "reentrancy-check", "cleanup-deadline", "optimization", "refuted-claims", "unproved-claims", "unproved-checks", "artifact", "symbol-prefix", "raw-sinks", "environment"]
+    return ["target", "reentrancy-check", "cleanup-deadline", "optimization", "refuted-claims", "unproved-claims", "unproved-checks", "artifact", "symbol-prefix", "raw-sinks", "environment"]
 }
 
 /// **The keys `[allow]` may carry** (ADR-raw-sinks-1 D2, D4, D10, D15, D18): one
@@ -100,9 +100,14 @@ fn raw_sinks_allow_key(table: ref String, key: ref String) throws {
 // nothing. A withdrawn key decides **nothing anywhere**, and a build that
 // ignored it would run a program that differs from the file describing it.
 // `ordering` is ADR-292 D7: it turned off the reordering D1 withdrew.
+// `user-parallelism` is ADR-threads-v1 D1: a program is built once, and how
+// many threads run your code is D2's `user-pool`, chosen where it runs.
 fn withdrawn(key: ref String) -> String {
     if key == "ordering" {
-        return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write `overlap { … }`; `--overlaps` shows which branches did"
+        return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write them as tasks of an `async` group; `--overlaps` shows which tasks it starts"
+    }
+    if key == "user-parallelism" {
+        return "a program is built once, and how many threads run your code is set where it runs: write `user-pool = 1` in the runtime configuration file `nikaia-runtime.toml` to run it on one thread"
     }
     return ""
 }
@@ -951,17 +956,17 @@ test "a manifest without a build table decides nothing" {
 /// The mistake this exists for: the switch is spelled with a hyphen in the
 /// manifest and an underscore on the CLI.
 test "an unknown key is named rather than ignored" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "user_parallelism", "", "yes")]
+    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "reentrancy_check", "", "yes")]
     let said = manifest_test_refusal(items)
-    assert(said.contains("user_parallelism"))
-    assert(said.contains("user-parallelism"))
+    assert(said.contains("reentrancy_check"))
+    assert(said.contains("reentrancy-check"))
 }
 
 /// A switch in the wrong table would stay at its default unsaid (#1772).
 test "a build key under package is refused naming build" {
-    let items = [manifest_test_table("package", "", false), manifest_test_word("package", "user-parallelism", "", "yes")]
+    let items = [manifest_test_table("package", "", false), manifest_test_word("package", "reentrancy-check", "", "yes")]
     let said = manifest_test_refusal(items)
-    assert(said.contains("user-parallelism"))
+    assert(said.contains("reentrancy-check"))
     assert(said.contains("[build]"))
 }
 
@@ -969,7 +974,7 @@ test "a build key under package is refused naming build" {
 test "a per-target table is not a switch" {
     let items = [
         manifest_test_table("build", "", false),
-        manifest_test_word("build", "user-parallelism", "", "yes"),
+        manifest_test_word("build", "reentrancy-check", "", "yes"),
         manifest_test_table("build", "x86_64-linux", true),
         manifest_test_value("build", "x86_64-linux", "opt-level", "3", 3),
         manifest_test_value("build", "x86_64-linux", "lto", "true", null),
@@ -980,7 +985,7 @@ test "a per-target table is not a switch" {
         assert(false)
         return
     }
-    assert((manifest.build["user-parallelism"] ?? "") == "yes")
+    assert((manifest.build["reentrancy-check"] ?? "") == "yes")
     let codegen = manifest.codegen["x86_64-linux"]?.clone() ?? collections::BTreeMap()
     assert((codegen["opt-level"] ?? "") == "3")
     assert((codegen["lto"] ?? "") == "true")
@@ -1073,17 +1078,26 @@ test "a withdrawn key is refused saying what replaced it" {
     assert(said.contains("`ordering`"))
     assert(said.contains("no longer supported"))
     assert(said.contains("in the order they are written"))
-    assert(said.contains("overlap"))
+    assert(said.contains("async"))
     assert(!said.contains("expected one of"))
 }
 
 /// A bare `no` is TOML's boolean; the reason it is wrong belongs to the
 /// switch's own parser.
 test "a non string reaches the switch that can explain it" {
-    let items = [manifest_test_table("build", "", false), manifest_test_value("build", "user-parallelism", "", "false", null)]
+    let items = [manifest_test_table("build", "", false), manifest_test_value("build", "reentrancy-check", "", "false", null)]
     let manifest = manifest_parse(items) catch {
         assert(false)
         return
     }
-    assert((manifest.build["user-parallelism"] ?? "") == "false")
+    assert((manifest.build["reentrancy-check"] ?? "") == "false")
+}
+
+/// The switch ADR-threads-v1 D1 removed is refused naming where the choice
+/// went, `user-pool` in `nikaia-runtime.toml` (D2).
+test "user parallelism is refused naming user pool" {
+    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "user-parallelism", "", "yes")]
+    let said = manifest_test_refusal(items)
+    assert(said.contains("user-pool"))
+    assert(said.contains("nikaia-runtime.toml"))
 }

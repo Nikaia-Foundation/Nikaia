@@ -1,4 +1,3 @@
-this program writes no `overlap { … }` block.
 main: 7 tasks an `async` form starts, 3 of them started first
     task 1, line 13: `let a = async slow(1)`
         window      lines 13-15

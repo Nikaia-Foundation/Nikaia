@@ -1,0 +1,54 @@
+// An `extend` of an array value is a candidate for `proven::extend` as a
+// written-out list is (ADR-prover-checks-v1 D13, #3124): `x.to_be_bytes()`
+// and a named `Array[T, N]` append `N` items, read from the type, so where
+// the walk proves `len + N <= capacity` they are written without the growth
+// path. An array appended past the room is not listed and still grows.
+fn words(xs: Vec[u32]) -> Vec[u8] {
+    let n = xs.len()
+    let mut out: Vec[u8] = Vec(capacity: 4 * n)
+    let mut i = 0
+    while i < n {
+        out.extend(xs[i].to_be_bytes())
+        i += 1
+    }
+    return out
+}
+
+fn named(xs: Vec[u32]) -> Vec[u8] {
+    let n = xs.len()
+    let mut out: Vec[u8] = Vec(capacity: 4 * n)
+    let mut i = 0
+    while i < n {
+        let b: Array[u8, 4] = xs[i].to_be_bytes()
+        out.extend(b)
+        i += 1
+    }
+    return out
+}
+
+fn written(xs: Vec[u32]) -> Vec[u8] {
+    let n = xs.len()
+    let mut out: Vec[u8] = Vec(capacity: 4 * n)
+    let mut i = 0
+    while i < n {
+        let b = xs[i].to_be_bytes()
+        out.extend([b[0], b[1], b[2], b[3]])
+        i += 1
+    }
+    return out
+}
+
+fn past(x: u32) -> Vec[u8] {
+    let mut out: Vec[u8] = Vec(capacity: 2)
+    out.extend(x.to_be_bytes())
+    return out
+}
+
+fn main() throws {
+    let xs: Vec[u32] = [1, 258]
+    let a = words(xs)
+    let b = named(xs)
+    let c = written(xs)
+    let d = past(258)
+    println(f"{a.len()} {a[7]} {b.len()} {b[6]} {c.len()} {c[3]} {d.len()} {d[2]}")
+}

@@ -1042,7 +1042,7 @@ impl EmitState {
     /// **The members are asked in an `if` chain, not by guarded arms** (#1686):
     /// a guard keeps the box the `match` reads alive through the arm, so an
     /// arm that pauses held a `Box<dyn Error>`, which is not `Send`, and the
-    /// task could not go to the pool at `user-parallelism = "yes"`.
+    /// task could not go to the pool.
     fn emit_core_match_over_a_box[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, arms: ref Vec[MatchArm], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let mut members: Vec[String] = []
         let mut home: Vec[i64] = []

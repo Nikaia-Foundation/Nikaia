@@ -42,8 +42,8 @@ fn both(n: i64) -> i64 throws {
 	return pair.0 + pair.1
 }
 
-/// The fewest requests of ten calls of `both(n)`: at `user-parallelism =
-/// yes` its tasks run on the pool, whose hand-over requests a few more at
+/// The fewest requests of ten calls of `both(n)`: on a pool above one
+/// thread its tasks run on the pool, whose hand-over requests a few more at
 /// some calls than at others (#3137), on the success path as on the failure
 /// path, so one call each would compare that noise, not the joined error.
 fn fewest_requests(n: i64) -> i64 {

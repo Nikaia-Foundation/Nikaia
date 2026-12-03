@@ -314,7 +314,7 @@ impl EmitState {
         let rests = walk.async_rests.len()
         // **Statements run in the order they are written** (ADR-292 D1), and no
         // analysis stands between the source and the schedule. A program that
-        // wants overlap writes `overlap { ... }` and has the claim checked
+        // wants overlap writes an `async` group and has the claim checked
         // (D3). One exception no program can tell: an assignment that runs
         // unconditionally is written before the `if`s directly in front of it
         // that neither touch what it touches nor can stop the program
@@ -2275,6 +2275,18 @@ impl EmitState {
         if is_return && self.facts.lent_returns.contains(at) {
             out.push("&")
         }
+        // **An operator whose value is dropped is bound to `_`** (#3145):
+        // `-1;` or `a + b;` is rustc's `unused_must_use`, a warning on the
+        // build's standard error, as the handler of a `catch` in statement
+        // position writes its value.
+        let dropped_operator = is_statement && match expr {
+            Expr::Unary { .. } => true,
+            Expr::Binary { .. } => true,
+            else => false,
+        }
+        if dropped_operator {
+            out.push("let _ = ")
+        }
         let start = out.mark()
         self.emit_expr(world, walk, out, host, expr, depth, flow, scope)
         // `unsafe { add(i, 3) } == n` at the head of a statement is the block
@@ -2299,7 +2311,6 @@ impl EmitState {
             Expr::If { .. } => true,
             Expr::Block(_, _) => true,
             Expr::Unsafe(_, _) => true,
-            Expr::Overlap(_, _) => true,
             else => false,
         }
         if !tail.is_value() && !block_shaped {

@@ -30,8 +30,8 @@ impl EmitState {
         let mut ret: String = String::from("");
         if fails { ret = format!(" -> {}<(), {}>", self.rust_result(), channel); }
         let mut start: &'static str = "start";
-        if !call_pauses(&self.own_contracts, "main") && !concurrent { start = "on_demand"; }
-        let mut text: String = String::from("\n// ADR-303 D4: the runtime is running before the program's first\n// statement, so an operation inside it costs no thread wake-up. What\n// starts is what `user_parallelism` allows (ADR-037 D2): the I/O\n// worker always, a pool for user code only at `yes`.\n");
+        if !call_pauses(&self.own_contracts, "main") { start = "on_demand"; }
+        let mut text: String = String::from("\n// ADR-303 D4: the runtime is running before the program's first\n// statement, so an operation inside it costs no thread wake-up. What\n// starts is the I/O worker; a pool for user code starts at the first\n// spawn where `user-pool` asks for more than one (ADR-threads-v1 D2).\n");
         let vis = if self.as_a_module() { "pub " } else { "" };
         text = format!("{}#[allow(dead_code)]\n{}fn main(){} {{\n", text, vis, ret);
         text = format!("{}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n", text);

@@ -335,6 +335,10 @@ jobs:
   suite:
     needs: changes
     if: needs.changes.outputs.docs != 'true'
+    # `actions: write`: the suite drops the cache entries it replaced.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/suite.yml
     with:
       arch: x64
@@ -346,6 +350,10 @@ jobs:
   suite_arm64:
     needs: changes
     if: needs.changes.outputs.docs != 'true'
+    # `actions: write`: the suite drops the cache entries it replaced.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/suite.yml
     with:
       arch: arm64

@@ -18,7 +18,7 @@
 //
 // **The wait gives the thread up** (D3). The child is waited for on a thread
 // of its own and the calling task parks on the runtime's bell, so a program at
-// `user_parallelism = no` keeps serving its other tasks while a build runs.
+// `user-pool = 1` keeps serving its other tasks while a build runs.
 //
 // **What the run cost is that one program's** ([ADR-368](../../../docs/specification/adr/adr-368.md)
 // D3). The clock is read just before the start and just after the wait; the

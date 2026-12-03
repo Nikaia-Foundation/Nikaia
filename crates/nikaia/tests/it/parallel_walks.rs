@@ -1,6 +1,6 @@
 //! **`par_iter()`: a list walked on every core at once**
 //! ([ADR-235](../../../docs/specification/adr/adr-235.md), Part II 12.6). That
-//! each walk means the same at both settings of `user_parallelism` is
+//! each walk means the same at both settings of `user-pool` is
 //! `tests/language/src/parallel_walks.nika`, run by `nikaia test`; here stay
 //! what each setting lowers to and what a parallel lambda may not do.
 
@@ -60,14 +60,21 @@ const WALKS: &str = "fn weight(x: i64) -> i64 {\n\
     }\n";
 
 /// **D1: the walks, the order of a `collect`, a `for` over one, and a
-/// `SharedMut` changed through `update`** - at `no` the list's `iter()`, at
-/// `yes` every core, and the same lines at both.
+/// `SharedMut` changed through `update`** - on a target without threads the
+/// list's `iter()` (ADR-threads-v1 D7), else every core, and the same lines
+/// at both.
 #[test]
 fn a_parallel_walk_means_the_same_at_both_settings() {
-    let at_no = lowered(WALKS, Build::default());
+    let at_no = lowered(
+        WALKS,
+        Build {
+            target: nikaia::emit::Target::Wasm32Unknown,
+            ..Build::default()
+        },
+    );
     assert!(at_no.contains("xs.iter()"), "{at_no}");
     assert!(!at_no.contains("nikaia_std::par"), "{at_no}");
-    let at_yes = lowered(WALKS, Build::parallel());
+    let at_yes = lowered(WALKS, Build::default());
     assert!(at_yes.contains("nikaia_std::par::iter(&xs)"), "{at_yes}");
 }
 

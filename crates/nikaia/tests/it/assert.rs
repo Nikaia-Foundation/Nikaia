@@ -3,7 +3,7 @@
 //! nothing. Outside a test it is proved while the program is built where it
 //! can be, and checked when it runs where it cannot
 //! ([ADR-269](../../../docs/specification/adr/adr-269.md) D4); a program runs
-//! here at both settings of `user_parallelism`.
+//! here at both settings of `user-pool`.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -35,7 +35,6 @@ fn run_with(purpose: &str, source: &str, parallel: &str, flags: &[&str]) -> Outp
     let lowered = Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .current_dir(&dir)
         .args(["lower", "claims.nika", "--output", "claims.rs"])
-        .args(["--user-parallelism", parallel])
         .args(flags)
         .output()
         .expect("the nikaia binary runs");
@@ -54,7 +53,7 @@ fn run_with(purpose: &str, source: &str, parallel: &str, flags: &[&str]) -> Outp
         "{purpose} did not compile:\n{}",
         String::from_utf8_lossy(&compiled.stderr)
     );
-    let out = Command::new(&binary)
+    let out = common::at_pool(&mut Command::new(&binary), parallel)
         .env_remove("RUST_BACKTRACE")
         .output()
         .expect("run it");
@@ -100,7 +99,7 @@ fn outcome_refuted(purpose: &str, source: &str) -> (bool, String, String) {
 
 fn outcome_with(purpose: &str, source: &str, flags: &[&str]) -> (bool, String, String) {
     let mut seen = Vec::new();
-    for parallel in ["no", "yes"] {
+    for parallel in ["1", "default"] {
         let out = run_with(purpose, source, parallel, flags);
         seen.push((
             out.status.success(),

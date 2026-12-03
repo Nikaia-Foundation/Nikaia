@@ -363,7 +363,6 @@ pub(crate) fn group_blocks(block: &Block, out: &mut Vec<Block>) {
         match &stmt.node {
             Stmt::Expr(value) => { match value {
                 Expr::AsyncGroup(inner, _, _, _, _) => { out.push(inner.clone()); },
-                Expr::Overlap(inner, _) => { out.push(inner.clone()); },
                 Expr::If { then_branch, else_branch, .. } => {
                     group_blocks(then_branch, out);
                     group_blocks(match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue }, out);
@@ -457,7 +456,7 @@ pub(crate) fn keeps_count(item: &Item, owner: &str, walk: &BufferWalk, plan: &mu
         }
     }
     if function != "main" && call_pauses(ask.own, &function) {
-        plan.count_why = Some(format!("`{}` pauses, and at `user_parallelism = yes` a task that awaits it may resume on another thread", function));
+        plan.count_why = Some(format!("`{}` pauses, and a task that awaits it may resume on another thread", function));
         return;
     }
     let mut holders: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -511,7 +510,6 @@ pub(crate) fn returned_outside_tasks(value: Option<&Expr>, out: &mut collections
 pub(crate) fn expression_outside_tasks(expr: &Expr, out: &mut collections::BTreeSet<i64>) {
     match expr {
         Expr::Block(block, _) => { statements_outside_tasks(block, out); },
-        Expr::Overlap(block, _) => { statements_outside_tasks(block, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { statements_outside_tasks(block, out); },
         Expr::If { then_branch, else_branch, .. } => {
             statements_outside_tasks(then_branch, out);
@@ -2114,7 +2112,6 @@ pub(crate) fn nested_blocks(expr: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_, '_
         Expr::Block(block, _) => { nested_arm(at, block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::AsyncGroup(block, _, _, _, _) => { nested_keeping_statement(at, block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::Unsafe(block, _) => { nested_arm(at, block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
-        Expr::Overlap(block, _) => { nested_keeping_statement(at, block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::Closure { body, .. } => { nested_keeping_statement(at, body, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);

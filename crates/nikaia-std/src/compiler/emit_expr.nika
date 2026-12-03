@@ -550,7 +550,6 @@ impl EmitState {
                 self.emit_core_block(world, walk, out, host, block, depth, flow, scope, EmitTail::Value)
             },
             // Part I 8.1.2 and Part II 12.4 (ADR-292 D2, D12).
-            Expr::Overlap(block, _) => self.emit_core_overlap(world, walk, out, host, block, depth, flow, scope),
             Expr::Select(arms, _, policy, within, limit, raced) => {
                 if raced {
                     self.emit_core_race(world, walk, out, host, node, arms, policy, within, limit, depth, flow, scope)

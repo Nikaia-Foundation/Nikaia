@@ -93,8 +93,8 @@ impl CheckState {
         self.findings.push(check_refusal("NK1141", span, "An `update` changes the value in place, so it has nothing to return.", ["The block gets the value itself and changes it where it is, so a value it returns would go nowhere."], "Change it instead: write `fn(mut v) { v += 1 }`, not `fn(v) { v + 1 }`."))
     }
 
-    /// `NK2107`: a name declared outside a lambda that runs on several cores (or
-    /// in a `task::scope`) and changed inside it: every core would write it at
+    /// `NK2107`: a name declared outside a lambda that runs on several cores and
+    /// changed inside it: every core would write it at
     /// once. `in_parallel` is the depth of the scope the lambda began at.
     fn a_shared_name_changed_in_parallel(ref mut self, name: ref String, span: ref Span) sync {
         let depth = self.in_parallel ?? return
@@ -111,15 +111,9 @@ impl CheckState {
         if declared < 0 || declared >= depth {
             return
         }
-        // **A scope's task** is the same race, said of tasks (Part II 12.7).
-        let mut message: String = f"You're changing `{name}` in a lambda that runs on several cores at once, and they all share `{name}`."
-        let mut note: String = f"`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{name}` at once."
-        let mut help: String = f"Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{name}` in a `SharedMut` and change it through `update`."
-        if self.scoped_task {
-            message = f"You're changing `{name}` in a task of `task::scope`, and the scope's tasks all share `{name}`."
-            note = f"A scope's tasks run at the same time, each on a core of its own, so they would write `{name}` at once."
-            help = f"Give each task a value of its own and combine them after the scope, or keep `{name}` in a `SharedMut` and change it through `update`."
-        }
+        let message: String = f"You're changing `{name}` in a lambda that runs on several cores at once, and they all share `{name}`."
+        let note: String = f"`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{name}` at once."
+        let help: String = f"Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{name}` in a `SharedMut` and change it through `update`."
         self.findings.push(check_refusal("NK2107", span, message, [note], help))
     }
 

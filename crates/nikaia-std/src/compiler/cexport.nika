@@ -118,7 +118,7 @@ fn cx_fails_with(contracts: ref Ledger, key: ref String) -> Vec[String] {
 }
 
 /// The wrappers and the header for every entry point the program's own files
-/// declare. `concurrent` is `user_parallelism = yes`: the runtime the library
+/// declare. `concurrent` is a target with threads: the runtime the library
 /// starts has a pool for user code. Nothing for a package that declares no entry
 /// point: a package the library depends on exports nothing of its own.
 pub fn cx_export(words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]], found: Vec[CxEntry], contracts: ref Ledger, prefix: ref String, package: ref String, concurrent: bool, target: ref String) -> CxExported? throws {

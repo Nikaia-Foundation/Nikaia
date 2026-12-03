@@ -3,8 +3,7 @@
 // **What the checker's core crossed back into Rust for** (ADR-294, #125,
 // #558, C-7, U-d1): a bound task handle that has to be used up (`NK2109`), a
 // value with a cleanup made or bound, the comparison checks (`NK1188`,
-// `NK1164`, `NK1249`), a task of `task::scope` and a scope or an entry whose
-// lambda pauses, a call that hands its open number back, and a call's
+// `NK1164`, `NK1249`), an entry whose lambda pauses, a call that hands its open number back, and a call's
 // arguments against what moved in the callee's `keeps`. Free functions over the
 // state, as the core's own are; what moved since the committed ledger is the
 // world's (`CheckWorld.newly_keeps`, `newly_throws`).
@@ -605,33 +604,6 @@ fn check_crossings_language_impls(mut state: CheckState, world: ref CheckWorld) 
     }
 }
 
-/// **A task of `task::scope` runs beside the others** (Part II 12.7): asked
-/// as a walk's lambda is, at both settings. **And it fails in the scope's
-/// channel** (ADR-346 D7).
-fn check_crossings_a_task_of_a_scope(mut state: CheckState, args: ref Vec[Expr]) sync {
-    if state.in_parallel == null {
-        state.in_parallel = state.scope.len() as i64
-    }
-    state.scoped_task = true
-    if args.len() > 0 {
-        state.facts.scope_tasks.insert(id_of(args[0]) as i64)
-    }
-}
-
-/// **A scope with a task that pauses polls it, and pauses itself** (ADR-328
-/// D10): its lambda paused because a task in it did.
-fn check_crossings_a_scope_that_pauses(mut state: CheckState, args: ref Vec[Expr], paused: ref Vec[i64], span: ref Span) sync {
-    if args.len() == 0 {
-        return
-    }
-    let body = id_of(args[0]) as i64
-    if !paused.contains(body) {
-        return
-    }
-    state.facts.paused_scopes.insert(body)
-    state.a_call_that_may_pause("task::scope", true, false, span)
-}
-
 /// Which pausing form a lambda handed to `key` is lowered to, where there is
 /// one: a step of the state the compiler writes, or the function it declares
 /// for an eager entry (ADR-233 D2).
@@ -663,11 +635,6 @@ fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) 
     }
     if key == "Entry::or_insert_with" {
         return FactPausing::Function("or_insert_with")
-    }
-    // **A task of `task::scope` that pauses** (ADR-328 D10): handed to the
-    // scope to poll, and the scope around it pauses.
-    if key == "task::Scope::spawn" {
-        return FactPausing::Method("spawn_paused")
     }
     if key == "Entry::and_modify" {
         return FactPausing::Function("and_modify")

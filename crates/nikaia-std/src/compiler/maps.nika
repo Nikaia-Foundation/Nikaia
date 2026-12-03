@@ -862,7 +862,7 @@ impl MpBody {
                     }
                 }
             },
-            // A `match`, a closure, a task, an `overlap`, a `catch`, a DSL,
+            // A `match`, a closure, a task, a `catch`, a DSL,
             // `with`, assembly: names bound some way this does not follow.
             else => self.doubt(),
         }

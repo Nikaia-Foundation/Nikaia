@@ -182,7 +182,7 @@ impl std::error::Error for Overtaken {}
 /// A lock for a value the analysis proved never crosses a thread.
 ///
 /// A borrow flag, which is one non-atomic write and a branch. It is what every
-/// lock is at `user_parallelism = no` (D2), because nothing a user writes can
+/// lock is at `user-pool = 1` (D2), because nothing a user writes can
 /// cross there and the mutex would charge exactly what that switch exists to
 /// save.
 #[derive(Debug, Default)]

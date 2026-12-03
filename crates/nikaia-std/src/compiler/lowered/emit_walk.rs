@@ -49,7 +49,6 @@ pub(crate) fn visited_in_expr(expr: &Expr) -> Vec<&Expr> {
         Expr::Block(block, _) => { out.extend(visited_in_block(block)); },
         Expr::AsyncGroup(block, _, _, _, _) => { out.extend(visited_in_block(block)); },
         Expr::Unsafe(block, _) => { out.extend(visited_in_block(block)); },
-        Expr::Overlap(block, _) => { out.extend(visited_in_block(block)); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             out.extend(visited_in_expr(cond));

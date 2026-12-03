@@ -45,15 +45,23 @@ fn cache_in(dir: &std::path::Path) -> Cache {
     .expect("open cache")
 }
 
-/// An example that lowers differently at either `user_parallelism`, so that a cache
+/// A build without threads (ADR-threads-v1 D7): `wasm32-unknown` runs one
+/// worker, so it lowers what the default build lowers with counted sharing
+/// plainly.
+fn threadless() -> Build {
+    Build::parse("wasm32-unknown", "yes").expect("a target that exists")
+}
+
+/// An example that lowers differently on a target with threads and one
+/// without, so that a cache
 /// which confused the two would be caught. `1brc.nika` is the one the
 /// specification leans on for exactly this difference (ADR-grammar-parallel-v1's `par_fold`).
 fn a_switch_sensitive_example() -> String {
     let path = repo_root().join("examples/1brc.nika");
     let source = std::fs::read_to_string(&path).expect("1brc.nika is readable");
     assert_ne!(
+        lower(&source, threadless()),
         lower(&source, Build::default()),
-        lower(&source, Build::parallel()),
         "this test is only meaningful while {} lowers differently per build; \
          if that changed, pick another example rather than deleting the check",
         path.display()
@@ -103,10 +111,10 @@ fn two_settings_never_serve_each_others_artifacts() {
     let dir = common::scratch_dir("cache-builds");
     let source = a_switch_sensitive_example();
 
-    let sequential = Choices::new("x86_64-linux/0", "rust");
-    let parallel = Choices::new("x86_64-linux/auto", "rust");
-    let lowered_sequential = lower(&source, Build::default());
-    let lowered_parallel = lower(&source, Build::parallel());
+    let sequential = Choices::new("wasm32-unknown/on", "rust");
+    let parallel = Choices::new("x86_64-linux/on", "rust");
+    let lowered_sequential = lower(&source, threadless());
+    let lowered_parallel = lower(&source, Build::default());
 
     let mut cache = cache_in(&dir);
     cache
@@ -283,7 +291,7 @@ fn the_lockfile_survives_a_round_trip_and_holds_no_choices() {
     let text = std::fs::read_to_string(dir.join("nikaia.lock")).expect("lockfile written");
     assert!(text.contains("1brc.nika"), "the unit is recorded:\n{text}");
     assert!(
-        !text.contains("user_parallelism"),
+        !text.contains("user-pool"),
         "the build is a choice and must not be recorded:\n{text}"
     );
 

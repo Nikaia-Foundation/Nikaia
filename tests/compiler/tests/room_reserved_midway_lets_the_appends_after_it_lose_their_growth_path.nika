@@ -1,0 +1,46 @@
+// `xs.reserve(k)` makes room for `k` more items and fills nothing
+// (ADR-collections-v4 D45, #3125); the bounds walk reads it as
+// `capacity >= len + k` (ADR-prover-checks-v1 D13). The four pushes of the
+// inner loop are tied to the room made on each turn of the outer one and
+// lose their growth path; the fill loop's `push(7)`, of a length read from
+// the data, keeps it, and so does a third push after `reserve(2)`. The
+// counts are proved not negative, so their check is dropped.
+fn reserved(chars: Vec[u8]) -> Vec[u8] {
+    let n = chars.len()
+    let mut out: Vec[u8] = Vec(capacity: n - n / 5)
+    let mut i = 0
+    while i < n {
+        out.reserve(4 * ((n - i) / 5))
+        while i + 5 <= n {
+            if chars[i] == 0 { break }
+            out.push(chars[i])
+            out.push(chars[i + 1])
+            out.push(chars[i + 2])
+            out.push(chars[i + 3])
+            i += 5
+        }
+        if i >= n { break }
+        let len = (chars[i] as i64) + 1
+        for _ in 0..<len {
+            out.push(7)
+        }
+        i += 1
+    }
+    return out
+}
+
+fn three(k: u8) -> Vec[u8] {
+    let mut out: Vec[u8] = []
+    out.reserve(2)
+    out.push(k)
+    out.push(k)
+    out.push(k)
+    return out
+}
+
+fn main() throws {
+    let x: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 3]
+    println(f"{reserved(x).len()}")
+    let t = three(5)
+    println(f"{t.len()} {t[2]}")
+}

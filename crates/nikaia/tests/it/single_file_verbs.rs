@@ -74,46 +74,6 @@ fn lower_writes_rust_and_compiles_nothing() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The flags that explain a decision rather than changing one stay on `lower`
-/// (D3), and Part I 8.1.1 writes that command line. This is what keeps the
-/// specification's own line true.
-#[test]
-fn the_explanations_answer_on_lower() {
-    let dir = common::scratch_dir("verb-lower-explains");
-    let out = dir.join("hello.rs");
-    let path = sample();
-
-    let overlaps = nikaia(&[
-        "lower",
-        path.to_str().expect("sample path"),
-        "--output",
-        out.to_str().expect("output path"),
-        "--overlaps",
-    ]);
-    assert!(overlaps.status.success(), "{}", said(&overlaps));
-    let told = String::from_utf8_lossy(&overlaps.stdout);
-    assert!(
-        told.contains("`overlap { … }` block"),
-        "`--overlaps` must report on the blocks, not be silently dropped: {told}"
-    );
-
-    let trust = nikaia(&[
-        "lower",
-        path.to_str().expect("sample path"),
-        "--output",
-        out.to_str().expect("output path"),
-        "--trust",
-    ]);
-    assert!(trust.status.success(), "{}", said(&trust));
-    assert!(
-        String::from_utf8_lossy(&trust.stdout).contains("provenance"),
-        "`--trust` must answer too: {}",
-        said(&trust)
-    );
-
-    std::fs::remove_dir_all(&dir).ok();
-}
-
 /// **`explain` reads `rustc`'s report on stdin** and writes nothing: a report
 /// with nothing in it is a file with nothing to say about it.
 #[test]

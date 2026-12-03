@@ -184,20 +184,16 @@ fn a_pausing_acquisition_costs_the_idiom_and_everything_above_it() {
 
 // --- and what `Locked[T]` is in the machine ---------------------------------
 
-/// **At one user thread, every lock is the cheap shape**
-/// ([ADR-281](../../../docs/specification/adr/adr-281.md) D6).
+/// **A lock no task reaches is the cheap shape**
+/// ([ADR-281](../../../docs/specification/adr/adr-281.md) D6, D7).
 ///
-/// Nothing a user writes can cross a thread there, so the safe shape buys
-/// nothing and costs 11.3 ns an acquisition — which is what that setting exists
-/// to save. It also keeps the one diagnostic reachable at this setting: the
+/// Nothing crosses a thread through it, so the safe shape buys nothing and
+/// costs 11.3 ns an acquisition. It also keeps the one diagnostic reachable at this setting: the
 /// cheap shape says so when a program re-enters one lock, and a bare `Mutex`
 /// hangs for ever without saying anything.
 #[test]
-fn at_one_user_thread_a_lock_is_the_cheap_shape() {
-    let rust = lowered(
-        "fn main() {\n    let n: i64 = 1\n    let c = SharedMut(n)\n}",
-        false,
-    );
+fn a_lock_no_task_reaches_is_the_cheap_shape() {
+    let rust = lowered("fn main() {\n    let n: i64 = 1\n    let c = SharedMut(n)\n}");
     // The constructor is what writes the shape now
     // ([ADR-281](../../../docs/specification/adr/adr-281.md) D2), so the shape is
     // read off the constructor rather than off an annotation the line no longer needs.
@@ -226,7 +222,6 @@ fn at_several_threads_a_lock_follows_the_value() {
         \x20   let crossing: SharedMut[i64] = n\n\
         \x20   let t = async(detached) fn { crossing.access fn { n } }\n\
          }",
-        true,
     );
     assert!(
         rust.contains("std::sync::Arc<nikaia_std::lock::Crossing<i64>>"),
@@ -239,28 +234,20 @@ fn at_several_threads_a_lock_follows_the_value() {
 /// one name above and a count around a lock below, so the two cannot be written
 /// out of step with each other.
 ///
-/// At this setting both are the cheap shape, and for one reason rather than two:
-/// nothing a user writes can cross a thread here
-/// ([ADR-312](../../../docs/specification/adr/adr-312.md) D10).
+/// Here both are the cheap shape, and for one reason rather than two: no task
+/// reaches the value.
 #[test]
 fn one_call_allocates_the_lock_as_well_as_the_handle() {
-    let rust = lowered(
-        "fn main() {\n    let n: i64 = 1\n    let c = SharedMut(n)\n}",
-        false,
-    );
+    let rust = lowered("fn main() {\n    let n: i64 = 1\n    let c = SharedMut(n)\n}");
     assert!(
         rust.contains("::new(nikaia_std::lock::Local::weighed(n, "),
         "one line, two hulls:\n{rust}"
     );
 }
 
-fn lowered(source: &str, parallel: bool) -> String {
+fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the fixture parses");
-    let build = match parallel {
-        true => nikaia::emit::Build::parallel(),
-        false => nikaia::emit::Build::default(),
-    };
-    nikaia::emit::emit_program(&parsed, build)
+    nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default())
         .expect("the fixture lowers")
         .rust
 }

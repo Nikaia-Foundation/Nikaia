@@ -5,11 +5,11 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 #[test]
 fn test_advanced_hello_world_compilation() {
-    // Hello World with an async spawn
+    // Hello World with a detached task
     let source_code = r#"
         fn main() {
             println("Hello Nikaia");
-            spawn fn {
+            async(detached) fn {
                 log("Async World")
             }
         }
@@ -44,14 +44,14 @@ fn test_advanced_hello_world_compilation() {
             _ => panic!("First statement should be a call"),
         }
 
-        // Verify spawn fn { ... }
+        // Verify async(detached) fn { ... }
         match &body.stmts[1].node {
             Stmt::Expr(Expr::Spawn {
                 body: spawn_body,
                 written_async,
                 ..
             }) => {
-                assert!(!written_async, "`spawn` is not written `async`");
+                assert!(written_async, "`async(detached)` is written `async`");
                 // The body is the lambda of Part I 8.2 - one form, and the
                 // trailing lambda of 5.3 is it.
                 if let Expr::Closure {
@@ -66,7 +66,7 @@ fn test_advanced_hello_world_compilation() {
                     panic!("Spawn body should be a block");
                 }
             }
-            _ => panic!("Second statement should be spawn"),
+            _ => panic!("Second statement should be a detached task"),
         }
     } else {
         panic!("Top level item is not a function");
@@ -149,7 +149,7 @@ fn the_keywords_themselves_are_untouched() {
         "fn main() {\n    let b = false\n    let c = true\n}",
         "struct S { id: i64 }\nenum E { A }\nimpl S {\n    fn id(ref self) -> i64 { return self.id }\n}",
         "use utils\n\nfn main() {\n    utils::f()\n}",
-        "fn main() {\n    spawn fn { println(\"a\") }\n}",
+        "fn main() {\n    async(detached) fn { println(\"a\") }\n}",
         "fn main() {\n    match 1 {\n        else => println(\"x\")\n    }\n}",
         "fn main() {\n    while true { }\n}",
     ] {

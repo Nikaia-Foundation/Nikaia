@@ -61,14 +61,9 @@ impl CheckState {
             frame_at = unsafe { nikaia_std::proven::add::<i64>(frame_at, 1) };
         }
         if declared < 0 || declared >= depth { return; }
-        let mut message: String = format!("You're changing `{}` in a lambda that runs on several cores at once, and they all share `{}`.", name, name);
-        let mut note: String = format!("`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{}` at once.", name);
-        let mut help: String = format!("Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{}` in a `SharedMut` and change it through `update`.", name);
-        if self.scoped_task {
-            message = format!("You're changing `{}` in a task of `task::scope`, and the scope's tasks all share `{}`.", name, name);
-            note = format!("A scope's tasks run at the same time, each on a core of its own, so they would write `{}` at once.", name);
-            help = format!("Give each task a value of its own and combine them after the scope, or keep `{}` in a `SharedMut` and change it through `update`.", name);
-        }
+        let message: String = format!("You're changing `{}` in a lambda that runs on several cores at once, and they all share `{}`.", name, name);
+        let note: String = format!("`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{}` at once.", name);
+        let help: String = format!("Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{}` in a `SharedMut` and change it through `update`.", name);
         self.findings.push(check_refusal("NK2107", span, message, vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -170,17 +170,12 @@ impl Settings {
 
     /// Resolve every switch before anything is read, so a mistyped one fails on
     /// its own account rather than after a compile (ADR-037 D5).
-    pub fn resolve(
-        manifest: &Manifest,
-        target: Option<&str>,
-        user_parallelism: Option<&str>,
-    ) -> Result<Settings> {
+    pub fn resolve(manifest: &Manifest, target: Option<&str>) -> Result<Settings> {
         Settings::of(
             project_settings::project_settings_resolve(
                 &mut |key, default| manifest.setting(key, None, default).to_text(),
                 manifest.package_name(),
                 target.map(str::to_text),
-                user_parallelism.map(str::to_text),
                 crate::emit::default_target().name(),
             )
             .map_err(|e| anyhow!("{e}"))?,
@@ -203,11 +198,7 @@ impl Settings {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
         symbol_prefix(&words.symbol_prefix)?;
-        let mut build = Build::parse(
-            &words.target,
-            &words.user_parallelism,
-            &words.reentrancy_check,
-        )?;
+        let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         (build.bounds, build.overflow) = optimizations(&words.optimization)?;
         build.skip_free_at_exit = skip_free_at_exit(&words.optimization);
         build.prove_through_loops = prove_through_loops(&words.optimization);
@@ -780,7 +771,6 @@ fn is_program_test(input: &Path, layout: &Layout) -> bool {
 pub fn project_for_file(
     file: &Path,
     target: Option<&str>,
-    user_parallelism: Option<&str>,
     no_cache: bool,
     allowlist: Option<&Path>,
     command_line: &dyn Fn(&mut Settings) -> Result<()>,
@@ -790,7 +780,7 @@ pub fn project_for_file(
     }
     let layout = Layout::resolve(file);
     if layout.in_project {
-        let mut project = Project::open(&layout.root, target, user_parallelism)?;
+        let mut project = Project::open(&layout.root, target)?;
         command_line(&mut project.settings)?;
         if canonical(file) != canonical(&project.entry()) {
             refuse!(
@@ -801,7 +791,7 @@ pub fn project_for_file(
         return Ok(project);
     }
 
-    let mut settings = Settings::resolve(&Manifest::find(file)?, target, user_parallelism)?;
+    let mut settings = Settings::resolve(&Manifest::find(file)?, target)?;
     command_line(&mut settings)?;
     let lowered = lower_reading(file, &settings, no_cache, &[], allowlist)?;
     ran_made_from(lowered.pending.is_none().then_some(lowered.inputs));
@@ -816,7 +806,7 @@ pub fn project_for_file(
         file, ENTRY, &host,
     ))
     .map_err(|error| host.failed.take().unwrap_or_else(|| anyhow!("{error}")))?;
-    let mut project = Project::open(&root, target, user_parallelism)?;
+    let mut project = Project::open(&root, target)?;
     command_line(&mut project.settings)?;
     project.warned = warned;
     project.written = Some(file.to_path_buf());
@@ -916,7 +906,6 @@ fn ran_key(settings: &Settings, allowlist: Option<&Path>) -> Option<std::string:
 pub fn run_again(
     file: &Path,
     target: Option<&str>,
-    user_parallelism: Option<&str>,
     no_cache: bool,
     allowlist: Option<&Path>,
     command_line: &dyn Fn(&mut Settings) -> Result<()>,
@@ -925,8 +914,7 @@ pub fn run_again(
     if no_cache || !file.is_file() || Layout::resolve(file).in_project {
         return None;
     }
-    let mut settings =
-        Settings::resolve(&Manifest::find(file).ok()?, target, user_parallelism).ok()?;
+    let mut settings = Settings::resolve(&Manifest::find(file).ok()?, target).ok()?;
     command_line(&mut settings).ok()?;
     let key = ran_key(&settings, allowlist)?;
     let (root, _) = project_drive::project_drive_kept_root(file, &Layout::user_cache_dir());
@@ -1108,7 +1096,7 @@ pub fn diagnose(
             true => (Manifest::default(), Vec::new()),
             false => (Manifest::find(input)?, packages_of_file(input)?),
         };
-        let mut settings = Settings::resolve(&manifest, None, None)?;
+        let mut settings = Settings::resolve(&manifest, None)?;
         settings.words.tests = tests;
         with_lower_host(
             input,
@@ -1191,7 +1179,7 @@ fn checked_unit<R>(
             true => (Manifest::default(), Vec::new()),
             false => (Manifest::find(input)?, packages_of_file(input)?),
         };
-        let settings = Settings::resolve(&manifest, None, None)?;
+        let settings = Settings::resolve(&manifest, None)?;
         with_lower_host(
             input,
             &settings,
@@ -1551,7 +1539,6 @@ fn check_unit_of(
             around,
             &unit.path,
             &unit.source,
-            &settings.words.user_parallelism,
             &settings.words.refuted_claims,
             &settings.words.unproved_claims,
             // A dependency is built at `allow` (ADR-prover-refusals-v1 D5).
@@ -1677,7 +1664,7 @@ impl LowerHost<'_> {
             &self.program(),
             &settings.words.symbol_prefix,
             &package,
-            settings.words.user_parallelism == "yes",
+            settings.build.target.has_threads(),
             &settings.words.target,
             Some(&kept),
         )?;
@@ -1770,10 +1757,9 @@ impl LowerHost<'_> {
     fn export_said(&self) -> String {
         let words = &self.settings.words;
         format!(
-            "{}\n{}\n{}\n{}",
+            "{}\n{}\n{}",
             words.symbol_prefix,
             self.package_exported(),
-            words.user_parallelism,
             words.target
         )
     }
@@ -1922,7 +1908,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             &self.program(),
             &settings.words.symbol_prefix,
             &self.package_exported(),
-            settings.words.user_parallelism == "yes",
+            settings.build.target.has_threads(),
             &settings.words.target,
             None,
         );
@@ -2668,11 +2654,9 @@ pub fn base_library(foreign: &Foreign) -> Ledger {
     library
 }
 
-/// `user_parallelism` reaches this and reaches **nothing inside the analyses**.
-/// The verdict of every rule is a property of the program, so no switch may
-/// change it (ADR-005 §1 Group B); what the switch does change is whether a
-/// refusal is about *this* build, and that is a question about severity. See
-/// `project_check_lint_where_nothing_crosses` (`tools/project_check.nika`).
+/// No build switch reaches this: the verdict of every rule is a property of
+/// the program (ADR-005 §1 Group B), and a program is built once for every
+/// `user-pool` (ADR-threads-v1 D1).
 /// **What a build knows that one unit does not**, handed to the check together.
 ///
 /// Two facts, and both are about the *build* rather than about the file being
@@ -2719,7 +2703,6 @@ pub fn check(
     around: Around<'_>,
     path: &Path,
     source: &str,
-    user_parallelism: &str,
     refuted_claims: &str,
     unproved_claims: &str,
     unproved_checks: &str,
@@ -2760,7 +2743,6 @@ pub fn check(
         &host,
         &path.display().to_text(),
         source,
-        user_parallelism,
         refuted_claims,
         unproved_claims,
         unproved_checks,
@@ -3199,30 +3181,25 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         let (program, settings, library) = (self.program, self.settings, self.library);
         let unit = &program.units[at as usize];
         match kind {
-            // The `overlap { … }` blocks, then the tasks `async` forms start
-            // (ADR-async-v7 D32).
+            // The tasks `async` forms start (ADR-async-v7 D32).
             "overlaps" => {
-                crate::contracts::order::overlap_report(
-                    &unit.parsed,
-                    &program.contracts,
-                    library,
-                    &crate::emit::branch_starts_first(
-                        &unit.parsed,
-                        settings.build,
-                        &program.contracts,
-                    ),
-                ) + &crate::emit::task_report(
+                let tasks = crate::emit::task_report(
                     &unit.parsed,
                     &unit.source,
                     settings.build,
                     &program.contracts,
-                )
+                );
+                if tasks.is_empty() {
+                    "this program starts no task.\n".into()
+                } else {
+                    tasks
+                }
             }
             "sharing" => crate::contracts::sharing::report(
                 &unit.parsed,
                 &program.contracts,
                 library,
-                settings.build.user_parallelism == crate::emit::UserParallelism::Yes,
+                settings.build.crossings_are_possible(),
                 // Which handovers duplicate a handle is the check's (ADR-312
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
@@ -3361,11 +3338,7 @@ impl Project {
     /// The walk to the root is `Layout::resolve`'s - the same one the build
     /// cache uses - so a build and the cache entries it writes can never
     /// disagree about which project a file belongs to.
-    pub fn open(
-        start: &Path,
-        target: Option<&str>,
-        user_parallelism: Option<&str>,
-    ) -> Result<Project> {
+    pub fn open(start: &Path, target: Option<&str>) -> Result<Project> {
         // `Layout::resolve` searches from an input file's *parent*, so it is
         // handed the manifest's own path: the search then starts at `start`
         // itself, which is what "build the project I am standing in" means.
@@ -3382,7 +3355,7 @@ impl Project {
         for note in manifest.notes() {
             say(&format!("note: {note}\n"));
         }
-        let settings = Settings::resolve(&manifest, target, user_parallelism)?;
+        let settings = Settings::resolve(&manifest, target)?;
         if let Some(missing) = settings.build.target.unbuildable() {
             refuse!(
                 "{}",
@@ -3434,7 +3407,7 @@ impl Project {
     /// A build switch is not a source, so nothing Cargo watches changes when
     /// one does — and the lowering happens inside the `rustc` wrapper, which
     /// Cargo runs only for a package it thinks is stale. So flipping
-    /// `user-parallelism` in `nikaia.toml` left the package fresh and the
+    /// `reentrancy-check` in `nikaia.toml` left the package fresh and the
     /// binary at the **old** setting, silently: the cache had the switch as a
     /// dimension (D5) and nothing ever got as far as asking it.
     ///
@@ -3974,12 +3947,34 @@ impl Sandbox {
 /// D3): this `nikaia` as `env::current_exe`, and `main` - the test's own
 /// file, or the package's entry point for a `test` block and an output test -
 /// as `env::current_main`.
-fn test_launch_vars(main: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::OsString)> {
     let mut vars = vec![(nikaia_std::env::MAIN_VAR, main.as_os_str().to_os_string())];
     if let Ok(exe) = std::env::current_exe() {
         vars.push((nikaia_std::env::EXE_VAR, exe.into_os_string()));
     }
+    if let Some(config) = one_thread_config(setting) {
+        vars.push((
+            nikaia_std::rt::config::PATH_VAR,
+            config.as_os_str().to_os_string(),
+        ));
+    }
     vars
+}
+
+/// **The `user-pool` a test runs at** (ADR-threads-v1 D2): at `1`, a
+/// runtime configuration that asks for one thread, written once per process;
+/// at `default`, none, so the runtime's own default holds.
+fn one_thread_config(setting: &str) -> Option<&'static Path> {
+    static ONE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    if setting != "1" {
+        return None;
+    }
+    ONE.get_or_init(|| {
+        let path =
+            std::env::temp_dir().join(format!("nikaia-user-pool-1-{}.toml", std::process::id()));
+        std::fs::write(&path, "user-pool = 1\n").ok().map(|()| path)
+    })
+    .as_deref()
 }
 
 impl Drop for Sandbox {
@@ -4001,12 +3996,13 @@ fn outcome_of(
     dir: &Path,
     own: &Path,
     main: &Path,
+    setting: &str,
 ) -> Result<std::process::Output> {
     use std::io::Write;
     let mut child = std::process::Command::new(binary)
         .current_dir(dir)
         .env(nikaia_std::fs::TEST_DIR_VAR, own)
-        .envs(test_launch_vars(main))
+        .envs(test_launch_vars(main, setting))
         .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -4024,19 +4020,19 @@ fn outcome_of(
 }
 
 /// What `nikaia test` runs: the package's `test` blocks, against the test
-/// build, and its output tests, against the program - each built once per
-/// setting asked for.
+/// build, and its output tests, against the program - each built once
+/// (ADR-threads-v1 D1) and run at each setting asked for.
 pub struct Suite<'a> {
     pub tests: &'a [modules::TestCase],
-    /// One test build per setting, where there are blocks.
+    /// The test build, beside each setting, where there are blocks.
     pub test_builds: &'a [(String, PathBuf)],
     pub outputs: &'a [OutputTest],
-    /// One build of the program per setting, where there are output tests.
+    /// The program, beside each setting, where there are output tests.
     pub programs: &'a [(String, PathBuf)],
     pub root: &'a Path,
     /// The test programs, `tests/NAME.nika` (ADR-269 D22).
     pub programs_of_their_own: &'a [ProgramTest],
-    /// The `user_parallelism` settings each runs at.
+    /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v1 D2).
     pub settings: &'a [String],
     /// `--bless` ([ADR-247](../../docs/specification/adr/adr-247.md) D3).
     pub bless: bool,
@@ -4119,7 +4115,7 @@ fn exit_code(status: &std::process::ExitStatus) -> i64 {
 }
 
 impl project_tests::ProjectTestsHost for TestsHost<'_> {
-    fn block_outcome(&self, binary: &Path, k: i64) -> HostResult<Outcome> {
+    fn block_outcome(&self, setting: &str, binary: &Path, k: i64) -> HostResult<Outcome> {
         // In the package's directory, as Go's tests run in theirs, so a test
         // reads what the package holds; what it writes goes under
         // `fs::scratch()`, inside `own`.
@@ -4132,6 +4128,7 @@ impl project_tests::ProjectTestsHost for TestsHost<'_> {
                 self.suite.root,
                 &own.0,
                 &self.suite.root.join(ENTRY),
+                setting,
             )?;
             Ok(project_tests::project_tests_block_outcome(
                 exit_code(&out.status),
@@ -4141,7 +4138,12 @@ impl project_tests::ProjectTestsHost for TestsHost<'_> {
         })())
     }
 
-    fn output_outcome(&self, binary: &Path, output: &OutputTest) -> HostResult<Outcome> {
+    fn output_outcome(
+        &self,
+        setting: &str,
+        binary: &Path,
+        output: &OutputTest,
+    ) -> HostResult<Outcome> {
         self.held((|| {
             let own = Sandbox::new()?;
             if let Some(inputs) = &output.inputs {
@@ -4154,6 +4156,7 @@ impl project_tests::ProjectTestsHost for TestsHost<'_> {
                 &own.0,
                 &own.0,
                 &self.suite.root.join(ENTRY),
+                setting,
             )?;
             Ok(block_on(project_tests::project_tests_output_outcome(
                 output,
@@ -4231,7 +4234,7 @@ fn run_program_tests<'a>(
     let order = &order;
     // **The program `std` before the first timer** (`project_tests_warm_up`,
     // #1955): a program that starts `nikaia run` finds it built.
-    let first = settings.first().map_or("no", String::as_str);
+    let first = settings.first().map_or("default", String::as_str);
     warm_program_std(programs, first, &Sandbox::kept(kept, "warm-up")?.0)?;
     let next = AtomicUsize::new(0);
     let (send, receive) = std::sync::mpsc::channel();
@@ -4589,12 +4592,14 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
-            .args([verb, "--user-parallelism", setting, "--project"])
+            .args([verb, "--project"])
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
         if verb == "build" {
             command.env("CARGO_TERM_QUIET", "true");
+        } else if let Some(config) = one_thread_config(setting) {
+            command.env(nikaia_std::rt::config::PATH_VAR, config);
         }
         self.held(self.ran(&self.exe, command, dir, stdin, within, processes))
     }
@@ -4620,6 +4625,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
 
     fn built(
         &self,
+        setting: &str,
         project: &Path,
         dir: &Path,
         own: &Path,
@@ -4639,7 +4645,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         let mut command = std::process::Command::new(&binary);
         command
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main));
+            .envs(test_launch_vars(main, setting));
         self.held(
             self.ran(&binary, command, dir, stdin, within, processes)
                 .map(Some),
@@ -4648,7 +4654,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
 
     fn batched(
         &self,
-        setting: &str,
+        _setting: &str,
         project: &Path,
         own: &Path,
         list: &Path,
@@ -4657,7 +4663,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
     ) -> HostResult<project_tests::ProjectTestsBatchBuilt> {
         let mut command = std::process::Command::new(&self.exe);
         command
-            .args(["build", "--user-parallelism", setting, "--project"])
+            .args(["build", "--project"])
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(project_batch::project_batch_var(), list)
@@ -4677,6 +4683,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
 
     fn ran_batched(
         &self,
+        setting: &str,
         binary: &Path,
         name: &str,
         dir: &Path,
@@ -4690,7 +4697,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         command
             .arg(name)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main));
+            .envs(test_launch_vars(main, setting));
         self.held(self.ran(binary, command, dir, stdin, within, processes))
     }
 }
@@ -5308,7 +5315,7 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // program's `[trust]` is kept: these settings are no program's
         // (ADR-trust-v1 D3).
         let trust = crate::contracts::program_trust_table();
-        let resolved = Settings::resolve(&manifest, None, None);
+        let resolved = Settings::resolve(&manifest, None);
         crate::contracts::program_trust(&trust);
         match resolved {
             Ok(settings) => {
@@ -5843,11 +5850,11 @@ mod tests {
     /// Cargo profile (ADR-002 D1).
     #[test]
     fn the_machine_decides_the_panic_strategy() {
-        let native = Settings::resolve(&Manifest::default(), None, None).expect("resolves");
+        let native = Settings::resolve(&Manifest::default(), None).expect("resolves");
         assert_eq!(native.panic_strategy(), "unwind");
 
-        let wasm = Settings::resolve(&Manifest::default(), Some("wasm32-unknown"), None)
-            .expect("resolves");
+        let wasm =
+            Settings::resolve(&Manifest::default(), Some("wasm32-unknown")).expect("resolves");
         assert_eq!(
             wasm.panic_strategy(),
             "abort",

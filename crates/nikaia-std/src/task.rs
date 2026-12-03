@@ -1,18 +1,15 @@
 //! The one place a Nikaia program runs two things at once.
 //!
 //! The emitter names what is in this module and nothing else, so which vehicle
-//! carries an overlap is this file's decision rather than a shape baked into
+//! carries a task is this file's decision rather than a shape baked into
 //! every generated program (ADR-292).
 //!
 //! **Two things a program can ask for, and they are different questions:**
 //!
-//! * [`TaskHandle`] is a `spawn` - one piece of work the executor owns, joined
+//! * [`TaskHandle`] is an `async(detached)` task - one piece of work the executor owns, joined
 //!   later or not at all ([ADR-055](../../../docs/specification/adr/adr-055.md)
 //!   D5).
-//! * `overlap2`..`overlap8` are an `overlap { … }` block - every branch in
-//!   flight in one pass, one function per arity
-//!   ([ADR-292](../../../docs/specification/adr/adr-292.md) D2).
-//! * `race2`..`race8` are a `select { … }` block - the same branches in flight,
+//! * `race2`..`race8` are a `select { … }` block - every branch in flight,
 //!   and the **first** to finish is the one that is kept
 //!   ([ADR-292](../../../docs/specification/adr/adr-292.md) D12). The pair D4
 //!   names, one module apart from nothing.
@@ -51,7 +48,7 @@ use group::{Group, ended, ran};
 /// fills a slot and wakes whoever is waiting on it, so joining gives the thread
 /// up rather than holding it. That is what makes Part II 11.2's *"uniform API"*
 /// true - the same two lines mean the same thing at either setting of
-/// `user_parallelism`, and the only difference is how many threads the executor
+/// `user-pool`, and the only difference is how many threads the executor
 /// has.
 ///
 /// **A task nobody joins still runs** (D5), which Part I 8.2's own example
@@ -434,7 +431,7 @@ thread_local! {
 
 /// **How many workers parallel work uses** (`task::cores()`,
 /// [ADR-372](../../../docs/specification/adr/adr-372.md) D1): at
-/// `user_parallelism = yes` the size of the pool that runs user code
+/// a `user-pool` above 1 the size of the pool that runs user code
 /// (`user-pool`, `0` the threads the process may run on), at `no` one. At
 /// least one, and asked without starting the runtime.
 pub fn cores() -> i64 {
@@ -570,7 +567,7 @@ impl<T> TaskHandle<T> {
         if let Some(waker) = waking {
             waker.wake();
         }
-        // And the thread that is not this one, at `user_parallelism = yes`.
+        // And the thread that is not this one, at a `user-pool` above 1.
         crate::rt::ring_the_bell();
     }
 }
@@ -582,7 +579,7 @@ impl<T: Send + 'static> TaskHandle<T> {
     ///
     /// **Two functions and not one with a bound**, because the bound is the
     /// difference and it belongs to the build rather than to the language. The
-    /// emitter writes this line at `user_parallelism = yes` and [`start`] at
+    /// emitter writes this line at a `user-pool` above 1 and [`start`] at
     /// `no`, from one Nikaia `spawn` — so a program at the default is never
     /// asked for a `Send` its setting does not need, which is what keeps
     /// [ADR-312](../../../docs/specification/adr/adr-312.md) D9's plain count
@@ -1600,136 +1597,10 @@ impl Drop for OpenBlock {
     }
 }
 
-/// **Every branch of an `overlap { … }`, all of them in flight**
-/// (Part I 8.1.2, [ADR-292](../../../docs/specification/adr/adr-292.md) D2).
-///
-/// One arity per macro expansion, because the branches have different types and
-/// a tuple of futures is what that means in the language below. The emitter
-/// writes `task::overlap3(a, b, c).await` and the arity is how many statements
-/// the block had.
-///
-/// **Flat and not nested, which is D6.** A pair joined with a pair -
-/// `two(a, two(b, c))` - polls `a` to completion before `b` is ever started, so
-/// a block holding a computation and two reads would cost their sum: the naive
-/// order D6 names and refuses. Polling every branch in one pass costs `max` instead: a branch that
-/// suspends returns `Pending` at its first suspension point and the next branch
-/// is started at once.
-///
-/// **The order it polls in is the order it is given**, and the emitter hands the
-/// branches over with the ones that can pause first — which is D6's rule, read
-/// off the ledger's `sync` column. The results go back into written order at the
-/// call, so this never has to know about it.
-///
-/// **A failure is the caller's**, not this function's: a branch that can fail
-/// hands back a `Result` like any other value, and D5's "the first in written
-/// order wins" is the emitter's `?` on the tuple rather than a rule here.
-macro_rules! overlapping {
-    ($name:ident, $($branch:ident : $result:ident),+) => {
-        // One parameter per branch is what an arity *is*, so the argument count
-        // is the point rather than a smell: `overlap8` takes eight branches
-        // because a block of eight has eight.
-        #[allow(non_snake_case, clippy::too_many_arguments)]
-        pub async fn $name<$($branch, $result),+>($($branch: $branch),+) -> ($($result),+)
-        where
-            $($branch: std::future::Future<Output = $result>),+
-        {
-            $(let mut $branch = Box::pin($branch);)+
-            $(let mut $result: Option<$result> = None;)+
-
-            std::future::poll_fn(move |context| {
-                let _open = OpenBlock::enter();
-                $(
-                    if $result.is_none() {
-                        if let std::task::Poll::Ready(value) = $branch.as_mut().poll(context) {
-                            $result = Some(value);
-                        }
-                    }
-                )+
-                if $($result.is_some())&&+ {
-                    return std::task::Poll::Ready((
-                        $($result.take().expect("checked just above")),+
-                    ));
-                }
-                // No waker is rung, for the reason `interleave` gives: what a
-                // branch waits for is the I/O, and the executor is the only
-                // thing on this thread that parks.
-                std::task::Poll::Pending
-            })
-            .await
-        }
-    };
-}
-
-/// **A block's one outcome, out of its branches'**
-/// ([ADR-292](../../../docs/specification/adr/adr-292.md) D5,
-/// [ADR-292](../../../docs/specification/adr/adr-292.md) D18).
-///
-/// The arguments are the branches' results **in written order**, which is the
-/// only order the source has and therefore the only one that makes the outcome
-/// reproducible. `?` left to right is that rule, written as the language
-/// below's own control flow rather than as a comparison this makes.
-///
-/// **Why it is a function and not a `?` per branch at the call.** An
-/// `overlap { … } catch { … }` hands the block's outcome to a handler, and a
-/// handler needs the `Result` rather than the value - a `?` in the middle of
-/// the block would leave the function instead. One place that turns *n*
-/// outcomes into one is also the place [ADR-292](../../../docs/specification/adr/adr-292.md)
-/// puts the `secondary` list the day the later failures stop being dropped:
-/// this function is the only code that sees them all.
-macro_rules! combining {
-    ($name:ident, $($branch:ident : $value:ident),+) => {
-        #[allow(non_snake_case, clippy::too_many_arguments)]
-        pub fn $name<$($value),+, E: crate::error::Joined>(
-            $($branch: Result<$value, E>),+
-        ) -> Result<($($value),+), E> {
-            // **Every failure, and the first in written order is the block's**
-            // ([ADR-292](../../../docs/specification/adr/adr-292.md) D5,
-            // [ADR-292](../../../docs/specification/adr/adr-292.md) D9). The
-            // block waited for every branch, so when this runs every outcome is
-            // known and the list is a fact rather than a race - which is the
-            // reason D2 gives for not cancelling the rest at the first failure.
-            let mut failed: Vec<E> = Vec::new();
-            $(
-                let $branch = match $branch {
-                    Ok(value) => Some(value),
-                    Err(e) => {
-                        failed.push(e);
-                        None
-                    }
-                };
-            )+
-            let mut failed = failed.into_iter();
-            if let Some(mut first) = failed.next() {
-                for later in failed {
-                    first.joined_by(later);
-                }
-                return Err(first);
-            }
-            Ok(($($branch.expect("no branch failed")),+))
-        }
-    };
-}
-
-combining!(combine2, A: RA, B: RB);
-combining!(combine3, A: RA, B: RB, C: RC);
-combining!(combine4, A: RA, B: RB, C: RC, D: RD);
-combining!(combine5, A: RA, B: RB, C: RC, D: RD, E2: RE);
-combining!(combine6, A: RA, B: RB, C: RC, D: RD, E2: RE, F: RF);
-combining!(combine7, A: RA, B: RB, C: RC, D: RD, E2: RE, F: RF, G: RG);
-combining!(combine8, A: RA, B: RB, C: RC, D: RD, E2: RE, F: RF, G: RG, H: RH);
-
-overlapping!(overlap2, A: RA, B: RB);
-overlapping!(overlap3, A: RA, B: RB, C: RC);
-overlapping!(overlap4, A: RA, B: RB, C: RC, D: RD);
-overlapping!(overlap5, A: RA, B: RB, C: RC, D: RD, E: RE);
-overlapping!(overlap6, A: RA, B: RB, C: RC, D: RD, E: RE, F: RF);
-overlapping!(overlap7, A: RA, B: RB, C: RC, D: RD, E: RE, F: RF, G: RG);
-overlapping!(overlap8, A: RA, B: RB, C: RC, D: RD, E: RE, F: RF, G: RG, H: RH);
-
 /// **Which arm of a `select { … }` won** (Part II 12.4,
 /// [ADR-292](../../../docs/specification/adr/adr-292.md) D12).
 ///
-/// One enum per arity, for the reason `overlap` has one function per arity: the
+/// One enum per arity, because the
 /// arms have different types, and in the language below that is what a sum of
 /// them means. The variants are **ordinals** and not letters, so the generated
 /// `match` reads as the source does — `Race2::Second(_)` is the second arm of
@@ -1936,17 +1807,6 @@ impl<E> Outcome<E> for Result<(), E> {
     }
 }
 
-/// **A task of a scope that cannot fail**, as the emitter writes it: the bound
-/// says it hands back nothing, so a body that only panics is one too.
-pub fn plain<F: FnOnce()>(body: F) -> F {
-    body
-}
-
-/// [`plain`] for a task that pauses.
-pub fn plain_paused<F: FnOnce() -> P, P: std::future::Future<Output = ()>>(body: F) -> F {
-    body
-}
-
 /// **A scope's channel where its tasks run on the pool**: what crosses a thread
 /// on the way to the scope's end. A typed channel crosses as itself; the box
 /// crosses as [`Carried`], which keeps a registered type as itself.
@@ -2098,109 +1958,12 @@ impl crate::error::Joined for OverBudget {
     fn joined_by(&mut self, _later: OverBudget) {}
 }
 
-/// **How a scope ends** (D7, as `overlap` does, ADR-292 D5): the first failure
-/// in start order is thrown, every later one joins it in that order.
-/// **The scope's own function failed** (ADR-346 D7): its error is the scope's
-/// like a task's, in the place after every task it started, so a task's
-/// earlier failure comes first and the function's joins it.
-fn body_failed<E, X>(ended: Result<(), X>, mut record: impl FnMut(E)) -> bool
-where
-    Result<(), X>: Outcome<E>,
-{
-    match ended.failed() {
-        Some(error) => {
-            record(error);
-            true
-        }
-        None => false,
-    }
-}
-
-/// What a scope whose function may throw hands back once it has ended: the
-/// function's value, which is there whenever nothing failed.
-pub fn valued<T>(value: Option<T>) -> T {
-    match value {
-        Some(value) => value,
-        None => unreachable!("a scope whose function failed throws"),
-    }
-}
-
-/// The function's value, or its error kept as the scope's.
-fn settled_with<T, X, E>(ended: Result<T, X>, record: impl FnMut(E)) -> Option<T>
-where
-    Result<(), X>: Outcome<E>,
-{
-    match ended {
-        Ok(value) => Some(value),
-        Err(error) => {
-            body_failed(Err(error), record);
-            None
-        }
-    }
-}
-
-impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
-    /// The scope's function ended: its value, or its error kept as the scope's.
-    pub fn settled<T, X>(&self, ended: Result<T, X>) -> Option<T>
-    where
-        Result<(), X>: Outcome<E>,
-    {
-        settled_with(ended, |error| {
-            let mut seen = self.seen.borrow_mut();
-            let at = seen.started;
-            seen.failed.push((at, error));
-        })
-    }
-}
-
-impl<'scope, E: Crosses + From<Crashed>> PoolScope<'_, 'scope, E> {
-    /// [`Scope::settled`] where tasks run on the pool.
-    pub fn settled<T, X>(&self, ended: Result<T, X>) -> Option<T>
-    where
-        Result<(), X>: Outcome<E>,
-    {
-        settled_with(ended, |error: E| {
-            let mut seen = locked(&self.seen);
-            let at = seen.started;
-            seen.failed.push((at, error.sent()));
-        })
-    }
-}
-
-impl<'scope, E: From<Crashed> + 'scope> PausedScope<'scope, E> {
-    /// [`Scope::settled`] for a scope whose tasks may pause.
-    pub fn settled<T, X>(&self, ended: Result<T, X>) -> Option<T>
-    where
-        Result<(), X>: Outcome<E>,
-    {
-        settled_with(ended, |error| {
-            let mut seen = locked(&self.seen);
-            let at = seen.started;
-            seen.failed.push((at, error));
-        })
-    }
-}
-
-impl<'scope, E: Crosses + From<Crashed> + 'scope> PausedPoolScope<'scope, E> {
-    /// [`Scope::settled`] for a scope whose tasks may pause, on the pool.
-    pub fn settled<T, X>(&self, ended: Result<T, X>) -> Option<T>
-    where
-        Result<(), X>: Outcome<E>,
-    {
-        settled_with(ended, |error: E| {
-            let mut seen = locked(&self.seen);
-            let at = seen.started;
-            seen.failed.push((at, error.sent()));
-        })
-    }
-}
-
-/// **A scope's tasks** (Part II 12.7, ADR-328 D8): they borrow what the
+/// **A group's tasks** (ADR-async-v7 D9, D21): they borrow what the
 /// function around the scope holds, and the scope waits for every one of them.
 ///
-/// At `user_parallelism = no` everything runs on one thread, so a task that
+/// At `user-pool = 1` everything runs on one thread, so a task that
 /// never pauses runs where it is started, to its end; a scope with a task that
-/// pauses is a [`PausedScope`] (ADR-328 D10). A task that panicked
+/// pauses is run by [`group_paused`]. A task that panicked
 /// cancels the ones not yet started, and the scope throws [`Crashed`] where it
 /// ends. A task whose body fails hands its error on in the scope's channel `E`
 /// (ADR-346 D7). `'env` is what the tasks borrow, which outlives the scope, as
@@ -2522,23 +2285,6 @@ impl<E: From<Crashed>> Receiver<E> for Scope<'_, '_, E> {
     }
 }
 
-/// **Run `body` with a scope, and wait for its tasks** (Part II 12.7): the
-/// first failure in start order is what this throws, after `body` and every
-/// task have ended; the later ones join it.
-pub fn scope<'env, T, E: From<Crashed> + crate::error::Joined>(
-    body: impl for<'scope> FnOnce(&'scope Scope<'scope, 'env, E>) -> T,
-) -> Result<T, E> {
-    let scope = Scope {
-        seen: std::cell::RefCell::new(Group::new()),
-        scope: std::marker::PhantomData,
-        env: std::marker::PhantomData,
-    };
-    let value = body(&scope);
-    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
-    ended(value, failed)
-}
-
-/// **`async { }`, and the innermost block as a group** (ADR-async-v7 D9, D21,
 /// #988): `body` runs with the group, and the group ends after it and every
 /// task. Where `body` failed, its failure is what this throws, the unread ones
 /// joined to it in start order; else the first unread failure, the later ones
@@ -2592,7 +2338,14 @@ pub async fn group_paused_plain<T>(
 pub fn group_plain<'env, T>(
     body: impl for<'scope> FnOnce(&'scope Scope<'scope, 'env, Crashed>) -> T,
 ) -> T {
-    unfailing(scope(body))
+    let scope = Scope {
+        seen: std::cell::RefCell::new(Group::new()),
+        scope: std::marker::PhantomData,
+        env: std::marker::PhantomData,
+    };
+    let value = body(&scope);
+    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
+    unfailing(ended(value, failed))
 }
 
 /// **The channel of a group's tasks where the function's own cannot carry a
@@ -2766,344 +2519,46 @@ pub fn unfailing<T, E: std::fmt::Display>(joined: Result<T, E>) -> T {
     }
 }
 
-/// **The same scope where tasks run on every core** (`user_parallelism = yes`):
-/// each task is the pool's, and the scope waits for all of them. A task here
-/// never pauses - a scope with one that does is a [`PausedPoolScope`] - so
-/// one that started runs to its end; a crash cancels only the tasks not yet
-/// started.
-pub struct PoolScope<'pool, 'scope, E: Crosses = Crashed> {
-    pool: &'pool rayon::Scope<'scope>,
-    seen: std::sync::Arc<std::sync::Mutex<Group<E::Sent>>>,
+/// **At `user-pool = 1` a task of [`on_pool`] runs where it is started**
+/// (ADR-threads-v1 D6: one user thread keeps the order the program is
+/// written in): a body queued on another thread would run beside the main
+/// line, which is the order one thread does not have.
+fn one_user_thread() -> bool {
+    crate::rt::handle().cores() <= 1
 }
 
-impl<'scope, E: Crosses + From<Crashed>> PoolScope<'_, 'scope, E>
-where
-    E::Sent: 'scope,
-{
-    /// Start a task on the pool.
-    pub fn spawn<R: Outcome<E>>(&self, body: impl FnOnce() -> R + Send + 'scope) {
-        let seen = self.seen.clone();
-        let Some(at) = locked(&seen).start() else {
-            return;
-        };
-        self.pool.spawn(move |_| {
-            if locked(&seen).crashed {
-                return;
-            }
-            let mut own = Group::new();
-            ran::<E, R>(&mut own, at, body);
-            let mut held = locked(&seen);
-            held.crashed |= own.crashed;
-            for (at, error) in own.failed {
-                held.failed.push((at, error.sent()));
-            }
-        });
+/// How many bodies of [`on_pool`] and [`on_pool_lent`] are queued or running
+/// and have not yet handed their value over: work the executor's park must
+/// wait for on the bell, since no I/O and no task of its own stands for it.
+static IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One body in [`IN_FLIGHT`], counted until it is dropped, which is after
+/// its waker was called: a park that reads none left has had its wake.
+struct InFlight;
+
+impl InFlight {
+    fn started() -> Self {
+        IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        InFlight
     }
 }
 
-/// [`scope`] at `user_parallelism = yes`.
-pub fn scope_on_pool<'scope, T: Send, E: Crosses + From<Crashed> + crate::error::Joined>(
-    body: impl FnOnce(&PoolScope<'_, 'scope, E>) -> T + Send,
-) -> Result<T, E>
-where
-    E::Sent: 'scope,
-{
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(Group::new()));
-    let value = rayon::scope(|pool| {
-        body(&PoolScope {
-            pool,
-            seen: seen.clone(),
-        })
-    });
-    let failed: Vec<(usize, E)> = std::mem::take(&mut locked(&seen).failed)
-        .into_iter()
-        .map(|(at, sent)| (at, E::back(sent)))
-        .collect();
-    ended(value, failed)
-}
-
-/// A task of a scope that pauses: a future the scope holds and polls.
-type Paused<'scope> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'scope>>;
-
-/// The same, where the scope's own future crosses threads (`user_parallelism = yes`).
-type PausedSend<'scope> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'scope>>;
-
-/// A task of a scope at `user_parallelism = yes` that never pauses, waiting for the pool.
-type Plain<'scope> = Box<dyn FnOnce() + Send + 'scope>;
-
-/// **A scope with tasks that pause** ([ADR-328](../../../docs/specification/adr/adr-328.md)
-/// D10): a task that never pauses runs where it is started, as in [`Scope`];
-/// one that pauses lives in the scope's own future and is polled there, never
-/// handed to an executor, so it may borrow what the scope's function holds,
-/// and dropping the scope drops it.
-///
-/// The tasks started since the scope last looked wait in `arrived`, and every
-/// poll moves them to the scope's own list before it returns, so the queue is
-/// empty whenever the scope is not being polled. It is `ManuallyDrop` for the
-/// borrow checker's sake: a task may borrow the scope, and the queue, empty,
-/// needs no destructor that could see one.
-pub struct PausedScope<'scope, E = Crashed> {
-    seen: std::sync::Mutex<Group<E>>,
-    arrived: std::mem::ManuallyDrop<std::sync::Mutex<Vec<Paused<'scope>>>>,
-}
-
-impl<E> Default for PausedScope<'_, E> {
-    fn default() -> Self {
-        Self::new()
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        crate::rt::ring_the_bell();
     }
 }
 
-impl<'scope, E> PausedScope<'scope, E> {
-    /// A scope, which the call that runs it borrows for as long as its tasks
-    /// may: the caller makes it, so `'scope` is a lifetime of the caller's and
-    /// not one the scope's function has to be general over.
-    pub fn new() -> Self {
-        PausedScope {
-            seen: std::sync::Mutex::new(Group::new()),
-            arrived: std::mem::ManuallyDrop::new(std::sync::Mutex::new(Vec::new())),
-        }
-    }
-}
-
-impl<'scope, E: From<Crashed> + 'scope> PausedScope<'scope, E> {
-    /// Start a task that never pauses: it runs now, unless a task crashed.
-    pub fn spawn<R: Outcome<E>>(&self, body: impl FnOnce() -> R + 'scope) {
-        let Some(at) = locked(&self.seen).start() else {
-            return;
-        };
-        let mut own = Group::new();
-        ran(&mut own, at, body);
-        locked(&self.seen).absorb(own);
-    }
-
-    /// **`async(handle) fn { … }` with a body that never pauses**, in a scope
-    /// whose tasks may pause (D11, for #988): it runs now.
-    pub fn handle<T: 'scope>(
-        &'scope self,
-        body: impl FnOnce() -> Result<T, E> + 'scope,
-    ) -> ChildHandle<'scope, T, E> {
-        ChildHandle::now(self, body)
-    }
-
-    /// **`async(deferred) fn { … }` with a body that never pauses** (D12, for
-    /// #988): it runs at the handle's `start()`.
-    pub fn deferred<T: 'scope>(
-        &'scope self,
-        body: impl FnOnce() -> Result<T, E> + 'scope,
-    ) -> ChildHandle<'scope, T, E> {
-        ChildHandle::deferred_now(self, body)
-    }
-
-    /// **`async(handle) fn { … }` with a body that may pause** (D11, D20, for
-    /// #988): the scope polls it beside its function, never the runtime.
-    pub fn handle_paused<T: 'scope, F>(
-        &'scope self,
-        body: impl FnOnce() -> F + 'scope,
-    ) -> ChildHandle<'scope, T, E>
-    where
-        F: std::future::Future<Output = Result<T, E>> + 'scope,
-    {
-        ChildHandle::paused(
-            self,
-            move |task| locked(&self.arrived).push(task),
-            body,
-            false,
-        )
-    }
-
-    /// **`async(deferred) fn { … }` with a body that may pause** (D12, for
-    /// #988): handed to the scope at the handle's `start()`.
-    pub fn deferred_paused<T: 'scope, F>(
-        &'scope self,
-        body: impl FnOnce() -> F + 'scope,
-    ) -> ChildHandle<'scope, T, E>
-    where
-        F: std::future::Future<Output = Result<T, E>> + 'scope,
-    {
-        ChildHandle::paused(
-            self,
-            move |task| locked(&self.arrived).push(task),
-            body,
-            true,
-        )
-    }
-
-    /// Start a task that pauses: the scope polls it beside the others.
-    /// `async` only so that a call that starts one reads as the pausing call
-    /// it is; it hands the task over and returns.
-    pub async fn spawn_paused<F, R: Outcome<E>>(&'scope self, body: impl FnOnce() -> F + 'scope)
-    where
-        F: std::future::Future<Output = R> + 'scope,
-    {
-        let Some(at) = locked(&self.seen).start() else {
-            return;
-        };
-        locked(&self.arrived).push(Box::pin(async move {
-            if let Some(error) = body().await.failed() {
-                locked(&self.seen).failed.push((at, error));
-            }
-        }));
-    }
-}
-
-/// The scope whose tasks may pause, as its handles see it.
-impl<E: From<Crashed>> Receiver<E> for PausedScope<'_, E> {
-    fn place(&self) -> Option<usize> {
-        locked(&self.seen).start()
-    }
-
-    fn crashed(&self, _at: usize) {
-        locked(&self.seen).crashed = true;
-    }
-
-    fn has_crashed(&self) -> bool {
-        locked(&self.seen).crashed
-    }
-
-    fn unread_crash(&self, at: usize, crash: Crashed) {
-        locked(&self.seen).failed.push((at, E::from(crash)));
-    }
-
-    fn unread(&self, at: usize, error: E) {
-        locked(&self.seen).failed.push((at, error));
-    }
-}
-
-/// **Run `body` with a scope whose tasks may pause, and wait for all of them**
-/// (Part II 12.7, ADR-328 D10). The scope's function and every task are polled
-/// together, so tasks that wait on each other complete. A task that panicked
-/// drops the ones still running, so their cleanups run, and cancels the ones
-/// not started; the first failure in start order is thrown once the function
-/// has ended (ADR-346 D7).
-///
-/// `body` is the scope's function as a future that names `scope` itself, not
-/// a closure handed it: a closure taking the scope by reference is a
-/// higher-ranked one, and `rustc` cannot then show the future `Send`.
-pub async fn scope_paused<'scope, T, E: From<Crashed> + crate::error::Joined>(
-    scope: &'scope PausedScope<'scope, E>,
-    body: impl std::future::Future<Output = T> + 'scope,
-) -> Result<T, E> {
-    let value = polled(
-        body,
-        || std::mem::take(&mut *locked(&scope.arrived)),
-        |crash| {
-            let mut seen = locked(&scope.seen);
-            let at = seen.started;
-            seen.crash(at, crash);
-        },
-    )
-    .await;
-    let failed = std::mem::take(&mut locked(&scope.seen).failed);
-    ended(value, failed)
-}
-
-/// **[`PausedScope`] where tasks that never pause run on every core**
-/// (`user_parallelism = yes`): those run on the pool, all of them, once the
-/// scope's function has ended; the tasks that pause take turns on the scope's
-/// own thread, beside each other - concurrently, not in parallel (D10).
-///
-/// `arrived` and `plain` are `ManuallyDrop` as [`PausedScope`]'s queue is, and
-/// empty by the time the scope ends.
-pub struct PausedPoolScope<'scope, E: Crosses = Crashed> {
-    seen: std::sync::Mutex<Group<E::Sent>>,
-    arrived: std::mem::ManuallyDrop<std::sync::Mutex<Vec<PausedSend<'scope>>>>,
-    plain: std::mem::ManuallyDrop<std::sync::Mutex<Vec<Plain<'scope>>>>,
-}
-
-impl<E: Crosses> Default for PausedPoolScope<'_, E> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<E: Crosses> PausedPoolScope<'_, E> {
-    /// A scope, made by the caller as [`PausedScope::new`] is.
-    pub fn new() -> Self {
-        PausedPoolScope {
-            seen: std::sync::Mutex::new(Group::new()),
-            arrived: std::mem::ManuallyDrop::new(std::sync::Mutex::new(Vec::new())),
-            plain: std::mem::ManuallyDrop::new(std::sync::Mutex::new(Vec::new())),
-        }
-    }
-}
-
-impl<'scope, E: Crosses + From<Crashed> + 'scope> PausedPoolScope<'scope, E>
-where
-    E::Sent: 'scope,
-{
-    /// Start a task that never pauses, on the pool.
-    pub fn spawn<R: Outcome<E>>(&'scope self, body: impl FnOnce() -> R + Send + 'scope) {
-        let Some(at) = locked(&self.seen).start() else {
-            return;
-        };
-        let seen = &self.seen;
-        locked(&self.plain).push(Box::new(move || {
-            if locked(seen).crashed {
-                return;
-            }
-            let mut own = Group::new();
-            ran::<E, R>(&mut own, at, body);
-            let mut held = locked(seen);
-            held.crashed |= own.crashed;
-            for (at, error) in own.failed {
-                held.failed.push((at, error.sent()));
-            }
-        }));
-    }
-
-    /// Start a task that pauses: the scope polls it beside the others.
-    pub async fn spawn_paused<F, R: Outcome<E>>(
-        &'scope self,
-        body: impl FnOnce() -> F + Send + 'scope,
-    ) where
-        F: std::future::Future<Output = R> + Send + 'scope,
-    {
-        let Some(at) = locked(&self.seen).start() else {
-            return;
-        };
-        let seen = &self.seen;
-        locked(&self.arrived).push(Box::pin(async move {
-            if let Some(error) = body().await.failed() {
-                locked(seen).failed.push((at, error.sent()));
-            }
-        }));
-    }
-}
-
-/// [`scope_paused`] at `user_parallelism = yes`.
-pub async fn scope_paused_on_pool<'scope, T, E: Crosses + From<Crashed> + crate::error::Joined>(
-    scope: &'scope PausedPoolScope<'scope, E>,
-    body: impl std::future::Future<Output = T> + 'scope,
-) -> Result<T, E> {
-    let value = polled(
-        body,
-        || std::mem::take(&mut *locked(&scope.arrived)),
-        |crash| {
-            let mut seen = locked(&scope.seen);
-            let at = seen.started;
-            seen.crashed |= !crash.over_budget();
-            seen.failed.push((at, E::from(crash).sent()));
-        },
-    )
-    .await;
-    let plain = std::mem::take(&mut *locked(&scope.plain));
-    if !plain.is_empty() && !locked(&scope.seen).crashed {
-        rayon::scope(|pool| {
-            for body in plain {
-                pool.spawn(move |_| body());
-            }
-        });
-    }
-    let failed: Vec<(usize, E)> = std::mem::take(&mut locked(&scope.seen).failed)
-        .into_iter()
-        .map(|(at, sent)| (at, E::back(sent)))
-        .collect();
-    ended(value, failed)
+/// The bodies of [`on_pool`] in flight, which the executor counts with the
+/// pool's tasks (`rt::exec::block_on`).
+pub(crate) fn in_flight() -> usize {
+    IN_FLIGHT.load(std::sync::atomic::Ordering::Acquire)
 }
 
 /// **A child task that never pauses, on the pool from its start**
 /// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
-/// #3011): at `user_parallelism = yes` the lowering hands it here where what
+/// #3011): at a `user-pool` above 1 the lowering hands it here where what
 /// it captures is copied into it, so it is owned and may run beside the main
 /// line, across the main line's pauses. Its value arrives as a future the
 /// group polls where the task is waited for, so the group's thread polls its
@@ -3118,15 +2573,14 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         value: None,
         waker: None,
     }));
-    if rayon::current_thread_index().is_some() {
-        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
-            .map(|value| (value, 0))
-            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+    if rayon::current_thread_index().is_some() || one_user_thread() {
+        let value = in_place(body);
         locked(&landing).value = Some(value);
         return OnPool { landing };
     }
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
+    let flight = InFlight::started();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {
@@ -3137,8 +2591,26 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         if let Some(waker) = waker {
             waker.wake();
         }
+        drop(flight);
     });
     OnPool { landing }
+}
+
+/// **A body of [`on_pool`] or [`on_pool_lent`] run where it is started.**
+/// On a thread of the pool it runs in the block of the piece around it, as
+/// before. At one user thread (ADR-threads-v1 D6) it runs as [`pooled`]
+/// runs it on a pool thread: as a task's, in a block of its task's budget
+/// (ADR-327 D13, D15), its value with what it still holds outside, so it
+/// is charged as it is at every other `user-pool` setting. In the task's
+/// own block instead, whose one segment its future already took, a list of
+/// half the budget was over it (#3148).
+fn in_place<T>(body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
+    if rayon::current_thread_index().is_some() {
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+            .map(|value| (value, 0))
+            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+    }
+    pooled(task_block::budget_of_running(), body)
 }
 
 /// A task's crash and the site the hook named for it on the thread it ran.
@@ -3198,7 +2670,7 @@ impl<T> std::future::Future for OnPool<T> {
 /// **A child task that never pauses and borrows from the main line, on the
 /// pool from its start**
 /// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D20,
-/// #3042): at `user_parallelism = yes` the lowering hands it here where it
+/// #3042): at a `user-pool` above 1 the lowering hands it here where it
 /// reads the main line's values in place, and only where no statement from
 /// its start to its first use pauses (the stretch the task runs beside). Its
 /// value arrives as a future like [`on_pool`]'s. Its body comes with the
@@ -3215,10 +2687,8 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         }),
         ended: std::sync::Condvar::new(),
     });
-    if rayon::current_thread_index().is_some() {
-        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
-            .map(|value| (value, 0))
-            .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+    if rayon::current_thread_index().is_some() || one_user_thread() {
+        let value = in_place(body);
         let mut held = locked(&lent.landing);
         held.value = Some(value);
         held.done = true;
@@ -3227,6 +2697,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
     }
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
+    let flight = InFlight::started();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {
@@ -3239,6 +2710,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         if let Some(waker) = waker {
             waker.wake();
         }
+        drop(flight);
     });
     OnPoolLent { lent }
 }
@@ -3306,63 +2778,6 @@ impl<T> Drop for OnPoolLent<T> {
 /// A scope's lock: a task that panicked holding it changed nothing it guards.
 fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-/// **The scope's function and its pausing tasks, polled together** (D10):
-/// `arrived` hands over the tasks started since it was last asked, and a task
-/// that panicked is `crashed`, after which every running task is dropped.
-async fn polled<T, F: std::future::Future<Output = ()> + ?Sized>(
-    body: impl std::future::Future<Output = T>,
-    arrived: impl Fn() -> Vec<std::pin::Pin<Box<F>>>,
-    crashed: impl Fn(Crashed),
-) -> T {
-    let mut body = std::pin::pin!(body);
-    let mut value = None;
-    let mut running: Vec<std::pin::Pin<Box<F>>> = Vec::new();
-    std::future::poll_fn(|cx| {
-        if value.is_none()
-            && let std::task::Poll::Ready(done) = body.as_mut().poll(cx)
-        {
-            value = Some(done);
-        }
-        running.extend(arrived());
-        let mut at = 0;
-        while at < running.len() {
-            let _inside = InATask::enter();
-            let task = &mut running[at];
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task.as_mut().poll(cx)))
-            {
-                Ok(std::task::Poll::Ready(())) => drop(running.swap_remove(at)),
-                Ok(std::task::Poll::Pending) => at += 1,
-                Err(payload) => {
-                    let crash = Crashed::of(payload);
-                    // A full block fails only its own task (ADR-async-v7 D19);
-                    // a cancelled waiter (D8) is no failure at all.
-                    if crash.cancelled {
-                        drop(running.swap_remove(at));
-                        continue;
-                    }
-                    if crash.over_budget() {
-                        crashed(crash);
-                        drop(running.swap_remove(at));
-                        continue;
-                    }
-                    crashed(crash);
-                    // Dropped, so each one's cleanup runs (D8).
-                    running.clear();
-                    drop(arrived());
-                    break;
-                }
-            }
-            running.extend(arrived());
-        }
-        match (value.is_some(), running.is_empty()) {
-            (true, true) => std::task::Poll::Ready(()),
-            _ => std::task::Poll::Pending,
-        }
-    })
-    .await;
-    value.expect("the scope's function ended")
 }
 
 /// One task of a scope, its panic caught at its edge as a task's is (ADR-326 D4).

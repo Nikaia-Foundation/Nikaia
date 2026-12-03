@@ -1,15 +1,4 @@
-2 threads, no, exit 101:
-three: 499500 1999000 false
-task 1
-task 2
-task 3
-mixed: 2498506
-own group: false 1999000 false
-crashed: boom
-task 4
-task stopped: true
-program stopped: true
-2 threads, yes, exit 101:
+2 threads, exit 101:
 three: 499500 1999000 true
 task 1
 task 2
@@ -19,7 +8,7 @@ own group: true 1999000 true
 crashed: boom
 task stopped: true
 program stopped: true
-1 threads, no, exit 101:
+1 threads, exit 101:
 three: 499500 1999000 false
 task 1
 task 2
@@ -28,15 +17,5 @@ mixed: 2498506
 own group: false 1999000 false
 crashed: boom
 task 4
-task stopped: true
-program stopped: true
-1 threads, yes, exit 101:
-three: 499500 1999000 true
-task 1
-task 2
-task 3
-mixed: 2498506
-own group: true 1999000 true
-crashed: boom
 task stopped: true
 program stopped: true

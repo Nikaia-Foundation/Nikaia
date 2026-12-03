@@ -148,8 +148,8 @@ fn report_fragment(dna: String, fragment: String) throws {
 fn main() throws {
     // The whole of standard input, read into a string the program owns: a pipe
     // cannot be mapped like a file. There is no `await`, yet while the pipe is
-    // empty other tasks run. With `user-parallelism = "yes"` in nikaia.toml
-    // `[build]` the read may resume on another thread; the output is the same.
+    // empty other tasks run. On a `user-pool` above one thread
+    // (ADR-threads-v1 D2) the read may resume on another thread; the output is the same.
     // Standard input is untrusted unless the manifest says who wrote it: here
     // it is the benchmark's own fixture, so nikaia.toml says `stdin = true`
     // under `[trust]` and the counts take the fast hash (ADR-trust-v1 D1).

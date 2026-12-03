@@ -10,7 +10,7 @@
 //! error, which is why these are compiled and not only compared as text.
 //!
 //! **The stand-ins.** A trailing lambda's callee is usually something `std`
-//! does not have yet - a lock's `access`, `both_of`, `task::scope`. ADR-288
+//! does not have yet - a lock's `access`, `both_of`. ADR-288
 //! D5 keeps an entry out of `std` until a program asks for it, so each test
 //! that needs one prepends the Rust it stands for. What is under test is the
 //! grammar and the lowering: that the emitted call is a well-formed Rust call
@@ -168,42 +168,6 @@ fn a_free_call_takes_arguments_and_a_named_trailing_lambda() {
     );
 }
 
-/// Part II 12.7's `task::scope fn(s) { … }`: a trailing lambda on a **path**,
-/// with the scope's own `s.spawn fn { … }` inside it.
-///
-/// Both spellings in one program: the outer lambda names its argument because
-/// the scope handle needs a name, the inner one does not need any.
-#[test]
-fn a_path_takes_a_named_trailing_lambda() {
-    let rust = compiled(
-        "lambda-scope",
-        "mod task {\n\
-         \x20   pub struct Scope;\n\
-         \x20   impl Scope {\n\
-         \x20       pub fn spawn<R>(&self, body: impl FnOnce() -> R) {\n\
-         \x20           let _ = body();\n\
-         \x20       }\n\
-         \x20   }\n\
-         \x20   pub fn scope<R, E>(body: impl FnOnce(&Scope) -> R) -> R {\n\
-         \x20       body(&Scope)\n\
-         \x20   }\n\
-         }\n",
-        "fn work(total: i64) {\n\
-         \x20   task::scope fn(s) {\n\
-         \x20       s.spawn fn { println(f\"{total}\") catch { } }\n\
-         \x20   }\n\
-         }\n",
-    );
-    assert!(
-        rust.contains("task::scope::<_, nikaia_std::task::Crashed>(|s| {"),
-        "{rust}"
-    );
-    assert!(
-        rust.contains("s.spawn(nikaia_std::task::plain(|| {"),
-        "{rust}"
-    );
-}
-
 /// **A lambda that names nothing takes nothing**, in every position that has one
 /// ([ADR-277](../../../docs/specification/adr/adr-277.md) D2).
 ///
@@ -287,7 +251,7 @@ fn reaching_for_a_withdrawn_automatic_name_is_refused() {
 fn the_expression_lambda_still_says_it_was_removed() {
     for source in [
         "fn main() { let ids = users.map fn: a.id }",
-        "fn main() { task::scope fn: a.id }",
+        "fn main() { tasks::run fn: a.id }",
     ] {
         let message = rendered(source);
         assert!(
@@ -329,41 +293,15 @@ fn an_effect_annotation_on_a_lambda_is_refused_where_the_annotation_is() {
     );
 }
 
-/// **`async(detached) fn { … }` is refused here now**, and the history of this one row is
-/// the argument for the reserved-word list in miniature.
-///
-/// Part I 8.2 writes `async(detached) fn { … }`; the parser's rule is `spawn "(" expr
-/// ")"`, so the keyword form never reached it. It was first read as the
-/// *variable* `spawn` followed by a closure (`cannot find value 'spawn'`), and
-/// then, once a trailing lambda could reach a path, as a *call* to a function
-/// named `spawn` (`cannot find function 'spawn'`). Two different wrong readings,
-/// both reported by `rustc` about the generated file, which is the class
-/// Part III C.1 forbids.
-///
-/// `spawn` is a reserved word now, so neither reading exists: there is no
-/// variable and no function of that name to be.
-///
-/// **And the refusal has moved twice since.** It was the parser's, at the `fn`,
-/// saying the rule wanted a parenthesis - because `spawn` took `( expr )`, which
-/// Part I 8.2 called a bug in the parser rather than a second form. `spawn` now
-/// takes the trailing lambda of 5.3, so `async(detached) fn(x) { … }` *parses*, and what
-/// refuses it is `NK2103` (`tasks.rs`): a task is handed nothing, so a named
-/// argument has nothing to be bound from. A better place and a better sentence,
-/// about the same mistake.
+/// **`async(detached) fn(x) { … }` parses**, and what refuses it is `NK2103`
+/// (`tasks.rs`): a task is handed nothing, so a named argument has nothing to
+/// be bound from (Part I 8.2, ADR-async-v7 D13).
 #[test]
-fn spawn_with_a_named_lambda_is_refused_rather_than_read_as_something_else() {
+fn a_detached_task_with_a_named_lambda_parses() {
     let source = "fn main() { async(detached) fn(x) { x } }";
     parse_to_ast(source).expect("`async(detached) fn(x) { … }` parses now");
     // What refuses it is `NK2103`, in `tasks.rs`: the refusal is the checker's
     // now and belongs with the rest of what a task means.
-
-    // And the parenthesised form says what happened to it, rather than
-    // *"expected `fn`"*: programs were written against it.
-    let message = format!(
-        "{:#}",
-        parse_to_ast("fn main() { spawn(1) }").expect_err("refused")
-    );
-    assert!(message.contains("`spawn` takes a lambda"), "{message}");
 }
 
 /// **The count comes from the list, and a local called `a` is a local.**

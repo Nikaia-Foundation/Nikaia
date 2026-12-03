@@ -172,7 +172,7 @@ enum Kind {
 ///
 /// One per runtime, behind the runtime's own lock. Two threads submitting into
 /// one submission queue is not sound and no lock-free trick here would be
-/// worth the reasoning - and at `user_parallelism = no` there is exactly one
+/// worth the reasoning - and at `user-pool = 1` there is exactly one
 /// user thread, so the lock is uncontended by construction
 /// (Nikaia ADR-037 D2).
 pub struct Ring {

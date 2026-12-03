@@ -4002,7 +4002,7 @@ signature = "[V](self: Entry[V]) -> ref V"
 # here: what it expands to is Rust - a reference count chosen per value
 # (ADR-037 D7), the atomic one where the value may reach another thread and the
 # plain one where `contracts::sharing` proves it cannot. At
-# `user_parallelism = no` every one of them is plain, because nothing can cross
+# `user-pool = 1` every one of them is plain, because nothing can cross
 # there (ADR-312 D10).
 #
 # **There is no constructor entry, and there must not be one.** The annotation
@@ -4869,7 +4869,7 @@ signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 # **The list's elements on every core at once** (Part II 12.6,
 # [ADR-235](../../docs/specification/adr/adr-235.md) D1). A `Par` has `Seq`'s
 # surface; a lambda handed to it may not pause (`NK2209`) and may not change a
-# name outside it (`NK2107`). At `user_parallelism = no` it is the list's `iter`.
+# name outside it (`NK2107`). At `user-pool = 1` it is the list's `iter`.
 # The list's elements, walked on every core at once.
 #
 # What `map`, `filter` and `for_each` are handed runs in parallel, so it may not
@@ -4896,7 +4896,7 @@ signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i6
 # functions are a `par_iter` walk's lambdas, asked `NK2209` and `NK2107`.
 # `limit:` and `order:` change no answer of a fold that keeps its order's
 # promise; `limit:` below 1 panics (`limit:` replaced `workers:`, ADR-async-v7
-# D27). At `user_parallelism = no` it is one sequential fold and `merge` is
+# D27). At `user-pool = 1` it is one sequential fold and `merge` is
 # never called (D7).
 # Every element folded into accumulators made by `init`, merged into one.
 #
@@ -5067,6 +5067,19 @@ sync = true
 touches = []
 keeps = ["value"]
 signature = "[T](mut self: ref Vec[T], length: i64, value: T)"
+
+# **Room for more items, nothing filled** (ADR-collections-v4 D45, #3125):
+# Rust's `reserve`, with its amortising growth; the length and the items
+# stay. The count is converted as `insert`'s position is (ADR-chain-loop-v2
+# D8): a negative one stops the program, unless the bounds walk proves it
+# is not (ADR-prover-checks-v1 D13).
+# Make room for at least `more` items beyond the length, writing none.
+[fn."Vec::reserve"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](mut self: ref Vec[T], more: i64)"
 
 # **The way to join two lists** (0.0.234): what `NK1191`'s help names where a
 # program wrote `a + b`. It was reached before only because a method nothing
@@ -6855,7 +6868,7 @@ variants = ["Kept", "Any"]
 
 # How many workers parallel work uses.
 #
-# At `user_parallelism = yes` the size of the pool that runs user code
+# At a `user-pool` above 1 the size of the pool that runs user code
 # (`user-pool`; `0` there is the threads the process may run on); at `no`, 1.
 # Always at least 1.
 [fn."task::cores"]
@@ -6872,36 +6885,6 @@ signature = "() -> i64"
 pub = true
 panics = false
 signature = "()"
-
-# **A scope's tasks borrow** (Part II 12.7): the scope waits for every task
-# started in it, so a task reads the function's values without taking them.
-# What `task::scope` hands its function, to start tasks with.
-[type."task::Scope"]
-pub = true
-
-# **`body` runs during the call**, and so does every task it starts: the scope
-# ends when the last of them has. A task that panicked cancels the ones not yet
-# started, and the scope throws `task::Crashed` once `body` and the rest have
-# ended ([ADR-328](../../docs/specification/adr/adr-328.md) D8).
-# Run `body` with a scope, and wait for every task it starts.
-#
-# The tasks may read the function's values without taking them. A task that
-# panicked makes this throw `task::Crashed`; `body`'s own error is thrown after
-# its tasks have ended, behind theirs.
-[fn."task::scope"]
-pub = true
-sync = "sync(body)"
-throws = ["task::Crashed"]
-signature = "[T](body: fn(ref task::Scope) -> T throws) -> T"
-
-# Start a task in the scope; the scope waits for it.
-#
-# An error the task's body ends with is the scope's: where the scope ends it
-# throws the first in the order the tasks were started, the others joined to it.
-[fn."task::Scope::spawn"]
-pub = true
-sync = "sync(body)"
-signature = "(self: ref task::Scope, body: fn() throws)"
 
 # **One mechanism, said three ways rather than three things**
 # ([ADR-292](../../docs/specification/adr/adr-292.md) D14): a program's own
@@ -7646,7 +7629,7 @@ variants = ["Code(i64)"]
 # **Nothing here is `sync`**, and that is the point: `accept`, `read` and `write`
 # give the thread up rather than holding it, on ADR-121 D4's awaitable readiness.
 # The same park `fs` uses, so one thread serves many connections at
-# `user_parallelism = no` exactly as at `yes`.
+# `user-pool = 1` exactly as at `yes`.
 
 # A bound socket, waiting for connections.
 #
@@ -8295,7 +8278,7 @@ signature = "(ref self, set: bytes::ByteSet) -> Seq[ref(self) Bytes] sync"
 
 # **Pieces claimed while the work runs** ([ADR-372](../../docs/specification/adr/adr-372.md)
 # D3, D4): a fold over them is a scan written by hand on every core. At
-# `user_parallelism = no` they are walked in order on one thread (D7). `piece:`
+# `user-pool = 1` they are walked in order on one thread (D7). `piece:`
 # below 1 panics; where it is left out the runtime decides, and the `0`
 # written here is never read: the call is lowered without it.
 # The bytes in pieces that each end just after a byte `sep`, the last at the

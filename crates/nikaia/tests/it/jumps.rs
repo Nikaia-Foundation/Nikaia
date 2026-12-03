@@ -31,14 +31,7 @@ fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    // `spawn` and `overlap` stay accepted, with the deprecation warnings
-    // NK2123 and NK2124 (ADR-async-v7 D39), until they are removed; these tests
-    // are about their jumps, so the warnings are left out.
-    check::check(&parsed, &own, &library)
-        .findings
-        .into_iter()
-        .filter(|f| f.code != "NK2123" && f.code != "NK2124")
-        .collect()
+    check::check(&parsed, &own, &library).findings
 }
 
 /// The one finding a source is written to produce, with its code.
@@ -130,29 +123,6 @@ fn a_continue_in_a_task_cannot_reach_the_loop_outside_it() {
          }\n");
     assert_eq!(code, "NK1132");
     assert!(message.contains("outside this task"), "{message}");
-}
-
-/// Each branch of an `overlap` is an `async` block of its own (ADR-292 D2).
-#[test]
-fn a_break_in_an_overlap_branch_cannot_reach_the_loop_outside_it() {
-    let (code, message) = one("use std::fs\n\
-         \n\
-         fn f(n: i64) -> i64 {\n\
-         \x20   let mut t = 0\n\
-         \x20   for i in 0..<n {\n\
-         \x20       let r = overlap {\n\
-         \x20           fs::read_to_string(\"a\", fs::Root::Anywhere) catch { break }\n\
-         \x20           fs::read_to_string(\"b\", fs::Root::Anywhere) catch { \"\" }\n\
-         \x20       }\n\
-         \x20       t += 1\n\
-         \x20   }\n\
-         \x20   return t\n\
-         }\n");
-    assert_eq!(code, "NK1132");
-    assert!(
-        message.contains("outside this `overlap` branch"),
-        "{message}"
-    );
 }
 
 /// **A loop written inside the lambda is the lambda's own**, so this one is a

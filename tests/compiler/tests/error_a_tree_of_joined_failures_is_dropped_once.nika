@@ -1,4 +1,4 @@
-// A tree of joined failures (ADR-280): an `overlap` of two `overlap`s, each of
+// A tree of joined failures (ADR-280): an `async` group of two groups, each of
 // two throws. Each error is dropped exactly once when the handler is done
 // with it: a leak or a double drop of the cold box shows as a wrong count.
 struct Named {

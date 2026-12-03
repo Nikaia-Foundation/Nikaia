@@ -2,7 +2,7 @@
 //! where the buffer lives ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md)).
 //!
 //! The programs the design was checked against run as test programs in
-//! `tests/compiler/tests/`, at both settings of `user_parallelism` and against
+//! `tests/compiler/tests/`, at both settings of `user-pool` and against
 //! real files (#2849): `settings_handed_back_from_a_loader_live_in_the_callers_keep`,
 //! `a_list_of_lists_kept_outside_a_loop_holds_every_buffer_it_read`,
 //! `views_of_recursive_includes_in_one_map_through_a_mut_parameter`,
@@ -92,7 +92,8 @@ fn runs(purpose: &str, source: &str, expected: &str) {
         "{purpose}: {:#?}",
         findings(source)
     );
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }
@@ -231,7 +232,7 @@ fn each_representation_is_the_one_the_plan_chose() {
         "a frame keep costs no count: {loader}"
     );
 
-    let task = lowered(TASK, Build::parallel());
+    let task = lowered(TASK, Build::default());
     assert!(
         task.contains("let __keep_task = std::sync::Arc::new("),
         "{task}"

@@ -1,4 +1,4 @@
-//! **`user_parallelism = yes`, in a process of its own.**
+//! **At a `user-pool` above 1, in a process of its own.**
 //!
 //! Its own test binary and not a `mod tests`, because the runtime is **one per
 //! process** ([ADR-303](../../../docs/specification/adr/adr-303.md) D4): the
@@ -8,7 +8,7 @@
 //! difference, so a silent fallback would read as a failure of the pool rather
 //! than of the setup.
 
-/// **The shape a generated `main` has at `user_parallelism = yes`**, end to
+/// **The shape a generated `main` has at a `user-pool` above 1**, end to
 /// end: the runtime is started as `Concurrent`, `block_on` drives `main` on
 /// this thread, and the tasks are on the pool
 /// ([ADR-055](../../../docs/specification/adr/adr-055.md) §6 step 1's `yes`

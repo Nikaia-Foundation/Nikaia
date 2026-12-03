@@ -27,8 +27,7 @@ use std::collections
 /// [ADR-database-v1](../../../../docs/specification/adr/adr-database-v1.md)'s driver protocol; Part III
 /// 17.1's *other key modules*; Part I 2.6's panic hook, `panic::on_panic`
 /// ([ADR-141](../../docs/specification/adr/adr-141.md)); Part III 17.2's table,
-/// which says what a target withholds; Part II 12.7's `task::scope`; and that
-/// table again.
+/// which says what a target withholds; and that table again.
 ///
 /// **The provenance is here and not beside each name** because `cargo fmt`
 /// reflows a trailing comment onto the line above it, and a list where every

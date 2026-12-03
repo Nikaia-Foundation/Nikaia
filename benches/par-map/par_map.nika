@@ -67,7 +67,7 @@ fn build(nikaia: String, repo: String, out: String, row: String) -> String throw
 	must(f"cp {repo}/benches/par-map/{row}.nika {project}/src/main.nika", "cp")
 	write(
 		f"{project}/nikaia.toml",
-		f"[package]\nname = \"{row}\"\nversion = \"0.1.0\"\n\n[build]\nuser-parallelism = \"yes\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 16\nlto = false\ndebug = false\n",
+		f"[package]\nname = \"{row}\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 16\nlto = false\ndebug = false\n",
 	)
 	must(f"cd {project} && {nikaia} build > /dev/null", f"the build of {row}")
 	let gen = f"{project}/target/nikaia/gen/{row}/{row}.rs"

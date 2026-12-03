@@ -66,7 +66,8 @@ fn ran(purpose: &str, source: &str, how: Build) -> String {
 fn runs(purpose: &str, source: &str, expected: &str) {
     let found = findings(source);
     assert!(found.is_empty(), "{purpose}: {found:#?}");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

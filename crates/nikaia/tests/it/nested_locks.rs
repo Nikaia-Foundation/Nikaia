@@ -4,7 +4,7 @@
 //! Part II 12.3 called manual nesting an anti-pattern and *"often a
 //! compile-time error"*. D2 makes *often* into **always**, and with that no
 //! program exists in which a lock's two representations behave differently —
-//! which is the whole reason `user_parallelism` may pick one.
+//! which is the whole reason the compiler may pick one per value.
 //!
 //! **The chain is what needed a column.** A second lock written inside the
 //! block is one line to see; one reached three calls deep is not, and

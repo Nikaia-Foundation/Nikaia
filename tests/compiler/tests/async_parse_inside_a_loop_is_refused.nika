@@ -3,7 +3,7 @@
 // value form, `async { }`, `async(handle)` and `async(deferred)`. A lambda is
 // a function of its own, so one written in a loop may hold the form; a free
 // task, `async(detached)`, belongs to no group of the function and is not
-// asked (D42), nor is `spawn`, whose edit writes it.
+// asked (D42).
 
 fn work(n: i64) -> i64 sync {
 	return n * 2
@@ -33,7 +33,6 @@ fn main() throws {
 			async(handle) fn { println("in a lambda") }
 		}
 		async(detached) fn { println("detached") }.join()
-		spawn fn { println("spawned") }.join()
 	}
 	async(detached) fn { println("outside") }.join()
 }

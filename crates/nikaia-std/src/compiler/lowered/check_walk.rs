@@ -97,10 +97,6 @@ pub(crate) fn blocks_of_expr(expr: &Expr) -> Vec<&Block> {
             out.push(block);
             return out;
         },
-        Expr::Overlap(block, _) => {
-            out.push(block);
-            return out;
-        },
         Expr::Closure { body, .. } => {
             out.push(body);
             return out;

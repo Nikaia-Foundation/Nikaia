@@ -2,9 +2,9 @@
 // policy says (ADR-328 D9): `std`'s default `Backoff` rebuilds the first
 // poison at once and the second after a delay, a door during which stops its
 // task; a policy of the program's that gives up leaves the value poisoned for
-// every door after. Both values cross to a `spawn`, so at
-// `user_parallelism = yes` they are the crossing shape and at `no` the plain
-// one.
+// every door after. Both values cross to a `spawn`, so in the
+// one build (ADR-threads-v1 D1) they are the crossing shape, at every
+// pool size.
 use std::time
 
 struct Never {}

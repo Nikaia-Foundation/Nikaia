@@ -311,7 +311,7 @@ struct BoundsWalk {
 	/// little its elements take - only the upper bound depends on memory. Its
 	/// upper bound is its type's (`typed`, ADR-prover-walk-v1 D13).
 	floors: collections::BTreeMap[String, i64],
-	/// Names a lambda, a task or an `overlap` branch changes: they may change
+	/// Names a lambda, or a task changes: they may change
 	/// whenever one runs, so no fact is kept about them anywhere.
 	pinned: collections::BTreeSet[String],
 	/// Whole numbers that are never negative anywhere in the body.
@@ -6660,7 +6660,7 @@ fn bounding_loop_invariant(
 	// **The prover's candidates first, then the walk's own guesses**
 	// (D5, D10): one portfolio for an `assert` and a check.
 	let own_guesses = bounding_loop_guesses(walk, stmt, reached, changed, context, program, words)
-	let proposals = bounding_loop_proposals(walk, stmt, start, reached, changed, words, ask)
+	let proposals = bounding_loop_proposals(walk, stmt, start, reached, changed, context, words, ask)
 	let mut offered = proposals.candidates.clone()
 	for guess in own_guesses {
 		offered.push((guess, "guess and check"))
@@ -7513,6 +7513,7 @@ fn bounding_loop_proposals(
 	start: i64,
 	entry: ref BoundsFacts,
 	changed: ref BoundsChanged,
+	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsProposals {
@@ -7524,6 +7525,7 @@ fn bounding_loop_proposals(
 			body,
 			entry,
 			changed,
+			context,
 			words,
 			ask,
 		),
@@ -7543,6 +7545,7 @@ fn bounding_while_proposals(
 	body: ref Block,
 	entry: ref BoundsFacts,
 	changed: ref BoundsChanged,
+	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsProposals {
@@ -7612,6 +7615,7 @@ fn bounding_while_proposals(
 		fn(e) { bounding_no_throw(e) },
 		fn(e) { bounding_no_holes(e) },
 		fn(e) { bounding_no_throw(e) },
+		fn(e) { context.array_lengths.get(node_key(e)) },
 	)
 		?? return out
 	for name in state {
@@ -11082,7 +11086,6 @@ fn bounding_expr(
 		// Not entered: a lambda or a task may run at any later moment.
 		Expr::Closure { .. } => {},
 		Expr::Spawn { .. } => {},
-		Expr::Overlap(_, _) => {},
 		Expr::Select(_, _, _, _, _, _) => {},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			bounding_derived_call(
@@ -11842,6 +11845,10 @@ fn bounding_append_room(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	if method == "reserve" && args.len() == 1 {
+		bounding_room_reserved(walk, facts, name, receiver, args[0], context, program, words, ask)
+		return
+	}
 	if (method != "push" && method != "extend") || args.len() != 1 {
 		if !bounding_keeps_room(method) {
 			bounding_forget_room(walk, facts, name)
@@ -11882,6 +11889,48 @@ fn bounding_append_room(
 		}
 	}
 	bounding_forget_room(walk, facts, name)
+}
+
+/// **`xs.reserve(k)` makes room for `k` more items** (ADR-collections-v4
+/// D45): after it `capacity >= len + k`, and what was known of the room
+/// still holds, since the room never shrinks there. Its count is checked,
+/// a negative one stops the program; proved `k >= 0`, the check is dropped
+/// (ADR-prover-checks-v1 D13), keyed by the receiver.
+fn bounding_room_reserved(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	receiver: ref Expr,
+	more: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let k = bounding_lin(walk, more, facts, context, program, words)
+	if !walk.collecting {
+		let mut counted = false
+		if k != null {
+			let zero = walk.arena.int(0)
+			let goal = walk.arena.ge(k ?? 0, zero)
+			counted = bounding_proves_goal(walk, facts, goal, ask)
+		}
+		if counted {
+			walk.proven.indices.insert(node_key(receiver))
+		} else {
+			walk.open += 1
+		}
+		if bounding_tracing(walk) {
+			let said = if counted { "proved" } else { "checked" }
+			bounding_trace_row(walk, f"  reserve {name}: {said}")
+		}
+	}
+	let more_items = k ?? return
+	let len = walk.arena.var(length_of(name))
+	let room = walk.arena.var(capacity_of(name))
+	let wanted = walk.arena.add(len, more_items)
+	let fact = walk.arena.ge(room, wanted)
+	bounding_push(walk, facts, fact)
 }
 
 /// Whether a method of `std`'s on a list leaves its room as it is: one that
@@ -12548,7 +12597,6 @@ fn changed_in_expr(
 		},
 		Expr::Block(b, _) => changed_in_block(b, context, words, out),
 		Expr::AsyncGroup(b, _, _, _, _) => changed_in_block(b, context, words, out),
-		Expr::Overlap(b, _) => changed_in_block(b, context, words, out),
 		Expr::Unsafe(b, _) => changed_in_block(b, context, words, out),
 		Expr::Closure { body, .. } => changed_in_block(body, context, words, out),
 		else => {},

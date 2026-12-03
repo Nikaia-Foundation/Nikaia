@@ -238,7 +238,6 @@ pub(crate) fn counted_blocks(expr: &Expr, over: &[CountedLoop], words: &winnow_g
     match expr {
         Expr::Block(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::AsyncGroup(b, _, _, _, _) => { counted_block(b, &mut copied(over), words, out); },
-        Expr::Overlap(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::Unsafe(b, _) => { counted_block(b, &mut copied(over), words, out); },
         Expr::If { then_branch, else_branch, .. } => {
             counted_block(then_branch, &mut copied(over), words, out);
@@ -250,7 +249,7 @@ pub(crate) fn counted_blocks(expr: &Expr, over: &[CountedLoop], words: &winnow_g
     }
 }
 
-pub(crate) fn keeps_length(method: &str) -> bool { matches!(method, "len" | "is_empty" | "contains" | "iter" | "first" | "last" | "get" | "clone" | "to_vec" | "index_of" | "starts_with" | "ends_with" | "join" | "sum" | "min" | "max" | "sort" | "sort_by" | "sort_by_key" | "reverse" | "swap" | "fill" | "map" | "filter" | "any" | "all" | "count" | "find" | "position" | "enumerate" | "zip" | "windows" | "chunks" | "rev" | "fold" | "binary_search" | "binary_search_by_key" | "is_sorted" | "is_sorted_by_key" | "to_string" | "bytes" | "u32_le" | "u32_be" | "u64_le" | "u64_be" | "find_all" | "contains_key" | "keys" | "values") }
+pub(crate) fn keeps_length(method: &str) -> bool { matches!(method, "len" | "is_empty" | "contains" | "iter" | "first" | "last" | "get" | "clone" | "to_vec" | "index_of" | "starts_with" | "ends_with" | "join" | "sum" | "min" | "max" | "sort" | "sort_by" | "sort_by_key" | "reverse" | "swap" | "fill" | "map" | "filter" | "any" | "all" | "count" | "find" | "position" | "enumerate" | "zip" | "windows" | "chunks" | "rev" | "fold" | "binary_search" | "binary_search_by_key" | "is_sorted" | "is_sorted_by_key" | "to_string" | "bytes" | "u32_le" | "u32_be" | "u64_le" | "u64_be" | "find_all" | "contains_key" | "keys" | "values" | "reserve") }
 
 pub(crate) fn bytes_word_width(method: &str) -> i64 {
     match method {
@@ -546,7 +545,6 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
         Expr::Select(arms, _, _, _, _, _) => seek_select(arms, seek, words),
         Expr::Block(b, _) => seek_block(b, seek, words),
         Expr::AsyncGroup(b, _, _, _, _) => seek_block(b, seek, words),
-        Expr::Overlap(b, _) => seek_block(b, seek, words),
         Expr::Unsafe(b, _) => seek_block(b, seek, words),
         Expr::Closure { body, .. } => seek_block(body, seek, words),
         _ => false,

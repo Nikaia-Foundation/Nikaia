@@ -129,10 +129,6 @@ pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
             out.push(block);
             return out;
         },
-        Expr::Overlap(block, _) => {
-            out.push(block);
-            return out;
-        },
         Expr::Closure { body, .. } => {
             out.push(body);
             return out;

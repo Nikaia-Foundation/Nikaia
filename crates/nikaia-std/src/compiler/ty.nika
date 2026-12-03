@@ -1825,8 +1825,8 @@ pub struct FnContract {
     pub by_value: Vec[String],
     pub keeps: Vec[String],
     /// **The parameters of code its body runs from tasks at once**
-    /// (ADR-views-v4 D17): a `par_iter()` lambda, a task of `task::scope` or
-    /// an `async` task that names one, or a callee's such parameter it is
+    /// (ADR-views-v4 D17): a `par_iter()` lambda or an
+    /// `async` task that names one, or a callee's such parameter it is
     /// handed on to. Every other parameter of code it runs, one call at a
     /// time, takes a lambda that changes what it captures; one of these
     /// refuses it (`NK2104`), whichever file or package calls.

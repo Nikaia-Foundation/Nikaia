@@ -66,65 +66,6 @@ fn a_pausing_lambda_is_refused_on_its_line() {
     );
 }
 
-/// **An `overlap` with one branch**, which is a different site and the same
-/// shape — because the position comes from the flow rather than from each
-/// refusal remembering to carry one.
-#[test]
-fn a_block_too_small_is_refused_on_its_line() {
-    let said = nikaia(
-        "fn a() -> i64 { return 1 }\n\
-         \n\
-         fn main() throws {\n\
-         \x20   let x = overlap {\n\
-         \x20       a()\n\
-         \x20   }\n\
-         \x20   println(f\"{x.0}\")\n\
-         }\n",
-        "one-branch",
-    );
-    assert!(said.contains("at least two branches"), "{said}");
-    assert!(said.contains(":4:"), "{said}");
-    assert!(said.contains('^'), "{said}");
-}
-
-/// **And it reads like the checker's**, which is the point of doing it this way
-/// rather than appending a line number to the sentence: a rule enforced in the
-/// lowering should not look different from one enforced in the checker
-/// ([ADR-300](../../../docs/specification/adr/adr-300.md)).
-#[test]
-fn it_reads_like_a_checkers_refusal() {
-    let lowering = nikaia(
-        "fn a() -> i64 { return 1 }\n\
-         \n\
-         fn main() throws {\n\
-         \x20   let x = overlap {\n\
-         \x20       a()\n\
-         \x20   }\n\
-         \x20   println(f\"{x.0}\")\n\
-         }\n",
-        "shape-lowering",
-    );
-    let checker = nikaia(
-        "fn main() {\n\
-         \x20   break\n\
-         }\n",
-        "shape-checker",
-    );
-    for said in [&lowering, &checker] {
-        // `overlap` warns NK2124 first (ADR-async-v7 D39); the refusal is the error.
-        let head = said
-            .lines()
-            .find(|l| l.starts_with("error"))
-            .expect("a headline");
-        assert!(head.starts_with("error"), "{said}");
-        assert!(
-            said.lines().any(|l| l.trim_start().starts_with("-->")),
-            "{said}"
-        );
-        assert!(said.contains('|'), "{said}");
-    }
-}
-
 /// **A refusal from a helper that never saw a file** gets the statement's
 /// place, which is [ADR-171](../../../docs/specification/adr/adr-171.md) D1
 /// one step out.
@@ -156,13 +97,13 @@ fn a_malformed_literal_is_refused_on_its_line() {
 #[test]
 fn a_refusal_about_no_statement_has_no_line() {
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-        .args(["lower", "/dev/null", "--user-parallelism", "vielleicht"])
+        .args(["lower", "/dev/null", "--target", "vielleicht"])
         .output()
         .expect("the compiler runs");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
     assert!(
-        said.contains("`user-parallelism` is `yes` or `no`, not `vielleicht`."),
+        said.contains("There's no target called `vielleicht`."),
         "{said}"
     );
     assert!(
@@ -244,48 +185,4 @@ fn said_about(said: &str, message: &str, line: usize) -> bool {
     assert!(said.contains(&*format!(":{line}:")), "line {line}:\n{said}");
     assert!(said.contains('^'), "a caret:\n{said}");
     true
-}
-
-/// **A refusal raised under a crossing into Nikaia keeps its line** (E9): the
-/// index and its range are written by `emit_core_index_expr` and
-/// `emit_core_bare_range`, which call back into the Rust emitter for the
-/// expression inside. The refusal made there is stashed and returned whole by
-/// the stub, so the line and the caret survive the trip both ways.
-#[test]
-fn a_refusal_under_an_index_keeps_its_line() {
-    let said = nikaia(
-        "fn a() -> i64 { return 1 }\n\
-         \n\
-         fn main() throws {\n\
-         \x20   let xs = [1, 2, 3]\n\
-         \x20   let x = xs[overlap {\n\
-         \x20       a()\n\
-         \x20   }]\n\
-         \x20   println(f\"{x}\")\n\
-         }\n",
-        "under-index",
-    );
-    assert!(said.contains("at least two branches"), "{said}");
-    assert!(said.contains(":5:"), "the line it is about:\n{said}");
-    assert!(said.contains('^'), "a caret under it:\n{said}");
-}
-
-/// The same under the bounds of a range inside the brackets.
-#[test]
-fn a_refusal_under_a_slice_bound_keeps_its_line() {
-    let said = nikaia(
-        "fn a() -> i64 { return 1 }\n\
-         \n\
-         fn main() throws {\n\
-         \x20   let xs = [1, 2, 3]\n\
-         \x20   let x = xs[0..overlap {\n\
-         \x20       a()\n\
-         \x20   }]\n\
-         \x20   println(f\"{x.len()}\")\n\
-         }\n",
-        "under-slice",
-    );
-    assert!(said.contains("at least two branches"), "{said}");
-    assert!(said.contains(":5:"), "the line it is about:\n{said}");
-    assert!(said.contains('^'), "a caret under it:\n{said}");
 }

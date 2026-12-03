@@ -305,6 +305,24 @@ pub fn corpus_findings(
     checked(&own, &BTreeSet::new())
 }
 
+/// Runs `command` at a `user-pool` setting (ADR-threads-v1 D2): `"1"` points
+/// `NIKAIA_RUNTIME_CONFIG` at a file saying `user-pool = 1`, so every task
+/// runs on the program's own thread (D6); any other setting leaves the
+/// runtime configuration unset, which is the default pool.
+pub fn at_pool<'c>(command: &'c mut Command, setting: &str) -> &'c mut Command {
+    static ONE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if setting == "1" {
+        let path = ONE.get_or_init(|| {
+            let path = run_root().join("user-pool-1.toml");
+            std::fs::write(&path, "user-pool = 1\n").expect("the runtime configuration");
+            path
+        });
+        command.env("NIKAIA_RUNTIME_CONFIG", path)
+    } else {
+        command.env_remove("NIKAIA_RUNTIME_CONFIG")
+    }
+}
+
 /// A scratch directory of this test's own. The tests run in parallel threads
 /// of one process, and two of them sharing a file name means one compiles the
 /// other's code.

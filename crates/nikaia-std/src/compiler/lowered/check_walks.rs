@@ -10,29 +10,6 @@ pub(crate) fn check_not_pure_because(contract: &FnContract) -> Option<&'static s
     None
 }
 
-pub(crate) fn check_walks_clash(earlier: &Accounted, later: &Accounted) -> Option<Verdict> {
-    match earlier {
-        Accounted::Operation(first) => match later {
-            Accounted::Operation(second) => {
-                let verdict = verdict(first, second);
-                if verdict.is_overlap() { return None; }
-                Some(verdict)
-            },
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-pub(crate) fn check_walks_shared(changed_by: &[collections::BTreeSet<String>], mentioned: &[collections::BTreeSet<String>], i: i64, j: i64) -> Option<(String, bool)> {
-    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(i))).iter() {
-        if (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
-        if (*unsafe { nikaia_std::proven::read(&mentioned, (j) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
-    }
-    for name in (*nikaia_std::index::get(&changed_by, nikaia_std::index::at(j))).iter() { if (*unsafe { nikaia_std::proven::read(&mentioned, (i) as usize) }).contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::block::Text::from(name.to_string()), false)); } }
-    None
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckWalksTask {
     pub(crate) span: Span,
@@ -88,6 +65,70 @@ pub(crate) fn check_walks_named_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     count
 }
 
+pub(crate) fn check_walks_taken_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[String]) -> i64 {
+    let count = block.stmts.len() as i64;
+    let mut index: i64 = 0;
+    for stmt in block.stmts.iter() {
+        if index > at && check_walks_stmt_takes(world, &stmt.node, names) { return index; }
+        index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+    }
+    count
+}
+
+pub(crate) fn check_walks_stmt_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
+    match stmt {
+        Stmt::Let { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Comptime { value, .. } => check_walks_expr_takes(world, value, names),
+        Stmt::Expr(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Emit(value) => check_walks_expr_takes(world, value, names),
+        Stmt::Assign { target, value, .. } => check_walks_expr_takes(world, target, names) || check_walks_expr_takes(world, value, names),
+        Stmt::Return(value) => check_walks_expr_takes(world, match value { Some(__nikaia_value) => __nikaia_value, None => return false }, names),
+        Stmt::For { iter, .. } => check_walks_expr_takes(world, iter, names),
+        Stmt::While { cond, .. } => check_walks_expr_takes(world, cond, names),
+        Stmt::Break => false,
+        Stmt::Continue => false,
+    }
+}
+
+pub(crate) fn check_walks_block_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, names: &[String]) -> bool {
+    for stmt in block.stmts.iter() { if check_walks_stmt_takes(world, &stmt.node, names) { return true; } }
+    false
+}
+
+pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &[String]) -> bool {
+    match expr {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            if check_walks_expr_takes(world, cond, names) { return true; }
+            let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return check_walks_block_takes(world, then_branch, names) && check_walks_block_takes(world, other, names);
+        },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            if check_walks_expr_takes(world, value, names) { return true; }
+            if arms.is_empty() { return false; }
+            for arm in arms.iter() { if !check_walks_expr_takes(world, &arm.body, names) { return false; } }
+            return true;
+        },
+        Expr::Block(inner, _) => { return check_walks_block_takes(world, inner, names); },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return check_walks_expr_takes(world, guarded, names); },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return check_walks_expr_takes(world, value, names); },
+        _ => { },
+    }
+    let children = check_visit_children(expr);
+    if children.is_empty() {
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        names_in(expr, world.words, &mut seen);
+        for name in names.iter() { if seen.contains(nikaia_std::index::as_text(&name)) { return true; } }
+        return false;
+    }
+    for child in children.iter() {
+        let child = *child;
+        if check_walks_expr_takes(world, child, names) { return true; }
+    }
+    false
+}
+
 pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
     if names.len() != 1 { return false; }
     match stmt {
@@ -127,15 +168,16 @@ pub(crate) fn check_walks_child_window(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             continue;
         }
-        let late = check_walks_named_after(world, block, at, &names);
         if !nikaia_std::index::or(deferred, || false) {
             let here = match world.here.spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let late = check_walks_taken_after(world, block, at, &names);
             let mut until: i64 = 4611686018427387904i64;
             if late < count { until = unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span.start as i64; }
             return Some(CheckWalksWindow { span: Span { start: here.start, end: here.end }, until });
         }
+        let late = check_walks_named_after(world, block, at, &names);
         if late >= count || !check_walks_starts_the_handle(world, &unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.node, &names) { return None; }
-        let after = check_walks_named_after(world, block, late, &names);
+        let after = check_walks_taken_after(world, block, late, &names);
         let mut until: i64 = 4611686018427387904i64;
         if after < count { until = unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.span.start as i64; }
         return Some(CheckWalksWindow { span: unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span.clone(), until });
@@ -427,54 +469,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn branches_meet_on_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, changed_by: &[collections::BTreeSet<String>]) {
-        for stmt in block.stmts.iter() {
-            match &stmt.node {
-                Stmt::Let { names, .. } => {
-                    let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                    bound.reserve(names.iter().size_hint().0); for name in names.iter() {
-                        let name = *name;
-                        bound.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
-                    }
-                    let name = nikaia_std::block::Text::from(bound.join("`, `"));
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: format!("A branch of an `overlap` can't declare `{}`.", name), notes: vec![String::from("Each statement in the block runs as its own branch, and the block's value is their results in the order they're written.")], help: Some(format!("Take the value from the block instead: `let ({}, …) = overlap {{ … }}`.", name)), labels: vec![], edit: None });
-                },
-                _ => { },
-            }
-        }
-        let mut operations: Vec<Accounted> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        operations.reserve(block.stmts.iter().size_hint().0); for stmt in block.stmts.iter() { operations.push(accounted_beside(&stmt.node, world.words, &Walking { own: world.own, library: world.library, into: Going::Ours })); }
-        let mut mentioned: Vec<collections::BTreeSet<String>> = vec![];
-        mentioned.reserve(block.stmts.iter().size_hint().0); for stmt in block.stmts.iter() {
-            let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-            match &stmt.node {
-                Stmt::Expr(value) => { names_in(value, world.words, &mut names); },
-                Stmt::Let { value, .. } => { names_in(value, world.words, &mut names); },
-                _ => { },
-            }
-            mentioned.push(names);
-        }
-        for i in 0..operations.len() as i64 {
-            for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..operations.len() as i64 {
-                let shared = check_walks_shared(changed_by, &mentioned, i, j);
-                if shared.is_some() {
-                    let (name, both) = nikaia_std::index::or(shared, || ("".into(), false.into()));
-                    let note = if both { format!("Both change `{}`.", name) } else { format!("One changes `{}`, and the other reads it.", name) };
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.span.clone(), code: String::from("NK2104"), message: String::from("These two branches can't run at the same time."), notes: vec![note, String::from("`overlap` runs its branches at once, so a binding one changes can't be touched by the other.")], help: Some(String::from("If they should run in order, write them as ordinary statements.")), labels: vec![], edit: None });
-                    break;
-                }
-                let clash = check_walks_clash(unsafe { nikaia_std::proven::read(&operations, (i) as usize) }, unsafe { nikaia_std::proven::read(&operations, (j) as usize) });
-                if clash.is_some() {
-                    let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
-                    let why = capitalised(&verdict.why());
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.span.clone(), code: String::from("NK2104"), message: String::from("These two branches can't run at the same time."), notes: vec![format!("{}.", why), String::from("`overlap` runs its branches at once, so they can't depend on each other.")], help: Some(String::from("If they should run in order, write them as ordinary statements.")), labels: vec![], edit: None });
-                    break;
-                }
-            }
-        }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn tasks_meet_on_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, group: i64) {
         let mut count = 0;
         for (_, wait) in self.facts.async_waits.iter() {
@@ -669,7 +663,6 @@ pub(crate) fn check_walks_form(expr: &Expr) -> &'static str {
         Expr::Spawn { .. } => "starts a task",
         Expr::Async(_, _, _, _) => "starts a task",
         Expr::Select(_, _, _, _, _, _) => "waits in a `select`",
-        Expr::Overlap(_, _) => "runs an `overlap`",
         Expr::Dsl { .. } => "runs a `dsl` block",
         Expr::Asm { .. } => "runs `unsafe` code",
         Expr::Unsafe(_, _) => "runs `unsafe` code",

@@ -1,0 +1,18 @@
+// A child handle's window ends at an `if` whose every branch joins or
+// cancels it, the way NK2109 merges paths (ADR-async-v7 D11, #3143): the
+// `println` after the `if` runs alone.
+fn work(n: i64) -> i64 throws {
+	println(f"work {n}")
+	return n
+}
+
+fn main() throws {
+	let quiet = work(0) > 5
+	let h = async(handle) fn { work(1) }
+	if quiet {
+		h.cancel()
+	} else {
+		h.join()
+	}
+	println("main")
+}

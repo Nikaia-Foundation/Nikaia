@@ -894,7 +894,7 @@ fn thrown_in(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_o
         Expr::Try(inner, _) => thrown_in(inner, names, holes_of, contribution_of, in_a_handler, caught, out),
         // **A task's crash is an error to whoever waits for it** (Part II
         // 12.7, ADR-328 D8): the function that starts it throws
-        // `task::Crashed`, as a `task::scope` in it does, where the task can
+        // `task::Crashed` where the task can
         // panic (ADR-async-v7 D35); the host's answer for the form says so.
         Expr::Async(inner, _, within, _) => {
             let waited = out.task_caught
@@ -1007,7 +1007,6 @@ fn thrown_in_blocks(expr: ref Expr, names: ref winnow_grammar::InternerContext, 
         Expr::Block(block, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
         Expr::AsyncGroup(block, _, _, _, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
         Expr::Unsafe(block, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
-        Expr::Overlap(block, _) => thrown_in_block(block, names, holes_of, contribution_of, in_a_handler, out),
         Expr::Closure { body, .. } => thrown_in_block(body, names, holes_of, contribution_of, in_a_handler, out),
         // ADR-346 D5, ADR-async-v7 D40: a task's errors reach whoever joins
         // it, through its handle's set; the start site counts none of them.

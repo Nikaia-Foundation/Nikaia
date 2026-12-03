@@ -148,7 +148,6 @@ pub(crate) fn nn_every(body: &Block, visited: &[&Expr], state: &mut NnState) {
             Expr::Block(inner, _) => { blocks.push(inner); },
             Expr::AsyncGroup(inner, _, _, _, _) => { blocks.push(inner); },
             Expr::Unsafe(inner, _) => { blocks.push(inner); },
-            Expr::Overlap(inner, _) => { blocks.push(inner); },
             Expr::If { then_branch, else_branch, .. } => {
                 blocks.push(then_branch);
                 blocks.extend(nn_maybe_block((else_branch).as_ref()));

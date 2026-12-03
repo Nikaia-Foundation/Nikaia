@@ -297,7 +297,6 @@ fn counted_blocks(expr: ref Expr, over: ref Vec[CountedLoop], words: ref winnow_
     match expr {
         Expr::Block(b, _) => counted_block(b, copied(over), words, out),
         Expr::AsyncGroup(b, _, _, _, _) => counted_block(b, copied(over), words, out),
-        Expr::Overlap(b, _) => counted_block(b, copied(over), words, out),
         Expr::Unsafe(b, _) => counted_block(b, copied(over), words, out),
         Expr::If { then_branch, else_branch, .. } => {
             counted_block(then_branch, copied(over), words, out)
@@ -331,7 +330,7 @@ fn keeps_length(method: ref String) -> bool {
         "is_sorted" => true, "is_sorted_by_key" => true, "to_string" => true,
         "bytes" => true, "u32_le" => true, "u32_be" => true, "u64_le" => true,
         "u64_be" => true, "find_all" => true, "contains_key" => true,
-        "keys" => true, "values" => true,
+        "keys" => true, "values" => true, "reserve" => true,
         else => false,
     }
 }
@@ -726,7 +725,6 @@ fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::Interner
         Expr::Select(arms, _, _, _, _, _) => seek_select(arms, seek, words),
         Expr::Block(b, _) => seek_block(b, seek, words),
         Expr::AsyncGroup(b, _, _, _, _) => seek_block(b, seek, words),
-        Expr::Overlap(b, _) => seek_block(b, seek, words),
         Expr::Unsafe(b, _) => seek_block(b, seek, words),
         Expr::Closure { body, .. } => seek_block(body, seek, words),
         else => false,

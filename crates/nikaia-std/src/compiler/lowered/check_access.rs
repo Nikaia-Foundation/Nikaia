@@ -12,7 +12,7 @@ impl CheckState {
             named.push(format!("`{}`", world.words.resolve(param)));
         }
         let first = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
-        self.findings.push(check_refusal("NK2103", span, format!("This task's lambda takes {}, but a task isn't given any arguments.", nikaia_std::block::Text::from(named.join(", "))), vec![String::from("`spawn` starts a body without arguments; the body takes what it needs from the code around it.")], Some(format!("Remove the argument list: `spawn fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", first))));
+        self.findings.push(check_refusal("NK2103", span, format!("This task's lambda takes {}, but a task isn't given any arguments.", nikaia_std::block::Text::from(named.join(", "))), vec![String::from("`async` starts a body without arguments; the body takes what it needs from the code around it.")], Some(format!("Remove the argument list: `async(detached) fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", first))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

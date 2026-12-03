@@ -349,7 +349,7 @@ fn fmt_joins(before: ref Vec[FmtToken], line: ref Vec[FmtToken]) -> bool sync {
 fn fmt_head(word: String) -> bool sync {
     return match word {
         "fn" | "pub" | "if" | "else" | "for" | "while" | "loop" | "match" | "struct" | "enum" => true
-        "impl" | "trait" | "grammar" | "rule" | "entry" | "test" | "select" | "overlap" | "seq" => true
+        "impl" | "trait" | "grammar" | "rule" | "entry" | "test" | "select" => true
         "extern" | "unsafe" | "async" | "mod" | "bench" | "frame" | "describe" | "}" => true
         else => false
     }

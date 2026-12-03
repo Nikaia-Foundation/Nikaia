@@ -412,7 +412,6 @@ pub(crate) fn blocks_types(names: &winnow_grammar::InternerContext, expr: &Expr,
         Expr::Block(block, _) => { block_types(names, block, known, views, plain, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { block_types(names, block, known, views, plain, out); },
         Expr::Unsafe(block, _) => { block_types(names, block, known, views, plain, out); },
-        Expr::Overlap(block, _) => { block_types(names, block, known, views, plain, out); },
         Expr::Closure { body, .. } => { block_types(names, body, known, views, plain, out); },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);

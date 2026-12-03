@@ -1636,6 +1636,8 @@ impl EmitState {
         let either = is_return && call_returns_either(world.words, world.items, &scope.function) && !is_null && !never_a_value(expr) && !self.facts.mixed_choices.contains(&node_key(expr)) && !self.facts.mixed_leaves.contains_key(&node_key(expr));
         if either { out.push("nikaia_std::either_text::either("); }
         if is_return && self.facts.lent_returns.contains(&at) { out.push("&"); }
+        let dropped_operator = is_statement && matches!(expr, Expr::Unary { .. } | Expr::Binary { .. });
+        if dropped_operator { out.push("let _ = "); }
         let start = out.mark();
         self.emit_expr(world, walk, out, host, expr, depth, flow, scope)?;
         if out.block_headed_from(start) {
@@ -1645,7 +1647,7 @@ impl EmitState {
         if either { out.push(")"); }
         if is_return && !self.facts.wrapped.contains_key(&node_key(expr)) && !self.facts.some_tails.contains(&node_key(expr)) && self.either_into_owned(world, expr, &scope.function, at) { out.push(".into()"); }
         if !is_return && walk.owned_either_tails.contains(&node_key(expr)) { out.push(".into()"); }
-        let block_shaped = matches!(expr, Expr::If { .. } | Expr::Block(_, _) | Expr::Unsafe(_, _) | Expr::Overlap(_, _));
+        let block_shaped = matches!(expr, Expr::If { .. } | Expr::Block(_, _) | Expr::Unsafe(_, _));
         if !tail.is_value() && !block_shaped { out.push(";"); }
         Ok(())
     }

@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_core_flow.nika
 //
 // **The arms that choose and the blocks with a rule of their own** (ADR-294,
-// #125, #558, C-6, U-c8): `Match`, `If`, `Select`, `Overlap`, `TryCatch` and
+// #125, #558, C-6, U-c8): `Match`, `If`, `Select`, `TryCatch` and
 // `Unsafe` of the checker's walk (`Block` is the hub `check_core_block`). The
 // form is the pilot's (`check_core_pilot.nika`): a free function over the
 // state, the world and a host; the walk comes back through the hub
@@ -270,63 +270,6 @@ fn check_core_flow_unsafe[H: CheckHost](mut state: CheckState, world: ref CheckW
     let value = check_core_block(state, world, host, block)
     state.inside_unsafe = outer
     return value
-}
-
-/// One branch of an `overlap`.
-fn check_core_flow_branch[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, stmt: ref Stmt, span: ref Span) -> Ty sync {
-    match stmt {
-        Stmt::Expr(value) => {
-            return check_core_expr(state, world, host, value, span)
-        },
-        else => {
-            check_core_stmt(state, world, host, stmt, span)
-        },
-    }
-    return Ty::Unknown
-}
-
-/// **`overlap { … }`** (Part I 8.1.2, ADR-292 D2): each statement is a
-/// branch, an `async` block of its own, and the value is their tuple.
-fn check_core_flow_overlap[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, whole: ref Expr, block: ref Block, span: ref Span) -> Ty sync {
-    let in_a_loop = state.flow.loops > 0
-    let caught = state.flow.caught_overlap
-    state.flow.caught_overlap = false
-    state.scope.push([])
-    let mut parts: Vec[Ty] = []
-    let mut ranges: Vec[(i64, i64)] = []
-    for stmt in block.stmts {
-        let saved = state.enter_boundary("`overlap` branch")
-        let from = state.changed.len()
-        let ty = check_core_flow_branch(state, world, host, stmt.node, stmt.span)
-        ranges.push((from, state.changed.len()))
-        state.leave_boundary(saved)
-        parts.push(ty)
-    }
-    state.scope.pop()
-    // **What each branch changed that was declared outside the `overlap`**:
-    // a name a branch declares itself is its own.
-    let mut changed_by: Vec[collections::BTreeSet[String]] = []
-    for (from, to) in ranges {
-        let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut at = from
-        while at < to {
-            let name = state.changed[at].clone()
-            if state.binding(name) != null {
-                names.insert(name)
-            }
-            at = at + 1
-        }
-        changed_by.push(names)
-    }
-    state.branches_meet_on_nothing(world, block, changed_by)
-    let mut meet = false
-    for names in changed_by {
-        if !names.is_empty() {
-            meet = true
-        }
-    }
-    state.an_overlap_replaced(world, whole, block, parts, in_a_loop || meet, caught, span)
-    return Ty::Tuple(parts)
 }
 
 /// The frame a `select` arm binds: its one name, or nothing for `_`.
@@ -2267,7 +2210,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
     }
     if state.block_leaves(world, handler) || value.is_unknown() || value.fits(answers) {
         // **A type not yet known beside text of its own** (ADR-282 D4): the
-        // body of a `task::scope` ending in a text literal is a view, the
+        // body of a lambda ending in a text literal is a view, the
         // handler's text is owned, so the guarded value is made owned.
         if a_type_variable(answers) && a_plain_string(value) {
             state.facts.owned_catches.insert(node_key(guarded_expr))

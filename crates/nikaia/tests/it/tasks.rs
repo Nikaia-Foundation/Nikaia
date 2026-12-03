@@ -3,7 +3,7 @@
 //!
 //! This is what the whole of ADR-055 was written for. `spawn` had no runtime
 //! binding because nobody had asked what a task *means* at
-//! `user_parallelism = no`: Part II 11.2 says *"interleaved on the same
+//! `user-pool = 1`: Part II 11.2 says *"interleaved on the same
 //! thread"*, and two synchronous Rust closures cannot interleave because
 //! neither yields. With the executor (§6 step 1), `async fn` off the ledger
 //! (step 2) and `std` suspending for real (step 3), they can — and these are
@@ -13,7 +13,6 @@
 //! what stays here needs the order of a program's output, files, a runtime
 //! configuration, a build switch, the checker or the emitted Rust.
 use crate::common;
-use nikaia::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -27,14 +26,7 @@ fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    // `spawn`, `overlap` and `task::scope` stay accepted, with the deprecation
-    // warnings NK2123-NK2125 (ADR-async-v7 D39), until they are removed; these
-    // tests are about what a task means, so the warnings are left out.
-    check::check(&parsed, &own, &library)
-        .findings
-        .into_iter()
-        .filter(|f| !matches!(f.code_str(), "NK2123" | "NK2124" | "NK2125"))
-        .collect()
+    check::check(&parsed, &own, &library).findings
 }
 
 fn lower(source: &str) -> String {
@@ -44,12 +36,11 @@ fn lower(source: &str) -> String {
         .rust
 }
 
-/// Lower at a given `user_parallelism`, which is the one build switch a `spawn`
-/// reads.
-fn lower_at(source: &str, user_parallelism: &str) -> String {
+/// Lower for a target, whose threads are what a `spawn` reads
+/// (ADR-threads-v1 D1, D7).
+fn lower_at(source: &str, target: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let build =
-        emit::Build::parse("x86_64-linux", user_parallelism, "yes").expect("a known switch");
+    let build = emit::Build::parse(target, "yes").expect("a known target");
     emit::emit_program(&parsed, build)
         .expect("the source lowers")
         .rust
@@ -128,7 +119,7 @@ fn a_join_is_an_await() {
     let rust = lower(source);
     assert!(rust.contains(".join().await"), "{rust}");
     assert!(
-        rust.contains("nikaia_std::task::TaskHandle::start(async move"),
+        rust.contains("nikaia_std::task::TaskHandle::start_on_pool_pinned(move || async move"),
         "{rust}"
     );
 }
@@ -263,22 +254,6 @@ fn a_shared_handle_into_a_task_is_not_refused() {
     );
 }
 
-/// The parenthesised `spawn ( … )` says what happened to it.
-///
-/// Part I 8.2 called it *"a bug in the parser and not a second form"*, and
-/// programs were written against it — so the arm stays, as a sentence rather
-/// than as an alternative.
-#[test]
-fn the_parenthesised_form_says_what_happened_to_it() {
-    let source = "fn main() { spawn(1) }";
-    let refused = parse_to_ast(source).expect_err("refused");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let message = nikaia::diagnostics::render_finding(finding, "app.nika", source);
-    assert!(message.contains("`spawn` takes a lambda"), "{message}");
-    assert!(message.contains("spawn fn"), "{message}");
-}
-
 /// The emitted Rust has no closure in it, and that is the decision.
 ///
 /// A task's body may **pause**, and a body is a **block** rather than something
@@ -295,7 +270,12 @@ fn a_task_is_an_async_block_and_never_a_closure() {
          \x20   async(detached) fn { fs::read_to_string(\"x\", fs::Root::Anywhere) catch { \"\" } }\n\
          }",
     );
-    assert!(rust.contains("TaskHandle::start(async move"), "{rust}");
+    // The pool's starter takes a closure that *builds* the block (#2830); the
+    // body is still the `async move` block, never a closure around it.
+    assert!(
+        rust.contains("TaskHandle::start_on_pool_pinned(move || async move"),
+        "{rust}"
+    );
     // The pausing call inside the task takes its `.await`, which is the thing a
     // closure could not have held.
     assert!(
@@ -320,7 +300,7 @@ fn a_task_is_an_async_block_and_never_a_closure() {
 /// `nikaia-runtime.toml` naming a short one. The task loops on a read, which is
 /// a real suspension point since §6 step 3 — a loop that never pauses could not
 /// be abandoned by any deadline, because a task that never yields never gives
-/// the executor the thread back, which is what `user_parallelism = no` means.
+/// the executor the thread back, which is what `user-pool = 1` means.
 #[test]
 fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
     let dir = common::scratch_dir("tasks-drain-deadline");
@@ -387,30 +367,27 @@ fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **Which executor a `spawn` goes to is the switch's one reach into a task**
+/// **Which executor a `spawn` goes to is the target's one reach into a task**
 /// ([ADR-055](../../../docs/specification/adr/adr-055.md) §6 step 1,
-/// [ADR-037](../../../docs/specification/adr/adr-037.md) D2).
+/// ADR-threads-v1 D1, D7).
 ///
-/// One Nikaia line and two lowerings. At `user_parallelism = yes` a task runs
+/// One Nikaia line and two lowerings. On a target with threads a task runs
 /// on a worker that did not start it, so what builds its body has to be `Send`
 /// (§2 D6) and the pool's starter is what asks for that (the body itself stays
-/// on that worker, #2830); at `no` nothing crosses, so it does not — and asking
-/// there would refuse a task holding the plain count
-/// [ADR-312](../../../docs/specification/adr/adr-312.md) D9 gives a `Shared` at
-/// one user thread.
+/// on that worker, #2830); on one without, nothing crosses, so it does not.
 #[test]
-fn the_switch_decides_which_executor_a_task_is_started_on() {
+fn the_target_decides_which_executor_a_task_is_started_on() {
     let source = "fn work() -> i64 { return 1 }\n\
                   fn main() throws { let t = async(detached) fn { work() }\nprintln(f\"{t.join()}\") }";
 
-    let at_no = lower_at(source, "no");
+    let at_no = lower_at(source, "wasm32-unknown");
     assert!(
         at_no.contains("TaskHandle::start(async move"),
         "one thread, so no `Send` is asked for: {at_no}"
     );
     assert!(!at_no.contains("start_on_pool"), "{at_no}");
 
-    let at_yes = lower_at(source, "yes");
+    let at_yes = lower_at(source, "x86_64-linux");
     assert!(
         at_yes.contains("TaskHandle::start_on_pool_pinned(move || async move"),
         "the pool, one worker to its end, so the body need not be `Send` (#2830): {at_yes}"
@@ -441,60 +418,4 @@ fn data_a_kept_child_took_and_the_program_used_again_is_refused() {
         "{:?}",
         taken[0]
     );
-}
-
-/// **A scope with a task that pauses polls it, and pauses itself** (ADR-328
-/// D10): the scope is made where it is opened, its function is an `async`
-/// block, and the call is awaited; the pausing task is handed to the scope.
-#[test]
-fn a_scope_with_a_pausing_task_is_awaited_and_polls_it() {
-    let source = "use std::task\n\
-                  use std::time\n\
-                  fn main() throws {\n\
-                  \x20   let data = [1, 2, 3]\n\
-                  \x20   task::scope fn(s) {\n\
-                  \x20       s.spawn fn { println(f\"{data.len()}\") catch { } }\n\
-                  \x20       s.spawn fn {\n\
-                  \x20           time::sleep(5.millis())\n\
-                  \x20           println(f\"{data[0]}\") catch { }\n\
-                  \x20       }\n\
-                  \x20   }\n\
-                  }";
-    let sequential = lower_at(source, "no");
-    let parallel = lower_at(source, "yes");
-    assert!(
-        sequential.contains("{ let s = &nikaia_std::task::PausedScope::<")
-            && sequential.contains(">::new(); nikaia_std::task::scope_paused(s, async {"),
-        "{sequential}"
-    );
-    assert!(
-        sequential.contains("s.spawn_paused(nikaia_std::task::plain_paused(async || {"),
-        "{sequential}"
-    );
-    assert!(sequential.contains("}).await }?;"), "{sequential}");
-    assert!(
-        sequential.contains("async fn __nikaia_main"),
-        "{sequential}"
-    );
-    assert!(
-        parallel.contains("nikaia_std::task::scope_paused_on_pool(s, async {"),
-        "{parallel}"
-    );
-}
-
-/// **One written scope, two lowerings** (Part II 12.7): the pool's twin at
-/// `yes`, where the tasks run on every core.
-#[test]
-fn the_switch_decides_where_a_scopes_tasks_run() {
-    let source = "use std::task\n\
-                  fn main() throws {\n\
-                  \x20   let data = [1, 2, 3]\n\
-                  \x20   task::scope fn(s) {\n\
-                  \x20       s.spawn fn { println(f\"{data.len()}\") }\n\
-                  \x20   }\n\
-                  }";
-    let sequential = lower_at(source, "no");
-    let parallel = lower_at(source, "yes");
-    assert!(sequential.contains("task::scope::<_, "), "{sequential}");
-    assert!(parallel.contains("task::scope_on_pool::<_, "), "{parallel}");
 }

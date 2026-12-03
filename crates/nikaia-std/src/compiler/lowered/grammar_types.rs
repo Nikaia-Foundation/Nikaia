@@ -830,7 +830,6 @@ pub(crate) fn grammar_types_walk_expr(expr: &mut Expr, words: &winnow_grammar::I
         Expr::Block(block, _) => { grammar_types_walk_block(&mut *block, words, &mut &mut *intern, walk); },
         Expr::AsyncGroup(block, _, _, _, _) => { grammar_types_walk_block(&mut *block, words, &mut &mut *intern, walk); },
         Expr::Unsafe(block, _) => { grammar_types_walk_block(&mut *block, words, &mut &mut *intern, walk); },
-        Expr::Overlap(block, _) => { grammar_types_walk_block(&mut *block, words, &mut &mut *intern, walk); },
         Expr::Closure { body, .. } => { grammar_types_walk_block(&mut *body, words, &mut &mut *intern, walk); },
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); grammar_types_walk_expr(&mut *body, words, &mut &mut *intern, walk); },
         _ => { },

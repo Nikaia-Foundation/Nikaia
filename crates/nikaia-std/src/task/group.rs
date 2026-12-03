@@ -5,13 +5,12 @@
 //! group counts its tasks in start order, which is the written order, hands
 //! each task's end to its receiver (D3), and keeps every failure nobody read
 //! until its own end, where the first in start order is thrown and the others
-//! join it, in that order (D21). `task::scope` and its three siblings in
-//! `task.rs` are groups of this kind; the forms of async-v7 (`async { }`,
-//! `async(handle)`, `async(deferred)`) are lowered onto the same runtime by
-//! #988, through the entry points below.
+//! join it, in that order (D21). The forms of async-v7 (`async { }`,
+//! `async(handle)`, `async(deferred)`) are lowered onto this runtime, through
+//! the entry points below.
 //!
 //! **The receiver of a task's end** is its [`ChildHandle`] where it has one,
-//! and the group otherwise: a task started by `spawn` on a scope, or one whose
+//! and the group otherwise: a task started without a handle, or one whose
 //! handle was dropped neither joined nor cancelled (D11), hands its failure to
 //! the group as an unread one.
 
@@ -302,39 +301,6 @@ impl<F> Drop for InBlock<F> {
             drop(running);
         }
     }
-}
-
-/// **A pausing task as the group polls it**: its body, stopped at a pause
-/// once its handle asked for a cancel (D14), and its end settled into the
-/// slot.
-async fn paused_task<'g, T: 'g, E: 'g, F>(
-    group: &'g dyn Receiver<E>,
-    slot: Shared<T, E>,
-    at: usize,
-    body: impl FnOnce() -> F + 'g,
-) where
-    F: std::future::Future<Output = Result<T, E>> + 'g,
-{
-    let _unended = Unended(slot.clone());
-    let mut running = InBlock::new();
-    running.made(body);
-    let outcome = std::future::poll_fn(|cx| {
-        // A sibling's crash cancels it at this pause (ADR-async-v7 D3).
-        if locked(&slot).cancel || group.has_crashed() {
-            return std::task::Poll::Ready(None);
-        }
-        running.poll(cx).map(Some)
-    })
-    .await;
-    // The teardown of a cancelled task is the drop of its body (ADR-292
-    // D13), here, at its pause, before the group's end.
-    drop(running);
-    let end = match outcome {
-        None => Ended::Cancelled,
-        Some(Ok(value)) => Ended::Value(value),
-        Some(Err(error)) => Ended::Failed(error),
-    };
-    settle(group, &slot, at, end);
 }
 
 /// **A pausing task of `async e` as its handle polls it** (D20, #1226): as
@@ -762,7 +728,7 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
     }
 
     /// **A handle to a task that never pauses**, which runs now, to its end
-    /// (D20 at `user_parallelism = no`), unless a crash before it cancelled it.
+    /// (D20 at `user-pool = 1`), unless a crash before it cancelled it.
     pub(super) fn now(
         group: &'g dyn Receiver<E>,
         body: impl FnOnce() -> Result<T, E> + 'g,
@@ -782,37 +748,6 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
         let slot = handle.slot.clone();
         handle.deferred = Some(Box::new(move || run_now(group, &slot, body)));
         handle.is_deferred = true;
-        handle
-    }
-
-    /// **A handle to a pausing task**: `hand_over` gives the group the task to
-    /// poll beside its function, now (D11) or at `start()` (D12).
-    pub(super) fn paused<F>(
-        group: &'g dyn Receiver<E>,
-        hand_over: impl FnOnce(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'g>>) + 'g,
-        body: impl FnOnce() -> F + 'g,
-        deferred: bool,
-    ) -> Self
-    where
-        F: std::future::Future<Output = Result<T, E>> + 'g,
-    {
-        let mut handle = ChildHandle::new(group, empty_slot());
-        let slot = handle.slot.clone();
-        let launch = move || {
-            let Some(at) = group.place() else {
-                locked(&slot).ended = Some(Ended::Cancelled);
-                return None;
-            };
-            hand_over(Box::pin(paused_task(group, slot, at, body)));
-            Some(at)
-        };
-        match deferred {
-            true => {
-                handle.deferred = Some(Box::new(launch));
-                handle.is_deferred = true;
-            }
-            false => handle.at = launch(),
-        }
         handle
     }
 

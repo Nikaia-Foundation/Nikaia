@@ -3,7 +3,7 @@
 //! [ADR-108](../../../docs/specification/adr/adr-108.md)'s root).
 //!
 //! The tests here **run a program** over a tree this file lays out, at both
-//! settings of `user_parallelism`: the names come back relative and sorted, the
+//! settings of `user-pool`: the names come back relative and sorted, the
 //! directories are left out, a name that leaves the root is refused, and the
 //! refusal is a `catch`.
 
@@ -68,7 +68,8 @@ fn ran(purpose: &str, source: &str, how: Build) -> String {
 fn runs(purpose: &str, source: &str, expected: &str) {
     let found = findings(source);
     assert!(found.is_empty(), "{purpose}: {found:#?}");
-    for how in [Build::default(), Build::parallel()] {
+    {
+        let how = Build::default();
         assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
     }
 }

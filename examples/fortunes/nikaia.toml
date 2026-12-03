@@ -5,9 +5,6 @@
 name = "fortunes"
 version = "0.1.0"
 
-[build]
-user-parallelism = "no"
-
 # A path is relative to this file (ADR-286 D16).
 [dependencies]
 http = { path = "../http" }

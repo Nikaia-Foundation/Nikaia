@@ -692,7 +692,7 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
                 // starts (D9).
                 let at_loop = scope.with_history()
                 let leaving = ProverLeaving::of(program, own, words).within([], body, words)
-                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
+                let record = loop_record(walk.arena, span.start as i64, state, at_loop, scope.ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, cond, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) }, fn(e) { loop_no_array(e) })
                 if record != null {
                     records.push(record ?? return false)
                 }
@@ -1861,7 +1861,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
                     let mut ints = scope.ints.clone()
                     ints.insert(counter.clone())
                     let leaving = ProverLeaving::of(program, own, words).within([], body, words)
-                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
+                    let record = loop_record_range(walk.arena, span.start as i64, state, scope.facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, counter, low ?? 0, high ?? 0, inclusive, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) }, fn(e) { loop_no_array(e) })
                     if record != null {
                         records.push(record ?? return)
                     }
@@ -1896,7 +1896,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
                         let zero = walk.arena.int(0)
                         facts.push(walk.arena.le(zero, high))
                         let leaving = ProverLeaving::of(program, own, words).within([], body, words)
-                        let record = loop_record_range(walk.arena, span.start as i64, state, facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, turn, zero, high, false, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) })
+                        let record = loop_record_range(walk.arena, span.start as i64, state, facts, ints, fn(name) { prover_pinned(walk.state.pinned, scope, name) }, turn, zero, high, false, body, words, walk.claims, fn(e) { prover_throws(e, at, program, words, own, library, unaliased) }, holes_of, fn(e) { prover_never_back(e, leaving, scope.locals, words) }, fn(e) { loop_no_array(e) })
                         if record != null {
                             records.push(record ?? return)
                         }
@@ -5306,7 +5306,6 @@ fn prover_blocks_in(mut walk: ProverWalk, expr: ref Expr, scope: ref ProverScope
             }
         },
         Expr::Unsafe(block, _) => prover_nested(walk, block, null, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
-        Expr::Overlap(block, _) => prover_nested(walk, block, null, scope, at, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
         Expr::Closure { params, mutable, body, .. } => {
             let mut names: Vec[String] = []
             for p in params {

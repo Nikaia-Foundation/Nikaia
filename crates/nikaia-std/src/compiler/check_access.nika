@@ -24,7 +24,7 @@ impl CheckState {
             named.push(f"`{world.words.resolve(param)}`")
         }
         let first = world.words.resolve(params[0]).clone()
-        self.findings.push(check_refusal("NK2103", span, f"This task's lambda takes {named.join(", ")}, but a task isn't given any arguments.", ["`spawn` starts a body without arguments; the body takes what it needs from the code around it."], f"Remove the argument list: `spawn fn {{ … }}`. If `{first}` is a value from here, declare it before the task and use it inside."))
+        self.findings.push(check_refusal("NK2103", span, f"This task's lambda takes {named.join(", ")}, but a task isn't given any arguments.", ["`async` starts a body without arguments; the body takes what it needs from the code around it."], f"Remove the argument list: `async(detached) fn {{ … }}`. If `{first}` is a value from here, declare it before the task and use it inside."))
     }
 
     /// **Part I 9.2, for a field** (`NK1110`).

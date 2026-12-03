@@ -356,10 +356,6 @@ pub(crate) fn fb_expr_blocks(expr: &Expr) -> Vec<&Block> {
             out.push(block);
             return out;
         },
-        Expr::Overlap(block, _) => {
-            out.push(block);
-            return out;
-        },
         Expr::If { then_branch, else_branch, .. } => {
             out.push(then_branch);
             if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out }); }

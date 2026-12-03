@@ -130,7 +130,6 @@ pub(crate) fn blocks_leave(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool,
         Expr::Block(block, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::AsyncGroup(block, _, _, _, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::Unsafe(block, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
-        Expr::Overlap(block, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::Closure { body, .. } => leaves_block_at(body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);

@@ -1435,7 +1435,6 @@ fn derived_expr(
 		Expr::Block(block, _) => derived_block(block, words, scan),
 		Expr::AsyncGroup(block, _, _, _, _) => derived_block(block, words, scan),
 		Expr::Unsafe(block, _) => derived_block(block, words, scan),
-		Expr::Overlap(block, _) => derived_block(block, words, scan),
 		// A lambda's calls count as calls the walk never answers: the
 		// function they call derives nothing.
 		Expr::Closure { params, body, .. } => derived_bound_block(body, params, words, scan),

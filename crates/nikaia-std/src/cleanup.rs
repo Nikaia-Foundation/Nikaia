@@ -24,7 +24,7 @@
 //! finishes orphans before the program ends, under `cleanup-deadline`, and
 //! names each one the deadline cut off ([`start_orphans`], [`unfinished`]).
 //!
-//! **Two queues**, because at `user_parallelism = yes` a task may move between
+//! **Two queues**, because at a `user-pool` above 1 a task may move between
 //! threads and what it parks has to be able to go with it: [`CleanedSend`]
 //! parks work that is `Send`, [`Cleaned`] work that need not be. The compiler
 //! writes the one its setting needs, and a settle point drains what that
@@ -63,7 +63,7 @@ thread_local! {
 static SENT_ORPHANS: std::sync::Mutex<Vec<Parked<SendWork>>> = std::sync::Mutex::new(Vec::new());
 
 /// **A cleanup that can pause** (Part I 6.4): what `impl Cleanup for T` lowers
-/// to, at `user_parallelism = no`.
+/// to, at `user-pool = 1`.
 pub trait Cleanup: 'static {
     /// The value's cleanup, which may pause and may fail. The failure is its
     /// message, since it is handed on without its type
@@ -77,7 +77,7 @@ pub trait Cleanup: 'static {
 }
 
 /// The same, where the cleanup may move with its task, at
-/// `user_parallelism = yes`.
+/// a `user-pool` above 1.
 pub trait CleanupSend: Send + 'static {
     /// See [`Cleanup::cleanup`].
     fn cleanup(&mut self) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>>;
@@ -115,13 +115,13 @@ impl<E: std::fmt::Display> Outcome for Result<(), E> {
 }
 
 /// **A value of a type with a cleanup that can pause**, at
-/// `user_parallelism = no`: the value, and a `Drop` that parks its cleanup.
+/// `user-pool = 1`: the value, and a `Drop` that parks its cleanup.
 ///
 /// Reached through as the value itself (`Deref`), so a field, a method and a
 /// view of it are what they would be without it.
 pub struct Cleaned<T: Cleanup>(Option<T>);
 
-/// The same at `user_parallelism = yes`, where the cleanup may move with its
+/// The same at a `user-pool` above 1, where the cleanup may move with its
 /// task.
 pub struct CleanedSend<T: CleanupSend>(Option<T>);
 
@@ -280,7 +280,7 @@ impl std::error::Error for Failure {}
 /// whether the settle point may cross threads. `Local` drains both: a value
 /// that may cross threads is cleaned up as well on the thread it died on, and
 /// its work is written as local work. `Sent` drains only the queue whose work
-/// may cross, which is the one there is at `user_parallelism = yes`, where
+/// may cross, which is the one there is at a `user-pool` above 1, where
 /// every value with a cleanup is one that may cross and the task that settles
 /// may run on the pool.
 pub trait Kind {
@@ -293,10 +293,10 @@ pub trait Kind {
     fn taken() -> Vec<Parked<Self::Work>>;
 }
 
-/// Both queues, at `user_parallelism = no`.
+/// Both queues, at `user-pool = 1`.
 pub struct Local;
 
-/// The queue whose work may cross threads, at `user_parallelism = yes`.
+/// The queue whose work may cross threads, at a `user-pool` above 1.
 pub struct Sent;
 
 impl Kind for Local {

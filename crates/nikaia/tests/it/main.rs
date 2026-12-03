@@ -173,7 +173,6 @@ mod optional_parentheses;
 mod options_only;
 mod ordered_keys;
 mod overflow;
-mod overlap;
 mod own_methods;
 mod package_graph;
 mod panic_never;

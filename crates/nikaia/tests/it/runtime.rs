@@ -10,7 +10,7 @@
 //!
 //! D4's half is checked here too, on the emitted Rust: `fn main` is the
 //! runtime's, the program's own `main` is called from inside it, and which
-//! pool starts is `user_parallelism`'s answer rather than the operator's.
+//! pool can start is the target's answer, and its size the operator's.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -281,24 +281,33 @@ fn the_emitted_main_starts_the_runtime_before_the_program() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// What starts is what `user_parallelism` allows, and the *compiler* is what
-/// says so - it is a build switch, not one of D5's four operating settings
-/// (ADR-037 D2).
+/// Whether a pool for user code can start is the target's answer
+/// (ADR-threads-v1 D1, D7): one with threads gets the pool, whose size
+/// `user-pool` sets where the program runs (D2); one without runs one worker.
 #[test]
-fn user_parallelism_decides_which_pool_starts() {
+fn the_target_decides_whether_a_pool_can_start() {
     let dir = common::scratch_dir("runtime-parallelism");
 
-    let sequential = lower(&dir, READS_AND_WRITES, &["--user-parallelism", "no"]);
+    // The command line refuses `wasm32-unknown` until `std` builds there, so
+    // its half is the emitter's own answer.
+    let parsed = nikaia::parser::parse_to_ast(READS_AND_WRITES).expect("the source parses");
+    let wasm = nikaia::emit::Build {
+        target: nikaia::emit::Target::Wasm32Unknown,
+        ..nikaia::emit::Build::default()
+    };
+    let sequential = nikaia::emit::emit_program(&parsed, wasm)
+        .expect("the source lowers")
+        .rust;
     assert!(
         sequential.contains("UserCode::Sequential"),
-        "`no` must start no pool for user code"
+        "a target without threads must start no pool for user code"
     );
     assert!(!sequential.contains("UserCode::Concurrent"));
 
-    let concurrent = lower(&dir, READS_AND_WRITES, &["--user-parallelism", "yes"]);
+    let concurrent = lower(&dir, READS_AND_WRITES, &[]);
     assert!(
         concurrent.contains("UserCode::Concurrent"),
-        "`yes` must start one"
+        "a target with threads must be able to start one"
     );
     assert!(!concurrent.contains("UserCode::Sequential"));
 

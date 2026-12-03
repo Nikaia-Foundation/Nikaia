@@ -2070,6 +2070,19 @@ impl EmitState {
                 return
             }
         }
+        // **A `reserve` whose count is proved not negative**
+        // (ADR-collections-v4 D45, ADR-prover-checks-v1 D13): the count is
+        // converted without the check `count::of` makes.
+        if name == "reserve" && args.len() == 1 && receiver != null && !only_literals(args[0]) {
+            let target = receiver ?? return
+            if self.proven_indices.contains(node_key(target)) {
+                self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+                out.push(".reserve((")
+                self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+                out.push(") as usize)")
+                return
+            }
+        }
         // **A written-out list of plain values for `extend` is copied in one
         // run** (#3072): `extend_from_slice` checks the room once and sets the
         // length once, where `extend` pushes item by item.
@@ -2242,7 +2255,7 @@ impl EmitState {
             let within = emit_call_option_named(world, config, "within")
             let admission = emit_call_option_named(world, config, "admission")
             if limit.len() > 0 || within.len() > 0 || admission.len() > 0 {
-                if host.user_parallelism() {
+                if host.overlaps_user_code() {
                     out.push("nikaia_std::par::gated(&")
                     self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
                 } else {
@@ -2269,7 +2282,7 @@ impl EmitState {
                 }
                 return
             }
-            if host.user_parallelism() {
+            if host.overlaps_user_code() {
                 if piece.len() > 0 {
                     out.push("nikaia_std::par::iter_in_pieces(&")
                 } else {
@@ -2287,7 +2300,7 @@ impl EmitState {
                 out.push(", ")
                 self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
             }
-            if host.user_parallelism() || piece.len() > 0 {
+            if host.overlaps_user_code() || piece.len() > 0 {
                 out.push(")")
             }
             if boxed {
@@ -2300,7 +2313,7 @@ impl EmitState {
         // D7); `piece:` is read at both.
         if name == "par_pieces" && args.len() == 1 && emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
             let piece = emit_call_option_named(world, config, "piece")
-            if host.user_parallelism() {
+            if host.overlaps_user_code() {
                 out.push("nikaia_std::par::pieces(&")
             } else {
                 out.push("nikaia_std::par::pieces_in_order(&")

@@ -1243,7 +1243,6 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let outer_paused: Vec<i64> = state.flow.paused_args.copy_owned();
     state.flow.paused_args = vec![];
     let outer_parallel: Option<i64> = state.in_parallel;
-    let outer_scoped = state.scoped_task;
     let outer_pausing = state.pausing_walk;
     let parallel = match on {
         Ty::Seq { parallel, .. } => { let parallel = *parallel; parallel },
@@ -1252,12 +1251,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if parallel {
         let depth = state.scope.len() as i64;
         state.in_parallel = Some(nikaia_std::index::or(state.in_parallel, || depth));
-        state.scoped_task = false;
         state.pausing_walk = key == "Seq::map" || key == "Seq::filter" || key == "Seq::for_each";
-    }
-    if key == "task::Scope::spawn" {
-        check_crossings_a_task_of_a_scope(state, args);
-        for arg in args.iter() { state.a_lambda_hands_back_nothing(id_of(arg) as i64, None); }
     }
     state.open_literal_receiver(world, receiver, span);
     let items: Option<i64> = state.open_items_of(world, receiver);
@@ -1340,7 +1334,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         None => None,
     }, || collections::BTreeMap::new().into());
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
-    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.slice_extends.insert(id_of(nikaia_std::index::get(&args, 0)) as i64); }
+    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) {
+        state.facts.slice_extends.insert(id_of(nikaia_std::index::get(&args, 0)) as i64);
+        check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
+        state.facts.list_indices.insert(id_of(receiver) as i64);
+    }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {
@@ -1381,7 +1379,6 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.open_walk_result(world, contract, args, items);
     state.flow.walk_lent = state.a_walk_that_lends(contract, receiver);
     state.in_parallel = outer_parallel;
-    state.scoped_task = outer_scoped;
     state.pausing_walk = outer_pausing;
     if (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") && args.len() == 1 { check_core_call_on_key_read(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     check_core_call_on_pushed(state, world, receiver, entry, args, &found, span);

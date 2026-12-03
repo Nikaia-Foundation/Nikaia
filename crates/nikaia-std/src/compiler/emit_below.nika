@@ -267,20 +267,6 @@ impl EmitState {
         return false
     }
 
-    /// Whether `task::scope(..)` is called with a body the checker found
-    /// pausing.
-    fn opens_a_paused_scope(ref self, world: ref EmitWorld, func: ref Expr, args: ref Vec[Expr]) -> bool {
-        match func {
-            Expr::Path(_, _) => {},
-            else => { return false },
-        }
-        let name = emit_callee_text(world, func) ?? return false
-        if unaliased_in(world.aliases, name) != "task::scope" || args.len() == 0 {
-            return false
-        }
-        return self.facts.paused_scopes.contains(node_key(args[0]))
-    }
-
     /// Whether the callee is decided by its lambda alone.
     fn decided_by_its_lambda(ref self, world: ref EmitWorld, func: ref Expr) -> bool {
         let name = emit_callee_text(world, func) ?? return false

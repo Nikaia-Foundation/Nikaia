@@ -127,7 +127,6 @@ pub fn names_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut 
         Expr::Block(block, _) => names_in_block(block, words, out),
         Expr::AsyncGroup(block, _, _, _, _) => names_in_block(block, words, out),
         Expr::Unsafe(block, _) => names_in_block(block, words, out),
-        Expr::Overlap(block, _) => names_in_block(block, words, out),
         Expr::Closure { body, .. } => names_in_block(body, words, out),
         // **Both halves of every arm**, and the binding too: a name an arm
         // binds is read inside its body, and this counts what a value

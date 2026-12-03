@@ -7,7 +7,7 @@
 //! the system's roots (`Tls::trusting`). A [`Session`] is one connection's
 //! `rustls` state, driven here by the same readiness waits a plain socket uses
 //! ([`crate::rt::io`]), so a handshake, a read and a write give the thread up
-//! where the kernel says *not yet* at both values of `user_parallelism`.
+//! where the kernel says *not yet* at every `user-pool`.
 //!
 //! **`rustls` runs on the `ring` provider** (D34), named on every config rather
 //! than installed as a process default, so no other crate's choice can change
@@ -51,6 +51,11 @@ impl std::fmt::Debug for Tls {
     }
 }
 
+/// The `ring` provider (D34). `rustls` 0.23.48 deprecates it for lacking
+/// post-quantum key exchange. A program's build resolves the newest 0.23 and
+/// reports the warning on its standard error, so it is allowed here until the
+/// provider is decided again (#3150).
+#[allow(deprecated)]
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }

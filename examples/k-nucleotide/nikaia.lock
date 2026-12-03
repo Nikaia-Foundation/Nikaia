@@ -80,7 +80,7 @@ regex-automata = ["0.4.19"]
 regex-syntax = ["0.8.12"]
 ring = ["0.17.14"]
 rustix = ["1.1.6"]
-rustls = ["0.23.47"]
+rustls = ["0.23.48"]
 rustls-native-certs = ["0.8.5"]
 rustls-pki-types = ["1.16.0"]
 rustls-webpki = ["0.103.17"]
@@ -145,4 +145,4 @@ zerocopy-derive = ["0.8.66"]
 zeroize = ["1.9.2"]
 
 [units."src/main.nika"]
-source = "ca5eae0f3059eb2223b701b3f6c89b65d97d2dc388e0c95b0481cca2f3a5dce4"
+source = "3117ea17ece9e64744b63d8bb30378cf81820b99f6cbfd5a505838ac0f10d6e6"

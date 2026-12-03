@@ -115,8 +115,8 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
         refused.push(f"{streamed} view{project_check_plural(streamed)} of a stream kept in a place that grows")
     }
     // `NK21xx` is running things at once, and its two rules want two lines: what
-    // a `spawn` took with it is a value to clone, and an `overlap` whose
-    // branches meet is a block to take apart. Counted apart from the line below
+    // a task took with it is a value to clone, and the tasks of a group
+    // that meet are a group to take apart. Counted apart from the line below
     // for the reason they are counted at all - the tally has to say what it
     // counted, and "a place that can fail without saying so" is neither of them.
     let moved = project_check_count(findings, "NK2101")
@@ -392,41 +392,6 @@ pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[Ch
     return project_check_let_raw_sinks_through(findings.clone(), "warn", allow, "")
 }
 
-/// The `NK25xx` codes whose crossing this build does not perform, reported as a
-/// lint rather than as an error.
-///
-/// Part III C.3 says the `Send` rules are "reported at `user_parallelism = no`
-/// as a lint, so a library built there stays usable at `yes`", and the reason is
-/// exact: at `no` nothing the program wrote runs concurrently (ADR-037 D2), so
-/// the emitter writes no `task::both` and no task - the crossing `NK2501` is
-/// about does not happen in *this* build. Refusing it would be refusing a
-/// program that compiles, which is the one thing the compiler may never do; and
-/// saying nothing would be ADR-005 §1 Group B's failure exactly, a library built
-/// at `no` that turns out un-compilable at `yes`. A lint is the third answer, and
-/// it is the one that record asked for.
-///
-/// **`NK2502` is not downgraded, and that is the decision.** A Rust dependency
-/// may bring its own runtime (ADR-303 D7), and its threads are not the
-/// program's: `user_parallelism` bounds what *you* wrote, which is ADR-037 D2's
-/// load-bearing "user". So that crossing is real at both settings and so is the
-/// refusal.
-///
-/// This is the only place a build switch meets a `NK25xx`, and it meets the
-/// **severity** rather than the verdict. The verdict is a property of the
-/// program and the analyses never see a switch.
-pub fn project_check_lint_where_nothing_crosses(mut findings: Vec[CheckFinding], user_parallelism: String) {
-    if user_parallelism != "no" {
-        return
-    }
-    for mut finding in findings {
-        if finding.code != "NK2501" {
-            continue
-        }
-        finding.severity = CheckSeverity::Warning
-        finding.notes.push("`user_parallelism = no` runs nothing you wrote concurrently, so this build does not perform the crossing - it is reported so that the same source still builds at `yes`")
-    }
-}
-
 /// **`--locked` and a `nikaia.proofs` that would change**
 /// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22): `file` the
 /// path shown, `why` what changed, `places` where the questions were asked,
@@ -491,16 +456,14 @@ pub struct ProjectCheckSaid {
 /// into warnings, printed; a program with an error or a `sync` violation is
 /// refused with the tally.
 ///
-/// `user_parallelism` reaches this and reaches **nothing inside the
-/// analyses**: the verdict of every rule is a property of the program (ADR-005
-/// §1 Group B); the switch changes only whether a refusal is about *this*
-/// build, which is a question about severity
-/// (`project_check_lint_where_nothing_crosses`).
+/// A `NK25xx` crossing is refused at every build: a program is built once
+/// and runs at any `user-pool` (ADR-threads-v1 D1, D2), so no build exists
+/// where the crossing does not happen.
 ///
 /// `unproved_checks` is the package's `unproved-checks`: at `error` each
 /// check the walk does not prove is refused (ADR-prover-refusals-v1 D5); a dependency is
 /// checked at `allow`.
-pub fn project_check_check[H: ProjectCheckHost](host: ref H, path: String, source: String, user_parallelism: String, refuted_claims: String, unproved_claims: String, unproved_checks: String, raw_sinks: String, allow: ref Vec[String], package: String, building_a_library: bool) -> ProjectCheckSaid {
+pub fn project_check_check[H: ProjectCheckHost](host: ref H, path: String, source: String, refuted_claims: String, unproved_claims: String, unproved_checks: String, raw_sinks: String, allow: ref Vec[String], package: String, building_a_library: bool) -> ProjectCheckSaid {
     let mut all = host.check_against()
     // **`NK1238` is the checker's answer for a build it knows nothing of**
     // (ADR-284 D4): a library build exports its entry points.
@@ -515,7 +478,6 @@ pub fn project_check_check[H: ProjectCheckHost](host: ref H, path: String, sourc
         all.extend(host.unproved_checks(source))
     }
     all.sort_by_key(fn(finding) { finding.span.start })
-    project_check_lint_where_nothing_crosses(all, user_parallelism)
     project_check_let_refuted_claims_through(all, refuted_claims)
     project_check_let_unproved_claims_through(all, unproved_claims)
     all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)

@@ -701,7 +701,7 @@ const BELOW_SITE: &str = "(below Nikaia)";
 /// The first failure in written order is the block's
 /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D5) and every later
 /// one joins its list, in written order. One trait so that
-/// [`crate::task::combine2`] and its arities need to know only that the channel
+/// a group's end ([`crate::task::group`]) needs to know only that the channel
 /// can take one, whichever of the envelopes it is.
 pub trait Joined {
     /// Put `later` in this error's list, after whatever is already there.

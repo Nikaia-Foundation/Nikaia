@@ -14,7 +14,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use nikaia::emit::{self, Build};
 use nikaia::sysroot::{self, Sysroot};
 
 /// What `cargo fmt`'s equivalent is for a generated file: the committed bytes
@@ -74,57 +73,6 @@ fn the_committed_rust_is_what_this_compiler_lowers() {
             "{} has drifted from what this compiler lowers {} to. \
              Run `cargo run -p nikaia -- lower-std` and commit the result.",
             sysroot::lowered_path(&nika).display(),
-            nika.display(),
-        );
-    }
-}
-
-/// The constraint ADR-002 D4 states, enforced, and the line ADR-363 draws
-/// around it.
-///
-/// `std`'s Nikaia half is lowered once, at `Build::default()`, and linked into
-/// programs built at either setting of `user_parallelism`. That is sound only
-/// while nothing in those files lowers differently per switch - and `Shared` is
-/// exactly what would break it: ADR-312 D10 makes every count the cheap one at
-/// `no`, so a `Shared` here would be lowered once with a count that cannot cross
-/// a thread and linked into a program built at `yes`. The day one appears in a
-/// `.nika` file here, this test goes red instead of that program going quiet.
-///
-/// It is written as a comparison rather than as a search for `Shared`, so it
-/// catches whatever else the emitter comes to write per switch - which is the
-/// third answer this one type has had, and the reason the guard is a byte
-/// comparison and not a list of names.
-///
-/// **The toolchain's own package is not compared** (ADR-363 D1): no program
-/// links it, only the compiler runs it, and it is lowered at `yes`, which is
-/// correct at one thread too. That the committed files of it and of `std`'s
-/// run-time package (#723) are the package lowered at `yes` is
-/// `the_committed_rust_is_what_this_compiler_lowers`'s check (`lower_compiler`
-/// is `tools_build()`, at `yes`); it is not lowered a second time here (CI
-/// speed, 2026-11-14: a whole lowering of the tools is minutes).
-#[test]
-fn stds_nikaia_half_lowers_the_same_at_both_switches() {
-    let sysroot = Sysroot::resolve();
-    let sequential = Build::parse("x86_64-linux", "no", "yes").expect("a switch that exists");
-    let concurrent = Build::parse("x86_64-linux", "yes", "yes").expect("a switch that exists");
-    assert!(
-        matches!(
-            sysroot::tools_build().user_parallelism,
-            nikaia::emit::UserParallelism::Yes
-        ),
-        "the committed packages are checked at `tools_build()`, which has to be `yes` (ADR-363 D1)"
-    );
-    for nika in sysroot.std_modules().expect("std's Nikaia modules") {
-        let source = std::fs::read_to_string(&nika).expect("the source reads");
-        let parsed = nikaia::parser::parse_to_ast(&source).expect("std's Nikaia half parses");
-        let at_no = emit::emit_program(&parsed, sequential).expect("lowers at `no`");
-        let at_yes = emit::emit_program(&parsed, concurrent).expect("lowers at `yes`");
-        assert_eq!(
-            at_no.rust,
-            at_yes.rust,
-            "{} lowers differently at the two settings of `user_parallelism`, \
-             and it is lowered once for both (ADR-002 D4). Nothing switch-sensitive \
-             may live in std's Nikaia half until that decision is revisited.",
             nika.display(),
         );
     }

@@ -6,9 +6,6 @@
 name = "hello-http"
 version = "0.1.0"
 
-[build]
-user-parallelism = "no"
-
 # **A path is relative to this file**, whichever arm of `[dependencies]` it is
 # in ([ADR-286](../../docs/specification/adr/adr-286.md) D16). The two used to be
 # resolved against different things - a Nikaia package against this directory

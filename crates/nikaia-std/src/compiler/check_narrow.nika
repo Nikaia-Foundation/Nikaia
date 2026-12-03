@@ -19,8 +19,8 @@
 // to the path or to a part of it that holds it (`p.name = …`, `p = …`) and a
 // `mut` hand-over of one (`handed_at`) take it back (D5); a loop opened inside
 // the region that does one of these takes it back for the reads before it as
-// well (`check_narrow_turn_ends`), and a lambda, a task, an `overlap` branch or
-// a `select` arm does not see it (`walls`).
+// well (`check_narrow_turn_ends`), and a lambda, a task or a
+// `select` arm does not see it (`walls`).
 
 use std::collections
 
@@ -77,7 +77,7 @@ pub struct CheckNarrowing {
     pub path_reads: Vec[CheckPathRead],
     /// The loops being walked.
     pub turns: Vec[CheckNarrowTurn],
-    /// Where each lambda, task, `overlap` branch or `select` arm being
+    /// Where each lambda, task or `select` arm being
     /// walked begins in the scope: a proof below it is not seen inside.
     pub walls: Vec[i64],
     /// The place an assignment writes, which it does not read.
@@ -328,7 +328,7 @@ fn check_narrow_proved(state: ref CheckState, name: ref String, here: i64) -> Ch
         from = from + 1
     }
     // **A path handed over `mut` may come back `null`** (D5), and a lambda,
-    // a task, an `overlap` branch or a `select` arm does not see a proof
+    // a task or a `select` arm does not see a proof
     // made outside it.
     if narrow.root >= 0 {
         let walls = state.narrowing.walls.len()

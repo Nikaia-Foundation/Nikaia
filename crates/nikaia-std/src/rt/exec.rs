@@ -15,7 +15,7 @@
 //! cannot interleave, because neither yields. Here a pause is a `Poll::Pending`,
 //! and the executor runs something else.
 //!
-//! **One thread, deliberately.** This is `user_parallelism = no`, which is the
+//! **One thread, deliberately.** This is `user-pool = 1`, which is the
 //! default ([ADR-037](../../../../docs/specification/adr/adr-037.md) D2), and at
 //! that setting *nothing the user wrote ever runs concurrently* — interleaved is
 //! not concurrent. The `yes` executor is the next step and is not here.
@@ -161,7 +161,7 @@ impl Drop for PollingMain {
 /// Start a task on **this** thread's queue. It runs whether or not anybody
 /// joins it (D5).
 ///
-/// `user_parallelism = no`'s half, and the one the emitter names there. A task
+/// `user-pool = 1`'s half, and the one the emitter names there. A task
 /// started here is polled by the `block_on` on this thread and by nothing else,
 /// which is why it needs no `Send`: nothing it holds ever crosses.
 pub fn start(future: impl Future<Output = ()> + 'static) {
@@ -178,7 +178,7 @@ pub fn start(future: impl Future<Output = ()> + 'static) {
 ///
 /// The `Send` bound is §2 D6, and it is here rather than on [`start`] because
 /// the two are different lowerings of one Nikaia line: the emitter writes this
-/// one at `user_parallelism = yes` and that one at `no`, so a program at the
+/// one at a `user-pool` above 1 and that one at `no`, so a program at the
 /// default is never asked for a property its setting does not need
 /// ([ADR-312](../../../../docs/specification/adr/adr-312.md) D9 is the same
 /// shape — at one user thread a `Shared` is a plain count, and it could not be
@@ -346,14 +346,17 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         // **`main` is done and so is every task it started.** The one place
         // this returns without a word.
         //
-        // *Every* task: at `user_parallelism = yes` a `spawn` goes to the pool
+        // *Every* task: at a `user-pool` above 1 a `spawn` goes to the pool
         // rather than to this queue, and D5's *"a task nobody joins still
         // runs"* is the same promise there. So the drain below waits for both,
         // and the number it reports is both.
         let on_the_pool = crate::rt::handle()
             .user_pool()
             .map(|pool| pool.live())
-            .unwrap_or(0);
+            .unwrap_or(0)
+            // …and a body handed to the pool by `task::on_pool`, whose wake
+            // comes from a thread of the pool and not from the I/O.
+            + crate::task::in_flight();
         let waiting = STARTED.with(|started| started.borrow().len()) + on_the_pool;
         if outcome.is_some() {
             // **The cleanups nobody will settle go first**
@@ -624,7 +627,7 @@ impl<T> Slot<T> {
             waker.wake();
         }
         // **And the bell, for the thread that is not on this one.** At
-        // `user_parallelism = yes` a task fills its slot on a pool thread while
+        // a `user-pool` above 1 a task fills its slot on a pool thread while
         // whoever joined it waits on the main one, and the waker above rings an
         // alarm nobody is reading — the wait is on the bell. Ringing it here is
         // what makes `.join()` a suspension point across a thread and not only

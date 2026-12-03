@@ -1,0 +1,43 @@
+// A detached task whose group starts tasks that never pause is waited for
+// at `user-pool = 1` (ADR-threads-v1 D6): the one build hands such a task's
+// body to the pool (ADR-async-v7 D20), and at one user thread it runs where
+// it is started, in the written order; a body in flight on another thread
+// counts as work the executor waits for, not as a task nothing can wake
+// (ADR-055 §6). Before, about one run in three ended in the runtime's
+// "neither the tasks nor the I/O can move" panic, so the child runs twenty
+// times at each pool size.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"enum Failed { Missing }\n\nimpl Error for Failed {\n\tfn message(ref self) -> String {\n\t\treturn \"missing\"\n\t}\n}\n\nfn load(name: String) -> String throws {\n\tif name == \"\" {\n\t\tthrow Failed::Missing\n\t}\n\treturn name + \"!\"\n}\n\nfn both() -> String throws {\n\tlet (a, b) = (async load(\"a\"), async load(\"b\"))\n\treturn f\"{a}{b}\"\n}\n\nfn main() throws {\n\tlet h = async(detached) fn { both() }\n\tlet x = h.join() catch { \"caught\" }\n\tprintln(x)\n}\n",
+	)
+	for setting in ["1", "2"] {
+		let mut right = 0
+		let mut runs = 0
+		while runs < 20 {
+			let out = process::run(
+				toolchain(),
+				["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+			)
+			if out.code == 0 && out.stdout.trim() == "a!b!" {
+				right += 1
+			}
+			runs += 1
+		}
+		println(f"user-pool {setting}: {right} of {runs} runs print a!b!")
+	}
+}

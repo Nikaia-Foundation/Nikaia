@@ -249,7 +249,7 @@ fn print_throws_lambdas(tokens: ref Vec[MigrateToken]) -> Vec[(i64, i64, i64)] s
 // trailing (`.for_each fn(v) { … }`) or among the arguments of a `.name(…)`.
 // The methods of `std` a lambda is handed to (`for_each`, `map`, `filter`,
 // …) take one that cannot fail; a task (`async fn { … }`) and a lambda
-// handed to a path (`task::scope fn(s) { … }`, `supervisor::child(fn { … })`)
+// handed to a path (`supervisor::child(fn { … })`)
 // may fail where they are.
 fn print_throws_handed_to_method(tokens: ref Vec[MigrateToken], k: i64) -> bool sync {
     if migrate_text_at(tokens, k - 2) == "." && tokens[k - 1].kind == MigrateKind::Word {

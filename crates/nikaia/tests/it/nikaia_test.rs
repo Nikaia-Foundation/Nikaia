@@ -354,8 +354,8 @@ fn both_settings_run_again_build_nothing_again() {
     };
     assert_eq!(
         lowered("first.log"),
-        2,
-        "the first run lowers the test build at each setting"
+        1,
+        "the first run lowers the test build once: a program is built once, the settings (user-pool) only run it"
     );
     assert_eq!(lowered("second.log"), 0, "the second run finds both fresh");
     std::fs::remove_dir_all(&dir).ok();
