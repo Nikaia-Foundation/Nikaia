@@ -14,9 +14,9 @@
 // programmer writes it first, from examples/k-nucleotide: a `grammar` for
 // FASTA, map keys that are views into the DNA rather than copies, a count
 // per fragment. The input is the one fasta wrote for this run, chosen by
-// whoever runs the benchmark, so the read says `trusted: true` and the maps
-// keyed by it take the fast hash (ADR-365 D2; `nikaia build --trust` lists
-// it).
+// whoever runs the benchmark, so the harness's manifest says `stdin = true`
+// under `[trust]` and the maps keyed by it take the fast hash (ADR-trust-v1
+// D1; `nikaia build --trust` lists it).
 use std::io
 use std::collections
 
@@ -86,7 +86,7 @@ fn report_fragment(dna: String, fragment: String) throws {
 }
 
 fn main() throws {
-	let text = io::read_to_string(trusted: true) catch {
+	let text = io::read_to_string() catch {
 		eprintln(f"cannot read standard input: {error}")
 		return
 	}

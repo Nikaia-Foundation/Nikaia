@@ -1,0 +1,76 @@
+// #2769, ADR-trust-v1: the sources the operator chose are named under
+// `[trust]` in the program's own nikaia.toml. `stdin = true` makes a claim
+// about standard input one the compiler checks as any other (D1).
+// `files = ["data"]` covers a read under `fs::Root::Dir` at or below `data`,
+// by component, and neither `Anywhere` nor another directory (D2). A `..`
+// entry, `false` and an unknown key are manifest errors (D1, D2). A
+// dependency's `[trust]` does not reach the program (D3). `trusted: true` at
+// a call is refused with the `[trust]` line in its help (D4), and the ledger
+// names the key that covers each call (D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String, verb: Vec[String]) throws {
+    fs::write("nikaia.toml", tmp, manifest)
+    fs::write("p.nika", tmp, source)
+    let mut args = verb.clone()
+    args.push("p.nika")
+    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        let kept = line.starts_with("error") || line.starts_with("Checked") || line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") || line.contains("= help: Write `") || line.contains("[trust]") || line.starts_with("    files")
+        if kept {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn read_under(root: String) -> String {
+    return f"use std::fs\nuse std::collections\n\nfn main() throws {{\n    let s = fs::read_to_string(\"in.txt\", {root})\n    let mut m = collections::HashMap()\n    for line in s.lines() {{\n        m.insert(line, 1)\n    }}\n    println(m.len())\n}}\n"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let stdin = "use std::io\nuse std::text\n\nfn main() throws {\n    let n: i64 = text::parse_i64(io::read_to_string().trim()) ?? 0\n    assert(n > 0)\n    println(n)\n}\n"
+    said(nikaia, tmp, "stdin = true, a claim as any other", "[trust]\nstdin = true\n", stdin, ["check"])
+    let data = "[trust]\nfiles = [\"data\"]\n"
+    said(nikaia, tmp, "files = [\"data\"], a read under data/x", data, read_under("fs::Root::Dir(\"data/x\")"), ["lower", "--trust", "-o", "p.rs"])
+    println("-- the ledger")
+    for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+        if line.starts_with("[fn.") || line.starts_with("trusted") {
+            println(line)
+        }
+    }
+    said(nikaia, tmp, "files = [\"data\"], a read under data", data, read_under("fs::Root::Dir(\"data\")"), ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "files = [\"data\"], a read under database", data, read_under("fs::Root::Dir(\"database\")"), ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "files = [\"data\"], a read under other", data, read_under("fs::Root::Dir(\"other\")"), ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "files = [\"data\"], a read anywhere", data, read_under("fs::Root::Anywhere"), ["lower", "--trust", "-o", "p.rs"])
+    said(nikaia, tmp, "files = [\"../x\"]", "[trust]\nfiles = [\"../x\"]\n", stdin, ["check"])
+    said(nikaia, tmp, "files = false", "[trust]\nfiles = false\n", stdin, ["check"])
+    said(nikaia, tmp, "an unknown key", "[trust]\nnet = true\n", stdin, ["check"])
+    let marked = "use std::io\n\nfn main() throws {\n    println(io::read_to_string(trusted: true))\n}\n"
+    said(nikaia, tmp, "trusted: true at a call", "", marked, ["check"])
+    // A dependency that trusts standard input: the program that uses it
+    // reads standard input untrusted all the same.
+    fs::create_dir("lib/src", tmp; recursive: true)
+    fs::create_dir("app/src", tmp; recursive: true)
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[trust]\nstdin = true\n")
+    fs::write("lib/src/lib.nika", tmp, "pub fn one() -> i64 {\n    return 1\n}\n")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use std::io\nuse std::text\nuse lib\n\nfn main() throws {\n    let n: i64 = text::parse_i64(io::read_to_string().trim()) ?? lib::one()\n    assert(n > 0)\n    println(n)\n}\n")
+    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    println("-- a dependency's [trust]")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("error") || line.starts_with("Checked") {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}

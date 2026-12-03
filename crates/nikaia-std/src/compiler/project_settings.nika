@@ -65,6 +65,11 @@ pub struct ProjectWords {
     /// application's `[allow]` keys, a dependency's as `NAME:key`, and each
     /// `--allow` word after them.
     pub allow: Vec[String],
+    /// **What the operator chose** (ADR-trust-v1 D1-D3): the program's own
+    /// manifest's `[trust]`, as `manifest_trust` reads it (`stdin`, `args`,
+    /// `files`, `files:DIR`). No flag raises it, and a dependency's is never
+    /// read; it travels to the wrapper resolved, as the other words do.
+    pub trust: Vec[String],
     /// **What is made** (ADR-284 D4): `"program"`; `"c-library"`, which
     /// exports every `pub extern fn` with a body and writes the header; or
     /// `"rust-library"`, the package as the lib crate `nikaia_<name>`
@@ -239,6 +244,10 @@ pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: Over
     // What a program may claim about the environment, and whether its
     // `main` lets a privileged start in, depends on who sets it (ADR-397 D4).
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" }
+    // What the operator trusts decides which claims on read data are
+    // checked rather than refused (ADR-trust-v1 D3).
+    let trusted = words.trust.join(",")
+    let trust = if trusted.is_empty() { "" } else { f"/trust:{trusted}" }
     let removed_bounds = match bounds { BoundsChecks::Kept => "", else => f"/remove-bounds-checks:{bounds.name()}" }
     let removed_overflow = match overflow { OverflowChecks::Kept => "", else => f"/remove-overflow-checks:{overflow.name()}" }
     let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" }
@@ -257,7 +266,7 @@ pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: Over
     // A package lowered for its own `tests/` programs has every item `pub`,
     // a build of its own beside the private one (ADR-403 D4).
     let open = if every_item_public { "/every-item-pub" } else { "" }
-    return f"{words.target}/{words.user_parallelism}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
+    return f"{words.target}/{words.user_parallelism}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -281,10 +290,10 @@ pub fn panic_strategy(target: Target) -> String {
 
 /// The user's flags (`CARGO_ENCODED_RUSTFLAGS` first, as Cargo reads them,
 /// else `RUSTFLAGS` split on whitespace) followed by `-C target-cpu=CPU`,
-/// joined with `\x1f`; `null` when neither variable is set (#753).
+/// joined with `\u{1f}`; `null` when neither variable is set (#753).
 pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String? {
     let mut flags: Vec[String] = match encoded?.clone() {
-        e => e.split("\x1f").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
+        e => e.split("\u{1f}").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
         null => match plain?.clone() {
             p => p.split_whitespace().map(fn(f) { f.clone() }).collect(),
             null => return null,
@@ -292,7 +301,7 @@ pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String
     }
     flags.push("-C")
     flags.push(f"target-cpu={cpu}")
-    return flags.join("\x1f")
+    return flags.join("\u{1f}")
 }
 
 /// The variables that carry the resolved words to the `rustc` wrapper: Cargo
@@ -315,6 +324,8 @@ comptime PROJECT_SETTINGS_UNPROVED_CHECKS_VAR: ref String = "NIKAIA_UNPROVED_CHE
 comptime PROJECT_SETTINGS_RAW_SINKS_VAR: ref String = "NIKAIA_RAW_SINKS"
 /// `--environment`, resolved ([ADR-397](../../../docs/specification/adr/adr-397.md) D4).
 comptime PROJECT_SETTINGS_ENVIRONMENT_VAR: ref String = "NIKAIA_ENVIRONMENT"
+/// The program's `[trust]` (ADR-trust-v1 D3), its entries joined by `\u{1f}`.
+comptime PROJECT_SETTINGS_TRUST_VAR: ref String = "NIKAIA_TRUST"
 /// `[build] artifact` and `symbol-prefix` (ADR-284 D4, D13).
 comptime PROJECT_SETTINGS_ARTIFACT_VAR: ref String = "NIKAIA_BUILD_ARTIFACT"
 comptime PROJECT_SETTINGS_PREFIX_VAR: ref String = "NIKAIA_SYMBOL_PREFIX"
@@ -351,7 +362,7 @@ fn project_settings_checked(target: String, user_parallelism: String, reentrancy
     let raw_sinks = raw_sinks(sinks)
     let environment = environment(environment_word)
     let artifact = artifact(made)
-    return ProjectWords { target: target, user_parallelism: user_parallelism, reentrancy_check: reentrancy_check, optimization: optimization, refuted_claims: refuted_claims, unproved_claims: unproved_claims, unproved_checks: unproved_checks, raw_sinks: raw_sinks, environment: environment, allow: [], artifact: artifact, symbol_prefix: symbol_prefix, tests: tests, bind: null, bind_features: null, cpu: cpu }
+    return ProjectWords { target: target, user_parallelism: user_parallelism, reentrancy_check: reentrancy_check, optimization: optimization, refuted_claims: refuted_claims, unproved_claims: unproved_claims, unproved_checks: unproved_checks, raw_sinks: raw_sinks, environment: environment, allow: [], trust: [], artifact: artifact, symbol_prefix: symbol_prefix, tests: tests, bind: null, bind_features: null, cpu: cpu }
 }
 
 /// **The words, flag over manifest over built-in default.** `manifest` is
@@ -396,7 +407,12 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](default_target: String,
     let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR) != null
     let level = host.env_var(PROJECT_SETTINGS_CPU_VAR) ?? ""
     let cpu: String? = if level.is_empty() { null } else { level }
-    return project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)
+    let mut words = project_settings_checked(target, user_parallelism, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)
+    let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
+    if !trusted.is_empty() {
+        words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
+    }
+    return words
 }
 
 /// **The command line's `--refuted-claims` and `--unproved-claims` over the
@@ -530,6 +546,9 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
         (PROJECT_SETTINGS_ARTIFACT_VAR.clone(), words.artifact.clone()),
         (PROJECT_SETTINGS_PREFIX_VAR.clone(), words.symbol_prefix.clone()),
     ]
+    if !words.trust.is_empty() {
+        env.push((PROJECT_SETTINGS_TRUST_VAR.clone(), words.trust.join("\u{1f}")))
+    }
     if words.tests {
         env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
     }
@@ -613,7 +632,7 @@ pub fn project_settings_program_name[H: ProjectSettingsHost](root: ref fs::Path,
 /// start of the hash of where the project is (#495).
 pub fn project_settings_root_tag[H: ProjectSettingsHost](root: ref fs::Path, variant: String?, host: ref H) -> String {
     let named = match variant?.clone() {
-        named => f"{root.display()}\x1f{named}",
+        named => f"{root.display()}\u{1f}{named}",
         null => root.display(),
     }
     let bytes: Vec[u8] = named.bytes().collect()

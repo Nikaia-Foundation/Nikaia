@@ -888,28 +888,36 @@ fn a_call_that_cannot_be_resolved_is_not_a_violation() {
 use nikaia::contracts::{Provenance, trust};
 
 fn provenance(source: &str) -> trust::Trust {
+    provenance_under(source, &[])
+}
+
+/// The same under a program's `[trust]` (ADR-trust-v1 D1), as the manifest
+/// reader writes it (`stdin`, `args`, `files`, `files:DIR`).
+fn provenance_under(source: &str, table: &[&str]) -> trust::Trust {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let mut library = Ledger::parse(STD).expect("std's ledger parses");
+    let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
+    nikaia_std::compiler::trust::trust_sources(&mut library, &table);
     trust::analyse(&parsed, &library)
 }
 
 /// A file read while the program runs is untrusted (ADR-365 D1) unless the
-/// call says `trusted: true` (D2): then the program is trusted, and its maps
-/// may have the fast hash.
+/// program's `[trust]` names files (ADR-trust-v1 D1): then the program is
+/// trusted, and its maps may have the fast hash. The reason names the key.
 #[test]
-fn a_program_that_reads_a_file_is_trusted_where_the_read_says_so() {
-    let t = provenance(
-        "use std::fs\n\
-         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere) }",
-    );
+fn a_program_that_reads_a_file_is_trusted_where_its_trust_says_so() {
+    let read = "use std::fs\n\
+         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere) }";
+    let t = provenance(read);
     assert_eq!(t.provenance, Provenance::Untrusted);
-    let t = provenance(
-        "use std::fs\n\
-         fn main() throws { let data = fs::map(\"x\", fs::Root::Anywhere; trusted: true) }",
-    );
+    let t = provenance_under(read, &["files"]);
     assert_eq!(t.provenance, Provenance::Trusted);
     assert_eq!(t.reasons.len(), 1);
     assert_eq!(t.reasons[0].source, "fs::map");
+    assert_eq!(t.reasons[0].covered.as_deref(), Some("files"));
+    // `stdin = true` does not cover a file (D1).
+    let t = provenance_under(read, &["stdin"]);
+    assert_eq!(t.provenance, Provenance::Untrusted);
 }
 
 /// A program that reads nothing has no input to distrust: its maps are keyed by
@@ -1048,12 +1056,14 @@ fn a_method_call_nothing_resolves_is_untrusted() {
     );
 }
 
-/// **A file alone stays trusted** (#472 step 3): 1BRC keeps its fast map.
+/// **A file alone stays trusted** (#472 step 3): 1BRC keeps its fast map
+/// under the `[trust]` its header writes (`args = true`, `files = true`,
+/// ADR-trust-v1 D1, D2).
 #[test]
 fn the_billion_rows_example_stays_trusted() {
     let source =
         std::fs::read_to_string(repo_root().join("examples/1brc.nika")).expect("the example");
-    let t = provenance(&source);
+    let t = provenance_under(&source, &["args", "files"]);
     assert_eq!(t.provenance, Provenance::Trusted, "{:?}", t.reasons);
 }
 

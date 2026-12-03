@@ -105,7 +105,7 @@ impl EmitState {
             },
             Pattern::Cut => { out.push("=>"); },
             Pattern::Fold(spec) => { self.emit_fold(world, walk, out, host, spec)?; },
-            Pattern::Call { name, args, config } => { let name = *name; self.emit_pattern_call(world, walk, out, host, name, args, config)?; },
+            Pattern::Call { name, args, config, .. } => { let name = *name; self.emit_pattern_call(world, walk, out, host, name, args, config)?; },
             Pattern::Counted { pat, low, high, comma } => {
                 let pat = nikaia_std::boxed::open(pat); let comma = *comma;
                 let group = matches!(pat.node, Pattern::Seq(_) | Pattern::Choice(_));
@@ -131,6 +131,7 @@ impl EmitState {
             Pattern::Choose { .. } => { },
             Pattern::Members { .. } => {
                 out.push(&format!("__nikaia_members_{}", walk.grammar_members.len() as i64));
+                self.emit_members_handed(world, walk, out, host, pattern)?;
                 walk.grammar_members.push(pattern.clone());
             },
             Pattern::Guard { cond, expected } => {
@@ -183,14 +184,14 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_pattern_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_pattern_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let called = emit_text(world, name);
         out.push(&nikaia_std::block::Text::from(called.to_string()));
         let found: Option<GrammarRule> = match walk.grammar_values.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(called.to_string())))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        let rule = match found { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no rule called `{}` in this grammar.", called), at: None }, &"emit_pattern_call")) };
+        let rule = match found { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(EmitRefused { message: format!("There's no rule called `{}` in this grammar.", called), at: None }, &"emit_pattern_call")) };
         out.push("(");
         let mut first = true;
         for i in 0..rule.args.len() as i64 {
@@ -198,7 +199,9 @@ impl EmitState {
             first = false;
             out.push(&format!("{} = ", emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
             if ((i) as usize) < args.len() && unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty.is_view {
-                out.push("&(");
+                let mut owned = unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty.clone();
+                owned.is_view = false;
+                if host.ty_named(walk, &owned)? == "String" { out.push("&*("); } else { out.push("&("); }
                 self.emit_grammar_value(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (i) as usize) })?;
                 out.push(")");
             } else if ((i) as usize) < args.len() { self.emit_grammar_value(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (i) as usize) })?; }

@@ -16,7 +16,37 @@ pub struct ProverWalk {
     pub std_claims: collections::BTreeMap<(i64, i64), String>,
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
     pub raw_paths: collections::BTreeMap<i64, RawPathCheck>,
+    pub raw_sites: Vec<RawCarriedSite>,
+    pub raw_calls: Vec<RawCarriedCall>,
+    pub raw_relays: Vec<RawCarriedRelay>,
     pub leaving: ProverLeaving,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RawCarriedSite {
+    pub function: String,
+    pub index: i64,
+    pub kind: String,
+    pub part: i64,
+    pub check: i64,
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RawCarriedCall {
+    pub function: String,
+    pub index: i64,
+    pub kind: String,
+    pub findings: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RawCarriedRelay {
+    pub from: String,
+    pub from_index: i64,
+    pub to: String,
+    pub to_index: i64,
+    pub kind: String,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -24,6 +54,9 @@ pub struct ProverWalk {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     walk.state.mut_plan_at = 0;
+    walk.raw_sites = vec![];
+    walk.raw_calls = vec![];
+    walk.raw_relays = vec![];
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { .. } => { prover_function(walk, item, None, false, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition); },
@@ -44,6 +77,66 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
             },
             _ => { },
         }
+    }
+    if !walk.state.collecting { raw_sink_carried_checks(walk); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
+    if walk.raw_sites.is_empty() { return; }
+    let mut reached: collections::BTreeMap<(String, i64, String), Vec<i64>> = collections::BTreeMap::new();
+    for call in walk.raw_calls.iter() {
+        let key = (nikaia_std::block::Text::from(call.function.to_string()), call.index, nikaia_std::block::Text::from(call.kind.to_string()));
+        let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
+        for k in call.findings.iter() {
+            let k = nikaia_std::num::value(k);
+            if !found.contains(&k) { found.push(k); }
+        }
+        reached.insert(key, found);
+    }
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for relay in walk.raw_relays.iter() {
+            let from = match match *nikaia_std::index::get(&reached, &((nikaia_std::block::Text::from(relay.from.to_string()), relay.from_index, nikaia_std::block::Text::from(relay.kind.to_string())))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let key = (nikaia_std::block::Text::from(relay.to.to_string()), relay.to_index, nikaia_std::block::Text::from(relay.kind.to_string()));
+            let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
+            for k in from.iter() {
+                let k = nikaia_std::num::value(k);
+                if !found.contains(&k) {
+                    found.push(k);
+                    grown = true;
+                }
+            }
+            reached.insert(key, found);
+        }
+    }
+    let mut unchecked: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for site in walk.raw_sites.iter() {
+        let found = match *nikaia_std::index::get(&reached, &((nikaia_std::block::Text::from(site.function.to_string()), site.index, nikaia_std::block::Text::from(site.kind.to_string())))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !site.checked {
+            for k in found.iter() {
+                let k = nikaia_std::num::value(k);
+                unchecked.insert(k);
+            }
+            continue;
+        }
+        let mut kept = nikaia_std::index::or(walk.raw_paths.remove(&site.part), || RawPathCheck { root: site.check, helps: vec![] });
+        for k in found.iter() {
+            let k = nikaia_std::num::value(k);
+            let help = match nikaia_std::index::get(&walk.findings, nikaia_std::index::at(k)).help.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !nikaia_std::list::contains(&kept.helps, &help) { kept.helps.push(nikaia_std::block::Text::from(help.to_string())); }
+        }
+        walk.raw_paths.insert(site.part, kept);
+    }
+    let note = raw_sink_unchecked_note();
+    for k in unchecked.iter() {
+        let k = nikaia_std::num::value(k);
+        if !nikaia_std::list::contains(&nikaia_std::index::get(&walk.findings, nikaia_std::index::at(k)).notes, &note) { (*unsafe { nikaia_std::proven::slot(&mut walk.findings, (k) as usize) }).notes.push(nikaia_std::block::Text::from(note.to_string())); }
     }
 }
 
@@ -2401,7 +2494,22 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         }
         let mut parts: Vec<Expr> = vec![];
         raw_sink_parts(unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, &mut *holes_of, &mut parts);
-        for part in parts.iter() { raw_sink_part(walk, sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
+        let judged = !walk.state.collecting && (sink.kind == "markup" || sink.kind == "sql");
+        for part in parts.iter() {
+            let before = walk.findings.len() as i64;
+            raw_sink_part(walk, sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            if !judged { continue; }
+            let mut drawn: Vec<i64> = vec![];
+            for k in before..walk.findings.len() as i64 { if nikaia_std::index::get(&walk.findings, nikaia_std::index::at(k)).code == "NK1308" { drawn.push(k); } }
+            if !drawn.is_empty() {
+                walk.raw_calls.push(RawCarriedCall { function: nikaia_std::block::Text::from(callee.to_string()), index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), findings: drawn });
+                continue;
+            }
+            match raw_sink_carried_param(walk, &sink.guard, part, scope, at, program, words, library, &mut *holes_of, &mut *ask) {
+                Some((from, from_index)) => { walk.raw_relays.push(RawCarriedRelay { from, from_index, to: nikaia_std::block::Text::from(callee.to_string()), to_index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()) }); },
+                None => { },
+            }
+        }
     }
 }
 
@@ -2467,7 +2575,34 @@ pub(crate) fn raw_sink_checked_parts(walk: &mut ProverWalk, sink: &ParamSink, pa
             if checked { helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(unsafe { nikaia_std::proven::read(&walk.findings, (k) as usize) }.help.as_deref(), || "").to_string())); } else { (*unsafe { nikaia_std::proven::slot(&mut walk.findings, (k) as usize) }).notes.push(raw_sink_unchecked_note()); }
         }
         if !helps.is_empty() { walk.raw_paths.insert(node_key(part), RawPathCheck { root: check, helps }); }
+        if !walk.state.collecting && !at.public {
+            match raw_sink_carried_param(walk, &sink.guard, part, scope, at, program, words, library, &mut *holes_of, &mut *ask) {
+                Some((function, index)) => { walk.raw_sites.push(RawCarriedSite { function, index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), part: node_key(part), check, checked }); },
+                None => { },
+            }
+        }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, part: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<(String, i64)> {
+    if !at.free || raw_sink_worded(part, scope, program, words) || raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) { return None; }
+    match part {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            if scope.ints.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return None; }
+        },
+        _ => { },
+    }
+    let from = match carried_param(part, scope, words, library, &walk.state, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if raw_sink_passes(walk, guard, part, scope, words, &mut *ask) { return None; }
+    let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
+        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) { return Some((owner, k)); }
+    } } } }
+    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
