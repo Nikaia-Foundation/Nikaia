@@ -1221,7 +1221,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if seq_throws && walks && !hands_back_a_sequence { state.a_walk_of_a_failing_sequence(world, method, span); }
     let written: String = format!("{}", world.words.resolve(method));
     if !sync_close { state.a_pausing_method_in_a_sync_body(key, contract, span); }
+    let own = state.inside_a_door;
+    if key == "SharedMut::wait_until" || key == "Locked::wait_until" { state.inside_a_door = false; }
     state.a_call_that_may_pause(&written, pauses, contract.sync_claim.is_unpromised() && !walks_a_pausing_step, span);
+    state.inside_a_door = own;
     state.a_pausing_call_in_an_action(&written, contract, span);
     if joined_set.is_some() {
         let mut thrown: Vec<String> = vec![];
@@ -1311,7 +1314,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
         for index in 0..handed { state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, index)); }
     }
-    let door = key == "SharedMut::access" || key == "Locked::access";
+    let door = key == "SharedMut::access" || key == "Locked::access" || key == "SharedMut::wait_until" || key == "Locked::wait_until";
     if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, state.an_open_hull(world, receiver)) {
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
         state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, 0));

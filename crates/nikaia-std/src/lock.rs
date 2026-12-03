@@ -330,6 +330,7 @@ impl<T> Local<T> {
     {
         let size = crate::block::deep_size(&value);
         crate::block::hand_over(size);
+        let _changed = self.changes();
         self.held(|held| {
             crate::block::received(size);
             *held = value
@@ -356,6 +357,7 @@ impl<T> Local<T> {
     /// (*may* run more than once is a licence, not a requirement).
     #[track_caller]
     pub fn update(&self, f: impl FnOnce(&mut T)) {
+        let _changed = self.changes();
         self.held(f)
     }
 
@@ -368,6 +370,7 @@ impl<T> Local<T> {
     where
         T: Copy,
     {
+        let _changed = self.changes();
         self.unmarked(|held| on_a_copy(held, f))
     }
 
@@ -411,6 +414,7 @@ impl<T> Local<T> {
         let size = crate::block::deep_size(&value);
         let mut value = Some(value);
         crate::block::hand_over(size);
+        let changes = self.changes();
         let stored = self.held(|held| match *held == *seen {
             true => {
                 crate::block::received(size);
@@ -424,6 +428,7 @@ impl<T> Local<T> {
         if stored {
             return Ok(());
         }
+        changes.unchanged();
         // Back to the setter, which held it a moment ago: no new memory,
         // so nothing to refuse.
         crate::block::take_over(size);
@@ -445,6 +450,11 @@ impl<T> Local<T> {
     #[track_caller]
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         self.unmarked(|held| f(held))
+    }
+
+    /// Who waits on this value is told when the door closes, a panic included.
+    fn changes(&self) -> Changes {
+        Changes(self as *const Self as usize)
     }
 }
 
@@ -540,6 +550,7 @@ impl<T> Crossing<T> {
     {
         let size = crate::block::deep_size(&value);
         crate::block::hand_over(size);
+        let _changed = self.changes();
         self.hold(|slot| {
             crate::block::received(size);
             *slot = value
@@ -560,6 +571,7 @@ impl<T> Crossing<T> {
     /// sees a gap — and there is no gap to see, because nothing is moved out.
     #[track_caller]
     pub fn update(&self, f: impl FnOnce(&mut T)) {
+        let _changed = self.changes();
         self.hold(f);
     }
 
@@ -570,6 +582,7 @@ impl<T> Crossing<T> {
     where
         T: Copy,
     {
+        let _changed = self.changes();
         self.unmarked(|slot| on_a_copy(slot, f))
     }
 
@@ -590,6 +603,7 @@ impl<T> Crossing<T> {
         let size = crate::block::deep_size(&value);
         let mut value = Some(value);
         crate::block::hand_over(size);
+        let changes = self.changes();
         let stored = self.hold(|slot| match *slot == *seen {
             true => {
                 crate::block::received(size);
@@ -603,6 +617,7 @@ impl<T> Crossing<T> {
         if stored {
             return Ok(());
         }
+        changes.unchanged();
         // Back to the setter, which held it a moment ago: no new memory,
         // so nothing to refuse.
         crate::block::take_over(size);
@@ -615,6 +630,11 @@ impl<T> Crossing<T> {
     #[track_caller]
     fn hold<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         self.hold_in(true, f)
+    }
+
+    /// [`Local::changes`].
+    fn changes(&self) -> Changes {
+        Changes(self as *const Self as usize)
     }
 
     /// [`hold`](Self::hold), with the value's block in place or not: a door
@@ -839,9 +859,18 @@ impl<T: Bits> Word<T> {
         T::from_bits(self.bits.load(Ordering::Acquire))
     }
 
+    /// [`get`](Self::get), ordered against the write doors' look for
+    /// waiters ([`Word::set`]).
+    fn get_seq(&self) -> T {
+        T::from_bits(self.bits.load(Ordering::SeqCst))
+    }
+
     /// The value, written.
     pub fn set(&self, value: T) {
-        self.bits.store(value.to_bits(), Ordering::Release);
+        // SeqCst against the waiter's: it parks, then reads; this writes,
+        // then looks for waiters. One of the two sees the other.
+        self.bits.swap(value.to_bits(), Ordering::SeqCst);
+        changed(self as *const Self as usize);
     }
 
     /// **Reading in place**, which for a word is reading a copy: nothing can
@@ -866,10 +895,10 @@ impl<T: Bits> Word<T> {
             match self.bits.compare_exchange_weak(
                 seen,
                 value.to_bits(),
-                Ordering::AcqRel,
+                Ordering::SeqCst,
                 Ordering::Acquire,
             ) {
-                Ok(_) => return,
+                Ok(_) => return changed(self as *const Self as usize),
                 Err(now) => seen = now,
             }
         }
@@ -892,10 +921,13 @@ impl<T: Bits> Word<T> {
             match self.bits.compare_exchange_weak(
                 now,
                 value.to_bits(),
-                Ordering::AcqRel,
+                Ordering::SeqCst,
                 Ordering::Acquire,
             ) {
-                Ok(_) => return Ok(()),
+                Ok(_) => {
+                    changed(self as *const Self as usize);
+                    return Ok(());
+                }
                 Err(moved) => now = moved,
             }
         }
@@ -1090,6 +1122,7 @@ where
     A: Door,
     B: Door,
 {
+    let _changed = (Changes(a.ordering()), Changes(b.ordering()));
     match a.ordering() <= b.ordering() {
         true => a.changing(|x| b.changing(|y| f(x, y))),
         false => b.changing(|y| a.changing(|x| f(x, y))),
@@ -1108,6 +1141,7 @@ where
     A::Held: Copy,
     B::Held: Copy,
 {
+    let _changed = (Changes(a.ordering()), Changes(b.ordering()));
     let both = |x: &mut A::Held, y: &mut B::Held| {
         let (mut cx, mut cy) = (*x, *y);
         f(&mut cx, &mut cy);
@@ -1117,5 +1151,209 @@ where
     match a.ordering() <= b.ordering() {
         true => a.unmarked(|x| b.unmarked(|y| both(x, y))),
         false => b.unmarked(|y| a.unmarked(|x| both(x, y))),
+    }
+}
+
+/// **Waiting for a state** (ADR-281 D39, closing §6's open row): `wait_until`
+/// pauses the task until the block, run on the value, answers `true`.
+///
+/// **Nothing is held across the pause** (ADR-005 D6): each try opens the lock
+/// with the read door, runs the block straight through and closes it again.
+/// Between tries the task is parked on a list beside every lock, not inside
+/// one, and a door that changed a value wakes whoever waits on it. A woken
+/// task asks again, so a wake that finds the answer still `false` (another
+/// task changed it back, or another lock at the same address) costs one more
+/// try and nothing else.
+///
+/// **What a write door pays** is one load of [`WAITING`] after it has closed
+/// the lock; only where somebody waits does it take the list.
+mod waiting {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Waker};
+
+    /// How many tasks wait, on any lock: zero is the write doors' fast way.
+    pub(super) static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+    /// Who waits, on which lock (its address), under which number.
+    static WAITERS: Mutex<Vec<(usize, u64, Waker)>> = Mutex::new(Vec::new());
+
+    /// The next number for a waiter.
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+
+    fn list() -> std::sync::MutexGuard<'static, Vec<(usize, u64, Waker)>> {
+        // No code of the user's runs under this mutex, so a poison here is
+        // never a half-changed list.
+        WAITERS.lock().unwrap_or_else(|left| left.into_inner())
+    }
+
+    /// The value at `at` changed: wake who waits on it.
+    #[inline(always)]
+    pub(super) fn changed(at: usize) {
+        if WAITING.load(Ordering::SeqCst) != 0 {
+            wake(at);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn wake(at: usize) {
+        let mut woken = Vec::new();
+        {
+            let mut list = list();
+            list.retain(|(on, _, waker)| match *on == at {
+                true => {
+                    woken.push(waker.clone());
+                    false
+                }
+                false => true,
+            });
+            WAITING.fetch_sub(woken.len(), Ordering::SeqCst);
+        }
+        // Woken outside the list, as the channel wakes outside its lock.
+        for waker in woken {
+            waker.wake();
+        }
+    }
+
+    /// The future `wait_until` returns.
+    pub struct Until<F> {
+        at: usize,
+        holds: F,
+        /// Its number on the list, once it is parked.
+        parked: Option<u64>,
+    }
+
+    // Nothing is ever pinned through `holds`.
+    impl<F> Unpin for Until<F> {}
+
+    impl<F: FnMut() -> bool> Until<F> {
+        pub(super) fn new(at: usize, holds: F) -> Self {
+            Self {
+                at,
+                holds,
+                parked: None,
+            }
+        }
+
+        /// On the list with this waker, or again if a wake took it off.
+        fn park(&mut self, waker: &Waker) {
+            let mut list = list();
+            if let Some(id) = self.parked
+                && let Some(entry) = list.iter_mut().find(|(_, of, _)| *of == id)
+            {
+                if !entry.2.will_wake(waker) {
+                    entry.2 = waker.clone();
+                }
+                return;
+            }
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            list.push((self.at, id, waker.clone()));
+            WAITING.fetch_add(1, Ordering::SeqCst);
+            self.parked = Some(id);
+        }
+
+        fn unpark(&mut self) {
+            let Some(id) = self.parked.take() else {
+                return;
+            };
+            let mut list = list();
+            if let Some(index) = list.iter().position(|(_, of, _)| *of == id) {
+                list.swap_remove(index);
+                WAITING.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+    }
+
+    impl<F: FnMut() -> bool> Future for Until<F> {
+        type Output = ();
+
+        #[track_caller]
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+            let this = self.get_mut();
+            if (this.holds)() {
+                this.unpark();
+                return Poll::Ready(());
+            }
+            // **Parked first, asked again second**: a door that changes the
+            // value after the first answer either finds this task on the list
+            // or ran before the second answer, which then sees its change.
+            this.park(cx.waker());
+            if (this.holds)() {
+                this.unpark();
+                return Poll::Ready(());
+            }
+            Poll::Pending
+        }
+    }
+
+    impl<F> Drop for Until<F> {
+        fn drop(&mut self) {
+            let Some(id) = self.parked.take() else {
+                return;
+            };
+            let mut list = list();
+            if let Some(index) = list.iter().position(|(_, of, _)| *of == id) {
+                list.swap_remove(index);
+                WAITING.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+pub use waiting::Until;
+use waiting::changed;
+
+/// Tells who waits on the lock at this address, when it is dropped: after the
+/// door closed, or while a panic leaves it, so a waiter is not left asleep on
+/// a value that changed or was poisoned.
+struct Changes(usize);
+
+impl Changes {
+    /// The door changed nothing (a stamped value that was overtaken).
+    fn unchanged(self) {
+        std::mem::forget(self)
+    }
+}
+
+impl Drop for Changes {
+    #[inline(always)]
+    fn drop(&mut self) {
+        changed(self.0)
+    }
+}
+
+impl<T> Local<T> {
+    /// **Pause until the block answers `true` of the value** (ADR-281 D39).
+    /// Each try reads as `access` does; nothing is held while the task waits.
+    pub fn wait_until<'a>(
+        &'a self,
+        mut until: impl FnMut(&T) -> bool + 'a,
+    ) -> Until<impl FnMut() -> bool + 'a> {
+        Until::new(self as *const Self as usize, move || self.read(&mut until))
+    }
+}
+
+impl<T> Crossing<T> {
+    /// [`Local::wait_until`], where the value crosses threads.
+    pub fn wait_until<'a>(
+        &'a self,
+        mut until: impl FnMut(&T) -> bool + 'a,
+    ) -> Until<impl FnMut() -> bool + 'a> {
+        Until::new(self as *const Self as usize, move || {
+            self.access(&mut until)
+        })
+    }
+}
+
+impl<T: Bits> Word<T> {
+    /// [`Local::wait_until`], for a word: each try reads a copy.
+    pub fn wait_until<'a>(
+        &'a self,
+        mut until: impl FnMut(&T) -> bool + 'a,
+    ) -> Until<impl FnMut() -> bool + 'a> {
+        Until::new(self as *const Self as usize, move || until(&self.get_seq()))
     }
 }

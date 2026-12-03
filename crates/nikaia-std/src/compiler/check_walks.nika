@@ -318,7 +318,7 @@ fn check_walks_lock_door(state: ref CheckState, value: ref Expr, words: ref winn
 // The door `door` on `receiver`, where it is a lock's.
 fn check_walks_door_on(state: ref CheckState, value: ref Expr, receiver: ref Expr, door: String, args: ref Vec[Expr], words: ref winnow_grammar::InternerContext, walking: ref Walking) -> CheckWalksDoor {
     let write = door == "set" || door == "update"
-    if !write && door != "get" && door != "access" {
+    if !write && door != "get" && door != "access" && door != "wait_until" {
         return CheckWalksDoor::NotADoor
     }
     let name = match receiver {
