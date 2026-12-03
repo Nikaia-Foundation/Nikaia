@@ -503,6 +503,25 @@ fn drive_escalate(why: String) throws {
 	process::exit(2)
 }
 
+// One argument of the driver, handed on to its restart (drive_restart): a
+// flag main knows as itself, a word that reads as no option as it is, any
+// other (an absolute lane directory or lines file) as its path below the
+// working directory (ADR-raw-sinks-1 D18 items 1 and 4).
+fn drive_restart_arg(arg: String) -> String throws {
+	let flag = match arg {
+		"--dry-run" => "--dry-run",
+		"--ignore-ci-red" => "--ignore-ci-red",
+		"--focus" => "--focus",
+		"--no-bump" => "--no-bump",
+		"--max" => "--max",
+		"--lines" => "--lines",
+		else => "",
+	}
+	if flag != "" { return flag }
+	if process::is_operand(arg) { return arg }
+	return drive_abs(arg)
+}
+
 // After a change to scripts/drive.nika (or a merge that brought scripts,
 // drive_pull_or_restart): prints LINE, compiles and runs the new script with
 // the same arguments, its output inherited, and ends with its exit code. The lock is released first,
@@ -526,7 +545,7 @@ fn drive_restart(line: String) throws {
 	let mut again: Vec[String] = ["run", "scripts/drive.nika", "--"]
 	let mut i = 1
 	while i < args.len() {
-		again.push(args[i].clone())
+		again.push(drive_restart_arg(args[i].clone()))
 		i += 1
 	}
 	let started = f"{drive_now() - drive_elapsed()}"
@@ -2421,10 +2440,10 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	}
 	drive_red_blame(dir.clone(), state.clone(), sha.clone())
 	let mut push = sha.clone()
-	let head = state.split(" ").collect()[1].clone()
+	let head = drive_operand(state.split(" ").collect()[1].clone())
 	if !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
-		push = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+		push = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 		let failed = drive_merge_check(sha.clone(), push.clone())
 		if failed != "" {
 			drive_short_red(dir.clone(), push, covered, failed)
@@ -2439,7 +2458,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	}
 	fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 	let watched = drive_develop_record(dir.clone())
-	let log = process::run("realpath", ["-m", dir.clone()]).stdout.trim() + "/suite.log"
+	let log = drive_abs(dir.clone()) + "/suite.log"
 	process::run("rm", ["-f", log, f"{drive_lock_dir()}/exit-{watched}"])
 	let why = drive_waiter_start(dir.clone(), watched.clone(), "develop")
 	if why != "" { drive_escalate(f"the CI waiter of {drive_short(watched)} on develop did not start: {why}") }
@@ -2725,7 +2744,7 @@ fn drive_launch(dir: String) throws {
 	} else if quick {
 		failed = drive_local_tests(paths)
 	} else {
-		let base = process::run("git", ["merge-base", "HEAD", "origin/develop"]).stdout.trim().clone()
+		let base = drive_operand(process::run("git", ["merge-base", "HEAD", "origin/develop"]).stdout.trim().clone())
 		failed = drive_merge_check(base, sha.clone())
 	}
 	if failed != "" {
@@ -3965,13 +3984,23 @@ fn drive_briefs_gone(dir: String) throws {
 	let reviewed = drive_read("docs/briefs/facts-reviewed.txt") + "\n"
 	let parts: Vec[String] = dir.trim_end_matches("/").split("/").collect()
 	let lane = parts[parts.len() - 1].clone()
-	let base = process::run("sh", ["-c", "echo \"${TMPDIR:-/tmp}/claude-$(id -u)/$(pwd -P | sed 's/[^a-zA-Z0-9]/-/g')\""]).stdout.trim().clone()
-	let mut briefs: i64 = 0
-	let mut paths: Vec[String] = []
+	// Every path handed to `rm` starts with the operator's temporary
+	// directory or the lane's absolute path, so none reads as an option
+	// (ADR-raw-sinks-1 D18 items 1 and 4).
+	let mut tmp = env::var("TMPDIR") ?? ""
+	if tmp == "" { tmp = "/tmp" }
+	let below = process::run("sh", ["-c", "echo \"claude-$(id -u)/$(pwd -P | sed 's/[^a-zA-Z0-9]/-/g')\""]).stdout.trim().clone()
+	let base = f"{tmp}/{below}"
+	let lane_abs = drive_abs(dir.clone())
+	let mut entries: Vec[String] = []
 	for entry in fs::read_dir(".", drive_here().join(dir.clone())) {
 		let text = entry.to_text()
 		let names = text.split("/").collect()
-		let name = names[names.len() - 1].clone()
+		entries.push(names[names.len() - 1].clone())
+	}
+	let mut briefs: i64 = 0
+	let mut paths: Vec[String] = []
+	for name in entries {
 		let n = (name.strip_prefix("issue-") ?? "").strip_suffix(".md") ?? ""
 		let mut digits = n != ""
 		for c in n.scalars { if !c.is_ascii_digit() { digits = false } }
@@ -3988,10 +4017,12 @@ fn drive_briefs_gone(dir: String) throws {
 		let mut safe = id != ""
 		for c in id.scalars { if !c.is_ascii_hexdigit() && c != '-' { safe = false } }
 		if safe { paths.push(f"{base}/{id}") }
-		for suffix in ["", ".posted", ".running", ".session", ".run.json", ".report.md", ".debrief.md"] { paths.push(f"{brief}{suffix}") }
-		for suffix in [".report.md", ".debrief.md"] { paths.push(f"{stem}{suffix}") }
-		let runs = process::run("sh", ["-c", "ls -d -- \"$1\".run*.report.md \"$2\".run*.report.md 2>/dev/null", "sh", brief, stem])
-		for r in runs.stdout.trim().split("\n") { if r.trim() != "" { paths.push(r.trim().clone()) } }
+		for suffix in ["", ".posted", ".running", ".session", ".run.json", ".report.md", ".debrief.md"] { paths.push(f"{lane_abs}/{name}{suffix}") }
+		for suffix in [".report.md", ".debrief.md"] { paths.push(f"{lane_abs}/issue-{n}{suffix}") }
+		// The reports of earlier runs: `<brief>.run*.report.md`, `<stem>.run*.report.md`.
+		for other in entries {
+			if other.ends_with(".report.md") && (other.starts_with(f"{name}.run") || other.starts_with(f"issue-{n}.run")) { paths.push(f"{lane_abs}/{other}") }
+		}
 		briefs += 1
 	}
 	let mut mb: i64 = 0
