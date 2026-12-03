@@ -1,0 +1,95 @@
+// **A `.nika` under `src/compiler` is not `std`**, and `std.contracts` must
+// not name it (ADR-rust-boundary-1 D16): the toolchain's modules are ordinary
+// Rust modules of the compiler, offered to no Nikaia program. The failure is
+// quiet, so it is checked: a `pub fn` of the toolchain's arriving in the
+// ledger would become part of the standard library and nothing else would say
+// so.
+//
+// Read as text, not parsed (moved from the Rust test of the same name, which
+// parsed and inferred every compiler module, 10 MB, in about 90 s): an entry
+// `[fn."m::name"]` or `[type."m::Name"]` whose `m` is a compiler module names
+// that module's own declaration when `m.nika` declares `name` at the top. A
+// module of std may share a compiler module's name (`foreign::CStr` is
+// `foreign.rs`'s), so the stem alone is not the finding.
+//
+// Shown first on a made-up ledger and module, then on the real ones.
+use std::fs
+
+// The repository: a test program runs in its package's directory,
+// `tests/compiler` (#1398), two below the root; `.` where it is run from the
+// root.
+fn root() -> String throws {
+	return if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+}
+
+// The `m::rest` of each entry header of a ledger.
+fn entries(ledger: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	for raw in ledger.split("\n") {
+		let line = raw.trim()
+		let rest = line.strip_prefix("[fn.\"") ?? line.strip_prefix("[type.\"") ?? ""
+		if rest.is_empty() { continue }
+		let (key, _) = rest.split_once("\"") ?? (rest, "")
+		out.push(key.clone())
+	}
+	return out
+}
+
+// Whether `source` declares `name` at its top: a line that starts with one of
+// the declaring words and the name, and goes on with no more of a name.
+fn declares(source: String, name: String) -> bool {
+	for line in source.split("\n") {
+		for word in ["pub fn ", "fn ", "pub struct ", "struct ", "pub enum ", "enum ", "pub type ", "type ", "pub trait ", "trait "] {
+			let after = line.strip_prefix(word) ?? ""
+			if after.is_empty() { continue }
+			let next = after.strip_prefix(name.clone()) ?? "?"
+			if next.is_empty() || next.starts_with("(") || next.starts_with("[") || next.starts_with(" ") || next.starts_with("{") { return true }
+		}
+	}
+	return false
+}
+
+// The entries of `ledger` that name a declaration of a module in `modules`,
+// each given as (stem, source).
+fn findings(ledger: String, modules: Vec[(String, String)]) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	for key in entries(ledger) {
+		let (stem, rest) = key.split_once("::") ?? ("", "")
+		if rest.is_empty() { continue }
+		let (name, _) = rest.split_once("::") ?? (rest, "")
+		for (module, source) in modules.clone() {
+			if module == stem && declares(source, name.clone()) { out.push(key.clone()) }
+		}
+	}
+	return out
+}
+
+fn show(found: Vec[String]) throws {
+	if found.is_empty() { println("std.contracts names no toolchain declaration"); return }
+	for key in found {
+		println(f"std.contracts names `{key}`, which is the toolchain's and not std's: a module under `src/compiler` is not offered to a Nikaia program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the entry out")
+	}
+}
+
+fn main() throws {
+	println("--- made up")
+	let ledger = "[fn.\"walk::visit\"]\nsync = true\n[type.\"walk::Cursor\"]\n[fn.\"foreign::CStr::to_string\"]\n[fn.\"walk::visitor\"]\n"
+	let mut made: Vec[(String, String)] = Vec()
+	made.push(("walk", "pub fn visit(x: i64) {\n}\nstruct Cursor {\n}\n"))
+	made.push(("foreign", "pub fn written_in() {\n}\n"))
+	show(findings(ledger, made))
+
+	println("--- the real ones")
+	let here = root()
+	let ledger = fs::read_to_string("crates/nikaia-std/std.contracts", fs::Root::Dir(here.clone()))
+	let tools = fs::Root::Dir(here).join("crates/nikaia-std/src/compiler")
+	let mut modules: Vec[(String, String)] = Vec()
+	for entry in fs::read_dir(".", tools) {
+		let file = entry.to_text()
+		let stem = file.strip_suffix(".nika") ?? ""
+		if stem.is_empty() { continue }
+		modules.push((stem.clone(), fs::read_to_string(file, tools)))
+	}
+	println(f"toolchain modules read: {modules.len() > 100}")
+	show(findings(ledger, modules))
+}
