@@ -14,6 +14,24 @@ theirs-side
 index
 a.nika b.nika 
 local
+== the book
+MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
+MERGE SHA re-lowered crates/nikaia-std/src/compiler/lowered/a.rs
+exit ok: true
+Merge branch 'develop' of ../origin into develop
+2
+no merge open
+ M notes.txt
+assets/badges/self-hosted.svg
+crates/nikaia-std/src/compiler/lowered/a.rs
+crates/nikaia-std/src/compiler/lowered/new.rs
+crates/nikaia-std/src/compiler/nikaia.proofs
+base
+theirs-side
+index
+a.nika b.nika 
+local
+book: base theirs-side
 == also a nika
 ESCALATE drive: push rejected, merge conflicted in crates/src/a.nika (lowered files re-lowered after), merge aborted
 WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in crates/src/a.nika (lowered files re-lowered after), merge aborted
