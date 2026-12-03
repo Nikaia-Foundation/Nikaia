@@ -1,0 +1,9 @@
+// A negative count for `reserve` stops the program, as every count does
+// (ADR-collections-v4 D45, ADR-285 D15).
+fn main() throws {
+	let more: i64 = 0 - 1
+	let mut list: Vec[i64] = []
+	list.reserve(more)
+	list.push(1)
+	println(list.len())
+}

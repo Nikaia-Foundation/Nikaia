@@ -113,10 +113,10 @@ fn loop_after_name(name: ref String, start: i64) -> String {
 /// whole numbers its turn changes, `facts` what holds before it, `ints` the
 /// whole numbers the prover reads there. Nothing where a turn holds what this
 /// does not follow - a way out it does not know, more paths than it counts.
-fn loop_record(mut arena: logic::TermArena, start: i64, state: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, cond: ref Expr, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> LoopRecord? {
+fn loop_record(mut arena: logic::TermArena, start: i64, state: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, cond: ref Expr, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> LoopRecord? {
     let condition = claim_term(cond, words, fn(name) { ints.contains(name) }, pinned, arena.nodes)
     if condition != null {
-        return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, "", -1, body, words, claims, throwing, holes_of, gone)
+        return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, "", -1, body, words, claims, throwing, holes_of, gone, appended)
     }
     // **A condition the prover cannot read whole** still holds through a
     // turn in each part of an `&&` it reads: `cut > 0 && b[cut - 1] != 10`
@@ -129,7 +129,7 @@ fn loop_record(mut arena: logic::TermArena, start: i64, state: ref Vec[String], 
     } else if parts.len() > 1 {
         turn = arena.and(parts)
     }
-    return loop_record_of(arena, start, state, facts, ints, pinned, turn, null, "", -1, body, words, claims, throwing, holes_of, gone)
+    return loop_record_of(arena, start, state, facts, ints, pinned, turn, null, "", -1, body, words, claims, throwing, holes_of, gone, appended)
 }
 
 /// **A `for` over a range as the `while` it means** (ADR-361 D1): its
@@ -137,18 +137,18 @@ fn loop_record(mut arena: logic::TermArena, start: i64, state: ref Vec[String], 
 /// at the end of each turn, a `continue`'s too; the loop ends once it passes
 /// `high` (`inclusive`) or reaches it. `low` and `high` are terms over the
 /// names before the loop; `high` reads none the turn changes.
-fn loop_record_range(mut arena: logic::TermArena, start: i64, state: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, counter: ref String, low: i64, high: i64, inclusive: bool, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> LoopRecord? {
+fn loop_record_range(mut arena: logic::TermArena, start: i64, state: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, counter: ref String, low: i64, high: i64, inclusive: bool, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> LoopRecord? {
     let here = arena.var(counter)
     let mut condition = arena.lt(here, high)
     if inclusive {
         condition = arena.le(here, high)
     }
-    return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, counter, low, body, words, claims, throwing, holes_of, gone)
+    return loop_record_of(arena, start, state, facts, ints, pinned, condition, condition, counter, low, body, words, claims, throwing, holes_of, gone, appended)
 }
 
 /// The loop problem of a `while` (`counter` empty) or of a `for` over a
 /// range: `condition` the term that keeps it turning, if the prover reads it.
-fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, condition: i64?, way_out: i64?, counter: ref String, low: i64, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> LoopRecord? {
+fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String], facts: ref Vec[i64], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, condition: i64?, way_out: i64?, counter: ref String, low: i64, body: ref Block, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> LoopRecord? {
     let mut state = outer.clone()
     if counter != "" {
         state.push(counter.clone())
@@ -178,7 +178,7 @@ fn loop_record_of(mut arena: logic::TermArena, start: i64, outer: ref Vec[String
     }
     let first = LoopPath { constraints: [], values: head, unread: collections::BTreeSet(), asserted: [] }
     let mut ends: Vec[LoopEnd] = []
-    let live = loop_block(arena, body, [first], ends, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return null
+    let live = loop_block(arena, body, [first], ends, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) ?? return null
     for path in live {
         ends.push(LoopEnd { kind: "turn", path: path.clone() })
     }
@@ -434,30 +434,48 @@ fn loop_constant(mut arena: logic::TermArena, expr: ref Expr, pinned: fn(ref Str
 
 /// **The list a statement `list.push(x)` grows by one** (ADR-361 D15), or
 /// empty.
-fn loop_grown(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String {
+fn loop_grown(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, appended: fn(ref Expr) -> i64? sync) -> (String, i64) {
     let expr = match stmt {
         Stmt::Expr(e) => e,
-        else => return "",
+        else => return ("", 0),
     }
     return match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
-            if args.len() != 1 || words.resolve(method) != "push" {
-                return ""
+            if args.len() != 1 {
+                return ("", 0)
+            }
+            // **And `n` more past `list.extend(items)` of a count fixed
+            // where it is written** (ADR-prover-checks-v1 D13, as the turn's
+            // steps count it, #3086): the items written out, an
+            // `Array[T, N]`'s `N` (`appended`).
+            let by: i64 = match words.resolve(method) {
+                "push" => 1,
+                "extend" => match args[0] {
+                    Expr::ListLit { items, .. } => items.len() as i64,
+                    else => appended(args[0]) ?? return ("", 0),
+                },
+                else => return ("", 0),
             }
             let list = match receiver {
                 Expr::Variable(s, _) => words.resolve(s).clone(),
-                else => return "",
+                else => return ("", 0),
             }
             // What is pushed is read first: one that changes the list
             // itself leaves its length unknown.
             let none: collections::BTreeSet[String] = collections::BTreeSet()
             if changes_length_in_expr(args[0], list, none, words) {
-                return ""
+                return ("", 0)
             }
-            list
+            (list, by)
         },
-        else => "",
+        else => ("", 0),
     }
+}
+
+/// No `extend` of an array value is counted: a walk that knows no array's
+/// length (`loop_grown`).
+fn loop_no_array(added: ref Expr) -> i64? sync {
+    return null
 }
 
 /// `name` gets a value nothing follows on `path`.
@@ -469,15 +487,16 @@ fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: ref String
 /// **The statements of a block, on each live path** (ADR-361 D1): the paths
 /// still running after it; each that left is in `ends`. Nothing where a
 /// statement leaves in a way this does not follow.
-fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[LoopPath], mut ends: Vec[LoopEnd], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> Vec[LoopPath]? {
+fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[LoopPath], mut ends: Vec[LoopEnd], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> Vec[LoopPath]? {
     let mut live = first.clone()
     for stmt in block.stmts {
         let mut next: Vec[LoopPath] = []
         // **A followed list's length in the state** (ADR-361 D15): one more
-        // past `list.push(x)`; unknown before and past any other statement
+        // past `list.push(x)`, `n` more past an `extend` of `n` items;
+        // unknown before and past any other statement
         // that may change it, an `if` only by its condition (its branches
         // are read statement by statement).
-        let grown = loop_grown(stmt.node, words)
+        let (grown, by) = loop_grown(stmt.node, words, appended)
         let mut moved: Vec[String] = []
         let none: collections::BTreeSet[String] = collections::BTreeSet()
         for name in state {
@@ -587,7 +606,7 @@ fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[Loop
                     }
                 },
                 Stmt::Expr(expr) => {
-                    let handled = loop_expr_stmt(arena, expr, stmt.span, p, next, ends, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return null
+                    let handled = loop_expr_stmt(arena, expr, stmt.span, p, next, ends, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) ?? return null
                     if handled {
                         keep = false
                     } else {
@@ -605,7 +624,7 @@ fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[Loop
                     if leaves_stmt(stmt.node, throwing, holes_of, true) {
                         return null
                     }
-                    if loop_inner_while(arena, stmt.node, cond, body, p, next, state, ints, pinned, words, claims, throwing, holes_of, gone) {
+                    if loop_inner_while(arena, stmt.node, cond, body, p, next, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) {
                         keep = false
                     } else {
                         for n in assigned_in_statement(stmt.node, words) {
@@ -638,8 +657,8 @@ fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[Loop
                 if grown != "" {
                     let length = f"{grown}.len()"
                     let old = next[k].values[length] ?? continue
-                    let one = arena.int(1)
-                    next[k].values.insert(length, arena.add(old, one))
+                    let more = arena.int(by)
+                    next[k].values.insert(length, arena.add(old, more))
                 }
             }
         }
@@ -657,7 +676,7 @@ fn loop_block(mut arena: logic::TermArena, block: ref Block, first: ref Vec[Loop
 /// failing, each pushed to `next`. `false` where the inner body binds a
 /// followed name again or is not followed, and the caller forgets what it
 /// assigns.
-fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr, body: ref Block, path: ref LoopPath, mut next: Vec[LoopPath], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> bool {
+fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr, body: ref Block, path: ref LoopPath, mut next: Vec[LoopPath], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> bool {
     for name in path.values.keys() {
         if loop_binds_again(body, name, words) {
             return false
@@ -680,7 +699,7 @@ fn loop_inner_while(mut arena: logic::TermArena, stmt: ref Stmt, cond: ref Expr,
         entered.constraints.push(part)
     }
     let mut inner: Vec[LoopEnd] = []
-    let live = loop_block(arena, body, [entered], inner, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return false
+    let live = loop_block(arena, body, [entered], inner, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) ?? return false
     let kept = loop_inner_facts(arena, cond, path, head, live, inner, assigned, ints, pinned, words)
     for fact in kept {
         head.constraints.push(fact)
@@ -887,7 +906,7 @@ fn loop_read_parts(mut arena: logic::TermArena, cond: ref Expr, path: ref LoopPa
 /// An `if` or an `assert` standing as a statement, on one path: whether it
 /// was handled - the paths it leaves running pushed onto `next` - or is an
 /// ordinary statement. Nothing where a branch leaves in a way not followed.
-fn loop_expr_stmt(mut arena: logic::TermArena, expr: ref Expr, span: Span, path: ref LoopPath, mut next: Vec[LoopPath], mut ends: Vec[LoopEnd], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync) -> bool? {
+fn loop_expr_stmt(mut arena: logic::TermArena, expr: ref Expr, span: Span, path: ref LoopPath, mut next: Vec[LoopPath], mut ends: Vec[LoopEnd], state: ref Vec[String], ints: ref collections::BTreeSet[String], pinned: fn(ref String) -> i64? sync, words: ref winnow_grammar::InternerContext, claims: ref collections::BTreeSet[(i64, i64)], throwing: fn(ref Expr) -> bool sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, gone: fn(ref Expr) -> bool sync, appended: fn(ref Expr) -> i64? sync) -> bool? {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let c = loop_read(arena, cond, path, ints, pinned, words, true)
@@ -902,13 +921,13 @@ fn loop_expr_stmt(mut arena: logic::TermArena, expr: ref Expr, span: Span, path:
                 yes.constraints.extend(loop_read_parts(arena, cond, path, ints, pinned, words, true))
                 no.constraints.extend(loop_read_parts(arena, cond, path, ints, pinned, words, false))
             }
-            let after_yes = loop_block(arena, then_branch, [yes], ends, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return null
+            let after_yes = loop_block(arena, then_branch, [yes], ends, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) ?? return null
             next.extend(after_yes)
             let otherwise = else_branch ?? {
                 next.push(no)
                 return true
             }
-            let after_no = loop_block(arena, otherwise, [no], ends, state, ints, pinned, words, claims, throwing, holes_of, gone) ?? return null
+            let after_no = loop_block(arena, otherwise, [no], ends, state, ints, pinned, words, claims, throwing, holes_of, gone, appended) ?? return null
             next.extend(after_no)
             return true
         },

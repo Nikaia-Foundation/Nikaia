@@ -1,0 +1,25 @@
+bounds in tests/an_extend_of_a_fixed_count_is_followed_through_a_loop.nika: 12 indexes, 9 proved; 12 operations, 12 proved
+     9  4 * (n / 5)                               proved
+    11  i + 5                                     proved
+    12  chars[i]                                  proved
+    13  out.extend([chars[i], chars[i + 1], chars[i + 2], chars[i + 3]])  proved
+    13  chars[i]                                  proved
+    13  chars[i + 1]                              proved
+    13  i + 1                                     proved
+    13  chars[i + 2]                              proved
+    13  i + 2                                     proved
+    13  chars[i + 3]                              proved
+    13  i + 3                                     proved
+    14  i += 5                                    proved
+    21  4 * (n / 5)                               proved
+    23  i + 5                                     proved
+    24  (…) * 256 + (…)                           proved
+    24  (…) * 256                                 proved
+    24  chars[i]                                  proved
+    24  chars[i + 4]                              proved
+    24  i + 4                                     proved
+    25  out.extend(v.to_be_bytes())               proved
+    26  i += 5                                    proved
+    35  a[5]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    35  b[3]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    35  b[7]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

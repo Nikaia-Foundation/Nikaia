@@ -1,0 +1,36 @@
+// The loop prover follows a list's length past `extend` of a count fixed
+// where it is written, as it does past `push` (ADR-361 D15,
+// ADR-prover-checks-v1 D13): four items written out or a `to_be_bytes()`
+// per five characters keep `5 * out.len() <= 4 * i`, so each append into
+// `Vec(capacity: 4 * (n / 5))` lies within the room; a `break` before it
+// and an outer loop around it change nothing.
+fn written(chars: Vec[u8]) -> Vec[u8] {
+    let n = chars.len()
+    let mut out: Vec[u8] = Vec(capacity: 4 * (n / 5))
+    let mut i = 0
+    while i + 5 <= n {
+        if chars[i] == 0 { break }
+        out.extend([chars[i], chars[i + 1], chars[i + 2], chars[i + 3]])
+        i += 5
+    }
+    return out
+}
+
+fn words(chars: Vec[u8]) -> Vec[u8] {
+    let n = chars.len()
+    let mut out: Vec[u8] = Vec(capacity: 4 * (n / 5))
+    let mut i = 0
+    while i + 5 <= n {
+        let v = (chars[i] as u32) * 256 + (chars[i + 4] as u32)
+        out.extend(v.to_be_bytes())
+        i += 5
+    }
+    return out
+}
+
+fn main() throws {
+    let x: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 3]
+    let a = written(x)
+    let b = words(x)
+    println(f"{a.len()} {a[5]} {b.len()} {b[3]} {b[7]}")
+}
