@@ -3806,7 +3806,7 @@ pub mod prover_state {
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
-    pub use super::{ProverWalk, raw_check_markup, raw_check_sql, raw_sink_unchecked_note};
+    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_sink_unchecked_note};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -3990,4 +3990,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "89330640088873340571f7ea4a0121e3a3748cccac6b919be77ecdc93bec7f0a";
+pub const LOWERED_DIGEST: &str = "e229fea7c017f539cb1b37afb0d4c81a801da40a4be06ef0e2aa8d9d516a9961";

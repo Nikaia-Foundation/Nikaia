@@ -44,16 +44,63 @@ pub struct ProverWalk {
     /// writes it: the root's index and each `NK1308`'s help, which names the
     /// `[allow]` key and source.
     pub raw_paths: collections::BTreeMap[i64, RawPathCheck],
+    /// **Each part of an `html::Raw(...)` or a `db::raw(...)` that reads a
+    /// parameter of its function** (ADR-raw-sinks-1 D7, #2773), found in
+    /// pass 2: checked at the site unless every call proves it.
+    pub raw_sites: Vec[RawCarriedSite],
+    /// Each call that hands such a parameter a part it does not prove, with
+    /// its `NK1308`s (#2773).
+    pub raw_calls: Vec[RawCarriedCall],
+    /// Each call that hands such a parameter a parameter of its own caller,
+    /// which carries the caller's calls on to the site (#2773).
+    pub raw_relays: Vec[RawCarriedRelay],
     /// **Which calls never come back in the program** (ADR-raw-sinks-1 D14,
     /// D18, #2485), found once before the walk: `ProverLeaving::of` reads
     /// every function of the program, too much to ask again at each call.
     pub leaving: ProverLeaving,
 }
 
+/// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
+/// #2773): the function, the parameter's place, the sink's kind (`markup`,
+/// `sql`), the part's id, the check it stands for in `raw_paths`, and
+/// whether a check can stand for it (a function that `throws`, not a
+/// lambda).
+pub struct RawCarriedSite {
+    pub function: String,
+    pub index: i64,
+    pub kind: String,
+    pub part: i64,
+    pub check: i64,
+    pub checked: bool,
+}
+
+/// **A call that does not prove what it hands a sink's parameter** (#2773):
+/// the function called, the parameter, the kind, and the `NK1308`s the call
+/// drew, by their place in `findings`.
+pub struct RawCarriedCall {
+    pub function: String,
+    pub index: i64,
+    pub kind: String,
+    pub findings: Vec[i64],
+}
+
+/// **A call that hands a sink's parameter a parameter of its caller**
+/// (#2773): each call of `from` at `from_index` reaches `to` at `to_index`.
+pub struct RawCarriedRelay {
+    pub from: String,
+    pub from_index: i64,
+    pub to: String,
+    pub to_index: i64,
+    pub kind: String,
+}
+
 /// **Every body of the program, walked once**: each function and method,
 /// and each test and bench, which have no callers.
 fn prover_bodies(mut walk: ProverWalk, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) sync {
     walk.state.mut_plan_at = 0
+    walk.raw_sites = []
+    walk.raw_calls = []
+    walk.raw_relays = []
     for item in program.items {
         match item.node {
             Item::Fn { .. } => prover_function(walk, item, null, false, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition),
@@ -74,6 +121,77 @@ fn prover_bodies(mut walk: ProverWalk, program: ref Program, words: ref winnow_g
                 }
             },
             else => {},
+        }
+    }
+    if !walk.state.collecting {
+        raw_sink_carried_checks(walk)
+    }
+}
+
+/// **A part from outside that reaches a value sink through a parameter is
+/// checked at the site, for every call** (ADR-raw-sinks-1 D7, #2773): each
+/// site that a call reaches, directly or through its callers' parameters
+/// (`raw_relays`), without proving what it hands, is kept in `raw_paths` by
+/// the part's id, with the helps of those calls' `NK1308`s, for the emitter
+/// to check where the value is made. A site no check can stand for (its
+/// function does not `throw`, or it is in a lambda) leaves those findings
+/// refused under `warn` too: a finding at the caller is no check. A site
+/// every call proves draws no check.
+fn raw_sink_carried_checks(mut walk: ProverWalk) sync {
+    if walk.raw_sites.is_empty() {
+        return
+    }
+    // Each (function, parameter, kind) some call reaches unproved, with the
+    // findings of those calls, carried along the relays until nothing grows.
+    let mut reached: collections::BTreeMap[(String, i64, String), Vec[i64]] = collections::BTreeMap()
+    for call in walk.raw_calls {
+        let key = (call.function.clone(), call.index, call.kind.clone())
+        let mut found = reached.remove(key) ?? []
+        for k in call.findings {
+            if !found.contains(k) {
+                found.push(k)
+            }
+        }
+        reached.insert(key, found)
+    }
+    let mut grown = true
+    while grown {
+        grown = false
+        for relay in walk.raw_relays {
+            let from = reached[(relay.from.clone(), relay.from_index, relay.kind.clone())]?.clone() ?? continue
+            let key = (relay.to.clone(), relay.to_index, relay.kind.clone())
+            let mut found = reached.remove(key) ?? []
+            for k in from {
+                if !found.contains(k) {
+                    found.push(k)
+                    grown = true
+                }
+            }
+            reached.insert(key, found)
+        }
+    }
+    let mut unchecked: collections::BTreeSet[i64] = collections::BTreeSet()
+    for site in walk.raw_sites {
+        let found = reached[(site.function.clone(), site.index, site.kind.clone())] ?? continue
+        if !site.checked {
+            for k in found {
+                unchecked.insert(k)
+            }
+            continue
+        }
+        let mut kept = walk.raw_paths.remove(site.part) ?? RawPathCheck { root: site.check, helps: [] }
+        for k in found {
+            let help = walk.findings[k].help ?? continue
+            if !kept.helps.contains(help) {
+                kept.helps.push(help.clone())
+            }
+        }
+        walk.raw_paths.insert(site.part, kept)
+    }
+    let note = raw_sink_unchecked_note()
+    for k in unchecked {
+        if !walk.findings[k].notes.contains(note) {
+            walk.findings[k].notes.push(note.clone())
         }
     }
 }
@@ -3318,8 +3436,29 @@ fn raw_sink_through(mut walk: ProverWalk, callee: ref String, args: ref Vec[Expr
         }
         let mut parts: Vec[Expr] = []
         raw_sink_parts(all[sink.index], holes_of, parts)
+        // #2773: what each call of a value sink's parameter proves decides
+        // whether the site is checked (`raw_sink_carried_checks`).
+        let judged = !walk.state.collecting && (sink.kind == "markup" || sink.kind == "sql")
         for part in parts {
+            let before = walk.findings.len()
             raw_sink_part(walk, sink, shown, part, span, scope, at, program, words, library, holes_of, ask, written_of)
+            if !judged {
+                continue
+            }
+            let mut drawn: Vec[i64] = []
+            for k in before..<walk.findings.len() {
+                if walk.findings[k].code == "NK1308" {
+                    drawn.push(k)
+                }
+            }
+            if !drawn.is_empty() {
+                walk.raw_calls.push(RawCarriedCall { function: callee.clone(), index: sink.index, kind: sink.kind.clone(), findings: drawn })
+                continue
+            }
+            match raw_sink_carried_param(walk, sink.guard, part, scope, at, program, words, library, holes_of, ask) {
+                (from, from_index) => walk.raw_relays.push(RawCarriedRelay { from: from, from_index: from_index, to: callee.clone(), to_index: sink.index, kind: sink.kind.clone() }),
+                null => {},
+            }
         }
     }
 }
@@ -3437,7 +3576,45 @@ fn raw_sink_checked_parts(mut walk: ProverWalk, sink: ref ParamSink, parts: ref 
         if !helps.is_empty() {
             walk.raw_paths.insert(node_key(part), RawPathCheck { root: check, helps: helps })
         }
+        // #2773: a part that reads a parameter is judged by the calls, once
+        // every body is walked (`raw_sink_carried_checks`).
+        if !walk.state.collecting && !at.public {
+            match raw_sink_carried_param(walk, sink.guard, part, scope, at, program, words, library, holes_of, ask) {
+                (function, index) => walk.raw_sites.push(RawCarriedSite { function: function, index: index, kind: sink.kind.clone(), part: node_key(part), check: check, checked: checked }),
+                null => {},
+            }
+        }
     }
+}
+
+/// **The function and the parameter's place a sink's part reads**
+/// (#2354, #2773): a part that is not from outside here, not a whole number
+/// the walk follows, and not passed by the sink's guard, that reads a
+/// parameter of the free function it stands in.
+fn raw_sink_carried_param(mut walk: ProverWalk, guard: ref String, part: ref Expr, scope: ref ProverScope, at: ref ProverWhere, program: ref Program, words: ref winnow_grammar::InternerContext, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync) -> (String, i64)? {
+    if !at.free || raw_sink_worded(part, scope, program, words) || raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
+        return null
+    }
+    match part {
+        Expr::Variable(name, _) => {
+            if scope.ints.contains(words.resolve(name)) {
+                return null
+            }
+        },
+        else => {},
+    }
+    let from = carried_param(part, scope, words, library, walk.state, holes_of) ?? return null
+    if raw_sink_passes(walk, guard, part, scope, words, ask) {
+        return null
+    }
+    let owner = carrying_function(at.function) ?? return null
+    let function = free_function(program, words, owner) ?? return null
+    for (k, name) in function.params.iter().enumerate() {
+        if name == from {
+            return (owner, k)
+        }
+    }
+    return null
 }
 
 /// **The note of an `NK1308` no run-time check can stand for**
