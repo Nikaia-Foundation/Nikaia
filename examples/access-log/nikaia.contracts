@@ -61,7 +61,7 @@ signature = "(ref mut self, e: Hit)"
 throws = ["?", "io::IoError"]
 locks = true
 panics = true
-trusted = ["cli::args at main.nika:115"]
+trusted = ["[trust] args = true", "cli::args at main.nika:115 (args)"]
 signature = "()"
 
 [type."Counts"]

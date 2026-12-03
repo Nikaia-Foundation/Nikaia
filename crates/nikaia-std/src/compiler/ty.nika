@@ -1784,9 +1784,10 @@ pub struct FnContract {
     /// Whether `touches` is what somebody wrote rather than what was inferred.
     pub touches_known: bool,
     pub provenance: Provenance?,
-    /// **Where its body wrote `trusted: true`** (ADR-365 D2, ADR-010 D3,
-    /// Part III 13.5 `trusted`): each marked call of a source, as
-    /// `SOURCE at FILE:LINE`, sorted by place. Empty where it marks none.
+    /// **The source calls `[trust]` covers in its body** (ADR-trust-v1 D5,
+    /// ADR-010 D3, Part III 13.5 `trusted`): each as `SOURCE at FILE:LINE
+    /// (KEY)`, sorted by place; `main`'s entry first holds the table, as
+    /// `[trust] LINE`. Empty where it has none.
     pub trusted: Vec[String],
     /// **Whose text a source hands back, decided by its first argument**
     /// (ADR-397 D1, D2): `"name"` where that argument names one variable of
@@ -1796,6 +1797,15 @@ pub struct FnContract {
     /// holds. Empty for every other function, and for every function of a
     /// build whose environment is `"untrusted"` (ADR-397 D4).
     pub provenance_by: String,
+    /// **The `[trust]` key that covers this source in this build**
+    /// (ADR-trust-v1 D2): `stdin`, `args` or `files`, set by
+    /// `trust::trust_sources` from the program's manifest and never read
+    /// from or written to a ledger file. Empty where nothing covers it.
+    pub trusted_by: String,
+    /// **The directories a `files` list names** (ADR-trust-v1 D2): where
+    /// `trusted_by` is `files` and this is not empty, a read is covered only
+    /// under `fs::Root::Dir(d)` with `d` at or below one of them.
+    pub trusted_below: Vec[String],
     pub signature: Signature?,
     pub borrows: Vec[String],
     /// **Each view's own sources, by its path** (ADR-views-v4 D8, D10):
@@ -1910,6 +1920,8 @@ impl FnContract {
             provenance: null,
             trusted: [],
             provenance_by: "",
+            trusted_by: "",
+            trusted_below: [],
             signature: null,
             borrows: [],
             returns: "",

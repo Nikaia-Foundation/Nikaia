@@ -301,6 +301,7 @@ fn items_of(document: &toml::Value) -> Vec<decide::ManifestItem> {
         "rust-library",
         "allow",
         "allow.packages",
+        "trust",
     ] {
         // `[allow.packages.NAME]` is one level deeper than the reader looks:
         // its tables are handed over as the section `allow.packages`

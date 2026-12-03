@@ -188,6 +188,10 @@ impl Settings {
         .map(|mut settings| {
             // The application's `[allow]` (ADR-raw-sinks-1 D4, D5).
             settings.words.allow = manifest.file().allow.clone();
+            // The program's own `[trust]` (ADR-trust-v1 D3): the std ledger
+            // every analysis of this process reads follows it.
+            settings.words.trust = manifest.file().trust.clone();
+            crate::contracts::program_trust(&settings.words.trust);
             settings
         })
     }
@@ -197,6 +201,7 @@ impl Settings {
     /// `project_settings` checked.
     fn of(words: ProjectWords) -> Result<Settings> {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
+        crate::contracts::program_trust(&words.trust);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(
             &words.target,
@@ -3170,24 +3175,27 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 self.kept.borrow_mut().insert(at as usize, checked);
                 said
             }
-            // The raw sinks the build allows close the report (ADR-raw-sinks-1 D10).
+            // The program's `[trust]` opens the report (ADR-trust-v1 D5); the
+            // raw sinks the build allows close it (ADR-raw-sinks-1 D10).
             "trust" => {
-                crate::contracts::trust::render_with_escapes(
-                    &crate::contracts::trust::analyse_in(
+                nikaia_std::compiler::trust::render_trust(&settings.words.trust)
+                    + &crate::contracts::trust::render_with_escapes(
+                        &crate::contracts::trust::analyse_in(
+                            &unit.parsed,
+                            &program
+                                .units
+                                .iter()
+                                .filter(|u| u.package == unit.package)
+                                .map(|u| &u.parsed)
+                                .collect::<Vec<_>>(),
+                            library,
+                        ),
                         &unit.parsed,
-                        &program
-                            .units
-                            .iter()
-                            .filter(|u| u.package == unit.package)
-                            .map(|u| &u.parsed)
-                            .collect::<Vec<_>>(),
                         library,
-                    ),
-                    &unit.parsed,
-                    library,
-                    &unit.path.display().to_text(),
-                    &unit.source,
-                ) + &nikaia_std::compiler::trust::render_allowed(&settings.words.allow)
+                        &unit.path.display().to_text(),
+                        &unit.source,
+                    )
+                    + &nikaia_std::compiler::trust::render_allowed(&settings.words.allow)
             }
             other => unreachable!("no `--explain` report `{other}`"),
         }
@@ -5178,8 +5186,13 @@ pub fn build_time_tree() -> (PathBuf, String) {
         let manifest = Manifest::default();
         let inside = std::env::var_os(WRAPPER_MARKER).is_some();
         // Settings with nothing set do not fail; were they to, the
-        // sub-builds still get a tree of their own, for this machine.
-        match Settings::resolve(&manifest, None, None) {
+        // sub-builds still get a tree of their own, for this machine. The
+        // program's `[trust]` is kept: these settings are no program's
+        // (ADR-trust-v1 D3).
+        let trust = crate::contracts::program_trust_table();
+        let resolved = Settings::resolve(&manifest, None, None);
+        crate::contracts::program_trust(&trust);
+        match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(
                     &manifest.codegen_for(&settings.words.target),

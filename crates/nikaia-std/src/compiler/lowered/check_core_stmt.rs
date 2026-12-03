@@ -2061,7 +2061,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
         let copied = (lent || lent_by_a_call) && !mut_view && name != "_" && a_copy_by_value(&element);
-        if copied { state.facts.copied_loop_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
+        if copied { state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let parts_copy = match element {
             Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || !part.is_a_view() && state.a_view_that_copies(world, &view_of_type(part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
             _ => false,
@@ -2073,7 +2073,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         };
         let option_copy = lent && !mut_view && name != "_" && !copied && an_option_that_copies;
         let a_view = declared_copy || option_copy || lent && !mut_view && name != "_" && !copied && element.is_a_view();
-        if a_view { state.facts.copied_view_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
+        if a_view { state.facts.copied_view_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let named = matches!(element, Ty::Named { .. });
         let mut bound = element.clone();
         if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
@@ -2092,7 +2092,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         if !lent && name != "_" && (state.flow.lent_walks.contains(&(id_of(iter) as i64)) || element.is_a_view()) && check_owned_text(&bound) { state.flow.lent_text_params.insert(id); }
         state.declared_binding(id, span, &name);
         let lent_by_the_walk = !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && check_core_stmt_a_tuple(&element) && !parts_copy;
-        if !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && parts_copy { state.facts.copied_view_bindings.insert((span.start as i64, nikaia_std::block::Text::from(name.to_string()))); }
+        if !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && parts_copy { state.facts.copied_view_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let mut local = CheckLocal::free(name, bound, id);
         local.written_mut = name_mut;
         if mut_view { local.view_of = nikaia_std::index::or(dotted_path(world, iter), || "".into()); }
@@ -2112,7 +2112,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         if list.1 == 1 && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_unknown() {
             (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(list.0));
             if lent && !mut_view && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name != "_" {
-                state.facts.copied_loop_bindings.insert((span.start as i64, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string())));
+                state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string())));
                 (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).lent = false;
             }
         } else if list.1 >= 2 && check_core_stmt_unknown_list_levels(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.unseen()) == unsafe { nikaia_std::proven::sub::<i64>(list.1, 1) } {

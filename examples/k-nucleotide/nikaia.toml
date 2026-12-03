@@ -1,3 +1,7 @@
 [package]
 name = "k-nucleotide"
 version = "0.1.0"
+
+[trust]
+stdin = true
+args = true

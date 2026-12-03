@@ -127,11 +127,11 @@
 # every file, a socket and another program's output (ADR-365 D1: a path or a
 # pipe does not say who wrote the bytes), and the words the program was
 # started with (ADR-399 D1: `xargs`, a glob, a server or a caller with fewer
-# rights chose them as often as the operator did). Each such source takes the
-# option `trusted: bool = false`; a call that writes `trusted: true` says the
-# operator chose them (ADR-365 D2). The environment is the operator's except a
-# CGI host's names, decided by `provenance_by` and no marker (ADR-397). The option is the compiler's: the emitter does not
-# hand it to the function below, which reads the same bytes either way.
+# rights chose them as often as the operator did). Its bytes count as the
+# operator chose them only where the program's `nikaia.toml` names it under
+# `[trust]` (ADR-trust-v1 D1-D3); no call takes a `trusted:` option (D4). The
+# environment is the operator's except a CGI host's names, decided by
+# `provenance_by` and no marker (ADR-397).
 version = 3
 
 # --- Written by hand: the modules that are still Rust ------------------------
@@ -159,11 +159,11 @@ sync = true
 touches = ["args read"]
 # Untrusted (ADR-399 D1): the words are whoever built the command line's, so a
 # claim about one is NK1202 and a map keyed by one gets the keyed hash, unless
-# the call says `trusted: true` (D3). `main`'s parameters are read from the
+# the manifest says `args = true` under `[trust]` (ADR-trust-v1). `main`'s parameters are read from the
 # same words and are as untrusted; their preconditions are checked where the
 # words arrive (ADR-360 D4).
 provenance = "untrusted"
-signature = "(; trusted: bool = false) -> cli::Args"
+signature = "() -> cli::Args"
 
 # The argument at a position, and **there may not be one** - which is the half
 # the corpus writes every time: `cli::args().nth(1) ?? "default"` opens six of
@@ -176,7 +176,7 @@ signature = "(; trusted: bool = false) -> cli::Args"
 # The argument at a position, or nothing where there is none.
 #
 # No `provenance` on the `Args` methods (#1607): they read the words
-# `cli::args` handed over, so the value is as trusted as that call says
+# `cli::args` handed over, so the value is as trusted as `[trust]` makes that call
 # (ADR-399 D1, D3), and `--trust` names the one source, not each method.
 #
 # There may not be one, which is why this hands back a `String?`: the shape the
@@ -319,14 +319,14 @@ signature = "(self: ?)"
 # is what makes a file larger than memory workable. It checks nothing: `text()`
 # reads it as text (ADR-016 D5). It fails where the file cannot be opened.
 # Whoever wrote the file may not be the program's operator, so the bytes are
-# **untrusted** unless the call says `trusted: true` (ADR-365).
+# **untrusted** unless `[trust]` names `files` (ADR-trust-v1).
 [fn."fs::map"]
 pub = true
 panics = false
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> fs::Mapped"
+signature = "(path: ref fs::Path, root: ref fs::Root) -> fs::Mapped"
 
 # The mapped file, as bytes.
 #
@@ -360,20 +360,20 @@ signature = "(self: ref fs::Mapped) -> ref(self) String"
 # It hands back one shared buffer and not a copy, so passing the file on costs a
 # reference count. It fails where the file cannot be read. A path does not say
 # who wrote the file, so what it hands back is **untrusted** unless the call
-# says `trusted: true` (ADR-365).
+# is covered by `files` under `[trust]` (ADR-trust-v1).
 [fn."fs::read"]
 pub = true
 panics = false
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> Bytes"
+signature = "(path: ref fs::Path, root: ref fs::Root) -> Bytes"
 
 # The whole of a file, as text.
 #
 # It fails where the file cannot be read or is not UTF-8. A path does not say
 # who wrote the file, so what it hands back is **untrusted** unless the call
-# says `trusted: true` (ADR-365): only then is a map keyed on it hashed with
+# is covered by `files` under `[trust]` (ADR-trust-v1): only then is a map keyed on it hashed with
 # the fast function.
 [fn."fs::read_to_string"]
 pub = true
@@ -381,7 +381,7 @@ panics = false
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> String"
+signature = "(path: ref fs::Path, root: ref fs::Root) -> String"
 
 # The whole of a file, as text, read into `into` (#2859): its text is
 # replaced, and the buffer grows only where the file needs more room, so a loop
@@ -389,7 +389,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> 
 # lowering hands `fs::read_to_string` the buffer whose last view died; written
 # out, it is that call with the buffer named. It fails as `fs::read_to_string`
 # does, and what it hands back is **untrusted** unless the call says
-# `trusted: true` (ADR-365). It **keeps** `into`, which it hands back filled.
+# `files` under `[trust]` covers it (ADR-trust-v1). It **keeps** `into`, which it hands back filled.
 [fn."fs::read_to_string_into"]
 pub = true
 panics = false
@@ -397,7 +397,7 @@ keeps = ["into"]
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root, into: String; trusted: bool = false) -> String"
+signature = "(path: ref fs::Path, root: ref fs::Root, into: String) -> String"
 
 # Every file under a directory, as names relative to it, in sorted order.
 # Directories are not listed, and each is visited once.
@@ -406,15 +406,15 @@ signature = "(path: ref fs::Path, root: ref fs::Root, into: String; trusted: boo
 # symlink pointing away - is left out rather than failing the walk. It fails
 # where the directory itself cannot be read; a name that is not text is listed
 # as the platform's bytes (ADR-319 D7). Whoever made the files chose their
-# names, so they are **untrusted** unless the call says `trusted: true`
-# (ADR-365).
+# names, so they are **untrusted** unless `files` under `[trust]` covers
+# the call (ADR-trust-v1).
 [fn."fs::walk"]
 pub = true
 panics = false
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> Vec[fs::Path]"
+signature = "(path: ref fs::Path, root: ref fs::Root) -> Vec[fs::Path]"
 
 # Whether a file or directory is there (Part III 17.1). The root comes first
 # (ADR-108 D1): a name that leaves an `fs::Root::Dir` throws `Outside` rather
@@ -499,8 +499,8 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> fs::Metadata"
 
 # The names in a directory, each its own name, in byte order: the same on
 # every machine whatever order the system keeps them in. Whoever made the files
-# chose their names, so they are **untrusted** unless the call says `trusted:
-# true` (ADR-365).
+# chose their names, so they are **untrusted** unless `files` under `[trust]`
+# covers the call (ADR-trust-v1).
 [fn."fs::read_dir"]
 pub = true
 panics = false
@@ -508,7 +508,7 @@ sync = true
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(path: ref fs::Path, root: ref fs::Root; trusted: bool = false) -> Vec[fs::Path]"
+signature = "(path: ref fs::Path, root: ref fs::Root) -> Vec[fs::Path]"
 
 # **A test's own directory, as a root** (ADR-247 D5). `sync`: making one
 # directory is one system call, the same size of blocking as `cli::args`'s read.
@@ -796,14 +796,14 @@ signature = "() -> bool"
 #
 # It may pause rather than holding the thread it is called on, and it fails
 # where the input cannot be read. Whoever is on the other end of the pipe chose
-# the bytes, so they are **untrusted** unless the call says `trusted: true`
-# (ADR-365).
+# the bytes, so they are **untrusted** unless `[trust]` says `stdin = true`
+# (ADR-trust-v1).
 [fn."io::read"]
 pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(; trusted: bool = false) -> Vec[u8]"
+signature = "() -> Vec[u8]"
 
 # **A produced sequence, and its step can fail**
 # ([ADR-105](../../docs/specification/adr/adr-105.md) D1). It said `-> Lines`,
@@ -823,8 +823,8 @@ signature = "(; trusted: bool = false) -> Vec[u8]"
 #
 # The lines are produced as they are asked for rather than read up front, so a
 # stream larger than memory is a `for` over this. A **step** can fail, because
-# a step of it reads the pipe. The lines are **untrusted** unless the call says
-# `trusted: true` (ADR-365).
+# a step of it reads the pipe. The lines are **untrusted** unless `[trust]` says
+# `stdin = true` (ADR-trust-v1).
 #
 # **A line is a view of a stream buffer** (ADR-stream-buffers-v1 D1,
 # ADR-loop-failure-v1 D4): `iterates = "stream"`. A line used in the loop's
@@ -839,19 +839,19 @@ pub = true
 panics = false
 provenance = "untrusted"
 iterates = "stream"
-signature = "(; trusted: bool = false) -> Seq[ref String] pauses throws"
+signature = "() -> Seq[ref String] pauses throws"
 
 # The whole of standard input, as text.
 #
 # It pauses rather than holding the thread it is called on. It fails where the
-# input is not UTF-8. The text is **untrusted** unless the call says `trusted:
-# true` (ADR-365).
+# input is not UTF-8. The text is **untrusted** unless `[trust]` says `stdin
+# = true` (ADR-trust-v1).
 [fn."io::read_to_string"]
 pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(; trusted: bool = false) -> String"
+signature = "() -> String"
 
 # One line of standard input, without its line ending; `null` at the end of
 # the input (Part III 17.1).
@@ -7483,7 +7483,7 @@ panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
-signature = "(program: ref String, args: Vec[String]; dir: ref String = \".\", env: Vec[(String, String)] = [], env_remove: Vec[String] = [], env_clear: bool = false, within: time::Duration? = null, stdin: process::Input = process::Input::Closed, stdout: process::Stream = process::Stream::Captured, stderr: process::Stream = process::Stream::Captured, trusted: bool = false) -> process::Output"
+signature = "(program: ref String, args: Vec[String]; dir: ref String = \".\", env: Vec[(String, String)] = [], env_remove: Vec[String] = [], env_clear: bool = false, within: time::Duration? = null, stdin: process::Input = process::Input::Closed, stdout: process::Stream = process::Stream::Captured, stderr: process::Stream = process::Stream::Captured) -> process::Output"
 
 # A program started and not yet waited for (#1177): what `process::spawn`
 # hands back. Its two output streams are read to their end from the start, so
@@ -7546,13 +7546,13 @@ signature = "(mut self: ref process::Child)"
 # thread up, as `run`'s does. `user_time`, `system_time` and `max_rss_kib`
 # are the child's where this wait saw it end, zero and `null` where
 # `try_wait` saw it first; `timed_out` is `false`. What it hands back is
-# **untrusted** unless the call says `trusted: true` (ADR-365 D2).
+# **untrusted** (ADR-365 D1); no key of `[trust]` covers it (ADR-trust-v1 D4).
 [fn."process::Child::wait"]
 pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(mut self: ref process::Child; trusted: bool = false) -> process::Output"
+signature = "(mut self: ref process::Child) -> process::Output"
 
 # Throw `process::Exit::Code(code)`, with `code` from 0 to 255: a fatal error
 # (ADR-345), which a `catch` takes only in an arm naming it. At the end of
@@ -7698,14 +7698,14 @@ signature = "(self: ref Listener) -> String"
 # The next bytes the peer sent, waiting for them where there are none yet.
 #
 # **Empty means the peer closed.** What comes back is **untrusted**: somebody
-# else chose these bytes, unless the call says `trusted: true` (ADR-365 D2).
+# else chose these bytes; no key of `[trust]` covers them (ADR-trust-v1 D4).
 [fn."net::Connection::read"]
 pub = true
 panics = false
 touches = ["socket read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
-signature = "(mut self: ref Connection; trusted: bool = false) -> Bytes"
+signature = "(mut self: ref Connection) -> Bytes"
 
 # **`read(within: d)` limits this one wait to `d`**
 # ([ADR-326](../../docs/specification/adr/adr-326.md) D8): what a protocol bounds
@@ -7722,7 +7722,7 @@ panics = false
 touches = ["socket read"]
 throws = ["io::IoError", "task::TimedOut"]
 provenance = "untrusted"
-signature = "(mut self: ref Connection, within: time::Duration; trusted: bool = false) -> Bytes"
+signature = "(mut self: ref Connection, within: time::Duration) -> Bytes"
 
 # `?` for the bytes, for `fs::write`'s reason: it takes a `Bytes`, a `ref String`\
 # and a buffer, and writing one of them here would refuse a correct program.

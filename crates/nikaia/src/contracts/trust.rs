@@ -58,11 +58,11 @@ pub struct Reason {
     /// The source, as the ledger names it.
     pub source: String,
     pub provenance: Provenance,
-    /// Where a call wrote `trusted: true`
-    /// ([ADR-365](../../../docs/specification/adr/adr-365.md) D2): `None`
-    /// where the ledger's provenance is the answer, `Some(None)` for a call in
-    /// another file of the package, `Some(Some(span))` for one in this file.
-    pub marked: Option<Option<Span>>,
+    /// The `[trust]` key that makes the source trusted
+    /// ([ADR-trust-v1](../../../docs/specification/adr/adr-trust-v1.md) D5),
+    /// as `stdin` or `files: data`; `None` where the ledger's provenance is
+    /// the answer.
+    pub covered: Option<String>,
 }
 
 /// One call that wrote a root the review wants to see
@@ -154,7 +154,7 @@ fn join(
                 name,
                 wrote,
                 span,
-                trusted,
+                root_dir,
                 literals,
                 ..
             } = seen
@@ -164,29 +164,29 @@ fn join(
             let Some((key, contract)) = library.lookup(&name) else {
                 continue;
             };
-            // **`trusted: true` at the call** (ADR-365 D2): the operator chose
-            // these bytes, whatever the ledger says of the source. So did a
-            // read of the environment by a name no CGI host fills (ADR-397
-            // D1, D2), with no marker to record.
+            // **A read the program's `[trust]` covers** (ADR-trust-v1 D1,
+            // D2): the operator chose these bytes, whatever the ledger says
+            // of the source. So did a read of the environment by a name no
+            // CGI host fills (ADR-397 D1, D2), with no key to record.
             if let Some(provenance) = contract.provenance {
                 let first = literals.first().and_then(|first| first.as_deref());
-                let (provenance, marked) = if trusted {
-                    (Provenance::Trusted, Some(own_file.then_some(span)))
-                } else if nikaia_std::compiler::trust::read_by_operator(contract, first) {
-                    (Provenance::Trusted, None)
+                let covered =
+                    nikaia_std::compiler::trust::covered_by(contract, root_dir.as_deref());
+                let provenance = if covered.is_some()
+                    || nikaia_std::compiler::trust::read_by_operator(contract, first)
+                {
+                    Provenance::Trusted
                 } else {
-                    (provenance, None)
+                    provenance
                 };
                 let same = |r: &Reason| {
-                    r.source == key
-                        && r.provenance == provenance
-                        && r.marked.is_some() == marked.is_some()
+                    r.source == key && r.provenance == provenance && r.covered == covered
                 };
                 if !reasons.iter().any(same) {
                     reasons.push(Reason {
                         source: key.clone(),
                         provenance,
-                        marked,
+                        covered,
                     });
                 }
             }
@@ -218,11 +218,10 @@ fn join(
             &computed
         }
     };
-    // **A method call that wrote `trusted: true`** (ADR-365 D2), and one
-    // that did not, by the key the checker resolved its receiver to: the
-    // walk is Nikaia (`tools/trust.nika`).
+    // **A method call `[trust]` covers** (ADR-trust-v1 D1), and one it does
+    // not, by the key the checker resolved its receiver to: the walk is
+    // Nikaia (`tools/trust.nika`).
     for (file, unit) in package.iter().zip(checked) {
-        let own_file = only.is_none_or(|only| std::ptr::eq(*file, only));
         let calls = nikaia_std::compiler::trust::source_calls(
             &file.program,
             &file.interner,
@@ -237,25 +236,19 @@ fn join(
             let Some(provenance) = contract.provenance else {
                 continue;
             };
-            let (provenance, marked) = if call.marked {
-                let at = Span {
-                    start: call.at as u32,
-                    end: call.at as u32,
-                };
-                (Provenance::Trusted, Some(own_file.then_some(at)))
+            let covered = call.covered.clone();
+            let provenance = if covered.is_some() {
+                Provenance::Trusted
             } else {
-                (provenance, None)
+                provenance
             };
-            let same = |r: &Reason| {
-                r.source == key
-                    && r.provenance == provenance
-                    && r.marked.is_some() == marked.is_some()
-            };
+            let same =
+                |r: &Reason| r.source == key && r.provenance == provenance && r.covered == covered;
             if !reasons.iter().any(same) {
                 reasons.push(Reason {
                     source: key,
                     provenance,
-                    marked,
+                    covered,
                 });
             }
         }
@@ -273,28 +266,36 @@ fn join(
                 reasons.push(Reason {
                     source: key,
                     provenance,
-                    marked: None,
+                    covered: None,
                 });
             }
         }
     }
     // **`main`'s parameters are words of the command line**
     // ([ADR-399](../../../docs/specification/adr/adr-399.md) D1): a source
-    // with no call to see, and no marker (`tools/trust.nika`).
+    // with no call to see, trusted where `[trust]` says `args = true`, as
+    // `cli::args` is (ADR-trust-v1 D1; `tools/trust.nika`).
     if package.iter().any(|file| {
         nikaia_std::compiler::trust::takes_the_command_line(&file.program, &file.interner)
     }) {
+        let covered = library
+            .lookup("cli::args")
+            .and_then(|(_, contract)| nikaia_std::compiler::trust::covered_by(contract, None));
         reasons.push(Reason {
             source: nikaia_std::compiler::trust::main_parameters_source(),
-            provenance: Provenance::Untrusted,
-            marked: None,
+            provenance: if covered.is_some() {
+                Provenance::Trusted
+            } else {
+                Provenance::Untrusted
+            },
+            covered,
         });
     }
     if unresolved {
         reasons.push(Reason {
             source: UNRESOLVED.to_text(),
             provenance: Provenance::Untrusted,
-            marked: None,
+            covered: None,
         });
     }
 
@@ -332,14 +333,7 @@ pub fn render(trust: &Trust, path: &str, source: &str) -> String {
         .map(|r| nika::Reason {
             source: r.source.clone(),
             untrusted: r.provenance == Provenance::Untrusted,
-            marked_at: match &r.marked {
-                None => String::new(),
-                Some(None) => "a call in another file of this package".to_text(),
-                Some(Some(span)) => format!(
-                    "{path}:{}",
-                    winnow_grammar::span::line_column(source, span.at()).0
-                ),
-            },
+            covered_by: r.covered.clone().unwrap_or_default(),
         })
         .collect();
     // **A site is a line and a column**, counted here where the source is:

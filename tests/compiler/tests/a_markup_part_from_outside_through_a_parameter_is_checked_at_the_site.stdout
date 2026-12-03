@@ -1,0 +1,5 @@
+html::HtmlError::NotPlain("<b>")
+<p>plain</p>
+framed: html::HtmlError::NotPlain("<u>")
+<div><i></div>
+<div>kept</div>

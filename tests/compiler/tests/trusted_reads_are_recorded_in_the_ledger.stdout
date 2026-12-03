@@ -1,0 +1,15 @@
+-- a covered read and two uncovered ones, lowered
+    fs::read_to_string is trusted (files)
+    process::Child::wait is untrusted
+    process::spawn is untrusted
+-- the ledger
+[fn."config"]
+trusted = ["fs::read_to_string at p.nika:5 (files)"]
+[fn."main"]
+trusted = ["[trust] files = true"]
+-- a method read no key covers
+error[NK1202]: `n > 0` is a claim about data from outside the program.
+-- a method read takes no trusted option
+error[NK1109]: `process::Child::wait` has no option called `trusted`.
+   = help: No call takes `trusted:` (ADR-trust-v1 D4); a claim about what this source hands back is proved with a guard before it.
+error[NK1202]: `n > 0` is a claim about data from outside the program.

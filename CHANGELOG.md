@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1588] — 2026-12-03
+
+**Builders' changes (#2773, #3115)**
+- Trust is the program's manifest (ADR-trust-v1): a `[trust]` table in the program's own nikaia.toml (`stdin = true`, `args = true`, `files = true` or a list of directories, matched at or below by path component) trusts outside data from those sources; no call takes `trusted:` any more, and writing it is refused with NK1109, whose help names the `[trust]` line to write; a dependency's `[trust]` never reaches the program; the ledger's trusted row and `--trust` name the key and the table.
+- A part from outside that reaches html::Raw or db::raw through a parameter is checked where the value is made under raw-sinks = "warn" (throws html::HtmlError::NotPlain / db::NotIdentifier), for every call, unless every call proves it; in a callee that does not throw it stays NK1308, refused.
+- A grammar rule taking a `String` value takes an owned `String` a function returns, a literal or a field, not only a label; rustc no longer refuses it with NK1343 (#3115).
+
 ## [0.0.1587] — 2026-12-03
 
 **Builders' changes (#3117)**

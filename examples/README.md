@@ -367,10 +367,11 @@ and a compute job over operator-chosen data has no adversary in either.
 
 [ADR-010](../docs/specification/adr/adr-010.md) decides it on the axis that matters, **provenance**,
 and at the level where the user actually knows the answer — the place the input enters. Sources are
-classified by `std` (network, IPC and database rows untrusted; files, argv, env and compile-time data
-trusted), the state travels the edges ADR-tether-v1 already tracks and lands in the same Ledger, joins
-conservatively, and fails safe at `dyn`/FFI barriers. The user overrides it at the source
-(`fs::map(path, root; trusted: false)`) and a DSL for a wire format can pin an `@untrusted` floor its
+classified by `std` (network, IPC, database rows, standard input, files and argv untrusted;
+the operator's environment and compile-time data trusted), the state travels the edges
+ADR-tether-v1 already tracks and lands in the same Ledger, joins conservatively, and fails safe at
+`dyn`/FFI barriers. The program's operator names the inputs it chose in the manifest's `[trust]`
+(`files = ["data"]`, ADR-trust-v1) and a DSL for a wire format can pin an `@untrusted` floor its
 callers cannot lower. Only then does the compiler pick an implementation: keyed hash with a random
 seed for untrusted keys, fast hash for trusted ones — the switch enters as *how*, never as
 *whether*. 1BRC keeps the fast path without a word about hashing; `fortunes` gets hardened without
@@ -417,8 +418,8 @@ implemented: [ADR-019](../docs/specification/adr/adr-019.md). A stream is not a 
 surface says so — no `map`, no `seek`, no length, no second read — because `fs::map`'s zero-copy
 story rests on pages that exist before the program asks, and a pipe's bytes do not. The rest is
 the rule `std::fs` already had: no `async`, no `await`, and **a `sync` function cannot call it**,
-which is what keeps a `par_iter` body from waiting on a pipe. Provenance is Trusted, as for a
-file, with `trusted: false` at the entry for the request-body case. `read_to_string` and `read`
+which is what keeps a `par_iter` body from waiting on a pipe. Provenance is untrusted, as for a
+file, unless the manifest says `stdin = true` under `[trust]` (ADR-trust-v1). `read_to_string` and `read`
 are implemented; `lines` and `bytes` are specified and are not, exactly as `fs::open` is.
 
 **The bug it found, and this one was silent.** An `if` in *statement* position had its branches
@@ -496,7 +497,7 @@ used inside the request's scope costs nothing and one kept past it has to be own
 **G7 — HTML escaping belongs in the template grammar's contract.** *Decided and now
 **enforced*** ([ADR-017](../docs/specification/adr/adr-017.md)). Every hole is escaped,
 unconditionally — no flag at the hole, and no exemption for "trusted" data, because provenance is
-evidence about where bytes came from and one wrong `trusted: true` upstream becomes an XSS hole
+evidence about where bytes came from and one wrong `[trust]` line upstream becomes an XSS hole
 downstream (ADR-010 D8). The one way to say "this is already markup" is the type `html::Raw`,
 because a flag is a property of the call site while a type travels with the value and `Raw::new`
 is one line to grep for. And a hole is only legal in a position the grammar can escape *for*: a
