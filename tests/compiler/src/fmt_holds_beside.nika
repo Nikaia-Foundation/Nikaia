@@ -1,0 +1,83 @@
+use std::env
+use std::fs
+use std::process
+
+/// **The formatter's guard holds over the repository** (ADR-337 D3, step 3
+/// of #101), for one part of its `.nika` files: every file of `dirs` (below
+/// the repository's root) whose place in their sorted list is `part` counted
+/// round `parts`, and not under one of `leave`, is copied into a scratch
+/// directory, `nikaia fmt` formats them, and `nikaia fmt --check` then names
+/// none. A file the guard refuses
+/// for anything but not parsing is named with its reason (a file that does
+/// not parse is a test of the parser's errors, and the formatter refuses it
+/// with the parser's diagnostic, which carries its place or its `NK` code);
+/// a file the second run would change again is named as no fixed point.
+///
+/// Split in parts so that each test of it runs in a few seconds (moved from
+/// the Rust test `every_nika_file_formats_to_the_same_tree_and_a_fixed_point`,
+/// which took two minutes in one).
+pub fn fmt_holds(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64) throws {
+	let here = if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+	let repo = fs::Root::Dir(here)
+	let mut names: Vec[String] = Vec()
+	for dir in dirs {
+		for path in fs::walk(dir.clone(), repo) {
+			let name = path.to_text()
+			if !name.ends_with(".nika") || name.starts_with("target/") || name.contains("/target/") || name.starts_with(".") || name.contains("/.") { continue }
+			let whole = f"{dir}/{name}"
+			let mut left = false
+			for prefix in leave.clone() { if whole.starts_with(prefix) { left = true } }
+			if !left { names.push(whole) }
+		}
+	}
+	let scratch = fs::scratch()
+	let mut index = 0
+	let mut copied = 0
+	for name in names {
+		if index % parts == part {
+			fs::copy_between(name.clone(), repo, name.replace("/", "__"), scratch)
+			copied += 1
+		}
+		index += 1
+	}
+	println(f"files copied: {copied > 20}")
+
+	let nikaia = toolchain()
+	let dir = scratch.path().to_text()
+	let first = process::run(nikaia.clone(), ["fmt", dir.clone()]; env: [("RUST_BACKTRACE", "0")])
+	let mut found = 0
+	for line in first.stderr.split("\n") {
+		let (file, reason) = line.split_once(": not formatted: ") ?? ("", "")
+		if reason.is_empty() || unparsed(reason) { continue }
+		println(f"{named(file, dir.clone())}: the guard refused it: {reason}")
+		found += 1
+	}
+	let second = process::run(nikaia, ["fmt", "--check", dir.clone()]; env: [("RUST_BACKTRACE", "0")])
+	for line in second.stdout.split("\n") {
+		if line.trim().is_empty() { continue }
+		println(f"{named(line, dir.clone())}: formatted again, it changes: no fixed point")
+		found += 1
+	}
+	if found == 0 { println("the guard refused no file that parses, and a second run changed none") }
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Whether a refusal is the parser's: its diagnostic ends in its place,
+/// `(line N, column M)`, or opens with its code, `NKdddd:`.
+fn unparsed(reason: String) -> bool {
+	if reason.contains("(line ") && reason.contains(", column ") { return true }
+	let code = reason.strip_prefix("NK") ?? ""
+	return code.len() > 4 && code.split_once(":") != null
+}
+
+/// The repository's name of a file copied into `dir`.
+fn named(file: String, dir: String) -> String {
+	let flat = file.strip_prefix(dir) ?? file
+	let flat = flat.strip_prefix("/") ?? flat
+	return flat.replace("__", "/")
+}

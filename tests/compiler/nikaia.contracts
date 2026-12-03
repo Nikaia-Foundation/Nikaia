@@ -167,6 +167,14 @@ touches = []
 views = ["xs: borrowed"]
 signature = "(xs: ref Vec[i64], n: i64) -> i64"
 
+[fn."fmt_holds"]
+pub = true
+throws = ["?", "io::IoError"]
+locks = true
+panics = true
+places = true
+signature = "(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64)"
+
 [fn."keeps_beside_flag"]
 pub = true
 sync = "inferred"
@@ -281,6 +289,13 @@ keeps = ["n"]
 panics = false
 touches = []
 signature = "(keep n: String, mut vars: MutLentVars) -> i64"
+
+[fn."named"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["file: borrowed", "dir: borrowed"]
+signature = "(file: ref String, dir: String) -> String"
 
 [fn."named_like_frame_of"]
 pub = true
@@ -474,11 +489,24 @@ touches = []
 views = ["found: borrowed"]
 signature = "(found: String) -> String?"
 
+[fn."toolchain"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+signature = "() -> String"
+
 [fn."trait_keep_beside_send"]
 pub = true
 locks = "?"
 views = ["text: borrowed"]
 signature = "[S: TraitKeepBesideSink](mut sink: S, text: String) -> i64"
+
+[fn."unparsed"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["reason: borrowed"]
+signature = "(reason: ref String) -> bool"
 
 [trait."PackageTraitNamed"]
 

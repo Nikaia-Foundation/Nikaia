@@ -287,6 +287,38 @@ Decided by the supervisor as following from D11 under the language principles
 (`docs/supervisor.md`, *Language decisions*), after the owner asked why `std`
 should keep its proved checks; built in #1475.
 
+### D13 — An append the walk proves within the list's capacity lowers without its growth path: `proven::push` and `proven::extend`.
+
+A `push` or `extend` asks whether the list has room and grows it where it has
+not: a check nobody writes, like an index's, and dropped the same way (D11).
+The bounds walk knows a list's **capacity** beside its length: at least `n`
+after `Vec(capacity: n)` (Rust may give more; at least is what is known), at
+least the length always, unchanged by `truncate` and `clear`, and grown only
+by a growth the walk cannot rule out. An append of `k` items where the walk
+proves `len + k <= capacity` is written as
+
+```rust
+unsafe { nikaia_std::proven::push(&mut xs, value) }
+unsafe { nikaia_std::proven::extend(&mut xs, &items) }
+```
+
+with a debug assertion each, in `crates/unsafe/proven-index` as D4's three
+(ADR-218 D1). Nothing is filled ahead and nothing changes for the program:
+`extend` stays `extend`.
+
+The gain is the growth path itself, not only its test. The growth path hands
+the list's address to a call, so in a loop that appends, the list's length,
+pointer and capacity are read from memory and the length written back on
+every turn; with the path gone nothing in the loop takes the address, and the
+optimiser keeps them in registers. A program that knows how much it writes
+says it once (`Vec(capacity: n)`), and every append the walk can tie to it
+costs a store.
+
+*Decided by the owner (2026-12-03): what the walk proves of a list's growth is
+used, as what it proves of an index is. Found while making Base85N's decoder
+as fast as its Rust crate, which writes into room laid out once; the
+append's growth path cost 4 to 6 instructions per group of 47.*
+
 ## 5. Consequences
 
 * A program asks for the proof where it wants the speed, and pays for it in
