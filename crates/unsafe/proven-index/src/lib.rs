@@ -1,7 +1,8 @@
 //! **An element of a slice read or written without the bounds check**, at a
 //! position the caller has proved is inside, and **a whole-number `+`, `-`,
 //! `*`, shift or negation without its check**, where the caller has proved it
-//! stays inside its type.
+//! stays inside its type, and **an append into room the list already has**,
+//! without its growth path, where the caller has proved the room is there.
 //!
 //! The caller is the Nikaia compiler's generated code, at an index its
 //! `--optimization=remove-bounds-checks` pass proved: by a loop over the
@@ -14,6 +15,10 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 #![no_std]
+
+extern crate alloc;
+
+use alloc::vec::Vec;
 
 /// The element at `at`.
 ///
@@ -113,6 +118,109 @@ pub unsafe fn copy<T: Copy>(into: &mut [T], start: usize, end: usize, items: &[T
     // so the two do not overlap.
     unsafe {
         core::ptr::copy_nonoverlapping(items.as_ptr(), into.as_mut_ptr().add(start), end - start)
+    }
+}
+
+/// **A list with room ahead**, as [`push`] and [`extend`] append into it
+/// (ADR-prover-checks-v1 D13): Rust's `Vec`, and every list type that holds
+/// one (`task-block`'s `List`, which implements it beside its own growth).
+///
+/// # Safety
+///
+/// An implementer guarantees what `Vec` guarantees: `length() <= room()`;
+/// `start()` is the address of an allocation with room for `room()` items,
+/// the first `length()` of them initialised and the list's; `set_length(n)`
+/// makes the first `n` the list's, as `Vec::set_len` does.
+pub unsafe trait Room<T> {
+    /// How many items the list holds.
+    fn length(&self) -> usize;
+    /// How many it has room for.
+    fn room(&self) -> usize;
+    /// Its first slot's address.
+    fn start(&mut self) -> *mut T;
+    /// Make the first `length` slots the list's.
+    ///
+    /// # Safety
+    ///
+    /// As `Vec::set_len`: `length <= room()`, and the first `length` slots
+    /// are initialised.
+    unsafe fn set_length(&mut self, length: usize);
+}
+
+// SAFETY: each method is `Vec`'s own.
+unsafe impl<T> Room<T> for Vec<T> {
+    #[inline(always)]
+    fn length(&self) -> usize {
+        self.len()
+    }
+
+    #[inline(always)]
+    fn room(&self) -> usize {
+        self.capacity()
+    }
+
+    #[inline(always)]
+    fn start(&mut self) -> *mut T {
+        self.as_mut_ptr()
+    }
+
+    #[inline(always)]
+    unsafe fn set_length(&mut self, length: usize) {
+        // SAFETY: the caller's guarantee is `set_len`'s.
+        unsafe { self.set_len(length) }
+    }
+}
+
+/// `value` appended to `items` without the growth path, where the caller
+/// proved the list has room for it (ADR-prover-checks-v1 D13): the value is
+/// written into the spare room first, and the length grows over it only
+/// then, so the length never counts a slot that was not written.
+///
+/// # Safety
+///
+/// `items.length() < items.room()`. A debug build checks it.
+#[inline(always)]
+pub unsafe fn push<T, L: Room<T>>(items: &mut L, value: T) {
+    let len = items.length();
+    debug_assert!(
+        len < items.room(),
+        "a proved append is past the room: 1 onto {len} of {}",
+        items.room()
+    );
+    // SAFETY: the caller guarantees room for one more item, so slot `len`
+    // lies inside the allocation (`Room`'s guarantee) and holds no item; it
+    // is written before the length counts it, so nothing is dropped, leaked
+    // or readable unwritten.
+    unsafe {
+        items.start().add(len).write(value);
+        items.set_length(len + 1);
+    }
+}
+
+/// `more` appended to `items` without the growth path, as
+/// `extend_from_slice` appends it, where the caller proved the list has
+/// room for all of it (ADR-prover-checks-v1 D13): the items are copied into
+/// the spare room first, and the length grows by exactly as many only then.
+///
+/// # Safety
+///
+/// `more.len() <= items.room() - items.length()`. A debug build checks it.
+#[inline(always)]
+pub unsafe fn extend<T: Copy, L: Room<T>>(items: &mut L, more: &[T]) {
+    let len = items.length();
+    debug_assert!(
+        more.len() <= items.room() - len,
+        "a proved append is past the room: {} onto {len} of {}",
+        more.len(),
+        items.room()
+    );
+    // SAFETY: the caller guarantees the `more.len()` slots from `len` lie
+    // inside the allocation (`Room`'s guarantee); `items` is borrowed `mut`
+    // and `more` shared, so the two do not overlap; the slots are written
+    // before the length counts them, and `T: Copy` has nothing to drop.
+    unsafe {
+        core::ptr::copy_nonoverlapping(more.as_ptr(), items.start().add(len), more.len());
+        items.set_length(len + more.len());
     }
 }
 
@@ -352,6 +460,41 @@ mod tests {
     fn a_debug_build_catches_a_wrong_operation() {
         // SAFETY: deliberately broken; the debug assertion stops it first.
         let _ = unsafe { add::<u8>(255, 1) };
+    }
+
+    #[test]
+    fn appends_into_the_room_it_has() {
+        let mut items: Vec<u8> = Vec::with_capacity(6);
+        // SAFETY: 0 + 1 <= 6, then 1 + 4 <= 6, then 5 + 1 <= 6.
+        unsafe {
+            push(&mut items, 1);
+            extend(&mut items, &[2, 3, 4, 5]);
+            push(&mut items, 6);
+        }
+        assert_eq!(items, [1, 2, 3, 4, 5, 6]);
+        let mut texts: Vec<String> = Vec::with_capacity(1);
+        // SAFETY: 0 + 1 <= 1; the item is dropped with the list.
+        unsafe { push(&mut texts, String::from("one")) };
+        assert_eq!(texts, ["one"]);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a proved append is past the room")]
+    fn a_debug_build_catches_a_wrong_push() {
+        let mut items: Vec<u8> = Vec::new();
+        // SAFETY: deliberately broken; the debug assertion stops it first.
+        unsafe { push(&mut items, 1) };
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a proved append is past the room")]
+    fn a_debug_build_catches_a_wrong_extend() {
+        let mut items: Vec<u8> = Vec::with_capacity(2);
+        let room = items.capacity();
+        // SAFETY: deliberately broken; the debug assertion stops it first.
+        unsafe { extend(&mut items, &vec![0; room + 1]) };
     }
 
     #[test]

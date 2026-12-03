@@ -8,6 +8,9 @@ description = "A task's memory block of 16 pages of 4 KiB, each counting what it
 publish = false
 
 [dependencies]
+# `Room`: a list appended into room it has, without its growth path, where
+# the compiler proved the room (ADR-prover-checks-v1 D13). No dependencies.
+proven-index = { path = "../proven-index" }
 # `Vec<T, A>` on stable Rust, with an allocator that may refuse. Only `alloc`,
 # as `nikaia-std`'s hashbrown has it.
 allocator-api2 = { version = "0.2", default-features = false, features = ["alloc"] }
