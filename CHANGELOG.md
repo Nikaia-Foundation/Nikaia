@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1594] — 2026-12-03
+
+**Async operands wait for every started task before throwing (ADR-async-v7 D6) (#3137)**
+- Async operands keep a late failure: an expression whose pool tasks fail waits for every started task and joins each failure in written order, at user-parallelism = yes as well (ADR-async-v7 D6, #3137).
+
 ## [0.0.1593] — 2026-12-03
 
 **slot picks the directory BASE lies below without taking it from BASE (ADR-raw-sinks-1 D18)**
