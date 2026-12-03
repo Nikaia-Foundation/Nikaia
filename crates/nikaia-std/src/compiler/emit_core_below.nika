@@ -347,7 +347,18 @@ impl EmitState {
     fn emit_joined_set(ref self, world: ref EmitWorld, expr: ref Expr) -> Vec[String]? {
         return match expr {
             Expr::Overlap(block, _) => call_joined_throws(world.words, world.aliases, self.own_contracts, world.library, emit_branch_values(block)),
-            Expr::Select(arms, _) => call_joined_throws(world.words, world.aliases, self.own_contracts, world.library, emit_arm_values(arms)),
+            Expr::Select(arms, id, _, within, _, raced) => {
+                // **A `FirstOk` race fails only as `task::AllFailed`** (ADR-async-v7 D44),
+                // and one `within:` bounds as `task::TimedOut` too (D16).
+                let mut joined: Vec[String] = call_joined_throws(world.words, world.aliases, self.own_contracts, world.library, emit_arm_values(arms))
+                if raced && self.facts.race_first_ok.contains(id.get() as i64) {
+                    joined = ["task::AllFailed"]
+                }
+                if raced && within != null && !joined.contains("task::TimedOut") {
+                    joined.push("task::TimedOut")
+                }
+                joined
+            },
             Expr::MethodCall { .. } => self.emit_failing_through_set(expr),
             else => null,
         }

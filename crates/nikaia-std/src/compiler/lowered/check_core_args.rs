@@ -181,6 +181,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     let runs_from = state.run_calls.len() as i64;
                     let bound_from = state.flow.changes_bound.len() as i64;
                     let floor = state.next_binding;
+                    if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let (came_to, paused) = check_core_lambda(state, world, host, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);

@@ -334,10 +334,19 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.declared_path(world, expr, &world.here.unaliased(&check_core_call_joined(world, segments)));
             nikaia_std::index::or(check_reflect_path(state, world, expr, segments, span), || check_core_expr_path(state, world, segments, span).into())
         },
-        Expr::Block(block, _) => check_core_block(state, world, host, block),
+        Expr::Block(block, _) => {
+            if state.discarded.contains(&(id_of(expr) as i64)) { check_core_stmt_body_discarded(state, block); }
+            check_core_block(state, world, host, block)
+        },
         Expr::Unsafe(block, _) => check_core_flow_unsafe(state, world, host, block),
         Expr::Overlap(block, _) => check_core_flow_overlap(state, world, host, expr, block, span),
-        Expr::Select(arms, _) => check_core_flow_select(state, world, host, arms, span),
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
+            if raced { check_core_flow_race(state, world, host, expr, arms, (policy).as_ref(), (within).as_ref(), (limit).as_ref(), span) } else {
+                state.a_select_replaced(world, expr, arms, span);
+                check_core_flow_select(state, world, host, arms, span)
+            }
+        },
         Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); check_core_flow_if(state, world, host, expr, cond, then_branch, (else_branch).as_ref(), span) },
         Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); nikaia_std::index::or(check_reflect_match(state, world, host, expr, value, arms, span), || check_core_flow_match(state, world, host, expr, value, arms, span).into()) },
         Expr::Call { func, args, config, .. } => {

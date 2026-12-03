@@ -555,6 +555,33 @@ fast as its Rust crate, which writes each group into a buffer laid out
 before: appended with `extend`, every group reads and writes the list's
 length, its capacity and its pointer.*
 
+#### D45 — `xs.reserve(k)` makes room for `k` more items, and fills nothing.
+
+`out.reserve(4 * (n - i) / 5)` grows the list's room, never its length: after
+it the list has room for at least `len + k` items, and what it holds is
+unchanged. It is `Vec(capacity: n)` (Part I 4.5) said in the middle of a
+program, where the room the rest needs is known only there: a decoder whose
+signals write more than they read, a loop whose next stretch is counted on
+entry. A `k` below zero stops the program; a `k`
+the list already has room for changes nothing. Nothing is written into the
+new room, so nothing is filled ahead and nothing can be read from it: the
+length grows only by an append, after its items are written
+([ADR-prover-checks-v1](adr-prover-checks-v1.md) D13).
+
+It lowers to Rust's `Vec::reserve` (and `task-block`'s `List::reserve`), with
+its amortising growth; `reserve_exact` is not taken, since a program that knows
+the final size says it with `Vec(capacity:)`. The bounds walk reads it as a
+room fact, `capacity >= len + k` (ADR-prover-checks-v1 D13), so the appends
+it can tie to `k` lose their growth path. `resize` (D44) was weighed and
+remains for a buffer the program writes into by place: as a way to make room
+it fills the room with a value the program overwrites at once.
+
+*Decided by the supervisor (2026-12-03) as an evident completion of D13,
+found while making Base85N's decoder as fast as its Rust crate: its signals
+write up to 2048 bytes for five characters, so the room made at the start
+cannot hold for the whole stream, and the plain blocks after a signal need it
+made again.*
+
 ## 5. Consequences
 
 * `std.contracts` holds `BTreeMap::entry`, `extend` on `HashSet`, `BTreeSet`,

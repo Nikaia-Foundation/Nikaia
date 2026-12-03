@@ -442,7 +442,7 @@ pub(crate) fn blocks_types(names: &winnow_grammar::InternerContext, expr: &Expr,
             block_types(names, handler, known, views, plain, out);
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { blocks_types(names, &arm.body, known, views, plain, out); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { block_types(names, &arm.body, known, views, plain, out); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { block_types(names, &arm.body, known, views, plain, out); } },
         _ => { },
     }
 }

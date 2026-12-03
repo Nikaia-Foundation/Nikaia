@@ -63,6 +63,12 @@ impl EmitState {
     pub(crate) fn emit_function_body<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, counts_steps: bool, skip_free_at_exit: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         walk.keep_function = nikaia_std::block::Text::from(key.to_string());
         walk.kept_names.clear();
+        let framed = walk.async_body_ret.is_some();
+        let framing: String = match walk.async_body_ret {
+            None => String::new(),
+            Some(ref r) => nikaia_std::block::Text::from(r.to_string()),
+        };
+        walk.async_body_ret = None;
         let mut locals: collections::BTreeSet<String> = collections::BTreeSet::new();
         let known = host.known_nonnegative(body);
         match known {
@@ -112,6 +118,8 @@ impl EmitState {
             written.push(at as i64);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
+        let mut frames: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut base = rests;
         let mut i: i64 = 0;
         for index in emit_async_moved_order(&walk, body, written) {
             let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
@@ -122,7 +130,7 @@ impl EmitState {
             self.write_keep_prelude(walk, out, key, stmt.span.start as i64, depth + 1);
             self.emit_async_joins(walk, out, stmt.span.start as i64, &inner_pad);
             self.emit_async_share_before(walk, out, stmt.span.start as i64, &inner_pad);
-            let ending = i == last && (walk.async_rests.len() as i64) > rests && here.is_value();
+            let ending = i == last && (walk.async_rests.len() as i64) > base && here.is_value();
             walk.async_keeps = i < last;
             if ending { out.push("let __nikaia_rested = { "); }
             let st = out.mark();
@@ -138,14 +146,26 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
             out.push("\n");
+            if framed && i < last && (walk.async_rests.len() as i64) > base {
+                let line = emit_async_line(&walk.async_gates);
+                out.push(&format!("{}let __nikaia_rested_{} = (async ||{} {{ let {} = nikaia_std::task::Waiting::within(&{});\n", inner_pad, frames.len() as i64, framing, line, line));
+                frames.push(base);
+                base = walk.async_rests.len() as i64;
+            }
             i += 1;
         }
         walk.async_keeps = keeps;
-        let finished = emit_stmt_finish_rests(walk, rests, &inner_pad);
+        let finished = emit_stmt_finish_rests(walk, base, &inner_pad);
         out.push(&finished);
         if finished != "" && tail.is_value() { out.push(&format!("{}__nikaia_rested\n", inner_pad)); }
         if main_ends { out.push(&format!("{}nikaia_std::rt::exit::main_ends();\n", inner_pad)); }
         if !returns_value && !leaves { out.push(&format!("{}Ok(())\n", inner_pad)); }
+        while !frames.is_empty() {
+            let below = match frames.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+            out.push(&format!("{}}})().await;\n", inner_pad));
+            out.push(&emit_stmt_finish_rests(walk, below, &inner_pad));
+            out.push(&format!("{}__nikaia_rested_{}\n", inner_pad, frames.len() as i64));
+        }
         out.push(&pad);
         out.push("}");
         Ok(())

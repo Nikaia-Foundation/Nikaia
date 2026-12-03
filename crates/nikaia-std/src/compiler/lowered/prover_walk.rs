@@ -2239,7 +2239,7 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
             for field in fields.iter() { prover_calls_in_maybe(walk, (field.value).as_ref(), span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); prover_calls_in_maybe(walk, (value).as_ref(), span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { prover_calls_in(walk, &arm.value, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { prover_calls_in(walk, &arm.value, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         _ => { },
     }
 }
@@ -2861,7 +2861,7 @@ pub(crate) fn mut_scan_node(scan: &mut MutScan, expr: &Expr, words: &winnow_gram
             }
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { mut_scan_pattern(scan, &arm.pattern, words); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { if arm.binding.is_some() { mut_scan_bind(scan, &nikaia_std::index::or(prover_symbol_text(Option::as_ref(&arm.binding), words), || "".into())); } } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if arm.binding.is_some() { mut_scan_bind(scan, &nikaia_std::index::or(prover_symbol_text(Option::as_ref(&arm.binding), words), || "".into())); } } },
         Expr::TryCatch { .. } => { mut_scan_bind(scan, "error"); },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -3772,7 +3772,7 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
             prover_nested(walk, handler, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { prover_blocks_in(walk, &arm.body, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { prover_nested(walk, &arm.body, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { prover_nested(walk, &arm.body, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         _ => { },
     }
 }

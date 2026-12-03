@@ -1,0 +1,54 @@
+// #3127: a `catch` fallback whose block ends in a statement hands back `()`,
+// and where the guarded value is used that is a fallback of another type
+// (Part I 7.1): the checker refuses it, on a plain call and on each `async`
+// block form, where rustc drew NK1343 on what it became before.
+struct Boom { code: i64 }
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return "boom"
+    }
+}
+
+fn fails(n: i64) -> i64 throws {
+    if n > 2 {
+        throw Boom { code: n }
+    }
+    return n
+}
+
+fn within() throws {
+    let k = async(within: 20.millis()) {
+        async fails(5)
+        fails(1)
+    } catch { println("caught") }
+    println(f"{k}")
+}
+
+fn plain_block() throws {
+    let k = async {
+        async fails(5)
+        fails(1)
+    } catch { println("caught") }
+    println(f"{k}")
+}
+
+fn raced() throws {
+    let k = async(race) {
+        fails(5)
+        fails(1)
+    } catch { println("caught") }
+    println(f"{k}")
+}
+
+fn call() throws {
+    let k = fails(5) catch { println("caught") }
+    println(f"{k}")
+}
+
+fn main() throws {
+    within()
+    plain_block()
+    raced()
+    call()
+}

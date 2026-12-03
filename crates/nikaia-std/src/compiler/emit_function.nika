@@ -227,7 +227,13 @@ impl EmitState {
                 group_ret = f" -> {self.rust_result()}<{returned}, {group_channel}>"
             }
             let group_throws = throws_ || narrowing.0 != ""
+            // A pausing group's body finishes its rests where it leaves
+            // early (ADR-async-v7 D21, #3103), in functions of this type.
+            if pausing != "" {
+                walk.async_body_ret = group_ret.clone()
+            }
             self.emit_function_body(world, walk, inner, host, body, depth, group_throws, returns_value, awaited, key, group_channel, host.counts_steps(), host.skip_free_at_exit())
+            walk.async_body_ret = null
             walk.async_gates = outer_gates
             walk.async_groups = outer_groups
             walk.async_pausing = outer_pausing

@@ -679,7 +679,7 @@ fn check_handed_typed_block(view: ref ParsedView, block: ref Block, name: ref St
                         }
                     }
                 },
-                Expr::Select(arms, _) => {
+                Expr::Select(arms, _, _, _, _, _) => {
                     for arm in arms {
                         if arm.binding != null && view.text(arm.binding ?? return false) == name {
                             return false

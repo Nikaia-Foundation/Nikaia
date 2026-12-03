@@ -1717,7 +1717,7 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
         Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
         // An arm holds both: what is raced is an expression, and what runs if
         // it wins is a block (ADR-292 D12).
-        Expr::Select(arms, _) => select_mentions(unit, asked, here, arms),
+        Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
         Expr::TryCatch { expr, handler, .. } => mentions(unit, asked, here, expr) || block_mentions(unit, asked, here, handler),
         Expr::Break(_) => false,
         Expr::Continue(_) => false,
@@ -1939,7 +1939,7 @@ fn descend(unit: ref Unit, asked: ref Asked, node: ref Expr, span: ref Span, own
         Expr::Unsafe(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
         Expr::Overlap(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
         Expr::Closure { body, .. } => walk_block(unit, asked, body, false, own_buffer, here),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 stores(unit, asked, arm.value, span, own_buffer, here)
             }
@@ -2457,7 +2457,7 @@ fn rsrc_eval_node(unit: ref Unit, asked: ref Asked, here: ref Here, known: ref c
         Expr::If { cond, then_branch, else_branch, .. } => rsrc_if(unit, asked, here, known, own_buffer, cond, then_branch, else_branch, flow),
         Expr::Match { value, arms, .. } => rsrc_match(unit, asked, here, known, own_buffer, value, arms, flow),
         Expr::Closure { body, .. } => rsrc_closure(unit, asked, here, known, own_buffer, body, flow),
-        Expr::Select(arms, _) => rsrc_select(unit, asked, here, known, own_buffer, arms, flow),
+        Expr::Select(arms, _, _, _, _, _) => rsrc_select(unit, asked, here, known, own_buffer, arms, flow),
         Expr::TryCatch { expr, handler, .. } => rsrc_both_blocks(unit, asked, here, known, own_buffer, expr, handler, flow),
         Expr::Spawn { body, .. } => rsrc_task(unit, asked, here, known, own_buffer, body, flow),
         Expr::Break(_) => rsrc_none(),

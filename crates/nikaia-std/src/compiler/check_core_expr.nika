@@ -399,10 +399,25 @@ fn check_core_value_of[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.declared_path(world, expr, world.here.unaliased(check_core_call_joined(world, segments)))
             check_reflect_path(state, world, expr, segments, span) ?? check_core_expr_path(state, world, segments, span)
         },
-        Expr::Block(block, _) => check_core_block(state, world, host, block),
+        Expr::Block(block, _) => {
+            // **A block used as a statement drops its tail** (#3127), as a
+            // loop body does (#596): a `catch` there is not asked for the
+            // guarded type.
+            if state.discarded.contains(id_of(expr) as i64) {
+                check_core_stmt_body_discarded(state, block)
+            }
+            check_core_block(state, world, host, block)
+        },
         Expr::Unsafe(block, _) => check_core_flow_unsafe(state, world, host, block),
         Expr::Overlap(block, _) => check_core_flow_overlap(state, world, host, expr, block, span),
-        Expr::Select(arms, _) => check_core_flow_select(state, world, host, arms, span),
+        Expr::Select(arms, _, policy, within, limit, raced) => {
+            if raced {
+                check_core_flow_race(state, world, host, expr, arms, policy, within, limit, span)
+            } else {
+                state.a_select_replaced(world, expr, arms, span)
+                check_core_flow_select(state, world, host, arms, span)
+            }
+        },
         Expr::If { cond, then_branch, else_branch, .. } => check_core_flow_if(state, world, host, expr, cond, then_branch, else_branch, span),
         Expr::Match { value, arms, .. } => check_reflect_match(state, world, host, expr, value, arms, span) ?? check_core_flow_match(state, world, host, expr, value, arms, span),
         Expr::Call { func, args, config, .. } => {

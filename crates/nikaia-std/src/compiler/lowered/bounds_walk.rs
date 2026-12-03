@@ -6577,7 +6577,7 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
         Expr::Closure { .. } => { },
         Expr::Spawn { .. } => { },
         Expr::Overlap(_, _) => { },
-        Expr::Select(_, _) => { },
+        Expr::Select(_, _, _, _, _, _) => { },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             bounding_derived_call(walk, expr, words.resolve(method), (path_of(receiver, words)).as_deref(), args, &facts, context, program, words, &mut &mut *ask);
@@ -7404,7 +7404,7 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
             changed_in_expr(value, context, words, out);
             changed_in_expr(fallback, context, words, out);
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
                 changed_in_expr(&arm.value, context, words, out);
                 changed_in_block(&arm.body, context, words, out);
