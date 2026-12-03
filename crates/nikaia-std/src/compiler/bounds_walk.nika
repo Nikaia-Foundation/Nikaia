@@ -4113,16 +4113,22 @@ fn bounding_lin(
 				return bounding_ensured(walk, ensured, args, facts, context, program, words)
 			}
 		},
-		Expr::Binary { op, lhs, rhs, .. } => return bounding_lin_of(
-			walk,
-			op,
-			lhs,
-			rhs,
-			facts,
-			context,
-			program,
-			words,
-		),
+		Expr::Binary { op, lhs, rhs, span, .. } => {
+			// **`x & c` is a number of its own in `0..=c`** (#3105), for a
+			// constant `c >= 0`, whatever `x` is.
+			if op == BinaryOp::BitAnd {
+				let mask = bounding_mask(walk, rhs, facts, context, program, words)
+					?? bounding_mask(walk, lhs, facts, context, program, words)
+					?? return null
+				let (name, v) = bounding_defined(walk, "masked")
+				walk.defining.insert(name, mask_facts(walk.arena, v, mask))
+				return v
+			}
+			if op == BinaryOp::Shr {
+				return bounding_shifted(walk, lhs, rhs, span.start as i64, facts, context, program, words)
+			}
+			return bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words)
+		},
 		// **A call checked against a type's rule first** (ADR-369 D3): the
 		// block the rule's `assert`s are put in has the call's value (#776).
 		Expr::Block(block, _) => {
@@ -5080,13 +5086,13 @@ fn bounding_combined(mut walk: BoundsWalk, op: ref BinaryOp, l: i64, r: i64) -> 
 	return null
 }
 
-/// Whether `term` reads a number of its own a `/`, `>>` or `^` made
-/// (`bounding_defined`, #1631).
+/// Whether `term` reads a number of its own a `/`, `>>`, `^` or `&` made
+/// (`bounding_defined`, #1631, #3105).
 fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	walk.arena.variables(term, read)
 	for name in read {
-		if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") {
+		if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") || name.starts_with("masked#") {
 			return true
 		}
 	}
@@ -5154,6 +5160,48 @@ fn bounding_halved(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
 	let to_above = walk.arena.le(l, up)
 	walk.defining.insert(name, [from_below, to_above])
 	return q
+}
+
+/// **`x >> k` for a constant `k`**: `bounding_halved`'s number where `x` is
+/// a term; **an unsigned `x` of width `w` shifted by `1 <= k < w` is below
+/// `2^(w - k)`** (#3105), where `x` is a term or not, for `w - k <= 62`.
+fn bounding_shifted(
+	mut walk: BoundsWalk,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	at: i64,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let r = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+	let k = walk.arena.constant(r) ?? return null
+	let ty = context.shifts[at] ?? ""
+	let width = bounding_bits(ty) ?? 0
+	let mut top: i64? = null
+	if ty.starts_with("u") && k >= 1 && k < width && width - k <= 62 {
+		top = (1 << (width - k)) - 1
+	}
+	let l = bounding_lin(walk, lhs, facts, context, program, words)
+	if l != null && (k == 0 || top == null) {
+		return bounding_halved(walk, l ?? 0, r)
+	}
+	let most = top ?? return null
+	let mut name = ""
+	let mut v = 0
+	if l != null && k <= 62 {
+		v = bounding_halved(walk, l ?? 0, r) ?? return null
+		name = f"shifted#{walk.codes - 1}"
+	} else {
+		let (made, fresh) = bounding_defined(walk, "shifted")
+		name = made
+		v = fresh
+	}
+	let mut held = walk.defining.remove(name) ?? []
+	held.extend(mask_facts(walk.arena, v, most))
+	walk.defining.insert(name, held)
+	return v
 }
 
 /// **`l ^ 1`** (#1631): `l` with its lowest bit turned, `4 * h + 1 - l` for

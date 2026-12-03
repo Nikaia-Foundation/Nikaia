@@ -1,0 +1,7 @@
+asserts in tests/a_mask_or_a_shift_bounds_its_result.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 4 (proved 2, preconditions proved at every call 2); derived from the callers 2
+  tests/a_mask_or_a_shift_bounds_its_result.nika:32  assert(len >= 1)  proved
+  tests/a_mask_or_a_shift_bounds_its_result.nika:34  assert(1 <= zeros && zeros <= 32)  proved
+  tests/a_mask_or_a_shift_bounds_its_result.nika:7  assert(0 <= w && w < out.len())  precondition of `at`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_mask_or_a_shift_bounds_its_result.nika:12  assert(n >= 1)  precondition of `above_zero`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_mask_or_a_shift_bounds_its_result.nika  derived  above_zero: 0 <= n, proved at the calls on lines 36, 37
+  tests/a_mask_or_a_shift_bounds_its_result.nika  derived  at: 0 <= w, w <= out.len(), w < out.len(), proved at the calls on lines 23

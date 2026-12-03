@@ -1185,9 +1185,14 @@ fn prover_collected_parts(mut walk: ProverWalk, name: ref String, value: ref Exp
 /// call `prover_let` binds to the name it gives.
 fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scope: ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, unaliased: fn(ref String) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync, written_of: fn(ref Expr) -> String sync) {
     match expr {
-        Expr::Binary { lhs, rhs, .. } => {
+        Expr::Binary { op, lhs, rhs, .. } => {
             prover_call_results(walk, lhs, false, scope, program, words, own, unaliased, condition, written_of)
             prover_call_results(walk, rhs, false, scope, program, words, own, unaliased, condition, written_of)
+            // **A mask or a shift inside a value** (#3105): its result a
+            // name of its own; the value's own is `prover_bit_range`'s.
+            if !top {
+                prover_bits(walk, expr, op, lhs, rhs, scope, words)
+            }
         },
         Expr::Unary { expr, .. } => prover_call_results(walk, expr, false, scope, program, words, own, unaliased, condition, written_of),
         Expr::Cast { expr, .. } => prover_call_results(walk, expr, false, scope, program, words, own, unaliased, condition, written_of),
@@ -1248,6 +1253,42 @@ fn prover_call_results(mut walk: ProverWalk, expr: ref Expr, top: bool, mut scop
         },
         else => {},
     }
+}
+
+/// **The result of `x & c` or `x >> k` a name of its own** (#3105), with
+/// what `mask_facts` or `shift_facts` says of it: `c >= 0` and `k` constants,
+/// and for a shift `x` a term. Nothing known for any other operation.
+fn prover_bits(mut walk: ProverWalk, expr: ref Expr, op: BinaryOp, lhs: ref Expr, rhs: ref Expr, mut scope: ProverScope, words: ref winnow_grammar::InternerContext) {
+    let name = bits_result_name(expr)
+    let mut held: Vec[i64] = []
+    if op == BinaryOp::BitAnd {
+        let mut mask = prover_constant_of(walk, rhs, scope, words) ?? -1
+        if mask < 0 {
+            mask = prover_constant_of(walk, lhs, scope, words) ?? -1
+        }
+        if mask < 0 {
+            return
+        }
+        scope.rebind(walk.arena, name)
+        let result = walk.arena.var(name)
+        held = mask_facts(walk.arena, result, mask)
+    } else if op == BinaryOp::Shr {
+        let k = prover_constant_of(walk, rhs, scope, words) ?? return
+        if k < 1 || k > 62 {
+            return
+        }
+        let x = lin_term(lhs, words, fn(n) { scope.ints.contains(n) }, fn(n) { prover_pinned(walk.state.pinned, scope, n) }, walk.arena.nodes) ?? return
+        scope.rebind(walk.arena, name)
+        let result = walk.arena.var(name)
+        held = shift_facts(walk.arena, result, x, k)
+    } else {
+        return
+    }
+    for fact in held {
+        scope.facts.push(fact)
+    }
+    scope.ints.insert(name.clone())
+    scope.loose.insert(name.clone())
 }
 
 /// **The result of `a.min(b)` or `a.max(b)` a name of its own** (#3068),
@@ -1457,6 +1498,13 @@ fn prover_summary_exits(mut walk: ProverWalk, value: ref Expr, scope: ref Prover
     let mut here = scope.clone()
     prover_call_results(walk, value, false, here, program, words, own, unaliased, condition, written_of)
     let returned = lin_term(value, words, fn(name) { here.ints.contains(name) }, fn(name) { prover_pinned(walk.state.pinned, here, name) }, walk.arena.nodes) ?? return null
+    // **A mask's or a shift's result is the call's own** (#3105): the
+    // summary does not carry what is known of it, so it has none.
+    let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+    walk.arena.variables(returned, read)
+    if read.iter().any(fn(n) { n.starts_with("bits@") }) {
+        return null
+    }
     let truth = walk.arena.boolean(true)
     let mut alts: Vec[SummaryAlt] = [SummaryAlt { guard: truth, value: returned, callee: "", call: "", why: f"`{function}` returns `{written_of(value)}`" }]
     // Each call's result replaced by what its callee's exits hand back - a
@@ -5138,7 +5186,8 @@ fn prover_reads_a_call(expr: ref Expr, words: ref winnow_grammar::InternerContex
         Expr::Call { .. } => true,
         // `a.min(b)` and `a.max(b)` are names of their own there (#3068).
         Expr::MethodCall { method, args, .. } => args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max"),
-        Expr::Binary { lhs, rhs, .. } => prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words),
+        // A mask and a shift are names of their own there (#3105).
+        Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::BitAnd || op == BinaryOp::Shr || prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words),
         Expr::Unary { expr, .. } => prover_reads_a_call(expr, words),
         Expr::Cast { expr, .. } => prover_reads_a_call(expr, words),
         else => false,

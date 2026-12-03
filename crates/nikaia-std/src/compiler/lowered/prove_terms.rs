@@ -82,6 +82,10 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op == BinaryOp::BitAnd || *op == BinaryOp::Shr {
+                let named = bits_result_name(expr);
+                if var(&named) { return Some(built(logic::SolverTerm::Var(named), out)); }
+            }
             let l = match lin_term_in(lhs, words, &mut &mut *var, &mut &mut *pinned, out, fresh, calls) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let r = match lin_term_in(rhs, words, &mut &mut *var, &mut &mut *pinned, out, fresh, calls) { Some(__nikaia_value) => __nikaia_value, None => return None };
             match op {
@@ -136,6 +140,26 @@ pub(crate) fn min_max_facts(arena: &mut logic::TermArena, picked: &str, result: 
     let is_b = arena.equal(result, b);
     held.push(arena.or(vec![is_a, is_b]));
     held
+}
+
+pub(crate) fn bits_result_name(op: &Expr) -> String { format!("bits@{}", node_key(op)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn mask_facts(arena: &mut logic::TermArena, result: i64, mask: i64) -> Vec<i64> {
+    let zero = arena.int(0);
+    let most = arena.int(mask);
+    vec![arena.le(zero, result), arena.le(result, most)]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn shift_facts(arena: &mut logic::TermArena, result: i64, x: i64, k: i64) -> Vec<i64> {
+    let power = arena.int(1 << k);
+    let scaled = arena.mul(power, result);
+    let slack = arena.int((1 << k) - 1);
+    let up = arena.add(scaled, slack);
+    vec![arena.le(scaled, x), arena.le(x, up)]
 }
 
 pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {

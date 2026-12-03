@@ -859,10 +859,11 @@ pub(crate) fn prover_collected_parts(walk: &mut ProverWalk, name: &str, value: &
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool, scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn FnMut(&str) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn FnMut(&Expr) -> String) {
     match expr {
-        Expr::Binary { lhs, rhs, .. } => {
+        Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             prover_call_results(walk, lhs, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of);
             prover_call_results(walk, rhs, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of);
+            if !top { prover_bits(walk, expr, op, lhs, rhs, scope, words); }
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_call_results(walk, expr, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of); },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_call_results(walk, expr, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of); },
@@ -901,6 +902,32 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
         },
         _ => { },
     }
+}
+
+pub(crate) fn prover_bits(walk: &mut ProverWalk, expr: &Expr, op: &BinaryOp, lhs: &Expr, rhs: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {
+    let name = bits_result_name(expr);
+    let mut held: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    if *op == BinaryOp::BitAnd {
+        let mut mask = nikaia_std::index::or(prover_constant_of(walk, rhs, &scope, words), || -1);
+        if mask < 0 { mask = nikaia_std::index::or(prover_constant_of(walk, lhs, &scope, words), || -1); }
+        if mask < 0 { return; }
+        scope.rebind(&walk.arena, &name);
+        let result = walk.arena.var(&name);
+        held = mask_facts(&mut walk.arena, result, mask);
+    } else if *op == BinaryOp::Shr {
+        let k = match prover_constant_of(walk, rhs, &scope, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if k < 1 || k > 62 { return; }
+        let x = match lin_term(lhs, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, &scope, n) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return };
+        scope.rebind(&walk.arena, &name);
+        let result = walk.arena.var(&name);
+        held = shift_facts(&mut walk.arena, result, x, k);
+    } else { return; }
+    for fact in held.iter() {
+        let fact = nikaia_std::num::value(fact);
+        scope.facts.push(fact);
+    }
+    scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1052,6 +1079,9 @@ pub(crate) fn prover_summary_exits(walk: &mut ProverWalk, value: &Expr, scope: &
     let mut here = scope.clone();
     prover_call_results(walk, value, false, &mut here, program, words, own, &mut *unaliased, &mut *condition, &mut *written_of);
     let returned = match lin_term(value, words, &mut |name| { here.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &here, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    walk.arena.variables(returned, &mut read);
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("bits@") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     let truth = walk.arena.boolean(true);
     let mut alts: Vec<SummaryAlt> = nikaia_std::block::List::from_array_in([SummaryAlt { guard: truth, value: returned, callee: String::from(""), call: String::from(""), why: format!("`{}` returns `{}`", function, written_of(value)) }], nikaia_std::block::Place::Block);
     for _ in 0..4 {
@@ -3664,7 +3694,7 @@ pub(crate) fn prover_reads_a_call(expr: &Expr, words: &winnow_grammar::InternerC
     match expr {
         Expr::Call { .. } => true,
         Expr::MethodCall { method, args, .. } => { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") },
-        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words) },
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::BitAnd || *op == BinaryOp::Shr || prover_reads_a_call(lhs, words) || prover_reads_a_call(rhs, words) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr, words) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_reads_a_call(expr, words) },
         _ => false,

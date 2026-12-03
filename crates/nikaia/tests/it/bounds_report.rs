@@ -164,7 +164,11 @@ fn an_index_bound_from_an_if_expression_is_proved_by_the_join_of_its_arms() {
          }\n";
     let out = report(source, BoundsChecks::Removed, OverflowChecks::Removed);
     assert!(site_line(&out, "a[i]").ends_with("proved"), "{out}");
-    assert!(site_line(&out, "a[j]").contains("checked"), "{out}");
+    // `h & 7` is a number of its own in `0..=7` (#3105) and `h > 3` holds
+    // of `h == 2387`, so the arm `16` is never taken. The join of a `16` arm
+    // the walk cannot rule out stays checked: the test program
+    // `a_mask_or_a_shift_inside_a_value_is_a_number_the_walk_bounds`.
+    assert!(site_line(&out, "a[j]").ends_with("proved"), "{out}");
     assert!(site_line(&out, "a[k]").ends_with("proved"), "{out}");
 }
 
