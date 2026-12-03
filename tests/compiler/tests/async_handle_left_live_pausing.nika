@@ -1,0 +1,16 @@
+// A child handle nothing names, left live, that pauses, is waited for at its
+// group's end (Part I 8.1.2, ADR-async-v7 D11, #986): it runs to its end
+// before `main` ends. `main` prints before the child starts, so the output
+// has one order at every user-parallelism setting.
+use std::time
+
+fn slow(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	println(f"slow {n}")
+	return n
+}
+
+fn main() throws {
+	println("main")
+	async(handle) fn { slow(2) }
+}

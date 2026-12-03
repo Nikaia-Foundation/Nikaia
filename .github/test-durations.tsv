@@ -1,0 +1,3 @@
+# The measured time of each test of a CI shard, in milliseconds: the
+# mean over the logs `nikaia run scripts/shards.nika -- record` read.
+# Written by that command; `pick` deals the shards by it (#2477).

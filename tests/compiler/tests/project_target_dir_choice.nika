@@ -59,10 +59,19 @@ fn main() throws {
 	println(f"in the cache's rlib tree: {in_rlib}")
 	println(f"this project recorded: {there(f"{rlib}/.nikaia-projects")}")
 
-	// A project whose root is gone left its program in the shared tree.
-	process::run("mkdir", ["-p", f"{rlib}/debug/deps", f"{rlib}/debug/build/gone_deadbeef/1"])
+	// A project whose root is gone left its program in the shared tree. The tree's
+	// place comes from the shim, outside the program: it is checked and joined
+	// under the scratch root, so no argument of `process::run` starts with it
+	// (ADR-raw-sinks-1 D18).
+	let below = rlib.strip_prefix(f"{at}/") ?? ""
+	if !process::is_operand(below) || below.len() == 0 {
+		eprintln("the shared tree is not below the scratch directory")
+		process::exit(2)
+	}
+	let tree = tmp.join(below).path().to_text()
+	process::run("mkdir", ["-p", f"{tree}/debug/deps", f"{tree}/debug/build/gone_deadbeef/1"])
 	process::run("sh", ["-c", f"echo {at}/no-such-project > {rlib}/.nikaia-projects/deadbeef"])
-	process::run("touch", [f"{rlib}/debug/deps/libgone_deadbeef.rlib", f"{rlib}/debug/gone-deadbeef", f"{rlib}/debug/deps/liblive_cafe.rlib"])
+	process::run("touch", [f"{tree}/debug/deps/libgone_deadbeef.rlib", f"{tree}/debug/gone-deadbeef", f"{tree}/debug/deps/liblive_cafe.rlib"])
 	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	recorded(log)
 	println(f"gone project's library: {there(f"{rlib}/debug/deps/libgone_deadbeef.rlib")}")

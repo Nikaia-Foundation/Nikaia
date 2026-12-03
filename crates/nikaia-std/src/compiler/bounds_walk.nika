@@ -6997,7 +6997,7 @@ fn bounding_past_loop(
 	bounding_stmt(walk, stmt, facts, context, program, words, ask)
 	let past = bounding_mark(walk, facts, bound)
 	let skipped = walk.past_skipped
-	let trial = if bounding_loops_after(block, from + 1) >= 3 { 1 } else { 0 }
+	let trial = if bounding_past_trial(block, from + 1) { 1 } else { 0 }
 	walk.past_trial += trial
 	let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
 	walk.past_trial -= trial
@@ -7113,20 +7113,38 @@ fn bounding_past_loop(
 	return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
 }
 
-/// **How many loops stand in a row in `block` from `from` on**, among its own
-/// statements: a walk past a loop is a trial (#2918) only where three or more
-/// follow, since fewer cost 2^2 walks at most and the trial's third walk costs
-/// more than they do.
-fn bounding_loops_after(block: ref Block, from: i64) -> i64 {
-	let mut count = 0
+/// **Whether a walk past a loop is a trial** (#2918): where three or more
+/// loops follow it in `block` from `from` on, among its own statements, or
+/// six or more counting the loops in their bodies. Fewer cost 2^2 walks at
+/// most and the trial's third walk costs more than they do; but a loop whose
+/// body holds loops of its own searches each of their invariants again on
+/// every walk outside a trial (`logic_lia.nika`'s `lg_contradictory_at`,
+/// whose last loop holds ten, walked 7246 times where every walk past a loop
+/// was a trial walked 1005).
+fn bounding_past_trial(block: ref Block, from: i64) -> bool {
+	let (own, all) = bounding_loops_after(block, from)
+	return own >= 3 || all >= 6
+}
+
+/// **How many loops follow in `block` from `from` on**: among its own
+/// statements, and with the loops in their bodies, those loops' bodies and so on.
+fn bounding_loops_after(block: ref Block, from: i64) -> (i64, i64) {
+	let mut own = 0
+	let mut all = 0
 	for stmt in block.stmts[from..] {
 		match stmt.node {
-			Stmt::For { .. } => { count += 1 },
-			Stmt::While { .. } => { count += 1 },
+			Stmt::For { body, .. } => {
+				own += 1
+				all += 1 + bounding_loops_after(body, 0).1
+			},
+			Stmt::While { body, .. } => {
+				own += 1
+				all += 1 + bounding_loops_after(body, 0).1
+			},
 			else => {},
 		}
 	}
-	return count
+	return (own, all)
 }
 
 /// **The statements after a loop, as the walk that stands walks them**
