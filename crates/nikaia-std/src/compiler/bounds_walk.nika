@@ -6854,9 +6854,10 @@ fn bounding_past_loop(
 	bounding_stmt(walk, stmt, facts, context, program, words, ask)
 	let past = bounding_mark(walk, facts, bound)
 	let skipped = walk.past_skipped
-	walk.past_trial += 1
+	let trial = if bounding_loops_after(block, from + 1) >= 3 { 1 } else { 0 }
+	walk.past_trial += trial
 	let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
-	walk.past_trial -= 1
+	walk.past_trial -= trial
 	let plain_whole = walk.past_skipped == skipped
 	if walk.open == past.open || walk.settled_loops.contains(start) {
 		return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
@@ -6932,9 +6933,9 @@ fn bounding_past_loop(
 			bounding_loop_left(walk, facts, invariant.guesses, changed)
 			let base = bounding_mark(walk, facts, bound)
 			let skipped_again = walk.past_skipped
-			walk.past_trial += 1
+			walk.past_trial += trial
 			let again = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
-			walk.past_trial -= 1
+			walk.past_trial -= trial
 			if bounding_proven_count(walk.proven) > bounding_proven_count(end.proven) {
 				let whole = bounding_past_whole(
 					walk,
@@ -6957,6 +6958,22 @@ fn bounding_past_loop(
 	}
 	bounding_back(walk, facts, bound, end)
 	return bounding_past_whole(walk, block, from, facts, bound, past, leaves, plain_whole, context, program, words, ask)
+}
+
+/// **How many loops stand in a row in `block` from `from` on**, among its own
+/// statements: a walk past a loop is a trial (#2918) only where three or more
+/// follow, since fewer cost 2^2 walks at most and the trial's third walk costs
+/// more than they do.
+fn bounding_loops_after(block: ref Block, from: i64) -> i64 {
+	let mut count = 0
+	for stmt in block.stmts[from..] {
+		match stmt.node {
+			Stmt::For { .. } => { count += 1 },
+			Stmt::While { .. } => { count += 1 },
+			else => {},
+		}
+	}
+	return count
 }
 
 /// **The statements after a loop, as the walk that stands walks them**

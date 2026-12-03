@@ -4078,9 +4078,10 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
     bounding_stmt(walk, stmt, facts, context, program, words, &mut &mut *ask);
     let past = bounding_mark(&walk, &facts, &bound);
     let skipped = walk.past_skipped;
-    walk.past_trial += 1;
+    let trial: i64 = if bounding_loops_after(block, from + 1) >= 3 { 1 } else { 0 };
+    walk.past_trial += trial;
     let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, &mut &mut *ask);
-    walk.past_trial -= 1;
+    walk.past_trial -= trial;
     let plain_whole = walk.past_skipped == skipped;
     if walk.open == past.open || walk.settled_loops.contains(&start) { return bounding_past_whole(walk, block, from, facts, bound, &past, leaves, plain_whole, context, program, words, &mut &mut *ask); }
     let changed = bounding_loop_changed(stmt, context, words);
@@ -4121,9 +4122,9 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
             bounding_loop_left(&walk, facts, &invariant.guesses, &changed);
             let base = bounding_mark(&walk, &facts, &bound);
             let skipped_again = walk.past_skipped;
-            walk.past_trial += 1;
+            walk.past_trial += trial;
             let again = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, &mut &mut *ask);
-            walk.past_trial -= 1;
+            walk.past_trial -= trial;
             if bounding_proven_count(&walk.proven) > bounding_proven_count(&end.proven) {
                 let whole = ({ let __nikaia_arg7 = walk.past_skipped == skipped_again; bounding_past_whole(walk, block, from, facts, bound, &base, again, __nikaia_arg7, context, program, words, &mut &mut *ask) });
                 bounding_loop_found(walk, start, &invariant);
@@ -4133,6 +4134,18 @@ pub(crate) fn bounding_past_loop(walk: &mut BoundsWalk, block: &Block, from: i64
     }
     bounding_back(walk, facts, bound, &end);
     bounding_past_whole(walk, block, from, facts, bound, &past, leaves, plain_whole, context, program, words, &mut &mut *ask)
+}
+
+pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> i64 {
+    let mut count: i64 = 0;
+    for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
+        match &stmt.node {
+            Stmt::For { .. } => { count += 1; },
+            Stmt::While { .. } => { count += 1; },
+            _ => { },
+        }
+    }
+    count
 }
 
 #[allow(clippy::too_many_arguments)]
