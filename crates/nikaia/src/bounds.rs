@@ -165,6 +165,31 @@ pub fn proven_kept(
     (*question == question_of(parsed, beside, facts, ledgers)).then(|| proven.clone())
 }
 
+/// **The report's proof, kept for the lowering after it** (#3114): the
+/// ledger's answer where it answered this question ([`proven_kept`]), else a
+/// walk through loops whose answer replaces the ledger's, so the lowering,
+/// which asks what the report asked, takes it ([`proven_taken`]) rather than
+/// walking the unit a third time. The ledger's check types a `String`
+/// parameter before `keeps` is inferred, so a parameter `keeps` moves in is
+/// a view there and owned here, and its question differs.
+pub fn proven_kept_or_walked(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) -> Proven {
+    if let Some(kept) = proven_kept(parsed, beside, facts, ledgers) {
+        return kept;
+    }
+    let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
+    let question = question_of(parsed, beside, facts, ledgers);
+    if let Ok(mut kept) = LEDGER_PROOFS.lock() {
+        kept.get_or_insert_with(HashMap::new)
+            .insert(unit_of(parsed), (question, out.clone()));
+    }
+    out
+}
+
 /// A unit by its items, whose addresses the proof's counters are keyed by.
 fn unit_of(parsed: &Parsed) -> usize {
     parsed.program.items.as_ptr() as usize
