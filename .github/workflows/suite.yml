@@ -69,8 +69,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      # **The newest stable, not the image's** (cache misses of 2026-12-03):
+      # `rustup show` keeps whatever stable the image carries, and while a
+      # new image rolls out the runners alternate between two (run
+      # 47139982156 on 1.100.1, the next, 47145240661, on 1.100.0). The
+      # incremental tree is keyed on `rustc -V` (#2614), so each switch
+      # found no tree and compiled cold (5:38 against 1:03). Updating the
+      # channel makes every build use the same stable; a shard on an older
+      # image installs the build's version below (#2116).
       - name: Install the toolchain the repository names
-        run: rustup show
+        run: |
+          rustup update stable --no-self-update
+          rustup show
 
       # The runner's `rustc -V` as a key part, named before the first cache
       # is restored: the build below and the program std are keyed on it.
