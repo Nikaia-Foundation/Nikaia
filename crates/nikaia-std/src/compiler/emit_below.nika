@@ -304,6 +304,18 @@ impl EmitState {
         return found.clone()
     }
 
+    /// **Whether a door on this lock skips the notification** (ADR-281 D39):
+    /// a lock a named slot holds that no `wait_until` can see. A task's or a
+    /// branch's body is written with a scope of its own, which names no
+    /// function: its names are still the enclosing function's slots.
+    fn quiet_lock(ref self, world: ref EmitWorld, walk: ref EmitWalk, scope: ref EmitScope, lock: ref Expr) -> bool {
+        let function = if scope.function != "" { scope.function.clone() } else { walk.keep_function.clone() }
+        return match lock {
+            Expr::Variable(name, _) => self.quiet.contains(f"{function}::{emit_text(world, name)}"),
+            else => false,
+        }
+    }
+
     /// Whether any of the expressions can fail where the branch is.
     fn emit_any_can_fail(ref self, world: ref EmitWorld, statement: i64, all: ref Vec[Expr]) -> bool {
         for each in all {

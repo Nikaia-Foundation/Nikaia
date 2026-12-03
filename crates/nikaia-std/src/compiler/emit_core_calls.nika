@@ -2515,6 +2515,15 @@ impl EmitState {
             if name == "update" && self.facts.copied_doors.contains(on_node) {
                 out.push("_copied")
             }
+            // **A door no `wait_until` can see** (ADR-281 D39) skips the
+            // notification, so only a lock somebody waits on pays for it.
+            let quiet = match receiver {
+                null => false,
+                on => (name == "set" || name == "update") && self.quiet_lock(world, walk, scope, on),
+            }
+            if quiet {
+                out.push("_quiet")
+            }
             // **A `close()` that does not pause** (#1317): the value's cleanup
             // says `sync`, and the runtime runs it without an `.await`.
             let closes = self.facts.method_callees[on_node]?.clone() ?? ""
