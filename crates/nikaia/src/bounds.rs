@@ -213,6 +213,24 @@ fn question_of(
         let _ = write!(files, " {}", unit_of(other));
     }
     let mut read = Digest(std::hash::DefaultHasher::new());
+    // **A `String` receiver asks as a `str` one where every ledger reads the
+    // two alike** (#3114): the ledger's check types a `String` parameter
+    // before `keeps` is inferred, a view there and owned in the lowering's.
+    let alike = text_twins_alike(ledgers);
+    let receivers: Vec<(&i64, &str)> = facts
+        .std_receivers
+        .iter()
+        .map(|(at, ty)| {
+            (
+                at,
+                if alike && ty == "String" {
+                    "str"
+                } else {
+                    ty.as_str()
+                },
+            )
+        })
+        .collect();
     let _ = write!(
         read,
         "{:?}",
@@ -221,7 +239,7 @@ fn question_of(
                 &facts.std_lengths,
                 &facts.sized_lengths,
                 &facts.char_codes,
-                &facts.std_receivers,
+                &receivers,
                 &facts.simd_loads,
                 &facts.shifts,
                 &facts.divisions,
@@ -247,6 +265,23 @@ fn question_of(
         .into_iter()
         .chain(ledgers.iter().map(|ledger| ledger_digest(ledger)))
         .collect()
+}
+
+/// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
+/// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
+/// once), and no ledger before it, which would answer first, names either.
+fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
+    use nikaia_std::compiler::bounds_matched::{bm_names_text, bm_text_twins_agree};
+    static STD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let Some((last, before)) = ledgers.split_last() else {
+        return true;
+    };
+    let agree = if std::ptr::eq(*last, crate::contracts::std_ledger()) {
+        *STD.get_or_init(|| bm_text_twins_agree(last))
+    } else {
+        bm_text_twins_agree(last)
+    };
+    agree && !before.iter().any(|ledger| bm_names_text(ledger))
 }
 
 /// What [`question_of`] reads of one ledger; `std`'s, the same in every

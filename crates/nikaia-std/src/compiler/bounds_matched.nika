@@ -375,6 +375,63 @@ fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[St
     return out
 }
 
+/// **Whether every `String` method of `ledger` reads, to the walk, as its
+/// `str` twin** (#3114): the same `ensures`, `requires` and `ensures_each`
+/// over the same parameters and options, which is all `bm_ensured`,
+/// `bm_collected`, `bm_required` and `bm_each` read of an entry; one
+/// without a twin reads nothing. Then a receiver the checker names
+/// `String` asks what one it names `str` asks: a `String` parameter is a
+/// view before `keeps` moves it in, and owned after (ADR-361 D16's
+/// hand-over compares the two).
+pub fn bm_text_twins_agree(ledger: ref Ledger) -> bool {
+    for (key, contract) in ledger.functions {
+        let method = key.strip_prefix("String::") ?? continue
+        let found = ledger.functions.get(f"str::{method}")
+        if found == null {
+            if contract.ensures.len() > 0 || contract.requires.len() > 0 || contract.ensures_each.len() > 0 {
+                return false
+            }
+            continue
+        }
+        let twin = found ?? continue
+        if contract.ensures != twin.ensures || contract.requires != twin.requires || contract.ensures_each != twin.ensures_each {
+            return false
+        }
+        if bm_read_params(contract) != bm_read_params(twin) {
+            return false
+        }
+    }
+    return true
+}
+
+/// Whether `ledger` has an entry of a `String` or a `str` method: beside
+/// `std`'s, which answers after it, one would read before its twin there.
+pub fn bm_names_text(ledger: ref Ledger) -> bool {
+    for (key, _) in ledger.functions {
+        if key.starts_with("String::") || key.starts_with("str::") {
+            return true
+        }
+    }
+    return false
+}
+
+/// An entry's parameters but its receiver, each with whether it is a
+/// `char`, and its options, as the readers above take them.
+fn bm_read_params(contract: ref FnContract) -> (Vec[(String, bool)], Vec[(String, String)]) {
+    let mut params: Vec[(String, bool)] = []
+    let mut options: Vec[(String, String)] = []
+    let signature = contract.signature ?? return (params, options)
+    for (name, ty) in signature.params {
+        if name != "self" {
+            params.push((name.clone(), bm_char(ty)))
+        }
+    }
+    for option in signature.config {
+        options.push((option.name.clone(), option.default.clone()))
+    }
+    return (params, options)
+}
+
 /// **The free functions the ledgers describe that a call names by one
 /// word** (`println`), each with its parameters, `true` where one is `mut`:
 /// only such a parameter changes what it is handed (ADR-094 D3), so a field
