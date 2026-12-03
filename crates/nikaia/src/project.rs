@@ -1335,6 +1335,7 @@ fn with_lower_host<R>(
         raw_path_checks: RefCell::new(BTreeMap::new()),
         unit_facts: RefCell::new(BTreeMap::new()),
         ahead: RefCell::new(BTreeMap::new()),
+        ahead_own: RefCell::new(BTreeMap::new()),
         explained: RefCell::new(BTreeMap::new()),
         published: RefCell::new(BTreeMap::new()),
         proofs: RefCell::new(None),
@@ -1392,6 +1393,10 @@ struct LowerHost<'a> {
     /// by their place: what each check gave and said, until `check_unit`
     /// says it in the program's order.
     ahead: RefCell<BTreeMap<usize, (Result<String>, std::string::String)>>,
+    /// The package's own units `check_ahead` checked on every core (#3112):
+    /// what each check gave, said and found, until `check_unit` says it and
+    /// keeps its facts in the program's order.
+    ahead_own: RefCell<OwnAhead>,
     /// What `--bounds` checked of each own unit (#727), by its place: the
     /// unit's check where it asked what the build asks.
     explained: RefCell<BTreeMap<usize, check::Checked>>,
@@ -1402,6 +1407,17 @@ struct LowerHost<'a> {
     pending: RefCell<Option<PendingRecord>>,
     failed: RefCell<Option<anyhow::Error>>,
 }
+
+/// An own unit checked ahead, by its place: what its check gave, what it
+/// said, and its facts (#3112).
+type OwnAhead = BTreeMap<
+    usize,
+    (
+        Result<String>,
+        std::string::String,
+        Option<check::CheckFacts>,
+    ),
+>;
 
 /// **A cache entry held until the `nikaia.proofs` its key names is
 /// written** (ADR-270 D4, D22, #2446). The committed proofs are in the key,
@@ -1555,6 +1571,20 @@ fn check_unit_of(
 }
 
 impl LowerHost<'_> {
+    /// **The check `--bounds` ran of own unit `at`, where it is this one**
+    /// (#727): it asked what the build asks where the facts are reusable (no
+    /// module, no contract that moved, the promises the contracts) and the
+    /// library `std`'s.
+    fn before_of(&self, at: usize, keep: bool, foreign: &Foreign) -> Option<check::Checked> {
+        match keep
+            && foreign.descriptions.functions.is_empty()
+            && foreign.descriptions.types.is_empty()
+        {
+            true => self.explained.borrow_mut().remove(&at),
+            false => None,
+        }
+    }
+
     /// The artifacts `made` is stored as in the cache.
     fn artifacts_of(&self, made: &project_lower::ProjectLowerArtifacts) -> Artifacts {
         let lost: Vec<&str> = made
@@ -2122,43 +2152,46 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             tested: &checking.tested,
         };
         let lsp = diagnostics::is_collecting();
-        let mut facts = None;
         let keep = checking.facts_reusable && unit.package.is_none();
-        // **The check `--bounds` ran is this one** (#727) where it asked
-        // what this asks: the facts reusable (no module, no contract that
-        // moved, the promises the contracts) and the library `std`'s.
-        let before = match keep
-            && foreign.descriptions.functions.is_empty()
-            && foreign.descriptions.types.is_empty()
-        {
-            true => self.explained.borrow_mut().remove(&at),
-            false => None,
+        // **Checked ahead** (#3112): said now, in the program's order; its
+        // facts kept below as a unit checked here keeps them.
+        let ahead = self.ahead_own.borrow_mut().remove(&at);
+        let (checked, facts) = match ahead {
+            Some((checked, said, facts)) => {
+                say(&said);
+                (checked, facts)
+            }
+            None => {
+                let mut facts = None;
+                let before = self.before_of(at, keep, foreign);
+                // **The prover's recorded answers** ([ADR-270](../../docs/specification/adr/adr-270.md)
+                // D4, D21, #448): open since the program was read, while it is
+                // checked and lowered, and written back beside `nikaia.contracts`
+                // after.
+                let book = self
+                    .book
+                    .borrow_mut()
+                    .take()
+                    .expect("the program is read first");
+                // **`nikaia lsp` asks where a name is declared** (#1396): every
+                // unit's facts, a refused unit's too, kept apart from the emitter's.
+                let (checked, book) = crate::proofs::with_book(book, || {
+                    check_unit_of(
+                        unit,
+                        &program,
+                        checking,
+                        around,
+                        settings,
+                        // Asked of every unit: the calls `raw-sinks = "warn"`
+                        // checks where they run are read off them (ADR-raw-sinks-1 D7).
+                        Some(&mut facts),
+                        before,
+                    )
+                });
+                *self.book.borrow_mut() = Some(book);
+                (checked, facts)
+            }
         };
-        // **The prover's recorded answers** ([ADR-270](../../docs/specification/adr/adr-270.md)
-        // D4, D21, #448): open since the program was read, while it is
-        // checked and lowered, and written back beside `nikaia.contracts`
-        // after.
-        let book = self
-            .book
-            .borrow_mut()
-            .take()
-            .expect("the program is read first");
-        // **`nikaia lsp` asks where a name is declared** (#1396): every
-        // unit's facts, a refused unit's too, kept apart from the emitter's.
-        let (checked, book) = crate::proofs::with_book(book, || {
-            check_unit_of(
-                unit,
-                &program,
-                checking,
-                around,
-                settings,
-                // Asked of every unit: the calls `raw-sinks = "warn"`
-                // checks where they run are read off them (ADR-raw-sinks-1 D7).
-                Some(&mut facts),
-                before,
-            )
-        });
-        *self.book.borrow_mut() = Some(book);
         if lsp && let Some(facts) = &facts {
             self.unit_facts.borrow_mut().insert(at, facts.clone());
         }
@@ -2228,7 +2261,65 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             tested: &checking.tested,
         };
         let program = &*program;
-        // A dependency's unit only: its own package's book answers it
+        // **The package's own units**, on every core with the build's book
+        // open on each worker (#3112): what a worker found is added to the
+        // book after, in the units' order, and each unit's facts wait for
+        // `check_unit`.
+        let own: Vec<usize> = ats
+            .iter()
+            .map(|at| *at as usize)
+            .filter(|at| {
+                program
+                    .units
+                    .get(*at)
+                    .is_some_and(|unit| unit.package.is_none())
+            })
+            .collect();
+        if !own.is_empty() {
+            let befores: Vec<std::sync::Mutex<Option<check::Checked>>> = own
+                .iter()
+                .map(|at| {
+                    let keep = checking.facts_reusable;
+                    std::sync::Mutex::new(self.before_of(*at, keep, foreign))
+                })
+                .collect();
+            let mut order: Vec<usize> = (0..own.len()).collect();
+            order.sort_by_key(|k| {
+                std::cmp::Reverse(program.units[own[*k]].parsed.program.items.len())
+            });
+            let book = self
+                .book
+                .borrow_mut()
+                .take()
+                .expect("the program is read first");
+            let (done, book) = crate::proofs::with_book(book, || {
+                crate::proofs::in_parallel(&order, None, |k| {
+                    let unit = &program.units[own[k]];
+                    let before = befores[k]
+                        .lock()
+                        .map(|mut held| held.take())
+                        .unwrap_or(None);
+                    let mut facts = None;
+                    let (checked, said) = said_aside(|| {
+                        check_unit_of(
+                            unit,
+                            program,
+                            checking,
+                            around,
+                            settings,
+                            Some(&mut facts),
+                            before,
+                        )
+                    });
+                    (checked, said, facts)
+                })
+            });
+            *self.book.borrow_mut() = Some(book);
+            self.ahead_own
+                .borrow_mut()
+                .extend(own.into_iter().zip(done));
+        }
+        // A dependency's unit: its own package's book answers it
         // (ADR-270 D23, `proofs::for_unit`), so the workers need none of the
         // build's, and it keeps no facts.
         let ats: Vec<usize> = ats
@@ -2997,6 +3088,18 @@ pub fn explain_keeping(
     let kinds = want.kinds();
     let mut newly = check::Newly::new();
     newly.keepers = program.keepers.clone();
+    // **Each unit's tethers ahead, on every core** (#3112): a unit's report
+    // reads the program and its own walk and nothing another unit's report
+    // wrote, so the units are walked in parallel and printed in their order.
+    let tethers = match kinds.iter().any(|kind| kind == "tethers") {
+        true => {
+            let mut order: Vec<usize> = (0..program.units.len()).collect();
+            order
+                .sort_by_key(|at| std::cmp::Reverse(program.units[*at].parsed.program.items.len()));
+            crate::proofs::in_parallel(&order, None, |at| tethers_report(program, reads, at))
+        }
+        false => Vec::new(),
+    };
     let host = ExplainHost {
         program,
         settings,
@@ -3004,6 +3107,7 @@ pub fn explain_keeping(
         library: crate::contracts::std_ledger(),
         newly,
         kept: RefCell::new(BTreeMap::new()),
+        tethers,
     };
     // A failed write of the report is an error (ADR-392).
     project_check::project_check_explain(&host, want.comptime, &kinds)
@@ -3023,25 +3127,47 @@ struct ExplainHost<'a> {
     newly: check::Newly,
     /// What `--bounds` checked of each own unit, for the build (#727).
     kept: RefCell<BTreeMap<usize, check::Checked>>,
+    /// Each unit's `--tethers` report, made ahead in parallel (#3112).
+    tethers: Vec<String>,
+}
+
+/// The check's walk of unit `at`, the other units beside it.
+fn propagation_of(
+    program: &modules::Program,
+    reads: &assets::Reads,
+    at: usize,
+) -> crate::check::CheckFacts {
+    crate::check::propagation_against(
+        &program.units[at].parsed,
+        &program
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .map(|(_, other)| &other.parsed)
+            .collect::<Vec<_>>(),
+        &program.contracts,
+        &program.described,
+        reads,
+    )
+}
+
+/// `--tethers` of unit `at`: what the analysis solved, then each give and
+/// each reuse the check's walk narrated (ADR-text-reuse-1 D5, #2514).
+fn tethers_report(program: &modules::Program, reads: &assets::Reads, at: usize) -> String {
+    let unit = &program.units[at];
+    crate::contracts::tether::report(&unit.parsed, &program.contracts)
+        + &nikaia_std::compiler::tether::reuses_report(
+            &propagation_of(program, reads, at).narrated,
+            &unit.source,
+            &unit.path.display().to_text(),
+        )
 }
 
 impl ExplainHost<'_> {
     /// The check's walk of unit `at`, the other units beside it.
     fn propagation(&self, at: usize) -> crate::check::CheckFacts {
-        let program = self.program;
-        crate::check::propagation_against(
-            &program.units[at].parsed,
-            &program
-                .units
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, other)| &other.parsed)
-                .collect::<Vec<_>>(),
-            &program.contracts,
-            &program.described,
-            self.reads,
-        )
+        propagation_of(self.program, self.reads, at)
     }
 }
 
@@ -3102,16 +3228,8 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
             ),
-            // Then each give and each reuse the check's walk narrated
-            // (ADR-text-reuse-1 D5, #2514).
-            "tethers" => {
-                crate::contracts::tether::report(&unit.parsed, &program.contracts)
-                    + &nikaia_std::compiler::tether::reuses_report(
-                        &self.propagation(at as usize).narrated,
-                        &unit.source,
-                        &unit.path.display().to_text(),
-                    )
-            }
+            // Made ahead, on every core (#3112).
+            "tethers" => self.tethers[at as usize].clone(),
             "asserts" => crate::check::claims_report(
                 &unit.parsed,
                 &unit.source,
