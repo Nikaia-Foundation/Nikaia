@@ -76,7 +76,7 @@ pub(crate) fn child_exprs_of(expr: &Expr) -> Vec<&Expr> {
             let value = nikaia_std::boxed::open(value);
             if value.is_some() { out.push(match value { Some(__nikaia_value) => __nikaia_value, None => return out }); }
         },
-        Expr::Select(arms, _) => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(select_value(arm)); } },
+        Expr::Select(arms, _, _, _, _, _) => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(select_value(arm)); } },
         _ => { },
     }
     out
@@ -111,7 +111,7 @@ pub(crate) fn blocks_of_expr(expr: &Expr) -> Vec<&Block> {
             if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out }); }
         },
         Expr::TryCatch { handler, .. } => { out.push(handler); },
-        Expr::Select(arms, _) => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(select_body(arm)); } },
+        Expr::Select(arms, _, _, _, _, _) => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(select_body(arm)); } },
         _ => { },
     }
     for child in child_exprs_of(expr) { for block in blocks_of_expr(child) { out.push(block); } }

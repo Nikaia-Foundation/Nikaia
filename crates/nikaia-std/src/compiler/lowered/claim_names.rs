@@ -97,7 +97,7 @@ pub(crate) fn collect_names(expr: &Expr, words: &winnow_grammar::InternerContext
             for field in fields.iter() { collect_maybe((field.value).as_ref(), words, &mut &mut *holes_of, names); }
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); collect_maybe((value).as_ref(), words, &mut &mut *holes_of, names); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { collect_names(&arm.value, words, &mut &mut *holes_of, names); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { collect_names(&arm.value, words, &mut &mut *holes_of, names); } },
         _ => { },
     }
 }

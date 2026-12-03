@@ -110,6 +110,17 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {
+        let edit = select_rewritten(world, whole, arms);
+        let mut help: String = String::from("Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win.");
+        if edit.is_some() { help = format!("{} `nikaia fix --only NK2126` makes the edit.", help); } else { help = format!("{} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`.", help); }
+        let mut warned = check_refusal("NK2126", span, String::from("`select` is replaced by `async(race)`, which races each statement as a task."), vec![String::from("A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten.")], Some(help));
+        warned.severity = CheckSeverity::Warning;
+        warned.edit = edit;
+        self.findings.push(warned);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_task_with_nothing_beside_it(&mut self, span: &Span, why: &str) { self.findings.push(check_refusal("NK2110", span, format!("This `async` starts a task with nothing beside it: {}.", why), vec![String::from("A task runs beside the code between its start and its wait point; here that is nothing, so it would only be waited for.")], Some(String::from("Remove the word `async`: the expression runs on the main line with the same value.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -266,6 +277,44 @@ pub(crate) fn overlap_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     }
     also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: String::from(")") });
     Some(CheckEdit { span: Span { start: at.start, end: first.start }, text: String::from("(async "), also })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm]) -> Option<CheckEdit> {
+    if arms.len() < 2 { return None; }
+    let at = match world.here.spans.get(&id_of(whole)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut gives = 0;
+    let mut drops = 0;
+    let mut also: Vec<CheckEditPart> = vec![];
+    for arm in arms.iter() {
+        match &arm.value {
+            Expr::Call { .. } => { },
+            Expr::MethodCall { .. } => { },
+            _ => { return None; },
+        }
+        let read = match world.here.spans.get(&id_of(&arm.value)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if arm.body.stmts.is_empty() { drops += 1; } else if select_gives_its_binding(world, arm) { gives += 1; } else { return None; }
+        if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end { return None; }
+        if read.start > arm.at { also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: String::from("") }); }
+        if arm.end > read.end { also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: String::from("") }); }
+    }
+    if gives > 0 && drops > 0 { return None; }
+    Some(CheckEdit { span: Span { start: at.start, end: at.start + u32::try_from("select".len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, text: String::from("async(race)"), also })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn select_gives_its_binding(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arm: &SelectArm) -> bool {
+    let name = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if arm.body.stmts.len() != 1 { return false; }
+    match &unsafe { nikaia_std::proven::read(&arm.body.stmts, (0) as usize) }.node {
+        Stmt::Expr(value) => match value {
+            Expr::Variable(named, _) => { let named = *named; world.words.resolve(named) == world.words.resolve(name) },
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

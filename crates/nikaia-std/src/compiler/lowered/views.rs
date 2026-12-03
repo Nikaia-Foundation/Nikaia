@@ -1178,7 +1178,7 @@ pub(crate) fn mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, node
         Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
         Expr::Overlap(block, _) => block_mentions(unit, asked, here, block),
         Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
-        Expr::Select(arms, _) => select_mentions(unit, asked, here, arms),
+        Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
         Expr::TryCatch { expr, handler, .. } => { let expr = nikaia_std::boxed::open(expr); mentions(unit, asked, here, expr) || block_mentions(unit, asked, here, handler) },
         Expr::Break(_) => false,
         Expr::Continue(_) => false,
@@ -1352,7 +1352,7 @@ pub(crate) fn descend(unit: &Unit, asked: &Asked<'_, '_, '_>, node: &Expr, span:
         Expr::Unsafe(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::Overlap(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::Closure { body, .. } => { walk_block(unit, asked, body, false, &mut &mut *own_buffer, here); },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { stores(unit, asked, &arm.value, span, &mut &mut *own_buffer, here); }
             for arm in arms.iter() { walk_block(unit, asked, &arm.body, false, &mut &mut *own_buffer, here); }
         },
@@ -1698,7 +1698,7 @@ pub(crate) fn rsrc_eval_node(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here
         Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); rsrc_if(unit, asked, here, known, &mut &mut *own_buffer, cond, then_branch, (else_branch).as_ref(), flow) },
         Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); rsrc_match(unit, asked, here, known, &mut &mut *own_buffer, value, arms, flow) },
         Expr::Closure { body, .. } => rsrc_closure(unit, asked, here, known, &mut &mut *own_buffer, body, flow),
-        Expr::Select(arms, _) => rsrc_select(unit, asked, here, known, &mut &mut *own_buffer, arms, flow),
+        Expr::Select(arms, _, _, _, _, _) => rsrc_select(unit, asked, here, known, &mut &mut *own_buffer, arms, flow),
         Expr::TryCatch { expr, handler, .. } => { let expr = nikaia_std::boxed::open(expr); rsrc_both_blocks(unit, asked, here, known, &mut &mut *own_buffer, expr, handler, flow) },
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); rsrc_task(unit, asked, here, known, &mut &mut *own_buffer, body, flow) },
         Expr::Break(_) => rsrc_none(),

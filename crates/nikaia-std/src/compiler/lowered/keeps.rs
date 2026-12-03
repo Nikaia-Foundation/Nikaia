@@ -405,7 +405,7 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
             if !context.returns_a_view { hand_over_maybe((value).as_ref(), interner, &mut &mut *holes_of, context, own, library, walk); }
             keeps_maybe((value).as_ref(), interner, &mut &mut *holes_of, context, own, library, walk);
         },
-        Expr::Select(arms, _) => { for arm in arms.iter() { keeps_expression(&arm.value, interner, &mut &mut *holes_of, context, own, library, walk); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { keeps_expression(&arm.value, interner, &mut &mut *holes_of, context, own, library, walk); } },
         _ => { },
     }
 }
@@ -449,7 +449,7 @@ pub(crate) fn keeps_blocks_in(expr: &Expr, interner: &winnow_grammar::InternerCo
             keeps_block(handler, interner, &mut &mut *holes_of, context, own, library, walk);
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { keeps_blocks_in(&arm.body, interner, &mut &mut *holes_of, context, own, library, walk); } },
-        Expr::Select(arms, _) => { for arm in arms.iter() { keeps_block(&arm.body, interner, &mut &mut *holes_of, context, own, library, walk); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { keeps_block(&arm.body, interner, &mut &mut *holes_of, context, own, library, walk); } },
         _ => { },
     }
 }

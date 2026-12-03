@@ -1030,6 +1030,12 @@ impl Full for crate::task::TimedOut {
     }
 }
 
+impl Full for crate::task::AllFailed {
+    fn full(&self) -> crate::block::Text {
+        long_head(&self.to_string(), BELOW_SITE)
+    }
+}
+
 impl Full for crate::task::Abandoned {
     fn full(&self) -> crate::block::Text {
         long_head(&self.to_string(), BELOW_SITE)

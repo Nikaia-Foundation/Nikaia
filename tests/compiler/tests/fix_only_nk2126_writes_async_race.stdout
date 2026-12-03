@@ -1,0 +1,33 @@
+--only NK2126: TMP/main.nika:10: NK2126: replaced `select` with `async(race)`
+TMP/main.nika:11: NK2126: deleted `v = `
+TMP/main.nika:11: NK2126: deleted ` => { v }`
+TMP/main.nika:12: NK2126: deleted `w = `
+TMP/main.nika:12: NK2126: deleted ` => { w }`
+TMP/main.nika:15: NK2126: replaced `select` with `async(race)`
+TMP/main.nika:16: NK2126: deleted `_ = `
+TMP/main.nika:16: NK2126: deleted ` => {}`
+TMP/main.nika:17: NK2126: deleted `_ = `
+TMP/main.nika:17: NK2126: deleted ` => {}`
+fn a() -> i64 {
+    return 1
+}
+
+fn b() -> i64 {
+    return 2
+}
+
+fn main() throws {
+    let x = async(race) {
+        a()
+        b()
+    }
+    println(f"x {x}")
+    async(race) {
+        a()
+        b()
+    }
+    select {
+        v = a() => { println(f"a {v}") }
+        _ = b() => {}
+    }
+}

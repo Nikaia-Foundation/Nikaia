@@ -176,6 +176,25 @@ impl CheckState {
         self.findings.push(warned)
     }
 
+    /// **`NK2126` (warning): a `select`** (ADR-async-v7 D44). Where every
+    /// arm is a call whose value the block gives (`x = a() => { x }`) or
+    /// drops (`_ = a() => {}`), the edit writes `async(race) { a()  b() }`;
+    /// where an arm binds its value for a body of its own, a warning without
+    /// one.
+    fn a_select_replaced(ref mut self, world: ref CheckWorld, whole: ref Expr, arms: ref Vec[SelectArm], span: ref Span) sync {
+        let edit = select_rewritten(world, whole, arms)
+        let mut help: String = "Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win."
+        if edit != null {
+            help = f"{help} `nikaia fix --only NK2126` makes the edit."
+        } else {
+            help = f"{help} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`."
+        }
+        let mut warned = check_refusal("NK2126", span, "`select` is replaced by `async(race)`, which races each statement as a task.", ["A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten."], help)
+        warned.severity = CheckSeverity::Warning
+        warned.edit = edit
+        self.findings.push(warned)
+    }
+
     /// **`NK2110`: a task with nothing beside it** (ADR-async-v7 D7): nothing
     /// runs between its start and its wait point; `why` says which shape.
     fn a_task_with_nothing_beside_it(ref mut self, span: ref Span, why: String) sync {
@@ -395,6 +414,63 @@ fn overlap_rewritten(world: ref CheckWorld, whole: ref Expr, block: ref Block, n
     }
     also.push(CheckEditPart { span: Span { start: before.end, end: at.end }, text: ")" })
     return CheckEdit { span: Span { start: at.start, end: first.start }, text: "(async ", also: also }
+}
+
+// **The edit `NK2126` suggests** (ADR-async-v7 D44): `select { x = a() => {
+// x }  y = b() => { y } }` written `async(race) { a()  b() }`, and so where
+// every arm drops its value (an empty body). Only where every arm's raced
+// expression is a call and every span is known.
+fn select_rewritten(world: ref CheckWorld, whole: ref Expr, arms: ref Vec[SelectArm]) -> CheckEdit? sync {
+    if arms.len() < 2 {
+        return null
+    }
+    let at = world.here.spans.get(id_of(whole)) ?? return null
+    let mut gives = 0
+    let mut drops = 0
+    let mut also: Vec[CheckEditPart] = []
+    for arm in arms {
+        match arm.value {
+            Expr::Call { .. } => {},
+            Expr::MethodCall { .. } => {},
+            else => return null,
+        }
+        let read = world.here.spans.get(id_of(arm.value)) ?? return null
+        if arm.body.stmts.len() == 0 {
+            drops += 1
+        } else if select_gives_its_binding(world, arm) {
+            gives += 1
+        } else {
+            return null
+        }
+        if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end {
+            return null
+        }
+        if read.start > arm.at {
+            also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: "" })
+        }
+        if arm.end > read.end {
+            also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: "" })
+        }
+    }
+    if gives > 0 && drops > 0 {
+        return null
+    }
+    return CheckEdit { span: Span { start: at.start, end: at.start + "select".len() as u32 }, text: "async(race)", also: also }
+}
+
+// An arm whose body is its binding and nothing else: `x = a() => { x }`.
+fn select_gives_its_binding(world: ref CheckWorld, arm: ref SelectArm) -> bool sync {
+    let name = arm.binding ?? return false
+    if arm.body.stmts.len() != 1 {
+        return false
+    }
+    return match arm.body.stmts[0].node {
+        Stmt::Expr(value) => match value {
+            Expr::Variable(named, _) => world.words.resolve(named) == world.words.resolve(name),
+            else => false,
+        },
+        else => false,
+    }
 }
 
 // **The edit `NK2125` suggests** (ADR-async-v7 D39): `task::scope fn(s) {

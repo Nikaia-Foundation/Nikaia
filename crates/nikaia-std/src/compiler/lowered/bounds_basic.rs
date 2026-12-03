@@ -229,7 +229,7 @@ pub(crate) fn counted_children(expr: &Expr, over: &[CountedLoop], words: &winnow
             counted_expr(value, over, words, out);
             counted_expr(fallback, over, words, out);
         },
-        Expr::Select(arms, _) => { for arm in arms.iter() { counted_expr(&arm.value, over, words, out); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { counted_expr(&arm.value, over, words, out); } },
         _ => { },
     }
 }
@@ -245,7 +245,7 @@ pub(crate) fn counted_blocks(expr: &Expr, over: &[CountedLoop], words: &winnow_g
             counted_maybe_block((else_branch).as_ref(), over, words, out);
         },
         Expr::TryCatch { handler, .. } => { counted_block(handler, &mut copied(over), words, out); },
-        Expr::Select(arms, _) => { for arm in arms.iter() { counted_block(&arm.body, &mut copied(over), words, out); } },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { counted_block(&arm.body, &mut copied(over), words, out); } },
         _ => { },
     }
 }
@@ -543,7 +543,7 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); seek_maybe((value).as_ref(), seek, words) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); seek_expr(base, seek, words) || seek_expr(index, seek, words) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); seek_expr(value, seek, words) || seek_expr(fallback, seek, words) },
-        Expr::Select(arms, _) => seek_select(arms, seek, words),
+        Expr::Select(arms, _, _, _, _, _) => seek_select(arms, seek, words),
         Expr::Block(b, _) => seek_block(b, seek, words),
         Expr::AsyncGroup(b, _, _, _, _) => seek_block(b, seek, words),
         Expr::Overlap(b, _) => seek_block(b, seek, words),

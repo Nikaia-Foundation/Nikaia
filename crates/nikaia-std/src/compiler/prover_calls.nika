@@ -346,7 +346,7 @@ fn from_outside(expr: ref Expr, tainted: ref collections::BTreeSet[String], word
             false
         },
         Expr::Return(value, _) => maybe_from_outside(value, tainted, words, library, state, holes_of),
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms {
                 if from_outside(arm.value, tainted, words, library, state, holes_of) {
                     return true

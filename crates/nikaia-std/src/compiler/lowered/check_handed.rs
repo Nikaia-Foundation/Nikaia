@@ -558,7 +558,7 @@ pub(crate) fn check_handed_typed_block(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                         if view.text(param) == name { return false; }
                     }
                 },
-                Expr::Select(arms, _) => { for arm in arms.iter() { if arm.binding.is_some() && view.text(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return false }) == name { return false; } } },
+                Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if arm.binding.is_some() && view.text(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return false }) == name { return false; } } },
                 Expr::TryCatch { .. } => { if name == "error" { return false; } },
                 _ => { },
             }

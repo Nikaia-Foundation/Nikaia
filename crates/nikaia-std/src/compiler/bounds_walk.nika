@@ -11083,7 +11083,7 @@ fn bounding_expr(
 		Expr::Closure { .. } => {},
 		Expr::Spawn { .. } => {},
 		Expr::Overlap(_, _) => {},
-		Expr::Select(_, _) => {},
+		Expr::Select(_, _, _, _, _, _) => {},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			bounding_derived_call(
 				walk,
@@ -12540,7 +12540,7 @@ fn changed_in_expr(
 			changed_in_expr(value, context, words, out)
 			changed_in_expr(fallback, context, words, out)
 		},
-		Expr::Select(arms, _) => {
+		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
 				changed_in_expr(arm.value, context, words, out)
 				changed_in_block(arm.body, context, words, out)

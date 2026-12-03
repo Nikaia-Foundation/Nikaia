@@ -92,7 +92,7 @@ pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool
         Expr::ListLit { items, .. } => any_leaves_within(items, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); leaves_within(base, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || fields_leave_within(fields, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); maybe_leaves_within((value).as_ref(), &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { if leaves_within(&arm.value, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) { return true; } }
             false
         },
@@ -149,7 +149,7 @@ pub(crate) fn blocks_leave(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool,
             for arm in arms.iter() { if blocks_leave(&arm.body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) { return true; } }
             false
         },
-        Expr::Select(arms, _) => {
+        Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { if leaves_block_at(&arm.body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) { return true; } }
             false
         },

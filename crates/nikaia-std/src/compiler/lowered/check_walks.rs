@@ -668,7 +668,7 @@ pub(crate) fn check_walks_form(expr: &Expr) -> &'static str {
     match expr {
         Expr::Spawn { .. } => "starts a task",
         Expr::Async(_, _, _, _) => "starts a task",
-        Expr::Select(_, _) => "waits in a `select`",
+        Expr::Select(_, _, _, _, _, _) => "waits in a `select`",
         Expr::Overlap(_, _) => "runs an `overlap`",
         Expr::Dsl { .. } => "runs a `dsl` block",
         Expr::Asm { .. } => "runs `unsafe` code",

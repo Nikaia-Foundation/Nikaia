@@ -530,15 +530,18 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
             let id2 = numbers_id(id, st)
             return Expr::Overlap(numbers_block(block, st), id2)
         },
-        Expr::Select(arms, id) => {
+        Expr::Select(arms, id, policy, within, limit, raced) => {
             let id2 = numbers_id(id, st)
+            let policy2 = numbers_maybe_expr(policy, st)
+            let within2 = numbers_maybe_expr(within, st)
+            let limit2 = numbers_maybe_expr(limit, st)
             let mut arms2: Vec[SelectArm] = []
             for arm in arms.drain() {
                 let value = numbers_expr(arm.value, st)
                 let body = numbers_block(arm.body, st)
-                arms2.push(SelectArm { binding: arm.binding, value: value, body: body, at: arm.at })
+                arms2.push(SelectArm { binding: arm.binding, value: value, body: body, at: arm.at, end: arm.end })
             }
-            return Expr::Select(arms2, id2)
+            return Expr::Select(arms2, id2, policy2, within2, limit2, raced)
         },
         Expr::If { cond, then_branch, else_branch, id } => {
             let id2 = numbers_id(id, st)

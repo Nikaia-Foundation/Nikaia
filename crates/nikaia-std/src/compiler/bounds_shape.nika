@@ -620,7 +620,7 @@ fn look_expr_here(
 					bind_pattern(arm.pattern, words, seen)
 				}
 			},
-			Expr::Select(arms, _) => {
+			Expr::Select(arms, _, _, _, _, _) => {
 				for arm in arms {
 					let n = arm.binding ?? continue
 					bind_name(words.resolve(n), seen)
@@ -853,7 +853,7 @@ fn look_expr(
 			look_expr(value, look, deferred, around, words, seen)
 			look_expr(fallback, look, deferred, around, words, seen)
 		},
-		Expr::Select(arms, _) => {
+		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
 				look_expr(arm.value, look, deferred, around, words, seen)
 			}
