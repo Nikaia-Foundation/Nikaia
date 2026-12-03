@@ -179,7 +179,8 @@ figure has moved since, the paragraph says so.
   from 3.66x to 3.08x (3.19x at `x86-64` on 2026-11-23).
 * **k-nucleotide**, 2.85x and 0.97x at `x86-64`, against Rust #3 since
   2026-11-23 (2.76x and 0.94x against #7). The input is the one fasta wrote
-  for the run, so both programs read it with `trusted: true` (ADR-365 D2) and
+  for the run, so both programs trust standard input (`[trust] stdin = true`,
+  ADR-trust-v1 D1) and
   their maps take the fast hash, as Rust's foldhash is; with the keyed
   SipHash-1-3 of untrusted input they counted 6.37x and 3.14x. When it was
   added, the plain program also spent 545 instructions a letter in UTF-8

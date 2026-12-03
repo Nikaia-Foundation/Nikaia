@@ -122,6 +122,9 @@ impl CheckState {
         if name == "workers" && names.contains("limit") {
             help = "`workers:` is now `limit:` (ADR-async-v7 D27)."
         }
+        if name == "trusted" {
+            help = trusted_help(key)
+        }
         self.findings.push(check_refusal("NK1109", span, f"`{key}` has no option called `{name}`.", [note], help))
     }
 

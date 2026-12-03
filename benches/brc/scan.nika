@@ -8,8 +8,9 @@ use std::fs
 
 fn main() throws {
     let path = cli::args().nth(1) ?? "measurements.txt"
-    // The file `brc.sh` generated, so who wrote it is known (ADR-365 D2).
-    let data = fs::map(path, fs::Root::Anywhere; trusted: true) catch {
+    // The file `brc.sh` generated, so who wrote it is known: `files = true`
+    // under `[trust]` says so (ADR-trust-v1 D2).
+    let data = fs::map(path, fs::Root::Anywhere) catch {
         eprintln(f"cannot open {path}: {error}")
         return
     }

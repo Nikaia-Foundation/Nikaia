@@ -163,10 +163,10 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
             let name = *name;
             if tainted.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return true; }
         },
-        Expr::Call { func, args, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let source = outside_source_named(func, words);
-            if source.is_some() && untrusted(library, nikaia_std::index::or(source.as_deref(), || "")) && !says_trusted(words, config) && !operator_read(library, nikaia_std::index::or(source.as_deref(), || ""), args) { return true; }
+            if source.is_some() && untrusted(library, nikaia_std::index::or(source.as_deref(), || "")) && covered_call(library, words, nikaia_std::index::or(source.as_deref(), || ""), args).is_none() && !operator_read(library, nikaia_std::index::or(source.as_deref(), || ""), args) { return true; }
             if source.is_some() && state.outside.proved_result(nikaia_std::index::or(source.as_deref(), || "")) {
                 let led = nikaia_std::index::or(match state.outside.leads.get(nikaia_std::index::or(source.as_deref(), || "")) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -180,16 +180,14 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
             }
             if source.is_some() && state.outside.results.contains_key(nikaia_std::index::or(source.as_deref(), || "")) { return true; }
         },
-        Expr::MethodCall { receiver, method, config, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if says_trusted(words, config) && a_source_method(library, words.resolve(method)) { return false; }
-            if untrusted(library, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) && !says_trusted(words, config) { return true; }
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            if untrusted_method(library, words, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) { return true; }
             if state.outside.results.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")))) { return true; }
         },
-        Expr::SafeMethod { receiver, method, config, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if says_trusted(words, config) && a_source_method(library, words.resolve(method)) { return false; }
-            if untrusted(library, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) && !says_trusted(words, config) { return true; }
+        Expr::SafeMethod { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            if untrusted_method(library, words, nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")) { return true; }
             if state.outside.results.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "")))) { return true; }
         },
         _ => { },
@@ -276,10 +274,10 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             }
             return None;
         },
-        Expr::Call { func, args, config, .. } => {
+        Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let source = outside_source_named(func, words);
-            if source.is_some() && untrusted(library, nikaia_std::index::or(source.as_deref(), || "")) && !says_trusted(words, config) { return std::convert::identity(source); }
+            if source.is_some() && untrusted(library, nikaia_std::index::or(source.as_deref(), || "")) && covered_call(library, words, nikaia_std::index::or(source.as_deref(), || ""), args).is_none() { return std::convert::identity(source); }
             if source.is_some() {
                 let own = *nikaia_std::index::get(&state.outside.results, &(nikaia_std::index::or(source, || "".into())));
                 if own.is_some() {
@@ -291,10 +289,10 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             }
             return outside_source_in(args, tainted, sources, words, library, state, &mut &mut *holes_of);
         },
-        Expr::MethodCall { receiver, args, config, .. } => {
+        Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-            if untrusted(library, callee) && !says_trusted(words, config) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
+            if untrusted_method(library, words, callee) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
             let own = *nikaia_std::index::get(&state.outside.results, callee);
             if own.is_some() {
                 return match own {
@@ -304,10 +302,10 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             }
             return nikaia_std::index::or_maybe(outside_source(receiver, tainted, sources, words, library, state, &mut &mut *holes_of), || outside_source_in(args, tainted, sources, words, library, state, &mut &mut *holes_of));
         },
-        Expr::SafeMethod { receiver, args, config, .. } => {
+        Expr::SafeMethod { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-            if untrusted(library, callee) && !says_trusted(words, config) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
+            if untrusted_method(library, words, callee) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
             let own = *nikaia_std::index::get(&state.outside.results, callee);
             if own.is_some() {
                 return match own {
@@ -530,18 +528,7 @@ pub(crate) fn outside_source_named(func: &Expr, words: &winnow_grammar::Interner
     }
 }
 
-pub(crate) fn a_source_method(library: &Ledger, name: &str) -> bool {
-    let tail = format!("::{}", name);
-    for (key, contract) in library.functions.iter() {
-        let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let a_method = nikaia_std::index::or(match contract.signature.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.takes_a_receiver()),
-            None => None,
-        }, || false);
-        if provenance == Provenance::Untrusted && a_method && key.ends_with(&*tail) { return true; }
-    }
-    false
-}
+pub(crate) fn untrusted_method(library: &Ledger, words: &winnow_grammar::InternerContext, name: &str) -> bool { untrusted(library, name) && covered_call(library, words, name, &vec![]).is_none() }
 
 pub(crate) fn untrusted(library: &Ledger, name: &str) -> bool {
     let contract = match *nikaia_std::index::get(&library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -941,7 +928,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_62476 = nikaia_std::tether::Keep::new();
+        let __keep_61895 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

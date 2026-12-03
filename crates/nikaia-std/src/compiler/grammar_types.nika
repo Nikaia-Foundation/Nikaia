@@ -75,6 +75,9 @@ pub struct GrammarTypesRefusal {
 pub struct GrammarTypesExpanded {
     pub items: Vec[Spanned[Item]],
     pub refused: Vec[GrammarTypesRefusal],
+    /// Each id a copy's node took, with the id it had in the rule, whose
+    /// span it takes (`node_numbers_alts_again`).
+    pub again: Vec[(u32, u32)],
 }
 
 /// A copy asked for, with the call it comes from and the rules with types
@@ -99,6 +102,8 @@ struct GrammarTypesWork {
     structs: collections::BTreeMap[String, (Vec[GenericParam], Vec[FieldDef])],
     from: i64,
     path: Vec[String],
+    /// Each id a copy's node took, with the one it had in the rule.
+    again: Vec[(u32, u32)],
 }
 
 /// **The items with each grammar's rules that take types replaced by the
@@ -106,7 +111,7 @@ struct GrammarTypesWork {
 /// type takes. A grammar with neither is returned as it was.
 fn grammar_types_expand(mut items: Vec[Spanned[Item]], calls: ref Vec[GrammarTypesCall], words: ref winnow_grammar::InternerContext, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> GrammarTypesExpanded {
     let none: Vec[String] = []
-    let mut work = GrammarTypesWork { queue: [], refused: [], shapes: collections::BTreeMap(), traits: collections::BTreeSet(), impls: collections::BTreeSet(), structs: collections::BTreeMap(), from: -1, path: none }
+    let mut work = GrammarTypesWork { queue: [], refused: [], shapes: collections::BTreeMap(), traits: collections::BTreeSet(), impls: collections::BTreeSet(), structs: collections::BTreeMap(), from: -1, path: none, again: [] }
     for item in items {
         match item.node {
             Item::Struct { name, generics, fields, .. } => {
@@ -139,7 +144,7 @@ fn grammar_types_expand(mut items: Vec[Spanned[Item]], calls: ref Vec[GrammarTyp
         }
         out.push(kept)
     }
-    return GrammarTypesExpanded { items: out, refused: work.refused }
+    return GrammarTypesExpanded { items: out, refused: work.refused, again: work.again }
 }
 
 /// Whether a rule's alternatives hold a `match` on a kind.
@@ -378,7 +383,12 @@ fn grammar_types_rule(rule: ref GrammarRule, bound: ref collections::BTreeMap[St
         config.push(c)
     }
     copy.config = config
-    copy.alts = grammar_types_alts(rule.alts, bound, f"{words.resolve(rule.name)}", generic, owner, words, intern, work)
+    let alts = grammar_types_alts(rule.alts, bound, f"{words.resolve(rule.name)}", generic, owner, words, intern, work)
+    // Each copy's nodes take ids of their own, so the checker types each
+    // copy's actions by its own types (#2602).
+    let again = node_numbers_alts_again(alts)
+    copy.alts = again.alts
+    work.again.extend(again.pairs)
     return copy
 }
 
@@ -619,12 +629,28 @@ fn grammar_types_pattern(pattern: ref Spanned[Pattern], bound: ref collections::
         Pattern::Guard { cond, expected } => {
             copy.node = Pattern::Guard { cond: grammar_types_put_expr(cond, bound, words, intern), expected: expected?.clone() }
         },
-        Pattern::Call { name, args, config } => {
+        Pattern::Call { name, generics, args, config } => {
             let mut config2: Vec[ConfigArg] = []
             for one in config {
                 config2.push(ConfigArg { name: one.name, value: grammar_types_put_expr(one.value, bound, words, intern) })
             }
-            copy.node = Pattern::Call { name: name, args: grammar_types_put_exprs(args, bound, words, intern), config: config2 }
+            let values = grammar_types_put_exprs(args, bound, words, intern)
+            let mut types: Vec[Type] = []
+            for ty in generics {
+                types.push(grammar_types_put(ty, bound, words))
+            }
+            // A rule that takes types and values, `SubKey[V](open)`, is
+            // copied per type as a `Ref` is (ADR-grammar-typed-read-v2 D1).
+            let called = words.resolve(name)
+            if generic.contains_key(called) && types.len() > 0 {
+                let copied = grammar_types_copy_name(words, called, types)
+                let mut path = work.path.clone()
+                path.push(grammar_types_called(words, called, types))
+                work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner: owner, rule: name, types: types }, from: work.from, path: path })
+                copy.node = Pattern::Call { name: intern(copied), generics: [], args: values, config: config2 }
+            } else {
+                copy.node = Pattern::Call { name: name, generics: types, args: values, config: config2 }
+            }
         },
         Pattern::Choose { .. } => {
             grammar_types_refuse(work, "NK1310", pattern.span.clone(), "A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern.", "A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2).", "Give the `match` a rule of its own, and call that rule here.")
@@ -837,7 +863,7 @@ pub fn grammar_types_whole(items: Vec[Spanned[Item]], spans: ref collections::BT
     let generic = grammar_types_generic(items)
     let mut all = items
     if generic.rules.len() == 0 && !generic.chooses {
-        return GrammarTypesExpanded { items: all, refused: [] }
+        return GrammarTypesExpanded { items: all, refused: [], again: [] }
     }
     let mut walk = GrammarTypesWalk { putting: false, bound: collections::BTreeMap(), rules: generic.rules, calls: [], call_ids: [], refused_at: null, refused_callee: "" }
     for mut item in all {
@@ -845,7 +871,7 @@ pub fn grammar_types_whole(items: Vec[Spanned[Item]], spans: ref collections::BT
     }
     if walk.refused_at != null {
         let at = parsed_span_of(spans, walk.refused_at ?? 0) ?? Span { start: 0, end: 0 }
-        return GrammarTypesExpanded { items: all, refused: [grammar_types_value_refused(walk.refused_callee, at)] }
+        return GrammarTypesExpanded { items: all, refused: [grammar_types_value_refused(walk.refused_callee, at)], again: [] }
     }
     let mut expanded = grammar_types_expand(all, walk.calls, words, intern)
     if expanded.refused.len() > 0 {

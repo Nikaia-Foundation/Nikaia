@@ -395,8 +395,9 @@ fn package_ledger_checked(
     // from - and recorded for every package, so that the ledger a dependency's
     // own build writes says what it was derived from.
     own.sources = sources;
-    // **Each `trusted: true` with its place** (ADR-365 D2, Part III 13.5
-    // `trusted`), here for the same reason: the place is a file and a line.
+    // **Each call `[trust]` covers, with its place and key** (ADR-trust-v1
+    // D5, Part III 13.5 `trusted`), here for the same reason: the place is a
+    // file and a line.
     // The walk and the key are Nikaia (`tools/trust.nika`).
     let empty = crate::check::CheckFacts::empty();
     for (at, unit) in units.iter().enumerate() {
@@ -412,7 +413,13 @@ fn package_ledger_checked(
             || unit.path.display().to_text(),
             |name| name.to_string_lossy().to_text(),
         );
-        nikaia_std::compiler::trust::mark_trusted(&mut own, &calls, &file, &unit.source);
+        nikaia_std::compiler::trust::mark_trusted(
+            &mut own,
+            &calls,
+            &file,
+            &unit.source,
+            &crate::contracts::program_trust_table(),
+        );
     }
     (own, Some(checked), noted)
 }

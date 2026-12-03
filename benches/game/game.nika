@@ -335,6 +335,8 @@ fn build_nikaia(
 	let dir = f"{work}/{game.name}{kind}"
 	let bin = f"{work}/bin/{game.name}{kind}.{cpu}"
 	must(f"mkdir -p {dir}/src {work}/bin && cp {repo}/{source_file} {dir}/src/main.nika", "copy")
+	// The harness writes every input a program reads, so standard input is
+	// the operator's (ADR-trust-v1 D1).
 	fs::write(
 		f"{dir}/nikaia.toml",
 		fs::Root::Anywhere,
@@ -346,6 +348,9 @@ version = \"0.1.0\"
 opt-level = 3
 codegen-units = 1
 incremental = false
+
+[trust]
+stdin = true
 {uses(repo, game)}",
 	)
 	// valgrind 3.22 runs the executor's io_uring_enter wait as a call that

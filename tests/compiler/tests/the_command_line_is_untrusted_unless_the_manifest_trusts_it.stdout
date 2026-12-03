@@ -1,0 +1,26 @@
+-- an assert on cli::args
+error[NK1202]: `n > 0` is a claim about data from outside the program.
+   = help: Check it where it arrives, with a guard the program handles: `throw BadInput(n) if !(n > 0)`, or `return … if !(n > 0)`. After that line, this `assert` is proved. Or take the word as a parameter of `main`: an `assert` about it there is checked where the words arrive (ADR-cli-v1 D4). Or write `args = true` under `[trust]` in the program's nikaia.toml where the operator chooses the command line.
+-- after the guard
+Checked p.nika
+-- args = true, a claim as any other
+error[NK1300]: `assert(n > 0)` is not proved: nothing before it shows it.
+-- a map keyed by cli::args, no [trust]
+input provenance: untrusted
+    cli::args is untrusted
+-- a map keyed by cli::args, args = true
+input provenance: trusted
+    cli::args is trusted (args)
+-- the ledger
+[fn."main"]
+trusted = ["[trust] args = true", "cli::args at p.nika:6 (args)"]
+-- a parameter of main
+input provenance: untrusted
+    the command line, through `main`'s parameters, is untrusted
+-- a parameter of main, args = true
+input provenance: trusted
+    the command line, through `main`'s parameters, is trusted (args)
+-- main(0) exits with 2
+error: `n` is 0, which breaks `main`'s precondition `n > 0`.
+usage: p <n>
+For more, try `p --help`.
