@@ -911,6 +911,37 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn a_clone_handed_to_a_loan(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, given_here: Option<&Expr>, given: &[Expr], found: &Ty, want: &Ty, own: bool, span: &Span) {
+        if self.reading_only || !self.task_bindings.is_empty() { return; }
+        let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => return };
+        let receiver = match value {
+            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if world.words.resolve(method) == "clone" && args.is_empty() { receiver } else { return; } },
+            _ => return,
+        };
+        let root = match place_clone_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        if contract.mutates || !signature.mutable.is_empty() || check_arguments_a_var(want) || clone_of_the_unknown(found) || self.a_clone_that_copies(world, found) { return; }
+        let position = if signature.takes_a_receiver() { at + 1 } else { at };
+        if position >= signature.params.len() as i64 { return; }
+        let param = nikaia_std::block::Text::from(nikaia_std::index::get(&signature.params, nikaia_std::index::at(position)).0.to_string());
+        if nikaia_std::list::contains(&contract.borrows, &param) { return; }
+        if contract.borrows.is_empty() && match &signature.result {
+            None => false,
+            Some(result) => result.is_a_view(),
+        } { return; }
+        let lends = if own { lends_in_own(contract, position, &vec![world.library]) } else { lends_in(contract, position, &vec![world.library]) };
+        if !lends { return; }
+        let node = id_of(value) as i64;
+        let mut others: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for other in given.iter() { if (id_of(other) as i64) != node { names_in(other, world.words, &mut others); } }
+        if others.contains(nikaia_std::index::as_text(&root)) { return; }
+        self.flow.clones.retain(|held| { held.node != node });
+        let what: String = nikaia_std::index::or(dotted_path(world, receiver), || root.into());
+        self.a_needless_clone(&check_span_at(world, value, span), format!("`{}` is only lent to this call: `.clone()` copies it only to lend the copy.", what), vec![String::from("A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).")], String::from("Delete `.clone()`."), clone_deleted(world, value, receiver));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_replace_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], span: &Span) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let name = match receiver {
@@ -1037,11 +1068,23 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_let_of_a_place_clone(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, id: i64, name: &str, value: &Expr, bound: &Ty, span: &Span) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
-        let receiver = match value {
+        let (receiver, call) = match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !args.is_empty() || world.words.resolve(method) != "clone" { return; }
-                receiver.clone()
+                (receiver.clone(), value.clone())
+            },
+            Expr::Coalesce { value: tried, fallback, .. } => {
+                let tried = nikaia_std::boxed::open(tried); let fallback = nikaia_std::boxed::open(fallback);
+                if *bound != a_string_type() || !clone_fallback_written(fallback) { return; }
+                match tried {
+                    Expr::SafeMethod { receiver, method, args, .. } => {
+                        let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                        if !args.is_empty() || world.words.resolve(method) != "clone" { return; }
+                        (receiver.clone(), tried.clone())
+                    },
+                    _ => return,
+                }
             },
             _ => return,
         };
@@ -1061,7 +1104,7 @@ impl CheckState {
             if !self.lent_here(&root) { whole = Some(held.id); }
         }
         let binding: Option<i64> = Some(id);
-        self.flow.place_clones.push(CheckPlaceClone { name: nikaia_std::block::Text::from(name.to_string()), binding, root, whole, seq: self.read_seq, reads: self.reads_on_paths.len() as i64, repeats: self.repeats.len() as i64, escaped: false, span: check_span_at(world, value, span), edit: clone_deleted(world, value, &receiver) });
+        self.flow.place_clones.push(CheckPlaceClone { name: nikaia_std::block::Text::from(name.to_string()), binding, root, whole, seq: self.read_seq, reads: self.reads_on_paths.len() as i64, repeats: self.repeats.len() as i64, escaped: false, span: check_span_at(world, value, span), edit: clone_deleted(world, &call, &receiver) });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1242,6 +1285,8 @@ pub(crate) fn clone_deleted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
     if of.start != whole.start || of.end >= whole.end { return None; }
     Some(CheckEdit { span: Span { start: of.end, end: whole.end }, text: String::from(""), also: vec![] })
 }
+
+pub(crate) fn clone_fallback_written(fallback: &Expr) -> bool { matches!(fallback, Expr::LitStr { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

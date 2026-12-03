@@ -5,11 +5,14 @@ sub/../ok.txt: true
 ../outside.txt: Outside
 sub/../../outside.txt: Outside
 ../store2/near.txt: Outside
+../store/ok.txt: true
 link.txt: Outside
+abs.txt: true
 gone/../ok.txt: false
 <root>/ok.txt: true
 <top>/outside.txt: Outside
 <top>/store2/near.txt: Outside
+read abs.txt: inside, ../store/ok.txt: inside
 read gone/../ok.txt: NotFound
 a missing root: Outside
 Anywhere reads <root>/../outside.txt: secret

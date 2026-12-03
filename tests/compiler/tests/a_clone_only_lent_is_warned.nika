@@ -1,0 +1,49 @@
+// **`NK1350` on a clone only lent** (ADR-094 D1, ADR-views-v4 D2): `count`
+// does not keep `text`, so `s.clone()` copies `s` only to lend the copy; and
+// `let n = p.name?.clone() ?? ""` copies a text only read, where `p.name ?? ""`
+// is a view of the field or of the literal. Not warned: a parameter kept
+// (`Bag::keep`), a `mut` parameter (`grow`), a clone beside another argument
+// naming the same root (`both`), a fallback that is not a literal, and a
+// field changed while the copy is in use.
+struct P { name: String? }
+struct Bag { items: Vec[String] }
+impl Bag {
+	fn keep(ref mut self, text: String) {
+		self.items.push(text)
+	}
+}
+fn count(text: String) -> i64 {
+	return text.len()
+}
+fn grow(mut text: String) -> i64 {
+	text.push_str("!")
+	return text.len()
+}
+fn both(a: String, b: String) -> i64 {
+	return a.len() + b.len()
+}
+fn fallback() -> String {
+	return f"n{1}"
+}
+fn read(p: P) -> i64 {
+	let n = p.name?.clone() ?? ""
+	return n.len()
+}
+fn made(p: P) -> i64 {
+	let n = p.name?.clone() ?? fallback()
+	return n.len()
+}
+fn changed(mut p: P) -> i64 {
+	let n = p.name?.clone() ?? ""
+	p.name = null
+	return n.len() + (p.name ?? "").len()
+}
+fn main() throws {
+	let s: String = f"ab{1}"
+	let mut bag = Bag { items: [] }
+	bag.keep(s.clone())
+	println(f"{count(s.clone())} {grow(s.clone())} {both(s.clone(), s)}")
+	let p = P { name: f"x{2}" }
+	let mut q = P { name: f"yz{3}" }
+	println(f"{read(p)} {made(p)} {changed(q)} {bag.items.len()}")
+}

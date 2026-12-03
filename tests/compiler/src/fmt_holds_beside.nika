@@ -21,7 +21,7 @@ pub fn fmt_holds(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64) t
 	let repo = fs::Root::Dir(here)
 	let mut names: Vec[String] = Vec()
 	for dir in dirs {
-		for path in fs::walk(dir.clone(), repo) {
+		for path in fs::walk(dir, repo) {
 			let name = path.to_text()
 			if !name.ends_with(".nika") || name.starts_with("target/") || name.contains("/target/") || name.starts_with(".") || name.contains("/.") { continue }
 			let whole = f"{dir}/{name}"
@@ -44,18 +44,18 @@ pub fn fmt_holds(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64) t
 
 	let nikaia = toolchain()
 	let dir = scratch.path().to_text()
-	let first = process::run(nikaia.clone(), ["fmt", dir.clone()]; env: [("RUST_BACKTRACE", "0")])
+	let first = process::run(nikaia, ["fmt", dir.clone()]; env: [("RUST_BACKTRACE", "0")])
 	let mut found = 0
 	for line in first.stderr.split("\n") {
 		let (file, reason) = line.split_once(": not formatted: ") ?? ("", "")
 		if reason.is_empty() || unparsed(reason) { continue }
-		println(f"{named(file, dir.clone())}: the guard refused it: {reason}")
+		println(f"{named(file, dir)}: the guard refused it: {reason}")
 		found += 1
 	}
 	let second = process::run(nikaia, ["fmt", "--check", dir.clone()]; env: [("RUST_BACKTRACE", "0")])
 	for line in second.stdout.split("\n") {
 		if line.trim().is_empty() { continue }
-		println(f"{named(line, dir.clone())}: formatted again, it changes: no fixed point")
+		println(f"{named(line, dir)}: formatted again, it changes: no fixed point")
 		found += 1
 	}
 	if found == 0 { println("the guard refused no file that parses, and a second run changed none") }

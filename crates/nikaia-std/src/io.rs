@@ -125,6 +125,14 @@ impl IoError {
     /// it (ADR-319 D6, D7).
     pub fn of(error: std::io::Error, what: impl AsRef<std::ffi::OsStr>) -> IoError {
         let what = std::path::Path::new(what.as_ref());
+        // A name that left its root, found where the file was opened
+        // (`fs::Named::open`).
+        if error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<crate::fs::Left>())
+        {
+            return IoError::Outside(what.to_path_buf());
+        }
         match error.kind() {
             std::io::ErrorKind::NotFound => IoError::NotFound(what.to_path_buf()),
             std::io::ErrorKind::PermissionDenied => IoError::PermissionDenied(what.to_path_buf()),

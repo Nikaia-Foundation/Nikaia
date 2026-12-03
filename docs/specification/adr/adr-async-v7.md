@@ -762,8 +762,8 @@ Tasks": a `select` arm is a task (D1). Part II 12.7 keeps "Work That Borrows:
   stands, as an option, if it comes).
 * Naming any group other than the enclosing one and the process; `detached`
   names only the process.
-* Whether a pausing child task may run on the pool instead of its group's
-  thread (ADR-328 D10's limit); it would shrink the cliff of §5.
+* Whether a pausing child task that shares something (a borrow, a plain count
+  held outside it) may run on the pool; one that shares nothing may (D45).
 * `order: Any` on `map` and `collect`; results keep input order (D26).
 * What a full block does in `main` beyond what an uncaught error does.
 
@@ -972,3 +972,71 @@ that removes `select` retires the warning's code with it. Until `async(race)` is
 built, Part II 12.4 counts an arm that fails as an arm that ended first, the
 default policy here, so a program written today keeps its meaning across the
 change. (Built in #1237: `NK2126` is the warning.)
+
+### D45 - A pausing task that shares nothing may be polled on the pool as a whole (owner, 2026-12-03, by D20 and ADR-328 D10; #1232).
+
+*Narrows [ADR-328](adr-328.md) D10 to tasks that share something; replaces the
+fourth sentence of §6.*
+
+A pausing task started by `async` that **shares nothing** and is not small (D20's
+size rule: no loop, no recursion and no call that is not inlined) may be polled on
+the pool as a whole instead of on its group's thread. *Shares nothing* is two
+facts, both proved by the checker for each `async` task:
+
+1. the task borrows nothing; and
+2. it holds no plain-counted value (ADR-037 D7) of which a holder stays outside
+   the task. A value taken along whole, or one whose count is atomic, is fine.
+
+The compiler decides this when it compiles; nothing moves by a clock at run time.
+A task that shares anything stays on its group's thread, as ADR-328 D10 says, and
+pays nothing. Code outside an `async` task is never moved: `async` decides *that*
+work runs beside what follows; the compiler decides only *where*, which changes
+the duration and not the meaning (D20). The tasks of one group that stay on its
+thread may still share plain-counted values among themselves; that is exactly
+what keeps a task from moving.
+
+**Why it is sound.** ADR-328 D10 keeps a pausing task in its group for two
+reasons; neither holds for such a task.
+
+* *Outliving a borrow.* By 1 the task has nothing to outlive; the group still
+  waits for it (D1), so its end and its failure go to the group's receiver as
+  before (D3).
+* *A plain count on two threads.* A plain count is sound as long as every change
+  to it happens on one thread at a time, ordered by happens-before. Let *v* be a
+  plain-counted value the task holds. By 2, every holder of *v* is inside the
+  task's future. The future is handed over as one value: the group's thread
+  writes it before the hand-over and never reads it again; the pool worker that
+  polls it acquires it through the hand-over's token (the `moved-task` crate,
+  ADR-218); a later poll on another worker acquires it through the same token,
+  released by the poll before. So at every moment exactly one thread can reach
+  any holder of *v*, and each change to *v*'s count happens-after the one before.
+  The count needs no atomic. Rust's `Send` cannot see this, since it judges `Rc`
+  by its type and not by where its holders are; the crate licenses the move on the
+  checker's proof, as `joined-borrow` licenses D8.
+
+**What would break the proof**, and so must make the checker keep the task on its
+group's thread:
+
+* a holder of *v* left behind on the group's thread, in the main line or in a
+  sibling, including one created by a `keep`;
+* *v*, or a value holding it, reached through a lock, a `dyn` value or a container
+  the task does not own whole;
+* a holder stored in a global or a thread-local the task does not own;
+* a value the runtime hands to the task that holds a plain count of the group's
+  (a waker, a group handle): these are atomic or stay outside the moved future.
+
+**How it is tested.** The hand-over is modelled with Loom in every interleaving
+(the group's thread, two workers, a waker; owner's condition, met in
+`crates/unsafe/moved-task`). In test builds a plain count records the *run* that
+owns it (the group's thread's run, or one moved task) and checks it on every
+change; the values a moved task takes along are re-marked as the moved task's at
+the hand-over, so a holder the checker missed fails at its next use without a race
+having to happen. The guard is off in a normal build and in every callgrind count.
+
+**Rejected:** moving after a measured overrun at run time (a clock read per
+resume, an atomic group queue, atomic counts for every task that *could* move);
+moving every pausing task (it takes free borrowing away); splitting a task into
+segments between pauses (more machinery for the same gain). A written form for a
+value needed in the next statement (`async(pool) e`) was rejected too (owner,
+2026-12-03): `NK2110` stands until a measured counter-example shows a program
+today's forms cannot write.

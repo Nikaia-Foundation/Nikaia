@@ -1405,6 +1405,56 @@ impl CheckState {
         self.flow.clones.push(CheckClone { name: name, binding: local.id, seq: self.read_seq, choices: self.branch.clone(), node: node, span: at, edit: clone_deleted(world, expr, receiver) })
     }
 
+    /// **A clone handed to a parameter that only lends** (ADR-094 D1,
+    /// ADR-views-v4 D2): `m.get(key.clone())` copies `key` only to lend the
+    /// copy; the compiler writes the `&` at the call by itself. Only a place
+    /// (a name, or a field or index chain of one), only where the callee
+    /// changes nothing it is handed, hands back no view of the position, and
+    /// no other argument names the place's root.
+    fn a_clone_handed_to_a_loan(ref mut self, world: ref CheckWorld, contract: ref FnContract, at: i64, given_here: ref Expr?, given: ref Vec[Expr], found: ref Ty, want: ref Ty, own: bool, span: ref Span) sync {
+        if self.reading_only || self.task_bindings.len() > 0 {
+            return
+        }
+        let value = given_here ?? return
+        let receiver = match value {
+            Expr::MethodCall { receiver, method, args, .. } => if world.words.resolve(method) == "clone" && args.len() == 0 { receiver } else { return },
+            else => return,
+        }
+        let root = place_clone_root(world, receiver) ?? return
+        let signature = contract.signature ?? return
+        if contract.mutates || signature.mutable.len() > 0 || check_arguments_a_var(want) || clone_of_the_unknown(found) || self.a_clone_that_copies(world, found) {
+            return
+        }
+        let position = if signature.takes_a_receiver() { at + 1 } else { at }
+        if position >= signature.params.len() {
+            return
+        }
+        let param = signature.params[position].0.clone()
+        if contract.borrows.contains(param) {
+            return
+        }
+        if contract.borrows.len() == 0 && (match signature.result { null => false, result => result.is_a_view() }) {
+            return
+        }
+        let lends = if own { lends_in_own(contract, position, [world.library]) } else { lends_in(contract, position, [world.library]) }
+        if !lends {
+            return
+        }
+        let node = id_of(value) as i64
+        let mut others: collections::BTreeSet[String] = collections::BTreeSet()
+        for other in given {
+            if id_of(other) as i64 != node {
+                names_in(other, world.words, others)
+            }
+        }
+        if others.contains(root) {
+            return
+        }
+        self.flow.clones.retain(fn(held) { held.node != node })
+        let what: String = dotted_path(world, receiver) ?? root
+        self.a_needless_clone(check_span_at(world, value, span), f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.", ["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2)."], "Delete `.clone()`.", clone_deleted(world, value, receiver))
+    }
+
     /// **A text `replace` on a `let`'s own text** (ADR-text-reuse-1 D4,
     /// #1589): held to the body's end, where it works in the text's buffer
     /// if no read of the name follows it. As a clone's last use is asked
@@ -1595,16 +1645,33 @@ impl CheckState {
     /// **A `let` bound to a clone of a field or an element** (`NK1350`,
     /// #1988): `let lo = self.lower[v].clone()`, not `mut`, with no type
     /// written, of a type that does not copy. Held to the body's end.
+    /// Also the clone of an optional text with a written fallback,
+    /// `let n = s.name?.clone() ?? ""`: without the clone the name is a view
+    /// of the field or of the literal (Part I 6.5).
     fn a_let_of_a_place_clone(ref mut self, world: ref CheckWorld, id: i64, name: ref String, value: ref Expr, bound: ref Ty, span: ref Span) sync {
         if self.reading_only || self.task_bindings.len() > 0 {
             return
         }
-        let receiver = match value {
+        let (receiver, call) = match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 if args.len() != 0 || world.words.resolve(method) != "clone" {
                     return
                 }
-                receiver.clone()
+                (receiver.clone(), value.clone())
+            },
+            Expr::Coalesce { value: tried, fallback, .. } => {
+                if bound != a_string_type() || !clone_fallback_written(fallback) {
+                    return
+                }
+                match tried {
+                    Expr::SafeMethod { receiver, method, args, .. } => {
+                        if args.len() != 0 || world.words.resolve(method) != "clone" {
+                            return
+                        }
+                        (receiver.clone(), tried.clone())
+                    },
+                    else => return,
+                }
             },
             else => return,
         }
@@ -1662,7 +1729,7 @@ impl CheckState {
             }
         }
         let binding: i64? = id
-        self.flow.place_clones.push(CheckPlaceClone { name: name.clone(), binding: binding, root: root, whole: whole, seq: self.read_seq, reads: self.reads_on_paths.len() as i64, repeats: self.repeats.len() as i64, escaped: false, span: check_span_at(world, value, span), edit: clone_deleted(world, value, receiver) })
+        self.flow.place_clones.push(CheckPlaceClone { name: name.clone(), binding: binding, root: root, whole: whole, seq: self.read_seq, reads: self.reads_on_paths.len() as i64, repeats: self.repeats.len() as i64, escaped: false, span: check_span_at(world, value, span), edit: clone_deleted(world, call, receiver) })
     }
 
     /// **A read of a place clone's name inside a loop or a lambda** the
@@ -1937,6 +2004,15 @@ fn clone_deleted(world: ref CheckWorld, call: ref Expr, receiver: ref Expr) -> C
         return null
     }
     return CheckEdit { span: Span { start: of.end, end: whole.end }, text: "", also: [] }
+}
+
+// A fallback written as a text literal: a view of it lives as long as the
+// program does, so `place ?? "..."` binds a view of either side.
+fn clone_fallback_written(fallback: ref Expr) -> bool {
+    return match fallback {
+        Expr::LitStr { .. } => true,
+        else => false,
+    }
 }
 
 // The name a field or an index chain starts from: `self` in `self.lower[v]`.
