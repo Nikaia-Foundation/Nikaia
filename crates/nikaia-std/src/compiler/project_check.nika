@@ -305,10 +305,10 @@ fn project_check_let_raw_sinks_through(findings: Vec[CheckFinding], raw_sinks: S
         // **A part no run-time check can stand for stays refused**
         // (ADR-raw-sinks-1 D7): the prover's note says so, read under
         // `warn` alone.
-        let note = raw_sink_unchecked_note()
-        let unchecked = said.notes.contains(note)
+        let notes = raw_sink_unchecked_notes()
+        let unchecked = said.notes.iter().any(fn(one) { notes.contains(one) })
         if raw_sinks != "warn" {
-            said.notes.retain(fn(one) { one != note })
+            said.notes.retain(fn(one) { !notes.contains(one) })
         }
         if raw_sinks == "warn" && !unchecked {
             said.severity = CheckSeverity::Warning

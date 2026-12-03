@@ -10,14 +10,18 @@
 // the line and column, by `members` (ADR-grammar-typed-read-v2 D3).
 //
 // **What it reads.** Comments, blank lines, bare and quoted keys, `[table]`
-// headers at the root, a table also inline (`k = { a = 1 }`), text in double
-// or single quotes, integers, `true`/`false`, lists over several lines with a
-// trailing comma, and a field that is optional (`T?`) or has a default.
+// headers, a table also inline (`k = { a = 1 }`), text in double or single
+// quotes, integers, `true`/`false`, lists over several lines with a trailing
+// comma, a field that is optional (`T?`) or has a default, and a map field
+// (`BTreeMap[String, V]`) read from a table's keys: an inline table, a
+// `[table]` of values, or a table of tables (`[dependencies.json]`).
+// **Dotted headers nest** (`[build.wasm]` inside `[build]`, two levels down
+// too): the key rule of `members` takes the open table's path as a value
+// (Part II 10.8), so a header is a key of the table it names the parent of.
 // **What it refuses rather than misreads**: an escape in a double-quoted
-// string (a backslash is no text character here), and a dotted header
-// (`[a.b]`): a grammar keeps no state (Part II 10.8), and `members` hands its
-// value rule no key, so the header's first part cannot pick the field whose
-// table the rest names (#2602, filed as a decision).
+// string (a backslash is no text character here), a dotted header whose
+// parent is not the open table (`[build.wasm]` before `[build]`), and a key
+// given twice in a map.
 //
 // **Each line owns its end.** A value is followed by its own `END` (spaces, a
 // comment, the line break and the blank lines after it), so the separator of
@@ -25,12 +29,14 @@
 // parser's furthest failure past the key, and `members`' own refusals ("is
 // missing", "is given twice") would lose to it.
 
+use std::collections
+
 /// **A TOML document read into a declared struct** (ADR-grammar-typed-read-v2,
 /// #2602): `Toml::read[T](text)` gives the `T` the document describes, or
 /// throws the first place it does not.
 pub grammar Toml {
     rule WS = "" -> { }
-    entry rule read[T: Struct] -> T = GAP m:members[T](RootKey, Line[_], empty) eof -> { m }
+    entry rule read[T: Struct] -> T = GAP m:members[T](SubKey(""), Line[_], empty) eof -> { m }
     rule SP = (" " | "\t")* -> { }
     rule COMMENT = "#" (x:any if(x != '\n'))* -> { }
     rule GAP = (SP COMMENT? line_ending)* -> { }
@@ -40,24 +46,110 @@ pub grammar Toml {
     rule StrCh -> i64 = x:any if(x != '"' && x != '\\' && x != '\n') -> { 1 }
     rule LitCh -> i64 = x:any if(x != '\'' && x != '\n') -> { 1 }
     rule KeyName -> String = s:text(BareCh+) -> { s } | "\"" s:text(StrCh*) "\"" -> { s } | "'" s:text(LitCh*) "'" -> { s }
+    rule Path -> Vec[String] = SP ks:list(KeyName, (SP "." SP)) SP "]" -> {
+        let mut o: Vec[String] = []
+        for k in ks {
+            o.push(k.clone())
+        }
+        o
+    }
+    rule Header -> Vec[String] = "[" h:Path -> { h }
     rule LineKey -> String = SP not("[") k:KeyName SP "=" SP -> { k }
-    rule RootKey -> String = SP "[" SP k:KeyName SP "]" -> { k } | k:LineKey -> { k }
+    rule SubKey(open: String) -> String =
+        SP h:peek(Header) if(toml_parent(h) == open) -> { h[h.len() - 1].clone() }
+      | SP h:peek(Header) if(h.len() >= 2 && toml_grand(h) == open) "[" -> { h[h.len() - 2].clone() }
+      | k:LineKey -> { k }
     rule InlineKey -> String = AS k:KeyName SP "=" SP -> { k }
     rule Line[T] -> T = match T::kind {
         Maybe(A) => v:Line[A] -> { v }
-        Struct(_) => v:Inline[T] END -> { v } | END m:members[T](LineKey, Line[_], empty) -> { m }
+        Struct(_) => v:Inline[T] END -> { v } | h:Header END m:members[T](SubKey(toml_path(h)), Line[_], empty) -> { m }
+        Map(K, V) => v:Value[T] END -> { v }
+          | h:Header END es:MapLine[V](toml_path(h))* -> {
+              let mut m: T = T()
+              for (k, x) in es {
+                  if m.contains_key(k) {
+                      throw TomlKeyTwice { key: k.clone() }
+                  }
+                  m.insert(k.clone(), x.clone())
+              }
+              m
+          }
+          | h:peek(Path) first:MapFirst[V] es:MapLine[V](toml_parent(h))* -> {
+            let mut m: T = T()
+            m.insert(first.0.clone(), first.1.clone())
+            for (k, x) in es {
+                if m.contains_key(k) {
+                    throw TomlKeyTwice { key: k.clone() }
+                }
+                m.insert(k.clone(), x.clone())
+            }
+            m
+          }
         else => v:Value[T] END -> { v }
+    }
+    rule MapLine[V](open: String) -> (String, V) = k:SubKey(open) v:Line[V] -> { (k.clone(), v.clone()) }
+    rule MapFirst[V] -> (String, V) = h:peek(Path) v:TableAt[V] -> { (h[h.len() - 1].clone(), v.clone()) }
+    rule TableAt[V] -> V = match V::kind {
+        Struct(_) => h:Path END m:members[V](SubKey(toml_path(h)), Line[_], empty) -> { m }
+        else => v:Line[V] -> { v }
     }
     rule Value[T] -> T = match T::kind {
         Text => "\"" s:text(StrCh*) "\"" -> { s } | "'" s:text(LitCh*) "'" -> { s }
         I64 => n:dec[i64](text("-"? digit+)) -> { n }
         Bool => "true" -> { true } | "false" -> { false }
-        List(A) => "[" AS xs:list(Item[A], ",") ","? AS "]" -> { xs }
+        List(A) => "[" AS xs:list(Item[A], ",") ","? AS "]" -> {
+            let mut o: T = T()
+            for x in xs {
+                o.push(x.clone())
+            }
+            o
+        }
         Maybe(A) => v:Value[A] -> { v }
         Struct(_) => v:Inline[T] -> { v }
+        Map(K, V) => "{" es:list(InlineEntry[V], (AS ",")) AS "}" -> {
+            let mut m: T = T()
+            for (k, x) in es {
+                if m.contains_key(k) {
+                    throw TomlKeyTwice { key: k.clone() }
+                }
+                m.insert(k.clone(), x.clone())
+            }
+            m
+        }
     }
     rule Item[A] -> A = AS v:Value[A] AS -> { v }
+    rule InlineEntry[V] -> (String, V) = k:InlineKey v:Value[V] -> { (k.clone(), v.clone()) }
     rule Inline[S: Struct] -> S = "{" m:members[S](InlineKey, Value[_], AS ",") AS "}" -> { m }
+}
+
+pub struct TomlKeyTwice {
+    pub key: String,
+}
+
+impl Error for TomlKeyTwice {
+    fn message(ref self) -> String {
+        return f"the key `{self.key}` is given twice"
+    }
+}
+
+fn toml_path(ks: ref Vec[String]) -> String {
+    return ks.join("\n")
+}
+
+fn toml_parent(ks: ref Vec[String]) -> String {
+    let mut p: Vec[String] = []
+    for k in ks.iter().take(ks.len() - 1) {
+        p.push(k.clone())
+    }
+    return p.join("\n")
+}
+
+fn toml_grand(ks: ref Vec[String]) -> String {
+    let mut p: Vec[String] = []
+    for k in ks.iter().take(ks.len() - 2) {
+        p.push(k.clone())
+    }
+    return p.join("\n")
 }
 
 struct TomlPackage {
@@ -68,15 +160,24 @@ struct TomlPackage {
     authors: Vec[String],
 }
 
+struct TomlOpt {
+    level: i64,
+}
+
+struct TomlWasm {
+    artifact: String,
+    opt: TomlOpt?,
+}
+
 struct TomlBuild {
     artifact: String?,
+    wasm: TomlWasm?,
 }
 
 struct TomlManifest {
     package: TomlPackage,
     build: TomlBuild?,
 }
-
 /// What `read` gave, one line: the fields of the manifest, or the first line
 /// of the refusal.
 fn toml_said(given: String) -> String {
@@ -87,17 +188,20 @@ fn toml_said(given: String) -> String {
         return "error"
     }
     let art = m.build?.artifact ?? "-"
+    let level = m.build?.wasm?.opt?.level ?? 0
+    let opt = if level != 0 { f"@{level}" } else { "" }
+    let wasm = f"{m.build?.wasm?.artifact ?? "-"}{opt}"
     let authors = m.package.authors.join(",")
-    return f"{m.package.name} {m.package.version} {m.package.edition} {m.package.publish} [{authors}] {art}"
+    return f"{m.package.name} {m.package.version} {m.package.edition} {m.package.publish} [{authors}] {art} {wasm}"
 }
 
 test "toml_reads_a_declared_struct" {
     let full = toml_said("# a manifest\n[package]\nname = \"demo\"  # the name\nversion = '0.1.0'\nedition = 2025\npublish = true\nauthors = [\n    \"a\",\n    \"b\", # the second\n]\n\n[build]\nartifact = \"lib\"\n")
-    assert(full == "demo 0.1.0 2025 true [a,b] lib")
+    assert(full == "demo 0.1.0 2025 true [a,b] lib -")
     let inline = toml_said("package = { name = \"i\", version = \"2\", authors = [] }")
-    assert(inline == "i 2 2026 false [] -")
+    assert(inline == "i 2 2026 false [] - -")
     let empty_build = toml_said("[package]\n\"name\" = \"x\"\nversion = \"1\"\nauthors = [\"c\"]\n\n[build]\n")
-    assert(empty_build == "x 1 2026 false [c] -")
+    assert(empty_build == "x 1 2026 false [c] - -")
 }
 
 test "toml_refuses_what_the_struct_does_not_say" {
@@ -112,11 +216,74 @@ test "toml_refuses_what_the_struct_does_not_say" {
     let unknown_key = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\nlicense = \"MIT\"\n")
     assert(unknown_key == "error: the member `license` names no field at line 5, column 11")
     let unknown_table = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\n[tools]\n")
-    assert(unknown_table == "error: the member `tools` names no field at line 5, column 8")
+    assert(unknown_table == "error: the member `tools` names no field at line 5, column 1")
     let root_key = toml_said("name = \"x\"\n")
     assert(root_key == "error: the member `name` names no field at line 1, column 8")
     let escape = toml_said("[package]\nname = \"a\\\"b\"\nversion = \"1\"\nauthors = []\n")
     assert(escape.starts_with("error: "))
     let dotted = toml_said("[package.inner]\n")
     assert(dotted.starts_with("error: "))
+}
+
+struct TomlDep {
+    path: String,
+}
+
+struct TomlMaps {
+    name: String,
+    dependencies: collections::BTreeMap[String, TomlDep]?,
+    features: collections::BTreeMap[String, Vec[String]]?,
+    names: collections::BTreeMap[String, String]?,
+}
+
+/// What `read` gave of the maps, one line: each entry in key order, or the
+/// first line of the refusal.
+fn toml_maps_said(given: String) -> String {
+    let m: TomlMaps = Toml::read[TomlMaps](given) catch {
+        for line in f"{error}".split("\n") {
+            return f"error: {line}"
+        }
+        return "error"
+    }
+    let mut out = m.name.clone()
+    for (k, v) in m.dependencies ?? collections::BTreeMap() {
+        out += f" dep:{k}={v.path}"
+    }
+    for (k, v) in m.features ?? collections::BTreeMap() {
+        out += f" feat:{k}={v.join("+")}"
+    }
+    for (k, v) in m.names ?? collections::BTreeMap() {
+        out += f" name:{k}={v}"
+    }
+    return out
+}
+
+test "toml_reads_a_table_into_a_map" {
+    let inline = toml_maps_said("name = \"x\"\n[dependencies]\njson = { path = \"../json\" }\nhttp = { path = \"h\" }\n[features]\ndefault = [\"a\", \"b\"]\n")
+    assert(inline == "x dep:http=h dep:json=../json feat:default=a+b")
+    let tables = toml_maps_said("name = \"x\"\n[dependencies]\n[dependencies.b]\npath = \"pb\"\n[dependencies.a]\npath = \"pa\"\n[names]\nz = \"1\"\na = \"2\"\n")
+    assert(tables == "x dep:a=pa dep:b=pb name:a=2 name:z=1")
+    let no_parent = toml_maps_said("name = \"x\"\n[dependencies.a]\npath = \"pa\"\n")
+    assert(no_parent == "x dep:a=pa")
+    let one_line = toml_maps_said("name = \"x\"\nnames = { z = \"1\", a = \"2\" }\n")
+    assert(one_line == "x name:a=2 name:z=1")
+    let twice = toml_maps_said("name = \"x\"\n[names]\na = \"1\"\na = \"2\"\n")
+    assert(twice == "error: the key `a` is given twice at line 5, column 1")
+    let twice_inline = toml_maps_said("name = \"x\"\nnames = { a = \"1\", a = \"2\" }\n")
+    assert(twice_inline == "error: the key `a` is given twice at line 2, column 29")
+}
+
+test "toml_a_dotted_header_nests" {
+    let nested = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\nartifact = \"lib\"\n[build.wasm]\nartifact = \"w\"\n")
+    assert(nested == "d 1 2026 false [] lib w")
+    let wasm_only = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[build.wasm]\nartifact = \"w\"\n")
+    assert(wasm_only == "d 1 2026 false [] - w")
+    let deeper = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[build.wasm]\nartifact = \"w\"\n[build.wasm.opt]\nlevel = 3\n")
+    assert(deeper == "d 1 2026 false [] - w@3")
+    let two_down = toml_maps_said("name = \"x\"\n[dependencies]\n[dependencies.a]\npath = \"pa\"\n")
+    assert(two_down == "x dep:a=pa")
+    let other_parent = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build]\n[other.wasm]\nartifact = \"w\"\n")
+    assert(other_parent == "error: the member `other` names no field at line 6, column 2")
+    let unopened = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build.wasm]\nartifact = \"w\"\n")
+    assert(unopened.starts_with("error: ") && unopened.contains("at line 5, column 2"))
 }
