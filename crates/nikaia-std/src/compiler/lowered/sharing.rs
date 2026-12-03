@@ -63,6 +63,7 @@ pub struct Sharing {
     pub summaries: collections::BTreeMap<String, Vec<Class>>,
     pub counts: collections::BTreeMap<String, Count>,
     pub instancing: Instancing,
+    pub quiet: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -346,10 +347,12 @@ pub struct Slots {
     pub copies: Vec<(String, String)>,
     pub candidates: collections::BTreeSet<String>,
     pub edges: Vec<HandedOn>,
+    pub waited: Vec<String>,
+    pub unresolved_wait: bool,
 }
 
 impl Slots {
-    pub fn new(declared_here: collections::BTreeSet<String>) -> Slots { Slots { declared_here, handles: collections::BTreeMap::new(), index: collections::BTreeMap::new(), parent: vec![], forced: vec![], duplicated: vec![], moved: vec![], held_together: vec![], copies: vec![], candidates: collections::BTreeSet::new(), edges: vec![] } }
+    pub fn new(declared_here: collections::BTreeSet<String>) -> Slots { Slots { declared_here, handles: collections::BTreeMap::new(), index: collections::BTreeMap::new(), parent: vec![], forced: vec![], duplicated: vec![], moved: vec![], held_together: vec![], copies: vec![], candidates: collections::BTreeSet::new(), edges: vec![], waited: vec![], unresolved_wait: false } }
     pub fn reaches(&mut self, from: &str, to: &str, callee: &str, node: i64) {
         if node < 0 || !self.candidates.contains(nikaia_std::index::as_text(&callee)) {
             self.join(from, to);
@@ -660,7 +663,46 @@ pub fn decided(slots: &mut Slots) -> Sharing {
         found.reserve(roots.iter().size_hint().0); for (_, class) in roots.iter() { found.push(Class { members: sorted_once(&class.members), count: class.count }); }
         summaries.insert(nikaia_std::block::Text::from(function.to_string()), in_class_order(&found));
     }
-    Sharing { decisions, summaries, counts, instancing }
+    let quiet = quiet_slots(slots, &keys, &floor);
+    Sharing { decisions, summaries, counts, instancing, quiet }
+}
+
+pub(crate) fn a_lock_itself(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => (name == "SharedMut" || name == "Locked") && args.len() == 1,
+        _ => false,
+    }
+}
+
+pub(crate) fn quiet_slots(slots: &mut Slots, keys: &[String], floor: &collections::BTreeSet<i64>) -> collections::BTreeSet<String> {
+    let mut quiet: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if slots.unresolved_wait { return quiet; }
+    let mut watched: collections::BTreeSet<i64> = floor.copy_owned();
+    let waited = slots.waited.copy_owned();
+    for key in waited.iter() { watched.insert(slots.class_of(key)); }
+    let field_prefix = format!("{}::", FIELDS);
+    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for key in slots.index.keys() { all.push(nikaia_std::block::Text::from(key.to_string())); }
+    for key in all.iter() {
+        let position = nikaia_std::index::or((*nikaia_std::index::get(&slots.handles, key)).as_ref().map(|__nikaia_it| __nikaia_it.position), || false);
+        if position || key.starts_with(AsRef::<str>::as_ref(&field_prefix)) { watched.insert(slots.class_of(key)); }
+    }
+    let edges = slots.edges.copy_owned();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for edge in edges.iter() {
+            let from = slots.class_of(&edge.from);
+            let to = slots.class_of(&edge.to);
+            if watched.contains(&from) != watched.contains(&to) {
+                watched.insert(from);
+                watched.insert(to);
+                grew = true;
+            }
+        }
+    }
+    for key in keys.iter() { if !watched.contains(&slots.class_of(key)) && a_lock_itself(&handle_type(&slots, key)) { quiet.insert(nikaia_std::block::Text::from(key.to_string())); } }
+    quiet
 }
 
 pub(crate) fn set_fallback(fallback_of: &mut collections::BTreeMap<i64, Fallback>, root: i64, fallback: Option<Fallback>) {
@@ -1410,6 +1452,10 @@ pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &
         _ => return,
     };
     if method == "get" && args.is_empty() { a_copy_out_of_the_lock(receiver, asked, walk); }
+    if method == "wait_until" {
+        let waited = named_handle(receiver, asked.names, &walk.scope);
+        if waited.is_none() { walk.slots.unresolved_wait = true; } else { walk.slots.waited.push(slot(&walk.function, nikaia_std::index::or(waited.as_deref(), || ""))); }
+    }
     if a_parallel_method(&method) || method == "spawn" || walks_in_parallel(receiver, asked.names, &walk.parallel) {
         let why = format!("a lambda handed to `{}` uses it, and that lambda runs on a thread the program asked for", method);
         for arg in args.iter() { for named in names_used_by(arg, asked) { a_crossing_reaches(&named, &why, None, asked, walk); } }
