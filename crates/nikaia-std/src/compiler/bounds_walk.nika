@@ -4731,7 +4731,7 @@ fn bounding_derived_asked(
 /// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
 /// #3126): `xs.len() + k + c <= xs.capacity()` of the list handed for
 /// `right` and the value handed for `left`; none where the list handed is no
-/// path of the caller's.
+/// path of the caller's or nothing is known of its room.
 fn bounding_room_claim_at(
 	mut walk: BoundsWalk,
 	params: ref Vec[String],
@@ -4754,7 +4754,10 @@ fn bounding_room_claim_at(
 		}
 	}
 	let list = handed ?? return null
-	if walk.pinned.contains(path_root(list)) {
+	// Asked only where something is known of the room, as an append in
+	// place is (`bounding_append_room`): of a room nothing bounds, no claim
+	// holds, and a question kept for nothing makes the caller's walk search.
+	if walk.pinned.contains(path_root(list)) || !bounding_knows_room(walk, facts, list) {
 		return null
 	}
 	let len = bounding_length_named(walk, list, true)

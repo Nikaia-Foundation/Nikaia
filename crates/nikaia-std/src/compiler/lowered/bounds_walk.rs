@@ -2793,7 +2793,7 @@ pub(crate) fn bounding_room_claim_at(walk: &mut BoundsWalk, params: &[String], c
         }
     }
     let list = match handed { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&list)))) { return None; }
+    if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&list)))) || !bounding_knows_room(&walk, facts, &list) { return None; }
     let len = bounding_length_named(walk, &list, true);
     let room = walk.arena.var(&capacity_of(&list));
     let grown = walk.arena.add(len, count);

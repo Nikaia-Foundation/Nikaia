@@ -373,6 +373,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
 
 pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
     let mut compared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for e in visited_in_block(body) {
         match e {
@@ -387,8 +388,7 @@ pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String],
         }
     }
     for arg in args.iter() {
-        let ty = words.resolve(arg.ty.name);
-        if !arg.mutable || ty != "Vec" && ty != "List" { continue; }
+        if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) { continue; }
         let list = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
         if !derived_appends_in(&visited_in_block(body), &list, words) { continue; }
         let most = derived_appended(body, &list, words);
@@ -398,6 +398,8 @@ pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String],
     while (out.len() as i64) > most_room_claims() { out.pop(); }
     out
 }
+
+pub(crate) fn derived_list_type(ty: &str) -> bool { ty == "Vec" || ty == "List" }
 
 pub(crate) fn most_room_claims() -> i64 { 4 }
 

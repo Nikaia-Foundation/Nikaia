@@ -672,6 +672,10 @@ fn derived_room_claims(
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
+	// Most functions take no list `mut`: their body is not read again.
+	if !args.iter().any(fn(arg) { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) {
+		return out
+	}
 	let mut compared: collections::BTreeSet[String] = collections::BTreeSet()
 	for e in visited_in_block(body) {
 		match e {
@@ -685,8 +689,7 @@ fn derived_room_claims(
 		}
 	}
 	for arg in args {
-		let ty = words.resolve(arg.ty.name)
-		if !arg.mutable || (ty != "Vec" && ty != "List") {
+		if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) {
 			continue
 		}
 		let list = words.resolve(arg.name).clone()
@@ -709,6 +712,11 @@ fn derived_room_claims(
 		out.pop()
 	}
 	return out
+}
+
+/// Whether a parameter's type is a list an append grows (#3126).
+fn derived_list_type(ty: ref String) -> bool {
+	return ty == "Vec" || ty == "List"
 }
 
 /// The most room claims one function is asked about at each call (#3126).
