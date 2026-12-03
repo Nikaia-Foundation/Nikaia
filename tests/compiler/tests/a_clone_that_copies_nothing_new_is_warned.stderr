@@ -6,14 +6,14 @@ warning[NK1350]: `p` is a `P`, which copies by itself: `.clone()` makes nothing 
     |
     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
     = help: Delete `.clone()`.
-warning[NK1350]: This `.clone()` is the last use of `s`: it copies `s` only to drop it.
+warning[NK1350]: `s` is only lent to this call: `.clone()` copies it only to lend the copy.
    --> tests/a_clone_that_copies_nothing_new_is_warned.nika:21:15
     |
  21 | 	println(take(s.clone()))
     |               ^^^^^^^^^
     |
-    = note: Nothing reads `s` after it, so it can be handed over itself.
-    = help: Hand `s` itself: write `s` for `s.clone()`.
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.
 warning[NK1350]: `xs` is copied only to be walked: nothing in the loop changes it or takes it.
    --> tests/a_clone_that_copies_nothing_new_is_warned.nika:23:11
     |

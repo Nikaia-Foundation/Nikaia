@@ -1,0 +1,16 @@
+warning[NK1350]: `d` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_path_guard_on_a_clone_proves_the_name.nika:12:24
+    |
+ 12 |     if !path::is_below(d.clone()) { return }
+    |                        ^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `c` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_path_guard_on_a_clone_proves_the_name.nika:15:28
+    |
+ 15 |     if !path::is_component(c.clone()) { return }
+    |                            ^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.
