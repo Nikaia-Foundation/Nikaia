@@ -52,15 +52,6 @@ const KNOWN: &[(&str, &str)] = &[
         "2a5e3432c2390622",
         "fold_lambdas: `par_fold` over a rule that is not a frame, the grammar backend's refusal (ADR-grammar-parallel-v1 D1)",
     ),
-    (
-        "6d50da730c46510d",
-        "undeclared_type: `http::Response` of a package the file does not have",
-    ),
-    // Open issues.
-    (
-        "d6592dcf2be31ee6",
-        "#730 item 5: `Shared(Vec())` whose first use is a read (E0282)",
-    ),
 ];
 
 /// How many programs share one `rustc`.
