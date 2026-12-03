@@ -287,20 +287,8 @@ impl EmitState {
     fn crossing_registrations(ref self, world: ref EmitWorld) -> String {
         let errors = self.own_contracts.implementations.get("Error") ?? return ""
         let mut text: String = ""
-        for item in world.items {
-            let mut bare: String = ""
-            match item.node {
-                Item::Struct { name, generics, .. } => {
-                    if generics.len() == 0 {
-                        bare = world.words.resolve(name).clone()
-                    }
-                },
-                Item::Enum { name, .. } => {
-                    bare = world.words.resolve(name).clone()
-                },
-                else => {},
-            }
-            if bare.len() > 0 && errors.contains(bare) && !self.borrowing.contains(bare) {
+        for bare in self.crossing_candidates {
+            if errors.contains(bare) && !self.borrowing.contains(bare) {
                 text = f"{text}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{escaped_name(bare)}>::new()).register(); }}\n"
             }
         }

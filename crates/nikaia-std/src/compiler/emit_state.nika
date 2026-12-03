@@ -104,6 +104,9 @@ pub struct EmitState {
     pub code_cycle_graph: collections::BTreeMap[String, collections::BTreeSet[String]],
     /// The types this unit and the ones beside it declare an `impl Error` for.
     pub declared_errors: collections::BTreeSet[String],
+    /// The structs without parameters and the enums of the package, by name
+    /// (`crossing_registrations`: `main` is in one file, its types in any).
+    pub crossing_candidates: collections::BTreeSet[String],
     /// The generated sum of each set of errors, by the set.
     pub sums: collections::BTreeMap[Vec[String], String],
     /// The sums this file writes, by name (`emit_sums_written`, #1360).
