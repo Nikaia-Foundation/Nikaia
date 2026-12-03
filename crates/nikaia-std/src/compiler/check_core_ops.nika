@@ -614,6 +614,7 @@ fn check_core_ops_binary[H: CheckHost](mut state: CheckState, world: ref CheckWo
     state.divisor_is_not_zero(world, op, rhs, span)
     state.shift_count_fits(world, op, lhs, value_of_a_copy(left.unseen()), rhs, span)
     state.an_operation_that_overflows(world, op, lhs, rhs, reach, span)
+    state.a_literal_beside_fits(world, op, lhs, left, rhs, right, span)
     // **The stamp sticks** (ADR-281 D23).
     let stamped = left.is_seen() || right.is_seen()
     // **A `T?` has no operator but `==` and `!=`** (Part I 2.3).

@@ -117,6 +117,37 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn a_literal_beside_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, span: &Span) {
+        if *op == BinaryOp::Shl || *op == BinaryOp::Shr || *op == BinaryOp::And || *op == BinaryOp::Or { return; }
+        self.a_literal_fits_beside(world, lhs, rhs, right, span);
+        self.a_literal_fits_beside(world, rhs, lhs, left, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_literal_fits_beside(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, other: &Expr, other_ty: &Ty, span: &Span) {
+        if !written_in_literals(side) || written_in_literals(other) { return; }
+        let folded = match checked_constant(&constant_of(side, &mut |name| { Folded::Nothing })) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let open = self.open_numbers_in(world, other);
+        if !open.is_empty() {
+            for number in open.iter() {
+                let number = nikaia_std::num::value(number);
+                let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut entry = found.clone();
+                entry.met.push((folded.clone(), span.clone(), a_lit_int(side)));
+                self.flow.open_numbers.insert(number, entry);
+            }
+            return;
+        }
+        let here = span.start as i64;
+        if self.flow.overflowed.contains(&here) { return; }
+        let ty = match integer_named(&value_of_a_copy(&other_ty.unseen())) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let before = self.findings.len() as i64;
+        self.a_number_not_fitting(&folded, a_lit_int(side), &ty, span, None);
+        if (self.findings.len() as i64) > before { self.flow.overflowed.insert(here); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn shift_count_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, span: &Span) {
         if *op != BinaryOp::Shl && *op != BinaryOp::Shr { return; }
         let count = match self.constant_of(world, rhs) { Some(__nikaia_value) => __nikaia_value, None => return };

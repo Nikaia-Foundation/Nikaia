@@ -400,6 +400,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
     state.an_operation_that_overflows(world, &op, lhs, rhs, (reach).as_deref(), span);
+    state.a_literal_beside_fits(world, &op, lhs, &left, rhs, &right, span);
     let stamped = left.is_seen() || right.is_seen();
     if !check_core_ops_equality(&op) && !check_core_ops_logical(&op) {
         let before = state.findings.len() as i64;

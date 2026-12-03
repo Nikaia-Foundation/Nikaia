@@ -1,0 +1,45 @@
+// A literal an operation meets beside a typed operand is measured against
+// that operand's type (Part I 2.4, #2921): each one here is `NK1116` at
+// check time, where rustc refused the generated file before.
+use std::cli
+
+fn pinned() -> i32 {
+	let x: i32 = 5
+	return x % 2147483648
+}
+
+fn parameter(x: i32) -> i32 {
+	return x % 2147483648
+}
+
+fn compared(x: i32) -> bool {
+	return x == 3000000000
+}
+
+fn on_the_left(x: i32) -> i32 {
+	return 2147483648 % x
+}
+
+fn decided_by_a_use() -> i64 {
+	let mut x = 2559
+	for _ in cli::args() {
+		x = (x * 1103515245 + 12345) % 2147483648
+	}
+	let mut v: Vec[i32] = []
+	v.push(x % 100)
+	return v.len()
+}
+
+fn decided_elsewhere() -> i32 {
+	let mut x = 5
+	for _ in cli::args() {
+		x = x + 1
+	}
+	let mut v: Vec[i32] = []
+	v.push(x)
+	return x % 2147483648
+}
+
+fn main() throws {
+	println(f"{pinned()} {parameter(5)} {compared(5)} {on_the_left(5)} {decided_by_a_use()} {decided_elsewhere()}")
+}

@@ -657,7 +657,7 @@ impl CheckState {
             return
         }
         let at = -(id_of(receiver) as i64) - 1
-        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
         self.flow.open_literal_lists.insert(at)
         self.flow.open_receivers.insert(id_of(receiver) as i64, at)
         self.open_number_given(world, at, receiver, span)
@@ -947,7 +947,7 @@ impl CheckState {
                     return
                 }
                 let at = -node - 1
-                self.flow.open_numbers.insert(at, CheckOpenNumber { name: "[…]", element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], typed: false, sites: [] })
+                self.flow.open_numbers.insert(at, CheckOpenNumber { name: "[…]", element: true, levels: 1, at: span.clone(), joined: at, asks: [], given: [], shifted: [], derived: [], written: [], casts: [], shifts: [], met: [], typed: false, sites: [] })
                 self.flow.open_literal_lists.insert(at)
                 for item in items {
                     self.open_number_given(world, at, item, span)
@@ -964,7 +964,25 @@ impl CheckState {
         if self.flow.open_levels.contains_key(local.id) {
             return null
         }
+        // **A hull of a list hands its lambda the list, not an item** (#2920):
+        // `n.access fn(v) { v[0] }` of `n = SharedMut([5, 6])` is handed the
+        // whole list, which is no number to copy out.
+        if is_a_hull_type(local.ty) {
+            return null
+        }
         return self.open_root(element)
+    }
+
+    /// **A name bound to a hull of an open number** (#2690, #2920): `n` of
+    /// `let n = SharedMut(3)`, whose `T` is that number.
+    fn an_open_hull(ref self, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+        return match receiver {
+            Expr::Variable(name, _) => {
+                let local = self.binding(world.words.resolve(name)) ?? return false
+                self.flow.open_hulls.contains(local.id) && is_a_hull_type(local.ty)
+            },
+            else => false,
+        }
     }
 
     /// **A lambda handed the items is handed the open number**: each of its

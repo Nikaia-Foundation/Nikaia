@@ -180,7 +180,12 @@ pub fn report_checked(
     // through loops, no trace, the same facts and contracts; else a walk.
     let ledgers = [&published, library];
     let kept = match through_loops && trace.is_empty() {
-        true => crate::bounds::proven_kept(parsed, beside, &checked.facts, &ledgers),
+        true => Some(crate::bounds::proven_kept_or_walked(
+            parsed,
+            beside,
+            &checked.facts,
+            &ledgers,
+        )),
         false => None,
     };
     let proven = kept.unwrap_or_else(|| {

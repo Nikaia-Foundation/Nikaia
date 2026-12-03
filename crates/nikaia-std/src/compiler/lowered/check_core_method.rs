@@ -478,7 +478,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let door_content = if name == "access" { locked_content_of(&on) } else { None };
     if door_content.is_some() && !args.is_empty() {
         match unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) } {
-            Expr::Closure { params, body, .. } => { if params.len() == 1 { door_views_handed_back(state, world, body, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }, nikaia_std::index::or(door_content.as_ref(), || &Ty::Unknown), span); } },
+            Expr::Closure { params, body, .. } => {
+                let handed_itself = nikaia_std::index::or(match door_content.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.is_unknown()),
+                    None => None,
+                }, || false) && state.an_open_hull(world, receiver);
+                if params.len() == 1 && !handed_itself { door_views_handed_back(state, world, body, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }, nikaia_std::index::or(door_content.as_ref(), || &Ty::Unknown), span); }
+            },
             _ => { },
         }
     }

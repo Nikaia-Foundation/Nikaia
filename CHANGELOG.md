@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1586] — 2026-12-03
+
+**Bounds walk: a question asked again under other fresh names takes its first answer, and a later trial does not search again a loop an earlier trial settled (#3111)**
+- Bounds walk asks less: a question that comes back under other fresh names takes its first answer, and a loop invariant a trial has settled is not searched again (sv_pre asks 2835 -> 1083 per pass, sv_simplex 21473 -> 7039, yaml/main 2760 -> 2155)
+
 ## [0.0.1585] — 2026-12-02
 
 **Builders' changes**

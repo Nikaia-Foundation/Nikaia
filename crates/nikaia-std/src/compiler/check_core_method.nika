@@ -650,7 +650,10 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     if door_content != null && args.len() > 0 {
         match args[args.len() as i64 - 1] {
             Expr::Closure { params, body, .. } => {
-                if params.len() == 1 {
+                // **Unless the door hands the open number itself** (#2920):
+                // the block's parameter is the value then, no view to copy.
+                let handed_itself = (door_content?.is_unknown() ?? false) && state.an_open_hull(world, receiver)
+                if params.len() == 1 && !handed_itself {
                     door_views_handed_back(state, world, body, params[0], door_content ?? Ty::Unknown, span)
                 }
             },
