@@ -6211,7 +6211,7 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 		}
 		if runs >= max { drive_escalate(f"--max {max} agent runs reached") }
 		if action.starts_with("NEXT ") {
-			let brief = drive_operand((action.strip_prefix("NEXT ") ?? "").clone())
+			let brief = drive_abs((action.strip_prefix("NEXT ") ?? "").clone())
 			drive_builder(exe, dry, dir, brief)
 			runs += 1
 			if dry {
@@ -6829,7 +6829,7 @@ fn main() throws {
 		}
 		if runs >= max { drive_escalate(f"--max {max} agent runs reached") }
 		if action.starts_with("NEXT ") {
-			let brief = drive_operand((action.strip_prefix("NEXT ") ?? "").clone())
+			let brief = drive_abs((action.strip_prefix("NEXT ") ?? "").clone())
 			drive_builder(exe.clone(), dry, dir, brief)
 			runs += 1
 			// The end of a block: the suite starts in the background, the
