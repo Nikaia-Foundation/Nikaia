@@ -2310,6 +2310,17 @@ impl EmitState {
         // stretch up to its first use, where no statement pauses.
         if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(walk, id) {
             body = self.emit_async_on_pool(walk, body, id, own, value_ok)
+        } else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains("?") && !body.buf.contains("return") && self.facts.async_pooled.contains(id) {
+            // **A pausing task that shares nothing moves as a whole**
+            // (ADR-async-v7 D45, #1232): all it reads from outside is copied
+            // or moved in (`async_pooled`), so it borrows nothing and holds no
+            // plain count with a holder left behind; it pauses and resumes on
+            // any thread of the pool, one at a time. The `unsafe` is that
+            // proof's licence (ADR-218 D5); a body that fails stays in place.
+            let inner = body
+            body = EmitOut::empty()
+            let run = if inner.buf.starts_with("{") { mark.clone() } else { f"{{ {mark} }}" }
+            body.push_around(f"nikaia_std::task::moved(async move {run}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await", mark, inner)
         }
         // A panic in it is its failure, for the fallback alone: it cancels no
         // sibling and is not the group's (D36, #1355: `task::fell`).

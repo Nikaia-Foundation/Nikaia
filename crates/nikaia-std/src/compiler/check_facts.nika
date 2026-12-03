@@ -442,7 +442,9 @@ pub struct CheckFacts {
     /// (ADR-async-v7 D20, #3011), by the `async` node: each value from
     /// outside the task that it reads is copied into it, its value crosses
     /// threads, it cannot fail, and it is no small task. Where its body never
-    /// pauses, the lowering runs it there on a target with threads.
+    /// pauses, the lowering runs it there on a target with threads; where it
+    /// pauses, it shares nothing, and moves to the pool as a whole
+    /// (ADR-async-v7 D45, #1232: `task::moved`).
     pub async_pooled: collections::BTreeSet[i64],
     /// **Such a task that reads the main line's values in place**
     /// (ADR-async-v7 D20, #3042), by the `async` node: the lowering runs it

@@ -26,6 +26,7 @@
 
 pub(crate) mod gate;
 mod group;
+mod moved;
 
 pub use gate::{
     Adaptive, Admission, Decision, Gate, Line, Load, OnLine, Placed, Pollable, Waiting,
@@ -35,6 +36,7 @@ pub use group::{
     ChildHandle, Deferred, Ended, Polled, Read, Receiver, Rest, Settles, settled_after,
 };
 use group::{Group, ended, ran};
+pub use moved::{Moved, moved};
 
 /// **What a `spawn` hands back** (Part I 8.2,
 /// [ADR-055](../../../docs/specification/adr/adr-055.md) D5).

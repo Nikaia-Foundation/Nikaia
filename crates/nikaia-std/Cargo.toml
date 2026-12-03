@@ -85,6 +85,9 @@ proven-index = { path = "../unsafe/proven-index" }
 # A bound task's body with the lifetime of what it borrows erased, where
 # the checker proved the borrow ends at its join (ADR-async-v7 D8, #3032).
 joined-borrow = { path = "../unsafe/joined-borrow" }
+# A pausing task that shares nothing, polled on the pool as a whole, where
+# the checker proved it shares nothing (ADR-async-v7 D45, #1232).
+moved-task = { path = "../unsafe/moved-task" }
 # Which bytes of a block belong to a set, at the build's vector width
 # (ADR-375 D1): `bytes::ByteSet`'s searches.
 byte-blocks = { path = "../unsafe/byte-blocks" }

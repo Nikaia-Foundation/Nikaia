@@ -1,0 +1,27 @@
+// A pausing task that reads from outside only words and owned text it takes
+// moves to the pool as a whole (ADR-async-v7 D45, #1232): it pauses and
+// resumes on any thread of the pool while the main line runs on, and its
+// value comes back where it is joined. A second, also moved, pauses beside
+// it; their values are those of the same work run in place.
+use std::time
+
+fn checksum(name: String, rounds: i64) -> i64 {
+	let mut sum = 0
+	let mut round = 0
+	while round < rounds {
+		time::sleep(1.millis())
+		sum = sum + round * name.len() as i64
+		round += 1
+	}
+	return sum
+}
+
+fn main() throws {
+	let name = "alpha"
+	let other = "beta"
+	let a = async(handle) fn { checksum(name, 4) }
+	let b = async(handle) fn { checksum(other, 3) }
+	let beside = 7 * 6
+	println(f"{a.join()} {b.join()} {beside}")
+	println(f"{checksum("alpha", 4)} {checksum("beta", 3)}")
+}
