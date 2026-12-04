@@ -168,15 +168,27 @@ pub fn high_bits<const L: usize>(lanes: &[u8; L]) -> u64 {
 /// `L` or more the byte is 0 when `zero` holds, and else either 0 or some byte
 /// of `table` (the caller has proved every index below `L`, and one `pshufb`
 /// a 16 bytes is all the lookup costs then). `L` is 16, 32 or 64: SSSE3's
-/// `pshufb`, one a table part, where the build has it; byte by byte
-/// elsewhere, each index past the table answering 0 where `zero` is set.
+/// `pshufb`, one a table part, where the build has it; on aarch64 NEON's
+/// `tbl` over one, two or four registers, which answers 0 past the table
+/// itself (ADR-377 D10); byte by byte elsewhere, each index past the table
+/// answering 0 where `zero` is set.
 #[inline(always)]
 pub fn lookup<const L: usize>(table: &[u8; L], idx: &[u8; L], zero: bool) -> [u8; L] {
     const { assert!(L == 16 || L == 32 || L == 64) };
     #[cfg(all(target_arch = "x86_64", target_feature = "ssse3"))]
     // SAFETY: the build enables SSSE3 for every function (`cfg`).
     return unsafe { ssse3::lookup(table, idx, zero) };
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "ssse3")))]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    {
+        // `tbl` answers 0 for every index past the table: `zero` or not.
+        let _ = zero;
+        // SAFETY: the build enables NEON for every function (`cfg`).
+        unsafe { neon::lookup(table, idx) }
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "ssse3"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
     {
         if zero {
             core::array::from_fn(|i| table.get(usize::from(idx[i])).copied().unwrap_or(0))
@@ -226,6 +238,46 @@ mod ssse3 {
             };
             // SAFETY: the store writes the 16 bytes of `into`, unaligned.
             unsafe { _mm_storeu_si128(into.as_mut_ptr().cast::<__m128i>(), picked) };
+        }
+        out
+    }
+}
+
+/// [`lookup`] a `tbl` a 16 bytes of the indices, over the whole table: one,
+/// two or four registers.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod neon {
+    use core::arch::aarch64::*;
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn lookup<const L: usize>(table: &[u8; L], idx: &[u8; L]) -> [u8; L] {
+        // SAFETY: the load reads the 16 bytes of `part`, unaligned.
+        let load = |part: &[u8; 16]| unsafe { vld1q_u8(part.as_ptr()) };
+        let parts = table.as_chunks::<16>().0;
+        let mut out = [0u8; L];
+        for (into, at) in out
+            .as_chunks_mut::<16>()
+            .0
+            .iter_mut()
+            .zip(idx.as_chunks::<16>().0)
+        {
+            let v = load(at);
+            let picked = match L {
+                16 => vqtbl1q_u8(load(&parts[0]), v),
+                32 => vqtbl2q_u8(uint8x16x2_t(load(&parts[0]), load(&parts[1])), v),
+                _ => vqtbl4q_u8(
+                    uint8x16x4_t(
+                        load(&parts[0]),
+                        load(&parts[1]),
+                        load(&parts[2]),
+                        load(&parts[3]),
+                    ),
+                    v,
+                ),
+            };
+            // SAFETY: the store writes the 16 bytes of `into`, unaligned.
+            unsafe { vst1q_u8(into.as_mut_ptr(), picked) };
         }
         out
     }
