@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1600] — 2026-12-04
+
+**Builders' changes (#743)**
+- Text of either kind in a choice: a `match` or `if` handed back, or bound by a `let`, whose arms mix a call that returns either kind of text with owned text or a view no longer fails with an internal compiler error. Each arm is wrapped on its own, or made owned where the result is published text. yaml: a mapping key's text is a view of the input (yaml::load large 4,986 -> 4,846 million instructions)
+- A text position is followed across calls: a function with one text parameter moves and cuts the text::Pos it is handed in that text, a position it hands back belongs to the text its caller handed it, and one of another text is NK1214 at the call; p?.forward(…) moves, and a cursor's c.at() moves in the text the cursor was made over (ADR-text-positions-v1 D5, D6)
+
 ## [0.0.1599] — 2026-12-03
 
 **A pausing task that shares nothing moves to the pool as a whole (ADR-async-v7 D45)**
