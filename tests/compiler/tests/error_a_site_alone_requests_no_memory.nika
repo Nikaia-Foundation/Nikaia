@@ -3,11 +3,16 @@
 // so throwing and catching it requests no memory, which `mem::allocations()`
 // counts (ADR-400 D1). The control joins a second error beside it in an
 // `overlap`: that moves the tail into a box, and requests more than the same
-// `overlap` where both halves succeed (the fewest of ten calls each, #3137).
-// And the success path of a call that can fail holds no memory more
-// (`mem::usage()`). Each count is read before and after its operation and
-// printed after both (#2319, the pattern of #2215).
+// `overlap` where both halves succeed. Both halves pause first, so the group
+// polls them on its own thread at every `user-pool` setting (ADR-async-v7
+// D20) and each call requests the same: halves that never paused ran on the
+// pool, whose hand-over requested up to seven more at some calls than at
+// others, more than the joined error's five, so even the fewest of ten calls
+// each compared that noise (#3137). And the success path of a call that can
+// fail holds no memory more (`mem::usage()`). Each count is read before and
+// after its operation and printed after both (#2319, the pattern of #2215).
 use std::mem
+use std::task
 
 enum Kind {
 	NotFound,
@@ -37,26 +42,28 @@ fn deny(n: i64) -> i64 throws {
 	return n
 }
 
+/// `load(n)` after a pause, so that its task stays on the group's thread.
+fn load_paused(n: i64) -> i64 throws {
+	task::yield()
+	return load(n)
+}
+
+/// `deny(n)` after a pause, as `load_paused`.
+fn deny_paused(n: i64) -> i64 throws {
+	task::yield()
+	return deny(n)
+}
+
 fn both(n: i64) -> i64 throws {
-	let pair = (async load(n), async deny(n))
+	let pair = (async load_paused(n), async deny_paused(n))
 	return pair.0 + pair.1
 }
 
-/// The fewest requests of ten calls of `both(n)`: on a pool above one
-/// thread its tasks run on the pool, whose hand-over requests a few more at
-/// some calls than at others (#3137), on the success path as on the failure
-/// path, so one call each would compare that noise, not the joined error.
-fn fewest_requests(n: i64) -> i64 {
-	let mut fewest = -1
-	for _ in 0..<10 {
-		let before = mem::allocations()
-		both(n) catch { -1 }
-		let requests = mem::allocations() - before
-		if fewest < 0 || requests < fewest {
-			fewest = requests
-		}
-	}
-	return fewest
+/// The requests of one call of `both(n)`.
+fn requests(n: i64) -> i64 {
+	let before = mem::allocations()
+	both(n) catch { -1 }
+	return mem::allocations() - before
 }
 
 fn main() throws {
@@ -67,8 +74,8 @@ fn main() throws {
 
 	let fine = both(1) catch { -1 }
 	let joined = both(5) catch { -1 }
-	let succeeded = fewest_requests(1)
-	let failed = fewest_requests(5)
+	let succeeded = requests(1)
+	let failed = requests(5)
 	println(f"a second error joined ({fine}, {joined}), more requests: {failed > succeeded}")
 
 	let before = mem::usage()
