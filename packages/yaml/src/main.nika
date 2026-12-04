@@ -2243,7 +2243,7 @@ fn key_of(n: ref Node) -> String? sync {
 		Value::Null => "n"
 		Value::Bool(b) => f"b{b}"
 		Value::Str(s) => {
-			let t = text(s)
+			let t = value_text(s)
 			f"s{t.len()}:{t}"
 		}
 		Value::Int(t) => {
@@ -2433,12 +2433,24 @@ fn kind_of(n: ref Node) -> String sync {
 
 // A scalar's value: for a double-quoted one what the grammar decoded (D11);
 // line folding (YAML 1.2.2 6.5) and `''` of a plain or a single-quoted one,
-// a copy of its own computed on request.
+// computed on request. Published, it is text of its own (ADR-282 D22).
 pub fn text(s: ref Scalar) -> String sync {
 	return match s.style {
 		Style::Plain => fold(s.raw, false)
 		Style::Single => fold(s.raw, true)
 		Style::Double => s.value.clone()
+		Style::Literal => block(s.raw, s.indent, s.chomp, false)
+		Style::Folded => block(s.raw, s.indent, s.chomp, true)
+	}
+}
+
+// `text()` inside the package: where nothing is folded or decoded, a view
+// of the input, never a copy (#2417).
+fn value_text(s: ref Scalar) -> String sync {
+	return match s.style {
+		Style::Plain => if folds(s.raw, false) { fold(s.raw, false) } else { s.raw }
+		Style::Single => if folds(s.raw, true) { fold(s.raw, true) } else { s.raw }
+		Style::Double => s.value
 		Style::Literal => block(s.raw, s.indent, s.chomp, false)
 		Style::Folded => block(s.raw, s.indent, s.chomp, true)
 	}
@@ -2866,12 +2878,25 @@ fn push_between(mut out: String, t: String, a: i64, b: i64) sync {
 	out.push_str(t.between(p, q))
 }
 
+// Whether `fold` changes the flow scalar `raw`: a line break in it, or a
+// quote in a single-quoted one (`''`).
+fn folds(raw: String, single: bool) -> bool sync {
+	for b in raw.bytes {
+		if b == 10 || b == 13 || (single && b == 39) {
+			return true
+		}
+	}
+	return false
+}
+
 // Folds the lines of a flow scalar: the spaces around a line break go, one
 // break is a space, each further (empty) line a line break; in a
 // single-quoted one `''` is `'`. Every byte it decides on is ASCII, so it
 // walks the bytes in place (ADR-320 D6) and copies the runs between them at
 // text positions (`push_between`); a scalar with nothing to fold is its raw
-// text, copied in one.
+// text, copied in one: its one published caller, `text()`, hands back text of
+// its own (ADR-282 D22), and a view handed back here would be copied there
+// through `EitherText` at more cost (#2417). `value_text` asks `folds` first.
 fn fold(raw: String, single: bool) -> String sync {
 	let bs = raw.bytes
 	let n = bs.len() as i64

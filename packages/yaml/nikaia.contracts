@@ -420,6 +420,13 @@ touches = []
 views = ["raw: borrowed"]
 signature = "(raw: ref String, single: bool) -> String"
 
+[fn."folds"]
+sync = true
+panics = false
+touches = []
+views = ["raw: borrowed"]
+signature = "(raw: ref String, single: bool) -> bool"
+
 [fn."handed_over"]
 sync = true
 returns = "ref(d)"
@@ -991,6 +998,15 @@ sync = true
 panics = false
 touches = []
 signature = "(c: scalar) -> i64"
+
+[fn."value_text"]
+sync = true
+returns = "ref(s)"
+keeps = ["s"]
+panics = true
+touches = []
+views = ["s: borrowed", "<result>: borrowed"]
+signature = "(keep s: ref Scalar) -> String"
 
 [fn."walk"]
 sync = true
