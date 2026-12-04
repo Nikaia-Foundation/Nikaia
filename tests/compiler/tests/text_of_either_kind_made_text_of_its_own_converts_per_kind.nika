@@ -30,7 +30,7 @@ fn main() throws {
 	let p = input.start()
 	let q = input.start().forward(bytes: 3) ?? input.start()
 	let r = input.end()
-	for k in 0..2 {
+	for k in 0..<3 {
 		println(text(S { raw: input.between(p, q), value: input.between(q, r), k: k }))
 	}
 }
