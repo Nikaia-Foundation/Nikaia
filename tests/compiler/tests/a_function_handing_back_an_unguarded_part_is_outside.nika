@@ -35,9 +35,9 @@ fn both(store: String, key: String) -> String {
 fn main() throws {
     let store = env::current_main()?.display() ?? "."
     let asked = cli::args().nth(1) ?? "abc"
-    let first = echoed(store.clone(), asked.clone())
-    let second = led(cli::args().nth(2) ?? "/nikaia-none", asked.clone())
-    let third = nested(store.clone(), asked.clone())
+    let first = echoed(store, asked.clone())
+    let second = led(cli::args().nth(2) ?? "/nikaia-none", asked)
+    let third = nested(store, asked)
     let fourth = both(store, asked)
     if cli::args().nth(5) != null {
         process::run(first, [])

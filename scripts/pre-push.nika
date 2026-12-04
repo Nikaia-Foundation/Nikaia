@@ -200,7 +200,7 @@ fn derived_projects(copy: String, staged: ref Vec[String]) -> Vec[String] throws
         }
         for dir in dirs {
             let root = fs::Root::Dir(copy.clone())
-            if fs::exists(f"{dir}/nikaia.toml", root.clone()) && fs::exists(f"{dir}/nikaia.derived", root) && !out.contains(dir) {
+            if fs::exists(f"{dir}/nikaia.toml", root) && fs::exists(f"{dir}/nikaia.derived", root) && !out.contains(dir) {
                 out.push(dir.clone())
             }
         }
@@ -249,14 +249,14 @@ fn derived_stale(copy: String, project: String) -> Vec[String] throws {
 
 // The derived records of the projects whose sources are staged.
 fn derived_current(copy: String, staged: ref Vec[String]) -> bool throws {
-    let projects = derived_projects(copy.clone(), staged)
+    let projects = derived_projects(copy, staged)
     if projects.len() == 0 {
         println("derived skipped")
         return true
     }
     let mut said: Vec[String] = []
     for project in projects {
-        let stale = derived_stale(copy.clone(), project.clone())
+        let stale = derived_stale(copy, project)
         if stale.len() > 0 {
             for line in stale { said.push(line.clone()) }
             said.push(f"run `cd {project} && nikaia build` and stage the ledgers it writes ({project}/nikaia.derived is stale)")
@@ -333,11 +333,11 @@ fn main() throws {
     if ok {
         let all = only.len() == 0
         if all || only.contains("fmt") {
-            ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy.clone())
+            ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy)
         }
         if all || only.contains("adr-refs") {
             let exe = env::current_exe()?.display() ?? "nikaia"
-            ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy.clone()) && ok
+            ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy) && ok
         }
         let mut strict = false
         for a in args { if a == "push" { strict = true } }
@@ -345,7 +345,7 @@ fn main() throws {
         if !strict { bump.push("--no-badges") }
         let badges = all || only.contains("badges")
         if badges && strict {
-            ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy.clone()) && ok
+            ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy) && ok
         } else if badges {
             if process::run("python3", ["scripts/badges.py", "--check"]; dir: copy.clone()).code == 0 {
                 println("badges green")
@@ -354,14 +354,14 @@ fn main() throws {
             }
         }
         if all || only.contains("version") {
-            ok = check("version", "python3", bump, copy.clone()) && ok
+            ok = check("version", "python3", bump, copy) && ok
         }
         let staged = staged_paths()
         if all || only.contains("lowered-digest") {
-            ok = lowered_digest(copy.clone(), staged) && ok
+            ok = lowered_digest(copy, staged) && ok
         }
         if all || only.contains("derived") {
-            ok = derived_current(copy.clone(), staged) && ok
+            ok = derived_current(copy, staged) && ok
         }
         if all || only.contains("page-examples") {
             ok = page_examples(copy) && ok

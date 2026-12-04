@@ -215,7 +215,7 @@ fn main() throws {
                 }
                 let path = f"{dir}/{name}.nika"
                 let text = om_program(form, mode, p)
-                let old = fs::read_to_string(path.clone(), fs::Root::Anywhere) catch { "" }
+                let old = fs::read_to_string(path, fs::Root::Anywhere) catch { "" }
                 if old != text {
                     fs::write(path, fs::Root::Anywhere, text)
                     written += 1

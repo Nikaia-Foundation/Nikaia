@@ -190,18 +190,18 @@ fn ledgers_head(body: String, n: i64) -> String {
 fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 	let tmp = copy.path().to_text()
 	let mut green = true
-	let dirs = ledgers_dirs(tmp.clone())
-	for dir in dirs { ledgers_keep_lock(copy, dir.clone()) }
+	let dirs = ledgers_dirs(tmp)
+	for dir in dirs { ledgers_keep_lock(copy, dir) }
 	for dir in dirs {
 		let began = time::now()
 		let (out, ok) = ledgers_build(
-			nikaia.clone(),
-			tmp.clone(),
+			nikaia,
+			tmp,
 			dir.clone(),
-			ledgers_command(dir.clone(), true),
+			ledgers_command(dir, true),
 		)
-		ledgers_took(dir.clone(), began)
-		let (lock_current, lock_diff) = ledgers_lock_current(copy, dir.clone())
+		ledgers_took(dir, began)
+		let (lock_current, lock_diff) = ledgers_lock_current(copy, dir)
 		if ok && lock_current {
 			println(f"{dir}: ledger current")
 			continue
@@ -226,26 +226,26 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root) -> bool throws {
 	let tmp = copy.path().to_text()
 	let here = fs::Root::Dir(".")
 	let mut green = true
-	for dir in ledgers_dirs(tmp.clone()) {
+	for dir in ledgers_dirs(tmp) {
 		let began = time::now()
 		let (out, ok) = ledgers_build(
-			nikaia.clone(),
-			tmp.clone(),
+			nikaia,
+			tmp,
 			dir.clone(),
-			ledgers_command(dir.clone(), false),
+			ledgers_command(dir, false),
 		)
-		ledgers_took(dir.clone(), began)
+		ledgers_took(dir, began)
 		if !ok {
 			green = false
 			println(f"failed {dir}")
 			println(ledgers_head(out, 40))
 		}
 	}
-	for dir in ledgers_dirs(tmp.clone()) {
+	for dir in ledgers_dirs(tmp) {
 		for name in ledgers_names() {
 			let path = f"{dir}/{name}"
 			let built = f"{tmp}/{path}"
-			if !fs::exists(path.clone(), copy) { continue }
+			if !fs::exists(path, copy) { continue }
 			if process::run("git", ["check-ignore", "-q", "./" + path]).ok { continue }
 			if process::run("cmp", ["-s", built.clone(), "./" + path]).ok { continue }
 			process::run("cp", [built, "./" + path])
@@ -255,8 +255,8 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root) -> bool throws {
 		// one no entry points at fails a `--locked` build.
 		let path = f"{dir}/nikaia.proofs.d"
 		let built = f"{tmp}/{path}"
-		let has_built = fs::exists(path.clone(), copy)
-		let has_path = fs::exists(path.clone(), here)
+		let has_built = fs::exists(path, copy)
+		let has_path = fs::exists(path, here)
 		if !has_built && !has_path { continue }
 		if has_built
 			&& has_path
@@ -308,8 +308,8 @@ fn main() throws {
 	let tmp = copy.path().to_text()
 	let mut green = true
 	if mode == "--list" {
-		for dir in ledgers_dirs(tmp.clone()) {
-			let line = ledgers_command(dir.clone(), true).join(" ")
+		for dir in ledgers_dirs(tmp) {
+			let line = ledgers_command(dir, true).join(" ")
 			println(f"{dir}: nikaia {line}")
 		}
 	} else if mode == "--check" {

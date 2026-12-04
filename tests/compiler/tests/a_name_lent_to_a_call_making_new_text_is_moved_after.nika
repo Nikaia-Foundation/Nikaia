@@ -1,0 +1,41 @@
+// **A name lent to a call whose every way out makes new text stays its own**
+// (ADR-094 D1, ADR-282 D7, #3159): `stamped(own, "a")` lends `own` and hands
+// back text it makes (`+`, `f"…"`), so its result views nothing it is given.
+// `own`, moved afterwards into a list a keeper takes, whether written at the
+// call or bound first, is moved, not a view of itself (`NK1102` and `NK1103`
+// before, while the result was still read).
+struct Held {
+    xs: Vec[String],
+}
+
+fn stamped(own: String, suffix: String) -> String {
+    return own + suffix
+}
+
+fn named(own: String) -> String {
+    return f"<{own}>"
+}
+
+fn held(keep xs: Vec[String]) -> Held {
+    return Held { xs: xs }
+}
+
+fn at_the_call(n: i64) -> String {
+    let own = f"t-{n}"
+    let out = stamped(own, "a")
+    let h = held(["x", own])
+    return out + " " + h.xs.join(",")
+}
+
+fn bound_first(n: i64) -> String {
+    let own = f"u-{n}"
+    let out = named(own)
+    let v = ["y", own]
+    let h = held(v)
+    return out + " " + h.xs.join(",")
+}
+
+fn main() throws {
+    println(at_the_call(1))
+    println(bound_first(2))
+}

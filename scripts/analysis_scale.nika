@@ -51,7 +51,7 @@ fn rank(site: String, seed: i64) -> i64 {
 // The lines of the file at `path`, 0 where it cannot be read.
 fn lines_of(path: String) -> i64 throws {
     let here = fs::Root::Dir(".")
-    if !fs::exists(path.clone(), here) { return 0 }
+    if !fs::exists(path, here) { return 0 }
     return fs::read_to_string(path, here).lines().count()
 }
 
@@ -124,7 +124,7 @@ fn main() throws {
             let full = head.strip_prefix("findings in ") ?? continue
             let path = full.strip_prefix(prefix) ?? full
             files += 1
-            lines += lines_of(path.clone())
+            lines += lines_of(path)
             let n = text::parse_i64(count) ?? 0
             if n > 0 { by_file.push((n, path)) }
             continue
@@ -137,7 +137,7 @@ fn main() throws {
         let site = full.strip_prefix(prefix) ?? full
         warnings += 1
         let mut these = sites.remove(code) ?? Vec()
-        these.push((rank(site.clone(), seed), site.clone(), headline.clone()))
+        these.push((rank(site, seed), site.clone(), headline.clone()))
         sites.insert(code, these)
         let (path, _) = site.split_once(":") ?? (site, "")
         let mut named = code_files.remove(code) ?? collections::BTreeSet()

@@ -39,15 +39,15 @@ fn pubs_outside(file: String) -> bool {
 // The outside files under DIR, relative to ROOT. Hidden files and `target/`
 // are not read.
 fn pubs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
-	if !fs::exists(dir.clone(), root.clone()) { return }
-	for entry in fs::read_dir(dir.clone(), root.clone()) {
+	if !fs::exists(dir, root) { return }
+	for entry in fs::read_dir(dir, root) {
 		let text = entry.to_text()
 		let parts = text.split("/").collect()
 		let name = parts[parts.len() - 1]
 		if name.starts_with(".") || name == "target" { continue }
 		let rel = f"{dir}/{name}"
 		if !path::is_below(rel) { continue }
-		if fs::metadata(rel.clone(), root.clone()).is_dir() {
+		if fs::metadata(rel, root).is_dir() {
 			pubs_walk(root.clone(), rel, out)
 		} else if pubs_outside(rel) {
 			out.push(rel)
@@ -56,7 +56,7 @@ fn pubs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 }
 
 fn pubs_read(root: fs::Root, file: String) -> String throws {
-	let raw = fs::read(file, root.clone()) catch { return "" }
+	let raw = fs::read(file, root) catch { return "" }
 	return raw.text_lossy()
 }
 
@@ -92,14 +92,14 @@ fn main() throws {
 	let gaps = regex::dynamic("[^A-Za-z0-9_]+")
 	let mut named: collections::HashSet[String] = collections::HashSet()
 	for file in files {
-		let text = pubs_read(root.clone(), file)
+		let text = pubs_read(root, file)
 		for word in gaps.split(text) { named.insert(word.clone()) }
 	}
 
 	// Each `pub fn` of the compiler's own files, a method's too.
 	let decl = regex::dynamic("^\\s*pub fn ([A-Za-z_][A-Za-z0-9_]*)")
 	let mut own: Vec[String] = []
-	for entry in fs::read_dir(compiler_dir(), root.clone()) {
+	for entry in fs::read_dir(compiler_dir(), root) {
 		let text = entry.to_text()
 		let parts = text.split("/").collect()
 		let name = parts[parts.len() - 1]
@@ -110,7 +110,7 @@ fn main() throws {
 	let mut needless: Vec[String] = []
 	for name in own {
 		let file = f"{compiler_dir()}/{name}"
-		let text = pubs_read(root.clone(), file.clone())
+		let text = pubs_read(root, file)
 		let mut line = 0
 		for row in text.split("\n") {
 			line += 1

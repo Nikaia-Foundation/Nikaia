@@ -140,7 +140,7 @@ fn release_fixes(pushed: String) -> Vec[String] throws {
 // The subject of the pushed commit, with the issues its message fixes. A
 // driver's builder reports `Pushed: local <sha>` (the driver pushes later).
 fn release_title(pushed: String) -> String throws {
-    let subject = release_git(["log", "-1", "--format=%s", release_sha(pushed.clone())])
+    let subject = release_git(["log", "-1", "--format=%s", release_sha(pushed)])
     let mut fixes: Vec[String] = []
     for w in release_fixes(pushed) {
         if !subject.contains(w.clone()) { fixes.push(w) }
@@ -204,17 +204,17 @@ fn release_reports(dir: String) -> Vec[ReleaseReport] throws {
         if parts.len() > 0 { released.push(parts[parts.len() - 1].clone()) }
     }
     let mut found: Vec[ReleaseReport] = []
-    let lane = fs::Root::Dir(".").join(dir.clone())
+    let lane = fs::Root::Dir(".").join(dir)
     for entry in fs::read_dir(".", lane) {
         let name = entry.to_text()
-        if !release_builder_report(name.clone()) || released.contains(name.clone()) { continue }
-        let text = fs::read_to_string(name.clone(), lane)
+        if !release_builder_report(name) || released.contains(name.clone()) { continue }
+        let text = fs::read_to_string(name, lane)
         found.push(ReleaseReport {
             name: name,
-            result: release_field(text.clone(), "Result:"),
-            pushed: release_field(text.clone(), "Pushed:"),
-            deviation: release_field(text.clone(), "Deviation:"),
-            changelog: release_field(text.clone(), "Changelog:"),
+            result: release_field(text, "Result:"),
+            pushed: release_field(text, "Pushed:"),
+            deviation: release_field(text, "Deviation:"),
+            changelog: release_field(text, "Changelog:"),
             accepted: release_accepted(text),
         })
     }
@@ -295,7 +295,7 @@ fn release_version_lines(head: String, now: String) -> String {
 fn release_stage_own(file: String) -> bool throws {
     let head = process::run("git", ["show", f"HEAD:{file}"])
     if !head.ok { return false }
-    let blob = release_version_lines(head.stdout, fs::read_to_string(file.clone(), fs::Root::Dir(".")))
+    let blob = release_version_lines(head.stdout, fs::read_to_string(file, fs::Root::Dir(".")))
     let sha = process::run("git", ["hash-object", "-w", "--stdin"]; stdin: process::Input::Text(blob))
     if !sha.ok { return false }
     return process::run("git", ["update-index", "--cacheinfo", f"100644,{sha.stdout.trim()},{file}"]).ok
@@ -336,7 +336,7 @@ fn release_bump(title: String, entries: Vec[String]) -> String throws {
     }
     release_git(add)
     for f in before {
-        if release_parts().contains(f.clone()) && !release_stage_own(f.clone()) { return f"NO BUMP: staging {f} failed" }
+        if release_parts().contains(f.clone()) && !release_stage_own(f) { return f"NO BUMP: staging {f} failed" }
     }
     let version = release_version()
     let mut message = f"{version}: {title}\n"
@@ -366,8 +366,8 @@ fn release_once(dir: String, dry: bool) -> Vec[String] throws {
         lines.push(release_cap(f"STOP {dir}/released.txt missing"))
         return lines
     }
-    for r in release_reports(dir.clone()) {
-        let word = release_word(r.result.clone())
+    for r in release_reports(dir) {
+        let word = release_word(r.result)
         let partial = word == "partial" && r.accepted
         if (word != "done" && !partial) || r.pushed == "rejected" || r.pushed == "none" || r.pushed == "" {
             let mut why = f"Result: {r.result}"
@@ -376,9 +376,9 @@ fn release_once(dir: String, dry: bool) -> Vec[String] throws {
             continue
         }
         if r.changelog == "none" || r.changelog == "" { continue }
-        titles.push(release_title(r.pushed.clone()))
+        titles.push(release_title(r.pushed))
         if !partial {
-            for w in release_fixes(r.pushed.clone()) {
+            for w in release_fixes(r.pushed) {
                 if !fixes.contains(w.clone()) { fixes.push(w) }
             }
         }
@@ -393,7 +393,7 @@ fn release_once(dir: String, dry: bool) -> Vec[String] throws {
         lines.push("NO BUMP: no changelog line")
         return lines
     }
-    let heading = release_heading(titles.clone(), fixes)
+    let heading = release_heading(titles, fixes)
     let bullets = release_entries(entries)
     if dry {
         lines.push(release_cap(f"BUMP (dry run) {heading}: {bullets.len()} entries"))
@@ -403,7 +403,7 @@ fn release_once(dir: String, dry: bool) -> Vec[String] throws {
     let done = release_bump(heading, bullets)
     if done.starts_with("BUMP") {
         let list = f"{dir}/released.txt"
-        let mut old = fs::read_to_string(list.clone(), fs::Root::Dir("."))
+        let mut old = fs::read_to_string(list, fs::Root::Dir("."))
         if old != "" && !old.ends_with("\n") { old = old + "\n" }
         fs::write(list, fs::Root::Dir("."), old + names.join("\n") + "\n")
     }
@@ -456,7 +456,7 @@ fn release_test(args: Vec[String]) throws {
         return
     }
     if args[1] == "--stage-version" && words.len() == 1 {
-        println(release_stage_own(words[0].clone()))
+        println(release_stage_own(words[0]))
         return
     }
     if args[1] == "--rows-added" && words.len() == 2 {
@@ -477,7 +477,7 @@ fn main() throws {
         return
     }
     if args.len() == 3 && args[1] == "--sha" {
-        println(release_sha(args[2].clone()))
+        println(release_sha(args[2]))
         return
     }
     if args.len() >= 2 && (args[1] == "--heading" || args[1] == "--entries" || args[1] == "--rows-added" || args[1] == "--stage-version") {
@@ -489,7 +489,7 @@ fn main() throws {
         if args[i] == "--dry-run" {
             dry = true
         } else if args[i] == "--loop" && i + 1 < args.len() {
-            every = text::parse_i64(args[i + 1].clone()) ?? 0
+            every = text::parse_i64(args[i + 1]) ?? 0
             i += 1
         } else {
             dir = args[i].clone()
@@ -507,7 +507,7 @@ fn main() throws {
     }
     let mut shown: Vec[String] = []
     while true {
-        let lines = release_once(dir.clone(), dry)
+        let lines = release_once(dir, dry)
         let mut stop = false
         for line in lines {
             if !shown.contains(line.clone()) { println(line.clone()) }

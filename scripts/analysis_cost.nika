@@ -65,7 +65,7 @@ fn names(name: String, part: String) -> bool {
 fn analysis_of(name: String, all: Vec[(String, Vec[String])]) -> String {
     for (analysis, parts) in all {
         for part in parts {
-            if names(name.clone(), part.clone()) { return analysis }
+            if names(name, part) { return analysis }
         }
     }
     return ""

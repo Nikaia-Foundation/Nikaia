@@ -28,6 +28,14 @@ warning[NK1308]: `dir.clone()` reaches the root `fs::Root::Dir(dir.clone())` of 
     = note: A root from outside keeps a path inside a directory a stranger chose, which may be `/`.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Build the root from a literal, `fs::scratch()` or `root.join(...)` of such a root: no check makes a directory from outside one the program chose. If the program means to read paths from `args`, `untrusted-paths-read = ["args"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `at` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:27:37
+    |
+ 27 |     println(fs::exists("notes.txt", at.clone()))
+    |                                     ^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.
 warning[NK1308]: `dir.clone()` reaches the root `root` of `fs::exists`, a directory a stranger may have chosen, through `exists_under`, and it comes from outside the program.
    --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:28:5
     |
@@ -48,3 +56,19 @@ warning[NK1308]: `dir` reaches the root `root` of `fs::exists`, a directory a st
     = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dir) if !path::is_component(dir)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `args`, `untrusted-paths-read = ["args"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `below` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:37:37
+    |
+ 37 |     println(fs::exists("notes.txt", below.clone()))
+    |                                     ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `below` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:38:26
+    |
+ 38 |     println(exists_under(below.clone()))
+    |                          ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = help: Delete `.clone()`.

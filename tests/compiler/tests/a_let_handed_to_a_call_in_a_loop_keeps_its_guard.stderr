@@ -1,7 +1,7 @@
 warning[NK1308]: `moved` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
-   --> tests/a_let_handed_to_a_call_in_a_loop_keeps_its_guard.nika:30:13
+   --> tests/a_let_handed_to_a_call_in_a_loop_keeps_its_guard.nika:36:13
     |
- 30 |             process::run("ls", [f"{moved}/x"])
+ 36 |             process::run("ls", [f"{moved}/x"])
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `moved` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.

@@ -1421,6 +1421,13 @@ impl CheckState {
             else => return,
         }
         let root = place_clone_root(world, receiver) ?? return
+        // **Not a name that is a view, at a library's parameter** (ADR-282
+        // D27, #3159): `text::escape_control(line.clone())`, `line` a piece a
+        // `for` walks, a `trim` or a lent parameter, needs the copy: a
+        // library's `String` takes text of its own from a view (`NK1102`).
+        if !own && self.a_name_that_views(world, receiver) {
+            return
+        }
         let signature = contract.signature ?? return
         if contract.mutates || signature.mutable.len() > 0 || check_arguments_a_var(want) || clone_of_the_unknown(found) || self.a_clone_that_copies(world, found) {
             return
@@ -1587,7 +1594,7 @@ impl CheckState {
     /// elements copy. The clone's last-use question is not asked again.
     @inline(never)
     fn a_loop_over_a_needless_clone(ref mut self, world: ref CheckWorld, iter: ref Expr, over: ref Ty, body: ref Block, items: ref Vec[CheckLocal], handed_before: i64, mutable: bool, span: ref Span) sync {
-        if mutable || self.reading_only || self.task_bindings.len() > 0 {
+        if self.reading_only || self.task_bindings.len() > 0 {
             return
         }
         let receiver = match iter {
@@ -1598,6 +1605,18 @@ impl CheckState {
                 receiver.clone()
             },
             else => return,
+        }
+        // **A clone whose elements the loop keeps is needed** (ADR-094 D4,
+        // ADR-views-v4 D2, #3159): without it the `for` lends, each element
+        // is a view, and the keeping is refused. So neither this sentence
+        // nor the last-use one (`a_clone_seen`) is said of it.
+        if self.a_walked_element_kept(world, items, handed_before) {
+            let node = id_of(iter) as i64
+            self.flow.clones.retain(fn(held) { held.node != node })
+            return
+        }
+        if mutable {
+            return
         }
         match over {
             Ty::Named { view, .. } => {
@@ -1640,6 +1659,34 @@ impl CheckState {
         let node = id_of(iter) as i64
         self.flow.clones.retain(fn(held) { held.node != node })
         self.a_needless_clone(check_span_at(world, iter, span), f"`{path}` is copied only to be walked: nothing in the loop changes it or takes it.", ["A `for` over a place lends its elements (ADR-094 D4), so the loop can walk the place itself."], "Delete `.clone()`.", clone_deleted(world, iter, receiver))
+    }
+
+    /// Whether `expr` is a name bound to a view: lent, a view of another
+    /// name, or of a view type.
+    fn a_name_that_views(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+        let name = match expr {
+            Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+            else => return false,
+        }
+        let local = self.binding(name) ?? return false
+        return local.lent || local.view_of != "" || local.ty.is_a_view()
+    }
+
+    /// Whether the body of a `for` kept an element it binds, of a type that
+    /// does not copy: handed to something that keeps it since `handed_before`.
+    fn a_walked_element_kept(ref self, world: ref CheckWorld, items: ref Vec[CheckLocal], handed_before: i64) -> bool sync {
+        let mut at = handed_before
+        while at < self.handed.len() as i64 {
+            let taken = self.handed[at].clone()
+            for item in items {
+                let id: i64? = item.id
+                if taken.binding == id && self.takes_away(world, item.ty) {
+                    return true
+                }
+            }
+            at = at + 1
+        }
+        return false
     }
 
     /// **A `let` bound to a clone of a field or an element** (`NK1350`,

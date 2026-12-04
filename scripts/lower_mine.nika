@@ -104,7 +104,7 @@ fn main() throws {
 		process::exit(1)
 	}
 	let mut own: Vec[String] = []
-	for file in files { own.push(mine_lowered_of(file.clone())) }
+	for file in files { own.push(mine_lowered_of(file)) }
 	let mut moved = 0
 	for l in out.stdout.split("\n") {
 		let path = mine_lowered(l, copy)

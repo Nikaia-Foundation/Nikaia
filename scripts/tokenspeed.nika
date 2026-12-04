@@ -246,8 +246,8 @@ fn ts_find_or(s: String, needle: String, none: i64) -> i64 {
 }
 
 fn ts_module(first: String) -> String {
-    if ts_find_or(first.clone(), "READ-ONLY", -1) >= 0 { return "plan" }
-    let i = ts_find_or(first.clone(), "emit", -1)
+    if ts_find_or(first, "READ-ONLY", -1) >= 0 { return "plan" }
+    let i = ts_find_or(first, "emit", -1)
     let j = ts_find_or(first, "check", -1)
     if i < 0 && j < 0 { return "plan" }
     if j < 0 || (i >= 0 && i < j) { return "emit" }
@@ -275,13 +275,13 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
     for line in body.split("\n") {
         // a line cut off, or two lines written into one, is not JSON
         if !line.ends_with("}") || (line.strip_prefix("{") ?? line).contains("{\"parentUuid\"") { continue }
-        let stamp = ts_value(line.clone(), "\"timestamp\":\"")
+        let stamp = ts_value(line, "\"timestamp\":\"")
         if stamp != "" { stamps.push(ts_millis(stamp)) }
         if first == "" && line.contains("\"role\":\"user\",\"content\":\"") {
-            first = ts_value(line.clone(), "\"role\":\"user\",\"content\":\"")
+            first = ts_value(line, "\"role\":\"user\",\"content\":\"")
         }
         if !line.contains("\"role\":\"assistant\"") { continue }
-        let id = ts_value(line.clone(), "\"id\":\"msg_")
+        let id = ts_value(line, "\"id\":\"msg_")
         let again = id != "" && id == last_id
         if again {
             ctx -= last[0] + last[1] + last[2]
@@ -299,7 +299,7 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
         let usage = line.find("\"usage\":{")
         if usage != null {
             let tail = line.after(usage?.start ?? line.end())
-            last = [ts_int(tail.clone(), "\"input_tokens\":"), ts_int(tail.clone(), "\"cache_read_input_tokens\":"), ts_int(tail.clone(), "\"cache_creation_input_tokens\":"), ts_int(tail, "\"output_tokens\":")]
+            last = [ts_int(tail, "\"input_tokens\":"), ts_int(tail, "\"cache_read_input_tokens\":"), ts_int(tail, "\"cache_creation_input_tokens\":"), ts_int(tail, "\"output_tokens\":")]
             let t = last[0] + last[1] + last[2]
             ctx += t
             read += last[1]
@@ -310,8 +310,8 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
         }
         let chunks = line.split("\"type\":\"tool_use\"").collect()
         for c in 1..<chunks.len() {
-            let chunk = chunks[c].clone()
-            let tool = ts_value(chunk.clone(), "\"name\":\"")
+            let chunk = chunks[c]
+            let tool = ts_value(chunk, "\"name\":\"")
             if tool == "Edit" || tool == "Write" {
                 let f = ts_value(chunk, "\"file_path\":\"")
                 if f != "" { files.push(f.replace(root.clone() + "/", "")) }
@@ -360,7 +360,7 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
 
 fn ts_agents(at: fs::Root, location: String, root: String) -> Vec[TsAgent] throws {
     let mut found: Vec[TsAgent] = []
-    if fs::metadata(location.clone(), at).is_file() {
+    if fs::metadata(location, at).is_file() {
         let base = process::run("basename", [location.clone()]).stdout.trim().clone()
         let stem = match base.strip_suffix(".jsonl") {
             null => base.clone(),
@@ -369,12 +369,12 @@ fn ts_agents(at: fs::Root, location: String, root: String) -> Vec[TsAgent] throw
         found.push(ts_agent(at, location, stem, root))
         return found
     }
-    let inside = at.join(location.clone())
+    let inside = at.join(location)
     for entry in fs::read_dir(".", inside) {
         let name = entry.to_text()
         let agent = if name.starts_with("agent-") { name.strip_suffix(".jsonl") } else { null }
         let stem = (agent ?? name.strip_suffix(".output") ?? continue)
-        let a = ts_agent(inside, name, stem, root.clone())
+        let a = ts_agent(inside, name, stem, root)
         if a.end != 0 { found.push(a) }
     }
     return found
@@ -383,10 +383,10 @@ fn ts_agents(at: fs::Root, location: String, root: String) -> Vec[TsAgent] throw
 // Rust code lines gone (net) from crates/nikaia/src by one commit.
 fn ts_commit_gone(root: String, h: String) -> i64 throws {
     let mut gone = 0
-    for n in ts_git(root.clone(), ["show", "--format=", "--name-only", h.clone()]).split_whitespace() {
+    for n in ts_git(root, ["show", "--format=", "--name-only", h.clone()]).split_whitespace() {
         if n.starts_with("crates/nikaia/src/") && n.ends_with(".rs") {
-            gone += ts_code_lines(ts_git(root.clone(), ["show", f"{h}~1:{n}"]))
-            gone -= ts_code_lines(ts_git(root.clone(), ["show", f"{h}:{n}"]))
+            gone += ts_code_lines(ts_git(root, ["show", f"{h}~1:{n}"]))
+            gone -= ts_code_lines(ts_git(root, ["show", f"{h}:{n}"]))
         }
     }
     return gone
@@ -397,7 +397,7 @@ fn ts_commit_gone(root: String, h: String) -> i64 throws {
 fn ts_gone_in(a: ref TsAgent, root: String) -> i64 throws {
     if a.module == "plan" { return 0 }
     let mut total = 0
-    let listed = ts_git(root.clone(), ["log", "--format=%h %ct %s", f"--since={a.start / 1000}", f"--until={a.end / 1000 + 60}", "origin/develop"])
+    let listed = ts_git(root, ["log", "--format=%h %ct %s", f"--since={a.start / 1000}", f"--until={a.end / 1000 + 60}", "origin/develop"])
     for line in listed.split("\n") {
         if line.trim() == "" { continue }
         let parts = line.split(" ").collect()
@@ -405,11 +405,11 @@ fn ts_gone_in(a: ref TsAgent, root: String) -> i64 throws {
         let subj = line.strip_prefix(parts[0].clone() + " " + parts[1].clone() + " ") ?? ""
         let mut mine = subj.contains(a.full.bytes[0..<(if a.full.len() < 6 { a.full.len() } else { 6 })].text())
         if !mine {
-            for n in ts_git(root.clone(), ["show", "--format=", "--name-only", h.clone()]).split_whitespace() {
+            for n in ts_git(root, ["show", "--format=", "--name-only", h.clone()]).split_whitespace() {
                 if a.files.contains(n.clone()) { mine = true }
             }
         }
-        if mine { total += ts_commit_gone(root.clone(), h) }
+        if mine { total += ts_commit_gone(root, h) }
     }
     return total
 }
@@ -438,16 +438,16 @@ fn ts_compiler_nika() -> String throws {
 fn ts_counts(root: String, commit: String, compiler: String) -> Vec[i64] throws {
     let mut rust = 0
     let mut nika = 0
-    let tree = ts_git(root.clone(), ["ls-tree", "-r", commit, "--", "crates/nikaia/src", "crates/nikaia-std/src/compiler", "crates/nikaia-std/src/tools"])
+    let tree = ts_git(root, ["ls-tree", "-r", commit, "--", "crates/nikaia/src", "crates/nikaia-std/src/compiler", "crates/nikaia-std/src/tools"])
     for line in tree.split("\n") {
         let cut = line.split("\t").collect()
         if cut.len() < 2 { continue }
         let path = cut[1].clone()
         let blob = cut[0].split_whitespace().collect()[2].clone()
         if path.starts_with("crates/nikaia/src/") && path.ends_with(".rs") {
-            rust += ts_code_lines(ts_git(root.clone(), ["cat-file", "-p", blob]))
+            rust += ts_code_lines(ts_git(root, ["cat-file", "-p", blob]))
         } else if path.ends_with(".nika") && (path.contains("/compiler/") || path.contains("/tools/") || path.starts_with("packages/logic/src/")) && compiler.contains("|" + (path.split("/").last() ?? "").clone() + "|") {
-            nika += ts_code_lines(ts_git(root.clone(), ["cat-file", "-p", blob]))
+            nika += ts_code_lines(ts_git(root, ["cat-file", "-p", blob]))
         }
     }
     return [rust, nika]
@@ -470,8 +470,8 @@ fn ts_version(subject: String) -> String throws {
 fn ts_progress(root: String, since: String) -> Vec[String] throws {
     let compiler = ts_compiler_nika()
     let mut rows: Vec[String] = []
-    let listed = ts_git(root.clone(), ["log", "--reverse", "--format=%h %ct %s", f"{since}..origin/develop"])
-    let mut prev = ts_counts(root.clone(), since, compiler.clone())[0]
+    let listed = ts_git(root, ["log", "--reverse", "--format=%h %ct %s", f"{since}..origin/develop"])
+    let mut prev = ts_counts(root, since, compiler)[0]
     for line in listed.split("\n") {
         if line.trim() == "" { continue }
         let parts = line.split(" ").collect()
@@ -479,7 +479,7 @@ fn ts_progress(root: String, since: String) -> Vec[String] throws {
         let paren = subject.find("(0.0.") ?? continue
         if ts_version(subject.after(paren.start)) == "" { continue }
         let h = parts[0].clone()
-        let c = ts_counts(root.clone(), h.clone(), compiler.clone())
+        let c = ts_counts(root, h.clone(), compiler)
         let module = if subject.starts_with("emit") { "emit" } else if subject.starts_with("check") { "check" } else { "other" }
         let share = ts_div(1000 * c[1], c[0] + c[1])
         rows.push(f"| {h} | {ts_version(subject)} | {module} | {c[0]} | {c[1]} | {ts_tenths(share)} % | {prev - c[0]} |")
@@ -493,7 +493,7 @@ fn ts_day(end_ms: i64) -> String throws {
 }
 
 fn ts_short(at: fs::Root, location: String, root: String) throws {
-    let agents = ts_agents(at, location, root.clone())
+    let agents = ts_agents(at, location, root)
     if agents.len() == 0 {
         println("no transcript with a timestamp")
         process::exit(1)
@@ -523,7 +523,7 @@ fn ts_projects() -> String {
 // relative below the working directory; any other is refused.
 fn ts_below(arg: String) -> String throws {
     let rest = (arg.strip_prefix(ts_projects() + "/") ?? arg).clone()
-    if !path::is_below(rest.clone()) || !process::is_operand(rest) {
+    if !path::is_below(rest) || !process::is_operand(rest) {
         println(f"refused: {arg} lies neither below {ts_projects()} nor below the working directory, or reads as an option")
         process::exit(2)
     }
@@ -554,16 +554,16 @@ fn main() throws {
     println("### Progress per commit (code lines, `scripts/self_hosting.py` rule)\n")
     println("| commit | version | module | Rust | Nikaia | share | moved (Rust gone) |")
     println("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
-    for row in ts_progress(root.clone(), since.clone()) { println(row.clone()) }
+    for row in ts_progress(root, since.clone()) { println(row.clone()) }
     println("\n### Agents\n")
     println(ts_attribution() + "\n")
     println("| agent | module | turns | context tokens read (M) | written (k) | active min | Rust lines moved (attributed) | tokens per moved line | read after 150k | read after 300k |")
     println("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    let agents = ts_agents(at, location, root.clone())
+    let agents = ts_agents(at, location, root)
     let mut tot = 0
     let mut over = 0
     for a in agents {
-        let gone = ts_gone_in(a, root.clone())
+        let gone = ts_gone_in(a, root)
         println(f"| {a.id} | {a.module} | {a.turns} | {ts_tenths(ts_div(a.ctx, 100000))} | {ts_tenths(ts_div(a.out, 100))} | {ts_div(a.ms, 60000)} | {gone} | {ts_per(a.ctx, gone)} | {ts_percent(a.late150, a.ctx)} | {ts_percent(a.late300, a.ctx)} |")
         tot += a.ctx
         if a.turns > 120 { over += a.ctx }

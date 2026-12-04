@@ -920,6 +920,7 @@ impl CheckState {
             _ => return,
         };
         let root = match place_clone_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !own && self.a_name_that_views(world, receiver) { return; }
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         if contract.mutates || !signature.mutable.is_empty() || check_arguments_a_var(want) || clone_of_the_unknown(found) || self.a_clone_that_copies(world, found) { return; }
         let position = if signature.takes_a_receiver() { at + 1 } else { at };
@@ -1024,7 +1025,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     #[inline(never)]
     pub(crate) fn a_loop_over_a_needless_clone(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr, over: &Ty, body: &Block, items: &[CheckLocal], handed_before: i64, mutable: bool, span: &Span) {
-        if mutable || self.reading_only || !self.task_bindings.is_empty() { return; }
+        if self.reading_only || !self.task_bindings.is_empty() { return; }
         let receiver = match iter {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1033,6 +1034,12 @@ impl CheckState {
             },
             _ => return,
         };
+        if self.a_walked_element_kept(world, items, handed_before) {
+            let node = id_of(iter) as i64;
+            self.flow.clones.retain(|held| { held.node != node });
+            return;
+        }
+        if mutable { return; }
         match over {
             Ty::Named { view, .. } => {
                 let view = *view;
@@ -1063,6 +1070,30 @@ impl CheckState {
         let node = id_of(iter) as i64;
         self.flow.clones.retain(|held| { held.node != node });
         self.a_needless_clone(&check_span_at(world, iter, span), format!("`{}` is copied only to be walked: nothing in the loop changes it or takes it.", path), vec![String::from("A `for` over a place lends its elements (ADR-094 D4), so the loop can walk the place itself.")], String::from("Delete `.clone()`."), clone_deleted(world, iter, &receiver));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_name_that_views(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let name = match expr {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            _ => return false,
+        };
+        let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        local.lent || local.view_of != "" || local.ty.is_a_view()
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_walked_element_kept(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[CheckLocal], handed_before: i64) -> bool {
+        let mut at = handed_before;
+        while at < self.handed.len() as i64 {
+            let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(at))).clone();
+            for item in items.iter() {
+                let id: Option<i64> = Some(item.id);
+                if taken.binding == id && self.takes_away(world, &item.ty) { return true; }
+            }
+            at = at + 1;
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

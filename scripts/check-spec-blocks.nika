@@ -50,7 +50,7 @@ fn main() throws {
     for part in ["10-nikaia-light.md", "20-nikaia-advance.md", "30-nikaia-tooling.md"] {
         let shown = process::run("git", ["show", f"{rev}:docs/specification/{part}"])
         if !shown.ok { process::exit(1) }
-        let a = spec_blocks(shown.stdout.clone())
+        let a = spec_blocks(shown.stdout)
         let b = spec_blocks(fs::read_to_string(f"docs/specification/{part}", fs::Root::Anywhere))
         if a.len() != b.len() {
             println(f"{part}: {a.len()} blocks at {rev}, {b.len()} now")

@@ -120,11 +120,11 @@ fn pick(args: Vec[String]) throws {
 	let shard = text::parse_i64(args[2]) ?? -1
 	let count = text::parse_i64(args[3]) ?? 0
 	if count < 1 || shard < 0 || shard >= count { usage() }
-	let mut names = lines_of(args[4].clone())
+	let mut names = lines_of(args[4])
 	names.sort()
 	names.dedup()
 	let file = if args.len() == 6 { args[5].clone() } else { durations_file() }
-	let shard_of = deal(names.clone(), durations_read(file), count)
+	let shard_of = deal(names, durations_read(file), count)
 	let mut k = 0
 	for name in names {
 		if shard_of[k] == shard { println(name) }
@@ -142,7 +142,7 @@ fn record(args: Vec[String]) throws {
 	if i >= args.len() || !path::is_below(to) { usage() }
 	let mut sums: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
 	while i < args.len() {
-		for line in lines_of(args[i].clone()) {
+		for line in lines_of(args[i]) {
 			let (_, rest) = line.split_once("test-time\t") ?? continue
 			let (name, ms) = rest.split_once("\t") ?? continue
 			let given = text::parse_i64(ms.trim()) ?? continue

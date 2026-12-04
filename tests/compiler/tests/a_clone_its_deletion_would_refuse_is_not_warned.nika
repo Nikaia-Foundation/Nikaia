@@ -3,8 +3,14 @@
 // part of a borrowed value handed back (`NK1131`), a part of an owned value
 // read whole later (`NK2105`), and a part of a `mut` parameter or of
 // `mut self` held across a change of it, or a part of a list the loop
-// around it grows (`NK2105`, `NK2305`).
+// around it grows (`NK2105`, `NK2305`). Nor on a `for` over the clone of a
+// `let` the loop keeps the elements of (#3159): a `for` lends (ADR-094 D4),
+// so without the clone each kept element is a view (`NK1102`). Nor on a
+// name that is a view handed to a library's `String` (ADR-282 D27, #3159): a
+// piece a `for` walks, a `trim`, a lent parameter; the library takes text of
+// its own there (`NK1102`).
 use std::collections
+use std::text
 
 struct Range {
 	lo: i64,
@@ -109,6 +115,31 @@ fn path_to(from: String, calls: ref collections::BTreeMap[String, Vec[String]]) 
 	return null
 }
 
+fn tags_of(lines: Vec[String], closed: Vec[String]) -> Vec[String] {
+	let mut blocked: Vec[String] = []
+	for line in lines {
+		if line != "" {
+			blocked.push(f"#{line}")
+		}
+	}
+	let mut gone: Vec[String] = closed.clone()
+	for tag in blocked.clone() {
+		gone.push(tag)
+	}
+	return gone
+}
+
+fn escaped(given: String) -> String {
+	let mut out = String()
+	for line in given.split(" ") {
+		out.push_str(text::escape_control(line.clone()))
+	}
+	let trimmed = given.trim()
+	out.push_str(text::escape_control(trimmed.clone()))
+	out.push_str(text::escape_control(given.clone()))
+	return out
+}
+
 fn main() throws {
 	let mut m: collections::BTreeMap[String, Range] = collections::BTreeMap()
 	m.insert("a", Range { lo: 1, hi: 2 })
@@ -125,4 +156,6 @@ fn main() throws {
 	calls.insert("a", ["b"])
 	calls.insert("b", ["z"])
 	println((path_to("a", calls) ?? []).join(" "))
+	println(tags_of(["a", "", "b"], ["c"]).join(" "))
+	println(escaped(" a b "))
 }

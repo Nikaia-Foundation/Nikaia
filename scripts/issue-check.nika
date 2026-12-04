@@ -56,7 +56,7 @@ fn check_lines(body: String) -> Vec[String] {
             fenced = !fenced
             continue
         }
-        if !fenced { out.push(check_unquoted_line(raw.clone())) }
+        if !fenced { out.push(check_unquoted_line(raw)) }
     }
     return out
 }
@@ -132,8 +132,8 @@ fn check_to_build(lines: Vec[String]) -> (bool, Vec[String]) {
     let mut inside = false
     let mut out: Vec[String] = []
     for line in lines {
-        if check_is_heading(line.clone()) {
-            inside = check_words(line.clone()).starts_with("to build")
+        if check_is_heading(line) {
+            inside = check_words(line).starts_with("to build")
             if inside { found = true }
             continue
         }
@@ -145,7 +145,7 @@ fn check_to_build(lines: Vec[String]) -> (bool, Vec[String]) {
 // Whether BODY has a *Done when*: a heading or a line starting so.
 fn check_done_when(lines: Vec[String]) -> bool {
     for line in lines {
-        if check_words(line.clone()).starts_with("done when") { return true }
+        if check_words(line).starts_with("done when") { return true }
     }
     return false
 }
@@ -157,7 +157,7 @@ fn check_named(lines: Vec[String]) -> Vec[String] {
     let mut out: Vec[String] = []
     for line in lines {
         let low = line.to_lowercase()
-        let start = check_words(line.clone())
+        let start = check_words(line)
         let mut named = false
         for w in words {
             if start.starts_with(w) || (w != "after" && w != "needs" && low.contains(w)) || low.contains(f"{w} #") {
@@ -165,7 +165,7 @@ fn check_named(lines: Vec[String]) -> Vec[String] {
             }
         }
         if !named { continue }
-        for n in check_numbers(line.clone()) {
+        for n in check_numbers(line) {
             if !out.contains(n.clone()) { out.push(n) }
         }
     }
@@ -184,13 +184,13 @@ fn check_open(n: String) -> bool throws {
 fn check_body(body: String, own: String, known: bool, open: Vec[String]) -> Vec[String] throws {
     let lines = check_lines(body)
     let mut out: Vec[String] = []
-    let (has_build, build) = check_to_build(lines.clone())
+    let (has_build, build) = check_to_build(lines)
     if !has_build || build.len() == 0 { out.push("no *To build* list (docs/issues.md I9)") }
-    if !check_done_when(lines.clone()) { out.push("no *Done when* (docs/issues.md I8)") }
+    if !check_done_when(lines) { out.push("no *Done when* (docs/issues.md I8)") }
     let named = check_named(lines)
     for m in check_numbers(check_unbracketed(build.join("\n"))) {
         if m == own || named.contains(m.clone()) { continue }
-        let is_open = if known { open.contains(m.clone()) } else { check_open(m.clone()) }
+        let is_open = if known { open.contains(m.clone()) } else { check_open(m) }
         if is_open {
             out.push(f"possible missing Needs #{m}: #{m} is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)")
         }
@@ -206,7 +206,7 @@ fn main() throws {
     let mut known = false
     let mut open: Vec[String] = []
     if args.len() >= 3 && args[1] == "--body" {
-        body = if args[2] == "-" { io::read_to_string() } else { fs::read_to_string(args[2].clone(), fs::Root::Dir(".")) }
+        body = if args[2] == "-" { io::read_to_string() } else { fs::read_to_string(args[2], fs::Root::Dir(".")) }
         if args.len() >= 4 && args[3] == "--open" {
             known = true
             for k in 4..<args.len() { open.push(args[k].clone()) }

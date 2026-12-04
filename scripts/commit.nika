@@ -106,13 +106,13 @@ fn commit_attribution(report: String) -> String {
 }
 
 fn commit_message(report: String) -> String throws {
-    let mut msg = commit_field(report.clone(), "Commit:")
-    let body = commit_field(report.clone(), "Body:")
+    let mut msg = commit_field(report, "Commit:")
+    let body = commit_field(report, "Body:")
     if body != "" && body != "none" { msg = msg + f"\n\n{body}" }
-    let changelog = commit_field(report.clone(), "Changelog:")
+    let changelog = commit_field(report, "Changelog:")
     if changelog != "" && changelog != "none" { msg = msg + f"\n\nChangelog: {changelog}" }
-    let fixes = commit_field(report.clone(), "Fixes:")
-    let part = commit_field(report.clone(), "Part:")
+    let fixes = commit_field(report, "Fixes:")
+    let part = commit_field(report, "Part:")
     if fixes != "" {
         msg = msg + f"\n\nFixes {fixes}"
     } else if part != "" {
@@ -152,7 +152,7 @@ fn commit_copy_entry(index: String, path: String, stage: bool) -> bool throws {
     let parts: Vec[String] = head.split(" ").map(fn(w) { w.clone() }).collect()
     let blob = if stage { parts[1].clone() } else { parts[2].clone() }
     // The mode git printed starts the argument (ADR-raw-sinks-1 D18).
-    let mode = parts[0].clone()
+    let mode = parts[0]
     if !process::is_operand(mode) { return false }
     return commit_git_ok(index, ["update-index", "--add", "--cacheinfo", f"{mode},{blob},{path}"])
 }
@@ -283,7 +283,7 @@ fn commit_lowered(private: String, listed: Vec[String]) -> String throws {
         let (index, block) = text.split_once(marker) ?? return f"REFUSED: the staged {index_path} has no LOWERED_DIGEST"
         let (_, after) = block.split_once("LOWERED_DIGEST: &str = \"") ?? return f"REFUSED: the staged {index_path} has no LOWERED_DIGEST"
         let (old, _) = after.split_once("\"") ?? return f"REFUSED: the staged {index_path} has no LOWERED_DIGEST"
-        let digest = commit_staged_digest(private.clone(), dir, index)
+        let digest = commit_staged_digest(private, dir, index)
         if old == digest { continue }
         let scratch = fs::scratch()
         fs::write("lowered.rs", scratch, index + marker + block.replace(f"LOWERED_DIGEST: &str = \"{old}\"", f"LOWERED_DIGEST: &str = \"{digest}\""))
@@ -329,7 +329,7 @@ fn commit_put_field(path: String, text: String, key: String, value: String) thro
 fn commit_reviewed(files: Vec[String], partial: Vec[String]) -> String throws {
     let mut all: String = ""
     for f in files {
-        let blob = if fs::exists(f.clone(), fs::Root::Dir(".")) { commit_git(["hash-object", "--", f.clone()]) } else { "absent" }
+        let blob = if fs::exists(f, fs::Root::Dir(".")) { commit_git(["hash-object", "--", f.clone()]) } else { "absent" }
         all.push_str(f"F {f} {blob}\n")
     }
     for f in partial {
@@ -351,7 +351,7 @@ fn commit_hunks(files: Vec[String], partial: Vec[String]) -> Vec[String] throws 
     for f in files { all.push((f.clone(), false)) }
     for f in partial { all.push((f.clone(), true)) }
     for (f, staged) in all {
-        if commit_generated(f.clone()) { continue }
+        if commit_generated(f) { continue }
         if !process::run("git", ["cat-file", "-e", f"HEAD:{f}"]).ok {
             out.push(f"  {f} new file")
             continue
@@ -399,11 +399,11 @@ fn main() throws {
         println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT")
         process::exit(2)
     }
-    let report = fs::read_to_string(path.clone(), fs::Root::Dir("."))
+    let report = fs::read_to_string(path, fs::Root::Dir("."))
     let mut files: Vec[String] = []
     // A listed path reaches git as an argument, so one that reads as an
     // option is refused (ADR-raw-sinks-1 D18).
-    for f in commit_field(report.clone(), "Files:").split(" ") {
+    for f in commit_field(report, "Files:").split(" ") {
         if f == "" { continue }
         if !process::is_operand(f) {
             println(f"REFUSED: {f} reads as an option, not as a path")
@@ -412,7 +412,7 @@ fn main() throws {
         files.push(f.clone())
     }
     let mut partial: Vec[String] = []
-    for f in commit_field(report.clone(), "Partial:").split(" ") {
+    for f in commit_field(report, "Partial:").split(" ") {
         if f == "" || f == "none" { continue }
         if !process::is_operand(f) {
             println(f"REFUSED: {f} reads as an option, not as a path")
@@ -420,12 +420,12 @@ fn main() throws {
         }
         partial.push(f.clone())
     }
-    if (files.len() == 0 && partial.len() == 0) || commit_field(report.clone(), "Commit:") == "" {
+    if (files.len() == 0 && partial.len() == 0) || commit_field(report, "Commit:") == "" {
         println("REFUSED: the report has no Files: or Commit:")
         process::exit(1)
     }
-    let why = commit_check(files.clone(), partial.clone())
-    let earlier = if why == "" { "" } else { commit_earlier(commit_field(report.clone(), "Commit:"), files.clone(), partial.clone()) }
+    let why = commit_check(files, partial)
+    let earlier = if why == "" { "" } else { commit_earlier(commit_field(report, "Commit:"), files, partial) }
     if !process::is_operand(earlier) {
         println(f"REFUSED: git named the earlier commit {earlier}, which reads as an option")
         process::exit(1)
@@ -441,18 +441,18 @@ fn main() throws {
     }
     let mut changed = files.clone()
     changed.extend(partial.clone())
-    let note = commit_unmarked_rules(report.clone(), changed)
+    let note = commit_unmarked_rules(report, changed)
     if note != "" { println(note) }
-    let msg = commit_message(report.clone())
-    let others = commit_others(files.clone(), partial.clone())
-    let reviewed = commit_reviewed(files.clone(), partial.clone())
+    let msg = commit_message(report)
+    let others = commit_others(files, partial)
+    let reviewed = commit_reviewed(files, partial)
     if dry {
-        let hunks = commit_hunks(files.clone(), partial.clone())
+        let hunks = commit_hunks(files, partial)
         if hunks.len() > 0 {
             println("hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):")
             for h in hunks { println(h) }
         }
-        commit_put_field(path.clone(), report.clone(), "Reviewed:", reviewed.clone())
+        commit_put_field(path, report, "Reviewed:", reviewed)
         if files.len() > 0 { println(f"git add {files.join(" ")}") }
         if partial.len() > 0 { println(f"staged hunks of {partial.join(" ")}") }
         if others.len() > 0 { println(f"left staged, not committed: {others.join(" ")}") }
@@ -461,7 +461,7 @@ fn main() throws {
     }
     // Changed since the review (#1918): another agent's edit of a listed
     // file arrived after `--dry-run` showed its hunks.
-    let was = commit_field(report.clone(), "Reviewed:")
+    let was = commit_field(report, "Reviewed:")
     if was != "" && was != reviewed {
         println("REFUSED: a listed file changed since --dry-run wrote Reviewed: (another agent's edit?): run --dry-run again and check each hunk it lists is yours")
         process::exit(1)
@@ -494,7 +494,7 @@ fn main() throws {
     }
     let mut listed = files
     listed.extend(partial)
-    let lowered = commit_lowered(private.clone(), listed.clone())
+    let lowered = commit_lowered(private, listed)
     if lowered != "" {
         process::run("rm", ["-rf", tmp.clone()])
         println(lowered)
@@ -511,7 +511,7 @@ fn main() throws {
     // them, tried again while another agent's `git status` holds
     // `index.lock`: a call per file lost two new files to that lock and left
     // them staged as deletions beside untracked copies (#1833).
-    if !commit_follow_head(listed.clone()) {
+    if !commit_follow_head(listed) {
         println(f"NOTE: could not update the shared index (another git holds .git/index.lock?); run `git restore --staged -- {listed.join(" ")}`, or `git status` shows these files staged (a new file as a staged deletion)")
     }
     if others.len() > 0 { println(f"left staged, not committed: {others.join(" ")}") }

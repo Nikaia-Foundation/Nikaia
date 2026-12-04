@@ -40,12 +40,12 @@ fn fixed_in(message: String) -> Vec[i64] throws {
     for at in 0..<message.len() {
         if at > 0 && fixed_is_word(message.bytes[at - 1..<at].text()) { continue }
         let rest = message.bytes[at..<message.len()].text()
-        let k = fixed_keyword_len(rest.clone())
+        let k = fixed_keyword_len(rest)
         if k == 0 { continue }
         let mut p = at + k
         if p < message.len() && fixed_is_word(message.bytes[p..<p + 1].text()) { continue }
         if p < message.len() && message.bytes[p..<p + 1].text() == ":" { p += 1 }
-        let q = fixed_skip_space(message.clone(), p)
+        let q = fixed_skip_space(message, p)
         if q == p { continue }
         p = q
         // `#N` (`,` | `and`) `#N` ...
@@ -55,12 +55,12 @@ fn fixed_in(message: String) -> Vec[i64] throws {
             if e == p + 1 { break }
             let n = text::parse_i64(message.bytes[p + 1..<e].text()) ?? 0
             if !found.contains(n) { found.push(n) }
-            let s = fixed_skip_space(message.clone(), e)
+            let s = fixed_skip_space(message, e)
             let tail = message.bytes[s..<message.len()].text()
             if tail.starts_with(",") {
-                p = fixed_skip_space(message.clone(), s + 1)
+                p = fixed_skip_space(message, s + 1)
             } else if tail.to_lowercase().starts_with("and") {
-                p = fixed_skip_space(message.clone(), s + 3)
+                p = fixed_skip_space(message, s + 3)
             } else {
                 break
             }
@@ -88,7 +88,7 @@ fn main() throws {
     for entry in log.stdout.split("\x01") {
         let parts: Vec[String] = entry.trim().split("\x00").collect()
         if parts.len() < 2 { continue }
-        for n in fixed_in(parts[1].clone()) {
+        for n in fixed_in(parts[1]) {
             if seen.contains(n) { continue }
             seen.push(n)
             println(f"{n} {parts[0]}")

@@ -125,6 +125,7 @@ trace .xx%wRNAy.xXmtxr-ZLdrMqh)}#=K!}(Sm!Z:0%P
 0V#(6Vm5#MM4!F[~94X1DD.w}qpRM^9ZT{J:-#~? proved R(h1,h4,h10,h16,c0:1:3:1,c2:1:4:1,c1:1:5:1)
 0gY[Z71]C~kk-Jr-+vF+iyBb!}7WhFKN4Ng@kms6 proved R(h6,h12,c0:1:1:1)
 0i.wae=i9}:[dl{9XHc=2v.:mArg%Vtjo#TOA[x+ refuted ndef#0=0,def#1=0,v0=0,v1=0,v2=0,v3=0,v4=0,v5=0,v6=1,v7=1
+0kihC3q/Ygs5crH:*T1eIC#Kv{*4D9}_fng%gGli refuted d0,1,1,0,0,0,0,93,1
 0pjNTP1PrGBUWiz31$=)4(]`qeC=zQ^Ekf56gxCy refuted d3,3,0
 0rJ4F6=4`KA8/8yoSbzC.@VRVpaV^_799Yt]v~8Z proved R(h1,h2,c1:1:0:1)
 0}=7hA.ybzs{A^b/D{U(_?E^@Ca!^WMTKc5`oN!E proved R(h10,h12,c0:1:1:1)
@@ -984,7 +985,6 @@ o)87jv2b7E:cDTImySkCQo0z(-t#+7m_%ySiaNna proved R(h10,h14,h32,c2:1:0:1,c3:1:1:1)
 o*Vj**3C`_*v$QlG6^ge%ia-ASlpS.cdro^GoPYB proved R(h3,h6,c0:1:1:1)
 o+mWC?@f7ZFG!S(O^e-%C%{7w{3?yR^[x+Po#GiF proved S5[R(h4,h22,c1:1:0:1)|R(h0,h10,h23,c1:1:0:1,c3:1:2:1)]
 o+v%YgC=U%O1!yAuiP-8M?{ZDY9SYR~{3Sd{XoaB proved R(h3,h8,c1:1:0:1)
-o1~p-:K[iXWpxSgZOP`F/h*o*w7_QT`^yrdeHXzh refuted d0,1,1,0,0,0,0,93
 o:U0?NCu}Aq!3]vw{!VnNa]MENwWZdQ+D9q:ses) proved R(h5,h44,c0:1:1:1)
 o=EInLsD#e~38J6@H97o4]{Ys{FmqC+vpQR:fIHC proved R(h14,h35,h48,c0:1:1:1,c2:1:3:1)
 o?T[CCNR0n?gex7@`^=+f1V!AGIg@!CQ00_g6/wR proved R(h0,h27,c1:1:0:1)

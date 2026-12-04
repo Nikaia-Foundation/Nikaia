@@ -304,6 +304,7 @@ pub(crate) struct FnDecl {
     published: bool,
     pub(crate) of_a_trait: bool,
     pub(crate) changes_self: bool,
+    pub(crate) makes_its_text: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -385,7 +386,7 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
         declared.fns.insert(key, FnDecl { params: vec![], changes: vec![], keeps: vec![], options: vec![], text_options: collections::BTreeSet::new(), result: match rule.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, published: def.public && rule.is_entry, of_a_trait: false, changes_self: false });
+        }, published: def.public && rule.is_entry, of_a_trait: false, changes_self: false, makes_its_text: false });
     }
 }
 
@@ -413,7 +414,7 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, changes_self });
+    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, changes_self, makes_its_text: late_makes_its_text(item, names) });
 }
 
 pub(crate) fn own_name(name: Option<&winnow_grammar::Symbol>, names: &winnow_grammar::InternerContext) -> String {
@@ -3490,7 +3491,7 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
     let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
     for (key, function) in declared.fns.iter() {
         let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if late_holds_text(result, declared, ask, 0) { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
+        if late_holds_text(result, declared, ask, 0) && !function.makes_its_text { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
     for (name, keys) in declared.methods.iter() {
         for key in keys.iter() {
@@ -3996,6 +3997,33 @@ pub(crate) fn late_single_cuts(late: &TierLate) -> collections::BTreeSet<i64> {
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for (_, pushed) in late.cut_pushes.iter() { if pushed.len() == 1 && late.cuts.contains(unsafe { nikaia_std::proven::read(&pushed, (0) as usize) }) { out.insert(*unsafe { nikaia_std::proven::read(&pushed, (0) as usize) }); } }
     out
+}
+
+pub(crate) fn late_makes_its_text(item: &Item, names: &winnow_grammar::InternerContext) -> bool {
+    let (ret_type, body, is_extern, ret_from) = match item {
+        Item::Fn { ret_type, body, is_extern, ret_from, .. } => { let is_extern = *is_extern; (ret_type, body, is_extern, ret_from) },
+        _ => return false,
+    };
+    let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if is_extern || !ret_from.is_empty() || names.resolve(result.name) != "String" || !result.generics.is_empty() || result.is_view || result.is_slice || (*result.code).is_some() { return false; }
+    let ways = hb_ways_out(body);
+    if ways.is_empty() { return false; }
+    for way in ways.iter() {
+        let way = *way;
+        for arm in hb_text_arms(way) { if !late_made_here(arm, names) { return false; } }
+    }
+    true
+}
+
+pub(crate) fn late_made_here(value: &Expr, names: &winnow_grammar::InternerContext) -> bool {
+    match value {
+        Expr::LitStr { .. } => true,
+        Expr::LitInterpolated { .. } => true,
+        Expr::LitNull(_) => true,
+        Expr::Binary { .. } => true,
+        Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && names.resolve(method) == "clone" },
+        _ => false,
+    }
 }
 
 pub(crate) fn late_made_text(value: &Expr) -> bool { !matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. }) }

@@ -79,7 +79,7 @@ fn main() throws {
         return
     }
     // REPORT lies below the working directory, the checkout's root.
-    let named = args[1].clone()
+    let named = args[1]
     if !path::is_below(named) {
         eprintln(f"refused: {named} is not a relative path below the working directory")
         process::exit(2)

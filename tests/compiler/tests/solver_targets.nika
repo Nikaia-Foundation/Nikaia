@@ -36,7 +36,7 @@ fn main() throws {
 	for args in [["compare", "--files", "tests/solver/", "smoke/sat-interval.smt2"], ["run", "--timeout", "5", "tests/solver/smoke", "tests/solver/no-such.smt2"]] {
 		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--"]
 		for a in args { all.push(a.clone()) }
-		let out = process::run(nikaia.clone(), all; dir: repo.clone())
+		let out = process::run(nikaia, all; dir: repo.clone())
 		println(f"solver.nika {args.join(" ")}: exit {out.code}")
 		println(f"stdout: {out.stdout.trim()}")
 		println(out.stderr.trim())

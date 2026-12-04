@@ -65,10 +65,10 @@ fn batch_info(brief: String) -> String throws {
 
 fn batch_report_path(dir: String, brief: String) -> String throws {
     let a = f"{dir}/{brief}.report.md"
-    if fs::exists(a.clone(), fs::Root::Dir(".")) { return a }
+    if fs::exists(a, fs::Root::Dir(".")) { return a }
     let stem = brief.trim_end_matches(".md").clone()
     let b = f"{dir}/{stem}.report.md"
-    if fs::exists(b.clone(), fs::Root::Dir(".")) { return b }
+    if fs::exists(b, fs::Root::Dir(".")) { return b }
     return ""
 }
 
@@ -91,23 +91,23 @@ fn batch_word(value: String) -> String {
 // and `Owner:` none (or empty, as batch_run reads it), not accepted yet, and
 // cut by batch_cut otherwise.
 fn batch_auto(text: String) -> bool {
-    let word = batch_word(batch_field(text.clone(), "Result:"))
-    let pushed = batch_field(text.clone(), "Pushed:")
-    let owner = batch_word(batch_field(text.clone(), "Owner:"))
+    let word = batch_word(batch_field(text, "Result:"))
+    let pushed = batch_field(text, "Pushed:")
+    let owner = batch_word(batch_field(text, "Owner:"))
     if word != "done" && word != "partial" { return false }
     if pushed == "rejected" || pushed == "none" || pushed == "" { return false }
-    if !batch_field(text.clone(), "Gate:").starts_with("green") { return false }
-    if batch_word(batch_field(text.clone(), "Needs:")) != "none" { return false }
+    if !batch_field(text, "Gate:").starts_with("green") { return false }
+    if batch_word(batch_field(text, "Needs:")) != "none" { return false }
     if owner != "" && owner != "none" && owner != "nothing" { return false }
-    if batch_accepted(text.clone()) { return false }
+    if batch_accepted(text) { return false }
     return batch_cut(text) != ""
 }
 
 fn batch_cut(text: String) -> String {
-    let result = batch_field(text.clone(), "Result:")
-    let pushed = batch_field(text.clone(), "Pushed:")
-    let deviation = batch_field(text.clone(), "Deviation:")
-    let gate = batch_field(text.clone(), "Gate:")
+    let result = batch_field(text, "Result:")
+    let pushed = batch_field(text, "Pushed:")
+    let deviation = batch_field(text, "Deviation:")
+    let gate = batch_field(text, "Gate:")
     let accepted = batch_accepted(text)
     let word = result.split(" ").collect()[0].trim_end_matches(".").clone()
     if word == "blocked" { return f"Result: {result}" }
@@ -130,19 +130,19 @@ fn batch_issue_brief(dir: String, line: String) -> String throws {
     if parts.len() > 1 && parts[1].trim() != "" { name = name + "-" + parts[1].trim().clone() }
     name = name + ".md"
     let file = f"{dir}/{name}"
-    if !fs::exists(file.clone(), fs::Root::Dir(".")) {
+    if !fs::exists(file, fs::Root::Dir(".")) {
         let template = fs::read_to_string("scripts/issue-brief.md", fs::Root::Anywhere)
         // A lane widens its area in `scripts/lane-areas/LANE.md` (LANE: DIR's last part); without it the slot stays empty.
         let mut area = ""
         let parts = dir.split("/").collect()
         let lane = parts[parts.len() - 1]
         let lane_area = f"scripts/lane-areas/{lane}.md"
-        if fs::exists(lane_area.clone(), fs::Root::Dir(".")) {
+        if fs::exists(lane_area, fs::Root::Dir(".")) {
             area = " " + fs::read_to_string(lane_area, fs::Root::Dir(".")).trim().clone()
         }
-        fs::write(file.clone(), fs::Root::Dir("."), template.replace("{N}", n).replace("{AREA}", area))
+        fs::write(file, fs::Root::Dir("."), template.replace("{N}", n).replace("{AREA}", area))
         let abs = process::run("realpath", [file.clone()]).stdout.trim().clone()
-        let text = fs::read_to_string(file.clone(), fs::Root::Dir("."))
+        let text = fs::read_to_string(file, fs::Root::Dir("."))
         fs::write(file, fs::Root::Dir("."), text.replace("{REPORT}", f"{abs}.report.md"))
     }
     return name
@@ -155,8 +155,8 @@ fn batch_run(dir: String) -> String throws {
     for raw in order.split("\n") {
         let mut brief = raw.trim().clone()
         if brief == "" { continue }
-        if brief.starts_with("#") { brief = batch_issue_brief(dir.clone(), brief.clone()) }
-        let path = batch_report_path(dir.clone(), brief.clone())
+        if brief.starts_with("#") { brief = batch_issue_brief(dir, brief) }
+        let path = batch_report_path(dir, brief)
         if path == "" {
             if !fs::exists(f"{dir}/{brief}", fs::Root::Dir(".")) { return f"CUT {brief}: brief missing" }
             let abs = process::run("realpath", [f"{dir}/{brief}"])
@@ -165,24 +165,24 @@ fn batch_run(dir: String) -> String throws {
             let info = batch_info(f"{dir}/{brief}")
             return f"NEXT {path_abs} {info}"
         }
-        let mut text = fs::read_to_string(path.clone(), fs::Root::Dir("."))
-        if batch_auto(text.clone()) {
+        let mut text = fs::read_to_string(path, fs::Root::Dir("."))
+        if batch_auto(text) {
             let date = process::run("date", ["+%Y-%m-%d"]).stdout.trim().clone()
             if !text.ends_with("\n") { text = text + "\n" }
             text = text + f"Supervisor: {date}: auto-accepted (Result/Deviation as written)\n"
-            fs::write(path.clone(), fs::Root::Dir("."), text.clone())
-            if batch_word(batch_field(text.clone(), "Result:")) == "partial" {
+            fs::write(path, fs::Root::Dir("."), text.clone())
+            if batch_word(batch_field(text, "Result:")) == "partial" {
                 let list = f"{dir}/review.txt"
                 let mut old: String = ""
-                if fs::exists(list.clone(), fs::Root::Dir(".")) { old = fs::read_to_string(list.clone(), fs::Root::Dir(".")) }
+                if fs::exists(list, fs::Root::Dir(".")) { old = fs::read_to_string(list, fs::Root::Dir(".")) }
                 let parts = path.split("/").collect()
                 fs::write(list, fs::Root::Dir("."), old + parts[parts.len() - 1].clone() + "\n")
             }
         }
-        let question = batch_field(text.clone(), "Owner:")
+        let question = batch_field(text, "Owner:")
         let lower = question.to_lowercase()
         if question != "" && !lower.starts_with("none") && !lower.starts_with("nothing") { return f"OWNER {brief}: {question}" }
-        let why = batch_cut(text.clone())
+        let why = batch_cut(text)
         if why != "" { return f"CUT {brief}: {why}" }
         if batch_field(text, "Changelog:") != "none" { changelogs += 1 }
     }
@@ -198,14 +198,14 @@ fn main() throws {
     }
     let dir = args[1].clone()
     // DIR and the files beside its briefs lie below the working directory.
-    if !path::is_below(dir.clone()) || !process::is_operand(dir) {
+    if !path::is_below(dir) || !process::is_operand(dir) {
         println(f"refused: {dir} is not a relative path below the working directory, or reads as an option")
         process::exit(2)
     }
     if args.len() >= 6 && args[2] == "--tokens" {
         let file = f"{dir}/tokens.txt"
         let mut old: String = ""
-        if fs::exists(file.clone(), fs::Root::Dir(".")) { old = fs::read_to_string(file.clone(), fs::Root::Dir(".")) }
+        if fs::exists(file, fs::Root::Dir(".")) { old = fs::read_to_string(file, fs::Root::Dir(".")) }
         let mut row = args[3].clone()
         for i in 4..<args.len() { row = row + " " + args[i].clone() }
         fs::write(file, fs::Root::Dir("."), old + row.clone() + "\n")

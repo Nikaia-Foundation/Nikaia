@@ -407,7 +407,7 @@ fn main() throws {
 	let basis = f"{way}-{machine}"
 	let first = basis == "callgrind-x86_64"
 	println(f"Perf: basis {basis}")
-	let text = fs::read_to_string(baseline.clone(), fs::Root::Dir("."))
+	let text = fs::read_to_string(baseline, fs::Root::Dir("."))
 	let mut rows: Vec[Row] = []
 	// The rows' counts on this basis when it is not the first, by row name.
 	let mut names: Vec[String] = []

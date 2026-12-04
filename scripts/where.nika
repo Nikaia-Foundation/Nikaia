@@ -44,7 +44,7 @@ fn where_first(s: String) -> String throws {
 fn where_load(dir: String, keep: fn(String) -> bool sync) -> Vec[WhereFile] throws {
     let mut out: Vec[WhereFile] = []
     // The names walked are read under the directory they were found in.
-    let here = fs::Root::Dir(".").join(dir.clone())
+    let here = fs::Root::Dir(".").join(dir)
     for p in fs::walk(".", here) {
         let rel = p.to_text()
         let path = f"{dir}/{rel}"
@@ -112,11 +112,11 @@ fn where_names(files: ref Vec[WhereFile], name: String) -> Vec[String] throws {
         let mut here = 0
         for i in 0..<f.lines.len() {
             let line = f.lines[i].clone()
-            if where_is_def(line.clone(), name.clone()) {
+            if where_is_def(line, name) {
                 count += 1
                 if count <= 12 { out.push(where_cap(f"def {f.path}:{i + 1} {line.trim()}")) }
             } else {
-                here += where_calls_in(line, name.clone())
+                here += where_calls_in(line, name)
             }
         }
         if here > 0 {
@@ -352,19 +352,19 @@ fn where_end(shape: ref WhereShape, lines: ref Vec[ref String], start: i64, nika
                 return i + 1
             }
         }
-        if nika && !opened && paren == 0 && !where_goes_on(lines[i].clone()) { return i + 1 }
+        if nika && !opened && paren == 0 && !where_goes_on(lines[i]) { return i + 1 }
     }
     return lines.len()
 }
 
 fn where_outline(path: String) -> Vec[String] throws {
-    let lines = fs::read_to_string(path.clone(), fs::Root::Dir(".")).split("\n").collect()
+    let lines = fs::read_to_string(path, fs::Root::Dir(".")).split("\n").collect()
     let nika = path.ends_with(".nika")
     let shape = where_shape(lines, nika)
     let mut out: Vec[String] = []
     for i in 0..<lines.len() {
         if i >= shape.code.len() || !shape.code[i] { continue }
-        let item = where_item(lines[i].clone())
+        let item = where_item(lines[i])
         if item == "" { continue }
         out.push(where_cap(f"{i + 1}-{where_end(shape, lines, i, nika)} {item}"))
     }
@@ -385,14 +385,14 @@ fn main() throws {
                 println(f"refused: {file} is not a relative path below the working directory")
                 process::exit(2)
             }
-            for l in where_outline(file.clone()) { println(l) }
+            for l in where_outline(file) { println(l) }
         }
         return
     }
     let files = where_load("crates", where_rust_or_tool)
     for k in 1..<args.len() {
-        let name = args[k].clone()
-        if where_is_code(name.clone()) {
+        let name = args[k]
+        if where_is_code(name) {
             for l in where_code(name) { println(l) }
         } else {
             for l in where_names(files, name) { println(l) }
