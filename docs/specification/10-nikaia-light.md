@@ -995,7 +995,7 @@ marks the construct as a place where code appears.
 ### 2.6. Text: Bytes, Scalars and Graphemes
 
 Text is UTF-8 ([ADR-320](adr/adr-320.md)), and a position in it is a
-`text::Pos` ([ADR-text-positions-v1](adr/adr-text-positions-v1.md)). A text is read through a **view** that names what
+`text::Pos` ([ADR-text-positions-v2](adr/adr-text-positions-v2.md)). A text is read through a **view** that names what
 it counts:
 
 | view | an element | reads |
@@ -1088,7 +1088,7 @@ does (6.6): changing the text in place while a position of it is still used
 is refused (`NK2305`). The text may be given up: `t = other` is allowed, and
 the old text lives on while the position is used, but the position stays one
 of the old text, so `t.after(m.end)` after it is `NK1214`
-([ADR-text-positions-v1](adr/adr-text-positions-v1.md) D9).
+([ADR-text-positions-v2](adr/adr-text-positions-v2.md) D9).
 
 **A position is kept in a `text::Cursor`, never in a field** (`NK1284`). A
 cursor is a text and a position in it: `text::Cursor(t)` stands at

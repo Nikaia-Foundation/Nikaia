@@ -1,4 +1,4 @@
-// A scanner keeps its place in a `text::Cursor` (ADR-text-positions-v1 D6): `until` hands
+// A scanner keeps its place in a `text::Cursor` (ADR-text-positions-v2 D6): `until` hands
 // out the text up to the next needle and moves past it, `null` where none
 // follows; `rest`, `at`, `go` and `text` read and set the place.
 use std::text

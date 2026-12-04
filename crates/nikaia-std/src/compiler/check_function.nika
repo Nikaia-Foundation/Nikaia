@@ -464,7 +464,7 @@ fn given_cut_source(value: ref Expr, words: ref winnow_grammar::InternerContext)
 
 /// **A trim's result is a cut of its receiver** (ADR-text-representation-v2 D32): the
 /// text methods of `VIEWS` that hand back one piece of it, never null; so are
-/// the cuts at a `text::Pos` (ADR-text-positions-v1 D3).
+/// the cuts at a `text::Pos` (ADR-text-positions-v2 D3).
 fn a_trim(method: ref String) -> bool {
     return method == "trim" || method == "trim_start" || method == "trim_end" || method == "trim_matches" || method == "trim_start_matches" || method == "trim_end_matches" || method == "before" || method == "after" || method == "between"
 }
@@ -1115,7 +1115,7 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     let outer_throwing = state.flow.throwing
     state.flow.throwing = can_throw
     // **The positions it is handed and hands back belong to its one text
-    // parameter** (ADR-text-positions-v1 D5, #743).
+    // parameter** (ADR-text-positions-v2 D5, #743).
     let outer_pos_result: CheckPosText? = state.flow.pos_result?.clone()
     let outer_pos_tail = state.flow.pos_result_tail
     state.flow.pos_result = check_pos_parameters(state, world, frame, args, receiver != null, expected)

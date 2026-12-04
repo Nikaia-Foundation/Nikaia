@@ -1,10 +1,10 @@
 // A position in a text, `text::Pos`, and the cuts at one
-// ([ADR-text-positions-v1](../../../docs/specification/adr/adr-text-positions-v1.md) D1, D3).
+// ([ADR-text-positions-v2](../../../docs/specification/adr/adr-text-positions-v2.md) D1, D3).
 //
 // Included into `text` (see `lib.rs`), so the items below are `text::Pos` and
 // `text::TextPositions`.
 
-/// **A boundary in one text** (ADR-text-positions-v1 D1): between two scalars, or at either
+/// **A boundary in one text** (ADR-text-positions-v2 D1): between two scalars, or at either
 /// end. Below the language it is a byte offset, a machine word; no number
 /// becomes one, and it takes no arithmetic. Two positions of one text compare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -21,7 +21,7 @@ impl Pos {
 }
 
 /// `s.start()`, `s.end()` and the cuts `before`, `after` and `between`
-/// (ADR-text-positions-v1 D1, D3): each cut a view of the text.
+/// (ADR-text-positions-v2 D1, D3): each cut a view of the text.
 pub trait TextPositions {
     /// The position before the first scalar.
     fn start(&self) -> Pos;
@@ -46,7 +46,7 @@ impl TextPositions for str {
         Pos(self.len())
     }
 
-    // Until the compiler tracks which text a position belongs to (ADR-text-positions-v1
+    // Until the compiler tracks which text a position belongs to (ADR-text-positions-v2
     // D5, #743), a cut keeps Rust's check of both ends; D8 drops it there.
     #[inline]
     fn before(&self, p: Pos) -> &str {
@@ -67,7 +67,7 @@ impl TextPositions for str {
     }
 }
 
-/// **The first match of `needle` at or after `from`** (ADR-text-positions-v1 D2), a
+/// **The first match of `needle` at or after `from`** (ADR-text-positions-v2 D2), a
 /// `text::Match` of `text`: its `end` is where a scanner goes on. `from` is a
 /// position of `text`; until the compiler tracks that (D5), Rust's cut checks
 /// it.
@@ -77,28 +77,28 @@ pub fn find<'s, N: crate::search::TextNeedle + ?Sized>(text: &'s str, needle: &N
     Some(Match::of(text, at..at + needle.byte_len()))
 }
 
-/// **The first match of `needle`** (ADR-text-positions-v1 D2): `find` from the start.
+/// **The first match of `needle`** (ADR-text-positions-v2 D2): `find` from the start.
 #[inline]
 pub fn find_first<'s, N: crate::search::TextNeedle + ?Sized>(text: &'s str, needle: &N) -> Option<Match<'s>> {
     let at = needle.first_in(text)?;
     Some(Match::of(text, at..at + needle.byte_len()))
 }
 
-/// **The last match of `needle`** (ADR-text-positions-v1 D2), a `text::Match` of `text`.
+/// **The last match of `needle`** (ADR-text-positions-v2 D2), a `text::Match` of `text`.
 #[inline]
 pub fn rfind<'s, N: crate::search::TextNeedle + ?Sized>(text: &'s str, needle: &N) -> Option<Match<'s>> {
     let at = needle.last_in(text)?;
     Some(Match::of(text, at..at + needle.byte_len()))
 }
 
-/// **`text` cut in two at `at`** (ADR-text-positions-v1 D3): `before(at)` and `after(at)`
+/// **`text` cut in two at `at`** (ADR-text-positions-v2 D3): `before(at)` and `after(at)`
 /// at once, each a view of `text`.
 #[inline]
 pub fn split_at(text: &str, at: Pos) -> (&str, &str) {
     text.split_at(at.0)
 }
 
-// **A position moves only in a unit it names** (ADR-text-positions-v1 D4): `p.forward(scalars:
+// **A position moves only in a unit it names** (ADR-text-positions-v2 D4): `p.forward(scalars:
 // n)` and the rest lower to these, handed the text the compiler found `p`
 // belongs to (D5). Each gives `None` past either end, `bytes:` also inside a
 // scalar, and a negative count. Until D8, the text is cut at `p` with Rust's
@@ -176,7 +176,7 @@ fn between_backwards(start: usize, end: usize) -> ! {
     panic!("`between` was handed an end (byte {end}) before its start (byte {start})")
 }
 
-/// **A text and a position in it** (ADR-text-positions-v1 D6): what a scanner that keeps its
+/// **A text and a position in it** (ADR-text-positions-v2 D6): what a scanner that keeps its
 /// place holds, since a position is no field. `text::Cursor(t)` stands at
 /// `t.start()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

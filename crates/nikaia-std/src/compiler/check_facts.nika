@@ -62,7 +62,7 @@ pub enum FactPausing {
     Method(String),
 }
 
-/// **Which text a position belongs to** (ADR-text-positions-v1 D5): the text as
+/// **Which text a position belongs to** (ADR-text-positions-v2 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
 /// `cursor` where `text` names a `text::Cursor` and the position is one of
@@ -614,9 +614,9 @@ pub struct CheckFacts {
     /// `let` names no type, so its closure is cast to the `dyn Fn` below.
     pub let_kept_lambdas: collections::BTreeSet[i64],
     /// **Which text a position or a match a `let` holds belongs to**
-    /// (ADR-text-positions-v1 D5), by the binding.
+    /// (ADR-text-positions-v2 D5), by the binding.
     pub pos_texts: collections::BTreeMap[i64, CheckPosText],
-    /// **A position moved in a named unit** (ADR-text-positions-v1 D4), by the call: the
+    /// **A position moved in a named unit** (ADR-text-positions-v2 D4), by the call: the
     /// text it belongs to, which the move is handed below the language.
     pub pos_moves: collections::BTreeMap[i64, Expr],
     /// **Such a move of a cursor's position** (D6, #743), by the call: the
@@ -815,7 +815,7 @@ pub struct CheckFacts {
     pub bytes_grammars: collections::BTreeSet[String],
     /// **A grammar of this file entered with text**, by its name: its `here`
     /// is a `text::Pos` and its `span(p)` a `text::Match` of the input
-    /// (ADR-text-positions-v1 D7).
+    /// (ADR-text-positions-v2 D7).
     pub text_grammars: collections::BTreeSet[String],
     pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
     pub lent_args: collections::BTreeSet[i64],

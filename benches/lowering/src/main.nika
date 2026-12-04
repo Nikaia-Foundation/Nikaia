@@ -2869,7 +2869,7 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 
 // The bytes `a..<b` of `t` onto `out`. The caller ends both at an ASCII byte
 // it tested or at an end of `t`, so each is a scalar boundary: the cut moves
-// by bytes (ADR-text-positions-v1 D4) and copies the text without checking it as UTF-8
+// by bytes (ADR-text-positions-v2 D4) and copies the text without checking it as UTF-8
 // again, as a cut of the bytes back into text would (#2453). Inlined into
 // its two callers, `block` and `fold`: out of line, the call costs more than
 // the check it saves (callgrind, events.off, ADR-370).

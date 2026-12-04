@@ -185,7 +185,7 @@ pub mod text {
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
     pub use crate::grammar::Span;
-    /// One match of a search, a view of the searched text (ADR-text-positions-v1, without
+    /// One match of a search, a view of the searched text (ADR-text-positions-v2, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
 }
@@ -645,7 +645,7 @@ pub mod prelude {
     pub use crate::text::TextNormalized as _;
     // A text between quotes as Rust's `{:?}` writes it, `s.quoted()` (#804).
     pub use crate::text::TextQuoted as _;
-    // A text's own positions and the cuts at them, `s.before(p)` (ADR-text-positions-v1).
+    // A text's own positions and the cuts at them, `s.before(p)` (ADR-text-positions-v2).
     pub use crate::text::TextPositions as _;
     // **How a value goes into text both kinds flow into**
     // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D5): the tier

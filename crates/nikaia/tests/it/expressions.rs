@@ -560,7 +560,7 @@ fn a_composite_fallback_is_bracketed_before_into() {
     assert!(!emitted.contains("0 - 1.into()"), "{emitted}");
 }
 
-/// `rfind` on text gives a `text::Match` (ADR-text-positions-v1 D2) and `replacen` counts in
+/// `rfind` on text gives a `text::Match` (ADR-text-positions-v2 D2) and `replacen` counts in
 /// `i64`: they lower to `std`'s helpers, not to the language below's `usize`
 /// methods.
 #[test]
@@ -578,7 +578,7 @@ fn rfind_gives_a_match_and_replacen_counts_in_i64() {
     );
 }
 
-/// `split_at` on text takes the `text::Pos` a match gives (ADR-text-positions-v1 D3): it
+/// `split_at` on text takes the `text::Pos` a match gives (ADR-text-positions-v2 D3): it
 /// lowers to `std`'s helper, not to the language below's `usize` method.
 #[test]
 fn split_at_takes_a_pos() {

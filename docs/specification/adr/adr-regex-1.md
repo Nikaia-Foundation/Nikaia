@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** October 28, 2026
 **Answers:** whether and how `std` offers regular expressions ([#673](https://github.com/Nikaia-Foundation/Nikaia/issues/673)): which dialect, what type a regular expression has, what the build does with a pattern it knows, which engine runs it, and what a pattern that arrives at run time runs on
-**Supersedes / Related:** [ADR-specialization-1](adr-specialization-1.md) (`comptime?`, `@unroll`, branches decided while building, a result type computed from a `comptime` parameter), [ADR-text-positions-v1](adr-text-positions-v1.md) (a position in a text, `text::Match`), [ADR-375](adr-375.md) (`ByteSet`, `Seq`, positions as facts), [ADR-377](adr-377.md) (`std::simd`), [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D21 (a grammar has no regex terminals), D42 (a `std` type over a crate's table), [ADR-318](adr-318.md) D5-D6 (a `std` type crosses into a `comptime` by its `constant` column; a `std` function runs at build time), [ADR-311](adr-311.md) (a build-time value crosses in its view form), [ADR-333](adr-333.md) D3 (a `comptime` parameter), [ADR-287](adr-287.md) (`comptime`), [ADR-295](adr-295.md) (a trait is not a type), [ADR-218](adr-218.md) (`unsafe` lives in `crates/unsafe`), [ADR-188](adr-188.md) (a backslash is written `\\`)
+**Supersedes / Related:** [ADR-specialization-1](adr-specialization-1.md) (`comptime?`, `@unroll`, branches decided while building, a result type computed from a `comptime` parameter), [ADR-text-positions-v2](adr-text-positions-v2.md) (a position in a text, `text::Match`), [ADR-375](adr-375.md) (`ByteSet`, `Seq`, positions as facts), [ADR-377](adr-377.md) (`std::simd`), [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D21 (a grammar has no regex terminals), D42 (a `std` type over a crate's table), [ADR-318](adr-318.md) D5-D6 (a `std` type crosses into a `comptime` by its `constant` column; a `std` function runs at build time), [ADR-311](adr-311.md) (a build-time value crosses in its view form), [ADR-333](adr-333.md) D3 (a `comptime` parameter), [ADR-287](adr-287.md) (`comptime`), [ADR-295](adr-295.md) (a trait is not a type), [ADR-218](adr-218.md) (`unsafe` lives in `crates/unsafe`), [ADR-188](adr-188.md) (a backslash is written `\\`)
 
 ## 1. Question
 
@@ -93,7 +93,7 @@ place where that happens, and only where the program writes it.
 | `re.replace_all(s, with)` | `String`; `with` may name groups as `$1` or `${year}` |
 | `re.split(s)` | `Seq[ref String]`, the pieces between matches |
 
-Every position is a `text::Pos` of the searched text ([ADR-text-positions-v1](adr-text-positions-v1.md)),
+Every position is a `text::Pos` of the searched text ([ADR-text-positions-v2](adr-text-positions-v2.md)),
 and a match is `text::Match`, so `before`, `after` and `between` cut with it.
 A `Regex` is read-only and shared between threads. It searches a `String`;
 matching a `Bytes` is not decided here.

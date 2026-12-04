@@ -1,6 +1,6 @@
 // A position handed to a function belongs to the one text handed beside it,
 // and a position it hands back to the text the caller handed for that one
-// (ADR-text-positions-v1 D5, #743): the function moves and cuts it there, and
+// (ADR-text-positions-v2 D5, #743): the function moves and cuts it there, and
 // the caller moves and cuts what comes back in its own text.
 use std::text
 

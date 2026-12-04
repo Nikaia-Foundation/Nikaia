@@ -2698,7 +2698,7 @@ fn lists_text(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> boo
     return (element == "String" || element == "str") && ty.generics[0].generics.len() == 0
 }
 
-// A method that cuts a text at its ends or at a `text::Pos` (ADR-text-positions-v1 D3), or
+// A method that cuts a text at its ends or at a `text::Pos` (ADR-text-positions-v2 D3), or
 // copies it (#915): what it hands back is a view of the text it is called on,
 // and a copy of it is no view.
 fn buffers_a_trim(method: ref String) -> bool {

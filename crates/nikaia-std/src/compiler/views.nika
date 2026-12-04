@@ -2288,7 +2288,7 @@ fn rsrc_scalar(asked: ref Asked, ty: ref Type) -> bool {
     return name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" || name == "bool" || name == "char"
 }
 
-// **A text position points into nothing** (ADR-text-positions-v1 D1, #743): a
+// **A text position points into nothing** (ADR-text-positions-v2 D1, #743): a
 // `text::Pos` is a byte offset, so a parameter of it is no source of a view;
 // the text it belongs to is.
 fn rsrc_position(asked: ref Asked, ty: ref Type) -> bool {

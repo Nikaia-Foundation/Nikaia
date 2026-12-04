@@ -1695,7 +1695,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
             state.facts.text_bytes_typed_lets.insert(span.start as i64)
         }
     }
-    // **A position, or a match, keeps the text it belongs to** (ADR-text-positions-v1 D5).
+    // **A position, or a match, keeps the text it belongs to** (ADR-text-positions-v2 D5).
     if names.len() == 1 && shape.len() == 0 {
         let held: CheckPosText? = check_pos_text_of(state, world, value)
         if held != null {
