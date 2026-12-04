@@ -1242,7 +1242,8 @@ fn check_pos_text_of(state: ref CheckState, world: ref CheckWorld, expr: ref Exp
             return null
         },
         // **A position a function hands back belongs to the text handed it**
-        // (D5, #743): its one text parameter's argument.
+        // (D5, D10, #743): the argument for the text parameter its positions
+        // belong to.
         Expr::Call { func, args, .. } => {
             // **A cursor holds the text it is made over** (D6, #743), and its
             // positions are of it.
@@ -1255,7 +1256,7 @@ fn check_pos_text_of(state: ref CheckState, world: ref CheckWorld, expr: ref Exp
             if !check_pos_carrying(result) {
                 return null
             }
-            let at = check_pos_text_param(signature.params)
+            let at = check_pos_result_param(signature)
             if at < 0 || at >= args.len() as i64 {
                 return null
             }
@@ -1361,6 +1362,231 @@ fn check_pos_text_param(params: ref Vec[(String, Ty)]) -> i64 sync {
     return found
 }
 
+/// **Which text parameter each position parameter belongs to**, where a
+/// function takes several texts (ADR-text-positions-v2 D10, #3165): the one
+/// its `from` names, else the one its body first uses it with: a cut of that
+/// text at it, a search in it from it, a comparison with a position of it.
+/// A position parameter the body uses with none is left out. With one text
+/// parameter or none the list is empty: D5 follows each position there.
+pub fn check_pos_sources(words: ref winnow_grammar::InternerContext, params: ref Vec[(String, Ty)], args: ref Vec[FnArg], body: ref Block) -> Vec[(String, String)] sync {
+    let mut texts: Vec[String] = []
+    for param in params {
+        if check_pos_a_text(param.1) {
+            texts.push(param.0.clone())
+        }
+    }
+    let mut out: Vec[(String, String)] = []
+    if texts.len() < 2 {
+        return out
+    }
+    let uses: Vec[ref Expr] = visited_in_block(body)
+    for arg in args {
+        let name = words.resolve(arg.name).clone()
+        let mut carrying = false
+        for param in params {
+            if param.0 == name && check_pos_carrying(param.1) {
+                carrying = true
+            }
+        }
+        if !carrying {
+            continue
+        }
+        match arg.from_param {
+            null => {},
+            source => {
+                out.push((name.clone(), words.resolve(source).clone()))
+                continue
+            },
+        }
+        for used in uses {
+            let text: String? = check_pos_used_with(words, texts, name, used)
+            match text {
+                null => {},
+                found => {
+                    out.push((name.clone(), found.clone()))
+                    break
+                },
+            }
+        }
+    }
+    return out
+}
+
+/// The text parameter, one of `texts`, that `expr` uses the position
+/// parameter `position` with (D10): `a.before(p)`, `a.after(p)`,
+/// `a.between(p, q)`, `a.split_at(p)`, `a.find(…; from: p)`, or `p` compared
+/// with `a.start()`, `a.end()` or a match of `a`; `null` for anything else.
+fn check_pos_used_with(words: ref winnow_grammar::InternerContext, texts: ref Vec[String], position: ref String, expr: ref Expr) -> String? sync {
+    match expr {
+        Expr::MethodCall { receiver, method, args, config, .. } => {
+            let text: String = check_pos_text_parameter(words, texts, receiver) ?? return null
+            let called = words.resolve(method)
+            if called == "before" || called == "after" || called == "between" || called == "split_at" {
+                for arg in args {
+                    if check_pos_of_parameter(words, position, arg) {
+                        return text
+                    }
+                }
+            }
+            if called == "find" || called == "rfind" {
+                for option in config {
+                    if words.resolve(option.name) == "from" && check_pos_of_parameter(words, position, option.value) {
+                        return text
+                    }
+                }
+            }
+            return null
+        },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let compares = match op {
+                BinaryOp::Eq => true,
+                BinaryOp::Ne => true,
+                BinaryOp::Lt => true,
+                BinaryOp::Le => true,
+                BinaryOp::Gt => true,
+                BinaryOp::Ge => true,
+                else => false,
+            }
+            if !compares {
+                return null
+            }
+            if check_pos_of_parameter(words, position, lhs) {
+                return check_pos_of_text_parameter(words, texts, rhs)
+            }
+            if check_pos_of_parameter(words, position, rhs) {
+                return check_pos_of_text_parameter(words, texts, lhs)
+            }
+            return null
+        },
+        else => return null,
+    }
+}
+
+/// The name of `expr` where it is one of the text parameters `texts`.
+fn check_pos_text_parameter(words: ref winnow_grammar::InternerContext, texts: ref Vec[String], expr: ref Expr) -> String? sync {
+    match expr {
+        Expr::Variable(name, _) => {
+            let named = words.resolve(name)
+            if !texts.contains(named) {
+                return null
+            }
+            return named.clone()
+        },
+        else => return null,
+    }
+}
+
+/// Whether `expr` is the position parameter `position`, a match's `start`
+/// or `end` of it, a move of one, or one with a fallback.
+fn check_pos_of_parameter(words: ref winnow_grammar::InternerContext, position: ref String, expr: ref Expr) -> bool sync {
+    return match expr {
+        Expr::Variable(name, _) => words.resolve(name) == position,
+        Expr::Field { base, name, .. } => {
+            let field = words.resolve(name)
+            (field == "start" || field == "end") && check_pos_of_parameter(words, position, base)
+        },
+        Expr::SafeField { base, name, .. } => {
+            let field = words.resolve(name)
+            (field == "start" || field == "end") && check_pos_of_parameter(words, position, base)
+        },
+        Expr::MethodCall { receiver, method, .. } => {
+            let called = words.resolve(method)
+            (called == "forward" || called == "back") && check_pos_of_parameter(words, position, receiver)
+        },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let called = words.resolve(method)
+            (called == "forward" || called == "back") && check_pos_of_parameter(words, position, receiver)
+        },
+        Expr::Coalesce { value, .. } => check_pos_of_parameter(words, position, value),
+        else => false,
+    }
+}
+
+/// The text parameter, one of `texts`, whose position `expr` is: its
+/// `start()` or `end()`, a match of its `find`, `rfind`, a field of one, a
+/// move of one, or one with a fallback.
+fn check_pos_of_text_parameter(words: ref winnow_grammar::InternerContext, texts: ref Vec[String], expr: ref Expr) -> String? sync {
+    return match expr {
+        Expr::MethodCall { receiver, method, .. } => {
+            let called = words.resolve(method)
+            if called == "start" || called == "end" || called == "find" || called == "rfind" {
+                check_pos_text_parameter(words, texts, receiver)
+            } else if called == "forward" || called == "back" {
+                check_pos_of_text_parameter(words, texts, receiver)
+            } else {
+                null
+            }
+        },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let called = words.resolve(method)
+            if called == "forward" || called == "back" { check_pos_of_text_parameter(words, texts, receiver) } else { null }
+        },
+        Expr::Field { base, name, .. } => {
+            let field = words.resolve(name)
+            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { null }
+        },
+        Expr::SafeField { base, name, .. } => {
+            let field = words.resolve(name)
+            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { null }
+        },
+        Expr::Coalesce { value, .. } => check_pos_of_text_parameter(words, texts, value),
+        else => null,
+    }
+}
+
+/// **The place of the text parameter the position parameter at `at`
+/// belongs to** (ADR-text-positions-v2 D5, D10): the one text parameter, or
+/// the one the signature's `pos_from` names; `-1` where none is known.
+fn check_pos_source_param(signature: ref Signature, at: i64) -> i64 sync {
+    let single = check_pos_text_param(signature.params)
+    if single >= 0 {
+        return single
+    }
+    let named: ref String = signature.params[at].0
+    for (position, source) in signature.pos_from {
+        if position == named {
+            return check_pos_param_named(signature.params, source)
+        }
+    }
+    return -1
+}
+
+/// **The place of the text parameter a position handed back belongs to**
+/// (D5, D10): the one text parameter, or the one every position parameter
+/// belongs to, which each position handed back was moved from; `-1` where
+/// none, or several, are.
+fn check_pos_result_param(signature: ref Signature) -> i64 sync {
+    let single = check_pos_text_param(signature.params)
+    if single >= 0 {
+        return single
+    }
+    let mut found: i64 = -1
+    let mut at: i64 = 0
+    for param in signature.params {
+        if check_pos_carrying(param.1) {
+            let source = check_pos_source_param(signature, at)
+            if source < 0 || (found >= 0 && source != found) {
+                return -1
+            }
+            found = source
+        }
+        at += 1
+    }
+    return found
+}
+
+/// The place of the parameter called `name`, `-1` where there is none.
+fn check_pos_param_named(params: ref Vec[(String, Ty)], name: ref String) -> i64 sync {
+    let mut at: i64 = 0
+    for param in params {
+        if param.0 == name {
+            return at
+        }
+        at += 1
+    }
+    return -1
+}
+
 /// The signature of the free function `func` calls, `null` for a method or
 /// a value of a function type.
 fn check_pos_signature(world: ref CheckWorld, func: ref Expr) -> Signature? sync {
@@ -1374,34 +1600,53 @@ fn check_pos_signature(world: ref CheckWorld, func: ref Expr) -> Signature? sync
 }
 
 /// **A position handed in belongs to the text handed in beside it**
-/// (ADR-text-positions-v2 D5, #743): in a function with one text parameter
-/// and no subject, each `text::Pos` or `text::Match` parameter is followed to
-/// it, as a `let` of `t.start()` is. Answers the text a position it hands
-/// back must belong to, `null` where it hands back none or takes no one text.
-fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], subject: bool, expected: ref Ty?, from: i64) -> CheckPosText? sync {
+/// (ADR-text-positions-v2 D5, D10, #743, #3165): in a function with no
+/// subject, each `text::Pos` or `text::Match` parameter is followed to its
+/// text parameter, as a `let` of `t.start()` is: the one text parameter, or
+/// among several the one its `from` names or its body uses it with. One the
+/// body leaves open among several, or a `from` naming no text parameter, is
+/// `NK1214`. Answers the text a position it hands back must belong to,
+/// `null` where it hands back none or its positions belong to no one text.
+fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], body: ref Block, subject: bool, expected: ref Ty?, from: i64) -> CheckPosText? sync {
     if subject {
         return null
     }
     let mut params: Vec[(String, Ty)] = []
-    for local in frame {
-        params.push((local.name.clone(), local.ty.clone()))
-    }
-    let at = check_pos_text_param(params)
-    if at < 0 || at >= args.len() as i64 {
-        return null
-    }
-    let named = args[at].name
-    let key = f"{frame[at].id}:{world.words.resolve(named)}"
-    let text = CheckPosText { key: key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
+    let mut texts: Vec[String] = []
     let mut i: i64 = 0
+    for local in frame {
+        if i < args.len() as i64 {
+            params.push((local.name.clone(), local.ty.clone()))
+            if check_pos_a_text(local.ty) {
+                texts.push(local.name.clone())
+            }
+        }
+        i += 1
+    }
+    check_pos_written_from(state, world, params, texts, args)
+    let sources = check_pos_sources(world.words, params, args, body)
+    let mut signature = Signature::empty()
+    signature.params = params.clone()
+    signature.pos_from = sources
     // **While a position parameter is used, its text stays as it was**
-    // (D9, #2523): each is a view of the text parameter, from the function's
+    // (D9, #2523): each is a view of its text parameter, from the function's
     // first byte.
     let mut viewing: Vec[(String, Expr)] = []
+    i = 0
     for local in frame {
-        if i != at && check_pos_carrying(local.ty) {
-            state.facts.pos_texts.insert(local.id, text.clone())
-            viewing.push((local.name.clone(), text.text.clone()))
+        if i < args.len() as i64 && check_pos_carrying(local.ty) {
+            let at = check_pos_source_param(signature, i)
+            if at >= 0 {
+                let text = check_pos_parameter_text(world, frame, args, at)
+                state.facts.pos_texts.insert(local.id, text.clone())
+                viewing.push((local.name.clone(), text.text.clone()))
+            } else if texts.len() > 1 && args[i].from_param == null {
+                check_pos_undecided(state, world, local, texts, args[i].span)
+                // Refused once, at the parameter: its moves and cuts follow
+                // it to the first text, so they say nothing again.
+                let first = check_pos_param_named(params, texts[0])
+                state.facts.pos_texts.insert(local.id, check_pos_parameter_text(world, frame, args, first))
+            }
         }
         i += 1
     }
@@ -1412,33 +1657,78 @@ fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref
     if !check_pos_carrying(result) {
         return null
     }
-    return text
+    let at = check_pos_result_param(signature)
+    if at < 0 {
+        return null
+    }
+    return check_pos_parameter_text(world, frame, args, at)
+}
+
+/// The text parameter at `at`, as a position followed to it holds it.
+fn check_pos_parameter_text(world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], at: i64) -> CheckPosText sync {
+    let named = args[at].name
+    let key = f"{frame[at].id}:{world.words.resolve(named)}"
+    return CheckPosText { key: key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
+}
+
+/// **A position parameter the body uses with none of several texts**
+/// (ADR-text-positions-v2 D10): the signature says which, and the help
+/// writes the line for each text parameter.
+fn check_pos_undecided(mut state: CheckState, world: ref CheckWorld, local: ref CheckLocal, texts: ref Vec[String], span: ref Span) sync {
+    let quoted: Vec[String] = texts.iter().map(fn(text) { f"`{text}`" }).collect()
+    let shown_texts = quoted.join(", ")
+    let typed = local.ty.shown()
+    let written: Vec[String] = texts.iter().map(fn(text) { f"`{local.name}: {typed} from {text}`" }).collect()
+    let lines = written.join(", or ")
+    state.findings.push(check_refusal("NK1214", span, f"`{local.name}` is a position, but which of the texts {shown_texts} it belongs to is not known here: the body cuts, searches or compares it with none of them.", ["A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v2 D10)."], f"Say which text it belongs to after its type: {lines}"))
+}
+
+/// **A written `from` names a text parameter** (ADR-text-positions-v2 D10),
+/// and stands after a position parameter: otherwise `NK1214`, naming the
+/// text parameters.
+fn check_pos_written_from(mut state: CheckState, world: ref CheckWorld, params: ref Vec[(String, Ty)], texts: ref Vec[String], args: ref Vec[FnArg]) sync {
+    let mut i: i64 = 0
+    for arg in args {
+        if arg.from_param == null {
+            i += 1
+            continue
+        }
+        let source: winnow_grammar::Symbol = arg.from_param ?? continue
+        let named = world.words.resolve(source)
+        let own = world.words.resolve(arg.name)
+        let quoted: Vec[String] = texts.iter().map(fn(text) { f"`{text}`" }).collect()
+        let shown_texts = if texts.len() == 0 { "none" } else { quoted.join(", ") }
+        let notes: Vec[String] = ["`from` after a parameter's type names the text parameter a position parameter belongs to (ADR-text-positions-v2 D10)."]
+        if i < params.len() as i64 && !check_pos_carrying(params[i].1) {
+            state.findings.push(check_refusal("NK1214", arg.span, f"`{own}` writes `from {named}`, but `{own}` is no position: `from` after a parameter says which text a `text::Pos` or `text::Match` belongs to.", notes, f"Remove `from {named}`."))
+        } else if !texts.contains(named) {
+            state.findings.push(check_refusal("NK1214", arg.span, f"`{own}` writes `from {named}`, but `{named}` is no text parameter of this function; its text parameters: {shown_texts}.", notes, "Name one of its text parameters after `from`."))
+        }
+        i += 1
+    }
 }
 
 /// **A call hands a function positions of the text it hands it** (ADR-text-positions-v2
-/// D5, #743): a position handed to a function with one text parameter is
-/// followed there, so one of another text, of a text chosen at run time or of
-/// one not known here is `NK1214`.
+/// D5, D10, #743, #3165): a position handed to a function is followed to the
+/// text parameter it belongs to, so one of another text, of a text chosen at
+/// run time or of one not known here is `NK1214`.
 fn check_pos_handed(mut state: CheckState, world: ref CheckWorld, func: ref Expr, args: ref Vec[Expr], span: ref Span) sync {
     let signature: Signature = check_pos_signature(world, func) ?? return
     if signature.params.len() != args.len() {
         return
     }
-    let at = check_pos_text_param(signature.params)
-    if at < 0 {
-        return
-    }
     let callee = written_expression(world.words, func)
-    let text: ref Expr = args[at]
-    let shown = written_expression(world.words, text)
-    let named: String = signature.params[at].0.clone()
-    let own: CheckPosText? = check_pos_text_named(state, world, text)
-    let own_key: String = own?.key?.clone() ?? ""
-    let notes: Vec[String] = ["A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5)."]
-    let help = f"Hand `{callee}` a position of `{shown}`: its `start()`, `end()`, a match of `{shown}.find(…)` or a move of one."
+    let notes: Vec[String] = if check_pos_text_param(signature.params) >= 0 { ["A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5)."] } else { ["A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v2 D10)."] }
     let mut i: i64 = 0
     for param in signature.params {
-        if i != at && check_pos_carrying(param.1) && !check_pos_none(args[i]) {
+        let at = if check_pos_carrying(param.1) { check_pos_source_param(signature, i) } else { -1 }
+        if at >= 0 && !check_pos_none(args[i]) {
+            let text: ref Expr = args[at]
+            let shown = written_expression(world.words, text)
+            let named: String = signature.params[at].0.clone()
+            let own: CheckPosText? = check_pos_text_named(state, world, text)
+            let own_key: String = own?.key?.clone() ?? ""
+            let help = f"Hand `{callee}` a position of `{shown}`: its `start()`, `end()`, a match of `{shown}.find(…)` or a move of one."
             let given = written_expression(world.words, args[i])
             let held: CheckPosText? = check_pos_text_of(state, world, args[i])
             let held_key: String = held?.key?.clone() ?? ""
@@ -1447,7 +1737,7 @@ fn check_pos_handed(mut state: CheckState, world: ref CheckWorld, func: ref Expr
             let known = held != null
             if !known || chosen || cursor || own == null || held_key != own_key {
                 let which = if !known { "whose text is not known here" } else if chosen { "of a text chosen at run time" } else { f"of `{written_expression(world.words, (held ?? return).text)}`" }
-                state.findings.push(check_refusal("NK1214", span, f"`{callee}` is handed `{given}` for `{param.0}`, a position {which}, but its positions belong to the text handed for `{named}`, `{shown}`.", notes.clone(), help.clone()))
+                state.findings.push(check_refusal("NK1214", span, f"`{callee}` is handed `{given}` for `{param.0}`, a position {which}, but its positions belong to the text handed for `{named}`, `{shown}`.", notes.clone(), help))
             }
         }
         i += 1

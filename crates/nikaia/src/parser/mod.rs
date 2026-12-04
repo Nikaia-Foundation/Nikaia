@@ -1793,9 +1793,9 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: true, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, keep: true, from_param: None, span: Span::from(_span), attributes }
             }
-          | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref -> {
+          | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
                 // parameter type only asserts *this is a view*, and a `mut`
                 // parameter is passed `ref mut` already, so the word adds
@@ -1804,21 +1804,29 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), keep: false, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), keep: false, from_param, span: Span::from(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, from_param: None, span: Span::from(_span), attributes }
             }
           // **A type in the parameter list** (ADR-330 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, from_param: None, span: Span::from(_span), attributes }
             }
+
+        // **`p: text::Pos from a`** (ADR-text-positions-v2 D10): the text
+        // parameter a position parameter belongs to, where the body leaves it
+        // open among several; the spelling of ADR-views-v4 D32. `from` is no
+        // reserved word (D13): it means the source only here, after a
+        // parameter's type. The checker holds the name to a text parameter.
+        rule param_from -> Symbol =
+            KW_FROM name:NAME -> { name }
 
         rule return_type_arrow -> Type =
             "->" ty:type_ref -> { ty }

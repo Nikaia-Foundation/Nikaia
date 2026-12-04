@@ -1,0 +1,23 @@
+// A position parameter belongs to the text parameter its body cuts at it
+// (ADR-text-positions-v2 D10, #3165): `p` is `b`'s, with no `from`, and a
+// position moved from it and handed back is `b`'s too.
+use std::text
+
+fn rest(a: String, b: String, p: text::Pos) -> String {
+    return b.after(p)
+}
+
+fn next(a: String, b: String, p: text::Pos) -> text::Pos? {
+    if p == b.end() {
+        return null
+    }
+    return p.forward(scalars: 1)
+}
+
+fn main() throws {
+    let t = "abc"
+    let u = "xyz"
+    println(rest(t, u, u.start()))
+    let q = next(t, u, u.start()) ?? return
+    println(u.after(q))
+}

@@ -1,0 +1,15 @@
+// A position parameter the body uses with none of several text parameters
+// says its text with `from` (ADR-text-positions-v2 D10, #3165): `p` moves in
+// `a`, and a caller hands it a position of the text it hands for `a`.
+use std::text
+
+fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {
+    return p.forward(scalars: 1)
+}
+
+fn main() throws {
+    let t = "abc"
+    let u = "xyz"
+    let q = two(t, u, t.start()) ?? return
+    println(t.after(q))
+}

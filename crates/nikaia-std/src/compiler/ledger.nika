@@ -1081,6 +1081,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
     let mut order: Vec[String] = []
     let mut receiver_changes = false
     let mut keeps: Vec[String] = []
+    let mut sourced: Vec[(String, String)] = []
     let mut first = true
     for part in parts.parts {
         match part {
@@ -1114,7 +1115,20 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
                 if kept {
                     keeps.push(name.clone())
                 }
-                params.push(a_param(name, typed(ty, variables)))
+                // **`p: text::Pos from a`** (ADR-text-positions-v2 D10): the
+                // text parameter a position parameter belongs to. Only a
+                // position's type is cut there: a function type's own
+                // `-> String from s` stays the type.
+                let mut param_ty = typed(ty, variables)
+                let (head, source) = ty.split_once(" from ") ?? ("", "")
+                if source.len() > 0 {
+                    let position = typed(head.trim(), variables)
+                    if check_pos_carrying(position) {
+                        param_ty = position
+                        sourced.push((name.clone(), source.trim().clone()))
+                    }
+                }
+                params.push(a_param(name, param_ty))
                 if mutable {
                     changed.push(name.clone())
                 }
@@ -1137,7 +1151,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
         borrows = pointed_into(result_text, order)
     }
     return Spelling {
-        signature: Signature { bounds: bounds, params: params, mutable: changed, config: config, result: result },
+        signature: Signature { bounds: bounds, params: params, mutable: changed, config: config, result: result, pos_from: sourced },
         borrows: borrows,
         mutates: receiver_changes,
         keeps: keeps,

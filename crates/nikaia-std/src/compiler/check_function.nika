@@ -1118,7 +1118,7 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     // parameter** (ADR-text-positions-v2 D5, #743).
     let outer_pos_result: CheckPosText? = state.flow.pos_result?.clone()
     let outer_pos_tail = state.flow.pos_result_tail
-    state.flow.pos_result = check_pos_parameters(state, world, frame, args, receiver != null, expected, at.start as i64)
+    state.flow.pos_result = check_pos_parameters(state, world, frame, args, body, receiver != null, expected, at.start as i64)
     state.flow.pos_result_tail = (check_function_last_span(body)?.start ?? 0) as i64
     if body.stmts.len() == 0 {
         state.flow.pos_result_tail = -1

@@ -3237,7 +3237,10 @@ pub mod check_core_ops {
     pub use super::{CHILD_HANDLE};
 }
 pub mod check_core_pilot {}
-pub mod check_core_places {}
+pub mod check_core_places {
+    #[allow(unused_imports)]
+    pub use super::{check_pos_sources};
+}
 pub mod check_core_stmt {}
 pub mod check_core_wide {}
 pub mod check_crossings {
@@ -3990,4 +3993,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c59f3870511f98d4528514480664ad501df18d68c86b953697c08e8b5764345a";
+pub const LOWERED_DIGEST: &str = "864c58469b5c17a147cd3e7a3157c3a7e7565a485d703ba890769123fb370a9c";

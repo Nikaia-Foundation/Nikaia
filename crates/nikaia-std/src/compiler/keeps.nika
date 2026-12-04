@@ -2212,7 +2212,7 @@ pub fn keeps_infer[H: KeepsHost](mut ledger: Ledger, units: ref Vec[ParsedView],
                 contract.keeps.push(parameter.clone())
             }
         }
-        contract.signature = Signature { bounds: signature.bounds.clone(), params: params, mutable: signature.mutable.clone(), config: signature.config.clone(), result: signature.result?.clone() }
+        contract.signature = Signature { bounds: signature.bounds.clone(), params: params, mutable: signature.mutable.clone(), config: signature.config.clone(), result: signature.result?.clone(), pos_from: signature.pos_from.clone() }
     }
     keeps_by_value(ledger, units, library)
     return column
@@ -2965,7 +2965,7 @@ fn keeps_test_node(mut graph: collections::BTreeMap[String, Uses], name: String,
 
 fn keeps_test_contract(keeps: bool) -> FnContract {
     let mut contract = FnContract::empty()
-    contract.signature = Signature { bounds: [], params: [("x", Ty::Named { name: "String", args: [], view: false })], mutable: [], config: [], result: null }
+    contract.signature = Signature { bounds: [], params: [("x", Ty::Named { name: "String", args: [], view: false })], mutable: [], config: [], result: null, pos_from: [] }
     if keeps {
         contract.keeps = ["x"]
     }

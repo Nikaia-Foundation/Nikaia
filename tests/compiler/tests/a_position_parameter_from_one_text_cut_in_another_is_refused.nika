@@ -1,0 +1,12 @@
+// A written `from` is held to (ADR-text-positions-v2 D10, #3165): `p` is
+// `a`'s, so a cut of `b` at it is `NK1214`.
+use std::text
+
+fn rest(a: String, b: String, p: text::Pos from a) -> String {
+    return b.after(p)
+}
+
+fn main() throws {
+    let t = "abc"
+    println(rest(t, t, t.start()))
+}

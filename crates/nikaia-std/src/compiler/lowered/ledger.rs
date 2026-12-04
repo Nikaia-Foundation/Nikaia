@@ -931,6 +931,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
     let mut receiver_changes = false;
     #[allow(unused_mut)] let mut keeps: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+    #[allow(unused_mut)] let mut sourced: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
     let mut first = true;
     for part in parts.parts.iter() {
         match part {
@@ -953,7 +954,16 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
             Piece::Named { name, ty, mutable, kept } => {
                 let kept = *kept; let mutable = *mutable; let name = *name; let ty = *ty;
                 if kept { keeps.push(nikaia_std::block::Text::from(name.to_string())); }
-                params.push(a_param(name, typed(ty, &variables)));
+                let mut param_ty = typed(ty, &variables);
+                let (head, source) = nikaia_std::index::or(ty.split_once(" from "), || ("", ""));
+                if !source.is_empty() {
+                    let position = typed(head.trim(), &variables);
+                    if check_pos_carrying(&position) {
+                        param_ty = position;
+                        sourced.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(source.trim().to_string())));
+                    }
+                }
+                params.push(a_param(name, param_ty));
                 if mutable { changed.push(nikaia_std::block::Text::from(name.to_string())); }
                 order.push(nikaia_std::block::Text::from(name.to_string()));
             },
@@ -963,13 +973,13 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
+    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced;
     if parts.result.is_some() {
         let result_text = from_as_pointed(nikaia_std::index::or(parts.result, || ""));
         result = Some(typed(&result_text, &variables));
         borrows = pointed_into(&result_text, &order);
     }
-    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result }, borrows, mutates: receiver_changes, keeps })
+    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result, pos_from: sourced }, borrows, mutates: receiver_changes, keeps })
 }
 
 pub(crate) fn typed(written: &str, variables: &collections::BTreeSet<String>) -> Ty {

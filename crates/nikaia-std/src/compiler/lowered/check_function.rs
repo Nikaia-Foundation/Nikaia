@@ -878,7 +878,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     };
     let outer_pos_tail = state.flow.pos_result_tail;
-    state.flow.pos_result = check_pos_parameters(state, world, &frame, args, receiver.is_some(), (expected).as_ref(), at.start as i64);
+    state.flow.pos_result = check_pos_parameters(state, world, &frame, args, body, receiver.is_some(), (expected).as_ref(), at.start as i64);
     state.flow.pos_result_tail = nikaia_std::index::or(check_function_last_span(body).as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) as i64;
     if body.stmts.is_empty() { state.flow.pos_result_tail = -1; }
     let keeps: Vec<String> = check_function_keeps(world, &key);

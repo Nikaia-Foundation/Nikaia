@@ -155,7 +155,7 @@ fn declared_grammar(words: ref winnow_grammar::InternerContext, aliases: ref col
         for option in rule.config {
             options.push(ConfigContract { name: words.resolve(option.name).clone(), ty: written_ty(words, aliases, option.ty), default: default_text(option.default) })
         }
-        contract.signature = Signature { bounds: [], mutable: [], params: params, config: options, result: result }
+        contract.signature = Signature { bounds: [], mutable: [], params: params, config: options, result: result, pos_from: [] }
         // **Whether it interns** (ADR-grammar-input-v1 D10, #1519): a caller in another
         // package hands it `words:` by this, as one beside it does by the rule.
         contract.interns = grammar_entry_interns(words, definition, words.resolve(rule.name))

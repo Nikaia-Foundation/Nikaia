@@ -686,7 +686,7 @@ fn tether_test_fn(words: ref winnow_grammar::InternerContext, name: ref String, 
         let call = Expr::Call { func: called, args: [], config: [], id: node_id::NodeId::fresh() }
         stmts.push(Spanned { node: Stmt::Expr(call), span: Span::nowhere(), doc: null, attributes: [] })
     }
-    let args: Vec[FnArg] = [FnArg { name: words.intern_string(param), ty: text, mutable: false, keep: false, span: Span::nowhere(), attributes: [] }]
+    let args: Vec[FnArg] = [FnArg { name: words.intern_string(param), ty: text, mutable: false, keep: false, from_param: null, span: Span::nowhere(), attributes: [] }]
     let item = Item::Fn { name: words.intern_string(name), generics: [], receiver: null, args: args, config: [], spread: null, ret_type: ret_type, body: Block { stmts: stmts }, is_sync: false, sync_by: [], is_public: false, can_throw: false, is_extern: false, ret_from: [] }
     return Spanned { node: item, span: Span::nowhere(), doc: null, attributes: [] }
 }
