@@ -3,8 +3,9 @@
 // call can change it, only binding it again could, and a loop cannot bind
 // a `let` again. So `dir`, checked by `is_below` and `is_operand` before
 // the loop, still leads the operand `{dir}/x` in every turn. Its twin
-// `moved` is bound with `mut`; a call it is handed may stand for a change,
-// so its check goes at the head of the loop and it stays `NK1308` (here a
+// `moved` is bound with `mut` and handed to a `mut` parameter, which may
+// change it (D3: a parameter that only lends it changes nothing, #3159), so
+// its check goes at the head of the loop and it stays `NK1308` (here a
 // warning, `raw-sinks = "warn"`). One guard checks both: it holds part by
 // part, so `moved` changing does not take `dir`'s part with it. The
 // programs run in a branch not taken.
@@ -13,6 +14,11 @@ use std::path
 use std::process
 
 fn eat(d: String) throws {
+    println(d)
+}
+
+fn grow(mut d: String) throws {
+    d.push_str("/y")
     println(d)
 }
 
@@ -28,7 +34,7 @@ fn main() throws {
             process::run("ls", [f"{dir}/x"])
             eat(dir)
             process::run("ls", [f"{moved}/x"])
-            eat(moved)
+            grow(moved)
             runs += 1
         }
         moved = "done"

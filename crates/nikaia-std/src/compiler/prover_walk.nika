@@ -684,7 +684,7 @@ fn prover_stmt(mut walk: ProverWalk, stmt: ref Spanned[Stmt], mut scope: ProverS
             // read past it through the loop's invariant (D2).
             let mut changed = assigned_in(body, words)
             prover_lengths_changed(changed, body, scope, walk.state.readers, words)
-            prover_loop_elements(walk, body, [], scope, words)
+            prover_loop_elements(walk, body, [], scope, program, words)
             let mut state: Vec[String] = []
             for n in changed {
                 if scope.mutables.contains(n) && scope.ints.contains(n) && prover_length_follows(n, cond, body, walk.state.readers, words) {
@@ -1843,7 +1843,7 @@ fn prover_for(mut walk: ProverWalk, bindings: ref Vec[winnow_grammar::Symbol], m
     // What a turn changes is unknown at its head and past the loop.
     let mut changed = assigned_in(body, words)
     prover_lengths_changed(changed, body, scope, walk.state.readers, words)
-    prover_loop_elements(walk, body, bindings, scope, words)
+    prover_loop_elements(walk, body, bindings, scope, program, words)
     let mut state: Vec[String] = []
     let mut records: Vec[LoopRecord] = []
     if bindings.len() == 1 {
@@ -6269,15 +6269,15 @@ fn prover_property_changed(stmt: ref Stmt, base: ref String, scope: ref ProverSc
     }
     let expr = match stmt {
         Stmt::Expr(e) => e,
-        else => return elements_change(stmt, base, words),
+        else => return prover_elements_change(stmt, base, state, words),
     }
     return match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
-            if prover_condition_changes(cond, base, scope, state, program, words) || !elements_stay(then_branch, base, words) {
+            if prover_condition_changes(cond, base, scope, state, program, words) || prover_block_changes(then_branch, base, state, words) {
                 return true
             }
             let other = else_branch ?? return false
-            !elements_stay(other, base, words)
+            prover_block_changes(other, base, state, words)
         },
         // **Nor does an `assume` of one** (ADR-376 D1): `unsafe {
         // assume(xs.is_sorted()) }` keeps what it vouches for.
@@ -6293,7 +6293,94 @@ fn prover_property_changed(stmt: ref Stmt, base: ref String, scope: ref ProverSc
             }
             false
         },
-        else => elements_change(stmt, base, words),
+        else => prover_elements_change(stmt, base, state, words),
+    }
+}
+
+/// **A name lent to a parameter that is not `mut` keeps what is known of
+/// it** (ADR-094 D1, D3, ADR-381 D1, #3159): `released(dir)`, where
+/// `released` takes `dir` without `mut`, changes nothing of `dir`, as
+/// `released(dir.clone())` does not. Asked only where `elements_change`
+/// says the statement may change `base`: each place inside it is asked
+/// again, and a whole name handed to a free function of the program by
+/// name is answered by that parameter (`prover_mut_param_in`, which says
+/// "may change" for any callee it does not know).
+fn prover_elements_change(stmt: ref Stmt, base: ref String, state: ref ProverState, words: ref winnow_grammar::InternerContext) -> bool {
+    if !elements_change(stmt, base, words) {
+        return false
+    }
+    if !state.mut_params_built {
+        return true
+    }
+    return prover_changes_past_lends(stmt, base, state.mut_params, words)
+}
+
+/// `!elements_stay` the same way: a block a call that only lends `base`
+/// leaves as it was.
+fn prover_block_changes(block: ref Block, base: ref String, state: ref ProverState, words: ref winnow_grammar::InternerContext) -> bool {
+    if elements_stay(block, base, words) {
+        return false
+    }
+    if !state.mut_params_built {
+        return true
+    }
+    for stmt in block.stmts {
+        if prover_changes_past_lends(stmt.node, base, state.mut_params, words) {
+            return true
+        }
+    }
+    return false
+}
+
+/// Which parameters of the program's functions are `mut`, built once per
+/// walk where a named property first asks (`prover_elements_change`).
+fn prover_mut_params_ready(mut walk: ProverWalk, program: ref Program, words: ref winnow_grammar::InternerContext) {
+    if !walk.state.mut_params_built {
+        walk.state.mut_params = prover_mut_params(program, words)
+        walk.state.mut_params_built = true
+    }
+}
+
+/// `elements_change` statement by statement, with a call by name of a
+/// function of the program that lends a whole name at a position it does
+/// not take `mut` asked as a change of nothing.
+fn prover_changes_past_lends(stmt: ref Stmt, base: ref String, params: ref collections::BTreeMap[String, Vec[bool]], words: ref winnow_grammar::InternerContext) -> bool {
+    let seek = Seek::ElementsChanged(base.clone())
+    if statement_says(stmt, seek, words) {
+        return true
+    }
+    for expr in check_visit_stmt(stmt) {
+        if prover_changes_here(expr, seek, base, params, words) {
+            return true
+        }
+    }
+    for block in check_visit_stmt_blocks(stmt) {
+        for inner in block.stmts {
+            if prover_changes_past_lends(inner.node, base, params, words) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/// One expression by itself, as `expression_says` asks it, but for a call
+/// lending `base` whole to a parameter of a known function that is not
+/// `mut`; a text with holes is asked whole, its holes being no children of
+/// the visit.
+fn prover_changes_here(expr: ref Expr, seek: ref Seek, base: ref String, params: ref collections::BTreeMap[String, Vec[bool]], words: ref winnow_grammar::InternerContext) -> bool {
+    return match expr {
+        Expr::Call { func, args, .. } => {
+            let callee = mut_scan_variable(func, words) ?? return expression_says(expr, seek, words)
+            for (i, arg) in args.iter().enumerate() {
+                if holds_path(arg, base, words) && (!is_variable(arg, base, words) || prover_mut_param_in(params, callee, i as i64)) {
+                    return true
+                }
+            }
+            false
+        },
+        Expr::LitInterpolated { .. } => seek_expr(expr, seek, words),
+        else => expression_says(expr, seek, words),
     }
 }
 
@@ -6637,6 +6724,7 @@ fn prover_follow_elements(mut walk: ProverWalk, stmt: ref Stmt, mut scope: Prove
                 if !scope.locals.contains(base) && free_function(program, words, base) != null {
                     continue
                 }
+                prover_mut_params_ready(walk, program, words)
                 if prover_property_changed(stmt, base, scope, walk.state, program, words) || rebinds_in_statement(stmt, path_root(base), words) {
                     gone.push(n.clone())
                     break
@@ -6694,16 +6782,20 @@ fn prover_follow_elements(mut walk: ProverWalk, stmt: ref Stmt, mut scope: Prove
 /// (ADR-prover-walk-v1 D5), and past the loop: one whose list the body may change, or
 /// whose index the body or the loop binds again. The list itself may be kept
 /// (`prover_loop_keeps`); its elements are not.
-fn prover_loop_elements(mut walk: ProverWalk, body: ref Block, counters: ref Vec[winnow_grammar::Symbol], mut scope: ProverScope, words: ref winnow_grammar::InternerContext) {
+fn prover_loop_elements(mut walk: ProverWalk, body: ref Block, counters: ref Vec[winnow_grammar::Symbol], mut scope: ProverScope, program: ref Program, words: ref winnow_grammar::InternerContext) {
     let mut gone: Vec[String] = []
     // A named property a loop's body may change goes before it (ADR-381
     // D1), whichever of its arguments the body may change. A path from a
     // name bound without `mut` changes only where the body binds it again
     // (ADR-381 D2, ADR-prover-walk-v1 D3, #2450): no call it is handed can change it.
+    // Nor does a call that only lends it (`prover_block_changes`, #3159).
     for n in scope.ints {
         for base in property_args(n) {
             let root = path_root(base)
-            if (!scope.fixed.contains(root) && !elements_stay(body, base, words)) || rebinds(body, root, words) {
+            if !scope.fixed.contains(root) {
+                prover_mut_params_ready(walk, program, words)
+            }
+            if (!scope.fixed.contains(root) && prover_block_changes(body, base, walk.state, words)) || rebinds(body, root, words) {
                 gone.push(n.clone())
                 break
             }

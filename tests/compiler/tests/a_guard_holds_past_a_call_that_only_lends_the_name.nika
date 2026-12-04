@@ -1,0 +1,44 @@
+// **A guard holds past a call that only lends the name** (ADR-094 D1, D3,
+// ADR-raw-sinks-1 D14, D18, ADR-381 D1, #3159): `dir` passed
+// `path::is_below` and `process::is_operand`, and handed whole to a function
+// of the program that takes it without `mut` (in a statement, a branch or a
+// loop) it is unchanged, so an argument of `process::run` it starts is
+// proved, as after `released(dir.clone())`. `other`, handed to a `mut`
+// parameter, may be changed there: the argument it starts is `NK1308`
+// again, a warning under `raw-sinks = "warn"`, the default. The program
+// runs in a branch not taken.
+use std::cli
+use std::path
+use std::process
+
+fn released(dir: String) -> i64 {
+    return dir.len() as i64
+}
+
+fn grown(mut dir: String) {
+    dir.push_str("-x")
+}
+
+fn main() throws {
+    let mut dir: String = "lane"
+    if cli::args().nth(1) != null {
+        dir = cli::args().nth(1) ?? "lane"
+    }
+    let mut other: String = cli::args().nth(2) ?? "other"
+    if !path::is_below(dir) || !process::is_operand(dir) || !process::is_operand(other) {
+        println("refused")
+        return
+    }
+    println(released(dir))
+    if dir.len() > 2 {
+        println(released(dir) + 1)
+    }
+    for i in 0..<2 {
+        println(released(dir) + i)
+    }
+    grown(other)
+    println(other)
+    if cli::args().nth(5) != null {
+        process::run("ls", ["--", dir, other])
+    }
+}
