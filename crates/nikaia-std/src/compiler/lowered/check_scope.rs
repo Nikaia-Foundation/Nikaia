@@ -128,7 +128,7 @@ pub(crate) fn resolve_method<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 
         return Some(CheckResolved { key: nikaia_std::block::Text::from(best.to_string()), contract });
     }
     let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let without_the_module = nikaia_std::block::Text::from(key.after(at.end).to_string());
+    let without_the_module = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } }.to_string());
     if !without_the_module.contains("::") { return None; }
     if world.own.functions.contains_key(nikaia_std::index::as_text(&without_the_module)) {
         let contract = match check_scope_found(&world.own.functions, &without_the_module) { Some(__nikaia_value) => __nikaia_value, None => return None };

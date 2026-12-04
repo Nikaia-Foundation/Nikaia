@@ -622,6 +622,21 @@ pub struct CheckFacts {
     /// **Such a move of a cursor's position** (D6, #743), by the call: the
     /// text it walks is the one the cursor holds, `c.text()`.
     pub pos_cursor_moves: collections::BTreeSet[i64],
+    /// **A position is a view of its text while it is used** (ADR-text-positions-v2
+    /// D9, #2523): by the first byte of the `let` that binds one, the name
+    /// and the text it belongs to; by the first byte of a function, each
+    /// `text::Pos` or `text::Match` parameter and its one text parameter. A
+    /// change in place of that text while the position is used is `NK2305`.
+    pub pos_views: collections::BTreeMap[i64, Vec[(String, Expr)]],
+    /// **How often a text was given a new value** (D9, #2523), by the key
+    /// `check_core_places_text_key` writes without it: a position taken
+    /// before is one of the old text, so a cut of the new one with it is
+    /// `NK1214` (D5). A loop that gives a name a new value counts once more
+    /// where it opens, as its turns may come after it.
+    pub text_given: collections::BTreeMap[String, i64],
+    /// **A cut at positions followed to its own text** (D8, #2523), by the
+    /// call: lowered as the slice alone, without a boundary check.
+    pub pos_cuts: collections::BTreeSet[i64],
     /// **The key of `entry` on a map keyed by owned text, given a literal or
     /// a view** (#676), by the key: built into text of its own, as `insert`'s
     /// is.
@@ -1263,6 +1278,9 @@ impl CheckFacts {
             pos_texts: collections::BTreeMap(),
             pos_moves: collections::BTreeMap(),
             pos_cursor_moves: collections::BTreeSet(),
+            pos_views: collections::BTreeMap(),
+            text_given: collections::BTreeMap(),
+            pos_cuts: collections::BTreeSet(),
             owned_entry_keys: collections::BTreeSet(),
             collection_clones: collections::BTreeSet(),
             map_clones: collections::BTreeSet(),

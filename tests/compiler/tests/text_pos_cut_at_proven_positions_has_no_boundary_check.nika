@@ -1,0 +1,27 @@
+// **A cut at positions followed to its own text is the slice alone**
+// (ADR-text-positions-v2 D8, D9, #2523): the text cannot change while a
+// position of it is used, so `before`, `after`, `between` and `split_at`
+// lower to `proven::text_cut` and `text_from`, without Rust's boundary check.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let source = "fn rest(t: String, p: text::Pos) -> String {\n    return t.after(p)\n}\n\nfn main() throws {\n    let mut t = \"h\u{e9};llo\"\n    let m = t.find(\";\") ?? return\n    println(t.before(m.start))\n    println(t.after(m.end))\n    println(t.between(t.start(), m.end))\n    let (a, b) = t.split_at(m.start)\n    println(f\"{a}|{b}\")\n    println(rest(t, m.end))\n    t = \"x;y\"\n    let n = t.find(\";\") ?? return\n    println(t.after(n.end))\n}\n"
+    fs::write("p.nika", tmp, source)
+    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
+    let rust = fs::read_to_string("p.rs", tmp)
+    println(f"cuts without a check: {rust.split("proven::text_cut(").count() + rust.split("proven::text_from(").count() - 2}")
+    println(f"cuts with a check: {rust.split(".before(").count() + rust.split(".after(").count() + rust.split(".between(").count() + rust.split("text::split_at(").count() - 4}")
+    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    println(ran.stdout.trim())
+    println(ran.stderr.trim())
+}

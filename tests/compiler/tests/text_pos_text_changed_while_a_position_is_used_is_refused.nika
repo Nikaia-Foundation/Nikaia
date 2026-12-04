@@ -1,0 +1,20 @@
+// **While a position is used, its text stays as it was** (ADR-text-positions-v2
+// D9, #2523): changing the text in place, a `let`'s or a parameter's, is
+// `NK2305` at the change, as for a view.
+fn tail(mut t: String, p: text::Pos) throws {
+    t.push_str("x")
+    println(t.after(p))
+}
+
+fn main() throws {
+    let mut t = "ab;cd"
+    let m = t.find(";") ?? return
+    t.push_str("ä")
+    println(t.after(m.end))
+    let mut u = "ab;cd"
+    let e = (u.find(";") ?? return).end
+    u += "x"
+    println(u.after(e))
+    let mut w = "ab;cd"
+    tail(w, w.start())
+}

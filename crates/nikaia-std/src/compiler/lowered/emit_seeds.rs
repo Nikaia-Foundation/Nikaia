@@ -145,7 +145,7 @@ pub fn emit_seeds_read<H: EmitSeedsHost>(host: &H, units: &[ParsedView<'_, '_, '
         for (key, conflict, _, _) in host.analysed(&tables) {
             if !conflict { continue; }
             let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let target = nikaia_std::block::Text::from(key.before(at.start).to_string());
+            let target = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
             if tables.arity(&target) > 0 && !nikaia_std::list::contains(&bad, &target) { bad.push(target); }
         }
         if bad.is_empty() { break; }

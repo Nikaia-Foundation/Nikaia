@@ -382,7 +382,7 @@ impl CheckState {
             None => None,
         }, || "".into());
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
-        let named = key.before(cut);
+        let named = { let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } };
         !self.facts.bytes_grammars.contains(nikaia_std::index::as_text(&named)) || self.facts.text_grammars.contains(nikaia_std::index::as_text(&named))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

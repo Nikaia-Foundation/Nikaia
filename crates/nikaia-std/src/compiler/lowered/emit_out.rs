@@ -87,7 +87,7 @@ impl EmitOut {
     }
     pub(crate) fn insert_after_first_brace(&mut self, text: &str) {
         let brace = match nikaia_std::text::find_first(&self.buf, &"{") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let at = self.buf.before(brace.end).as_bytes().len() as i64;
+        let at = { let __nikaia_at = (brace.end).byte(); unsafe { nikaia_std::proven::text_cut(&self.buf, 0, __nikaia_at) } }.as_bytes().len() as i64;
         self.buf.insert_str(nikaia_std::count::of(at), text);
         self.shift_entries(at, text.len() as i64);
     }
@@ -97,7 +97,7 @@ impl EmitOut {
     }
     pub(crate) fn insert_before_last_brace(&mut self, text: &str) {
         let brace = match nikaia_std::text::rfind(&self.buf, &"}") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let at = self.buf.before(brace.start).as_bytes().len() as i64;
+        let at = { let __nikaia_at = (brace.start).byte(); unsafe { nikaia_std::proven::text_cut(&self.buf, 0, __nikaia_at) } }.as_bytes().len() as i64;
         self.buf.insert_str(nikaia_std::count::of(at), text);
         self.shift_entries(at, text.len() as i64);
     }
@@ -107,14 +107,14 @@ impl EmitOut {
             return;
         }
         let at = match nikaia_std::text::find_first(&text, &marker) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.buf.push_str(text.before(at.start));
+        self.buf.push_str({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } });
         let offset = self.buf.len() as i64;
         self.buf.push_str(&inner.buf);
         for entry in inner.entries.iter() {
             let entry = *entry;
             self.entries.push(EmitMapEntry { start: entry.start + offset, end: entry.end + offset, source: Span { start: entry.source.start, end: entry.source.end }, unit: entry.unit });
         }
-        self.buf.push_str(text.after(at.end));
+        self.buf.push_str({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
     }
     pub fn append(&mut self, other: &EmitOut) {
         let offset = self.buf.len() as i64;

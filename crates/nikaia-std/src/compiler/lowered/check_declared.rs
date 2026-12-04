@@ -64,8 +64,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn declared_a_variant(&mut self, expr: &Expr, name: &str) -> bool {
         let at = match nikaia_std::text::rfind(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let owner = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        let member = nikaia_std::block::Text::from(name.after(at.end).to_string());
+        let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
+        let member = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         if !self.is_variant(&owner, &member) { return false; }
         self.declared_use(expr, CheckDeclared::Variant(owner, member));
         true

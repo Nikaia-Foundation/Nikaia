@@ -20,7 +20,7 @@ impl CheckState {
         if field.public { return; }
         let shown = ty.trim_start_matches('&');
         let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let package = nikaia_std::block::Text::from(shown.before(at.start).to_string());
+        let package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&shown, 0, __nikaia_at) } }.to_string());
         if !self.modules.contains(nikaia_std::index::as_text(&package)) { return; }
         let name = nikaia_std::block::Text::from(field.name.to_string());
         self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string()));
@@ -30,8 +30,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub fn reachable(&mut self, name: &str, of_std: bool, contract: &FnContract, span: &Span) {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        let item = nikaia_std::block::Text::from(name.after(at.end).to_string());
+        let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
+        let item = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         let helper = of_std && self.std_modules.contains(nikaia_std::index::as_text(&module)) && !self.modules.contains(nikaia_std::index::as_text(&module));
         if !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) || contract.public { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }

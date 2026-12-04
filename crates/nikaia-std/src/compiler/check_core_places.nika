@@ -1051,7 +1051,65 @@ fn check_core_places_text_key(state: ref CheckState, world: ref CheckWorld, text
         },
         else => {},
     }
-    return f"{id}:{written_expression(world.words, text)}"
+    let key = f"{id}:{written_expression(world.words, text)}"
+    let given = check_pos_text_given(state, world, id, text)
+    if given == 0 {
+        return key
+    }
+    return f"{key}#{given}"
+}
+
+/// **How often `text`, or a place it lies in, was given a new value**
+/// (ADR-text-positions-v2 D9, #2523): `self.src` counts the times of `self`
+/// and of `self.src`.
+fn check_pos_text_given(state: ref CheckState, world: ref CheckWorld, id: i64, text: ref Expr) -> i64 sync {
+    let mut given: i64 = 0
+    let mut place: ref Expr = text
+    let mut walking = true
+    while walking {
+        given += state.facts.text_given.get(f"{id}:{written_expression(world.words, place)}") ?? 0
+        match place {
+            Expr::Field { base, .. } => { place = base },
+            else => { walking = false },
+        }
+    }
+    return given
+}
+
+/// **A text given a new value leaves its positions with the old one**
+/// (ADR-text-positions-v2 D9, #2523): `t = other` makes every position taken
+/// of `t` before one of another text, so a cut of `t` with it is `NK1214`
+/// (D5). `id` names the binding, `written` the place as written.
+fn check_pos_text_renewed(mut state: CheckState, id: i64, written: String) sync {
+    let now = state.facts.text_given.get(f"{id}:{written}") ?? 0
+    state.facts.text_given.insert(f"{id}:{written}", now + 1)
+}
+
+/// **An assignment to a text, or to a place a text lies in** (D9, #2523).
+fn check_pos_place_renewed(mut state: CheckState, world: ref CheckWorld, target: ref Expr) sync {
+    let mut root: ref Expr = target
+    let mut walking = true
+    while walking {
+        match root {
+            Expr::Field { base, .. } => { root = base },
+            else => { walking = false },
+        }
+    }
+    let local: CheckLocal = match root {
+        Expr::Variable(name, _) => state.binding(world.words.resolve(name)) ?? return,
+        else => return,
+    }
+    check_pos_text_renewed(state, local.id, written_expression(world.words, target))
+}
+
+/// **A loop that gives a name a new value** (D9, #2523): a turn may come
+/// after the assignment, so a position taken before the loop is one of
+/// another text everywhere in it.
+fn check_pos_loop_renews(mut state: CheckState, world: ref CheckWorld, body: ref Block) sync {
+    for name in assigned_in(body, world.words) {
+        let local: CheckLocal = state.binding(name) ?? continue
+        check_pos_text_renewed(state, local.id, name)
+    }
 }
 
 /// Whether evaluating `expr` leaves: the fallback of `find(…) ?? return`.
@@ -1320,7 +1378,7 @@ fn check_pos_signature(world: ref CheckWorld, func: ref Expr) -> Signature? sync
 /// and no subject, each `text::Pos` or `text::Match` parameter is followed to
 /// it, as a `let` of `t.start()` is. Answers the text a position it hands
 /// back must belong to, `null` where it hands back none or takes no one text.
-fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], subject: bool, expected: ref Ty?) -> CheckPosText? sync {
+fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], subject: bool, expected: ref Ty?, from: i64) -> CheckPosText? sync {
     if subject {
         return null
     }
@@ -1336,11 +1394,19 @@ fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref
     let key = f"{frame[at].id}:{world.words.resolve(named)}"
     let text = CheckPosText { key: key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
     let mut i: i64 = 0
+    // **While a position parameter is used, its text stays as it was**
+    // (D9, #2523): each is a view of the text parameter, from the function's
+    // first byte.
+    let mut viewing: Vec[(String, Expr)] = []
     for local in frame {
         if i != at && check_pos_carrying(local.ty) {
             state.facts.pos_texts.insert(local.id, text.clone())
+            viewing.push((local.name.clone(), text.text.clone()))
         }
         i += 1
+    }
+    if viewing.len() > 0 {
+        state.facts.pos_views.insert(from, viewing)
     }
     let result: Ty = expected?.clone() ?? return null
     if !check_pos_carrying(result) {
@@ -1441,8 +1507,16 @@ fn check_pos_call(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, 
         return
     }
     if key == "str::before" || key == "str::after" || key == "str::between" || key == "str::split_at" {
+        // **A cut at positions of its own text is the slice alone** (D8,
+        // #2523): every one followed there, the text unchanged since (D9).
+        let mut proven = args.len() > 0
         for arg in args {
-            check_pos_in_text(state, world, receiver, arg, "cut", span)
+            if !check_pos_in_text(state, world, receiver, arg, "cut", span) {
+                proven = false
+            }
+        }
+        if proven {
+            state.facts.pos_cuts.insert(id_of(expr) as i64)
         }
     }
     // **A cursor goes only to a position of its text** (D6).
@@ -1502,14 +1576,14 @@ fn check_pos_move(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, 
 
 /// **A text is cut and searched at its own positions** (ADR-text-positions-v2 D5): one of
 /// another text, or of a text chosen at run time, is `NK1214`. A position the
-/// compiler cannot follow keeps the cut's check below (D8 drops it once every
-/// position is followed).
-fn check_pos_in_text(mut state: CheckState, world: ref CheckWorld, text: ref Expr, position: ref Expr, doing: ref String, span: ref Span) sync {
-    let held: CheckPosText = check_pos_text_of(state, world, position) ?? return
+/// compiler cannot follow keeps the cut's check below; answers whether the
+/// position is followed to `text` itself, where a cut needs none (D8).
+fn check_pos_in_text(mut state: CheckState, world: ref CheckWorld, text: ref Expr, position: ref Expr, doing: ref String, span: ref Span) -> bool sync {
+    let held: CheckPosText = check_pos_text_of(state, world, position) ?? return false
     // A cursor's position is cut in `c.text()`, a call the compiler names no
     // place for: the cut keeps its check below.
     if held.cursor {
-        return
+        return false
     }
     let shown = written_expression(world.words, text)
     let at = written_expression(world.words, position)
@@ -1517,12 +1591,22 @@ fn check_pos_in_text(mut state: CheckState, world: ref CheckWorld, text: ref Exp
     let help: String = f"Take the position from `{shown}` itself: `{shown}.start()`, `{shown}.end()`, or a match of `{shown}.find(…)`."
     if held.chosen {
         state.findings.push(check_refusal("NK1214", span, f"`{shown}` is {doing} at `{at}`, a position of a text chosen at run time.", notes, help))
-        return
+        return false
     }
-    let own: CheckPosText = check_pos_text_named(state, world, text) ?? return
-    if own.key != held.key {
-        state.findings.push(check_refusal("NK1214", span, f"`{shown}` is {doing} at `{at}`, a position of `{written_expression(world.words, held.text)}`, another text.", notes, help))
+    let own: CheckPosText = check_pos_text_named(state, world, text) ?? return false
+    if own.key == held.key {
+        return true
     }
+    let of = written_expression(world.words, held.text)
+    // **The same name holding another text** (D9, #2523): `t = other` left
+    // the position with the text `t` held before.
+    if of == shown {
+        let renewed: Vec[String] = ["A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v2 D5, D9)."]
+        state.findings.push(check_refusal("NK1214", span, f"`{shown}` is {doing} at `{at}`, a position of the text `{shown}` held before it was given a new value.", renewed, f"Take the position again from the new `{shown}`: `{shown}.start()`, `{shown}.end()`, or a match of `{shown}.find(…)`."))
+        return false
+    }
+    state.findings.push(check_refusal("NK1214", span, f"`{shown}` is {doing} at `{at}`, a position of `{of}`, another text.", notes, help))
+    return false
 }
 
 /// **`c.go(p)` takes a position of the text `c` holds** (ADR-text-positions-v2 D5,

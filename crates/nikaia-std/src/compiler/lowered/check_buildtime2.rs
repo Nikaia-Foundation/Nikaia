@@ -17,16 +17,16 @@ impl CheckState {
         let bar = nikaia_std::text::find_first(&over, &"|");
         if bar.is_some() {
             let at = match bar { Some(__nikaia_value) => __nikaia_value, None => return };
-            what = over.before(at.start).trim();
-            path = over.after(at.end).trim();
+            what = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&over, 0, __nikaia_at) } }.trim();
+            path = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&over, __nikaia_at) } }.trim();
         }
         let mut kind: String = nikaia_std::block::Text::from(what.to_string());
         let mut limit: String = String::from("");
         let space = nikaia_std::text::find_first(&what, &" ");
         if space.is_some() {
             let at = match space { Some(__nikaia_value) => __nikaia_value, None => return };
-            kind = nikaia_std::block::Text::from(what.before(at.start).to_string());
-            limit = nikaia_std::block::Text::from(what.after(at.end).to_string());
+            kind = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&what, 0, __nikaia_at) } }.to_string());
+            limit = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&what, __nikaia_at) } }.to_string());
         }
         let mut message: String = format!("`{}` took more than {} steps while the program was built.", bound, limit);
         let mut note: String = String::from("Each turn of a loop and each call is a step, and the count is the same on every machine.");

@@ -311,7 +311,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in dropped.iter() {
         let at = match nikaia_std::text::find_first(&name, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if lists.contains_key(nikaia_std::index::as_text(&(name.before(at.start)))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     (out, unread)
 }
@@ -1268,8 +1268,8 @@ pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_g
     let mut out: Vec<String> = vec![];
     out.reserve(context.around.rules_unread.iter().size_hint().0); for name in context.around.rules_unread.iter() {
         let at = match nikaia_std::text::find_first(&name, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let owner = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        let field = nikaia_std::block::Text::from(name.after(at.end).to_string());
+        let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
+        let field = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         let over = if field.is_empty() { String::from("its fields") } else if field.ends_with("[]") { format!("the elements of `{}`", nikaia_std::index::or(field.strip_suffix("[]"), || "")) } else { format!("`{}`", field) };
         out.push(format!("not looked for\t{}\tno rule over {}\ta body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it", owner, over));
     }

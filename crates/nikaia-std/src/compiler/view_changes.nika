@@ -69,6 +69,10 @@ pub struct VcAsk {
     /// The cuts a `let mut` changes that take their source's own buffer, by
     /// the node of the cut (`cut_gives`, ADR-text-representation-v2 D32, #2243).
     pub cut_gives: ref collections::BTreeSet[i64],
+    /// The positions that are views of their text (`pos_views`,
+    /// ADR-text-positions-v2 D9, #2523): by the first byte of the `let` that
+    /// binds one, or of the function that takes them, each name and its text.
+    pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 }
 
 struct VcView {
@@ -151,11 +155,11 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
     let none: Vec[VcView] = []
     for item in ask.items {
         match item.node {
-            Item::Fn { body, .. } => vc_block(body, none, ask, holes_of, walk),
+            Item::Fn { body, .. } => vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk),
             Item::Impl { methods, .. } => {
                 for method in methods {
                     match method.node {
-                        Item::Fn { body, .. } => vc_block(body, none, ask, holes_of, walk),
+                        Item::Fn { body, .. } => vc_block_from(body, none, vc_position_parameters(method.span, ask), ask, holes_of, walk),
                         else => {}
                     }
                 }
@@ -1131,8 +1135,31 @@ fn vc_used_after(block: ref Block, from: i64, name: ref String, ask: ref VcAsk, 
 }
 
 fn vc_block(block: ref Block, outer: ref Vec[VcView], ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut walk: VcWalk) {
+    let none: Vec[VcView] = []
+    vc_block_from(block, outer, none, ask, holes_of, walk)
+}
+
+/// **A position parameter is a view of its text** (ADR-text-positions-v2 D9,
+/// #2523): one for each the function at `at` takes.
+fn vc_position_parameters(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
+    let mut views: Vec[VcView] = []
+    let none: Vec[VcView] = []
+    let taken: ref Vec[(String, Expr)] = ask.positions[at.start as i64] ?? return views
+    for (name, text) in taken {
+        let mut view = vc_place_view(at, name, text, none, ask) ?? continue
+        let of = root_of(ask.names, text) ?? ""
+        view.from = f"`{name}` is a position in `{of}`"
+        view.help = f"Use `{name}` before this change, or take the position again from `{of}` after it: a position is a boundary in the text as it was."
+        views.push(view)
+    }
+    return views
+}
+
+/// A block, with `seeds` views of its own from its first statement on.
+fn vc_block_from(block: ref Block, outer: ref Vec[VcView], seeds: ref Vec[VcView], ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut walk: VcWalk) {
     let mut views: Vec[VcView] = outer.clone()
     let own_from = views.len()
+    views.extend(seeds.clone())
     // The `let`s of this block, by name: the statement and `mut`.
     let mut declared: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
     for j in 0..<block.stmts.len() {
@@ -1378,6 +1405,21 @@ fn vc_let(name: ref String, value: ref Expr, at: ref Span, mut views: Vec[VcView
     if ask.cut_gives.contains(node_key(value)) {
         let source = given_cut_source(value, ask.names) ?? ""
         vc_refuse_given_cut(source, name, at, views, walk)
+    }
+    // **A position is a view of its text while it is used**
+    // (ADR-text-positions-v2 D9, #2523): `let m = t.find(";") ?? return`.
+    match ask.positions[at.start as i64] {
+        null => {}
+        taken => {
+            for (_, text) in taken ?? [] {
+                let mut view = vc_place_view(at, name, text, views, ask) ?? continue
+                let of = root_of(ask.names, text) ?? ""
+                view.from = f"`{name}` is a position in `{of}`"
+                view.help = f"Use `{name}` before this change, or take the position again from `{of}` after it: a position is a boundary in the text as it was."
+                views.push(view)
+                return
+            }
+        }
     }
     match vc_view_of(at, name, value, views, ask) {
         null => {}

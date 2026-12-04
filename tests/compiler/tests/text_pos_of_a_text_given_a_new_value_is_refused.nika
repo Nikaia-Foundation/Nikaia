@@ -1,0 +1,17 @@
+// **A text given a new value leaves its positions with the old one**
+// (ADR-text-positions-v2 D5, D9, #2523): a cut of the new value with them is
+// `NK1214`, and so is one in a loop that gives the text a new value.
+fn main() throws {
+    let mut t = "ab;cd"
+    let m = t.find(";") ?? return
+    t = "ä"
+    println(t.after(m.end))
+    let mut s = "ab;cd"
+    let p = (s.find(";") ?? return).end
+    let mut k = 0
+    while k < 2 {
+        println(s.after(p))
+        s = "ä"
+        k += 1
+    }
+}

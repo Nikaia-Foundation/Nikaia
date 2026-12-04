@@ -425,7 +425,7 @@ pub trait CheckWalkedPasses {
     fn view_findings(ref self) -> Vec[CheckFinding] sync
     /// A change in place of data a view still to be used may point into
     /// (`NK2305`, ADR-views-v4 D9).
-    fn view_change_findings(ref self, lent: ref collections::BTreeSet[i64], coalesced: ref collections::BTreeSet[i64], mut_viewed: ref collections::BTreeSet[i64], receiver_views: ref collections::BTreeSet[i64], cut_gives: ref collections::BTreeSet[i64]) -> Vec[CheckFinding] sync
+    fn view_change_findings(ref self, lent: ref collections::BTreeSet[i64], coalesced: ref collections::BTreeSet[i64], mut_viewed: ref collections::BTreeSet[i64], receiver_views: ref collections::BTreeSet[i64], cut_gives: ref collections::BTreeSet[i64], positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]]) -> Vec[CheckFinding] sync
     /// The buffer plans, kept for the emitter where they are made against
     /// `std` alone, as it makes them (#727), and the tether's refusals
     /// (`NK2303`, ADR-tether-v1 D9).
@@ -464,7 +464,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
     // Where a view points and when it is used (`NK2305`).
     let coalesced = vc_coalesced(state.facts)
     let mut_viewed = vc_mut_viewed(state.facts)
-    state.findings.extend(passes.view_change_findings(state.facts.lent_lets, coalesced, mut_viewed, state.facts.receiver_views, state.facts.cut_gives))
+    state.findings.extend(passes.view_change_findings(state.facts.lent_lets, coalesced, mut_viewed, state.facts.receiver_views, state.facts.cut_gives, state.facts.pos_views))
     // A view handed back that points into a buffer the body owns (`NK2303`).
     let (plans, refused) = passes.tethered()
     if plans != null {

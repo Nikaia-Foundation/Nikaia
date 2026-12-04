@@ -4182,6 +4182,46 @@ impl EmitState {
     /// **A position moves in the unit it names** (ADR-text-positions-v2 D4), handed the
     /// text the checker found it belongs to (D5): `receiver` as written, or
     /// `written` where a `?.` bound what it moves (#743).
+    /// **`t.before(p)`, `t.after(p)`, `t.between(p, q)` and `t.split_at(p)`
+    /// at proven positions** (ADR-text-positions-v2 D8): the slice at their
+    /// bytes, unchecked; `between` still stops where `q` comes before `p`
+    /// (D3).
+    fn emit_pos_cut[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, receiver: ref Expr, name: ref String, args: ref Vec[Expr], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
+        if name == "between" && args.len() == 2 {
+            out.push("{ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(")
+            self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
+            out.push(", ")
+            self.emit_core_nested(world, walk, out, host, args[1], 0, depth, flow, scope)
+            out.push("); unsafe { nikaia_std::proven::text_cut(&")
+            self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+            out.push(", __nikaia_start, __nikaia_end) } }")
+            return
+        }
+        if args.len() != 1 {
+            return
+        }
+        out.push("{ let __nikaia_at = (")
+        self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
+        out.push(").byte(); ")
+        if name == "before" {
+            out.push("unsafe { nikaia_std::proven::text_cut(&")
+            self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+            out.push(", 0, __nikaia_at) } }")
+            return
+        }
+        if name == "after" {
+            out.push("unsafe { nikaia_std::proven::text_from(&")
+            self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+            out.push(", __nikaia_at) } }")
+            return
+        }
+        out.push("unsafe { (nikaia_std::proven::text_cut(&")
+        self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+        out.push(", 0, __nikaia_at), nikaia_std::proven::text_from(&")
+        self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+        out.push(", __nikaia_at)) } }")
+    }
+
     fn emit_pos_move[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, receiver: ref Expr, written: ref String, name: ref String, config: ref Vec[ConfigArg], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let text: Expr = self.facts.pos_moves.get(node_key(node))?.clone() ?? return
         let mut unit: String = ""
@@ -4274,6 +4314,13 @@ impl EmitState {
                 i += 1
             }
             out.push(")")
+            return
+        }
+        // **A cut at positions of its own text is the slice alone**
+        // (ADR-text-positions-v2 D8, D9, #2523): the checker followed each to
+        // the text, unchanged since, so no boundary is checked.
+        if (name == "before" || name == "after" || name == "between" || name == "split_at") && self.facts.pos_cuts.contains(node_key(node)) {
+            self.emit_pos_cut(world, walk, out, host, receiver, name, args, depth, flow, scope)
             return
         }
         // **`split_at` takes a `text::Pos`** (ADR-text-positions-v2 D3), as a match gives it.

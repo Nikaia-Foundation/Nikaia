@@ -1158,8 +1158,8 @@ pub(crate) fn prover_summed_function(program: &Program, words: &winnow_grammar::
     let free = free_function(program, words, callee);
     if free.is_some() { return std::convert::identity(free); }
     let cut = match nikaia_std::text::rfind(&callee, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let owner = nikaia_std::block::Text::from(callee.before(cut.start).to_string());
-    let name = nikaia_std::block::Text::from(callee.after(cut.end).to_string());
+    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&callee, 0, __nikaia_at) } }.to_string());
+    let name = nikaia_std::block::Text::from({ let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&callee, __nikaia_at) } }.to_string());
     nikaia_std::index::or_maybe(own_method(program, words, &owner, &name), || own_associated(program, words, &owner, &name))
 }
 
@@ -1167,7 +1167,7 @@ pub(crate) fn prover_own_method_callee(receiver: &Expr, method: winnow_grammar::
     if nikaia_std::index::or(prover_variable_named(Some(receiver), words), || "".into()) != "self" { return None; }
     let function = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let cut = match nikaia_std::text::rfind(&function, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let owner = nikaia_std::block::Text::from(function.before(cut.start).to_string());
+    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&function, 0, __nikaia_at) } }.to_string());
     Some(format!("{}::{}", owner, words.resolve(method)))
 }
 
@@ -3916,7 +3916,7 @@ pub(crate) fn prover_a_method_call(walk: &mut ProverWalk, receiver: &Expr, metho
     }
     let function = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
     let cut = match nikaia_std::text::rfind(&function, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    let owner = nikaia_std::block::Text::from(function.before(cut.start).to_string());
+    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&function, 0, __nikaia_at) } }.to_string());
     let name = nikaia_std::block::Text::from(words.resolve(method).to_string());
     let callee = format!("{}::{}", owner, name);
     walk.state.edges.insert((nikaia_std::block::Text::from(function.to_string()), nikaia_std::block::Text::from(callee.to_string())));
@@ -3941,7 +3941,7 @@ pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: w
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let cut = match nikaia_std::text::rfind(&callee, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    let owner = nikaia_std::block::Text::from(callee.before(cut.start).to_string());
+    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&callee, 0, __nikaia_at) } }.to_string());
     let name = nikaia_std::block::Text::from(words.resolve(method).to_string());
     let mine = own_method(program, words, &owner, &name);
     if mine.is_none() {
@@ -4031,8 +4031,8 @@ pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
         inner = nikaia_std::block::Text::from(nikaia_std::index::or(inner.strip_suffix(')'), || "").to_string());
     }
     let cut = match nikaia_std::text::rfind(&inner, &"; message:") { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::block::Text::from(inner.trim().to_string()), None) };
-    let claim = nikaia_std::block::Text::from(inner.before(cut.start).trim().to_string());
-    let said = nikaia_std::block::Text::from(inner.after(cut.end).trim().to_string());
+    let claim = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&inner, 0, __nikaia_at) } }.trim().to_string());
+    let said = nikaia_std::block::Text::from({ let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&inner, __nikaia_at) } }.trim().to_string());
     if said.len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") { return (claim, None); }
     let quoted = nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("\""), || "").to_string());
     let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(nikaia_std::index::or(quoted.strip_suffix("\""), || "").replace("\\\"", "\"")), &"\\\\", &"\\");
@@ -4151,7 +4151,7 @@ pub(crate) fn prover_std_requires(walk: &mut ProverWalk, key: &str, library: &Le
     let contract = match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if contract.requires.is_empty() { return None; }
     let mut shape = foreign_shape(contract);
-    let owner = nikaia_std::block::Text::from(key.before(nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).to_string());
+    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
     let mut requires: Vec<i64> = vec![];
     requires.reserve(contract.requires.iter().size_hint().0); for text in contract.requires.iter() {
         let property = prover_std_property_named(text, &owner, &walk.state.std_properties);
@@ -4164,7 +4164,7 @@ pub(crate) fn prover_std_requires(walk: &mut ProverWalk, key: &str, library: &Le
 pub(crate) fn prover_std_property_named(text: &str, owner: &str, properties: &collections::BTreeSet<String>) -> Option<String> {
     let called = match text.strip_prefix("self.") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let open = match nikaia_std::text::find_first(&called, &"(") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if !called.ends_with(')') || !properties.contains(nikaia_std::index::as_text(&(format!("{}::{}", owner, called.before(open.start))))) { return None; }
+    if !called.ends_with(')') || !properties.contains(nikaia_std::index::as_text(&(format!("{}::{}", owner, { let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } })))) { return None; }
     Some(format!("self.{}.{}", property_mark(), called))
 }
 
@@ -4424,7 +4424,7 @@ pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTr
         if contract.ensures.is_empty() { continue; }
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
-        let owner = nikaia_std::block::Text::from(key.before(nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).to_string());
+        let owner = nikaia_std::block::Text::from({ let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
         #[allow(unused_mut)] let mut rests: Vec<String> = vec![];
         rests.reserve(contract.ensures.iter().size_hint().0); for text in contract.ensures.iter() {
             let named = match prover_std_property_named(text, &owner, properties) { Some(__nikaia_value) => __nikaia_value, None => continue };

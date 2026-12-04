@@ -569,12 +569,12 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
         if said == "" {
             if one.starts_with("error") {
                 let colon = match nikaia_std::text::find_first(&one, &": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-                said = nikaia_std::block::Text::from(one.after(colon.end).to_string());
+                said = nikaia_std::block::Text::from({ let __nikaia_at = (colon.end).byte(); unsafe { nikaia_std::proven::text_from(&one, __nikaia_at) } }.to_string());
             }
             continue;
         }
         let arrow = match nikaia_std::text::find_first(&one, &"--> ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let place = one.after(arrow.end);
+        let place = { let __nikaia_at = (arrow.end).byte(); unsafe { nikaia_std::proven::text_from(&one, __nikaia_at) } };
         let parts: Vec<&str> = place.split(':').collect::<Vec<_>>();
         if parts.len() < 3 { return None; }
         line = match text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -582,20 +582,20 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
     }
     if said == "" || line < 1 { return None; }
     let opened = match nikaia_std::text::find_first(&program, &"\nfn main() {\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let first = cr_lines(&nikaia_std::block::Text::from(program.before(opened.start).to_string())) + 2;
+    let first = cr_lines(&nikaia_std::block::Text::from({ let __nikaia_at = (opened.start).byte(); unsafe { nikaia_std::proven::text_cut(&program, 0, __nikaia_at) } }.to_string())) + 2;
     let close = match nikaia_std::text::find(&program, &"\n}\n", opened.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let last = cr_lines(&nikaia_std::block::Text::from(program.before(close.end).to_string()));
+    let last = cr_lines(&nikaia_std::block::Text::from({ let __nikaia_at = (close.end).byte(); unsafe { nikaia_std::proven::text_cut(&program, 0, __nikaia_at) } }.to_string()));
     if line >= first && line <= last { return None; }
     let helpers = nikaia_std::text::find_first(&program, &gr_dump_helpers());
-    if helpers.is_some() && line > cr_lines(&nikaia_std::block::Text::from(program.before(match helpers { Some(__nikaia_value) => __nikaia_value, None => return None }.start).to_string())) { return None; }
+    if helpers.is_some() && line > cr_lines(&nikaia_std::block::Text::from({ let __nikaia_at = (match helpers { Some(__nikaia_value) => __nikaia_value, None => return None }.start).byte(); unsafe { nikaia_std::proven::text_cut(&program, 0, __nikaia_at) } }.to_string())) { return None; }
     let table = match nikaia_std::text::find_first(&program, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shut = match nikaia_std::text::find(&program, &"];\n", table.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut best: i64 = -1;
     let mut at: i64 = -1;
     let mut in_unit: i64 = -1;
-    for row in program.between(table.start, shut.start).lines() {
+    for row in { let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(table.start, shut.start); unsafe { nikaia_std::proven::text_cut(&program, __nikaia_start, __nikaia_end) } }.lines() {
         let open = match nikaia_std::text::find_first(&row, &"(") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let fields: Vec<&str> = row.after(open.end).split(", ").collect::<Vec<_>>();
+        let fields: Vec<&str> = { let __nikaia_at = (open.end).byte(); unsafe { nikaia_std::proven::text_from(&row, __nikaia_at) } }.split(", ").collect::<Vec<_>>();
         if fields.len() < 3 { continue; }
         let row_line = match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let quoted = match (*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }).strip_prefix("\"") { Some(__nikaia_value) => __nikaia_value, None => continue };

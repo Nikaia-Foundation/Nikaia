@@ -18,6 +18,26 @@ impl Pos {
     pub(crate) fn at(at: usize) -> Pos {
         Pos(at)
     }
+
+    /// Its byte offset, for a cut at proven positions (ADR-text-positions-v2
+    /// D8): the lowering hands it to `proven::text_cut`, never a program.
+    #[doc(hidden)]
+    #[inline]
+    pub fn byte(self) -> usize {
+        self.0
+    }
+}
+
+/// **The two ends of `between` at proven positions** (ADR-text-positions-v2
+/// D3, D8): their bytes, `q` before `p` stops the program as `between` does.
+#[doc(hidden)]
+#[inline]
+#[track_caller]
+pub fn between_bytes(p: Pos, q: Pos) -> (usize, usize) {
+    if q.0 < p.0 {
+        between_backwards(p.0, q.0)
+    }
+    (p.0, q.0)
 }
 
 /// `s.start()`, `s.end()` and the cuts `before`, `after` and `between`
@@ -46,8 +66,9 @@ impl TextPositions for str {
         Pos(self.len())
     }
 
-    // Until the compiler tracks which text a position belongs to (ADR-text-positions-v2
-    // D5, #743), a cut keeps Rust's check of both ends; D8 drops it there.
+    // A cut at a position the compiler did not follow to this text (a
+    // cursor's, ADR-text-positions-v2 D6) keeps Rust's check of both ends; one
+    // it followed lowers to `proven::text_cut` instead (D8, #2523).
     #[inline]
     fn before(&self, p: Pos) -> &str {
         &self[..p.0]

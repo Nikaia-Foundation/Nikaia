@@ -1,0 +1,34 @@
+error[NK2305]: `t` is changed here, but `p` may point into its data and is used later.
+  --> tests/text_pos_text_changed_while_a_position_is_used_is_refused.nika:5:5
+   |
+ 4 | fn tail(mut t: String, p: text::Pos) throws {
+   |                        - `p` is a position in `t`
+ 5 |     t.push_str("x")
+   |     ^ `t` changes here
+ 6 |     println(t.after(p))
+   |                     - `p` is used here, after the change
+   |
+   = help: Use `p` before this change, or take the position again from `t` after it: a position is a boundary in the text as it was.
+error[NK2305]: `t` is changed here, but `m` may point into its data and is used later.
+   --> tests/text_pos_text_changed_while_a_position_is_used_is_refused.nika:12:5
+    |
+ 11 |     let m = t.find(";") ?? return
+    |         - `m` is a position in `t`
+ 12 |     t.push_str("ä")
+    |     ^ `t` changes here
+ 13 |     println(t.after(m.end))
+    |                     - `m` is used here, after the change
+    |
+    = help: Use `m` before this change, or take the position again from `t` after it: a position is a boundary in the text as it was.
+error[NK2305]: `u` is changed here, but `e` may point into its data and is used later.
+   --> tests/text_pos_text_changed_while_a_position_is_used_is_refused.nika:16:5
+    |
+ 15 |     let e = (u.find(";") ?? return).end
+    |         - `e` is a position in `u`
+ 16 |     u += "x"
+    |     ^ `u` changes here
+ 17 |     println(u.after(e))
+    |                     - `e` is used here, after the change
+    |
+    = help: Use `e` before this change, or take the position again from `u` after it: a position is a boundary in the text as it was.
+3 changes to data a view still to be used may point into

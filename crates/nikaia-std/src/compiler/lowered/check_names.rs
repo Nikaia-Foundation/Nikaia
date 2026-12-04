@@ -27,7 +27,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_module_used_before_it_is_introduced(&mut self, name: &str, span: &Span) {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
+        let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.std_in_scope.contains(nikaia_std::index::as_text(&module)) { return; }
         if is_a_hull(&module) || starts_with_a_capital(&module) { return; }
         if self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
@@ -37,8 +37,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_prelude_name_with_a_module_in_front(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-        let module = nikaia_std::block::Text::from(name.before(at.start).to_string());
-        let last = nikaia_std::block::Text::from(name.after(at.end).to_string());
+        let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
+        let last = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
         if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || !world.library.functions.contains_key(nikaia_std::index::as_text(&last)) { return; }
         self.findings.push(check_refusal("NK1163", span, format!("`{}` isn't in `{}`: it's always available on its own.", last, module), vec![format!("`{}` needs no `use` and no module in front of it.", last), String::from("Every other `std` name is reached through its module.")], Some(format!("Write `{}(…)` without the `{}::`.", last, module))));
