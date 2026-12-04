@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1602] — 2026-12-04
+
+**nikaia-std: EitherText becomes a Text directly per kind, a view through Text::from(&str), owned text handed over (ADR-platform-layer-v1) (#3163)**
+- Text of either kind made text of its own converts directly: a view is copied once, owned text is handed over with no copy (#3163)
+
 ## [0.0.1601] — 2026-12-04
 
 **While a text position is used its text stays as it was, and a cut at proven positions is the slice alone (ADR-text-positions-v2 D8, D9) (#2523)**
