@@ -46,6 +46,9 @@ enum Ask {
 	/// again), and the name handed to a call or a method, whose `mut`
 	/// parameter may change it.
 	Follows(String, String),
+	/// **Every `continue` that ends this loop's turn**, counted: not one
+	/// inside a loop, a lambda or a task within it (#3182).
+	Continues,
 }
 
 struct Tally {
@@ -131,6 +134,62 @@ fn follows_only(
 	let mut found = tally()
 	tally_block(body, Ask::Follows(name.clone(), binding.clone()), false, words, found)
 	return !found.found && !rebinds(body, binding, words)
+}
+
+/// **The one statement of `body` that sets `name` from the turn**
+/// (ADR-361 D13, #3182): its index, where `name = value` stands among the
+/// body's own statements and is the only change of `name` in it (no other
+/// assignment, none deferred or in a `match` arm, no call or method handed
+/// it), no `continue` before it ends a turn short of it, no statement
+/// before it binds `name` again, and nothing in the body binds `binding`
+/// again. Each turn that ends at the next
+/// head has then set `name` there, a `break` before it aside.
+fn set_once(
+	body: ref Block,
+	name: ref String,
+	binding: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let mut at: i64? = null
+	for (k, each) in body.stmts.iter().enumerate() {
+		match each.node {
+			Stmt::Assign { target, op, .. } => {
+				if op == null && (variable_text(target, words) ?? "") == name {
+					if at != null {
+						return null
+					}
+					at = k as i64
+				}
+			},
+			else => {},
+		}
+	}
+	let found = at ?? return null
+	// No name is `#`: every other assignment to `name` is found.
+	let ask = Ask::Follows(name.clone(), "#")
+	let mut others = tally()
+	let mut continues = tally()
+	for (k, each) in body.stmts.iter().enumerate() {
+		if k as i64 == found {
+			match each.node {
+				Stmt::Assign { value, .. } => tally_expr(value, ask, false, words, others),
+				else => {},
+			}
+		} else {
+			tally_statement(each.node, ask, false, words, others)
+		}
+		if (k as i64) < found {
+			tally_statement(each.node, Ask::Continues, false, words, continues)
+			// A `let` of the name before it sets another name.
+			if rebinds_in_statement(each.node, name, words) {
+				return null
+			}
+		}
+	}
+	if others.found || continues.count > 0 || rebinds(body, binding, words) {
+		return null
+	}
+	return found
 }
 
 /// **The names in `body` the prover may not follow as mutable whole
@@ -374,6 +433,12 @@ fn tally_statement(
 			Stmt::While { .. } => return,
 			else => {},
 		},
+		Ask::Continues => match stmt {
+			Stmt::Continue => { tally.count += 1 },
+			Stmt::For { .. } => return,
+			Stmt::While { .. } => return,
+			else => {},
+		},
 		Ask::Pinned => {
 			if deferred {
 				match stmt {
@@ -527,6 +592,10 @@ fn tally_here(
 			Expr::Continue(_) => { tally.count += 1 },
 			else => {},
 		},
+		Ask::Continues => match expr {
+			Expr::Continue(_) => { tally.count += 1 },
+			else => {},
+		},
 		Ask::Changes(list, readers) => match expr {
 			Expr::MethodCall { receiver, method, args, .. } => {
 				if (variable_text(receiver, words) ?? "") == list
@@ -646,6 +715,11 @@ fn tally_expr(
 			else => {},
 		},
 		Ask::Jumps => match expr {
+			Expr::Closure { .. } => { stops = true },
+			Expr::Spawn { .. } => { stops = true },
+			else => {},
+		},
+		Ask::Continues => match expr {
 			Expr::Closure { .. } => { stops = true },
 			Expr::Spawn { .. } => { stops = true },
 			else => {},

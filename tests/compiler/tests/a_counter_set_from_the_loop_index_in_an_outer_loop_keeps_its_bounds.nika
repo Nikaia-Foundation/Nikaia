@@ -1,0 +1,54 @@
+/// A counter an inner `for` sets from its binding keeps the outer loop's
+/// bounds (ADR-361 D13, #3182): the inner loop leaves `i` where it was
+/// reached or at `start + 5 * k + 5` for some turn `k`, at most `n`, so the
+/// outer loop keeps `0 <= i`, and `n - i`, `start + 5 * k` and the reads
+/// through `j` are proved, a `break` before the assignment and a `let` of the
+/// binding read as its value.
+pub fn walk(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut t = 0
+	let mut i = 0
+	while i < n {
+		let groups = (n - i) / 5
+		let start = i
+		for k in 0..<groups {
+			let j = start + 5 * k
+			if chars[j] == 0 {
+				break
+			}
+			t += chars[j + 4] as i64
+			i = j + 5
+		}
+		if i >= n {
+			break
+		}
+		t += chars[i] as i64
+		i += 1
+	}
+	return t
+}
+
+pub fn plain(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let mut t = 0
+	while i < n {
+		let groups = (n - i) / 5
+		let start = i
+		for k in 0..<groups {
+			t += chars[start + 5 * k] as i64
+			i = start + 5 * k + 5
+		}
+		if i >= n {
+			break
+		}
+		t += chars[i] as i64
+		i += 1
+	}
+	return t
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 0, 7, 8, 9, 10, 11]
+	println(f"{walk(d)} {plain(d)}")
+}

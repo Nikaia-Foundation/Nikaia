@@ -10865,6 +10865,12 @@ fn bounding_for(
 			else => {},
 		}
 	}
+	// **The range's ends are read once, where the loop is reached** (#3182):
+	// what a `/` in them defines (`(n - i) / 5`) is a fact of that `i`, which
+	// the loop's change forgets or keeps of the value it was reached with.
+	// Left a definition, a fact on the end pushed at a head (`k < q`) pulled
+	// it in of the `i` the turns had moved.
+	bounding_settle(walk, facts)
 	let mut inner = facts.clone()
 	// **A `for` counts its turns** (ADR-361 D13): at the head of each, `t`
 	// turns have ended, `0 <= t` and `t` below the range's span or the
@@ -11010,10 +11016,34 @@ fn bounding_for(
 		}
 		scaled = bounding_scaled_bounds(walk, facts, scales, most, ask)
 	}
+	// **A name each turn sets from the binding** (ADR-361 D13, #3182): `i =
+	// 5 * k + 5`, set once in the body with no `continue` before it. At the
+	// head of a turn it holds what it was reached with on the first, else
+	// what the turn before set; past the loop, the last turn's value or,
+	// where a `break` may leave, its first or one a turn set.
+	let setters = bounding_setters(
+		walk,
+		body,
+		name,
+		counted,
+		low,
+		high,
+		changed,
+		facts,
+		followers,
+		context,
+		program,
+		words,
+	)
 	let mut entered: Vec[(String, i64)] = []
 	for x in followers {
 		let e = bounding_rename(walk, inner, x)
 		entered.push((x.clone(), e))
+	}
+	let mut set_entered: Vec[(String, i64, i64)] = []
+	for (x, term) in setters {
+		let e = bounding_rename(walk, inner, x)
+		set_entered.push((x.clone(), term, e))
 	}
 	bounding_loop_change(walk, inner, changed, cands)
 	rules_loop_give(walk, inner, kept, changed)
@@ -11037,6 +11067,22 @@ fn bounding_for(
 		bounding_push(walk, inner, fact)
 	}
 	for fact in scaled {
+		bounding_push(walk, inner, fact)
+	}
+	for (x, term, e) in set_entered {
+		let v = walk.arena.var(x)
+		let k = walk.arena.var(name)
+		let l = low ?? 0
+		let one = walk.arena.int(1)
+		let before = walk.arena.sub(k, one)
+		let was = bounding_set_at(walk, term, name, before)
+		let at_low = walk.arena.equal(k, l)
+		let kept = walk.arena.equal(v, e)
+		let first = walk.arena.and([at_low, kept])
+		let past_low = walk.arena.gt(k, l)
+		let set = walk.arena.equal(v, was)
+		let later = walk.arena.and([past_low, set])
+		let fact = walk.arena.or([first, later])
 		bounding_push(walk, inner, fact)
 	}
 	// `for d in x.scalars` over a text binding: `d` is in its class
@@ -11252,6 +11298,11 @@ fn bounding_for(
 		let e = bounding_rename(walk, facts, x)
 		left.push((x.clone(), e))
 	}
+	let mut set_left: Vec[(String, i64, i64)] = []
+	for (x, term) in setters {
+		let e = bounding_rename(walk, facts, x)
+		set_left.push((x.clone(), term, e))
+	}
 	// What held of each length where the loop was reached, read of a fresh
 	// name for that value, stated after the change.
 	let mut reached: Vec[(String, i64)] = []
@@ -11306,6 +11357,41 @@ fn bounding_for(
 	for fact in scaled {
 		bounding_push(walk, facts, fact)
 	}
+	for (x, term, e) in set_left {
+		let v = walk.arena.var(x)
+		let l = low ?? 0
+		let h = high ?? 0
+		let kept = walk.arena.equal(v, e)
+		if breaks(body, words) {
+			// Left by a `break` or at a head: what it was reached with, or
+			// what some turn set.
+			let s = walk.arena.var(f"#set{walk.entries}")
+			walk.entries += 1
+			let from = walk.arena.le(l, s)
+			let below = bounding_below(walk, s, h, closed)
+			let was = bounding_set_at(walk, term, name, s)
+			let set = walk.arena.equal(v, was)
+			let some = walk.arena.and([from, below, set])
+			let fact = walk.arena.or([kept, some])
+			bounding_push(walk, facts, fact)
+		} else {
+			// Left at the head after the last turn: what that turn set,
+			// where the range has one.
+			let mut last = h
+			if !closed {
+				let one = walk.arena.int(1)
+				last = walk.arena.sub(h, one)
+			}
+			let none = walk.arena.lt(last, l)
+			let some = walk.arena.le(l, last)
+			let was = bounding_set_at(walk, term, name, last)
+			let set = walk.arena.equal(v, was)
+			let empty = walk.arena.and([none, kept])
+			let ran = walk.arena.and([some, set])
+			let fact = walk.arena.or([empty, ran])
+			bounding_push(walk, facts, fact)
+		}
+	}
 	for list in filled {
 		bounding_shift(walk, facts, length_of(list), count)
 	}
@@ -11352,6 +11438,115 @@ fn bounding_followers(
 		}
 	}
 	return found
+}
+
+/// **The names a turn of `for name in low..<high` sets from the binding**
+/// (ADR-361 D13, #3182): whole numbers, not one of `followers`, that
+/// `set_once` finds set once among the body's own statements, to a linear
+/// term of the binding and of whole numbers the body neither changes nor
+/// binds again. A `let` of the body before the assignment is read as its
+/// value (`let j = start + 5 * k`, then `i = j + 5`). Each with the term.
+fn bounding_setters(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	name: ref String,
+	counted: bool,
+	low: i64?,
+	high: i64?,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	followers: ref Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[(String, i64)] {
+	let mut found: Vec[(String, i64)] = []
+	if !counted || low == null || high == null {
+		return found
+	}
+	let l = low ?? 0
+	let h = high ?? 0
+	if !bounding_stable(walk, l, changed, name) || !bounding_stable(walk, h, changed, name) {
+		return found
+	}
+	for x in changed.values {
+		if x == name
+			|| x.contains(".")
+			|| !facts.ints.contains(x)
+			|| walk.pinned.contains(x)
+			|| followers.contains(x) {
+				continue
+			}
+		let at = set_once(body, x, name, words) ?? continue
+		let value = match body.stmts[at].node {
+			Stmt::Assign { value, .. } => value,
+			else => continue,
+		}
+		// The binding and the body's own single names read as whole
+		// numbers; a term that keeps one of the latter is refused below.
+		let mut reading = BoundsFacts { ints: facts.ints.clone(), facts: [], evicted: 0 }
+		reading.ints.insert(name.clone())
+		for k in 0..<at {
+			match body.stmts[k].node {
+				Stmt::Let { names, mutable, value, .. } => {
+					if !mutable && names.len() == 1 {
+						reading.ints.insert(words.resolve(names[0]).clone())
+					}
+				},
+				else => {},
+			}
+		}
+		let mut term = bounding_lin(walk, value, reading, context, program, words) ?? continue
+		// The `let`s before it, last first, each read as its value.
+		let mut read = true
+		let mut k = at - 1
+		while read && k >= 0 {
+			match body.stmts[k].node {
+				Stmt::Let { names, mutable, value, .. } => {
+					if !mutable && names.len() == 1 {
+						let bound = words.resolve(names[0])
+						if walk.arena.mentions(term, bound) {
+							let held = bounding_lin(walk, value, reading, context, program, words)
+							if held == null {
+								read = false
+							} else {
+								let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+								given.insert(bound.clone(), held ?? 0)
+								term = walk.arena.substitute(term, given)
+							}
+						}
+					}
+				},
+				else => {},
+			}
+			k -= 1
+		}
+		if !read {
+			continue
+		}
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(term, names)
+		// A number of its own (`k / 2`) is defined of the binding of one
+		// turn, so not read again of another's.
+		let mut steady = bounding_unchanged(walk, term, changed) && !bounding_reads_own(walk, term)
+		for each in names {
+			if each != name && (!facts.ints.contains(each) || rebinds(body, each, words)) {
+				steady = false
+			}
+		}
+		if steady {
+			found.push((x.clone(), term))
+		}
+	}
+	return found
+}
+
+/// **`term` with the binding `name` read as `at`**: the value a turn set
+/// where the binding was `at` (#3182).
+fn bounding_set_at(mut walk: BoundsWalk, term: i64, name: ref String, at: i64) -> i64 {
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	given.insert(name.clone(), at)
+	return walk.arena.substitute(term, given)
 }
 
 /// **What is known of `name` becomes known of a fresh name for its value

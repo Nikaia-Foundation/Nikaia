@@ -1,0 +1,8 @@
+bounds in tests/a_counter_set_from_the_loop_index_keeps_its_bound_past_the_loop.nika: 2 indexes, 2 proved; 5 operations, 5 proved
+    10  5 * k + 5     proved
+    10  5 * k         proved
+    13  chars[i - 1]  proved
+    13  i - 1         proved
+    23  i += 5        proved
+    26  chars[i - 1]  proved
+    26  i - 1         proved
