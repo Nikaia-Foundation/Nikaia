@@ -963,7 +963,7 @@ impl EmitState {
         if value.is_some() {
             let held = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let is_null = matches!(held, Expr::LitNull(_));
-            let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held);
+            let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, &scope.function);
             if flow.returns_out { out.push("return Ok(::std::option::Option::Some("); } else if flow.can_throw { out.push("return Ok("); } else { out.push("return "); }
             if either { out.push("nikaia_std::either_text::either("); }
             self.emit_expr(world, walk, out, host, held, depth, flow, scope)?;

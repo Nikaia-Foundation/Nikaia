@@ -211,6 +211,44 @@ impl EmitState {
         return false
     }
 
+    /// **A choice handed back as both kinds of text, one arm of which is a
+    /// call of both kinds already, is wrapped arm by arm** (#2417): around
+    /// the whole, `either(…)` would meet an `EitherText` arm beside a `Text`
+    /// one, which Rust refuses; each arm wrapped on its own agrees, and the
+    /// call's text is handed on as it is, never copied. True where `value`
+    /// is such a choice; its arms are noted in `walk.either_arms`.
+    fn note_either_arms(ref self, world: ref EmitWorld, mut walk: EmitWalk, value: ref Expr, function: ref String) -> bool {
+        let kind = call_either_kind(world.words, world.items, function)
+        if kind == 0 {
+            return false
+        }
+        let mut leaves: Vec[ref Expr] = []
+        emit_choice_leaves(value, leaves)
+        if leaves.len() < 2 {
+            return false
+        }
+        let mut either = false
+        for leaf in leaves {
+            if self.either_result(world, leaf) {
+                either = true
+            }
+        }
+        if !either {
+            return false
+        }
+        for leaf in leaves {
+            if never_a_value(leaf) {
+                continue
+            }
+            match leaf {
+                Expr::LitNull(_) => continue,
+                else => {},
+            }
+            walk.either_arms.insert(node_key(leaf), kind == 2)
+        }
+        return true
+    }
+
     /// Whether a call of both kinds of text, handed back by `function`, is
     /// made owned (#1993): `function`'s own result is owned text, as
     /// `either_back` makes an assignment of one.
@@ -636,4 +674,28 @@ fn emit_uses_driver(world: ref EmitWorld, grammars: ref collections::BTreeMap[St
         }
     }
     return false
+}
+
+/// The values the arms of a `match` or an `if` end in, through the
+/// choices and blocks they end in (#2417); `value` itself where it is none.
+fn emit_choice_leaves(value: ref Expr, mut out: Vec[ref Expr]) {
+    match value {
+        Expr::Match { arms, .. } => {
+            for arm in arms {
+                emit_choice_leaves(arm.body, out)
+            }
+        },
+        Expr::If { then_branch, else_branch, .. } => {
+            emit_choice_block_leaves(then_branch, out)
+            let otherwise = else_branch ?? return
+            emit_choice_block_leaves(otherwise, out)
+        },
+        Expr::Block(block, _) => emit_choice_block_leaves(block, out),
+        else => out.push(value),
+    }
+}
+
+fn emit_choice_block_leaves(block: ref Block, mut out: Vec[ref Expr]) {
+    let value = tail_value_of(block) ?? return
+    emit_choice_leaves(value, out)
 }

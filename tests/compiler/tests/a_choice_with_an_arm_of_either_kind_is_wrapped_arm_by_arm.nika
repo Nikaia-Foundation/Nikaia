@@ -1,0 +1,68 @@
+// A `match` or an `if` handed back as text of either kind, one arm of which
+// is a call that hands back either kind already, is wrapped arm by arm
+// (#2417): around the whole, `either(...)` met an `EitherText` arm beside a
+// `Text` one, a rustc "mismatched types". The call's text is handed on as it
+// is, not copied.
+
+struct S {
+	raw: String,
+	value: String,
+	k: i64,
+}
+
+fn same(raw: String, b: bool) -> String sync {
+	if b {
+		return raw
+	}
+	let mut out = String()
+	out.push_str("x")
+	return out
+}
+
+fn text(s: ref S) -> String sync {
+	return match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+}
+
+fn tail(s: ref S) -> String sync {
+	match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+}
+
+fn chosen(s: ref S) -> String sync {
+	return if s.k == 0 { same(s.raw, true) } else { s.value.clone() }
+}
+
+fn maybe(s: ref S, n: i64) -> String? sync {
+	return match n {
+		0 => same(s.raw, true)
+		1 => null
+		else => s.value.clone()
+	}
+}
+
+fn make(input: String, k: i64) -> S sync {
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let r = input.end()
+	return S { raw: input.between(p, q), value: input.between(q, r), k: k }
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let s = make(input, 0)
+	let t = make(input, 1)
+	println(text(s))
+	println(text(t))
+	println(tail(s))
+	println(tail(t))
+	println(chosen(s))
+	println(chosen(t))
+	println(maybe(s, 0) ?? "none")
+	println(maybe(s, 1) ?? "none")
+	println(maybe(s, 2) ?? "none")
+}

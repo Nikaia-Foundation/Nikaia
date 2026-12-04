@@ -152,6 +152,12 @@ fn call_throws_of(ledger: ref Ledger, name: ref String) -> Vec[String]? {
 
 /// Whether the function written `name` or `Type::name` returns an `Either`.
 fn call_returns_either(words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]], function: ref String) -> bool {
+    return call_either_kind(words, items, function) > 0
+}
+
+/// What the function written `name` or `Type::name` returns: 0 no
+/// `Either`, 1 an `EitherText`, 2 an `EitherText?` (#2417).
+fn call_either_kind(words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]], function: ref String) -> i64 {
     let parts: Vec[String] = function.split("::").collect()
     let own = parts[parts.len() - 1].clone()
     let mut wanted: String = ""
@@ -167,8 +173,9 @@ fn call_returns_either(words: ref winnow_grammar::InternerContext, items: ref Ve
     for item in items {
         match item.node {
             Item::Fn { name, ret_type, .. } => {
-                if !qualified && call_fn_is_either(words, name, ret_type, own) {
-                    return true
+                let kind = call_fn_either_kind(words, name, ret_type, own)
+                if !qualified && kind > 0 {
+                    return kind
                 }
             },
             Item::Impl { target, methods, .. } => {
@@ -176,8 +183,9 @@ fn call_returns_either(words: ref winnow_grammar::InternerContext, items: ref Ve
                     for method in methods {
                         match method.node {
                             Item::Fn { name, ret_type, .. } => {
-                                if call_fn_is_either(words, name, ret_type, own) {
-                                    return true
+                                let kind = call_fn_either_kind(words, name, ret_type, own)
+                                if kind > 0 {
+                                    return kind
                                 }
                             },
                             else => {},
@@ -188,11 +196,14 @@ fn call_returns_either(words: ref winnow_grammar::InternerContext, items: ref Ve
             else => {},
         }
     }
-    return false
+    return 0
 }
 
-fn call_fn_is_either(words: ref winnow_grammar::InternerContext, name: ref winnow_grammar::Symbol?, ret_type: ref Type?, own: ref String) -> bool {
-    let held = name ?? return false
-    let ty = ret_type ?? return false
-    return words.resolve(held) == own && ty.either
+fn call_fn_either_kind(words: ref winnow_grammar::InternerContext, name: ref winnow_grammar::Symbol?, ret_type: ref Type?, own: ref String) -> i64 {
+    let held = name ?? return 0
+    let ty = ret_type ?? return 0
+    if words.resolve(held) != own || !ty.either {
+        return 0
+    }
+    return if ty.is_nullable { 2 } else { 1 }
 }

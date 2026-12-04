@@ -143,6 +143,29 @@ impl EmitState {
         }
         false
     }
+    pub(crate) fn note_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) -> bool {
+        let kind = call_either_kind(world.words, world.items, function);
+        if kind == 0 { return false; }
+        let mut leaves: Vec<&Expr> = vec![];
+        emit_choice_leaves(value, &mut leaves);
+        if leaves.len() < 2 { return false; }
+        let mut either = false;
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if self.either_result(world, leaf) { either = true; }
+        }
+        if !either { return false; }
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if never_a_value(leaf) { continue; }
+            match leaf {
+                Expr::LitNull(_) => { continue; },
+                _ => { },
+            }
+            walk.either_arms.insert(node_key(leaf), kind == 2);
+        }
+        true
+    }
     pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
     pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field);
@@ -393,5 +416,23 @@ pub(crate) fn emit_uses_driver(world: &EmitWorld<'_, '_, '_, '_>, grammars: &col
         }
     }
     false
+}
+
+pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match value {
+        Expr::Match { arms, .. } => { for arm in arms.iter() { emit_choice_leaves(&arm.body, out); } },
+        Expr::If { then_branch, else_branch, .. } => {
+            emit_choice_block_leaves(then_branch, out);
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            emit_choice_block_leaves(otherwise, out);
+        },
+        Expr::Block(block, _) => { emit_choice_block_leaves(block, out); },
+        _ => { out.push(value); },
+    }
+}
+
+pub(crate) fn emit_choice_block_leaves<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
+    let value = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return };
+    emit_choice_leaves(value, out);
 }
 

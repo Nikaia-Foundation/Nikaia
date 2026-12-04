@@ -113,8 +113,9 @@ impl EmitState {
         // **An arm of a choice that goes into a mixed position is wrapped on
         // its own** (ADR-282 D14, `mixed_leaves`, #562): a view and text of
         // its own are two types, and only `EitherText` holds both.
-        if self.facts.mixed_leaves.contains_key(at) {
-            let nullable = self.facts.mixed_leaves.get(at) ?? false
+        // So is an arm beside one that is both kinds already (#2417).
+        if self.facts.mixed_leaves.contains_key(at) || walk.either_arms.contains_key(at) {
+            let nullable = self.facts.mixed_leaves.get(at) ?? walk.either_arms.get(at) ?? false
             if nullable {
                 out.push("nikaia_std::either_text::either_maybe(")
             } else {

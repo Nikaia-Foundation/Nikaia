@@ -71,8 +71,8 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if self.facts.mixed_leaves.contains_key(&at) {
-            let nullable = nikaia_std::index::or(self.facts.mixed_leaves.get(&at), || false);
+        if self.facts.mixed_leaves.contains_key(&at) || walk.either_arms.contains_key(&at) {
+            let nullable = nikaia_std::index::or(self.facts.mixed_leaves.get(&at), || nikaia_std::index::or(walk.either_arms.get(&at), || false));
             if nullable { out.push("nikaia_std::either_text::either_maybe("); } else { out.push("nikaia_std::either_text::either("); }
             if nullable && (self.facts.some_tails.contains(&at) || self.facts.wrapped.contains_key(&at)) { self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?; } else { self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)?; }
             out.push(")");

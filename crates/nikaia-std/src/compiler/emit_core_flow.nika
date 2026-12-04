@@ -1575,7 +1575,7 @@ impl EmitState {
                 Expr::LitNull(_) => true,
                 else => false,
             }
-            let either = call_returns_either(world.words, world.items, scope.function) && !is_null && !self.facts.mixed_choices.contains(node_key(held)) && !self.facts.mixed_leaves.contains_key(node_key(held)) && !never_a_value(held)
+            let either = call_returns_either(world.words, world.items, scope.function) && !is_null && !self.facts.mixed_choices.contains(node_key(held)) && !self.facts.mixed_leaves.contains_key(node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, scope.function)
             if flow.returns_out {
                 out.push("return Ok(::std::option::Option::Some(")
             } else if flow.can_throw {

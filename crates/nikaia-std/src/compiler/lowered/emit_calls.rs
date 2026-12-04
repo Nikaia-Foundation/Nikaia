@@ -107,7 +107,9 @@ pub(crate) fn call_throws_of(ledger: &Ledger, name: &str) -> Option<Vec<String>>
     Some(contract.fails_with.copy_owned())
 }
 
-pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], function: &str) -> bool {
+pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], function: &str) -> bool { call_either_kind(words, items, function) > 0 }
+
+pub(crate) fn call_either_kind(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], function: &str) -> i64 {
     let parts: Vec<&str> = function.split("::").collect::<Vec<_>>();
     let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
     let mut wanted: String = String::from("");
@@ -122,7 +124,8 @@ pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items
         match &item.node {
             Item::Fn { name, ret_type, .. } => {
                 let name = *name;
-                if !qualified && call_fn_is_either(words, (name).as_ref(), (ret_type).as_ref(), &own) { return true; }
+                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), &own);
+                if !qualified && kind > 0 { return kind; }
             },
             Item::Impl { target, methods, .. } => {
                 if qualified && words.resolve(target.name) == wanted {
@@ -130,7 +133,8 @@ pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items
                         match &method.node {
                             Item::Fn { name, ret_type, .. } => {
                                 let name = *name;
-                                if call_fn_is_either(words, (name).as_ref(), (ret_type).as_ref(), &own) { return true; }
+                                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), &own);
+                                if kind > 0 { return kind; }
                             },
                             _ => { },
                         }
@@ -140,12 +144,13 @@ pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items
             _ => { },
         }
     }
-    false
+    0
 }
 
-pub(crate) fn call_fn_is_either(words: &winnow_grammar::InternerContext, name: Option<&winnow_grammar::Symbol>, ret_type: Option<&Type>, own: &str) -> bool {
-    let held = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-    words.resolve(*held) == own && ty.either
+pub(crate) fn call_fn_either_kind(words: &winnow_grammar::InternerContext, name: Option<&winnow_grammar::Symbol>, ret_type: Option<&Type>, own: &str) -> i64 {
+    let held = match name { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    if words.resolve(*held) != own || !ty.either { return 0; }
+    if ty.is_nullable { 2 } else { 1 }
 }
 
