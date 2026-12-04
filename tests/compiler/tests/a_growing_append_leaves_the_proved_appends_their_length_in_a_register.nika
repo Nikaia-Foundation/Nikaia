@@ -1,0 +1,36 @@
+// A growing append in a function leaves its proved appends their list's
+// length in a register (#3172). The out-of-line growth of `push` takes the
+// list's parts (pointer, length, capacity, place) and hands back its pointer
+// and capacity, so the list's address does not escape to it: the second
+// loop's appends, proved by the `reserve` before it, keep the length in a
+// register, and LLVM vectorises the loop, as it does where no growing append
+// is in the function. With the growth taking the list by `&mut`, every append
+// of the function loaded and stored the length in memory: `probe` counted
+// 225,749 Ir on these 30,000 bytes, 9,303 with the parts (callgrind, opt-level
+// 3, one codegen unit, 2026-12-04). What it prints is the same either way;
+// the count is measured in the issue's report.
+
+pub fn probe(xs: Bytes, extra: i64) -> Vec[u8] {
+	let mut out: Vec[u8] = Vec()
+	for _z in 0..<extra {
+		out.push(0)
+	}
+	out.reserve(xs.len())
+	for c in xs {
+		out.push(c ^ 1)
+	}
+	return out
+}
+
+fn main() throws {
+	let mut text = ""
+	for _i in 0..<3000 {
+		text += "abcdefghij"
+	}
+	let out = probe(text.bytes, 3)
+	let mut sum = 0
+	for b in out {
+		sum += b as i64
+	}
+	println(f"{out.len()} {sum} {out[0]} {out[3]} {out[4]}")
+}

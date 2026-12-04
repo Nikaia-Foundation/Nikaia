@@ -1,0 +1,22 @@
+// What `(n - pos).min(4)` is known to be is the walk's, not a branch's
+// (#3174): `pos -= 1` in the `then` branch says nothing of the `pos` the
+// `else` branch reads, so `data[pos + take]` there, which runs past the end
+// for `pos0 == n - 1`, keeps its check. A walk that rewrote the axiom in
+// place for the `then` branch's `pos` proved it and read past the list.
+pub fn shifted(data: Vec[u8], pos0: i64, flag: bool) -> u8 {
+	let n = data.len()
+	assert(pos0 >= 1 && pos0 < n)
+	let mut pos = pos0
+	let take = (n - pos).min(4)
+	if flag {
+		pos -= 1
+		return 0
+	} else {
+		return data[pos + take]
+	}
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 6]
+	println(f"{shifted(d, 1, false)} {shifted(d, 5, true)}")
+}

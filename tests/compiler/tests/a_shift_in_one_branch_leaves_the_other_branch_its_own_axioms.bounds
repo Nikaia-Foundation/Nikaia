@@ -1,0 +1,5 @@
+bounds in tests/a_shift_in_one_branch_leaves_the_other_branch_its_own_axioms.nika: 1 indexes, 0 proved; 3 operations, 2 proved
+    10  n - pos           proved
+    12  pos -= 1          proved
+    15  data[pos + take]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    15  pos + take        checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

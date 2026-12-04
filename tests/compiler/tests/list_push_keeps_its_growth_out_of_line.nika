@@ -6,6 +6,8 @@
 // 14 instructions a byte against 10 now and in Rust (opt-level 3, one codegen
 // unit, as `benches/game/game.nika` builds). The program also prints what the
 // pushes grew past every capacity, so the moved growth keeps what is pushed.
+// Since #3172 the cold growth is `grown`, which takes the list's parts, not
+// the list by `&mut`.
 use std::env
 use std::fs
 use std::process
@@ -27,6 +29,6 @@ fn main() throws {
     }
     let ran = process::run(f"{tmp.path().to_text()}/p/target/nikaia/bin/game", [])
     print(ran.stdout)
-    let symbols = process::run("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::list::grow_one::<u8>$'"])
+    let symbols = process::run("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::list::grown::<u8>$'"])
     println(f"out-of-line growth of a byte list: {symbols.stdout.trim()}")
 }

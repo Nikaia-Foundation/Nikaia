@@ -1,0 +1,32 @@
+// A name one branch moves is read past the join as either branch left it
+// (#3174): what `(n - pos).min(4)` said of `pos` before the `if` holds past
+// it only where the `pos` it read is the one read. With `pos += 1` in one
+// branch `data[pos + take - 1]` runs past the end for `pos0 == n - 1`, with
+// `pos -= 1` `data[pos + take]` does where the branch is not taken, and
+// both keep their check.
+pub fn grown(data: Vec[u8], pos0: i64, flag: bool) -> u8 {
+	let n = data.len()
+	assert(pos0 >= 0 && pos0 < n)
+	let mut pos = pos0
+	let take = (n - pos).min(4)
+	if flag {
+		pos += 1
+	}
+	return data[pos + take - 1]
+}
+
+pub fn shrunk(data: Vec[u8], pos0: i64, flag: bool) -> u8 {
+	let n = data.len()
+	assert(pos0 >= 1 && pos0 < n)
+	let mut pos = pos0
+	let take = (n - pos).min(4)
+	if flag {
+		pos -= 1
+	}
+	return data[pos + take]
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 6]
+	println(f"{grown(d, 0, true)} {shrunk(d, 1, true)}")
+}
