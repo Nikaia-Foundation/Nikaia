@@ -21,7 +21,7 @@ grammar WithAction {
 }
 
 grammar TwoAlternatives {
-	@stream entry rule items -> Item = item* | "-"
+	@stream entry rule items -> Item = "-" | item*
 	rule item -> Item = w:until(";") ";" -> { Item { word: w.clone() } }
 }
 

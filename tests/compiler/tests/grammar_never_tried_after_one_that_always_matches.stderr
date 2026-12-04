@@ -1,0 +1,25 @@
+error[NK1386]: Alternative 2 of rule `x`, `"b"`, is never tried: alternative 1, `"a"?`, matches every input.
+  --> tests/grammar_never_tried_after_one_that_always_matches.nika:8:5
+   |
+ 8 | 		| "b" -> { "b" }
+   |     ^^^
+   |
+   = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+   = help: Write `"a"?` last: an alternative that matches every input ends its choice.
+error[NK1386]: Alternative 2 of rule `x`, `"b"`, is never tried: alternative 1, `""`, matches every input.
+   --> tests/grammar_never_tried_after_one_that_always_matches.nika:14:5
+    |
+ 14 | 		| "b" -> { "b" }
+    |     ^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Write `""` last: an alternative that matches every input ends its choice.
+error[NK1386]: Alternative 2 of rule `x`, `"b"`, is never tried: alternative 1, `empty`, matches every input.
+   --> tests/grammar_never_tried_after_one_that_always_matches.nika:20:5
+    |
+ 20 | 		| "b" -> { "b" }
+    |     ^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Write `empty` last: an alternative that matches every input ends its choice.
+3 type errors

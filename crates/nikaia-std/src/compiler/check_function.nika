@@ -574,7 +574,12 @@ fn check_function_grammar[H: CheckHost](mut state: CheckState, world: ref CheckW
     for refused in grammar_emits_undone(world, gram, streamed) {
         state.findings.push(refused)
     }
+    // Whether each alternative's action can fail, rule by rule, for
+    // `NK1386` (Part II 10.8): an action that fails sends the parse on.
+    let mut acting: collections::BTreeMap[i64, Vec[bool]] = collections::BTreeMap()
+    let mut at: i64 = -1
     for rule in gram.rules {
+        at += 1
         if rule.stream {
             let emitted = grammar_entry_emits(world, gram, world.words.resolve(rule.name), rules)
             if emitted {
@@ -620,6 +625,7 @@ fn check_function_grammar[H: CheckHost](mut state: CheckState, world: ref CheckW
             let given = check_core_expr(state, world, host, option.default, option.default_span)
             state.expect_type(world, given, host.type_of(option.ty), option.default_span, "argument", fn(was, wanted) { f"This default is `{was}`, but the option is `{wanted}`." })
         }
+        let mut fails: Vec[bool] = []
         for alt in rule.alts {
             let outer_action: String? = state.inside_an_action?.clone()
             state.inside_an_action = world.words.resolve(rule.name).clone()
@@ -635,17 +641,30 @@ fn check_function_grammar[H: CheckHost](mut state: CheckState, world: ref CheckW
             state.scope.pop()
             match alt.action {
                 action => {
+                    // Under a guard of its own, as the guarded half of a
+                    // `catch` is: a call that can fail, or one nothing
+                    // describes, makes it an action that can fail.
+                    let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
+                    state.flow.guarded = CheckGuarded::nothing()
                     check_function_action(state, world, host, action, expected, frame)
+                    let met: CheckGuarded = state.flow.guarded?.clone() ?? CheckGuarded { fallible: true, unanswered: true, thrown: collections::BTreeSet() }
+                    state.flow.guarded = outer_guarded
+                    fails.push(met.fallible || met.unanswered)
                     state.inside_an_action = outer_action
                 },
                 null => {
+                    fails.push(false)
                     state.inside_an_action = outer_action
                 },
             }
         }
+        acting.insert(at, fails)
         state.current = outer_current
         state.emitting = outer_emitting
         state.flow.expected_either = outer_either
+    }
+    for refused in grammar_never_tried(world, gram, rules, acting) {
+        state.findings.push(refused)
     }
 }
 
