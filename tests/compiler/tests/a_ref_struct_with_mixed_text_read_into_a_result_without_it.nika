@@ -1,0 +1,33 @@
+// A `ref` struct parameter holding text both kinds flow into, read into a
+// result that holds none of it, still lends only what it views (#3179 follow-up):
+// the result of `events` outlives the document it is read from.
+struct Node { tag: String?, raw: String }
+struct Ev { tag: String?, raw: String }
+
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { tag: w, raw: w })
+		out.push(Node { tag: f"{w}!", raw: w })
+	}
+	return out
+}
+
+fn events(n: ref Node) -> Vec[Ev] {
+	let mut out: Vec[Ev] = []
+	out.push(Ev { tag: null, raw: n.raw })
+	return out
+}
+
+fn main() throws {
+	let mut all: Vec[Ev] = []
+	for n in parse("a b") {
+		let es = events(n)
+		for e in es.drain() {
+			all.push(e)
+		}
+	}
+	for e in all {
+		println(e.raw)
+	}
+}

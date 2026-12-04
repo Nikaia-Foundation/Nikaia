@@ -431,6 +431,13 @@ impl EmitState {
                     let at = nikaia_std::index::or(source_at, || 0);
                     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                     source_mixed = emit_holds_mixed_text(world, &nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty, &mut seen);
+                    match ret_type {
+                        Some(each) => {
+                            let mut seen_ret: collections::BTreeSet<String> = collections::BTreeSet::new();
+                            source_mixed = source_mixed && emit_holds_mixed_text(world, each, &mut seen_ret);
+                        },
+                        None => { source_mixed = false; },
+                    }
                     if self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty() {
                         match ret_type {
                             Some(each) => { source_nested = !each.either && !source_mixed && (each.name != unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name || !emit_holds_a_ref_of_a_type(world, each)); },

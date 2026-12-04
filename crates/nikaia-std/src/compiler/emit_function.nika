@@ -927,6 +927,19 @@ impl EmitState {
 					let at = source_at ?? 0
 					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 					source_mixed = emit_holds_mixed_text(world, args[at].ty, seen)
+					// Only where the result holds such text too: `Event.tag` is
+					// owned, so `handed_over(d: ref Document) -> Vec[Event]` views
+					// only what the document views.
+					match ret_type {
+						each => {
+							let mut seen_ret: collections::BTreeSet[String] = collections::BTreeSet()
+							source_mixed = source_mixed
+								&& emit_holds_mixed_text(world, each, seen_ret)
+						},
+						null => {
+							source_mixed = false
+						},
+					}
 					if self.carries_a_view(world, args[at].ty)
 						&& self.borrows(world, args[at].ty.name)
 						&& args[at].ty.generics.is_empty() {
