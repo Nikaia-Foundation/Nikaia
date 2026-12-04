@@ -43,7 +43,7 @@ fn main() throws {
 	let dir = fs::scratch()
 	fs::write(
 		"pub-callers.nika",
-		dir.clone(),
+		dir,
 		fs::read_to_string("scripts/pub-callers.nika", fs::Root::Dir(repo)),
 	)
 	let base = f"{dir.path().display()}"

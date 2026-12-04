@@ -380,7 +380,7 @@ fn signature(line: String) -> (String, Vec[String], i64, i64) {
 fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
     let mut names: Vec[String] = []
     for line in lines {
-        let m = mktemp_root(line.clone())
+        let m = mktemp_root(line)
         if m.len() > 0 {
             names.push(m)
         }
@@ -389,7 +389,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
             names.push(t.replace("let ", "").replace(" = fs::scratch()", ""))
         }
         for r in names.clone() {
-            let (joined, sub) = joined_root(line.clone(), r)
+            let (joined, sub) = joined_root(line, r)
             if joined.len() > 0 && !a_file(sub) {
                 names.push(joined)
             }
@@ -397,7 +397,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
     }
     let mut out: Vec[(String, Vec[i64])] = []
     for line in lines {
-        let (name, params, _, _) = signature(line.clone())
+        let (name, params, _, _) = signature(line)
         let mut places: Vec[i64] = []
         let mut k = 0
         for p in params {
@@ -417,7 +417,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
 
 // A helper's head with its scratch parameters `ref fs::Root`, and their names.
 fn helper_head(line: String, places: ref Vec[i64]) -> (String, Vec[String]) {
-    let (_, params, open, close) = signature(line.clone())
+    let (_, params, open, close) = signature(line)
     let cs = chars(line)
     let mut names: Vec[String] = []
     let mut parts: Vec[String] = []
@@ -448,7 +448,7 @@ fn pass_roots(line: String, hs: ref Vec[(String, Vec[i64])], roots: ref Vec[Stri
     for (h, places) in hs {
         let mut from = 0
         while true {
-            let cs = chars(now.clone())
+            let cs = chars(now)
             let mut k = from
             let mut found = -1
             while k < cs.len() as i64 {
@@ -735,14 +735,14 @@ fn main() throws {
             first = false
             continue
         }
-        if !path::is_below(file.clone()) {
+        if !path::is_below(file) {
             eprintln(f"{file}: give a path below the working directory")
             continue
         }
-        let text = fs::read_to_string(file.clone(), here)
+        let text = fs::read_to_string(file, here)
         let (out, changed) = rewrite(file, text)
         if changed > 0 {
-            fs::write(file.clone(), here, out)
+            fs::write(file, here, out)
         }
     }
 }

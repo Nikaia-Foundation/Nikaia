@@ -30,7 +30,7 @@ fn main() throws {
 	for args in [["run", "--summary", "tests/solver/sample"]] {
 		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--"]
 		for a in args { all.push(a.clone()) }
-		let out = process::run(nikaia.clone(), all.clone(); dir: repo.clone())
+		let out = process::run(nikaia, all.clone(); dir: repo.clone())
 		println(out.stdout.trim())
 		// A failed inner run names its cause in the diff (#1305).
 		if !out.ok || out.stderr.trim().len() > 0 {

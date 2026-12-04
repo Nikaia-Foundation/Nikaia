@@ -130,7 +130,7 @@ fn solver_toolchain(repo: String) -> String throws {
 		// argument: refused where it starts with `-` or `/` (ADR-raw-sinks-1
 		// D18 item 6, #2722); a relative one passes.
 		if named != "" {
-			if !process::is_operand(named.clone()) {
+			if !process::is_operand(named) {
 				eprintln(f"$NIKAIA starts with `-` or `/`: {named}; name the build relative to the working directory (ADR-raw-sinks-1 D18, #2722)")
 				process::exit(2)
 			}
@@ -139,7 +139,7 @@ fn solver_toolchain(repo: String) -> String throws {
 		// Run as a built program, not by `nikaia run`: the repository's own
 		// build, only where it exists (#1305).
 		for built in [f"{repo}/target/fast/nikaia", f"{repo}/target/release/nikaia"] {
-			if fs::exists(built.clone(), fs::Root::Anywhere) { return built }
+			if fs::exists(built, fs::Root::Anywhere) { return built }
 		}
 		eprintln(f"no nikaia found: not run by `nikaia run`, no `$NIKAIA`, none in {repo}/target/fast or target/release (#1305)")
 		process::exit(2)
@@ -183,7 +183,7 @@ fn solver_manifest(repo: String) -> String {
 // and the rod's `src/main.nika`.
 fn solver_program(repo: String) throws {
 	process::run("mkdir", ["-p", "src"])
-	fs::write("nikaia.toml", fs::Root::Dir("."), solver_manifest(repo.clone()))
+	fs::write("nikaia.toml", fs::Root::Dir("."), solver_manifest(repo))
 	process::run("cp", [f"{solver_rod_dir(repo)}/src/main.nika", "src/"])
 }
 
@@ -206,7 +206,7 @@ fn solver_build_env() -> Vec[(String, String)] {
 // `solver_program` writes them, and of the `nikaia` that builds it (its size
 // and age). "" where it cannot be taken.
 fn solver_key(repo: String, nikaia: String) -> String throws {
-	let manifest = solver_manifest(repo.clone())
+	let manifest = solver_manifest(repo)
 	// The files it is built from, listed by the shell under `repo`: the
 	// package `logic`'s manifest and sources (ADR-270 D26, #2020), sorted by
 	// name, and the rod's driver `packages/logic/rod/src/main.nika`. Each
@@ -259,7 +259,7 @@ fn solver_build(repo: String, nikaia: String) -> String throws {
 	let key = solver_key(repo.clone(), nikaia.clone())
 	// The key is a hash `sha256sum` printed, one component by this guard
 	// (ADR-raw-sinks-1 D14), so the paths built from it are not outside.
-	if !process::is_operand(key.clone()) { return "" }
+	if !process::is_operand(key) { return "" }
 	if key == "" || !path::is_component(key) {
 		println("the solver program did not build: its files could not be read")
 		return ""
@@ -370,7 +370,7 @@ fn solver_files(arg: String) -> Vec[(String, String)] throws {
 		return out
 	}
 	let mut rels: Vec[String] = []
-	for p in fs::walk(trimmed.clone(), fs::Root::Dir(".")) {
+	for p in fs::walk(trimmed, fs::Root::Dir(".")) {
 		let rel = p.to_text()
 		// A name the walk gives back is read from the disk: below the
 		// argument only where this guard says so (ADR-raw-sinks-1 D14).
@@ -411,12 +411,12 @@ fn solver_targets(targets: Vec[String]) -> Vec[(String, String)] throws {
 	for t in targets { solver_below(t) }
 	for k in 0..<targets.len() {
 		let t = targets[k]
-		if fs::exists(t.clone(), fs::Root::Dir(".")) { continue }
+		if fs::exists(t, fs::Root::Dir(".")) { continue }
 		missing = true
 		eprintln(f"no such file or directory: {t}")
 		if k > 0 {
 			let joined = f"{targets[k - 1].trim_end_matches("/")}/{t}"
-			if path::is_below(joined) && fs::exists(joined.clone(), fs::Root::Dir(".")) {
+			if path::is_below(joined) && fs::exists(joined, fs::Root::Dir(".")) {
 				eprintln(f"  did you mean `{joined}`, one argument? `{targets[k - 1]}` alone is a target of its own: every file below it")
 			}
 		}
@@ -496,7 +496,7 @@ fn solver_summary(label: String, rows: Vec[SolverRow]) -> String {
 	let mut evaluated = 0
 	let mut par2 = 0
 	for r in rows {
-		if solver_solved(r.answer.clone()) {
+		if solver_solved(r.answer) {
 			solved += 1
 			par2 += r.work
 		} else {
@@ -543,12 +543,12 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 			continue
 		}
 		if a == "--timeout" && i + 1 < args.len() {
-			timeout = text::parse_i64(args[i + 1].clone()) ?? 60
+			timeout = text::parse_i64(args[i + 1]) ?? 60
 			i += 2
 			continue
 		}
 		if a == "--budget" && i + 1 < args.len() {
-			budget = text::parse_i64(args[i + 1].clone()) ?? 0
+			budget = text::parse_i64(args[i + 1]) ?? 0
 			if budget <= 0 {
 				println(f"--budget takes a positive number of steps, not {args[i + 1]}")
 				process::exit(2)
@@ -557,7 +557,7 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 			continue
 		}
 		if a == "--cases" && i + 1 < args.len() {
-			cases = text::parse_i64(args[i + 1].clone()) ?? 0
+			cases = text::parse_i64(args[i + 1]) ?? 0
 			if cases <= 0 {
 				println(f"--cases takes a positive number of cases, not {args[i + 1]}")
 				process::exit(2)
@@ -605,14 +605,14 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut rows: Vec[SolverRow] = []
 	for (group, path) in files {
 		let (answer, work, shown, counted) = solver_answer_stats(
-			bin.clone(),
+			bin,
 			answering.clone(),
 			path.clone(),
 			timeout,
 			stats,
 		)
 		let file = path.split("/").last() ?? path
-		let status = solver_status(fs::read_to_string(path.clone(), fs::Root::Dir(".")))
+		let status = solver_status(fs::read_to_string(path, fs::Root::Dir(".")))
 		let row = SolverRow {
 			group: group.clone(),
 			name: f"{group}/{file}",
@@ -660,7 +660,7 @@ fn solver_z3_exe() -> String throws {
 // where it wrote an `(error ...)` before any (its answer is then to another
 // query than the file's). The wall clock `-T:30` stays an outer guard.
 fn solver_z3(exe: String, path: String, rlimit: i64) -> String throws {
-	if !process::is_operand(path.clone()) { process::exit(2) }
+	if !process::is_operand(path) { process::exit(2) }
 	let mut z3_args: Vec[String] = ["-smt2", "-T:30", f"rlimit={rlimit}"]
 	z3_args.push(path)
 	let out = process::run(exe, z3_args)
@@ -673,7 +673,7 @@ fn solver_flag(args: Vec[String], flag: String, fallback: i64) -> i64 throws {
 	for k in 0..<args.len() {
 		if args[k] != flag { continue }
 		if k + 1 < args.len() {
-			let n = text::parse_i64(args[k + 1].clone()) ?? -1
+			let n = text::parse_i64(args[k + 1]) ?? -1
 			if n > 0 { return n }
 		}
 		println(f"{flag} needs a positive number")
@@ -762,7 +762,7 @@ fn solver_oracle(repo: String, nikaia: String, args: Vec[String]) throws {
 		println("z3 is not on the path (nor `$Z3`): no oracle")
 		process::exit(2)
 	}
-	let rlimit = solver_flag(args.clone(), "--rlimit", solver_rlimit())
+	let rlimit = solver_flag(args, "--rlimit", solver_rlimit())
 	let mut write = false
 	let mut targets: Vec[String] = []
 	for a in solver_plain(args) {
@@ -780,19 +780,19 @@ fn solver_oracle(repo: String, nikaia: String, args: Vec[String]) throws {
 	// Our engine, built at the first file z3 refuses.
 	let mut bin: String = ""
 	for p in paths {
-		let source = fs::read_to_string(p.clone(), fs::Root::Dir("."))
-		let said = solver_status(source.clone())
+		let source = fs::read_to_string(p, fs::Root::Dir("."))
+		let said = solver_status(source)
 		// A file that must be refused (`; EXPECT: error`) is `run`'s, not z3's.
 		if said == "error" { continue }
 		if said == "" && !write { continue }
-		if !process::is_operand(p.clone()) { process::exit(2) }
+		if !process::is_operand(p) { process::exit(2) }
 		let mut z3_args: Vec[String] = ["-smt2", "-T:30", f"rlimit={rlimit}"]
 		z3_args.push(p.clone())
-		let out = process::run(z3_exe.clone(), z3_args)
-		let z3 = solver_cli_answer(out.stdout.clone())
+		let out = process::run(z3_exe, z3_args)
+		let z3 = solver_cli_answer(out.stdout)
 		if said == "" {
 			if z3 == "sat" || z3 == "unsat" {
-				fs::write(p.clone(), fs::Root::Dir("."), solver_with_status(source, z3.clone()))
+				fs::write(p, fs::Root::Dir("."), solver_with_status(source, z3))
 				println(f"{p} {z3} written")
 			}
 			continue
@@ -803,10 +803,10 @@ fn solver_oracle(repo: String, nikaia: String, args: Vec[String]) throws {
 		} else if z3 == "error" {
 			errors += 1
 			if bin == "" {
-				bin = solver_build(repo.clone(), nikaia.clone())
+				bin = solver_build(repo, nikaia)
 				if bin == "" { process::exit(1) }
 			}
-			let ours = solver_one("ours", bin.clone(), "", p.clone(), 60, false).answer
+			let ours = solver_one("ours", bin, "", p.clone(), 60, false).answer
 			if ours == said {
 				ours_agrees += 1
 			} else if ours == "malformed" {
@@ -920,7 +920,7 @@ fn solver_two(n: i64) -> String {
 fn solver_gen(args: Vec[String]) throws {
 	let dir = if args.len() > 0 { args[0].clone() } else { "tests/solver/stress" }
 	solver_below(dir)
-	if !process::is_operand(dir.clone()) { process::exit(2) }
+	if !process::is_operand(dir) { process::exit(2) }
 	let oracle = solver_z3_exe()
 	let mut written = 0
 	for family in ["guards", "disjunctions", "steps", "parity", "blank"] {
@@ -935,9 +935,9 @@ fn solver_gen(args: Vec[String]) throws {
 				else => solver_blank(n),
 			}
 			let path = f"{dir}/{family}/{family}-{solver_two(n)}.smt2"
-			fs::write(path.clone(), fs::Root::Dir("."), source.clone())
+			fs::write(path, fs::Root::Dir("."), source.clone())
 			if oracle != "" {
-				let z3 = solver_z3(oracle.clone(), path.clone(), solver_rlimit())
+				let z3 = solver_z3(oracle, path.clone(), solver_rlimit())
 				if z3 == "sat"
 					|| z3
 					== "unsat" {
@@ -1166,7 +1166,7 @@ fn solver_engine_status(answer: String) -> String {
 // budget.
 fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 	let self_test = args.contains("--self-test")
-	let plain = solver_plain(args.clone())
+	let plain = solver_plain(args)
 	if !self_test && plain.len() < 2 {
 		println("fuzz N SEED [--size S] [--rlimit R], or fuzz --self-test")
 		process::exit(2)
@@ -1176,15 +1176,15 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 		println("z3 is not on the path (nor `$Z3`): no oracle, no fuzzing")
 		process::exit(2)
 	}
-	let n = if self_test { 8 } else { text::parse_i64(plain[0].clone()) ?? 0 }
-	let seed = if self_test { 7 } else { text::parse_i64(plain[1].clone()) ?? 0 }
-	let max = solver_flag(args.clone(), "--size", 8)
-	let rlimit = solver_flag(args.clone(), "--rlimit", solver_rlimit())
+	let n = if self_test { 8 } else { text::parse_i64(plain[0]) ?? 0 }
+	let seed = if self_test { 7 } else { text::parse_i64(plain[1]) ?? 0 }
+	let max = solver_flag(args, "--size", 8)
+	let rlimit = solver_flag(args, "--rlimit", solver_rlimit())
 	// The queries and, under `--self-test`, the disagreements are written
 	// into directories `std` made (ADR-raw-sinks-1 D12).
 	let bugs: fs::Root = if self_test { fs::scratch() } else {
 		let kept = f"{repo}/tests/solver/bugs"
-		fs::create_dir(kept.clone(), fs::Root::Anywhere; recursive: true)
+		fs::create_dir(kept, fs::Root::Anywhere; recursive: true)
 		fs::Root::Dir(kept)
 	}
 	let work = fs::scratch()
@@ -1214,15 +1214,15 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 			let name = if kind
 				== "" { f"fuzz-{seed}-{i}.smt2" } else { f"fuzz-{seed}-{i}-{kind}.smt2" }
 			let path = f"{work.path().display()}/{name}"
-			fs::write(name.clone(), work, source.clone())
-			let (answer, _, _) = solver_answer(bin.clone(), "new", path.clone(), 60)
+			fs::write(name, work, source.clone())
+			let (answer, _, _) = solver_answer(bin, "new", path.clone(), 60)
 			if answer == "proved" { proved += 1 }
 			if answer == "refuted" { refuted += 1 }
 			if answer.starts_with("unknown") { unknown += 1 }
 			let mut expected: String = original.clone()
 			let mut by = "the original's status"
 			if !same {
-				expected = solver_fuzz_oracle(z3_exe.clone(), asked, path, rlimit)
+				expected = solver_fuzz_oracle(z3_exe, asked, path, rlimit)
 				asked += 1
 				by = "z3"
 				if expected == "sat"
@@ -1230,15 +1230,15 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 				if kind == "" {
 					original = if expected == "sat"
 						|| expected == "unsat" { expected.clone() } else {
-							solver_engine_status(answer.clone())
+							solver_engine_status(answer)
 						}
 				}
 			}
-			let got = solver_engine_status(answer.clone())
+			let got = solver_engine_status(answer)
 			let against = got != "" && (expected == "sat" || expected == "unsat") && got != expected
 			if against || answer.starts_with("wrong") {
 				found += 1
-				fs::write(name.clone(), bugs, solver_with_status(source.clone(), expected.clone()))
+				fs::write(name, bugs, solver_with_status(source.clone(), expected))
 				println(f"{name}: engine {answer}, {by} {expected}")
 			}
 			if self_test && i == 0 {
@@ -1296,7 +1296,7 @@ fn solver_tune_rows(
 	let mut rows: Vec[SolverRow] = []
 	for (group, path) in files {
 		let (answer, work, shown) = solver_answer(
-			bin.clone(),
+			bin,
 			engine.clone(),
 			path.clone(),
 			timeout,
@@ -1318,7 +1318,7 @@ fn solver_tune_cost(rows: Vec[SolverRow]) -> i64 {
 	let mut cost = 0
 	for r in rows {
 		if r.answer.starts_with("wrong") { return -1 }
-		if solver_solved(r.answer.clone()) {
+		if solver_solved(r.answer) {
 			cost += r.work
 		} else {
 			cost += 2 * solver_budget()
@@ -1333,7 +1333,7 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut i = 0
 	while i < args.len() {
 		if args[i] == "--timeout" && i + 1 < args.len() {
-			timeout = text::parse_i64(args[i + 1].clone()) ?? 30
+			timeout = text::parse_i64(args[i + 1]) ?? 30
 			i += 2
 			continue
 		}
@@ -1354,7 +1354,7 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 	if bin == "" { process::exit(1) }
 	println(f"tuning on {tuning.len()} files, holding out {held.len()}")
 	let mut settings: Vec[String] = []
-	let mut best = solver_tune_cost(solver_tune_rows(bin.clone(), "new", tuning, timeout))
+	let mut best = solver_tune_cost(solver_tune_rows(bin, "new", tuning, timeout))
 	println(f"defaults: PAR-2 sum {best}")
 	for line in solver_tune_candidates() {
 		let (name, values) = line.split_once("=") ?? continue
@@ -1367,8 +1367,8 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 			trial.push(f"{name}={value}")
 			let engine = solver_tune_engine(trial)
 			let cost = solver_tune_cost(solver_tune_rows(
-				bin.clone(),
-				engine.clone(),
+				bin,
+				engine,
 				tuning,
 				timeout,
 			))
@@ -1384,7 +1384,7 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 	println(f"tuned: {tuned}, PAR-2 sum {best}")
 	println(solver_summary(
 		"held out, defaults",
-		solver_tune_rows(bin.clone(), "new", held, timeout),
+		solver_tune_rows(bin, "new", held, timeout),
 	))
 	println(solver_summary(
 		f"held out, {tuned}",
@@ -1472,10 +1472,10 @@ fn solver_checkout(s: SolverSource, clone: String) throws {
 			["rev-parse", "HEAD"]; dir: clone.clone(),
 		).stdout.trim().clone()
 		if head == s.commit { return }
-		fs::remove(clone.clone(), fs::Root::Dir("."); recursive: true)
+		fs::remove(clone, fs::Root::Dir("."); recursive: true)
 	}
-	fs::create_dir(clone.clone(), fs::Root::Dir("."); recursive: true)
-	solver_git(clone.clone(), ["init", "-q"])
+	fs::create_dir(clone, fs::Root::Dir("."); recursive: true)
+	solver_git(clone, ["init", "-q"])
 	solver_git(clone.clone(), ["remote", "add", "origin", s.url.clone()])
 	solver_git(
 		clone.clone(),
@@ -1483,7 +1483,7 @@ fn solver_checkout(s: SolverSource, clone: String) throws {
 	)
 	let mut sparse: Vec[String] = ["sparse-checkout", "set", "--no-cone"]
 	for p in s.paths { sparse.push(p.clone()) }
-	solver_git(clone.clone(), sparse)
+	solver_git(clone, sparse)
 	solver_git(clone.clone(), ["checkout", "-q", s.commit.clone()])
 }
 
@@ -1530,8 +1530,8 @@ fn solver_fetch(args: Vec[String]) throws {
 	solver_below(dir)
 	let here = fs::Root::Dir(".")
 	for logic in ["qflia", "qflra"] {
-		if fs::exists(f"{dir}/{logic}", here.clone()) {
-			fs::remove(f"{dir}/{logic}", here.clone(); recursive: true)
+		if fs::exists(f"{dir}/{logic}", here) {
+			fs::remove(f"{dir}/{logic}", here; recursive: true)
 		}
 	}
 	let mut seen: Vec[String] = []
@@ -1539,10 +1539,10 @@ fn solver_fetch(args: Vec[String]) throws {
 	let mut lra = 0
 	for s in solver_sources() {
 		let clone = f"{dir}/.sources/{s.name}"
-		solver_checkout(s.clone(), clone.clone())
+		solver_checkout(s, clone)
 		let mut taken = 0
 		let mut reasons: Vec[String] = []
-		let listed = solver_git(clone.clone(), ["ls-files", "-s"])
+		let listed = solver_git(clone, ["ls-files", "-s"])
 		let mut entries: Vec[String] = []
 		for line in listed.lines() { entries.push(line) }
 		entries.sort()
@@ -1554,11 +1554,11 @@ fn solver_fetch(args: Vec[String]) throws {
 			// clone (ADR-raw-sinks-1 D14).
 			if !path.ends_with(".smt2") || !path::is_below(path) { continue }
 			let full = f"{clone}/{path}"
-			if !fs::exists(full.clone(), here.clone()) { continue }
-			let size = fs::metadata(full.clone(), here.clone()).len() as i64
+			if !fs::exists(full, here) { continue }
+			let size = fs::metadata(full, here).len() as i64
 			let text = if size
 				> solver_fetch_limit() { "" } else {
-					fs::read_to_string(full.clone(), here.clone())
+					fs::read_to_string(full, here)
 				}
 			let logic = solver_logic_dir(text.clone())
 			let why = if size
@@ -1573,9 +1573,9 @@ fn solver_fetch(args: Vec[String]) throws {
 				continue
 			}
 			seen.push(blob)
-			let (family, name) = solver_family(s.name.clone(), path)
-			fs::create_dir(f"{dir}/{logic}/{family}", here.clone(); recursive: true)
-			fs::copy(full, f"{dir}/{logic}/{family}/{name}", here.clone())
+			let (family, name) = solver_family(s.name, path)
+			fs::create_dir(f"{dir}/{logic}/{family}", here; recursive: true)
+			fs::copy(full, f"{dir}/{logic}/{family}/{name}", here)
 			taken += 1
 			if logic == "qflia" { lia += 1 } else { lra += 1 }
 		}
@@ -1610,15 +1610,15 @@ fn solver_sample(args: Vec[String]) throws {
 	solver_below(dir)
 	solver_below(out)
 	let here = fs::Root::Dir(".")
-	let n = if args.len() > 2 { text::parse_i64(args[2].clone()) ?? 25 } else { 25 }
+	let n = if args.len() > 2 { text::parse_i64(args[2]) ?? 25 } else { 25 }
 	for logic in ["qflia", "qflra"] {
 		let mut small: Vec[(String, String)] = []
 		for (group, path) in solver_files(f"{dir}/{logic}") {
-			if fs::metadata(path.clone(), here.clone()).len() as i64
+			if fs::metadata(path, here).len() as i64
 				<= 65536 { small.push((group, path)) }
 		}
-		if fs::exists(f"{out}/{logic}", here.clone()) {
-			fs::remove(f"{out}/{logic}", here.clone(); recursive: true)
+		if fs::exists(f"{out}/{logic}", here) {
+			fs::remove(f"{out}/{logic}", here; recursive: true)
 		}
 		let mut taken = 0
 		for i in 0..<n {
@@ -1628,8 +1628,8 @@ fn solver_sample(args: Vec[String]) throws {
 			if at < 0 || at >= small.len() { break }
 			let (group, path) = small[at].clone()
 			let file = f"{path.split("/").last() ?? ""}"
-			fs::create_dir(f"{out}/{group}", here.clone(); recursive: true)
-			fs::copy(path.clone(), f"{out}/{group}/{file}", here.clone())
+			fs::create_dir(f"{out}/{group}", here; recursive: true)
+			fs::copy(path, f"{out}/{group}/{file}", here)
 			taken += 1
 		}
 		println(f"{out}/{logic}: {taken} of {small.len()} files")
@@ -1731,11 +1731,11 @@ fn solver_one(
 	timeout: i64,
 	instructions: bool,
 ) -> SolverRun throws {
-	if !process::is_operand(path.clone()) { process::exit(2) }
+	if !process::is_operand(path) { process::exit(2) }
 	// The CLIs' own limit is widened with the runner's: under callgrind they
 	// would give up after a tenth of their work.
 	let own = if instructions { timeout * 100 } else { timeout }
-	let (cmd, args) = solver_command(solver.clone(), bin.clone(), exe, path.clone(), own)
+	let (cmd, args) = solver_command(solver, bin, exe, path.clone(), own)
 	let mut run_cmd = cmd.clone()
 	let mut run_args: Vec[String] = []
 	let mut limit = timeout + 5
@@ -1859,7 +1859,7 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	while i < args.len() {
 		let a = args[i].clone()
 		if a == "--timeout" && i + 1 < args.len() {
-			timeout = text::parse_i64(args[i + 1].clone()) ?? 10
+			timeout = text::parse_i64(args[i + 1]) ?? 10
 			i += 2
 			continue
 		}
@@ -1899,13 +1899,13 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut runs: Vec[Vec[SolverRun]] = []
 	let mut disagree: Vec[bool] = []
 	for (group, path) in files {
-		let status = solver_status(fs::read_to_string(path.clone(), fs::Root::Dir(".")))
+		let status = solver_status(fs::read_to_string(path, fs::Root::Dir(".")))
 		let mut row: Vec[SolverRun] = []
 		for k in 0..<solvers.len() {
 			row.push(solver_one(
-				solvers[k].clone(),
-				bin.clone(),
-				exes[k].clone(),
+				solvers[k],
+				bin,
+				exes[k],
 				path.clone(),
 				timeout,
 				instructions,
@@ -1953,7 +1953,7 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 		}
 		println(f"{g}: {at.len()} files, disagree {split}")
 		for k in 0..<solvers.len() {
-			println(f"  {solver_compare_row(solvers[k].clone(), runs.clone(), statuses.clone(), at.clone(), k, timeout)}")
+			println(f"  {solver_compare_row(solvers[k], runs, statuses, at, k, timeout)}")
 		}
 	}
 }
@@ -1968,9 +1968,9 @@ fn main() throws {
 		at += 1
 	}
 	let repo = solver_root()
-	let nikaia = solver_toolchain(repo.clone())
+	let nikaia = solver_toolchain(repo)
 	if command == "--build-in" && rest.len() == 1 {
-		solver_build_in(repo, nikaia, rest[0].clone())
+		solver_build_in(repo, nikaia, rest[0])
 	} else if command == "run" {
 		solver_run(repo, nikaia, rest)
 	} else if command == "gen" {
