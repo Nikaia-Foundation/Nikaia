@@ -5690,7 +5690,7 @@ fn late_single_cuts(late: ref TierLate) -> collections::BTreeSet[i64] {
 }
 
 /// **A function whose every way out makes text of its own views nothing it
-/// is handed** (ADR-094 D1, ADR-282 D7, #3159): `fn once(own: String, args:
+/// is handed** (ADR-094 D1, ADR-text-representation-v1 D7, #3159): `fn once(own: String, args:
 /// String) -> String { return own + args }` lends `own`, and its result is
 /// new text, so a name lent to it stays the caller's own after the call, and
 /// moved into a literal later is moved, not viewed. Only a plain `String`

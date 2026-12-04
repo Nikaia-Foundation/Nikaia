@@ -1421,7 +1421,7 @@ impl CheckState {
             else => return,
         }
         let root = place_clone_root(world, receiver) ?? return
-        // **Not a name that is a view, at a library's parameter** (ADR-282
+        // **Not a name that is a view, at a library's parameter** (ADR-text-representation-v1
         // D27, #3159): `text::escape_control(line.clone())`, `line` a piece a
         // `for` walks, a `trim` or a lent parameter, needs the copy: a
         // library's `String` takes text of its own from a view (`NK1102`).

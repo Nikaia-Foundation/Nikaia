@@ -1,5 +1,5 @@
 // **A name lent to a call whose every way out makes new text stays its own**
-// (ADR-094 D1, ADR-282 D7, #3159): `stamped(own, "a")` lends `own` and hands
+// (ADR-094 D1, ADR-text-representation-v1 D7, #3159): `stamped(own, "a")` lends `own` and hands
 // back text it makes (`+`, `f"…"`), so its result views nothing it is given.
 // `own`, moved afterwards into a list a keeper takes, whether written at the
 // call or bound first, is moved, not a view of itself (`NK1102` and `NK1103`
