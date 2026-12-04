@@ -78,6 +78,19 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
+        if walk.owned_either_arms.contains(&at) {
+            if self.facts.some_tails.contains(&at) || self.facts.wrapped.contains_key(&at) {
+                let (before, after) = if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_around(self.facts.wrapped.get(&at))? };
+                out.push(&before);
+                self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?;
+                out.push(".into()");
+                out.push(&after);
+            } else {
+                self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)?;
+                out.push(".into()");
+            }
+            return Ok(());
+        }
         self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)?;
         if at != walk.uncopied && self.facts.kept_fn_copies.contains(&at) && !self.facts.kept_functions.contains_key(&at) { out.push(".clone()"); }
         Ok(())

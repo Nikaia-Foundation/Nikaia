@@ -131,6 +131,21 @@ impl EmitState {
             out.push(")")
             return
         }
+        // **An arm of both kinds beside owned text is made owned** (#2417),
+        // inside the `Some(…)` of a `String?`.
+        if walk.owned_either_arms.contains(at) {
+            if self.facts.some_tails.contains(at) || self.facts.wrapped.contains_key(at) {
+                let (before, after) = if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else { emit_around(self.facts.wrapped.get(at)) }
+                out.push(before)
+                self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+                out.push(".into()")
+                out.push(after)
+            } else {
+                self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+                out.push(".into()")
+            }
+            return
+        }
         self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
         // **A function value copied from a place shares its closure** (Part
         // I, #1031): the `Kept` stays where it is, and the value is a clone of

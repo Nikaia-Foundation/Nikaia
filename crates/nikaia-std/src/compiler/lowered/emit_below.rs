@@ -166,6 +166,16 @@ impl EmitState {
         }
         true
     }
+    pub(crate) fn note_owned_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) {
+        if call_returns_either(world.words, world.items, function) { return; }
+        let mut leaves: Vec<&Expr> = vec![];
+        emit_choice_leaves(value, &mut leaves);
+        if leaves.len() < 2 { return; }
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if self.either_result(world, leaf) { walk.owned_either_arms.insert(node_key(leaf)); }
+        }
+    }
     pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
     pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field);

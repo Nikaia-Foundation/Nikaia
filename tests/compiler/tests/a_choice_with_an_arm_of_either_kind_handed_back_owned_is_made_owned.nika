@@ -1,0 +1,67 @@
+// A `match` or an `if` handed back as owned text (a published result, one
+// kind, ADR-282 D22), one arm of which is a call that hands back either kind,
+// makes that arm owned (#2417): the `match` forms handed the call's
+// `EitherText` back beside a `Text` arm, a rustc "mismatched types".
+
+pub struct S {
+	raw: String,
+	value: String,
+	k: i64,
+}
+
+fn same(raw: String, b: bool) -> String sync {
+	if b {
+		return raw
+	}
+	let mut out = String()
+	out.push_str("x")
+	return out
+}
+
+pub fn text(s: ref S) -> String sync {
+	return match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+}
+
+pub fn tail(s: ref S) -> String sync {
+	match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+}
+
+pub fn chosen(s: ref S) -> String sync {
+	return if s.k == 0 { same(s.raw, true) } else { s.value.clone() }
+}
+
+pub fn maybe(s: ref S, n: i64) -> String? sync {
+	return match n {
+		0 => same(s.raw, true)
+		1 => null
+		else => s.value.clone()
+	}
+}
+
+fn make(input: String, k: i64) -> S sync {
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let r = input.end()
+	return S { raw: input.between(p, q), value: input.between(q, r), k: k }
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let s = make(input, 0)
+	let t = make(input, 1)
+	println(text(s))
+	println(text(t))
+	println(tail(s))
+	println(tail(t))
+	println(chosen(s))
+	println(chosen(t))
+	println(maybe(s, 0) ?? "none")
+	println(maybe(s, 1) ?? "none")
+	println(maybe(s, 2) ?? "none")
+}

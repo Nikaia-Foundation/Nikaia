@@ -249,6 +249,26 @@ impl EmitState {
         return true
     }
 
+    /// **A choice handed back as owned text makes its arms of both kinds
+    /// owned** (#2417): a published result is one kind (ADR-282 D22), so an
+    /// arm that calls a function of both kinds is copied (`.into()`), as a
+    /// call handed back whole is (#1993); noted in `walk.owned_either_arms`.
+    fn note_owned_either_arms(ref self, world: ref EmitWorld, mut walk: EmitWalk, value: ref Expr, function: ref String) {
+        if call_returns_either(world.words, world.items, function) {
+            return
+        }
+        let mut leaves: Vec[ref Expr] = []
+        emit_choice_leaves(value, leaves)
+        if leaves.len() < 2 {
+            return
+        }
+        for leaf in leaves {
+            if self.either_result(world, leaf) {
+                walk.owned_either_arms.insert(node_key(leaf))
+            }
+        }
+    }
+
     /// Whether a call of both kinds of text, handed back by `function`, is
     /// made owned (#1993): `function`'s own result is owned text, as
     /// `either_back` makes an assignment of one.

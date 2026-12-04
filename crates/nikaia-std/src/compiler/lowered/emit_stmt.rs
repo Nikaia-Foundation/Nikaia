@@ -1633,6 +1633,7 @@ impl EmitState {
             _ => { },
         }
         let is_null = matches!(expr, Expr::LitNull(_));
+        if is_return { self.note_owned_either_arms(world, walk, expr, &scope.function); }
         let either = is_return && call_returns_either(world.words, world.items, &scope.function) && !is_null && !never_a_value(expr) && !self.facts.mixed_choices.contains(&node_key(expr)) && !self.facts.mixed_leaves.contains_key(&node_key(expr)) && !self.note_either_arms(world, walk, expr, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if is_return && self.facts.lent_returns.contains(&at) { out.push("&"); }

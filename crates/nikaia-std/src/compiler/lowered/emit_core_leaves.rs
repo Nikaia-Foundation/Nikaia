@@ -172,6 +172,7 @@ impl EmitState {
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_sites, at)?;
         out.push(&before);
         let is_null = matches!(value, Expr::LitNull(_));
+        self.note_owned_either_arms(world, walk, value, &scope.function);
         let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if self.facts.lent_returns.contains(&at) { out.push("&"); }
@@ -673,7 +674,7 @@ impl EmitState {
         let mut owned = false;
         for leaf in leaves.iter() {
             let leaf = *leaf;
-            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(&node_key(leaf)) || walk.either_arms.contains_key(&node_key(leaf)) { continue; }
+            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(&node_key(leaf)) || walk.either_arms.contains_key(&node_key(leaf)) || walk.owned_either_arms.contains(&node_key(leaf)) { continue; }
             match leaf {
                 Expr::LitNull(_) => { continue; },
                 _ => { },
