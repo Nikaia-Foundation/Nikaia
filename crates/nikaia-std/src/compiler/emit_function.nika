@@ -919,8 +919,14 @@ impl EmitState {
 				// view fields are copies of the parameter's, as `w.clone()`
 				// is: `fn again<'r>(w: &Word<'r>) -> Word<'r>`.
 				let mut source_nested = false
+				// **Text both kinds flow into is read out of the parameter
+				// itself** (#3179): `fn again<'r>(n: &'r Node<'r>) -> Node<'r>`
+				// where `Node.tag` is mixed, since `n.tag.as_deref()` borrows `n`.
+				let mut source_mixed = false
 				if source_at != null {
 					let at = source_at ?? 0
+					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+					source_mixed = emit_holds_mixed_text(world, args[at].ty, seen)
 					if self.carries_a_view(world, args[at].ty)
 						&& self.borrows(world, args[at].ty.name)
 						&& args[at].ty.generics.is_empty() {
@@ -930,6 +936,7 @@ impl EmitState {
 									// the parameter's own text, so it is a borrow
 									// of the parameter (#1341).
 									source_nested = !each.either
+										&& !source_mixed
 										&& (each.name != args[at].ty.name || !emit_holds_a_ref_of_a_type(
 											world,
 											each,
@@ -955,6 +962,7 @@ impl EmitState {
 									match ret_type {
 										each => {
 											source_nested = each.name != element.name
+												&& !source_mixed
 												&& !emit_holds_a_ref_of_a_type(world, each)
 										},
 										null => {},
@@ -999,6 +1007,7 @@ impl EmitState {
 													== emit_text(world, ty.name)
 													&& each.generics.is_empty()
 													&& !each.is_nullable
+													&& (each.is_view || !source_mixed)
 											},
 											null => {},
 										}
@@ -1998,6 +2007,45 @@ fn emit_holds_a_ref_of_a_type(world: ref EmitWorld, ty: ref Type) -> bool {
 	for inner in ty.generics {
 		if emit_holds_a_ref_of_a_type(world, inner) {
 			return true
+		}
+	}
+	return false
+}
+
+/// Whether a type holds text both kinds flow into (ADR-text-representation-v2
+/// D15), in itself, its generics or a field of a struct of this file: a
+/// view read out of such text points into the value that holds it, not into
+/// what the value views (#3179).
+fn emit_holds_mixed_text(
+	world: ref EmitWorld,
+	ty: ref Type,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	if ty.either {
+		return true
+	}
+	for inner in ty.generics {
+		if emit_holds_mixed_text(world, inner, seen) {
+			return true
+		}
+	}
+	let own = world.words.resolve(ty.name)
+	if seen.contains(own) {
+		return false
+	}
+	seen.insert(own.clone())
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				if world.words.resolve(name) == own {
+					for field in fields {
+						if emit_holds_mixed_text(world, field.ty, seen) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
 		}
 	}
 	return false

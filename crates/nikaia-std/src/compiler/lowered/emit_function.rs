@@ -426,11 +426,14 @@ impl EmitState {
                 let mut source_option: Option<i64> = None;
                 if has_borrows && plain_signature && named.len() == 1 && source_at.is_none() { for k in 0..config.len() as i64 { if source_option.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&config, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } && (self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&config, (k) as usize) }.ty) || self.emit_fn_lent_option(&key, k)) { source_option = Some(k); } } }
                 let mut source_nested = false;
+                let mut source_mixed = false;
                 if source_at.is_some() {
                     let at = nikaia_std::index::or(source_at, || 0);
-                    if self.carries_a_view(world, &nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty) && self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty() {
+                    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    source_mixed = emit_holds_mixed_text(world, &nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty, &mut seen);
+                    if self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty() {
                         match ret_type {
-                            Some(each) => { source_nested = !each.either && (each.name != unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name || !emit_holds_a_ref_of_a_type(world, each)); },
+                            Some(each) => { source_nested = !each.either && !source_mixed && (each.name != unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name || !emit_holds_a_ref_of_a_type(world, each)); },
                             None => { },
                         }
                     }
@@ -439,7 +442,7 @@ impl EmitState {
                         let element = (*unsafe { nikaia_std::proven::read(&list.generics, (0) as usize) }).clone();
                         if self.carries_a_view(world, &element) && self.borrows(world, element.name) && element.generics.is_empty() && !element.is_view && !element.is_nullable {
                             match ret_type {
-                                Some(each) => { source_nested = each.name != element.name && !emit_holds_a_ref_of_a_type(world, each); },
+                                Some(each) => { source_nested = each.name != element.name && !source_mixed && !emit_holds_a_ref_of_a_type(world, each); },
                                 None => { },
                             }
                         }
@@ -456,7 +459,7 @@ impl EmitState {
                             let ty = nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.clone();
                             if self.carries_a_view(world, &ty) && self.borrows(world, ty.name) && ty.generics.is_empty() && !ty.is_nullable {
                                 match ret_type {
-                                    Some(each) => { lifted_whole = emit_text(world, each.name) == emit_text(world, ty.name) && each.generics.is_empty() && !each.is_nullable; },
+                                    Some(each) => { lifted_whole = emit_text(world, each.name) == emit_text(world, ty.name) && each.generics.is_empty() && !each.is_nullable && (each.is_view || !source_mixed); },
                                     None => { },
                                 }
                             }
@@ -946,6 +949,24 @@ pub(crate) fn emit_split_root(group: &[i64], at: i64) -> i64 {
 pub(crate) fn emit_holds_a_ref_of_a_type(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
     if ty.is_view && emit_text(world, ty.name) != "String" { return true; }
     for inner in ty.generics.iter() { if emit_holds_a_ref_of_a_type(world, inner) { return true; } }
+    false
+}
+
+pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+    if ty.either { return true; }
+    for inner in ty.generics.iter() { if emit_holds_mixed_text(world, inner, seen) { return true; } }
+    let own = world.words.resolve(ty.name);
+    if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
+    seen.insert(nikaia_std::block::Text::from(own.to_string()));
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, fields, .. } => {
+                let name = *name;
+                if world.words.resolve(name) == own { for field in fields.iter() { if emit_holds_mixed_text(world, &field.ty, seen) { return true; } } }
+            },
+            _ => { },
+        }
+    }
     false
 }
 
