@@ -1,0 +1,9 @@
+error[NK2302]: `again` hands back a view of `n`, which it takes by value, so the data is gone when the call returns.
+   --> tests/a_view_cut_from_a_by_value_parameters_own_field_is_refused.nika:20:2
+    |
+ 20 | 	return Node { tag: resolved(n.tag), n: n.n + 1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `n` is moved into `again` and ends with it; a view of it can't outlive the call.
+    = help: Take it as `ref`, so the view is of the caller's data, or hand back a copy: declare `-> String` and write `.clone()`.
+1 view kept past the call that was given it

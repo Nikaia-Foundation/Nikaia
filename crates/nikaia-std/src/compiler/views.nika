@@ -2588,6 +2588,11 @@ struct ResultSrcFlow {
 	// The names the body grows (`grown_text_of`): a cut bound `mut` to one is
 	// given its text and carries no view (ADR-text-representation-v2 D32, #1589).
 	grown: collections::BTreeSet[String],
+	// The parameters taken by value that hold views (#3178): a source for the
+	// views they hold, but a field of text of their own (or of either kind,
+	// ADR-text-representation-v2 D21) is theirs, and a view of it dies with
+	// the call.
+	held: collections::BTreeSet[String],
 }
 
 fn rsrc_none() -> collections::BTreeSet[String] {
@@ -2670,10 +2675,14 @@ fn rsrc_plain(entries: ref collections::BTreeSet[String]) -> collections::BTreeS
 }
 
 fn rsrc_bare(param: ref String) -> String {
-	if param.starts_with("~") {
-		return (param.strip_prefix("~") ?? "").clone()
-	}
-	return param.clone()
+	let unloosed = param.strip_prefix("~") ?? param
+	return rsrc_unheld(unloosed)
+}
+
+// **A field a parameter holds itself** (`^a`, #3178): read whole it is what
+// `a` is to the ledger; anything cut from it is a view of `a` (`!a`).
+fn rsrc_unheld(param: ref String) -> String {
+	return (param.strip_prefix("^") ?? param).clone()
 }
 
 fn rsrc_loosened(param: ref String) -> String {
@@ -2712,6 +2721,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		places: rsrc_none(),
 		stores: collections::BTreeMap(),
 		grown: rsrc_none(),
+		held: rsrc_none(),
 	}
 }
 
@@ -2967,7 +2977,21 @@ fn rsrc_eval(
 	if rsrc_passes_whole(node) {
 		return reach
 	}
-	return rsrc_derived(reach)
+	return rsrc_derived(reach, rsrc_a_field(node))
+}
+
+// A field read, and a literal that gathers its parts (a struct, a list, a
+// tuple), hand on what they read as it is, a held field (`^a`) too: neither
+// cuts a view out of it (#3178).
+fn rsrc_a_field(node: ref Expr) -> bool {
+	return match node {
+		Expr::Field { .. } => true,
+		Expr::SafeField { .. } => true,
+		Expr::StructLit { .. } => true,
+		Expr::ListLit { .. } => true,
+		Expr::Tuple(_, _) => true,
+		else => false,
+	}
 }
 
 // **A value handed on as it is**: a name, or a choice, block or fallback
@@ -2988,14 +3012,58 @@ fn rsrc_passes_whole(node: ref Expr) -> bool {
 }
 
 // A parameter taken by value and handed on whole (`=a`) becomes a view of it
-// (`!a`) once anything is read out of it.
-fn rsrc_derived(reach: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+// (`!a`) once anything is read out of it; so does a field it holds itself
+// (`^a`, #3178), except where the node hands it on as it is (`a_field`).
+fn rsrc_derived(
+	reach: ref collections::BTreeSet[String],
+	a_field: bool,
+) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
 	for entry in reach {
+		let param = rsrc_param_of(entry)
 		if entry.starts_with("=") {
 			out.insert(f"!{entry.strip_prefix("=") ?? ""}")
+		} else if !a_field && param.starts_with("^") {
+			let path = rsrc_path_of(entry)
+			let owned = f"!{rsrc_unheld(param)}"
+			if path.len() == 0 {
+				out.insert(owned)
+			} else {
+				out.insert(f"{path}:{owned}")
+			}
+		} else if !a_field && param.starts_with("~^") {
+			out.insert(rsrc_bare_held(entry))
 		} else {
 			out.insert(entry.clone())
+		}
+	}
+	return out
+}
+
+// A loose held entry cut from: the loose parameter it was before #3178.
+fn rsrc_bare_held(entry: ref String) -> String {
+	let path = rsrc_path_of(entry)
+	let param = f"~{rsrc_bare(rsrc_param_of(entry))}"
+	if path.len() == 0 {
+		return param
+	}
+	return f"{path}:{param}"
+}
+
+// The entries as the ledger reads them: a held field (`^a`) is `a` (#3178).
+fn rsrc_unheld_all(entries: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+	let mut out = rsrc_none()
+	for entry in entries {
+		let path = rsrc_path_of(entry)
+		let param = rsrc_param_of(entry)
+		let mut plain = rsrc_unheld(param)
+		if param.starts_with("~^") {
+			plain = f"~{rsrc_bare(param)}"
+		}
+		if path.len() == 0 {
+			out.insert(plain)
+		} else {
+			out.insert(f"{path}:{plain}")
 		}
 	}
 	return out
@@ -3334,7 +3402,42 @@ fn rsrc_field(
 	if rsrc_scalar(asked, declared) {
 		return rsrc_none()
 	}
+	// **Text a parameter taken by value holds itself** (#3178): its own
+	// text, or text of either kind (ADR-text-representation-v2 D21), is not
+	// the buffer its views point into, so a view cut from it is a view of
+	// the parameter, which dies with the call (`!a` once cut, NK2302).
+	let held = rsrc_held_param(asked, flow, base)
+	// A mixed field is marked a view as well (`tw_mark`), and `either` says it may own.
+	if held != null
+		&& rsrc_text_or_none(asked, declared)
+		&& (!declared.is_view || declared.either) {
+			let param = held ?? return rsrc_out_of(name, inner)
+			let mut out = rsrc_none()
+			for entry in rsrc_out_of(name, inner) {
+				if entry == param {
+					out.insert(f"^{param}")
+				} else {
+					out.insert(entry.clone())
+				}
+			}
+			return out
+		}
 	return rsrc_out_of(name, inner)
+}
+
+// The parameter `base` names, where it is one taken by value that holds views.
+fn rsrc_held_param(asked: ref Asked, flow: ref ResultSrcFlow, base: ref Expr) -> String? {
+	return match base {
+		Expr::Variable(name, _) => {
+			let named = asked.names.resolve(name)
+			if flow.held.contains(named) && !flow.shadow.contains(named) {
+				named.clone()
+			} else {
+				null
+			}
+		}
+		else => null,
+	}
 }
 
 // The element of a buffer is inside it; the index is only read.
@@ -4253,6 +4356,25 @@ fn rsrc_a_source(
 	return lends_in_own(own, at, [asked.library])
 }
 
+// A source only by the views its type holds: taken by value, not lent, not
+// `mut` (#3178).
+fn rsrc_held_by_value(
+	unit: ref Unit,
+	asked: ref Asked,
+	arg: ref FnArg,
+	contract: ref FnContract?,
+	at: i64,
+) -> bool {
+	if arg.ty.code != null || arg.ty.is_view || arg.mutable {
+		return false
+	}
+	if !names_borrowing(asked.names, arg.ty, unit.borrowing) {
+		return false
+	}
+	let own = contract ?? return true
+	return !lends_in_own(own, at, [asked.library])
+}
+
 fn rsrc_size(flow: ref ResultSrcFlow) -> i64 {
 	let mut total = flow.env.len()
 	for (_, reach) in flow.env {
@@ -4356,10 +4478,14 @@ fn rsrc_function(
 				}
 			}
 			let mut declared: Vec[(winnow_grammar::Symbol, Type)] = []
+			let mut held = rsrc_none()
 			for arg in args {
 				declared.push((arg.name, arg.ty.clone()))
 				if rsrc_a_source(unit, asked, arg, own_contract, position) {
 					sources.push(asked.names.resolve(arg.name).clone())
+					if rsrc_held_by_value(unit, asked, arg, own_contract, position) {
+						held.insert(asked.names.resolve(arg.name).clone())
+					}
 				}
 				position += 1
 			}
@@ -4388,6 +4514,7 @@ fn rsrc_function(
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
+			flow.held = held
 			for source in sources {
 				let mut own = rsrc_none()
 				own.insert(source.clone())
@@ -4433,7 +4560,7 @@ fn rsrc_function(
 			}
 			let mut reach = rsrc_none()
 			for way in flow.ways {
-				rsrc_join(reach, way.reach)
+				rsrc_join(reach, rsrc_unheld_all(way.reach))
 			}
 			// A walk that did not settle says more, never less (D13).
 			if !settled {
