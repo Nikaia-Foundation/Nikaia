@@ -66,8 +66,8 @@ fn cycle_bump(line: String) -> String {
 // and `release.nika` stops on it rather than guess.
 fn cycle_released(dir: String) throws {
     let list = f"{dir}/released.txt"
-    if fs::exists(list.clone(), fs::Root::Dir(".")) || !fs::exists(dir.clone(), fs::Root::Dir(".")) { return }
-    for entry in fs::read_dir(dir.clone(), fs::Root::Dir(".")) {
+    if fs::exists(list, fs::Root::Dir(".")) || !fs::exists(dir, fs::Root::Dir(".")) { return }
+    for entry in fs::read_dir(dir, fs::Root::Dir(".")) {
         if entry.to_text().ends_with(".report.md") { return }
     }
     fs::write(list, fs::Root::Dir("."), "")
@@ -75,7 +75,7 @@ fn cycle_released(dir: String) throws {
 
 fn cycle_owner(dir: String) -> String throws {
     let file = f"{dir}/owner.txt"
-    if !fs::exists(file.clone(), fs::Root::Dir(".")) { return "" }
+    if !fs::exists(file, fs::Root::Dir(".")) { return "" }
     let mut open: Vec[String] = []
     for raw in fs::read_to_string(file, fs::Root::Dir(".")).split("\n") {
         if raw.trim() != "" { open.push(raw.trim().clone()) }
@@ -86,10 +86,10 @@ fn cycle_owner(dir: String) -> String throws {
 
 fn cycle_done(dir: String, n: i64) -> String throws {
     let file = f"{dir}/owner.txt"
-    if !fs::exists(file.clone(), fs::Root::Dir(".")) { return "" }
+    if !fs::exists(file, fs::Root::Dir(".")) { return "" }
     let mut kept: Vec[String] = []
     let mut i: i64 = 0
-    for raw in fs::read_to_string(file.clone(), fs::Root::Dir(".")).split("\n") {
+    for raw in fs::read_to_string(file, fs::Root::Dir(".")).split("\n") {
         if raw.trim() == "" { continue }
         i += 1
         if i != n { kept.push(raw.trim().clone()) }
@@ -109,7 +109,7 @@ fn main() throws {
         if args[i] == "--apply" {
             apply = true
         } else if args[i] == "--done" && i + 1 < args.len() {
-            done = text::parse_i64(args[i + 1].clone()) ?? 0
+            done = text::parse_i64(args[i + 1]) ?? 0
             i += 1
         } else {
             dir = args[i].clone()
@@ -121,26 +121,26 @@ fn main() throws {
         process::exit(2)
     }
     // DIR and the lane's files lie below the working directory.
-    if !path::is_below(dir.clone()) || !process::is_operand(dir) {
+    if !path::is_below(dir) || !process::is_operand(dir) {
         println(f"refused: {dir} is not a relative path below the working directory, or reads as an option")
         process::exit(2)
     }
     if done > 0 { cycle_done(dir.clone(), done) }
-    cycle_released(dir.clone())
+    cycle_released(dir)
     let exe = cycle_exe()
     if exe == "" {
         println("BUILD cargo build --profile fast -p nikaia (first build about 3 min, run it in the background)")
         process::exit(1)
     }
-    let out = process::run(exe.clone(), ["run", "scripts/status.nika", "--", dir.clone()])
+    let out = process::run(exe, ["run", "scripts/status.nika", "--", dir.clone()])
     let lines = out.stdout.trim().split("\n").collect()
     if !out.ok || lines.len() < 3 {
         println("CI unknown (status.nika failed)")
         return
     }
-    let ci = cycle_ci(lines[0].clone())
+    let ci = cycle_ci(lines[0])
     println(ci.clone())
-    let red = cycle_red(lines[0].clone())
+    let red = cycle_red(lines[0])
     if red != "" { println(cycle_cap(red)) }
     let mut batch = lines[1].clone()
     if batch.starts_with("OWNER ") {
@@ -152,7 +152,7 @@ fn main() throws {
         }
     }
     if batch.starts_with("CUT") { println(cycle_cap(batch.clone() + " -> SUPERVISOR")) } else { println(cycle_cap(batch.clone())) }
-    let mut bump = cycle_bump(lines[2].clone())
+    let mut bump = cycle_bump(lines[2])
     if apply && ci.ends_with("green") && !batch.starts_with("NEXT") && bump.starts_with("BUMP pending") {
         let rel = process::run(exe, ["run", "scripts/release.nika", "--", dir.clone()])
         bump = "NO BUMP: release.nika printed nothing"

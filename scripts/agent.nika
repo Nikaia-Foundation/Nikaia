@@ -98,18 +98,18 @@ fn agent_word(word: String) -> String throws {
 // The argument list of `claude`, in the order the brief names; `more` goes
 // into the prompt after the brief's path (the facts and the issues).
 fn agent_args(brief: String, body: String, session: String, more: String) -> Vec[String] throws {
-    let agent = agent_word(agent_front(body.clone(), "agent", "builder"))
+    let agent = agent_word(agent_front(body, "agent", "builder"))
     let mut v: Vec[String] = []
     v.push("-p")
     v.push(f"Read your brief at {brief}{more}")
     v.push("--agent")
     v.push(agent)
     v.push("--model")
-    v.push(agent_word(agent_front(body.clone(), "model", "sonnet")))
+    v.push(agent_word(agent_front(body, "model", "sonnet")))
     v.push("--max-turns")
-    v.push(agent_word(agent_front(body.clone(), "max_turns", "120")))
+    v.push(agent_word(agent_front(body, "max_turns", "120")))
     v.push("--max-budget-usd")
-    v.push(agent_word(agent_front(body.clone(), "budget_usd", "20")))
+    v.push(agent_word(agent_front(body, "budget_usd", "20")))
     v.push("--effort")
     v.push(agent_word(agent_effort(body)))
     v.push("--output-format")
@@ -124,7 +124,7 @@ fn agent_args(brief: String, body: String, session: String, more: String) -> Vec
 // The arguments of a resumed run: those of a fresh one, with `--resume` for
 // `--session-id` and a prompt that says the run was interrupted.
 fn agent_resume_args(brief: String, body: String, session: String) -> Vec[String] throws {
-    let mut v = agent_args(brief.clone(), body, session, "")
+    let mut v = agent_args(brief, body, session, "")
     v[1] = f"Your run of the brief at {brief} was interrupted (a timeout or a killed driver). Check `git log` and `git status` for your own work (commits, changed files), then continue the brief to its report."
     for i in 0..<v.len() { if v[i] == "--session-id" { v[i] = "--resume" } }
     return v
@@ -172,7 +172,7 @@ fn agent_old_env() -> Vec[(String, String)] throws {
 fn agent_report(abs: String) -> String throws {
     let report = f"{abs}.report.md"
     let stem = (abs.strip_suffix(".md") ?? "").clone()
-    if !fs::exists(report.clone(), fs::Root::Dir(".")) && stem != "" { return f"{stem}.report.md" }
+    if !fs::exists(report, fs::Root::Dir(".")) && stem != "" { return f"{stem}.report.md" }
     return report
 }
 
@@ -182,7 +182,7 @@ fn agent_resumable(abs: String, record: String, sum: String) -> String throws {
     let words = record.trim().split(" ").collect()
     if words.len() != 2 || words[1] != sum || words[0] == "" { return "" }
     if fs::exists(agent_report(abs), fs::Root::Dir(".")) { return "" }
-    if !fs::exists(agent_transcript(words[0].clone()), fs::Root::Anywhere) { return "" }
+    if !fs::exists(agent_transcript(words[0]), fs::Root::Anywhere) { return "" }
     return words[0].clone()
 }
 
@@ -258,7 +258,7 @@ fn agent_int(body: String, key: String) -> i64 {
 // Micro-dollars of "12.34": whole * 1_000_000 + the first six decimals.
 fn agent_micro(cost: String) -> i64 throws {
     let parts = cost.trim().split(".").collect()
-    let whole = text::parse_i64(parts[0].clone()) ?? 0
+    let whole = text::parse_i64(parts[0]) ?? 0
     if parts.len() < 2 { return whole * 1000000 }
     let padded = parts[1].clone() + "000000"
     let frac = text::parse_i64(padded.bytes[0..<6].text()) ?? 0
@@ -312,7 +312,7 @@ fn agent_runs_insert(doc: String, row: String) -> String {
 // The headings a brief names for its facts: `facts:` in its frontmatter, or a
 // line `Facts: A, B`; empty without one.
 fn agent_fact_names(body: String) -> Vec[String] {
-    let mut wanted = agent_front(body.clone(), "facts", "")
+    let mut wanted = agent_front(body, "facts", "")
     if wanted == "" {
         for line in body.split("\n") {
             let t = line.trim()
@@ -350,7 +350,7 @@ fn agent_facts_unknown(body: String, facts: String) -> String {
     let lines = facts.split("\n").collect()
     for name in agent_fact_names(body) {
         let mut found = false
-        for line in lines { if agent_fact_level(line, name.clone()) > 0 { found = true } }
+        for line in lines { if agent_fact_level(line, name) > 0 { found = true } }
         if !found { return name }
     }
     return ""
@@ -405,8 +405,8 @@ fn agent_facts(body: String, facts: String, issues: String) -> String {
     let lines = facts.split("\n").collect()
     let mut names: Vec[String] = []
     for line in lines { if agent_fact_level(line, "Core") == 2 { names.push("Core") } }
-    let mut named = agent_fact_names(body.clone())
-    if named.len() == 0 { named = agent_fact_matches(body + "\n" + issues, facts.clone()) }
+    let mut named = agent_fact_names(body)
+    if named.len() == 0 { named = agent_fact_matches(body + "\n" + issues, facts) }
     for name in named { if name != "Core" { names.push(name.clone()) } }
     if names.len() == 0 { return "" }
     let mut out: Vec[String] = ["", "", "# Facts for this brief (Core and the named sections of docs/builder-facts-lookup.md; more on a topic: `nikaia run scripts/syntax.nika -- KEYWORD`)"]
@@ -417,7 +417,7 @@ fn agent_facts(body: String, facts: String, issues: String) -> String {
                 if line.starts_with("# ") || line.starts_with("## ") || (level == 3 && line.starts_with("### ")) { break }
                 out.push(line.clone())
             } else {
-                level = agent_fact_level(line, name.clone())
+                level = agent_fact_level(line, name)
                 if level > 0 {
                     if out[out.len() - 1] != "" { out.push("") }
                     out.push(line.clone())
@@ -431,7 +431,7 @@ fn agent_facts(body: String, facts: String, issues: String) -> String {
 // The issues a brief is about: `issues: 1213, 1238` in its frontmatter, else
 // every `#N` in its title (the first `# ` line).
 fn agent_issue_numbers(body: String) -> Vec[String] {
-    let listed = agent_front(body.clone(), "issues", "")
+    let listed = agent_front(body, "issues", "")
     let mut source = listed.clone()
     if source == "" {
         for line in body.split("\n") {
@@ -518,7 +518,7 @@ fn agent_issues(body: String, repo: String) -> String throws {
             out.push(comments.stdout.trim().clone())
             named_text = named_text + comments.stdout + "\n"
         }
-        let commits = agent_commits(n.clone())
+        let commits = agent_commits(n)
         if commits != "" {
             out.push("")
             out.push(commits)
@@ -560,7 +560,7 @@ fn agent_exe() -> String throws {
 }
 
 fn agent_read(path: String) -> String throws {
-    if !fs::exists(path.clone(), fs::Root::Dir(".")) { return "" }
+    if !fs::exists(path, fs::Root::Dir(".")) { return "" }
     return fs::read_to_string(path, fs::Root::Dir("."))
 }
 
@@ -577,12 +577,12 @@ fn main() throws {
         if args[i] == "--dry-run" { dry = true }
         else if args[i] == "--info" { info = true }
         else if args[i] == "--commits" && i + 1 < args.len() {
-            println(agent_commits(args[i + 1].clone()))
+            println(agent_commits(args[i + 1]))
             return
         }
         else if args[i] == "--named" && i + 1 < args.len() {
             // The numbers a text file names, one per line (the part of #2964 a test can run).
-            println(agent_named_numbers(fs::read_to_string(args[i + 1].clone(), fs::Root::Dir(".")), []).join("\n"))
+            println(agent_named_numbers(fs::read_to_string(args[i + 1], fs::Root::Dir(".")), []).join("\n"))
             return
         }
         else if args[i] == "--dir" && i + 1 < args.len() { dir = args[i + 1].clone(); i += 1 }
@@ -598,7 +598,7 @@ fn main() throws {
     // directory (cycle.nika's NEXT and drive.nika hand the realpath on).
     let here = fs::Root::Dir(".")
     let cwd = fs::canonical(".", here).display()
-    let given = agent_below(cwd.clone(), brief.clone())
+    let given = agent_below(cwd, brief.clone())
     if !path::is_below(given) || !process::is_operand(given) {
         println(f"refused: the brief {brief} is not a path below the working directory, or reads as an option")
         process::exit(2)
@@ -611,45 +611,45 @@ fn main() throws {
         process::exit(2)
     }
     let abs = fs::Root::Dir(cwd).join(given).path().to_text()
-    let text = fs::read_to_string(abs.clone(), here)
+    let text = fs::read_to_string(abs, here)
     if info {
-        println(agent_front(text.clone(), "agent", "builder") + " " + agent_front(text.clone(), "model", "sonnet") + " " + agent_front(text.clone(), "max_turns", "120") + " " + agent_front(text.clone(), "budget_usd", "20") + " " + agent_effort(text))
+        println(agent_front(text, "agent", "builder") + " " + agent_front(text, "model", "sonnet") + " " + agent_front(text, "max_turns", "120") + " " + agent_front(text, "budget_usd", "20") + " " + agent_effort(text))
         return
     }
-    let effort = agent_effort(text.clone())
-    if !agent_effort_ok(effort.clone()) {
+    let effort = agent_effort(text)
+    if !agent_effort_ok(effort) {
         if dry {
             println(f"ESCALATE effort {effort} is not low, medium or high")
             process::exit(2)
         }
-        agent_escalate(dir.clone(), f"effort {effort} in {abs} is not low, medium or high")
+        agent_escalate(dir, f"effort {effort} in {abs} is not low, medium or high")
     }
     let mut wanted: String = ""
     if fs::exists("/proc/sys/kernel/random/uuid", fs::Root::Anywhere) { wanted = fs::read_to_string("/proc/sys/kernel/random/uuid", fs::Root::Anywhere).trim().clone() }
     // Core and the sections of docs/builder-facts-lookup.md the brief names go into its prompt.
     let facts = agent_read("docs/builder-facts.md") + "\n" + agent_read("docs/builder-facts-lookup.md")
-    let unknown = agent_facts_unknown(text.clone(), facts.clone())
+    let unknown = agent_facts_unknown(text, facts)
     if unknown != "" {
         if dry {
             println(f"unknown Facts heading: {unknown}")
             process::exit(2)
         }
-        agent_escalate(dir.clone(), f"unknown Facts heading in {abs}: {unknown}")
+        agent_escalate(dir, f"unknown Facts heading in {abs}: {unknown}")
     }
     // The issues the brief names go into its prompt too, after the facts, which
     // are chosen from them where the brief names no `Facts:` sections.
-    let issues = agent_issues(text.clone(), "Nikaia-Foundation/Nikaia")
-    let mut claude_args = agent_args(abs.clone(), text.clone(), wanted.clone(), agent_facts(text.clone(), facts, issues.clone()) + issues)
+    let issues = agent_issues(text, "Nikaia-Foundation/Nikaia")
+    let mut claude_args = agent_args(abs, text.clone(), wanted, agent_facts(text, facts, issues) + issues)
     let record = f"{abs}.session"
     let sum = process::run("cksum", [abs.clone()]).stdout.trim().split(" ").collect()[0].clone()
-    let mut resumed = agent_resumable(abs.clone(), agent_read(record.clone()), sum.clone())
-    let live = agent_live(agent_read(record.clone()))
+    let mut resumed = agent_resumable(abs, agent_read(record), sum)
+    let live = agent_live(agent_read(record))
     if live != "" {
         println(f"refused: {abs} is still running (pid {live}, its session in {record}); wait for it to end or kill it")
         process::exit(2)
     }
     if dry {
-        if resumed != "" { claude_args = agent_resume_args(abs.clone(), text.clone(), resumed.clone()) }
+        if resumed != "" { claude_args = agent_resume_args(abs, text, resumed) }
         println(claude + " " + claude_args.join(" "))
         return
     }
@@ -658,21 +658,21 @@ fn main() throws {
         process::exit(2)
     }
     let free = text::parse_i64(process::run("sh", ["-c", "df -m --output=avail / | tail -1"]).stdout.trim()) ?? 0
-    if free < 3072 { agent_escalate(dir.clone(), f"less than 3 GB free ({free} MB)") }
+    if free < 3072 { agent_escalate(dir, f"less than 3 GB free ({free} MB)") }
     let today = process::run("date", ["+%F"]).stdout.trim().clone()
     let mut spent = 0
     for line in agent_read(f"{dir}/cost.txt").split("\n") {
         let parts = line.split(" ").collect()
-        if parts.len() == 2 && parts[0] == today { spent += agent_micro(parts[1].clone()) }
+        if parts.len() == 2 && parts[0] == today { spent += agent_micro(parts[1]) }
     }
-    if spent > 1000 * 1000000 { agent_escalate(dir.clone(), f"cost today {spent / 1000000} USD above 1000") }
+    if spent > 1000 * 1000000 { agent_escalate(dir, f"cost today {spent / 1000000} USD above 1000") }
 
     let mut out = process::run("true", [])
     let old_env = agent_old_env()
     if resumed != "" {
-        fs::write(record.clone(), here, f"{resumed} {sum} resumed\n")
-        out = process::run(claude.clone(), agent_resume_args(abs.clone(), text.clone(), resumed.clone()); env: old_env.clone(), within: 150.minutes())
-        if !out.timed_out && agent_json(out.stdout.clone(), "session_id") == "" {
+        fs::write(record, here, f"{resumed} {sum} resumed\n")
+        out = process::run(claude, agent_resume_args(abs, text, resumed); env: old_env.clone(), within: 150.minutes())
+        if !out.timed_out && agent_json(out.stdout, "session_id") == "" {
             println(f"resume of {resumed} failed at once (code {out.code}), starting fresh")
             resumed = ""
         } else {
@@ -680,31 +680,31 @@ fn main() throws {
         }
     }
     if resumed == "" {
-        fs::write(record.clone(), here, f"{wanted} {sum}\n")
-        out = process::run(claude.clone(), claude_args; env: old_env, within: 150.minutes())
+        fs::write(record, here, f"{wanted} {sum}\n")
+        out = process::run(claude, claude_args; env: old_env, within: 150.minutes())
     }
     let json = out.stdout
     fs::write(f"{abs}.run.json", here, json.clone())
-    let cost = agent_json(json.clone(), "total_cost_usd")
-    let session = agent_json(json.clone(), "session_id")
+    let cost = agent_json(json, "total_cost_usd")
+    let session = agent_json(json, "session_id")
     let exe = agent_exe()
     // The JSON's `usage` and `num_turns` cover only the last turn (a run woken
     // by a background task has several): the transcript has every API call.
-    let transcript = agent_transcript(session.clone())
+    let transcript = agent_transcript(session)
     let mut usage: Vec[String] = []
-    if exe != "" && session != "" && fs::exists(transcript.clone(), fs::Root::Anywhere) {
-        for w in process::run(exe.clone(), ["run", "scripts/tokenspeed.nika", "--", "--usage", transcript.clone()]).stdout.trim().split(" ") { usage.push(w.clone()) }
+    if exe != "" && session != "" && fs::exists(transcript, fs::Root::Anywhere) {
+        for w in process::run(exe, ["run", "scripts/tokenspeed.nika", "--", "--usage", transcript.clone()]).stdout.trim().split(" ") { usage.push(w.clone()) }
     }
     if usage.len() != 5 {
-        let t = agent_int(json.clone(), "input_tokens") + agent_int(json.clone(), "output_tokens") + agent_int(json.clone(), "cache_creation_input_tokens") + agent_int(json.clone(), "cache_read_input_tokens")
-        usage = [f"{t}", f"{agent_int(json.clone(), "num_turns")}", f"{agent_int(json.clone(), "cache_read_input_tokens")}", f"{agent_int(json.clone(), "cache_creation_input_tokens")}", f"{agent_int(json.clone(), "output_tokens")}"]
+        let t = agent_int(json, "input_tokens") + agent_int(json, "output_tokens") + agent_int(json, "cache_creation_input_tokens") + agent_int(json, "cache_read_input_tokens")
+        usage = [f"{t}", f"{agent_int(json, "num_turns")}", f"{agent_int(json, "cache_read_input_tokens")}", f"{agent_int(json, "cache_creation_input_tokens")}", f"{agent_int(json, "output_tokens")}"]
     }
     let turns = usage[1]
-    let reason = agent_json(json.clone(), "terminal_reason")
+    let reason = agent_json(json, "terminal_reason")
     let stem = (abs.strip_suffix(".md") ?? "").clone()
-    let report = agent_report(abs.clone())
+    let report = agent_report(abs)
     // A report ends the run: nothing left to resume.
-    if fs::exists(report.clone(), here) { fs::remove(record, here) }
+    if fs::exists(report, here) { fs::remove(record, here) }
     // A run cut off by the time limit prints no JSON: no empty cost line.
     if cost != "" {
         let old_cost = agent_read(f"{dir}/cost.txt")
@@ -718,7 +718,7 @@ fn main() throws {
         for w in usage {
             if process::is_operand(w) { row.push(w.clone()) }
         }
-        if row.len() == 11 { process::run(exe.clone(), row) }
+        if row.len() == 11 { process::run(exe, row) }
     }
     // The debrief: the same session, resumed while its cache is warm, answers
     // what held it up, before any escalation stops this script.
@@ -726,23 +726,23 @@ fn main() throws {
         let asked = process::run(claude, agent_debrief_args(session.clone(), agent_front(text, "model", "sonnet"), effort); within: 10.minutes())
         let mut debrief = f"{abs}.debrief.md"
         if stem != "" { debrief = f"{stem}.debrief.md" }
-        fs::write(debrief, here, agent_result(asked.stdout.clone()) + "\n")
+        fs::write(debrief, here, agent_result(asked.stdout) + "\n")
         // A resumed session's `total_cost_usd` counts the whole session: the
         // debrief costs what it adds to the run's.
-        let more = agent_json(asked.stdout.clone(), "total_cost_usd")
+        let more = agent_json(asked.stdout, "total_cost_usd")
         if more != "" {
             let with_run = agent_read(f"{dir}/cost.txt")
-            let added = agent_usd(agent_micro(more) - agent_micro(cost.clone()))
+            let added = agent_usd(agent_micro(more) - agent_micro(cost))
             fs::write(f"{dir}/cost.txt", here, with_run + f"{today} {added}\n")
         }
     }
-    if out.timed_out { agent_escalate(dir.clone(), "timed out after 150 minutes") }
-    if !out.ok { agent_escalate(dir.clone(), f"claude exited with code {out.code}") }
-    if agent_json(json, "is_error") != "false" { agent_escalate(dir.clone(), "is_error") }
-    if reason != "completed" { agent_escalate(dir.clone(), f"terminal_reason {reason}") }
-    if !fs::exists(report.clone(), here) { agent_escalate(dir.clone(), f"no report {report}") }
-    if session != wanted { agent_escalate(dir.clone(), f"session_id {session} differs from {wanted}") }
-    let gate = agent_gate(report.clone())
+    if out.timed_out { agent_escalate(dir, "timed out after 150 minutes") }
+    if !out.ok { agent_escalate(dir, f"claude exited with code {out.code}") }
+    if agent_json(json, "is_error") != "false" { agent_escalate(dir, "is_error") }
+    if reason != "completed" { agent_escalate(dir, f"terminal_reason {reason}") }
+    if !fs::exists(report, here) { agent_escalate(dir, f"no report {report}") }
+    if session != wanted { agent_escalate(dir, f"session_id {session} differs from {wanted}") }
+    let gate = agent_gate(report)
     let before = agent_read(f"{dir}/RED").trim().clone()
     if gate == "" {
         fs::write(f"{dir}/RED", here, "")
@@ -754,7 +754,7 @@ fn main() throws {
     // id. This only writes the file; the release commit after the driver's push
     // takes it (`release_bump` in scripts/release.nika, #1886), under
     // `--no-bump` a commit of the rows alone (`release.nika --rows`).
-    if exe != "" && fs::exists(transcript.clone(), fs::Root::Anywhere) && fs::exists("docs/tokenspeed.md", fs::Root::Anywhere) {
+    if exe != "" && fs::exists(transcript, fs::Root::Anywhere) && fs::exists("docs/tokenspeed.md", fs::Root::Anywhere) {
         let row = process::run(exe, ["run", "scripts/tokenspeed.nika", "--", "--short", transcript]).stdout.trim().clone()
         if row.starts_with("| ") {
             let doc = fs::read_to_string("docs/tokenspeed.md", fs::Root::Anywhere)
