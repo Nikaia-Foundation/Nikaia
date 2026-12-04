@@ -590,6 +590,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_let<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], ty: Option<&Type>, value: &Expr, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
+        self.note_owned_let_arms(world, walk, value);
         let unmuted = host.given_up_unmuted(at) || self.facts.mut_view_reads.contains_key(&node_key(value));
         let mut mut_word = if mutable && !unmuted { "mut " } else { "" };
         let bound_lambda = names.len() == 1 && shape.is_empty() && emit_arg_is_closure(value);

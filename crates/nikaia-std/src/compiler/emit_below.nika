@@ -269,6 +269,76 @@ impl EmitState {
         }
     }
 
+    /// **A `match` a `let` binds, whose arms are a call of both kinds of
+    /// text and owned text, makes the call's arm owned** (#2417), as a value
+    /// `if`'s is (#1993, `note_owned_either_tails`): the arms agree. A
+    /// `let` of text of both kinds, the `match` put into one by the tier
+    /// pass (`(match …).into_either()`, `into_either_maybe()` for a
+    /// `String?`), wraps each arm instead, as `note_either_arms` does. A
+    /// choice the checker found mixed keeps its own rules (#562).
+    fn note_owned_let_arms(ref self, world: ref EmitWorld, mut walk: EmitWalk, value: ref Expr) {
+        let mut declared = false
+        let mut nullable = false
+        let choice: ref Expr = match value {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let called = emit_text(world, method)
+                if args.len() > 0 || (called != "into_either" && called != "into_either_maybe") {
+                    return
+                }
+                declared = true
+                nullable = called == "into_either_maybe"
+                receiver
+            },
+            else => value,
+        }
+        match choice {
+            Expr::Match { .. } => {},
+            else => return,
+        }
+        if self.facts.mixed_choices.contains(node_key(choice)) {
+            return
+        }
+        let mut leaves: Vec[ref Expr] = []
+        emit_choice_leaves(choice, leaves)
+        let mut either: Vec[i64] = []
+        let mut owned = false
+        for leaf in leaves {
+            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(node_key(leaf)) {
+                continue
+            }
+            match leaf {
+                Expr::LitNull(_) => continue,
+                else => {},
+            }
+            if self.either_result(world, leaf) {
+                either.push(node_key(leaf))
+            } else {
+                owned = true
+            }
+        }
+        if either.len() == 0 {
+            return
+        }
+        if declared {
+            for leaf in leaves {
+                if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(node_key(leaf)) {
+                    continue
+                }
+                match leaf {
+                    Expr::LitNull(_) => continue,
+                    else => {},
+                }
+                walk.either_arms.insert(node_key(leaf), nullable)
+            }
+            return
+        }
+        if owned {
+            for node in either {
+                walk.owned_either_arms.insert(node)
+            }
+        }
+    }
+
     /// Whether a call of both kinds of text, handed back by `function`, is
     /// made owned (#1993): `function`'s own result is owned text, as
     /// `either_back` makes an assignment of one.

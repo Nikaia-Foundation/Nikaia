@@ -807,6 +807,7 @@ impl EmitState {
     /// or a tuple of names, Rust's own pattern (ADR-291).
     fn emit_stmt_let[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, names: ref Vec[winnow_grammar::Symbol], shape: ref Vec[i64], mutable: bool, mut_names: ref Vec[bool], ty: ref Type?, value: ref Expr, span: ref Span, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let at = span.start as i64
+        self.note_owned_let_arms(world, walk, value)
         // **A mutable view of an entry is the `&mut` itself** (#816): the
         // binding is never reassigned, so it takes no `mut`.
         let unmuted = host.given_up_unmuted(at) || self.facts.mut_view_reads.contains_key(node_key(value))

@@ -176,6 +176,58 @@ impl EmitState {
             if self.either_result(world, leaf) { walk.owned_either_arms.insert(node_key(leaf)); }
         }
     }
+    pub(crate) fn note_owned_let_arms(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr) {
+        let mut declared = false;
+        let mut nullable = false;
+        let choice: &Expr = match value {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let called = emit_text(world, method);
+                if !args.is_empty() || called != "into_either" && called != "into_either_maybe" { return; }
+                declared = true;
+                nullable = called == "into_either_maybe";
+                receiver
+            },
+            _ => value,
+        };
+        match choice {
+            Expr::Match { .. } => { },
+            _ => { return; },
+        }
+        if self.facts.mixed_choices.contains(&node_key(choice)) { return; }
+        let mut leaves: Vec<&Expr> = vec![];
+        emit_choice_leaves(choice, &mut leaves);
+        let mut either: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut owned = false;
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(&node_key(leaf)) { continue; }
+            match leaf {
+                Expr::LitNull(_) => { continue; },
+                _ => { },
+            }
+            if self.either_result(world, leaf) { either.push(node_key(leaf)); } else { owned = true; }
+        }
+        if either.is_empty() { return; }
+        if declared {
+            for leaf in leaves.iter() {
+                let leaf = *leaf;
+                if never_a_value(leaf) || self.facts.mixed_leaves.contains_key(&node_key(leaf)) { continue; }
+                match leaf {
+                    Expr::LitNull(_) => { continue; },
+                    _ => { },
+                }
+                walk.either_arms.insert(node_key(leaf), nullable);
+            }
+            return;
+        }
+        if owned {
+            for node in either.iter() {
+                let node = nikaia_std::num::value(node);
+                walk.owned_either_arms.insert(node);
+            }
+        }
+    }
     pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
     pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field);

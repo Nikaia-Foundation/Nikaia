@@ -1,0 +1,82 @@
+// A `match` a `let` binds, one arm of which is a call that hands back either
+// kind of text and another owned text, makes the call's arm owned (#2417),
+// as the `if` form does (#1993): the arms were an `EitherText` beside a
+// `Text`, a rustc "`match` arms have incompatible types".
+
+pub struct S {
+	raw: String,
+	value: String,
+	k: i64,
+}
+
+fn same(raw: String, b: bool) -> String sync {
+	if b {
+		return raw
+	}
+	let mut out = String()
+	out.push_str("x")
+	return out
+}
+
+fn text(s: ref S) -> String sync {
+	let t = match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+	return t
+}
+
+fn typed(s: ref S) -> String sync {
+	let t: String = match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+	return t
+}
+
+pub fn published(s: ref S) -> String sync {
+	let mut t = match s.k {
+		0 => same(s.raw, true)
+		else => s.value.clone()
+	}
+	t.push_str("!")
+	return t
+}
+
+fn maybe(s: ref S, n: i64) -> String? sync {
+	let t: String? = match n {
+		0 => same(s.raw, true)
+		1 => null
+		else => s.value.clone()
+	}
+	return t
+}
+
+fn chosen(s: ref S) -> String sync {
+	let t = if s.k == 0 { same(s.raw, true) } else { s.value.clone() }
+	return t
+}
+
+fn make(input: String, k: i64) -> S sync {
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let r = input.end()
+	return S { raw: input.between(p, q), value: input.between(q, r), k: k }
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let s = make(input, 0)
+	let t = make(input, 1)
+	println(text(s))
+	println(text(t))
+	println(typed(s))
+	println(typed(t))
+	println(published(s))
+	println(published(t))
+	println(chosen(s))
+	println(chosen(t))
+	println(maybe(s, 0) ?? "none")
+	println(maybe(s, 1) ?? "none")
+	println(maybe(s, 2) ?? "none")
+}
