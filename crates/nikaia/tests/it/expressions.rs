@@ -578,8 +578,9 @@ fn rfind_gives_a_match_and_replacen_counts_in_i64() {
     );
 }
 
-/// `split_at` on text takes the `text::Pos` a match gives (ADR-text-positions-v2 D3): it
-/// lowers to `std`'s helper, not to the language below's `usize` method.
+/// `split_at` on text takes the `text::Pos` a match gives (ADR-text-positions-v2 D3): the
+/// position is followed to its own text, so the cut is the slice alone (D8, D9:
+/// `proven::text_cut`/`text_from`), not the language below's `usize` method.
 #[test]
 fn split_at_takes_a_pos() {
     let emitted = emit(
@@ -590,7 +591,8 @@ fn split_at_takes_a_pos() {
          }\n",
     );
     assert!(
-        emitted.contains("nikaia_std::text::split_at(&"),
+        emitted.contains("nikaia_std::proven::text_cut(&")
+            && emitted.contains("nikaia_std::proven::text_from(&"),
         "{emitted}"
     );
 }
