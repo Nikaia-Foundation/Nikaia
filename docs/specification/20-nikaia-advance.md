@@ -797,6 +797,30 @@ for the message where it fails at its own start, in place of the list of what
 its alternatives could have begun with (10.6). `alt # "label"` after one
 alternative names that alternative alone.
 
+**An alternative that is never tried is refused.** The alternatives of a
+rule, and those of a `|` in a group or a built-in's argument, are tried in the
+order written, and the first that matches is taken. An alternative `b` after
+an alternative `a` of the same choice is never tried where `a` takes every
+input `b` could begin, and the grammar is refused with `NK1386`, naming both:
+
+* `a` matches every input: it is made only of elements that cannot fail
+  (`p?`, `p*`, `count(p)`, `here`, `empty`, `""`, a cut), as in
+  `"a"? | "b"`;
+* `a` is the start of `b`: `b` begins with `a`'s elements, element for
+  element as written, labels aside, as in `"a" | "a" "b"` and in two
+  alternatives written alike;
+* as before, except that `a`'s last element is a literal and `b`'s element in
+  its place is a longer literal that begins with it, as in `"<" | "<="`.
+
+An action that fails sends the parse on to the next alternative, as a pattern
+that fails does (10.1), so an `a` whose action can fail hides nothing and is
+not refused. Two elements count as written alike only where nothing but their
+spelling decides what they match: a rule handed values, or one that takes
+types, is never alike another. The check reads the order and nothing else; an
+alternative that no input reaches for a reason it does not see (two rules
+that match the same text under two names) is not refused. The help says what
+to write: the longer alternative first, or the one that always matches last.
+
 **Frames.** `@frame(boundary: "\n")` before a rule says a record can be
 found from any offset by scanning to the boundary, which lets the input be cut
 and parsed in parallel; the compiler checks that no rule reachable from it
