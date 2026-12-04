@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1605] — 2026-12-04
+
+**emit: a view read out of a mixed text field of a `ref` struct parameter borrows the struct, `fn again<'r>(n: &'r Node<'r>) -> Node<'r>` (#3179)**
+- Emitter: a `ref` struct parameter holding text both kinds flow into is borrowed for the result's lifetime where the result views its mixed text (`&'r Node<'r>`), no longer NK1343 (#3179).
+
 ## [0.0.1604] — 2026-12-04
 
 **Builders' changes (#3165, #3178)**
