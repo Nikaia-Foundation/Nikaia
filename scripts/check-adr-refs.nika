@@ -70,7 +70,7 @@ struct Cite {
 
 // The text of ROOT/FILE as Python's text mode reads it: lines end in `\n`.
 fn refs_read(root: fs::Root, file: String) -> String throws {
-	let raw = fs::read(file, root.clone()) catch { return "" }
+	let raw = fs::read(file, root) catch { return "" }
 	return raw.text_lossy().replace("\r\n", "\n").replace("\r", "\n")
 }
 
@@ -84,8 +84,8 @@ fn refs_name_of(file_re: regex::Regex[regex::Dynamic], path: String) -> String {
 fn refs_records(root: fs::Root, dir: String) -> Vec[String] throws {
 	let mut out: Vec[String] = []
 	let here = dir.clone()
-	if !fs::exists(here.clone(), root.clone()) { return out }
-	for entry in fs::read_dir(here, root.clone()) {
+	if !fs::exists(here, root) { return out }
+	for entry in fs::read_dir(here, root) {
 		let text = entry.to_text()
 		let parts = text.split("/").collect()
 		let name = parts[parts.len() - 1]
@@ -126,7 +126,7 @@ fn refs_searched(file: String) -> bool {
 fn refs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 	let mut here: String = "."
 	if dir.len() > 0 { here = dir.clone() }
-	for entry in fs::read_dir(here, root.clone()) {
+	for entry in fs::read_dir(here, root) {
 		let text = entry.to_text()
 		let parts = text.split("/").collect()
 		let name = parts[parts.len() - 1]
@@ -134,7 +134,7 @@ fn refs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 		let mut rel = name.clone()
 		if dir.len() > 0 { rel = f"{dir}/{name}" }
 		if !path::is_below(rel) { continue }
-		if fs::metadata(rel.clone(), root.clone()).is_dir() {
+		if fs::metadata(rel, root).is_dir() {
 			refs_walk(root.clone(), rel, out)
 		} else if refs_searched(rel) {
 			out.push(rel)
@@ -183,14 +183,14 @@ fn refs_headings(
 	// `## 3. Consequences` and `### 4.2 — …` both name a section.
 	let s_find = regex::dynamic("(?m)^#{2,4}\\s+(\\d+(?:\\.\\d+)*)[.\\s]")
 	let s_whole = refs_anchored("#{2,4}\\s+(\\d+(?:\\.\\d+)*)[.\\s]")
-	let mut paths = refs_records(root.clone(), adr_dir())
-	for p in refs_records(root.clone(), archive_dir()) { paths.push(p) }
+	let mut paths = refs_records(root, adr_dir())
+	for p in refs_records(root, archive_dir()) { paths.push(p) }
 	for path in paths {
-		let num = refs_name_of(file_re, path.clone())
+		let num = refs_name_of(file_re, path)
 		if num.len() == 0 { continue }
-		let text = refs_read(root.clone(), path)
+		let text = refs_read(root, path)
 		let mut ds: Vec[String] = []
-		for g in refs_groups(d_find, d_whole, text.clone(), 1) { ds.push(g[0].clone()) }
+		for g in refs_groups(d_find, d_whole, text, 1) { ds.push(g[0].clone()) }
 		let mut secs: Vec[String] = []
 		for g in refs_groups(s_find, s_whole, text, 1) { secs.push(g[0].clone()) }
 		have.insert(num, Offers { ds: ds, secs: secs })
@@ -215,15 +215,15 @@ fn refs_citations(root: fs::Root, files: Vec[String]) -> Vec[Cite] throws {
 	let mut finds: Vec[regex::Regex[regex::Dynamic]] = []
 	let mut wholes: Vec[regex::Regex[regex::Dynamic]] = []
 	for p in patterns {
-		finds.push(regex::dynamic(p.clone()))
+		finds.push(regex::dynamic(p))
 		wholes.push(refs_anchored(p))
 	}
 	let label = regex::dynamic("D\\d+|§[\\d.]+")
 	for file in files {
 		if file.starts_with("docs/briefs/") { continue }
-		let text = refs_read(root.clone(), file.clone())
+		let text = refs_read(root, file)
 		for i in 0..<finds.len() {
-			for g in refs_groups(finds[i], wholes[i], text.clone(), 2) {
+			for g in refs_groups(finds[i], wholes[i], text, 2) {
 				for l in label.find_all(g[1]) {
 					seen.push(Cite {
 						adr: g[0].clone(),
@@ -272,7 +272,7 @@ fn refs_sorted_set(list: Vec[String]) -> Vec[String] {
 // once.
 fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec[String] throws {
 	let mut wrong: Vec[String] = []
-	let index = refs_read(root.clone(), f"{adr_dir()}/README.md")
+	let index = refs_read(root, f"{adr_dir()}/README.md")
 	// Two other tables in the same file open the same way and are **not**
 	// ownership: the reserved table's rows hold a bare number and no link,
 	// and the amendments table's second cell is another ADR rather than
@@ -286,24 +286,24 @@ fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec
 		let n = refs_count(rows, num)
 		if n > 1 { wrong.push(f"ADR-{num}: {n} index rows") }
 	}
-	let archive = refs_read(root.clone(), f"{archive_dir()}/README.md")
+	let archive = refs_read(root, f"{archive_dir()}/README.md")
 	let mut archived: Vec[String] = []
 	for g in refs_rows(archive, false) { archived.push(g[0].clone()) }
 	for num in refs_sorted_set(rows) {
 		if archived.contains(num) { wrong.push(f"ADR-{num}: indexed both as live and as archived") }
 	}
 	let title = regex::dynamic("^#\\s*ADR-(" + name_re() + "):")
-	let live_paths = refs_records(root.clone(), adr_dir())
-	let archive_paths = refs_records(root.clone(), archive_dir())
+	let live_paths = refs_records(root, adr_dir())
+	let archive_paths = refs_records(root, archive_dir())
 	let mut paths = live_paths.clone()
 	for p in archive_paths { paths.push(p.clone()) }
 	for path in paths {
-		let num = refs_name_of(file_re, path.clone())
+		let num = refs_name_of(file_re, path)
 		if num.len() == 0 {
 			wrong.push(f"{path}: not a record name - `adr-<topic>-<n>.md`, one to three lowercase words and a number")
 			continue
 		}
-		let text = refs_read(root.clone(), path.clone())
+		let text = refs_read(root, path)
 		let lines: Vec[String] = text.split("\n").collect()
 		let first = lines[0].trim()
 		let said = title.captures(first)
@@ -372,9 +372,9 @@ fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec
 fn refs_inversions(root: fs::Root) -> Vec[String] throws {
 	let notes = regex::dynamic("(?:docs/)?(?:\\.\\./\\.\\./)?(staging-candidates|handoff|error-corpus|technical_notes|toolchain_architecture|project_status_and_roadmap)\\.md[^\\n]{0,12}§[\\d.]+")
 	let mut found: Vec[String] = []
-	for path in refs_records(root.clone(), adr_dir()) {
+	for path in refs_records(root, adr_dir()) {
 		let mut n = 0
-		for line in refs_read(root.clone(), path.clone()).split("\n") {
+		for line in refs_read(root, path).split("\n") {
 			n += 1
 			if notes.is_match(line) {
 				let shown: String = line.trim().scalars.take(90).collect()
@@ -396,7 +396,7 @@ fn refs_banished(
 	file_re: regex::Regex[regex::Dynamic],
 ) -> Vec[String] throws {
 	let mut archived: Vec[String] = []
-	for p in refs_records(root.clone(), archive_dir()) {
+	for p in refs_records(root, archive_dir()) {
 		let n = refs_name_of(file_re, p)
 		if n.len() > 0 { archived.push(n) }
 	}
@@ -412,7 +412,7 @@ fn refs_banished(
 	for file in files {
 		if file.starts_with("docs/briefs/") || file == "CHANGELOG.md" { continue }
 		let mut n = 0
-		for line in refs_read(root.clone(), file.clone()).split("\n") {
+		for line in refs_read(root, file).split("\n") {
 			n += 1
 			let caps = pattern.captures(line) ?? continue
 			let what = caps.group(1) ?? caps.group(2) ?? continue
@@ -439,7 +439,7 @@ fn refs_unknown(
 		// history: it may quote a name of the scheme as an example.
 		if file.starts_with("docs/briefs/") { continue }
 		let mut n = 0
-		for line in refs_read(root.clone(), file.clone()).split("\n") {
+		for line in refs_read(root, file).split("\n") {
 			n += 1
 			if !line.contains("ADR-") { continue }
 			let pieces: Vec[String] = line.split("ADR-").collect()
@@ -484,11 +484,11 @@ fn main() throws {
 	}
 	let root = fs::Root::Dir(".").join(dir)
 	let file_re = regex::dynamic("adr-(" + name_re() + ")\\.md$")
-	let have = refs_headings(root.clone(), file_re)
+	let have = refs_headings(root, file_re)
 	let mut files: Vec[String] = []
 	refs_walk(root.clone(), "", files)
 	files.sort()
-	let cites = refs_citations(root.clone(), files)
+	let cites = refs_citations(root, files)
 	// Sorted as (record, label, file, reason), each once.
 	let mut bad: Vec[String] = []
 	for c in cites {
@@ -510,9 +510,9 @@ fn main() throws {
 		if why.len() > 0 { bad.push(f"{c.adr}\u{0}{c.label}\u{0}{c.file}\u{0}{why}") }
 	}
 	bad = refs_sorted_set(bad)
-	let inverted = refs_inversions(root.clone())
-	let collided = refs_collisions(root.clone(), file_re)
-	let stale = refs_banished(root.clone(), files, file_re)
+	let inverted = refs_inversions(root)
+	let collided = refs_collisions(root, file_re)
+	let stale = refs_banished(root, files, file_re)
 	let missing = refs_unknown(root, files, have)
 
 	if bad.len() > 0 {

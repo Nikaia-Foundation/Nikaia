@@ -155,14 +155,14 @@ fn rename_searched(file: String) -> bool {
 fn rename_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 	let mut here: String = "."
 	if dir.len() > 0 { here = dir.clone() }
-	for entry in fs::read_dir(here, root.clone()) {
+	for entry in fs::read_dir(here, root) {
 		let parts: Vec[String] = entry.to_text().split("/").collect()
 		let name = parts[parts.len() - 1]
 		if name == ".git" || name == "target" { continue }
 		let mut rel = name.clone()
 		if dir.len() > 0 { rel = f"{dir}/{name}" }
 		if !path::is_below(rel) { continue }
-		if fs::metadata(rel.clone(), root.clone()).is_dir() {
+		if fs::metadata(rel, root).is_dir() {
 			rename_walk(root.clone(), rel, out)
 		} else if rename_searched(rel) {
 			out.push(rel)
@@ -331,7 +331,7 @@ fn main() throws {
 		process::exit(2)
 	}
 	let here = fs::Root::Dir(".")
-	let table = rename_table(fs::read_to_string(table_file, here.clone()))
+	let table = rename_table(fs::read_to_string(table_file, here))
 	if table.len() == 0 { return }
 	let mut names = String()
 	for m in table {
@@ -352,7 +352,7 @@ fn main() throws {
 	let mut listed: Vec[String] = []
 	let mut changed: Vec[String] = []
 	for file in files {
-		let text = fs::read_to_string(file.clone(), base.clone()) catch { continue }
+		let text = fs::read_to_string(file, base) catch { continue }
 		if !found.is_match(text) { continue }
 		let mut out = String()
 		let mut count = 0
@@ -367,7 +367,7 @@ fn main() throws {
 			n += rename_breaks(pieces[i])
 			i += 1
 			let cited = m.text().clone()
-			let now = rename_one(table, file, whole, item, cited.clone())
+			let now = rename_one(table, file, whole, item, cited)
 			if now.starts_with("!") {
 				let why = now.strip_prefix("!") ?? ""
 				let shown = cited.replace("\n", "\\n")
@@ -385,7 +385,7 @@ fn main() throws {
 		if count > 0 {
 			println(f"{file}: {count}")
 			changed.push(file.clone())
-			if !dry { fs::write(file, base.clone(), out) }
+			if !dry { fs::write(file, base, out) }
 		}
 	}
 	for l in listed { println(l) }
@@ -412,7 +412,7 @@ fn rename_follow_up(base: fs::Root, root: String, changed: Vec[String]) -> Vec[S
 				j += 1
 			}
 			let dir = head.join("/src/")
-			if fs::exists(f"{dir}/nikaia.toml", base.clone()) && fs::exists(f"{dir}/nikaia.derived", base.clone()) && !projects.contains(dir) {
+			if fs::exists(f"{dir}/nikaia.toml", base) && fs::exists(f"{dir}/nikaia.derived", base) && !projects.contains(dir) {
 				projects.push(dir)
 			}
 			k += 1
