@@ -35,6 +35,6 @@ fn main() throws {
     println(fs::exists(f"d/{c}", fs::Root::Anywhere))
     let a = arm(asked.clone())
     println(fs::exists(f"d/{a}", fs::Root::Anywhere))
-    let e = echoed(asked.clone())
+    let e = echoed(asked)
     println(fs::exists(f"d/{e}", fs::Root::Anywhere))
 }

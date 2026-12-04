@@ -1,25 +1,27 @@
-dry run: TMP/main.nika:15: NK1350: deleted `.clone()`
-TMP/main.nika:18: NK1350: deleted `.clone()`
+dry run: TMP/main.nika:17: NK1350: deleted `.clone()`
 TMP/main.nika:20: NK1350: deleted `.clone()`
+TMP/main.nika:22: NK1350: deleted `.clone()`
 --- TMP/main.nika
 +++ TMP/main.nika
-@@ -15,1 +15,1 @@
+@@ -17,1 +17,1 @@
 -    let q = p.clone()
 +    let q = p
-@@ -18,1 +18,1 @@
+@@ -20,1 +20,1 @@
 -    println(take(s.clone()))
 +    println(take(s))
-@@ -20,1 +20,1 @@
+@@ -22,1 +22,1 @@
 -    for x in xs.clone() {
 +    for x in xs {
 unchanged after the dry run: true
-fix: TMP/main.nika:15: NK1350: deleted `.clone()`
-TMP/main.nika:18: NK1350: deleted `.clone()`
+fix: TMP/main.nika:17: NK1350: deleted `.clone()`
 TMP/main.nika:20: NK1350: deleted `.clone()`
+TMP/main.nika:22: NK1350: deleted `.clone()`
 struct P { x: i64, y: i64 }
 
 fn take(s: String) -> i64 {
-    return s.len() as i64
+    let mut held: Vec[String] = []
+    held.push(s)
+    return held[0].len() as i64
 }
 
 fn make() -> String {

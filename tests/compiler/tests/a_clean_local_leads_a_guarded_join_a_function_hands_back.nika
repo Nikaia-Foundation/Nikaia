@@ -61,11 +61,11 @@ fn asked(key: String) -> String {
 
 fn main() throws {
     let name = cli::args().nth(1) ?? "abc"
-    let first = home(name.clone())
-    let second = fixed(name.clone())
-    let third = outer(name.clone())
-    let fourth = carried(cli::args().nth(2) ?? "/nikaia-none", name.clone())
-    let fifth = stored(name.clone())
+    let first = home(name)
+    let second = fixed(name)
+    let third = outer(name)
+    let fourth = carried(cli::args().nth(2) ?? "/nikaia-none", name)
+    let fifth = stored(name)
     let sixth = asked(name)
     if cli::args().nth(5) != null {
         process::run(first, [])
