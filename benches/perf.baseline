@@ -44,7 +44,7 @@ nikaia kernels benches/solver-kernels.nika
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
 row check.drive compile 51970703322 2 d8c44855c2fb0047 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 49853705031
+count perf-aarch64 check.drive 43742234068
 row check.gate compile 1361648687 2 681d1bd37f5d6f9c {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1312766100
 row check.game compile 1395570442 2 9b719908c0e8e93d {nikaia} check --bounds benches/game/game.nika
