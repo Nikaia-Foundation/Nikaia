@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1603] — 2026-12-04
+
+**A grammar alternative that is never tried is refused (NK1386) (#3171)**
+- nikaia check refuses an alternative of any grammar choice (a rule's, a group's, a built-in's argument) after one whose action cannot fail and that matches every input, is its start, or is its start but for a shorter last literal, as `"<" | "<="` (Part II 10.8, #3171)
+- Part I 4.4 says what a pattern may look into at a part that holds its own type: one level, not none; deeper and inside an `|` stay NK1193
+
 ## [0.0.1602] — 2026-12-04
 
 **nikaia-std: EitherText becomes a Text directly per kind, a view through Text::from(&str), owned text handed over (ADR-platform-layer-v1) (#3163)**
