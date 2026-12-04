@@ -1,0 +1,14 @@
+bounds in tests/a_range_end_divided_is_read_where_the_loop_is_reached.nika: 2 indexes, 0 proved; 11 operations, 8 proved
+    10  n - i              proved
+    11  t += …             checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    11  chars[10 * k + 4]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    11  10 * k + 4         proved
+    11  10 * k             proved
+    12  i += 5             proved
+    21  n - i              proved
+    22  t += …             checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    22  chars[10 * k + 4]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    22  10 * k + 4         proved
+    22  10 * k             proved
+    23  5 * k + 5          proved
+    23  5 * k              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

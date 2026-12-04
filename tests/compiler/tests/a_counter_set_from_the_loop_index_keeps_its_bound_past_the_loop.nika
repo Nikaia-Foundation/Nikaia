@@ -1,0 +1,34 @@
+/// A counter a `for` sets from its binding keeps its bound past the loop, as
+/// one it moves by `+=` does (ADR-361 D13, #3182): `i = 5 * k + 5` in each
+/// turn of `for k in 0..<groups` leaves `i == 5 * groups`, at most `n`, so
+/// `chars[i - 1]` past the loop is proved, as it is after `i += 5`.
+pub fn flat(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	for k in 0..<groups {
+		i = 5 * k + 5
+	}
+	if i > 0 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+pub fn bumped(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	for k in 0..<groups {
+		i += 5
+	}
+	if i > 0 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 0, 7, 8, 9, 10, 11]
+	println(f"{flat(d)} {bumped(d)}")
+}

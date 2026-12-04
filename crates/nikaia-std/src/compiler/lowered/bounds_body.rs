@@ -11,6 +11,7 @@ pub(crate) enum Ask {
     Assigned,
     Untracked(collections::BTreeSet<String>),
     Follows(String, String),
+    Continues,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -62,6 +63,41 @@ pub(crate) fn follows_only(body: &Block, name: &str, binding: &str, words: &winn
     let mut found = tally();
     tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(binding.to_string())), false, words, &mut found);
     !found.found && !rebinds(body, binding, words)
+}
+
+pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut at: Option<i64> = None;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
+        match &each.node {
+            Stmt::Assign { target, op, .. } => {
+                if op.is_none() && nikaia_std::index::or(variable_text(target, words), || "".into()) == name {
+                    if at.is_some() { return None; }
+                    at = Some(k as i64);
+                }
+            },
+            _ => { },
+        }
+    } } } }
+    let found = match at { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ask = Ask::Follows(nikaia_std::block::Text::from(name.to_string()), String::from("#"));
+    let mut others = tally();
+    let mut continues = tally();
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
+        if (k as i64) == found {
+            match &each.node {
+                Stmt::Assign { value, .. } => { tally_expr(value, &ask, false, words, &mut others); },
+                _ => { },
+            }
+        } else { tally_statement(&each.node, &ask, false, words, &mut others); }
+        if (k as i64) < found {
+            tally_statement(&each.node, &Ask::Continues, false, words, &mut continues);
+            if rebinds_in_statement(&each.node, name, words) { return None; }
+        }
+    } } } }
+    if others.found || continues.count > 0 || rebinds(body, binding, words) { return None; }
+    Some(found)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -215,6 +251,12 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, deferred: bool, words: &wi
             Stmt::While { .. } => { return; },
             _ => { },
         }; },
+        Ask::Continues => { match stmt {
+            Stmt::Continue => { tally.count += 1; },
+            Stmt::For { .. } => { return; },
+            Stmt::While { .. } => { return; },
+            _ => { },
+        }; },
         Ask::Pinned => {
             if deferred {
                 match stmt {
@@ -304,6 +346,10 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             Expr::Continue(_) => { tally.count += 1; },
             _ => { },
         }; },
+        Ask::Continues => { match expr {
+            Expr::Continue(_) => { tally.count += 1; },
+            _ => { },
+        }; },
         Ask::Changes(list, readers) => { match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -377,6 +423,11 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             _ => { },
         }; },
         Ask::Jumps => { match expr {
+            Expr::Closure { .. } => { stops = true; },
+            Expr::Spawn { .. } => { stops = true; },
+            _ => { },
+        }; },
+        Ask::Continues => { match expr {
             Expr::Closure { .. } => { stops = true; },
             Expr::Spawn { .. } => { stops = true; },
             _ => { },

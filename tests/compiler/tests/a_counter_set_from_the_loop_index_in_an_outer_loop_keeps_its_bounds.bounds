@@ -1,0 +1,23 @@
+bounds in tests/a_counter_set_from_the_loop_index_in_an_outer_loop_keeps_its_bounds.nika: 5 indexes, 5 proved; 17 operations, 13 proved
+    12  n - i                 proved
+    15  start + 5 * k         proved
+    15  5 * k                 proved
+    16  chars[j]              proved
+    19  t += …                checked: a counter the loop on line 14 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    19  chars[j + 4]          proved
+    19  j + 4                 proved
+    20  j + 5                 proved
+    25  t += …                checked: a counter the loop on line 14 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    25  chars[i]              proved
+    26  i += 1                proved
+    36  n - i                 proved
+    39  t += …                checked: a counter the loop on line 38 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    39  chars[start + 5 * k]  proved
+    39  start + 5 * k         proved
+    39  5 * k                 proved
+    40  start + 5 * k + 5     proved
+    40  start + 5 * k         proved
+    40  5 * k                 proved
+    45  t += …                checked: a counter the loop on line 38 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    45  chars[i]              proved
+    46  i += 1                proved

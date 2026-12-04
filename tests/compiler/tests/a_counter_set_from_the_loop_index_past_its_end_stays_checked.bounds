@@ -1,0 +1,44 @@
+bounds in tests/a_counter_set_from_the_loop_index_past_its_end_stays_checked.nika: 12 indexes, 5 proved; 31 operations, 30 proved
+    12  5 * k + 6     proved
+    12  5 * k         proved
+    15  chars[i - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    15  i - 1         proved
+    25  5 * k + 6     proved
+    25  5 * k         proved
+    26  chars[0]      proved
+    31  chars[i - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    31  i - 1         proved
+    38  n + 1         proved
+    41  chars[5 * k]  proved
+    41  5 * k         proved
+    44  5 * k + 5     proved
+    44  5 * k         proved
+    46  n + 1         proved
+    47  chars[i - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  i - 1         proved
+    57  chars[5 * k]  proved
+    57  5 * k         proved
+    60  5 * k + 5     proved
+    60  5 * k         proved
+    62  chars[i]      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    67  n + 1         proved
+    70  chars[5 * k]  proved
+    70  5 * k         proved
+    73  5 * k + 5     proved
+    73  5 * k         proved
+    75  n + 1         proved
+    76  chars[i - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    76  i - 1         proved
+    87  t += …        checked: a counter the loop on line 86 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    87  chars[i + 5]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    87  i + 5         proved
+    88  5 * k + 5     proved
+    88  5 * k         proved
+    95  n + 7         proved
+    98  5 * k + 5     proved
+    98  5 * k         proved
+    99  chars[5 * k]  proved
+    99  5 * k         proved
+   103  n + 7         proved
+   104  chars[i - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+   104  i - 1         proved

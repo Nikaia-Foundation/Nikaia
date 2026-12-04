@@ -1,0 +1,112 @@
+/// A counter a `for` sets from its binding is bounded only by what the turns
+/// set and what it was reached with (ADR-361 D13, #3182). Set one past the
+/// group, set before a `break`, reached out of range with a `break` before
+/// the assignment, read at the end, skipped by a `continue`, read a group
+/// ahead of what the turn before set, or set before a `break` and read past
+/// the loop as if a turn had set it: each read stays checked.
+pub fn plus_six(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	for k in 0..<groups {
+		i = 5 * k + 6
+	}
+	if i > 0 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+pub fn set_then_break(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	for k in 0..<groups {
+		i = 5 * k + 6
+		if chars[0] == 0 {
+			break
+		}
+	}
+	if i > 0 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+pub fn break_then_set(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = n + 1
+	let groups = n / 5
+	for k in 0..<groups {
+		if chars[5 * k] == 0 {
+			break
+		}
+		i = 5 * k + 5
+	}
+	if i > 0 && i <= n + 1 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+pub fn read_at_the_end(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	for k in 0..<groups {
+		if chars[5 * k] == 0 {
+			break
+		}
+		i = 5 * k + 5
+	}
+	return chars[i] as i64
+}
+
+pub fn continue_before(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = n + 1
+	let groups = n / 5
+	for k in 0..<groups {
+		if chars[5 * k] == 9 {
+			continue
+		}
+		i = 5 * k + 5
+	}
+	if i > 0 && i <= n + 1 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+pub fn read_a_group_ahead(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = 0
+	let groups = n / 5
+	let mut t = 0
+	for k in 0..<groups {
+		t += chars[i + 5] as i64
+		i = 5 * k + 5
+	}
+	return t
+}
+
+pub fn set_before_break(chars: Vec[u8]) -> i64 {
+	let n = chars.len()
+	let mut i = n + 7
+	let groups = n / 5
+	for k in 0..<groups {
+		i = 5 * k + 5
+		if chars[5 * k] == 0 {
+			break
+		}
+	}
+	if i > 0 && i <= n + 7 {
+		return chars[i - 1] as i64
+	}
+	return 0
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 0, 7, 8, 9, 10, 11]
+	println(f"{plus_six(d)} {set_then_break(d)} {break_then_set(d)} {read_at_the_end(d)} {continue_before(d)} {read_a_group_ahead(d)} {set_before_break(d)}")
+}
