@@ -18,47 +18,47 @@ use std::process
 /// What the walk reads of a package's `nikaia.toml`; the Rust `Manifest` hands
 /// it over.
 pub struct ProjectMembersManifest {
-    /// `[package] name`, where it says one.
-    pub name: String?,
-    /// Every `[dependencies]` key, sorted.
-    pub keys: Vec[String],
-    /// The keys that name a Nikaia package by path, sorted, with the path as
-    /// written (relative to the manifest's own directory).
-    pub paths: Vec[(String, fs::Path)],
-    /// The keys that name a Nikaia package by version, sorted, with the entry
-    /// Cargo is handed for it: its renaming to the crate `nikaia_<key>`
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D23, D24).
-    pub versions: Vec[(String, String)],
-    /// The Rust crates it declares, under the name a call writes them by
-    /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D1).
-    pub foreign: Vec[String],
-    /// Whether it has a `[build]` or a `[build.<target>]` section.
-    pub has_build: bool,
-    /// The directory whose `.nika` files' `use` lines take in an official
-    /// package ([ADR-338](../../../docs/specification/adr/adr-338.md) D3);
-    /// null for the package's `src/`.
-    pub uses_in: fs::Path?,
-    /// **`[package] within = "std"`** (#1976): the package is checked as
-    /// part of `std`.
-    pub within_std: bool,
-    /// **`[package] described`** (#1976), resolved against the manifest's
-    /// directory; null where it names none.
-    pub described: fs::Path?,
-    /// **`[rust-library] root`** as written (ADR-rust-boundary-1 D23): the
-    /// package has Rust of its own, which its Nikaia code calls (D24);
-    /// null where it has none.
-    pub rust_root: String?,
+	/// `[package] name`, where it says one.
+	pub name: String?,
+	/// Every `[dependencies]` key, sorted.
+	pub keys: Vec[String],
+	/// The keys that name a Nikaia package by path, sorted, with the path as
+	/// written (relative to the manifest's own directory).
+	pub paths: Vec[(String, fs::Path)],
+	/// The keys that name a Nikaia package by version, sorted, with the entry
+	/// Cargo is handed for it: its renaming to the crate `nikaia_<key>`
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D23, D24).
+	pub versions: Vec[(String, String)],
+	/// The Rust crates it declares, under the name a call writes them by
+	/// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D1).
+	pub foreign: Vec[String],
+	/// Whether it has a `[build]` or a `[build.<target>]` section.
+	pub has_build: bool,
+	/// The directory whose `.nika` files' `use` lines take in an official
+	/// package ([ADR-338](../../../docs/specification/adr/adr-338.md) D3);
+	/// null for the package's `src/`.
+	pub uses_in: fs::Path?,
+	/// **`[package] within = "std"`** (#1976): the package is checked as
+	/// part of `std`.
+	pub within_std: bool,
+	/// **`[package] described`** (#1976), resolved against the manifest's
+	/// directory; null where it names none.
+	pub described: fs::Path?,
+	/// **`[rust-library] root`** as written (ADR-rust-boundary-1 D23): the
+	/// package has Rust of its own, which its Nikaia code calls (D24);
+	/// null where it has none.
+	pub rust_root: String?,
 }
 
 /// What the walk asks of the compiler.
 pub trait ProjectMembersHost {
-    /// The manifest at `path`; null where it cannot be read or is refused,
-    /// and the host keeps why, in its own words.
-    fn manifest_at(ref self, path: ref fs::Path) -> ProjectMembersManifest? sync
-    /// The directory the toolchain ships its official packages in, one
-    /// directory each under its name
-    /// ([ADR-338](../../../docs/specification/adr/adr-338.md) D2).
-    fn shipped(ref self) -> fs::Path sync
+	/// The manifest at `path`; null where it cannot be read or is refused,
+	/// and the host keeps why, in its own words.
+	fn manifest_at(ref self, path: ref fs::Path) -> ProjectMembersManifest? sync
+	/// The directory the toolchain ships its official packages in, one
+	/// directory each under its name
+	/// ([ADR-338](../../../docs/specification/adr/adr-338.md) D2).
+	fn shipped(ref self) -> fs::Path sync
 }
 
 /// **The official packages, and the version of each this toolchain ships**
@@ -67,7 +67,7 @@ pub trait ProjectMembersHost {
 /// nothing else names takes it in (`project_members_taken_in`); a name joins
 /// the list when its package is under `packages/` with this version.
 fn project_members_official() -> Vec[(String, String)] {
-    return [("db", "0.1.0"), ("json", "0.1.0")]
+	return [("db", "0.1.0"), ("json", "0.1.0")]
 }
 
 /// **The official packages `manifest`'s package takes in by its first `use`**
@@ -77,64 +77,73 @@ fn project_members_official() -> Vec[(String, String)] {
 /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D37) names it, at
 /// the directory the toolchain ships it in. A name that is neither declared
 /// nor listed is left to the `use` line's refusal (`NK1341`).
-fn project_members_taken_in[H: ProjectMembersHost](manifest: ref ProjectMembersManifest, root: ref fs::Path, host: ref H) -> Vec[(String, fs::Path)] {
-    let src = root.join("src")
-    let used = project_members_used(manifest.uses_in ?? src)
-    let mut out: Vec[(String, fs::Path)] = []
-    for (name, _) in project_members_official().iter() {
-        if !used.contains(name) || manifest.keys.contains(name) || manifest.foreign.contains(name) || project_members_holds_sources(src.join(name)) {
-            continue
-        }
-        out.push((name.clone(), host.shipped().join(name)))
-    }
-    return out
+fn project_members_taken_in[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	host: ref H,
+) -> Vec[(String, fs::Path)] {
+	let src = root.join("src")
+	let used = project_members_used(manifest.uses_in ?? src)
+	let mut out: Vec[(String, fs::Path)] = []
+	for (name, _) in project_members_official().iter() {
+		if !used.contains(name)
+			|| manifest.keys.contains(name)
+			|| manifest.foreign.contains(name)
+			|| project_members_holds_sources(src.join(name)) {
+				continue
+			}
+		out.push((name.clone(), host.shipped().join(name)))
+	}
+	return out
 }
 
 /// The package each `use` line of the `.nika` files in `dir` names: the first
 /// word after `use` on a line that starts with it, which is where a `use` is
 /// written (at the top of a file, Part III 13.2).
 fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
-    let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-    let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return out }
-    for name in names.iter() {
-        if (name.extension()?.text_of() ?? "") != "nika" {
-            continue
-        }
-        let text = fs::read_to_string(dir.join(name), fs::Root::Anywhere) catch { continue }
-        for line in text.lines() {
-            let rest = line.strip_prefix("use ") ?? continue
-            let word: String = rest.trim_start().scalars.take_while(fn(c) { c.is_alphanumeric() || c == '_' }).collect()
-            out.insert(word)
-        }
-    }
-    return out
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return out }
+	for name in names.iter() {
+		if (name.extension()?.text_of() ?? "") != "nika" {
+			continue
+		}
+		let text = fs::read_to_string(dir.join(name), fs::Root::Anywhere) catch { continue }
+		for line in text.lines() {
+			let rest = line.strip_prefix("use ") ?? continue
+			let word: String = rest.trim_start().scalars.take_while(fn(c) {
+				c.is_alphanumeric() || c == '_'
+			}).collect()
+			out.insert(word)
+		}
+	}
+	return out
 }
 
 /// Whether `dir` holds `.nika` files: a directory of the project that is a
 /// package of its own (ADR-286 D37).
 fn project_members_holds_sources(dir: ref fs::Path) -> bool {
-    let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return false }
-    return names.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" })
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return false }
+	return names.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" })
 }
 
 /// Why the walk stops.
 pub enum ProjectMembersRefusal {
-    /// A manifest did not read: the host holds the error.
-    Manifest,
-    /// A statement about the program, in the words the compiler reports.
-    Refused(String),
-    /// A directory that could not be read: what was read, and why not.
-    Unreadable { what: String, why: String },
+	/// A manifest did not read: the host holds the error.
+	Manifest,
+	/// A statement about the program, in the words the compiler reports.
+	Refused(String),
+	/// A directory that could not be read: what was read, and why not.
+	Unreadable { what: String, why: String },
 }
 
 impl Error for ProjectMembersRefusal {
-    fn message(ref self) -> String {
-        return match self {
-            ProjectMembersRefusal::Manifest => "a manifest did not read",
-            ProjectMembersRefusal::Refused(why) => why.clone(),
-            ProjectMembersRefusal::Unreadable { what, why } => f"{what}: {why}",
-        }
-    }
+	fn message(ref self) -> String {
+		return match self {
+			ProjectMembersRefusal::Manifest => "a manifest did not read",
+			ProjectMembersRefusal::Refused(why) => why.clone(),
+			ProjectMembersRefusal::Unreadable { what, why } => f"{what}: {why}",
+		}
+	}
 }
 
 /// A package this program depends on: the name a `use` writes, and where it is
@@ -144,23 +153,23 @@ impl Error for ProjectMembersRefusal {
 /// rule 1: a package does not name itself, so two libraries that both want to be
 /// `http` are the consumer's to name apart. `modules.rs` names it `Dependency`.
 pub struct ProjectMembersDependency {
-    pub name: String,
-    /// The package's own directory - the one its `src/` is in.
-    pub root: fs::Path,
-    /// The names **it** may reach - its own manifest keys. Its files are read
-    /// here so that this program's checks know its public surface, and they are
-    /// checked as it would check them
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21): a package
-    /// that depends on a package is a package, not a rule broken.
-    pub reachable: collections::BTreeSet[String],
-    /// How **its** package keys are read in this build: its own word for a
-    /// package, mapped to the one word this build uses for that directory
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D20, and
-    /// `project_members_renames_in` computes it).
-    ///
-    /// Empty for a dependency that depends on nothing, which is most of them,
-    /// and empty for every key it already spells the way this build does.
-    pub renames: collections::BTreeMap[String, String],
+	pub name: String,
+	/// The package's own directory - the one its `src/` is in.
+	pub root: fs::Path,
+	/// The names **it** may reach - its own manifest keys. Its files are read
+	/// here so that this program's checks know its public surface, and they are
+	/// checked as it would check them
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21): a package
+	/// that depends on a package is a package, not a rule broken.
+	pub reachable: collections::BTreeSet[String],
+	/// How **its** package keys are read in this build: its own word for a
+	/// package, mapped to the one word this build uses for that directory
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D20, and
+	/// `project_members_renames_in` computes it).
+	///
+	/// Empty for a dependency that depends on nothing, which is most of them,
+	/// and empty for every key it already spells the way this build does.
+	pub renames: collections::BTreeMap[String, String],
 }
 
 /// **The packages a project depends on by path**
@@ -194,62 +203,83 @@ pub struct ProjectMembersDependency {
 /// **rule 5** is the generated workspace's profile (D4): every Nikaia crate is
 /// named on the program's side of the overflow checks, beside the exception
 /// that turns them off for every foreign package.
-pub fn project_members_packages_of[H: ProjectMembersHost](manifest: ref ProjectMembersManifest, root: ref fs::Path, announce: bool, host: ref H) -> Vec[ProjectMembersDependency] throws {
-    let fetched = project_members_fetched_of(manifest, root, host)
-    return project_members_packages_in(manifest, root, announce, fetched, host)
+pub fn project_members_packages_of[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	announce: bool,
+	host: ref H,
+) -> Vec[ProjectMembersDependency] throws {
+	let fetched = project_members_fetched_of(manifest, root, host)
+	return project_members_packages_in(manifest, root, announce, fetched, host)
 }
 
 /// `project_members_packages_of` with the packages by version already
 /// resolved: `fetched` is `project_members_fetched_of`'s answer for the whole
 /// build, so a package Cargo fetched is read where it landed.
-fn project_members_packages_in[H: ProjectMembersHost](manifest: ref ProjectMembersManifest, root: ref fs::Path, announce: bool, fetched: ref collections::BTreeMap[String, fs::Path], host: ref H) -> Vec[ProjectMembersDependency] throws {
-    let mut out: Vec[ProjectMembersDependency] = []
-    let located = project_members_located(manifest, root, fetched, host)
-    let mut seen: collections::HashMap[fs::Path, String] = collections::HashMap()
+fn project_members_packages_in[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	announce: bool,
+	fetched: ref collections::BTreeMap[String, fs::Path],
+	host: ref H,
+) -> Vec[ProjectMembersDependency] throws {
+	let mut out: Vec[ProjectMembersDependency] = []
+	let located = project_members_located(manifest, root, fetched, host)
+	let mut seen: collections::HashMap[fs::Path, String] = collections::HashMap()
 
-    // **What this build calls each package**, before any of them is read, so
-    // that a package reached twice is renamed to one name rather than to
-    // whichever of the two was resolved first
-    // ([ADR-286](../../docs/specification/adr/adr-286.md) D20).
-    let mut here: collections::HashMap[fs::Path, String] = collections::HashMap()
-    for (name, path) in located.iter() {
-        here.insert(project_members_canonical(root.join(path)), name.clone())
-    }
+	// **What this build calls each package**, before any of them is read, so
+	// that a package reached twice is renamed to one name rather than to
+	// whichever of the two was resolved first
+	// ([ADR-286](../../docs/specification/adr/adr-286.md) D20).
+	let mut here: collections::HashMap[fs::Path, String] = collections::HashMap()
+	for (name, path) in located.iter() {
+		here.insert(project_members_canonical(root.join(path)), name.clone())
+	}
 
-    for (name, path) in located.iter() {
-        let root = project_members_canonical(root.join(path))
+	for (name, path) in located.iter() {
+		let root = project_members_canonical(root.join(path))
 
-        let first = seen.get(root)
-        match first {
-            first => throw ProjectMembersRefusal::Refused(f"`{name}` and `{first}` are the same package: both are {root.display()}.\nThe same path is the same package, so two names for it would be two copies of every type it declares - name it once."),
-            null => {},
-        }
-        seen.insert(root.clone(), name.clone())
+		let first = seen.get(root)
+		match first {
+			first => throw ProjectMembersRefusal::Refused(f"`{name}` and `{first}` are the same package: both are {root.display()}.\nThe same path is the same package, so two names for it would be two copies of every type it declares - name it once."),
+			null => {},
+		}
+		seen.insert(root.clone(), name.clone())
 
-        // **A package's own packages are resolved, not refused**
-        // (ADR-286 D19): it is generated as its own crate, so they are its
-        // dependencies and not ours. Read here only to fail early where one is
-        // not there.
-        let dependency = host.manifest_at(root.join("nikaia.toml")) ?? throw ProjectMembersRefusal::Manifest
-        // `announce`, because this resolution runs more than once per build - the
-        // driver, and the `rustc` wrapper Cargo calls for the build and again for
-        // a run - and a note a reader meets three times reads as three problems.
-        // The driver is the one that reports (ADR-005 D7's shape: the work happens
-        // where it happens, the saying happens once).
-        if announce && dependency.has_build {
-            eprintln(f"note: `{name}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.")
-        }
+		// **A package's own packages are resolved, not refused**
+		// (ADR-286 D19): it is generated as its own crate, so they are its
+		// dependencies and not ours. Read here only to fail early where one is
+		// not there.
+		let dependency = host.manifest_at(root.join("nikaia.toml"))
+			?? throw ProjectMembersRefusal::Manifest
+		// `announce`, because this resolution runs more than once per build - the
+		// driver, and the `rustc` wrapper Cargo calls for the build and again for
+		// a run - and a note a reader meets three times reads as three problems.
+		// The driver is the one that reports (ADR-005 D7's shape: the work happens
+		// where it happens, the saying happens once).
+		if announce && dependency.has_build {
+			eprintln(f"note: `{name}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.")
+		}
 
-        // **Its own keys**, so its `use` lines are read the way its own
-        // build would read them (ADR-286 D21).
-        // A Rust crate among them under the name a call writes it by.
-        let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().map(fn(x) { x.clone() }).collect()
-        reachable.extend(dependency.foreign.clone())
-        // And the official packages it takes in by a `use` (ADR-338 D3).
-        reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) { pair.0.clone() }))
-        out.push(ProjectMembersDependency { name: name.clone(), renames: project_members_renames_in(dependency, root, here, fetched, host), root: root, reachable: reachable })
-    }
-    return out
+		// **Its own keys**, so its `use` lines are read the way its own
+		// build would read them (ADR-286 D21).
+		// A Rust crate among them under the name a call writes it by.
+		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().map(fn(x) {
+			x.clone()
+		}).collect()
+		reachable.extend(dependency.foreign.clone())
+		// And the official packages it takes in by a `use` (ADR-338 D3).
+		reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
+			pair.0.clone()
+		}))
+		out.push(ProjectMembersDependency {
+			name: name.clone(),
+			renames: project_members_renames_in(dependency, root, here, fetched, host),
+			root: root,
+			reachable: reachable,
+		})
+	}
+	return out
 }
 
 /// How a dependency's **own** package names are read in this build
@@ -273,46 +303,53 @@ fn project_members_packages_in[H: ProjectMembersHost](manifest: ref ProjectMembe
 /// One level deep, because one level is what is read: a dependency's own
 /// dependencies are its crate's business (D3), and nothing below it is in this
 /// program's ledger to be renamed.
-fn project_members_renames_in[H: ProjectMembersHost](dependency: ref ProjectMembersManifest, dependency_root: ref fs::Path, here: ref collections::HashMap[fs::Path, String], fetched: ref collections::BTreeMap[String, fs::Path], host: ref H) -> collections::BTreeMap[String, String] throws {
-    let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for (key, path) in project_members_located(dependency, dependency_root, fetched, host).iter() {
-        let at = project_members_canonical(dependency_root.join(path))
-        let canonical: String = match here.get(at) {
-            ours => ours.clone(),
-            null => {
-                let read = host.manifest_at(at.join("nikaia.toml")) ?? throw ProjectMembersRefusal::Manifest
-                read.name ?? key.clone()
-            },
-        }
-        if canonical != key {
-            out.insert(key.clone(), canonical)
-        }
-    }
-    return out
+fn project_members_renames_in[H: ProjectMembersHost](
+	dependency: ref ProjectMembersManifest,
+	dependency_root: ref fs::Path,
+	here: ref collections::HashMap[fs::Path, String],
+	fetched: ref collections::BTreeMap[String, fs::Path],
+	host: ref H,
+) -> collections::BTreeMap[String, String] throws {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (key, path) in project_members_located(dependency, dependency_root, fetched, host).iter() {
+		let at = project_members_canonical(dependency_root.join(path))
+		let canonical: String = match here.get(at) {
+			ours => ours.clone(),
+			null => {
+				let read = host.manifest_at(at.join("nikaia.toml"))
+					?? throw ProjectMembersRefusal::Manifest
+				read.name ?? key.clone()
+			},
+		}
+		if canonical != key {
+			out.insert(key.clone(), canonical)
+		}
+	}
+	return out
 }
 
 /// One package of a build, and everything needed to generate a crate for it
 /// ([ADR-286](../../docs/specification/adr/adr-286.md) D19), but its
 /// manifest, which `project.rs`'s `Member` adds.
 pub struct ProjectMembersMember {
-    /// The Cargo package name - the `[package] name` of its own `nikaia.toml`.
-    /// Its **identity** is `root`; this is what the profile rows and the
-    /// renaming form below name it by.
-    pub name: String,
-    /// The canonical package directory. Two manifest keys resolving here are
-    /// one crate, which is [ADR-286](../../docs/specification/adr/adr-286.md)
-    /// D2 rule 3 holding because Cargo already works that way (D2).
-    pub root: fs::Path,
-    /// The `.nika` file Cargo is told is the crate root. `src/main.nika` where
-    /// there is one; a library needs none, so the first source beside it stands
-    /// in - the wrapper walks up from whatever it is handed, so any file of the
-    /// package finds the same manifest.
-    pub entry: fs::Path,
-    /// Its **own** packages, under its **own** manifest keys.
-    pub dependencies: Vec[ProjectMembersDependency],
-    /// The crate Cargo fetched it as, where it is a package by version
-    /// (`nikaia_<name>`, ADR-286 D25); null for one by path.
-    pub fetched: String?,
+	/// The Cargo package name - the `[package] name` of its own `nikaia.toml`.
+	/// Its **identity** is `root`; this is what the profile rows and the
+	/// renaming form below name it by.
+	pub name: String,
+	/// The canonical package directory. Two manifest keys resolving here are
+	/// one crate, which is [ADR-286](../../docs/specification/adr/adr-286.md)
+	/// D2 rule 3 holding because Cargo already works that way (D2).
+	pub root: fs::Path,
+	/// The `.nika` file Cargo is told is the crate root. `src/main.nika` where
+	/// there is one; a library needs none, so the first source beside it stands
+	/// in - the wrapper walks up from whatever it is handed, so any file of the
+	/// package finds the same manifest.
+	pub entry: fs::Path,
+	/// Its **own** packages, under its **own** manifest keys.
+	pub dependencies: Vec[ProjectMembersDependency],
+	/// The crate Cargo fetched it as, where it is a package by version
+	/// (`nikaia_<name>`, ADR-286 D25); null for one by path.
+	pub fetched: String?,
 }
 
 /// The members in an order where every package comes after the packages it
@@ -330,39 +367,43 @@ pub struct ProjectMembersMember {
 /// the wrong thing. What comes out is every member exactly once either way,
 /// which is what the caller needs of it.
 fn project_members_dependencies_first(members: ref Vec[ProjectMembersMember]) -> Vec[i64] {
-    let at_of: collections::HashMap[fs::Path, i64] = (0..<members.len()).map(fn(at) { (members[at].root.clone(), at) }).collect()
+	let at_of: collections::HashMap[fs::Path, i64] = (0..<members.len()).map(fn(at) {
+		(members[at].root.clone(), at)
+	}).collect()
 
-    // `needs[at]` is what `at` waits for.
-    let needs: Vec[collections::BTreeSet[i64]] = members.iter().map(fn(m) {
-        let wanted: collections::BTreeSet[i64] = m.dependencies.iter().filter_map(fn(d) { at_of.get(project_members_canonical(d.root)) }).collect()
-        wanted
-    }).collect()
+	// `needs[at]` is what `at` waits for.
+	let needs: Vec[collections::BTreeSet[i64]] = members.iter().map(fn(m) {
+		let wanted: collections::BTreeSet[i64] = m.dependencies.iter().filter_map(fn(d) {
+			at_of.get(project_members_canonical(d.root))
+		}).collect()
+		wanted
+	}).collect()
 
-    let mut left: Vec[i64] = needs.iter().map(fn(n) { n.len() }).collect()
-    // Ready in `members_of`'s order, so the result is a function of the source
-    // tree and not of a set's iteration (Part III 13.5).
-    let mut ready: Vec[i64] = (0..<members.len()).filter(fn(at) { left[at] == 0 }).collect()
-    let mut out: Vec[i64] = []
+	let mut left: Vec[i64] = needs.iter().map(fn(n) { n.len() }).collect()
+	// Ready in `members_of`'s order, so the result is a function of the source
+	// tree and not of a set's iteration (Part III 13.5).
+	let mut ready: Vec[i64] = (0..<members.len()).filter(fn(at) { left[at] == 0 }).collect()
+	let mut out: Vec[i64] = []
 
-    while !ready.is_empty() {
-        let at = ready.remove(0)
-        out.push(at)
-        for other in 0..<needs.len() {
-            if needs[other].contains(at) {
-                left[other] -= 1
-                if left[other] == 0 {
-                    ready.push(other)
-                }
-            }
-        }
-    }
+	while !ready.is_empty() {
+		let at = ready.remove(0)
+		out.push(at)
+		for other in 0..<needs.len() {
+			if needs[other].contains(at) {
+				left[other] -= 1
+				if left[other] == 0 {
+					ready.push(other)
+				}
+			}
+		}
+	}
 
-    // A cycle leaves members unplaced. They go on the end in the order they
-    // came, so every member is lowered exactly once and the refusal that is
-    // really about this arrives from where it belongs.
-    let unplaced: Vec[i64] = (0..<members.len()).filter(fn(at) { !out.contains(at) }).collect()
-    out.extend(unplaced)
-    return out
+	// A cycle leaves members unplaced. They go on the end in the order they
+	// came, so every member is lowered exactly once and the refusal that is
+	// really about this arrives from where it belongs.
+	let unplaced: Vec[i64] = (0..<members.len()).filter(fn(at) { !out.contains(at) }).collect()
+	out.extend(unplaced)
+	return out
 }
 
 /// Every package of this build, the entry first
@@ -372,78 +413,107 @@ fn project_members_dependencies_first(members: ref Vec[ProjectMembersMember]) ->
 /// the same on every machine. A package already seen is the same crate: the key
 /// under which it was reached is the *depending* crate's business (D2), and
 /// nothing here is named by it.
-pub fn project_members_members_of[H: ProjectMembersHost](entry_manifest: ref ProjectMembersManifest, entry_root: ref fs::Path, host: ref H) -> Vec[ProjectMembersMember] throws {
-    let mut out: Vec[ProjectMembersMember] = []
-    let mut seen: collections::HashMap[fs::Path, i64] = collections::HashMap()
-    let mut queue: Vec[(ProjectMembersManifest, fs::Path)] = [(entry_manifest.clone(), project_members_canonical(entry_root))]
-    // One resolution for the whole build (ADR-286 D27), from the entry.
-    let fetched = project_members_fetched_of(entry_manifest, entry_root, host)
+pub fn project_members_members_of[H: ProjectMembersHost](
+	entry_manifest: ref ProjectMembersManifest,
+	entry_root: ref fs::Path,
+	host: ref H,
+) -> Vec[ProjectMembersMember] throws {
+	let mut out: Vec[ProjectMembersMember] = []
+	let mut seen: collections::HashMap[fs::Path, i64] = collections::HashMap()
+	let mut queue: Vec[(ProjectMembersManifest, fs::Path)] = [(
+		entry_manifest.clone(),
+		project_members_canonical(entry_root),
+	)]
+	// One resolution for the whole build (ADR-286 D27), from the entry.
+	let fetched = project_members_fetched_of(entry_manifest, entry_root, host)
 
-    while !queue.is_empty() {
-        let (manifest, root) = queue.remove(0)
-        if seen.contains_key(root) {
-            continue
-        }
+	while !queue.is_empty() {
+		let (manifest, root) = queue.remove(0)
+		if seen.contains_key(root) {
+			continue
+		}
 
-        let name: String = manifest.name?.clone() ?? throw ProjectMembersRefusal::Refused(f"{root.display()}/nikaia.toml has no `[package] name`. Add one: every package needs a name.")
+		let name: String = manifest.name?.clone()
+			?? throw ProjectMembersRefusal::Refused(f"{root.display()}/nikaia.toml has no `[package] name`. Add one: every package needs a name.")
 
-        // A crate name is a package's identity in the generated workspace, and
-        // two of them would be two answers to which crate the profile rows and
-        // the renaming form below mean. The canonical path is the identity, so
-        // this is only ever two *different* packages wanting one name.
-        let first = out.iter().find(fn(m) { m.name == name })
-        match first {
-            first => throw ProjectMembersRefusal::Refused(f"Two packages are both called `{name}`: {first.root.display()} and {root.display()}.\nGive one of them another `[package] name`. The name a `use` line writes is set in `[dependencies]` and doesn't have to change."),
-            null => {},
-        }
+		// A crate name is a package's identity in the generated workspace, and
+		// two of them would be two answers to which crate the profile rows and
+		// the renaming form below mean. The canonical path is the identity, so
+		// this is only ever two *different* packages wanting one name.
+		let first = out.iter().find(fn(m) { m.name == name })
+		match first {
+			first => throw ProjectMembersRefusal::Refused(f"Two packages are both called `{name}`: {first.root.display()} and {root.display()}.\nGive one of them another `[package] name`. The name a `use` line writes is set in `[dependencies]` and doesn't have to change."),
+			null => {},
+		}
 
-        // Announced only for the entry: this walk reads every manifest of the
-        // build, and a note about an ignored `[build]` is about the package
-        // that carries it, said once.
-        let dependencies = project_members_packages_in(manifest, root, out.is_empty(), fetched, host)
-        for dependency in dependencies.iter() {
-            let manifest = host.manifest_at(dependency.root.join("nikaia.toml")) ?? throw ProjectMembersRefusal::Manifest
-            queue.push((manifest, project_members_canonical(dependency.root)))
-        }
+		// Announced only for the entry: this walk reads every manifest of the
+		// build, and a note about an ignored `[build]` is about the package
+		// that carries it, said once.
+		let dependencies = project_members_packages_in(
+			manifest,
+			root,
+			out.is_empty(),
+			fetched,
+			host,
+		)
+		for dependency in dependencies.iter() {
+			let manifest = host.manifest_at(dependency.root.join("nikaia.toml"))
+				?? throw ProjectMembersRefusal::Manifest
+			queue.push((manifest, project_members_canonical(dependency.root)))
+		}
 
-        seen.insert(root.clone(), out.len())
-        let found_as: String? = fetched.iter().find(fn(pair) { project_members_canonical(pair.1) == root })?.0?.clone()
-        out.push(ProjectMembersMember { name: name, entry: project_members_crate_root_of(root), root: root, dependencies: dependencies, fetched: found_as })
-    }
-    return out
+		seen.insert(root.clone(), out.len())
+		let found_as: String? = fetched.iter().find(fn(pair) {
+			project_members_canonical(pair.1) == root
+		})?.0?.clone()
+		out.push(ProjectMembersMember {
+			name: name,
+			entry: project_members_crate_root_of(root),
+			root: root,
+			dependencies: dependencies,
+			fetched: found_as,
+		})
+	}
+	return out
 }
 
 /// The variable a build hands Cargo's `rustc` wrapper where each package by
 /// version landed, one `crate=directory` line each, so the wrapper reads the
 /// driver's resolution rather than asking Cargo again from inside its build.
 fn project_members_fetched_variable() -> String {
-    return "NIKAIA_FETCHED"
+	return "NIKAIA_FETCHED"
 }
 
 /// `members`' packages by version, as `project_members_fetched_variable()` carries them.
 fn project_members_fetched_text(members: ref Vec[ProjectMembersMember]) -> String {
-    let lines: Vec[String] = members.iter().filter_map(fn(m) {
-        let named = m.fetched ?? return null
-        f"{named}={m.root.display()}"
-    }).collect()
-    return lines.join("\n")
+	let lines: Vec[String] = members.iter().filter_map(fn(m) {
+		let named = m.fetched ?? return null
+		f"{named}={m.root.display()}"
+	}).collect()
+	return lines.join("\n")
 }
 
 /// **Every package `manifest` depends on, and where it is**: its packages by
 /// path as written, and each package by version at the directory Cargo put
 /// the crate `nikaia_<key>` in, refused where that crate is not a Nikaia
 /// package ([ADR-286](../../docs/specification/adr/adr-286.md) D25, D26).
-fn project_members_located[H: ProjectMembersHost](manifest: ref ProjectMembersManifest, root: ref fs::Path, fetched: ref collections::BTreeMap[String, fs::Path], host: ref H) -> Vec[(String, fs::Path)] throws {
-    let mut out: Vec[(String, fs::Path)] = manifest.paths.clone()
-    out.extend(project_members_taken_in(manifest, root, host))
-    for (key, entry) in manifest.versions.iter() {
-        let named = f"nikaia_{key}"
-        let at = fetched.get(named) ?? throw ProjectMembersRefusal::Refused(f"`{key}` is a Nikaia package by version, and Cargo found no crate `{named}` for it in {root.display()}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{named}` there.")
-        project_members_a_nikaia_package(key, named, at)
-        out.push((key.clone(), at.clone()))
-    }
-    out.sort()
-    return out
+fn project_members_located[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	fetched: ref collections::BTreeMap[String, fs::Path],
+	host: ref H,
+) -> Vec[(String, fs::Path)] throws {
+	let mut out: Vec[(String, fs::Path)] = manifest.paths.clone()
+	out.extend(project_members_taken_in(manifest, root, host))
+	for (key, entry) in manifest.versions.iter() {
+		let named = f"nikaia_{key}"
+		let at = fetched.get(named)
+			?? throw ProjectMembersRefusal::Refused(f"`{key}` is a Nikaia package by version, and Cargo found no crate `{named}` for it in {root.display()}/nikaia.toml's resolution.\nA package's own packages by version are found through its published `Cargo.toml`: it has to name `{named}` there.")
+		project_members_a_nikaia_package(key, named, at)
+		out.push((key.clone(), at.clone()))
+	}
+	out.sort()
+	return out
 }
 
 /// **A crate under the prefix is believed only with what makes it a package**
@@ -451,22 +521,22 @@ fn project_members_located[H: ProjectMembersHost](manifest: ref ProjectMembersMa
 /// `.nika` sources in `src/` and `nikaia.contracts`. `nikaia_` is a
 /// convention crates.io does not enforce, so the crate is refused by name.
 fn project_members_a_nikaia_package(key: ref String, named: ref String, at: ref fs::Path) throws {
-    let mut missing: Vec[String] = []
-    if !project_tests_is_file(at.join("nikaia.toml")) {
-        missing.push("no `nikaia.toml`")
-    }
-    let sources = fs::read_dir(at.join("src"), fs::Root::Anywhere) catch { [] }
-    if !sources.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" }) {
-        missing.push("no `.nika` sources in `src/`")
-    }
-    if !project_tests_is_file(at.join("nikaia.contracts")) {
-        missing.push("no `nikaia.contracts`")
-    }
-    if missing.is_empty() {
-        return
-    }
-    let said = missing.join(", ")
-    throw ProjectMembersRefusal::Refused(f"`{named}`, the crate Cargo found for `{key}`, is not a Nikaia package: it has {said} ({at.display()}).\nA Nikaia package on crates.io carries its `nikaia.toml`, its `src/*.nika` and its `nikaia.contracts`. Depend on another version, or on the package by path.")
+	let mut missing: Vec[String] = []
+	if !project_tests_is_file(at.join("nikaia.toml")) {
+		missing.push("no `nikaia.toml`")
+	}
+	let sources = fs::read_dir(at.join("src"), fs::Root::Anywhere) catch { [] }
+	if !sources.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" }) {
+		missing.push("no `.nika` sources in `src/`")
+	}
+	if !project_tests_is_file(at.join("nikaia.contracts")) {
+		missing.push("no `nikaia.contracts`")
+	}
+	if missing.is_empty() {
+		return
+	}
+	let said = missing.join(", ")
+	throw ProjectMembersRefusal::Refused(f"`{named}`, the crate Cargo found for `{key}`, is not a Nikaia package: it has {said} ({at.display()}).\nA Nikaia package on crates.io carries its `nikaia.toml`, its `src/*.nika` and its `nikaia.contracts`. Depend on another version, or on the package by path.")
 }
 
 /// **Where each Nikaia package by version landed** (ADR-286 D24, D25): the
@@ -480,93 +550,127 @@ fn project_members_a_nikaia_package(key: ref String, named: ref String, at: ref 
 /// resolved is the one the next build reads. With nothing by version, no
 /// Cargo runs. Under a build, the `rustc` wrapper is handed the answer in
 /// `project_members_fetched_variable()` instead.
-fn project_members_fetched_of[H: ProjectMembersHost](manifest: ref ProjectMembersManifest, root: ref fs::Path, host: ref H) -> collections::BTreeMap[String, fs::Path] throws {
-    let mut out: collections::BTreeMap[String, fs::Path] = collections::BTreeMap()
-    match env::var(project_members_fetched_variable()) {
-        null => {},
-        handed => {
-            for line in handed.lines() {
-                let parts: Vec[String] = line.splitn(2, "=").collect()
-                if parts.len() == 2 {
-                    out.insert(parts[0].clone(), cargo_json_path(parts[1].clone()))
-                }
-            }
-            return out
-        },
-    }
+fn project_members_fetched_of[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	host: ref H,
+) -> collections::BTreeMap[String, fs::Path] throws {
+	let mut out: collections::BTreeMap[String, fs::Path] = collections::BTreeMap()
+	match env::var(project_members_fetched_variable()) {
+		null => {},
+		handed => {
+			for line in handed.lines() {
+				let parts: Vec[String] = line.splitn(2, "=").collect()
+				if parts.len() == 2 {
+					out.insert(parts[0].clone(), cargo_json_path(parts[1].clone()))
+				}
+			}
+			return out
+		},
+	}
 
-    // The entries by version over the packages reached by path.
-    let mut entries: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
-    let mut queue: Vec[(ProjectMembersManifest, fs::Path)] = [(manifest.clone(), project_members_canonical(root))]
-    while !queue.is_empty() {
-        let (read, at) = queue.remove(0)
-        if seen.contains(at) {
-            continue
-        }
-        seen.insert(at.clone())
-        for (_, entry) in read.versions.iter() {
-            entries.insert(entry.clone())
-        }
-        for (_, path) in read.paths.iter() {
-            let dir = project_members_canonical(at.join(path))
-            let below = host.manifest_at(dir.join("nikaia.toml")) ?? throw ProjectMembersRefusal::Manifest
-            queue.push((below, dir))
-        }
-    }
-    if entries.is_empty() {
-        return out
-    }
+	// The entries by version over the packages reached by path.
+	let mut entries: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
+	let mut queue: Vec[(ProjectMembersManifest, fs::Path)] = [(
+		manifest.clone(),
+		project_members_canonical(root),
+	)]
+	while !queue.is_empty() {
+		let (read, at) = queue.remove(0)
+		if seen.contains(at) {
+			continue
+		}
+		seen.insert(at.clone())
+		for (_, entry) in read.versions.iter() {
+			entries.insert(entry.clone())
+		}
+		for (_, path) in read.paths.iter() {
+			let dir = project_members_canonical(at.join(path))
+			let below = host.manifest_at(dir.join("nikaia.toml"))
+				?? throw ProjectMembersRefusal::Manifest
+			queue.push((below, dir))
+		}
+	}
+	if entries.is_empty() {
+		return out
+	}
 
-    let dir = root.join("target").join("nikaia").join("resolve")
-    fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { throw ProjectMembersRefusal::Unreadable { what: f"cannot make {dir.display()}", why: f"{error}" } }
-    let cargo_toml = dir.join("Cargo.toml")
-    let mut text = "# Written by `nikaia` to find the packages by version (ADR-286 D24); never built.\n[package]\nname = \"nikaia-resolve\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
-    let mut at = 0
-    for entry in entries.iter() {
-        text = f"{text}p{at} = {entry}\n"
-        at += 1
-    }
-    project_members_write(cargo_toml, text)
-    project_members_write(dir.join("lib.rs"), "")
-    let cargo = env::var("CARGO") ?? "cargo"
-    let said = process::run(cargo, ["metadata", "--format-version", "1", "--manifest-path", cargo_toml.display()]; dir: root.display()) catch { throw ProjectMembersRefusal::Refused(f"Running Cargo to find the packages by version failed: {error}") }
-    if !said.ok {
-        throw ProjectMembersRefusal::Refused(f"Cargo could not find the packages by version in {root.display()}/nikaia.toml:\n{said.stderr.trim()}")
-    }
-    let metadata = json::parse(said.stdout) catch { throw ProjectMembersRefusal::Refused(f"`cargo metadata` wrote something that is not JSON: {error}") }
-    let whole: json::Value? = metadata
-    for package in cargo_json_items(cargo_json_member(whole, "packages")).iter() {
-        let one: json::Value? = package.clone()
-        let named = cargo_json_text(cargo_json_member(one, "name")) ?? continue
-        if !named.starts_with("nikaia_") {
-            continue
-        }
-        let manifest_path = cargo_json_path(cargo_json_text(cargo_json_member(one, "manifest_path")) ?? continue)
-        let landed = manifest_path.parent() ?? continue
-        match out.get(named) {
-            null => {},
-            first => throw ProjectMembersRefusal::Refused(f"Cargo found two versions of `{named}`, at {first.display()} and {landed.display()}.\nA package is one crate in a build: ask for versions of it that one version satisfies."),
-        }
-        out.insert(named, landed)
-    }
-    return out
+	let dir = root.join("target").join("nikaia").join("resolve")
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch {
+		throw ProjectMembersRefusal::Unreadable {
+			what: f"cannot make {dir.display()}",
+			why: f"{error}",
+		}
+	}
+	let cargo_toml = dir.join("Cargo.toml")
+	let mut text = "# Written by `nikaia` to find the packages by version (ADR-286 D24); never built.\n[package]\nname = \"nikaia-resolve\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
+	let mut at = 0
+	for entry in entries.iter() {
+		text = f"{text}p{at} = {entry}\n"
+		at += 1
+	}
+	project_members_write(cargo_toml, text)
+	project_members_write(dir.join("lib.rs"), "")
+	let cargo = env::var("CARGO") ?? "cargo"
+	let said = process::run(
+		cargo,
+		[
+			"metadata",
+			"--format-version",
+			"1",
+			"--manifest-path",
+			cargo_toml.display(),
+		]; dir: root.display(),
+	) catch {
+		throw ProjectMembersRefusal::Refused(f"Running Cargo to find the packages by version failed: {error}")
+	}
+	if !said.ok {
+		throw ProjectMembersRefusal::Refused(f"Cargo could not find the packages by version in {root.display()}/nikaia.toml:\n{said.stderr.trim()}")
+	}
+	let metadata = json::parse(said.stdout) catch {
+		throw ProjectMembersRefusal::Refused(f"`cargo metadata` wrote something that is not JSON: {error}")
+	}
+	let whole: json::Value? = metadata
+	for package in cargo_json_items(cargo_json_member(whole, "packages")).iter() {
+		let one: json::Value? = package.clone()
+		let named = cargo_json_text(cargo_json_member(one, "name")) ?? continue
+		if !named.starts_with("nikaia_") {
+			continue
+		}
+		let manifest_path = cargo_json_path(cargo_json_text(cargo_json_member(
+			one,
+			"manifest_path",
+		)) ?? continue)
+		let landed = manifest_path.parent() ?? continue
+		match out.get(named) {
+			null => {},
+			first => throw ProjectMembersRefusal::Refused(f"Cargo found two versions of `{named}`, at {first.display()} and {landed.display()}.\nA package is one crate in a build: ask for versions of it that one version satisfies."),
+		}
+		out.insert(named, landed)
+	}
+	return out
 }
 
 /// `text` into `path` where it is not there already, so Cargo sees no change
 /// when there is none.
 fn project_members_write(path: ref fs::Path, text: ref String) throws {
-    let was = fs::read_to_string(path, fs::Root::Anywhere) catch { "\u{0}" }
-    if was == text {
-        return
-    }
-    fs::write(path, fs::Root::Anywhere, text) catch { throw ProjectMembersRefusal::Unreadable { what: f"cannot write {path.display()}", why: f"{error}" } }
+	let was = fs::read_to_string(path, fs::Root::Anywhere) catch { "\u{0}" }
+	if was == text {
+		return
+	}
+	fs::write(path, fs::Root::Anywhere, text) catch {
+		throw ProjectMembersRefusal::Unreadable {
+			what: f"cannot write {path.display()}",
+			why: f"{error}",
+		}
+	}
 }
 
 /// `path`, resolved where the filesystem lets us. The same fallback
 /// `packages_of` uses, so the two agree about when two keys are one package.
 pub fn project_members_canonical(path: ref fs::Path) -> fs::Path {
-    return fs::canonical(path, fs::Root::Anywhere) catch { path.clone() }
+	return fs::canonical(path, fs::Root::Anywhere) catch { path.clone() }
 }
 
 /// The `.nika` file handed to Cargo as a package's crate root.
@@ -577,37 +681,48 @@ pub fn project_members_canonical(path: ref fs::Path) -> fs::Path {
 /// is changes nothing: the wrapper walks up from it to the same `nikaia.toml`,
 /// and `package_at` reads the whole directory either way.
 fn project_members_crate_root_of(root: ref fs::Path) -> fs::Path throws {
-    let entry = root.join("src/main.nika")
-    if project_tests_is_file(entry) {
-        return entry
-    }
+	let entry = root.join("src/main.nika")
+	if project_tests_is_file(entry) {
+		return entry
+	}
 
-    let src = root.join("src")
-    // A package without a `src/` folder is refused like one whose `src/`
-    // holds no source (#2751): there is nothing to build either way.
-    let found = fs::metadata(src, fs::Root::Anywhere) catch { throw ProjectMembersRefusal::Refused(f"{src.display()} is not there, so there's nothing to build.\nPut the package's source files in its `src/` folder.") }
-    if !found.is_dir() {
-        throw ProjectMembersRefusal::Refused(f"{src.display()} is not a folder, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
-    }
-    let entries = fs::read_dir(src, fs::Root::Anywhere) catch { throw ProjectMembersRefusal::Unreadable { what: f"cannot read {src.display()}", why: f"{error}" } }
-    let mut beside: Vec[fs::Path] = entries.iter().filter(fn(name) { (name.extension()?.text_of() ?? "") == "nika" }).map(fn(name) { src.join(name) }).collect()
-    beside.sort()
+	let src = root.join("src")
+	// A package without a `src/` folder is refused like one whose `src/`
+	// holds no source (#2751): there is nothing to build either way.
+	let found = fs::metadata(src, fs::Root::Anywhere) catch {
+		throw ProjectMembersRefusal::Refused(f"{src.display()} is not there, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
+	}
+	if !found.is_dir() {
+		throw ProjectMembersRefusal::Refused(f"{src.display()} is not a folder, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
+	}
+	let entries = fs::read_dir(src, fs::Root::Anywhere) catch {
+		throw ProjectMembersRefusal::Unreadable {
+			what: f"cannot read {src.display()}",
+			why: f"{error}",
+		}
+	}
+	let mut beside: Vec[fs::Path] = entries.iter().filter(fn(name) {
+		(name.extension()?.text_of() ?? "") == "nika"
+	}).map(fn(name) {
+		src.join(name)
+	}).collect()
+	beside.sort()
 
-    if beside.is_empty() {
-        throw ProjectMembersRefusal::Refused(f"{src.display()} has no `.nika` files, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
-    }
-    return beside.remove(0)
+	if beside.is_empty() {
+		throw ProjectMembersRefusal::Refused(f"{src.display()} has no `.nika` files, so there's nothing to build.\nPut the package's source files in its `src/` folder.")
+	}
+	return beside.remove(0)
 }
 
 /// What a build's foreign boundary asks of the compiler (P4b): the ledger's
 /// reading stays Rust (`LedgerOps`); the merging is `absorb_into` (#1498).
 pub trait ProjectMembersForeignHost {
-    /// The ledger at `path`, where it is there and parses (`Ledger::read_beside`).
-    fn read_beside(ref self, path: ref fs::Path) -> Ledger? sync
-    /// A ledger of this toolchain with no entries (`Ledger::empty`).
-    fn empty_ledger(ref self) -> Ledger sync
-    /// Where the sources of the Rust crate `name` are (`describe::crate_root`).
-    fn crate_root(ref self, root: ref fs::Path, name: String) -> fs::Path? sync
+	/// The ledger at `path`, where it is there and parses (`Ledger::read_beside`).
+	fn read_beside(ref self, path: ref fs::Path) -> Ledger? sync
+	/// A ledger of this toolchain with no entries (`Ledger::empty`).
+	fn empty_ledger(ref self) -> Ledger sync
+	/// Where the sources of the Rust crate `name` are (`describe::crate_root`).
+	fn crate_root(ref self, root: ref fs::Path, name: String) -> fs::Path? sync
 }
 
 /// Everything the compiler decides for itself, before it emits a line of Rust.
@@ -643,53 +758,53 @@ pub trait ProjectMembersForeignHost {
 /// `project.rs` names it `Foreign`, and keeps `foreign_library`, which merges
 /// `descriptions` into `std`'s ledger.
 pub struct ProjectMembersForeign {
-    /// `[dependencies]` with `type = "rust"`, under the name a program writes
-    /// (`manifest::foreign_crates`).
-    pub declared: collections::BTreeSet[String],
-    /// The crates a `contracts/<crate>.contracts` was found for, beside the
-    /// project's own ledger (D5).
-    pub described: collections::BTreeSet[String],
-    /// The described crates whose **sources have moved** since the description
-    /// was reviewed, with the files that hash differently
-    /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D5, on
-    /// [ADR-100](../../../docs/specification/adr/adr-100.md) D3's rule).
-    ///
-    /// **Empty where nothing can be compared**, which is the polarity and not
-    /// an omission: a version dependency's sources are in Cargo's registry
-    /// cache and a description with no `[sources]` recorded nothing, so in both
-    /// cases there is no hash to disagree with. A refusal resting on an absence
-    /// is what [ADR-281](../../../docs/specification/adr/adr-281.md) D34 keeps
-    /// `NK2201` from doing, and it would here refuse every crate that comes
-    /// from a registry — [Part III C.4](../../../docs/specification/30-nikaia-tooling.md)'s
-    /// correct program refused.
-    pub moved: collections::BTreeMap[String, Vec[String]],
-    /// Every described crate's entries, in one ledger under the qualified names
-    /// a program writes (`hyper_shim::serve_once`).
-    ///
-    /// **One ledger and not one per crate**, because a name is resolved in one
-    /// place (ADR-grammar-lowering-v1 D2) and the crate a name belongs to is the prefix on it.
-    /// Two descriptions cannot disagree about a name without disagreeing about
-    /// whose it is.
-    pub descriptions: Ledger,
-    /// **The Rust crates the Nikaia packages beneath this one declare**
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D31, #488). A
-    /// package's files are checked in this build, and `shim::plus_one` in a
-    /// dependency names a head that dependency's manifest declares; this build's
-    /// own manifest does not. Only a head: what the crate's items are is the
-    /// dependency's description, and nothing here reads it.
-    pub beneath: collections::BTreeSet[String],
-    /// **`[package] within = "std"`** (#1976, owner 2026-11-17): the
-    /// package is checked as part of `std`: it reaches `std`'s helpers, and
-    /// `assume` is refused in it.
-    pub within_std: bool,
-    /// **The ledger `[package] described` names** (#1976): described names
-    /// the package is also checked against, which win a collision with
-    /// `std`'s; blank where the manifest names none.
-    pub over_std: Ledger,
-    /// **The package's own Rust** (ADR-rust-boundary-1 D24-D27): what
-    /// `contracts/crate.contracts` says of it; empty where the package has
-    /// none.
-    pub own: ProjectMembersOwnRust,
+	/// `[dependencies]` with `type = "rust"`, under the name a program writes
+	/// (`manifest::foreign_crates`).
+	pub declared: collections::BTreeSet[String],
+	/// The crates a `contracts/<crate>.contracts` was found for, beside the
+	/// project's own ledger (D5).
+	pub described: collections::BTreeSet[String],
+	/// The described crates whose **sources have moved** since the description
+	/// was reviewed, with the files that hash differently
+	/// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D5, on
+	/// [ADR-100](../../../docs/specification/adr/adr-100.md) D3's rule).
+	///
+	/// **Empty where nothing can be compared**, which is the polarity and not
+	/// an omission: a version dependency's sources are in Cargo's registry
+	/// cache and a description with no `[sources]` recorded nothing, so in both
+	/// cases there is no hash to disagree with. A refusal resting on an absence
+	/// is what [ADR-281](../../../docs/specification/adr/adr-281.md) D34 keeps
+	/// `NK2201` from doing, and it would here refuse every crate that comes
+	/// from a registry — [Part III C.4](../../../docs/specification/30-nikaia-tooling.md)'s
+	/// correct program refused.
+	pub moved: collections::BTreeMap[String, Vec[String]],
+	/// Every described crate's entries, in one ledger under the qualified names
+	/// a program writes (`hyper_shim::serve_once`).
+	///
+	/// **One ledger and not one per crate**, because a name is resolved in one
+	/// place (ADR-grammar-lowering-v1 D2) and the crate a name belongs to is the prefix on it.
+	/// Two descriptions cannot disagree about a name without disagreeing about
+	/// whose it is.
+	pub descriptions: Ledger,
+	/// **The Rust crates the Nikaia packages beneath this one declare**
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D31, #488). A
+	/// package's files are checked in this build, and `shim::plus_one` in a
+	/// dependency names a head that dependency's manifest declares; this build's
+	/// own manifest does not. Only a head: what the crate's items are is the
+	/// dependency's description, and nothing here reads it.
+	pub beneath: collections::BTreeSet[String],
+	/// **`[package] within = "std"`** (#1976, owner 2026-11-17): the
+	/// package is checked as part of `std`: it reaches `std`'s helpers, and
+	/// `assume` is refused in it.
+	pub within_std: bool,
+	/// **The ledger `[package] described` names** (#1976): described names
+	/// the package is also checked against, which win a collision with
+	/// `std`'s; blank where the manifest names none.
+	pub over_std: Ledger,
+	/// **The package's own Rust** (ADR-rust-boundary-1 D24-D27): what
+	/// `contracts/crate.contracts` says of it; empty where the package has
+	/// none.
+	pub own: ProjectMembersOwnRust,
 }
 
 /// **What a package with Rust of its own reads of it** (ADR-rust-boundary-1
@@ -698,67 +813,80 @@ pub struct ProjectMembersForeign {
 /// `ProjectMembersForeign.descriptions`, under the path from the crate root
 /// (`words::twice`).
 pub struct ProjectMembersOwnRust {
-    /// The modules the hand-written root declares (`mod words;`), and the
-    /// first word of every entry: a qualified name starting with one is a
-    /// call into the package's own Rust (D24).
-    pub heads: collections::BTreeSet[String],
-    /// The names `contracts/crate.contracts` describes.
-    pub described: collections::BTreeSet[String],
-    /// The names it describes with `pub = true`, which D26 refuses, each
-    /// with the line of its entry (`NK2508`).
-    pub published: collections::BTreeMap[String, i64],
-    /// The functions of the Rust narrower than `pub(crate)` (private or
-    /// `pub(super)`), by path: a call to one is refused as such (D24).
-    pub narrow: collections::BTreeSet[String],
-    /// The file each `mod` of the hand root is read from, relative to the
-    /// package (D28 names it).
-    pub files: collections::BTreeMap[String, String],
-    /// The Rust files that hash otherwise than `contracts/crate.derived`
-    /// recorded (D25, `NK2505`).
-    pub moved: Vec[String],
-    /// The text of `contracts/crate.contracts`, where `NK2508` stands (D26).
-    pub entries: String,
+	/// The modules the hand-written root declares (`mod words;`), and the
+	/// first word of every entry: a qualified name starting with one is a
+	/// call into the package's own Rust (D24).
+	pub heads: collections::BTreeSet[String],
+	/// The names `contracts/crate.contracts` describes.
+	pub described: collections::BTreeSet[String],
+	/// The names it describes with `pub = true`, which D26 refuses, each
+	/// with the line of its entry (`NK2508`).
+	pub published: collections::BTreeMap[String, i64],
+	/// The functions of the Rust narrower than `pub(crate)` (private or
+	/// `pub(super)`), by path: a call to one is refused as such (D24).
+	pub narrow: collections::BTreeSet[String],
+	/// The file each `mod` of the hand root is read from, relative to the
+	/// package (D28 names it).
+	pub files: collections::BTreeMap[String, String],
+	/// The Rust files that hash otherwise than `contracts/crate.derived`
+	/// recorded (D25, `NK2505`).
+	pub moved: Vec[String],
+	/// The text of `contracts/crate.contracts`, where `NK2508` stands (D26).
+	pub entries: String,
 }
 
 /// A package without Rust of its own.
 fn project_members_no_own_rust() -> ProjectMembersOwnRust {
-    return ProjectMembersOwnRust { heads: collections::BTreeSet(), described: collections::BTreeSet(), published: collections::BTreeMap(), narrow: collections::BTreeSet(), files: collections::BTreeMap(), moved: [], entries: "" }
+	return ProjectMembersOwnRust {
+		heads: collections::BTreeSet(),
+		described: collections::BTreeSet(),
+		published: collections::BTreeMap(),
+		narrow: collections::BTreeSet(),
+		files: collections::BTreeMap(),
+		moved: [],
+		entries: "",
+	}
 }
 
 /// A build with no project around it: nothing declared, nothing described.
 pub fn project_members_no_foreign() -> ProjectMembersForeign {
-    return ProjectMembersForeign {
-        declared: collections::BTreeSet(),
-        described: collections::BTreeSet(),
-        moved: collections::BTreeMap(),
-        descriptions: Ledger::blank(),
-        beneath: collections::BTreeSet(),
-        within_std: false,
-        over_std: Ledger::blank(),
-        own: project_members_no_own_rust(),
-    }
+	return ProjectMembersForeign {
+		declared: collections::BTreeSet(),
+		described: collections::BTreeSet(),
+		moved: collections::BTreeMap(),
+		descriptions: Ledger::blank(),
+		beneath: collections::BTreeSet(),
+		within_std: false,
+		over_std: Ledger::blank(),
+		own: project_members_no_own_rust(),
+	}
 }
 
 /// The Rust crates every path dependency of `root` declares, and theirs in
 /// turn. A manifest that cannot be read adds nothing: the build reads it
 /// itself and says so.
-fn project_members_crates_beneath[M: ProjectMembersHost](root: ref fs::Path, mut seen: collections::HashSet[fs::Path], mut out: collections::BTreeSet[String], manifests: ref M) {
-    let manifest = manifests.manifest_at(root.join("nikaia.toml")) ?? return
-    for (_, path) in manifest.paths.iter() {
-        let at = project_members_canonical(root.join(path))
-        if seen.contains(at) {
-            continue
-        }
-        seen.insert(at.clone())
-        let theirs = manifests.manifest_at(at.join("nikaia.toml"))
-        match theirs {
-            theirs => {
-                out.extend(theirs.foreign.clone())
-            },
-            null => {},
-        }
-        project_members_crates_beneath(at, seen, out, manifests)
-    }
+fn project_members_crates_beneath[M: ProjectMembersHost](
+	root: ref fs::Path,
+	mut seen: collections::HashSet[fs::Path],
+	mut out: collections::BTreeSet[String],
+	manifests: ref M,
+) {
+	let manifest = manifests.manifest_at(root.join("nikaia.toml")) ?? return
+	for (_, path) in manifest.paths.iter() {
+		let at = project_members_canonical(root.join(path))
+		if seen.contains(at) {
+			continue
+		}
+		seen.insert(at.clone())
+		let theirs = manifests.manifest_at(at.join("nikaia.toml"))
+		match theirs {
+			theirs => {
+				out.extend(theirs.foreign.clone())
+			},
+			null => {},
+		}
+		project_members_crates_beneath(at, seen, out, manifests)
+	}
 }
 
 /// What a build of `root` is at its boundary.
@@ -766,57 +894,61 @@ fn project_members_crates_beneath[M: ProjectMembersHost](root: ref fs::Path, mut
 /// A manifest that cannot be read is **no declarations**, not a failure: the
 /// build has read it already and said so, and a second refusal from here
 /// would be the same mistake twice.
-pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeignHost](root: ref fs::Path, manifests: ref M, host: ref H) -> ProjectMembersForeign {
-    let manifest = manifests.manifest_at(root.join("nikaia.toml"))
-    let foreign: Vec[String] = manifest?.foreign?.clone() ?? []
-    let declared: collections::BTreeSet[String] = foreign.iter().map(fn(x) { x.clone() }).collect()
-    let mut described: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut descriptions = host.empty_ledger()
-    let mut moved: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-    let none: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for name in declared {
-        let mut ledger = project_members_description_at(root, name, host) ?? continue
-        described.insert(name.clone())
-        // **What the checker asks of a Rust owner's argument** (ADR-327 D8,
-        // #1541) needs to know the entry is a crate's, not `std`'s.
-        let functions: Vec[String] = ledger.functions.keys().map(fn(x) { x.clone() }).collect()
-        for function in functions {
-            let mut contract = ledger.functions.get(function) ?? continue
-            contract.described = true
-        }
-        let differing = project_members_sources_that_moved(root, name, ledger, host)
-        if !differing.is_empty() {
-            moved.insert(name.clone(), differing)
-        }
-        // `None`: a description's names are already qualified with the crate
-        // word a program writes (`hyper_shim::serve_once`), so there is
-        // nothing to put in front of them.
-        absorb_into(descriptions, null, none, ledger)
-    }
-    let mut beneath: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
-    project_members_crates_beneath(root, seen, beneath, manifests)
-    // **What the manifest says of `std`** (#1976): the ledger is read where
-    // the manifest reader found it; one that does not read is none.
-    let over_std = match manifest?.described {
-        null => host.empty_ledger(),
-        path => host.read_beside(path) ?? host.empty_ledger(),
-    }
-    let within_std = manifest?.within_std ?? false
-    let own = match manifest?.rust_root {
-        null => project_members_no_own_rust(),
-        rust_root => project_members_own_rust(root, rust_root, descriptions, host),
-    }
-    return ProjectMembersForeign {
-        declared: declared,
-        described: described,
-        descriptions: descriptions,
-        moved: moved,
-        beneath: beneath,
-        within_std: within_std,
-        over_std: over_std,
-        own: own,
-    }
+pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeignHost](
+	root: ref fs::Path,
+	manifests: ref M,
+	host: ref H,
+) -> ProjectMembersForeign {
+	let manifest = manifests.manifest_at(root.join("nikaia.toml"))
+	let foreign: Vec[String] = manifest?.foreign?.clone() ?? []
+	let declared: collections::BTreeSet[String] = foreign.iter().map(fn(x) { x.clone() }).collect()
+	let mut described: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut descriptions = host.empty_ledger()
+	let mut moved: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for name in declared {
+		let mut ledger = project_members_description_at(root, name, host) ?? continue
+		described.insert(name.clone())
+		// **What the checker asks of a Rust owner's argument** (ADR-327 D8,
+		// #1541) needs to know the entry is a crate's, not `std`'s.
+		let functions: Vec[String] = ledger.functions.keys().map(fn(x) { x.clone() }).collect()
+		for function in functions {
+			let mut contract = ledger.functions.get(function) ?? continue
+			contract.described = true
+		}
+		let differing = project_members_sources_that_moved(root, name, ledger, host)
+		if !differing.is_empty() {
+			moved.insert(name.clone(), differing)
+		}
+		// `None`: a description's names are already qualified with the crate
+		// word a program writes (`hyper_shim::serve_once`), so there is
+		// nothing to put in front of them.
+		absorb_into(descriptions, null, none, ledger)
+	}
+	let mut beneath: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
+	project_members_crates_beneath(root, seen, beneath, manifests)
+	// **What the manifest says of `std`** (#1976): the ledger is read where
+	// the manifest reader found it; one that does not read is none.
+	let over_std = match manifest?.described {
+		null => host.empty_ledger(),
+		path => host.read_beside(path) ?? host.empty_ledger(),
+	}
+	let within_std = manifest?.within_std ?? false
+	let own = match manifest?.rust_root {
+		null => project_members_no_own_rust(),
+		rust_root => project_members_own_rust(root, rust_root, descriptions, host),
+	}
+	return ProjectMembersForeign {
+		declared: declared,
+		described: described,
+		descriptions: descriptions,
+		moved: moved,
+		beneath: beneath,
+		within_std: within_std,
+		over_std: over_std,
+		own: own,
+	}
 }
 
 /// **The package's own Rust** (ADR-rust-boundary-1 D24-D26) under `root`,
@@ -827,146 +959,161 @@ pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeig
 /// **The modules a hand-written Rust root declares** (ADR-rust-boundary-1
 /// D24): each `mod X` of `text`, in order.
 fn project_members_rust_heads(text: ref String) -> Vec[String] sync {
-    let mut heads: Vec[String] = []
-    let items = Rust::file(text) catch { [] }
-    for item in items {
-        match item {
-            RustItem::Group(group) => {
-                if group.what == "mod" {
-                    heads.push(group.name.clone())
-                }
-            },
-            else => {},
-        }
-    }
-    return heads
+	let mut heads: Vec[String] = []
+	let items = Rust::file(text) catch { [] }
+	for item in items {
+		match item {
+			RustItem::Group(group) => {
+				if group.what == "mod" {
+					heads.push(group.name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return heads
 }
 
 /// The file a hand root's `mod head;` is read from, beside the root in
 /// `dir`: `head.rs`, else `head/mod.rs`.
 pub fn project_members_rust_file(dir: ref fs::Path, head: ref String) -> fs::Path sync {
-    let flat = dir.join(f"{head}.rs")
-    if fs::exists(flat, fs::Root::Anywhere) catch { false } {
-        return flat
-    }
-    return dir.join(head).join("mod.rs")
+	let flat = dir.join(f"{head}.rs")
+	if fs::exists(flat, fs::Root::Anywhere) catch { false } {
+		return flat
+	}
+	return dir.join(head).join("mod.rs")
 }
 
 /// The functions of `items`, under the module path `at`, that are narrower
 /// than `pub(crate)` (D24): private or `pub(super)`, into `narrow`.
-fn project_members_narrow(items: ref Vec[RustItem], at: ref String, mut narrow: collections::BTreeSet[String]) {
-    for item in items {
-        match item {
-            RustItem::Hidden(f) => {
-                narrow.insert(f"{at}::{f.name}")
-            },
-            RustItem::Group(group) => {
-                if group.what == "mod" {
-                    project_members_narrow(group.items, f"{at}::{group.name}", narrow)
-                }
-            },
-            else => {},
-        }
-    }
+fn project_members_narrow(
+	items: ref Vec[RustItem],
+	at: ref String,
+	mut narrow: collections::BTreeSet[String],
+) {
+	for item in items {
+		match item {
+			RustItem::Hidden(f) => {
+				narrow.insert(f"{at}::{f.name}")
+			},
+			RustItem::Group(group) => {
+				if group.what == "mod" {
+					project_members_narrow(group.items, f"{at}::{group.name}", narrow)
+				}
+			},
+			else => {},
+		}
+	}
 }
 
 /// The line, from 1, of `function`'s entry in the text of
 /// `contracts/crate.contracts` (`NK2508` names it); 0 where it is not found.
 fn project_members_entry_line(text: ref String, function: ref String) -> i64 {
-    let quoted = f"[fn.\"{function}\"]"
-    let bare = f"[fn.{function}]"
-    let mut at: i64 = 0
-    for line in text.lines() {
-        at += 1
-        let trimmed = line.trim()
-        if trimmed == quoted || trimmed == bare {
-            return at
-        }
-    }
-    return 0
+	let quoted = f"[fn.\"{function}\"]"
+	let bare = f"[fn.{function}]"
+	let mut at: i64 = 0
+	for line in text.lines() {
+		at += 1
+		let trimmed = line.trim()
+		if trimmed == quoted || trimmed == bare {
+			return at
+		}
+	}
+	return 0
 }
 
-fn project_members_own_rust[H: ProjectMembersForeignHost](root: ref fs::Path, rust_root: ref String, mut descriptions: Ledger, host: ref H) -> ProjectMembersOwnRust {
-    let mut own = project_members_no_own_rust()
-    let hand = root.join(rust_root)
-    let text = fs::read_to_string(hand, fs::Root::Anywhere) catch { "" }
-    let dir = hand.parent() ?? root.clone()
-    for head in project_members_rust_heads(text) {
-        let file = project_members_rust_file(dir, head)
-        let read = fs::read_to_string(file, fs::Root::Anywhere) catch { "" }
-        let items = Rust::file(read) catch { [] }
-        project_members_narrow(items, head, own.narrow)
-        let shown = file.display()
-        let prefix = f"{root.display()}/"
-        own.files.insert(head.clone(), if shown.starts_with(prefix) { shown.replacen(prefix, "", 1) } else { shown })
-        own.heads.insert(head)
-    }
-    let entries = root.join("contracts").join("crate.contracts")
-    let written = fs::read_to_string(entries, fs::Root::Anywhere) catch { "" }
-    own.entries = written.clone()
-    let mut ledger = host.read_beside(entries) ?? return own
-    let functions: Vec[String] = ledger.functions.keys().map(fn(x) { x.clone() }).collect()
-    for function in functions {
-        let mut contract = ledger.functions.get(function) ?? continue
-        contract.described = true
-        if contract.public {
-            own.published.insert(function.clone(), project_members_entry_line(written, function))
-        }
-        // `pub = false` keeps it from dependents (D26), not from its own package.
-        contract.public = true
-        own.described.insert(function.clone())
-        match function.split("::").next() {
-            null => {},
-            head => {
-                if head != function {
-                    own.heads.insert(head.clone())
-                }
-            },
-        }
-    }
-    for (name, _) in ledger.types {
-        own.described.insert(name.clone())
-    }
-    // The files' paths are the crate root's: the directory holding
-    // `rust_root` (D23).
-    let from = hand.parent() ?? root.clone()
-    for (file, recorded) in ledger.sources {
-        let bytes = fs::read(from.join(file), fs::Root::Anywhere) catch { continue }
-        let mut read: Vec[u8] = []
-        for b in bytes.iter() {
-            read.push(b)
-        }
-        if hash::sha256_hex(read) != recorded {
-            own.moved.push(file.clone())
-        }
-    }
-    let none: collections::BTreeMap[String, String] = collections::BTreeMap()
-    absorb_into(descriptions, null, none, ledger)
-    return own
+fn project_members_own_rust[H: ProjectMembersForeignHost](
+	root: ref fs::Path,
+	rust_root: ref String,
+	mut descriptions: Ledger,
+	host: ref H,
+) -> ProjectMembersOwnRust {
+	let mut own = project_members_no_own_rust()
+	let hand = root.join(rust_root)
+	let text = fs::read_to_string(hand, fs::Root::Anywhere) catch { "" }
+	let dir = hand.parent() ?? root.clone()
+	for head in project_members_rust_heads(text) {
+		let file = project_members_rust_file(dir, head)
+		let read = fs::read_to_string(file, fs::Root::Anywhere) catch { "" }
+		let items = Rust::file(read) catch { [] }
+		project_members_narrow(items, head, own.narrow)
+		let shown = file.display()
+		let prefix = f"{root.display()}/"
+		own.files.insert(
+			head.clone(),
+			if shown.starts_with(prefix) { shown.replacen(prefix, "", 1) } else { shown },
+		)
+		own.heads.insert(head)
+	}
+	let entries = root.join("contracts").join("crate.contracts")
+	let written = fs::read_to_string(entries, fs::Root::Anywhere) catch { "" }
+	own.entries = written.clone()
+	let mut ledger = host.read_beside(entries) ?? return own
+	let functions: Vec[String] = ledger.functions.keys().map(fn(x) { x.clone() }).collect()
+	for function in functions {
+		let mut contract = ledger.functions.get(function) ?? continue
+		contract.described = true
+		if contract.public {
+			own.published.insert(function.clone(), project_members_entry_line(written, function))
+		}
+		// `pub = false` keeps it from dependents (D26), not from its own package.
+		contract.public = true
+		own.described.insert(function.clone())
+		match function.split("::").next() {
+			null => {},
+			head => {
+				if head != function {
+					own.heads.insert(head.clone())
+				}
+			},
+		}
+	}
+	for (name, _) in ledger.types {
+		own.described.insert(name.clone())
+	}
+	// The files' paths are the crate root's: the directory holding
+	// `rust_root` (D23).
+	let from = hand.parent() ?? root.clone()
+	for (file, recorded) in ledger.sources {
+		let bytes = fs::read(from.join(file), fs::Root::Anywhere) catch { continue }
+		let mut read: Vec[u8] = []
+		for b in bytes.iter() {
+			read.push(b)
+		}
+		if hash::sha256_hex(read) != recorded {
+			own.moved.push(file.clone())
+		}
+	}
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	absorb_into(descriptions, null, none, ledger)
+	return own
 }
 
 impl ProjectMembersForeign {
-    /// The words a program may write in front of a `::` **because the manifest
-    /// declared them**, added to the ones its own packages give it.
-    ///
-    /// Without this the merge above would make `hyper_shim` a **`std` module**,
-    /// since that set is derived from the library ledger's own key prefixes —
-    /// and the first thing a program calling one would be told is to write
-    /// `use std::hyper_shim`, which is not a sentence about anything. A crate is
-    /// reached because the manifest declares it (D1), not because a file
-    /// imported it.
-    pub fn packages(ref self, modules: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
-        let mut out = modules.clone()
-        out.extend(self.described.clone())
-        // **A crate the manifest declares is a head** (ADR-286 D31), described
-        // or not: an undescribed one is `NK2504`'s to refuse, with its way out.
-        out.extend(self.declared.clone())
-        out.extend(self.beneath.clone())
-        // **The package's own Rust** (ADR-rust-boundary-1 D24): a path from
-        // its crate root, described or not; an undescribed one is `NK2504`'s.
-        out.extend(self.own.heads.clone())
-        return out
-    }
+	/// The words a program may write in front of a `::` **because the manifest
+	/// declared them**, added to the ones its own packages give it.
+	///
+	/// Without this the merge above would make `hyper_shim` a **`std` module**,
+	/// since that set is derived from the library ledger's own key prefixes —
+	/// and the first thing a program calling one would be told is to write
+	/// `use std::hyper_shim`, which is not a sentence about anything. A crate is
+	/// reached because the manifest declares it (D1), not because a file
+	/// imported it.
+	pub fn packages(
+		ref self,
+		modules: ref collections::BTreeSet[String],
+	) -> collections::BTreeSet[String] {
+		let mut out = modules.clone()
+		out.extend(self.described.clone())
+		// **A crate the manifest declares is a head** (ADR-286 D31), described
+		// or not: an undescribed one is `NK2504`'s to refuse, with its way out.
+		out.extend(self.declared.clone())
+		out.extend(self.beneath.clone())
+		// **The package's own Rust** (ADR-rust-boundary-1 D24): a path from
+		// its crate root, described or not; an undescribed one is `NK2504`'s.
+		out.extend(self.own.heads.clone())
+		return out
+	}
 }
 
 /// Which of the files a description was derived from hash differently now
@@ -977,49 +1124,57 @@ impl ProjectMembersForeign {
 /// *nothing moved*, because there is no hash to disagree with — the honest
 /// answer, and the one that keeps a registry crate from being refused for
 /// coming from a registry (Part III, C.4).
-fn project_members_sources_that_moved[H: ProjectMembersForeignHost](root: ref fs::Path, name: String, ledger: ref Ledger, host: ref H) -> Vec[String] {
-    if ledger.sources.is_empty() {
-        return []
-    }
-    let crate_root = host.crate_root(root, name.clone()) ?? return []
-    let mut out: Vec[String] = []
-    for (file, recorded) in ledger.sources {
-        // **A file that cannot be read is not a file that moved.** A
-        // checkout without the path dependency beside it is a build that
-        // will fail for its own reasons, and a second message about it
-        // would be this compiler guessing at the first.
-        let bytes = fs::read(crate_root.join(file), fs::Root::Anywhere) catch { continue }
-        let mut read: Vec[u8] = []
-        for b in bytes.iter() {
-            read.push(b)
-        }
-        if hash::sha256_hex(read) != recorded {
-            out.push(file.clone())
-        }
-    }
-    return out
+fn project_members_sources_that_moved[H: ProjectMembersForeignHost](
+	root: ref fs::Path,
+	name: String,
+	ledger: ref Ledger,
+	host: ref H,
+) -> Vec[String] {
+	if ledger.sources.is_empty() {
+		return []
+	}
+	let crate_root = host.crate_root(root, name.clone()) ?? return []
+	let mut out: Vec[String] = []
+	for (file, recorded) in ledger.sources {
+		// **A file that cannot be read is not a file that moved.** A
+		// checkout without the path dependency beside it is a build that
+		// will fail for its own reasons, and a second message about it
+		// would be this compiler guessing at the first.
+		let bytes = fs::read(crate_root.join(file), fs::Root::Anywhere) catch { continue }
+		let mut read: Vec[u8] = []
+		for b in bytes.iter() {
+			read.push(b)
+		}
+		if hash::sha256_hex(read) != recorded {
+			out.push(file.clone())
+		}
+	}
+	return out
 }
 
 /// The digest of `nikaia.proofs` and of every certificate in `nikaia.proofs.d/`,
 /// empty where there is no file (#448).
-pub fn project_members_proofs_digest[H: ProjectMembersForeignHost](root: ref fs::Path, host: ref H) -> String {
-    let book = fs::read(root.join("nikaia.proofs"), fs::Root::Anywhere) catch { return "" }
-    let mut all: Vec[u8] = []
-    for b in book.iter() {
-        all.push(b)
-    }
-    let dir = root.join("nikaia.proofs.d")
-    let names = fs::read_dir(dir, fs::Root::Anywhere) catch { [] }
-    for name in names {
-        for b in name.text_of().bytes() {
-            all.push(b)
-        }
-        let file = fs::read(dir.join(name), fs::Root::Anywhere) catch { continue }
-        for b in file.iter() {
-            all.push(b)
-        }
-    }
-    return hash::sha256_hex(all)
+pub fn project_members_proofs_digest[H: ProjectMembersForeignHost](
+	root: ref fs::Path,
+	host: ref H,
+) -> String {
+	let book = fs::read(root.join("nikaia.proofs"), fs::Root::Anywhere) catch { return "" }
+	let mut all: Vec[u8] = []
+	for b in book.iter() {
+		all.push(b)
+	}
+	let dir = root.join("nikaia.proofs.d")
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { [] }
+	for name in names {
+		for b in name.text_of().bytes() {
+			all.push(b)
+		}
+		let file = fs::read(dir.join(name), fs::Root::Anywhere) catch { continue }
+		for b in file.iter() {
+			all.push(b)
+		}
+	}
+	return hash::sha256_hex(all)
 }
 
 /// `contracts/<crate>.contracts`, where it is there **and parses as a ledger**.
@@ -1028,17 +1183,21 @@ pub fn project_members_proofs_digest[H: ProjectMembersForeignHost](root: ref fs:
 /// [ADR-100](../../../docs/specification/adr/adr-100.md) D3's reason one file over:
 /// a file that does not parse is not an answer, and treating it as one would
 /// let a boundary be described by something nobody can read.
-fn project_members_description_at[H: ProjectMembersForeignHost](root: ref fs::Path, name: String, host: ref H) -> Ledger? {
-    return host.read_beside(root.join("contracts").join(f"{name}.contracts"))
+fn project_members_description_at[H: ProjectMembersForeignHost](
+	root: ref fs::Path,
+	name: String,
+	host: ref H,
+) -> Ledger? {
+	return host.read_beside(root.join("contracts").join(f"{name}.contracts"))
 }
 
 /// The package at `root` names itself nowhere: its crate has no name.
 pub fn project_members_unnamed(root: ref fs::Path) -> String {
-    return f"{root.display()}/nikaia.toml has no `[package] name`. Add one: every package needs a name."
+	return f"{root.display()}/nikaia.toml has no `[package] name`. Add one: every package needs a name."
 }
 
 /// The project names itself nowhere: `nikaia.lock` cannot say whose
 /// versions it records.
 pub fn project_members_project_unnamed() -> String {
-    return "The project has no `[package] name`. Add one to `nikaia.toml`."
+	return "The project has no `[package] name`. Add one to `nikaia.toml`."
 }

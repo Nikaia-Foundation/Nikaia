@@ -9,168 +9,220 @@ use std::collections
 
 /// What the prover reads of a free function of this program.
 pub struct FreeFunction {
-    /// Its parameters' names, in order: the subject parameters, then the
-    /// options (Part I 5.1) in the order they are declared.
-    pub params: Vec[String],
-    /// Whether each of `params` is a text (`String`, `str`), in the same
-    /// order: an argument there may be checked where it runs as a text,
-    /// a list there never (ADR-raw-sinks-1 D18, #2694).
-    pub texts: Vec[bool],
-    /// Its options' names and defaults, in the order they are declared.
-    pub options: Vec[(String, Expr)],
-    /// It `throws`.
-    pub can_throw: bool,
-    /// It hands back a whole number.
-    pub whole_result: bool,
+	/// Its parameters' names, in order: the subject parameters, then the
+	/// options (Part I 5.1) in the order they are declared.
+	pub params: Vec[String],
+	/// Whether each of `params` is a text (`String`, `str`), in the same
+	/// order: an argument there may be checked where it runs as a text,
+	/// a list there never (ADR-raw-sinks-1 D18, #2694).
+	pub texts: Vec[bool],
+	/// Its options' names and defaults, in the order they are declared.
+	pub options: Vec[(String, Expr)],
+	/// It `throws`.
+	pub can_throw: bool,
+	/// It hands back a whole number.
+	pub whole_result: bool,
 }
 
 /// Which parameters of each free function of `program` are `mut`, by the
 /// function's name: the first function of a name, as a call by name reaches
 /// it (ADR-raw-sinks-1 D18, a name lent there may be changed). Built once per
 /// walk, so a body lending names does not search the items for each.
-pub fn prover_mut_params(program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, Vec[bool]] {
-    let mut params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
-    for item in program.items {
-        match item.node {
-            Item::Fn { name, receiver, args, .. } => {
-                if receiver == null {
-                    let symbol = name ?? continue
-                    let named = words.resolve(symbol).clone()
-                    if !params.contains_key(named) {
-                        let mut flags: Vec[bool] = []
-                        for arg in args {
-                            flags.push(arg.mutable)
-                        }
-                        params.insert(named, flags)
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return params
+pub fn prover_mut_params(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				if receiver == null {
+					let symbol = name ?? continue
+					let named = words.resolve(symbol).clone()
+					if !params.contains_key(named) {
+						let mut flags: Vec[bool] = []
+						for arg in args {
+							flags.push(arg.mutable)
+						}
+						params.insert(named, flags)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return params
 }
 
 /// Whether the parameter at `index` of the free function `callee` may be
 /// changed: `mut`, or not known to be a parameter of a free function.
-pub fn prover_mut_param_in(params: ref collections::BTreeMap[String, Vec[bool]], callee: ref String, index: i64) -> bool {
-    let flags = params.get(callee) ?? return true
-    if index < flags.len() {
-        return flags[index]
-    }
-    return true
+pub fn prover_mut_param_in(
+	params: ref collections::BTreeMap[String, Vec[bool]],
+	callee: ref String,
+	index: i64,
+) -> bool {
+	let flags = params.get(callee) ?? return true
+	if index < flags.len() {
+		return flags[index]
+	}
+	return true
 }
 
 /// The free function of `program` named `wanted`: not a method, which a call
 /// by name never reaches.
-fn free_function(program: ref Program, words: ref winnow_grammar::InternerContext, wanted: ref String) -> FreeFunction? {
-    for item in program.items {
-        match item.node {
-            Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
-                if receiver == null && named_as(name, words, wanted) {
-                    let mut params: Vec[String] = []
-                    let mut texts: Vec[bool] = []
-                    for arg in args {
-                        params.push(words.resolve(arg.name).clone())
-                        texts.push(text_type(arg.ty, words))
-                    }
-                    let mut options: Vec[(String, Expr)] = []
-                    for option in config {
-                        params.push(words.resolve(option.name).clone())
-                        texts.push(text_type(option.ty, words))
-                        options.push((words.resolve(option.name).clone(), option.default.clone()))
-                    }
-                    return FreeFunction { params: params, texts: texts, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
-                }
-            },
-            else => {},
-        }
-    }
-    return null
+fn free_function(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	wanted: ref String,
+) -> FreeFunction? {
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
+				if receiver == null && named_as(name, words, wanted) {
+					let mut params: Vec[String] = []
+					let mut texts: Vec[bool] = []
+					for arg in args {
+						params.push(words.resolve(arg.name).clone())
+						texts.push(text_type(arg.ty, words))
+					}
+					let mut options: Vec[(String, Expr)] = []
+					for option in config {
+						params.push(words.resolve(option.name).clone())
+						texts.push(text_type(option.ty, words))
+						options.push((words.resolve(option.name).clone(), option.default.clone()))
+					}
+					return FreeFunction {
+						params: params,
+						texts: texts,
+						options: options,
+						can_throw: can_throw,
+						whole_result: whole_type(ret_type, words),
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// The method `wanted` of `owner`'s own `impl` (not a trait's), as a call
 /// `self.wanted(…)` in a method of `owner` reaches it: its parameters without
 /// the receiver (#776).
-fn own_method(program: ref Program, words: ref winnow_grammar::InternerContext, owner: ref String, wanted: ref String) -> FreeFunction? {
-    return own_impl_function(program, words, owner, wanted, true)
+fn own_method(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	owner: ref String,
+	wanted: ref String,
+) -> FreeFunction? {
+	return own_impl_function(program, words, owner, wanted, true)
 }
 
 /// The function `wanted` of `owner`'s own `impl` that takes no receiver, as
 /// a call by its path `owner::wanted(…)` reaches it (ADR-359 D14): a method
 /// is never called by its path (NK1101), so the two do not meet.
-fn own_associated(program: ref Program, words: ref winnow_grammar::InternerContext, owner: ref String, wanted: ref String) -> FreeFunction? {
-    return own_impl_function(program, words, owner, wanted, false)
+fn own_associated(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	owner: ref String,
+	wanted: ref String,
+) -> FreeFunction? {
+	return own_impl_function(program, words, owner, wanted, false)
 }
 
 /// `own_method` with `with_receiver`, else `own_associated`.
-fn own_impl_function(program: ref Program, words: ref winnow_grammar::InternerContext, owner: ref String, wanted: ref String, with_receiver: bool) -> FreeFunction? {
-    for item in program.items {
-        match item.node {
-            Item::Impl { methods, target, trait_name } => {
-                if trait_name == null && words.resolve(target.name) == owner {
-                    for method in methods {
-                        match method.node {
-                            Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
-                                if (receiver != null) == with_receiver && named_as(name, words, wanted) {
-                                    let mut params: Vec[String] = []
-                                    let mut texts: Vec[bool] = []
-                                    for arg in args {
-                                        params.push(words.resolve(arg.name).clone())
-                                        texts.push(text_type(arg.ty, words))
-                                    }
-                                    let mut options: Vec[(String, Expr)] = []
-                                    for option in config {
-                                        params.push(words.resolve(option.name).clone())
-                                        texts.push(text_type(option.ty, words))
-                                        options.push((words.resolve(option.name).clone(), option.default.clone()))
-                                    }
-                                    return FreeFunction { params: params, texts: texts, options: options, can_throw: can_throw, whole_result: whole_type(ret_type, words) }
-                                }
-                            },
-                            else => {},
-                        }
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return null
+fn own_impl_function(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	owner: ref String,
+	wanted: ref String,
+	with_receiver: bool,
+) -> FreeFunction? {
+	for item in program.items {
+		match item.node {
+			Item::Impl { methods, target, trait_name } => {
+				if trait_name == null && words.resolve(target.name) == owner {
+					for method in methods {
+						match method.node {
+							Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
+								if (receiver != null) == with_receiver
+									&& named_as(name, words, wanted) {
+										let mut params: Vec[String] = []
+										let mut texts: Vec[bool] = []
+										for arg in args {
+											params.push(words.resolve(arg.name).clone())
+											texts.push(text_type(arg.ty, words))
+										}
+										let mut options: Vec[(String, Expr)] = []
+										for option in config {
+											params.push(words.resolve(option.name).clone())
+											texts.push(text_type(option.ty, words))
+											options.push((
+												words.resolve(option.name).clone(),
+												option.default.clone(),
+											))
+										}
+										return FreeFunction {
+											params: params,
+											texts: texts,
+											options: options,
+											can_throw: can_throw,
+											whole_result: whole_type(ret_type, words),
+										}
+									}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// **A call's arguments in the order of `function`'s parameters**: the
 /// positional ones as written, then each option as the call names it, or its
 /// default where the call leaves it out (ADR-318), so a claim about an option
 /// is proved at the call as one about a subject parameter is (ADR-269 D5).
-fn arguments_in_order(function: ref FreeFunction, args: ref Vec[Expr], config: ref Vec[ConfigArg], words: ref winnow_grammar::InternerContext) -> Vec[Expr] {
-    let mut all: Vec[Expr] = args.clone()
-    for (option, default) in function.options {
-        let mut value = default.clone()
-        for given in config {
-            if words.resolve(given.name) == option {
-                value = given.value.clone()
-            }
-        }
-        all.push(value)
-    }
-    return all
+fn arguments_in_order(
+	function: ref FreeFunction,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[Expr] {
+	let mut all: Vec[Expr] = args.clone()
+	for (option, default) in function.options {
+		let mut value = default.clone()
+		for given in config {
+			if words.resolve(given.name) == option {
+				value = given.value.clone()
+			}
+		}
+		all.push(value)
+	}
+	return all
 }
 
-fn named_as(named: ref winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext, name: ref String) -> bool {
-    let symbol = named ?? return false
-    return words.resolve(symbol) == name
+fn named_as(
+	named: ref winnow_grammar::Symbol?,
+	words: ref winnow_grammar::InternerContext,
+	name: ref String,
+) -> bool {
+	let symbol = named ?? return false
+	return words.resolve(symbol) == name
 }
 
 /// Whether `ty` is a text, `String` or `str` (ADR-raw-sinks-1 D18, #2694).
 fn text_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
-    let name = words.resolve(ty.name)
-    return ty.generics.is_empty() && (name == "String" || name == "str")
+	let name = words.resolve(ty.name)
+	return ty.generics.is_empty() && (name == "String" || name == "str")
 }
 
 fn whole_type(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> bool {
-    let t = ty ?? return false
-    return t.generics.is_empty() && is_whole_number(words.resolve(t.name))
+	let t = ty ?? return false
+	return t.generics.is_empty() && is_whole_number(words.resolve(t.name))
 }
 
 /// **Whether a call may throw out of the function it stands in**, where
@@ -182,58 +234,70 @@ fn whole_type(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> bool
 /// whose every failure is `io::IoError` - a `println`, a file read - fails or
 /// not by what is outside the program, never by its values, so it narrows no
 /// state past it; for each state there is a world in which it goes on.
-fn may_throw(call: ref Expr, in_throwing: bool, program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, unaliased: fn(ref String) -> String sync) -> bool {
-    if !in_throwing {
-        return false
-    }
-    let name = thrower_named(call, words, unaliased) ?? return true
-    let function = free_function(program, words, name)
-    if function != null {
-        let found = function ?? return true
-        if !found.can_throw {
-            return false
-        }
-        let inferred = own.functions[name] ?? return true
-        return inferred.fails_with.is_empty() || fails_by_the_program(inferred.fails_with)
-    }
-    if own.functions.contains_key(name) {
-        let contract = own.functions[name] ?? return true
-        return fails_by_the_program(contract.fails_with)
-    }
-    let contract = library.functions[name] ?? return true
-    return fails_by_the_program(contract.fails_with)
+fn may_throw(
+	call: ref Expr,
+	in_throwing: bool,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	if !in_throwing {
+		return false
+	}
+	let name = thrower_named(call, words, unaliased) ?? return true
+	let function = free_function(program, words, name)
+	if function != null {
+		let found = function ?? return true
+		if !found.can_throw {
+			return false
+		}
+		let inferred = own.functions[name] ?? return true
+		return inferred.fails_with.is_empty() || fails_by_the_program(inferred.fails_with)
+	}
+	if own.functions.contains_key(name) {
+		let contract = own.functions[name] ?? return true
+		return fails_by_the_program(contract.fails_with)
+	}
+	let contract = library.functions[name] ?? return true
+	return fails_by_the_program(contract.fails_with)
 }
 
 /// Whether one of the failures a contract names is not the world's
 /// (`io::IoError`), so the program's values may decide it.
 fn fails_by_the_program(fails_with: ref Vec[String]) -> bool {
-    for one in fails_with {
-        if one != "io::IoError" {
-            return true
-        }
-    }
-    return false
+	for one in fails_with {
+		if one != "io::IoError" {
+			return true
+		}
+	}
+	return false
 }
 
 /// The callee a call names: a bare name, or a path as the ledger keys it.
-fn thrower_named(call: ref Expr, words: ref winnow_grammar::InternerContext, unaliased: fn(ref String) -> String sync) -> String? {
-    return match call {
-        Expr::Call { func, .. } => match func {
-            Expr::Variable(name, _) => words.resolve(name).clone(),
-            Expr::Path(segments, _) => {
-                let mut joined: String = ""
-                for segment in segments {
-                    if !joined.is_empty() {
-                        joined.push_str("::")
-                    }
-                    joined.push_str(words.resolve(segment))
-                }
-                unaliased(joined)
-            },
-            else => null,
-        },
-        else => null,
-    }
+fn thrower_named(
+	call: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	unaliased: fn(ref String) -> String sync,
+) -> String? {
+	return match call {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => words.resolve(name).clone(),
+			Expr::Path(segments, _) => {
+				let mut joined: String = ""
+				for segment in segments {
+					if !joined.is_empty() {
+						joined.push_str("::")
+					}
+					joined.push_str(words.resolve(segment))
+				}
+				unaliased(joined)
+			},
+			else => null,
+		},
+		else => null,
+	}
 }
 
 /// **Whether a value came from outside the program** (ADR-010 D2): it names
@@ -242,165 +306,301 @@ fn thrower_named(call: ref Expr, words: ref winnow_grammar::InternerContext, una
 /// read of the environment (ADR-397 D2) - anywhere inside it, as `contracts::sync`'s walk reads it: every
 /// expression, not into its blocks, the holes of its literals included; an
 /// `if`, a `match` and a block by the value each ends in.
-fn from_outside(expr: ref Expr, tainted: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-    match expr {
-        Expr::Variable(name, _) => {
-            if tainted.contains(words.resolve(name)) {
-                return true
-            }
-        },
-        Expr::Call { func, args, .. } => {
-            let source = outside_source_named(func, words)
-            // **A read of the environment the operator chose** (ADR-397 D1,
-            // D2) is no outside data, by the name it reads; nor is a read
-            // the program's `[trust]` covers (ADR-trust-v1 D1).
-            if source != null && untrusted(library, source ?? "") && covered_call(library, words, source ?? "", args) == null && !operator_read(library, source ?? "", args) {
-                return true
-            }
-            // **A function that hands back its proof** (ADR-raw-sinks-1
-            // D10, D14): each value it returns is a literal or a guarded
-            // name joined to a clean part. A parameter it reads as that
-            // clean part must not come from outside here.
-            if source != null && state.outside.proved_result(source ?? "") {
-                let led = state.outside.leads.get(source ?? "")?.clone() ?? collections::BTreeSet()
-                for at in led {
-                    if at < args.len() && from_outside(args[at], tainted, words, library, state, holes_of) {
-                        return true
-                    }
-                }
-                return false
-            }
-            // **A function of the package whose result comes from outside**
-            // (#1573): its value is as untrusted as its source.
-            if source != null && state.outside.results.contains_key(source ?? "") {
-                return true
-            }
-        },
-        // **A source method**: the method the checker resolved it to
-        // (`callees`, by the receiver's node) says whether it reads from
-        // outside (#1446), and `[trust]` whether the operator chose it
-        // (ADR-trust-v1 D1).
-        Expr::MethodCall { receiver, .. } => {
-            if untrusted_method(library, words, state.method_callees.get(id_of(receiver) as i64) ?? "") {
-                return true
-            }
-            if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
-                return true
-            }
-        },
-        Expr::SafeMethod { receiver, .. } => {
-            if untrusted_method(library, words, state.method_callees.get(id_of(receiver) as i64) ?? "") {
-                return true
-            }
-            if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
-                return true
-            }
-        },
-        else => {},
-    }
-    for hole in holes_of(expr) {
-        if from_outside(hole, tainted, words, library, state, holes_of) {
-            return true
-        }
-    }
-    return match expr {
-        Expr::Call { func, args, config, .. } => from_outside(func, tainted, words, library, state, holes_of) || any_from_outside(args, tainted, words, library, state, holes_of) || config_from_outside(config, tainted, words, library, state, holes_of),
-        Expr::MethodCall { receiver, args, config, .. } => from_outside(receiver, tainted, words, library, state, holes_of) || any_from_outside(args, tainted, words, library, state, holes_of) || config_from_outside(config, tainted, words, library, state, holes_of),
-        Expr::SafeMethod { receiver, args, config, .. } => from_outside(receiver, tainted, words, library, state, holes_of) || any_from_outside(args, tainted, words, library, state, holes_of) || config_from_outside(config, tainted, words, library, state, holes_of),
-        Expr::Binary { lhs, rhs, .. } => from_outside(lhs, tainted, words, library, state, holes_of) || from_outside(rhs, tainted, words, library, state, holes_of),
-        Expr::Unary { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
-        Expr::Try(inner, _) => from_outside(inner, tainted, words, library, state, holes_of),
-        Expr::Async(inner, _, _, _) => from_outside(inner, tainted, words, library, state, holes_of),
-        Expr::Throw(inner, _) => from_outside(inner, tainted, words, library, state, holes_of),
-        Expr::Cast { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
-        Expr::Field { base, name, .. } => outside_field(base, name, words, state) != null || from_outside(base, tainted, words, library, state, holes_of),
-        Expr::SafeField { base, .. } => from_outside(base, tainted, words, library, state, holes_of),
-        Expr::Index { base, index, .. } => from_outside(base, tainted, words, library, state, holes_of) || from_outside(index, tainted, words, library, state, holes_of),
-        Expr::Range { start, end, .. } => from_outside(start, tainted, words, library, state, holes_of) || from_outside(end, tainted, words, library, state, holes_of),
-        Expr::Tuple(parts, _) => any_from_outside(parts, tainted, words, library, state, holes_of),
-        Expr::Coalesce { value, fallback, .. } => from_outside(value, tainted, words, library, state, holes_of) || from_outside(fallback, tainted, words, library, state, holes_of),
-        Expr::TryCatch { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
-        // **An `if` or a `match` is the value of the branch taken**
-        // (ADR-raw-sinks-1 D10): a choice among the program's own values by
-        // an outside condition hands back one of them, not outside data, and
-        // an outside value in a branch makes the whole value outside.
-        Expr::If { then_branch, else_branch, .. } => {
-            if tail_from_outside(then_branch, tainted, words, library, state, holes_of) {
-                return true
-            }
-            let other = else_branch ?? return false
-            tail_from_outside(other, tainted, words, library, state, holes_of)
-        },
-        Expr::Block(block, _) => tail_from_outside(block, tainted, words, library, state, holes_of),
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                if from_outside(arm.body, tainted, words, library, state, holes_of) {
-                    return true
-                }
-            }
-            false
-        },
-        Expr::StructLit { fields, .. } => {
-            for field in fields {
-                if maybe_from_outside(field.value, tainted, words, library, state, holes_of) {
-                    return true
-                }
-            }
-            false
-        },
-        Expr::ListRepeat { value, count, .. } => from_outside(value, tainted, words, library, state, holes_of) || from_outside(count, tainted, words, library, state, holes_of),
-        Expr::ListLit { items, .. } => any_from_outside(items, tainted, words, library, state, holes_of),
-        Expr::With { base, fields, .. } => {
-            if from_outside(base, tainted, words, library, state, holes_of) {
-                return true
-            }
-            for field in fields {
-                if maybe_from_outside(field.value, tainted, words, library, state, holes_of) {
-                    return true
-                }
-            }
-            false
-        },
-        Expr::Return(value, _) => maybe_from_outside(value, tainted, words, library, state, holes_of),
-        Expr::Select(arms, _, _, _, _, _) => {
-            for arm in arms {
-                if from_outside(arm.value, tainted, words, library, state, holes_of) {
-                    return true
-                }
-            }
-            false
-        },
-        else => false,
-    }
+fn from_outside(
+	expr: ref Expr,
+	tainted: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	match expr {
+		Expr::Variable(name, _) => {
+			if tainted.contains(words.resolve(name)) {
+				return true
+			}
+		},
+		Expr::Call { func, args, .. } => {
+			let source = outside_source_named(func, words)
+			// **A read of the environment the operator chose** (ADR-397 D1,
+			// D2) is no outside data, by the name it reads; nor is a read
+			// the program's `[trust]` covers (ADR-trust-v1 D1).
+			if source != null
+				&& untrusted(library, source ?? "")
+				&& covered_call(library, words, source ?? "", args) == null
+				&& !operator_read(library, source ?? "", args) {
+					return true
+				}
+			// **A function that hands back its proof** (ADR-raw-sinks-1
+			// D10, D14): each value it returns is a literal or a guarded
+			// name joined to a clean part. A parameter it reads as that
+			// clean part must not come from outside here.
+			if source != null && state.outside.proved_result(source ?? "") {
+				let led = state.outside.leads.get(source ?? "")?.clone() ?? collections::BTreeSet()
+				for at in led {
+					if at < args.len()
+						&& from_outside(args[at], tainted, words, library, state, holes_of) {
+							return true
+						}
+				}
+				return false
+			}
+			// **A function of the package whose result comes from outside**
+			// (#1573): its value is as untrusted as its source.
+			if source != null && state.outside.results.contains_key(source ?? "") {
+				return true
+			}
+		},
+		// **A source method**: the method the checker resolved it to
+		// (`callees`, by the receiver's node) says whether it reads from
+		// outside (#1446), and `[trust]` whether the operator chose it
+		// (ADR-trust-v1 D1).
+		Expr::MethodCall { receiver, .. } => {
+			if untrusted_method(
+				library,
+				words,
+				state.method_callees.get(id_of(receiver) as i64) ?? "",
+			) {
+				return true
+			}
+			if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
+				return true
+			}
+		},
+		Expr::SafeMethod { receiver, .. } => {
+			if untrusted_method(
+				library,
+				words,
+				state.method_callees.get(id_of(receiver) as i64) ?? "",
+			) {
+				return true
+			}
+			if state.outside.results.contains_key(state.method_callees.get(id_of(receiver) as i64) ?? "") {
+				return true
+			}
+		},
+		else => {},
+	}
+	for hole in holes_of(expr) {
+		if from_outside(hole, tainted, words, library, state, holes_of) {
+			return true
+		}
+	}
+	return match expr {
+		Expr::Call { func, args, config, .. } => from_outside(
+			func,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| any_from_outside(args, tainted, words, library, state, holes_of)
+			|| config_from_outside(config, tainted, words, library, state, holes_of),
+		Expr::MethodCall { receiver, args, config, .. } => from_outside(
+			receiver,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| any_from_outside(args, tainted, words, library, state, holes_of)
+			|| config_from_outside(config, tainted, words, library, state, holes_of),
+		Expr::SafeMethod { receiver, args, config, .. } => from_outside(
+			receiver,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| any_from_outside(args, tainted, words, library, state, holes_of)
+			|| config_from_outside(config, tainted, words, library, state, holes_of),
+		Expr::Binary { lhs, rhs, .. } => from_outside(lhs, tainted, words, library, state, holes_of)
+			|| from_outside(rhs, tainted, words, library, state, holes_of),
+		Expr::Unary { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
+		Expr::Try(inner, _) => from_outside(inner, tainted, words, library, state, holes_of),
+		Expr::Async(inner, _, _, _) => from_outside(
+			inner,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Throw(inner, _) => from_outside(inner, tainted, words, library, state, holes_of),
+		Expr::Cast { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
+		Expr::Field { base, name, .. } => outside_field(base, name, words, state) != null
+			|| from_outside(base, tainted, words, library, state, holes_of),
+		Expr::SafeField { base, .. } => from_outside(
+			base,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Index { base, index, .. } => from_outside(
+			base,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| from_outside(index, tainted, words, library, state, holes_of),
+		Expr::Range { start, end, .. } => from_outside(
+			start,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| from_outside(end, tainted, words, library, state, holes_of),
+		Expr::Tuple(parts, _) => any_from_outside(parts, tainted, words, library, state, holes_of),
+		Expr::Coalesce { value, fallback, .. } => from_outside(
+			value,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| from_outside(fallback, tainted, words, library, state, holes_of),
+		Expr::TryCatch { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
+		// **An `if` or a `match` is the value of the branch taken**
+		// (ADR-raw-sinks-1 D10): a choice among the program's own values by
+		// an outside condition hands back one of them, not outside data, and
+		// an outside value in a branch makes the whole value outside.
+		Expr::If { then_branch, else_branch, .. } => {
+			if tail_from_outside(then_branch, tainted, words, library, state, holes_of) {
+				return true
+			}
+			let other = else_branch ?? return false
+			tail_from_outside(other, tainted, words, library, state, holes_of)
+		},
+		Expr::Block(block, _) => tail_from_outside(block, tainted, words, library, state, holes_of),
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				if from_outside(arm.body, tainted, words, library, state, holes_of) {
+					return true
+				}
+			}
+			false
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if maybe_from_outside(field.value, tainted, words, library, state, holes_of) {
+					return true
+				}
+			}
+			false
+		},
+		Expr::ListRepeat { value, count, .. } => from_outside(
+			value,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			|| from_outside(count, tainted, words, library, state, holes_of),
+		Expr::ListLit { items, .. } => any_from_outside(
+			items,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::With { base, fields, .. } => {
+			if from_outside(base, tainted, words, library, state, holes_of) {
+				return true
+			}
+			for field in fields {
+				if maybe_from_outside(field.value, tainted, words, library, state, holes_of) {
+					return true
+				}
+			}
+			false
+		},
+		Expr::Return(value, _) => maybe_from_outside(
+			value,
+			tainted,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				if from_outside(arm.value, tainted, words, library, state, holes_of) {
+					return true
+				}
+			}
+			false
+		},
+		else => false,
+	}
 }
 
 /// Whether the value `block` ends in comes from outside (`tail_value_of`).
-fn tail_from_outside(block: ref Block, tainted: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-    let tail = tail_value_of(block) ?? return false
-    return from_outside(tail, tainted, words, library, state, holes_of)
+fn tail_from_outside(
+	block: ref Block,
+	tainted: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	let tail = tail_value_of(block) ?? return false
+	return from_outside(tail, tainted, words, library, state, holes_of)
 }
 
-fn maybe_from_outside(expr: ref Expr?, tainted: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-    let present = expr ?? return false
-    return from_outside(present, tainted, words, library, state, holes_of)
+fn maybe_from_outside(
+	expr: ref Expr?,
+	tainted: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	let present = expr ?? return false
+	return from_outside(present, tainted, words, library, state, holes_of)
 }
 
-fn any_from_outside(exprs: ref Vec[Expr], tainted: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-    for e in exprs {
-        if from_outside(e, tainted, words, library, state, holes_of) {
-            return true
-        }
-    }
-    return false
+fn any_from_outside(
+	exprs: ref Vec[Expr],
+	tainted: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	for e in exprs {
+		if from_outside(e, tainted, words, library, state, holes_of) {
+			return true
+		}
+	}
+	return false
 }
 
-fn config_from_outside(config: ref Vec[ConfigArg], tainted: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-    for c in config {
-        if from_outside(c.value, tainted, words, library, state, holes_of) {
-            return true
-        }
-    }
-    return false
+fn config_from_outside(
+	config: ref Vec[ConfigArg],
+	tainted: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	for c in config {
+		if from_outside(c.value, tainted, words, library, state, holes_of) {
+			return true
+		}
+	}
+	return false
 }
 
 /// A call's callee as `std`'s ledger keys a source: a bare name, or a path.
@@ -409,113 +609,225 @@ fn config_from_outside(config: ref Vec[ConfigArg], tainted: ref collections::BTr
 /// inside it (`io::read_to_string`), or the source of a name in `tainted`
 /// it reads. Null where `from_outside` would find none, or only one this
 /// shorter walk does not reach; the message then names the binding alone.
-fn outside_source(expr: ref Expr, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> String? {
-    match expr {
-        Expr::Variable(name, _) => {
-            let n = words.resolve(name)
-            if tainted.contains(n) {
-                return sources[n]?.clone() ?? n.clone()
-            }
-            return null
-        },
-        Expr::Call { func, args, .. } => {
-            let source = outside_source_named(func, words)
-            if source != null && untrusted(library, source ?? "") && covered_call(library, words, source ?? "", args) == null {
-                return source
-            }
-            if source != null {
-                let own = state.outside.results[source ?? ""]
-                if own != null {
-                    return own?.clone()
-                }
-            }
-            return outside_source_in(args, tainted, sources, words, library, state, holes_of)
-        },
-        Expr::MethodCall { receiver, args, .. } => {
-            let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-            if untrusted_method(library, words, callee) {
-                return callee.clone()
-            }
-            let own = state.outside.results[callee]
-            if own != null {
-                return own?.clone()
-            }
-            return outside_source(receiver, tainted, sources, words, library, state, holes_of) ?? outside_source_in(args, tainted, sources, words, library, state, holes_of)
-        },
-        Expr::SafeMethod { receiver, args, .. } => {
-            let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-            if untrusted_method(library, words, callee) {
-                return callee.clone()
-            }
-            let own = state.outside.results[callee]
-            if own != null {
-                return own?.clone()
-            }
-            return outside_source(receiver, tainted, sources, words, library, state, holes_of) ?? outside_source_in(args, tainted, sources, words, library, state, holes_of)
-        },
-        Expr::Binary { lhs, rhs, .. } => return outside_source(lhs, tainted, sources, words, library, state, holes_of) ?? outside_source(rhs, tainted, sources, words, library, state, holes_of),
-        Expr::Unary { expr, .. } => return outside_source(expr, tainted, sources, words, library, state, holes_of),
-        Expr::Try(inner, _) => return outside_source(inner, tainted, sources, words, library, state, holes_of),
-        Expr::Cast { expr, .. } => return outside_source(expr, tainted, sources, words, library, state, holes_of),
-        Expr::Field { base, name, .. } => return outside_field(base, name, words, state) ?? outside_source(base, tainted, sources, words, library, state, holes_of),
-        Expr::SafeField { base, .. } => return outside_source(base, tainted, sources, words, library, state, holes_of),
-        Expr::Index { base, index, .. } => return outside_source(index, tainted, sources, words, library, state, holes_of) ?? outside_source(base, tainted, sources, words, library, state, holes_of),
-        Expr::Coalesce { value, fallback, .. } => return outside_source(value, tainted, sources, words, library, state, holes_of) ?? outside_source(fallback, tainted, sources, words, library, state, holes_of),
-        Expr::TryCatch { expr, .. } => return outside_source(expr, tainted, sources, words, library, state, holes_of),
-        Expr::If { then_branch, else_branch, .. } => {
-            let then_tail = tail_value_of(then_branch)
-            if then_tail != null {
-                let first = outside_source(then_tail ?? return null, tainted, sources, words, library, state, holes_of)
-                if first != null {
-                    return first
-                }
-            }
-            let other = else_branch ?? return null
-            let else_tail = tail_value_of(other) ?? return null
-            return outside_source(else_tail, tainted, sources, words, library, state, holes_of)
-        },
-        Expr::Block(block, _) => {
-            let tail = tail_value_of(block) ?? return null
-            return outside_source(tail, tainted, sources, words, library, state, holes_of)
-        },
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                let found = outside_source(arm.body, tainted, sources, words, library, state, holes_of)
-                if found != null {
-                    return found
-                }
-            }
-            return null
-        },
-        Expr::StructLit { fields, .. } => {
-            for field in fields {
-                let named = words.resolve(field.name)
-                let found = match field.value {
-                    null => match tainted.contains(named) {
-                        true => sources[named]?.clone() ?? named.clone(),
-                        false => null,
-                    },
-                    given => outside_source(given, tainted, sources, words, library, state, holes_of),
-                }
-                if found != null {
-                    return found
-                }
-            }
-            return null
-        },
-        else => {},
-    }
-    return outside_source_in(holes_of(expr), tainted, sources, words, library, state, holes_of)
+fn outside_source(
+	expr: ref Expr,
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> String? {
+	match expr {
+		Expr::Variable(name, _) => {
+			let n = words.resolve(name)
+			if tainted.contains(n) {
+				return sources[n]?.clone() ?? n.clone()
+			}
+			return null
+		},
+		Expr::Call { func, args, .. } => {
+			let source = outside_source_named(func, words)
+			if source != null
+				&& untrusted(library, source ?? "")
+				&& covered_call(library, words, source ?? "", args) == null {
+					return source
+				}
+			if source != null {
+				let own = state.outside.results[source ?? ""]
+				if own != null {
+					return own?.clone()
+				}
+			}
+			return outside_source_in(args, tainted, sources, words, library, state, holes_of)
+		},
+		Expr::MethodCall { receiver, args, .. } => {
+			let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+			if untrusted_method(library, words, callee) {
+				return callee.clone()
+			}
+			let own = state.outside.results[callee]
+			if own != null {
+				return own?.clone()
+			}
+			return outside_source(receiver, tainted, sources, words, library, state, holes_of)
+				?? outside_source_in(args, tainted, sources, words, library, state, holes_of)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+			if untrusted_method(library, words, callee) {
+				return callee.clone()
+			}
+			let own = state.outside.results[callee]
+			if own != null {
+				return own?.clone()
+			}
+			return outside_source(receiver, tainted, sources, words, library, state, holes_of)
+				?? outside_source_in(args, tainted, sources, words, library, state, holes_of)
+		},
+		Expr::Binary { lhs, rhs, .. } => return outside_source(
+			lhs,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			?? outside_source(rhs, tainted, sources, words, library, state, holes_of),
+		Expr::Unary { expr, .. } => return outside_source(
+			expr,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Try(inner, _) => return outside_source(
+			inner,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Cast { expr, .. } => return outside_source(
+			expr,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Field { base, name, .. } => return outside_field(base, name, words, state)
+			?? outside_source(base, tainted, sources, words, library, state, holes_of),
+		Expr::SafeField { base, .. } => return outside_source(
+			base,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Index { base, index, .. } => return outside_source(
+			index,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			?? outside_source(base, tainted, sources, words, library, state, holes_of),
+		Expr::Coalesce { value, fallback, .. } => return outside_source(
+			value,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+			?? outside_source(fallback, tainted, sources, words, library, state, holes_of),
+		Expr::TryCatch { expr, .. } => return outside_source(
+			expr,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::If { then_branch, else_branch, .. } => {
+			let then_tail = tail_value_of(then_branch)
+			if then_tail != null {
+				let first = outside_source(
+					then_tail ?? return null,
+					tainted,
+					sources,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+				if first != null {
+					return first
+				}
+			}
+			let other = else_branch ?? return null
+			let else_tail = tail_value_of(other) ?? return null
+			return outside_source(else_tail, tainted, sources, words, library, state, holes_of)
+		},
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return null
+			return outside_source(tail, tainted, sources, words, library, state, holes_of)
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let found = outside_source(
+					arm.body,
+					tainted,
+					sources,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				let named = words.resolve(field.name)
+				let found = match field.value {
+					null => match tainted.contains(named) {
+						true => sources[named]?.clone() ?? named.clone(),
+						false => null,
+					},
+					given => outside_source(
+						given,
+						tainted,
+						sources,
+						words,
+						library,
+						state,
+						holes_of,
+					),
+				}
+				if found != null {
+					return found
+				}
+			}
+			return null
+		},
+		else => {},
+	}
+	return outside_source_in(holes_of(expr), tainted, sources, words, library, state, holes_of)
 }
 
-fn outside_source_in(exprs: ref Vec[Expr], tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> String? {
-    for e in exprs {
-        let found = outside_source(e, tainted, sources, words, library, state, holes_of)
-        if found != null {
-            return found
-        }
-    }
-    return null
+fn outside_source_in(
+	exprs: ref Vec[Expr],
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> String? {
+	for e in exprs {
+		let found = outside_source(e, tainted, sources, words, library, state, holes_of)
+		if found != null {
+			return found
+		}
+	}
+	return null
 }
 
 /// **A list or a text a call fills from outside** (ADR-raw-sinks-1 D10,
@@ -523,22 +835,44 @@ fn outside_source_in(exprs: ref Vec[Expr], tainted: ref collections::BTreeSet[St
 /// `rest = a` does. The name of the receiver a method of `std` that changes
 /// it (`mut self`, `ref mut self`) is handed an outside value, with the
 /// source it names (empty where none is named), else null.
-fn outside_filled(expr: ref Expr, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> (String, String)? {
-    match expr {
-        Expr::Try(inner, _) => return outside_filled(inner, tainted, sources, words, library, state, holes_of),
-        Expr::MethodCall { receiver, args, .. } => {
-            let name = match receiver {
-                Expr::Variable(name, _) => words.resolve(name).clone(),
-                else => return null,
-            }
-            let contract = library.functions[state.method_callees.get(id_of(receiver) as i64) ?? ""] ?? return null
-            if contract.mutates && any_from_outside(args, tainted, words, library, state, holes_of) {
-                return (name, outside_source_in(args, tainted, sources, words, library, state, holes_of) ?? "")
-            }
-            return null
-        },
-        else => return null,
-    }
+fn outside_filled(
+	expr: ref Expr,
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> (String, String)? {
+	match expr {
+		Expr::Try(inner, _) => return outside_filled(
+			inner,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::MethodCall { receiver, args, .. } => {
+			let name = match receiver {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => return null,
+			}
+			let contract = library.functions[state.method_callees.get(id_of(receiver) as i64) ?? ""]
+				?? return null
+			if contract.mutates
+				&& any_from_outside(args, tainted, words, library, state, holes_of) {
+					return (
+						name,
+						outside_source_in(args, tainted, sources, words, library, state, holes_of)
+							?? "",
+					)
+				}
+			return null
+		},
+		else => return null,
+	}
 }
 
 /// **The names around a statement it fills from outside** (#2371), each
@@ -547,186 +881,285 @@ fn outside_filled(expr: ref Expr, tainted: ref collections::BTreeSet[String], so
 /// or `for` inside the statement binds. A loop's body is read twice, so a
 /// value a later turn reads is seen. A walk that reads a block in a scope
 /// of its own carries these out of it.
-fn outside_fills(stmt: ref Stmt, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> collections::BTreeMap[String, String] {
-    let mut fills: collections::BTreeMap[String, String] = collections::BTreeMap()
-    let mut seen = tainted.clone()
-    let mut named = sources.clone()
-    let mut locals: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
-    outside_fills_stmt(stmt, seen, named, locals, declared, fills, words, library, state, holes_of)
-    return fills
+fn outside_fills(
+	stmt: ref Stmt,
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> collections::BTreeMap[String, String] {
+	let mut fills: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut seen = tainted.clone()
+	let mut named = sources.clone()
+	let mut locals: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	outside_fills_stmt(stmt, seen, named, locals, declared, fills, words, library, state, holes_of)
+	return fills
 }
 
-fn outside_fills_block(block: ref Block, mut tainted: collections::BTreeSet[String], mut sources: collections::BTreeMap[String, String], locals: ref collections::BTreeSet[String], mut fills: collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    let mut seen = tainted.clone()
-    let mut named = sources.clone()
-    let mut inner = locals.clone()
-    let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
-    for stmt in block.stmts {
-        outside_fills_stmt(stmt.node, seen, named, inner, declared, fills, words, library, state, holes_of)
-    }
-    for n in seen {
-        if !declared.contains(n) && !tainted.contains(n) {
-            tainted.insert(n.clone())
-            let source = named[n]?.clone()
-            if source != null {
-                sources.insert(n.clone(), source ?? "")
-            }
-        }
-    }
+fn outside_fills_block(
+	block: ref Block,
+	mut tainted: collections::BTreeSet[String],
+	mut sources: collections::BTreeMap[String, String],
+	locals: ref collections::BTreeSet[String],
+	mut fills: collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	let mut seen = tainted.clone()
+	let mut named = sources.clone()
+	let mut inner = locals.clone()
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	for stmt in block.stmts {
+		outside_fills_stmt(
+			stmt.node,
+			seen,
+			named,
+			inner,
+			declared,
+			fills,
+			words,
+			library,
+			state,
+			holes_of,
+		)
+	}
+	for n in seen {
+		if !declared.contains(n) && !tainted.contains(n) {
+			tainted.insert(n.clone())
+			let source = named[n]?.clone()
+			if source != null {
+				sources.insert(n.clone(), source ?? "")
+			}
+		}
+	}
 }
 
-fn outside_fills_stmt(stmt: ref Stmt, mut tainted: collections::BTreeSet[String], mut sources: collections::BTreeMap[String, String], mut locals: collections::BTreeSet[String], mut declared: collections::BTreeSet[String], mut fills: collections::BTreeMap[String, String], words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    match stmt {
-        Stmt::Let { names, value, .. } => {
-            for inner in check_visit_stmt_blocks(stmt) {
-                outside_fills_block(inner, tainted, sources, locals, fills, words, library, state, holes_of)
-            }
-            let outside = from_outside(value, tainted, words, library, state, holes_of)
-            let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? ""
-            for name in names {
-                let n = words.resolve(name).clone()
-                locals.insert(n.clone())
-                declared.insert(n.clone())
-                if outside {
-                    tainted.insert(n.clone())
-                    if !source.is_empty() {
-                        sources.insert(n.clone(), source.clone())
-                    }
-                } else {
-                    tainted.remove(n)
-                }
-            }
-            return
-        },
-        Stmt::For { bindings, iter, body, .. } => {
-            let outside = from_outside(iter, tainted, words, library, state, holes_of)
-            let source = outside_source(iter, tainted, sources, words, library, state, holes_of) ?? ""
-            let mut seen = tainted.clone()
-            let mut named = sources.clone()
-            let mut inner = locals.clone()
-            for binding in bindings {
-                let n = words.resolve(binding).clone()
-                inner.insert(n.clone())
-                if outside {
-                    seen.insert(n.clone())
-                    if !source.is_empty() {
-                        named.insert(n.clone(), source.clone())
-                    }
-                } else {
-                    seen.remove(n)
-                }
-            }
-            for _ in 0..<2 {
-                outside_fills_block(body, seen, named, inner, fills, words, library, state, holes_of)
-            }
-            for n in seen {
-                if !inner.contains(n) || locals.contains(n) {
-                    if !tainted.contains(n) {
-                        tainted.insert(n.clone())
-                        let source = named[n]?.clone()
-                        if source != null {
-                            sources.insert(n.clone(), source ?? "")
-                        }
-                    }
-                }
-            }
-            return
-        },
-        Stmt::While { body, .. } => {
-            for _ in 0..<2 {
-                outside_fills_block(body, tainted, sources, locals, fills, words, library, state, holes_of)
-            }
-            return
-        },
-        Stmt::Assign { target, value, .. } => {
-            match target {
-                Expr::Variable(name, _) => {
-                    if from_outside(value, tainted, words, library, state, holes_of) {
-                        let n = words.resolve(name).clone()
-                        let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? ""
-                        tainted.insert(n.clone())
-                        if !source.is_empty() {
-                            sources.insert(n.clone(), source.clone())
-                        }
-                        if !locals.contains(n) {
-                            fills.insert(n, source)
-                        }
-                    }
-                },
-                Expr::Index { base, .. } => {
-                    // `v[i] = x` fills `v` from outside as `v.push(x)` does.
-                    let n = path_through_clone(base, words) ?? return
-                    if from_outside(value, tainted, words, library, state, holes_of) {
-                        let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? ""
-                        tainted.insert(n.clone())
-                        if !source.is_empty() && !sources.contains_key(n) {
-                            sources.insert(n.clone(), source.clone())
-                        }
-                        if !locals.contains(n) {
-                            fills.insert(n, source)
-                        }
-                    }
-                },
-                else => {},
-            }
-        },
-        Stmt::Expr(inner) => {
-            let filled = outside_filled(inner, tainted, sources, words, library, state, holes_of)
-            if filled != null {
-                let (n, source) = filled ?? ("", "")
-                tainted.insert(n.clone())
-                if !source.is_empty() {
-                    sources.insert(n.clone(), source.clone())
-                }
-                if !locals.contains(n) {
-                    fills.insert(n, source)
-                }
-            }
-        },
-        else => {},
-    }
-    for inner in check_visit_stmt_blocks(stmt) {
-        outside_fills_block(inner, tainted, sources, locals, fills, words, library, state, holes_of)
-    }
+fn outside_fills_stmt(
+	stmt: ref Stmt,
+	mut tainted: collections::BTreeSet[String],
+	mut sources: collections::BTreeMap[String, String],
+	mut locals: collections::BTreeSet[String],
+	mut declared: collections::BTreeSet[String],
+	mut fills: collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			for inner in check_visit_stmt_blocks(stmt) {
+				outside_fills_block(
+					inner,
+					tainted,
+					sources,
+					locals,
+					fills,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			}
+			let outside = from_outside(value, tainted, words, library, state, holes_of)
+			let source = outside_source(value, tainted, sources, words, library, state, holes_of)
+				?? ""
+			for name in names {
+				let n = words.resolve(name).clone()
+				locals.insert(n.clone())
+				declared.insert(n.clone())
+				if outside {
+					tainted.insert(n.clone())
+					if !source.is_empty() {
+						sources.insert(n.clone(), source.clone())
+					}
+				} else {
+					tainted.remove(n)
+				}
+			}
+			return
+		},
+		Stmt::For { bindings, iter, body, .. } => {
+			let outside = from_outside(iter, tainted, words, library, state, holes_of)
+			let source = outside_source(iter, tainted, sources, words, library, state, holes_of)
+				?? ""
+			let mut seen = tainted.clone()
+			let mut named = sources.clone()
+			let mut inner = locals.clone()
+			for binding in bindings {
+				let n = words.resolve(binding).clone()
+				inner.insert(n.clone())
+				if outside {
+					seen.insert(n.clone())
+					if !source.is_empty() {
+						named.insert(n.clone(), source.clone())
+					}
+				} else {
+					seen.remove(n)
+				}
+			}
+			for _ in 0..<2 {
+				outside_fills_block(
+					body,
+					seen,
+					named,
+					inner,
+					fills,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			}
+			for n in seen {
+				if !inner.contains(n) || locals.contains(n) {
+					if !tainted.contains(n) {
+						tainted.insert(n.clone())
+						let source = named[n]?.clone()
+						if source != null {
+							sources.insert(n.clone(), source ?? "")
+						}
+					}
+				}
+			}
+			return
+		},
+		Stmt::While { body, .. } => {
+			for _ in 0..<2 {
+				outside_fills_block(
+					body,
+					tainted,
+					sources,
+					locals,
+					fills,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			}
+			return
+		},
+		Stmt::Assign { target, value, .. } => {
+			match target {
+				Expr::Variable(name, _) => {
+					if from_outside(value, tainted, words, library, state, holes_of) {
+						let n = words.resolve(name).clone()
+						let source = outside_source(
+							value,
+							tainted,
+							sources,
+							words,
+							library,
+							state,
+							holes_of,
+						)
+							?? ""
+						tainted.insert(n.clone())
+						if !source.is_empty() {
+							sources.insert(n.clone(), source.clone())
+						}
+						if !locals.contains(n) {
+							fills.insert(n, source)
+						}
+					}
+				},
+				Expr::Index { base, .. } => {
+					// `v[i] = x` fills `v` from outside as `v.push(x)` does.
+					let n = path_through_clone(base, words) ?? return
+					if from_outside(value, tainted, words, library, state, holes_of) {
+						let source = outside_source(
+							value,
+							tainted,
+							sources,
+							words,
+							library,
+							state,
+							holes_of,
+						)
+							?? ""
+						tainted.insert(n.clone())
+						if !source.is_empty() && !sources.contains_key(n) {
+							sources.insert(n.clone(), source.clone())
+						}
+						if !locals.contains(n) {
+							fills.insert(n, source)
+						}
+					}
+				},
+				else => {},
+			}
+		},
+		Stmt::Expr(inner) => {
+			let filled = outside_filled(inner, tainted, sources, words, library, state, holes_of)
+			if filled != null {
+				let (n, source) = filled ?? ("", "")
+				tainted.insert(n.clone())
+				if !source.is_empty() {
+					sources.insert(n.clone(), source.clone())
+				}
+				if !locals.contains(n) {
+					fills.insert(n, source)
+				}
+			}
+		},
+		else => {},
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		outside_fills_block(inner, tainted, sources, locals, fills, words, library, state, holes_of)
+	}
 }
 
 /// **The source of a field a struct literal of the package filled from
 /// outside** (#1573), `Type.field` by the struct the checker read it from;
 /// null for any other field.
-fn outside_field(base: ref Expr, name: winnow_grammar::Symbol, words: ref winnow_grammar::InternerContext, state: ref ProverState) -> String? {
-    let owner = state.field_owners.get(id_of(base) as i64) ?? return null
-    let key = f"{owner}.{words.resolve(name)}"
-    return state.outside.fields[key]?.clone()
+fn outside_field(
+	base: ref Expr,
+	name: winnow_grammar::Symbol,
+	words: ref winnow_grammar::InternerContext,
+	state: ref ProverState,
+) -> String? {
+	let owner = state.field_owners.get(id_of(base) as i64) ?? return null
+	let key = f"{owner}.{words.resolve(name)}"
+	return state.outside.fields[key]?.clone()
 }
 
 fn outside_source_named(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
-    return match func {
-        Expr::Variable(name, _) => words.resolve(name).clone(),
-        Expr::Path(segments, _) => {
-            let mut joined: String = ""
-            for segment in segments {
-                if !joined.is_empty() {
-                    joined.push_str("::")
-                }
-                joined.push_str(words.resolve(segment))
-            }
-            joined
-        },
-        else => null,
-    }
+	return match func {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Path(segments, _) => {
+			let mut joined: String = ""
+			for segment in segments {
+				if !joined.is_empty() {
+					joined.push_str("::")
+				}
+				joined.push_str(words.resolve(segment))
+			}
+			joined
+		},
+		else => null,
+	}
 }
 
 /// Whether the method `name` resolved to reads untrusted bytes `[trust]`
 /// does not cover (ADR-trust-v1 D1).
-fn untrusted_method(library: ref Ledger, words: ref winnow_grammar::InternerContext, name: ref String) -> bool {
-    return untrusted(library, name) && covered_call(library, words, name, []) == null
+fn untrusted_method(
+	library: ref Ledger,
+	words: ref winnow_grammar::InternerContext,
+	name: ref String,
+) -> bool {
+	return untrusted(library, name) && covered_call(library, words, name, []) == null
 }
 
 fn untrusted(library: ref Ledger, name: ref String) -> bool {
-    let contract = library.functions[name] ?? return false
-    let provenance = contract.provenance ?? return false
-    return provenance == Provenance::Untrusted
+	let contract = library.functions[name] ?? return false
+	let provenance = contract.provenance ?? return false
+	return provenance == Provenance::Untrusted
 }
 
 /// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573), by the
@@ -746,79 +1179,88 @@ fn untrusted(library: ref Ledger, name: ref String) -> bool {
 /// a parameter's position where it may start as the argument there does;
 /// `unstarted` the functions one value of which starts otherwise.
 pub struct ProverOutside {
-    pub results: collections::BTreeMap[String, String],
-    pub fields: collections::BTreeMap[String, String],
-    pub returning: collections::BTreeSet[String],
-    pub valued: collections::BTreeSet[String],
-    pub leads: collections::BTreeMap[String, collections::BTreeSet[i64]],
-    /// The functions some value of which, handed back, is not proved
-    /// `process::is_operand` (ADR-raw-sinks-1 D18 item 2, `operand_result`).
-    pub operand_valued: collections::BTreeSet[String],
-    pub starts: collections::BTreeMap[String, i64],
-    pub unstarted: collections::BTreeSet[String],
+	pub results: collections::BTreeMap[String, String],
+	pub fields: collections::BTreeMap[String, String],
+	pub returning: collections::BTreeSet[String],
+	pub valued: collections::BTreeSet[String],
+	pub leads: collections::BTreeMap[String, collections::BTreeSet[i64]],
+	/// The functions some value of which, handed back, is not proved
+	/// `process::is_operand` (ADR-raw-sinks-1 D18 item 2, `operand_result`).
+	pub operand_valued: collections::BTreeSet[String],
+	pub starts: collections::BTreeMap[String, i64],
+	pub unstarted: collections::BTreeSet[String],
 }
 
 impl ProverOutside {
-    pub fn nothing() -> ProverOutside {
-        return ProverOutside { results: collections::BTreeMap(), fields: collections::BTreeMap(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), operand_valued: collections::BTreeSet(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
-    }
+	pub fn nothing() -> ProverOutside {
+		return ProverOutside {
+			results: collections::BTreeMap(),
+			fields: collections::BTreeMap(),
+			returning: collections::BTreeSet(),
+			valued: collections::BTreeSet(),
+			leads: collections::BTreeMap(),
+			operand_valued: collections::BTreeSet(),
+			starts: collections::BTreeMap(),
+			unstarted: collections::BTreeSet(),
+		}
+	}
 
-    /// Whether every value the function `key` hands back is proved: a
-    /// literal or a guarded name joined to a clean part (ADR-raw-sinks-1
-    /// D10, D14).
-    fn proved_result(ref self, key: ref String) -> bool {
-        return self.returning.contains(key) && !self.valued.contains(key)
-    }
+	/// Whether every value the function `key` hands back is proved: a
+	/// literal or a guarded name joined to a clean part (ADR-raw-sinks-1
+	/// D10, D14).
+	fn proved_result(ref self, key: ref String) -> bool {
+		return self.returning.contains(key) && !self.valued.contains(key)
+	}
 
-    /// **Whether a function that checked its result hands back the proof**
-    /// (ADR-raw-sinks-1 D18 item 2, D14): every value the function `key`
-    /// hands back starts with a literal piece, or is a name a guard proved
-    /// `process::is_operand` of, so its result passes the start of an
-    /// argument of `process::run`.
-    pub fn operand_result(ref self, key: ref String) -> bool {
-        return self.returning.contains(key) && !self.operand_valued.contains(key)
-    }
+	/// **Whether a function that checked its result hands back the proof**
+	/// (ADR-raw-sinks-1 D18 item 2, D14): every value the function `key`
+	/// hands back starts with a literal piece, or is a name a guard proved
+	/// `process::is_operand` of, so its result passes the start of an
+	/// argument of `process::run`.
+	pub fn operand_result(ref self, key: ref String) -> bool {
+		return self.returning.contains(key) && !self.operand_valued.contains(key)
+	}
 
-    /// Where every value the function `key` hands back starts
-    /// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not
-    /// outside, a parameter's position, null where that is not known.
-    pub fn start_of(ref self, key: ref String) -> i64? {
-        if !self.returning.contains(key) || self.unstarted.contains(key) {
-            return null
-        }
-        return self.starts.get(key)
-    }
+	/// Where every value the function `key` hands back starts
+	/// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not
+	/// outside, a parameter's position, null where that is not known.
+	pub fn start_of(ref self, key: ref String) -> i64? {
+		if !self.returning.contains(key) || self.unstarted.contains(key) {
+			return null
+		}
+		return self.starts.get(key)
+	}
 
-    /// One value the function `key` hands back starts at `start`: a second
-    /// parameter, or a start not known, leaves the function unstarted; a
-    /// clean start beside a parameter's is that parameter's, which the
-    /// caller's argument there decides.
-    fn started(mut self, key: ref String, start: i64?) {
-        if self.unstarted.contains(key) {
-            return
-        }
-        if start == null {
-            self.unstarted.insert(key.clone())
-            self.starts.remove(key)
-            return
-        }
-        let at = start ?? -1
-        let known = self.starts.get(key)
-        if known == null {
-            self.starts.insert(key.clone(), at)
-            return
-        }
-        let was = known ?? -1
-        if was == at || at < 0 {
-            return
-        }
-        if was < 0 {
-            self.starts.insert(key.clone(), at)
-            return
-        }
-        self.unstarted.insert(key.clone())
-        self.starts.remove(key)
-    }
+	/// One value the function `key` hands back starts at `start`: a second
+	/// parameter, or a start not known, leaves the function unstarted; a
+	/// clean start beside a parameter's is that parameter's, which the
+	/// caller's argument there decides.
+	fn started(mut self, key: ref String, start: i64?) {
+		if self.unstarted.contains(key) {
+			return
+		}
+		if start == null {
+			self.unstarted.insert(key.clone())
+			self.starts.remove(key)
+			return
+		}
+		let at = start ?? -1
+		let known = self.starts.get(key)
+		if known == null {
+			self.starts.insert(key.clone(), at)
+			return
+		}
+		let was = known ?? -1
+		if was == at || at < 0 {
+			return
+		}
+		if was < 0 {
+			self.starts.insert(key.clone(), at)
+			return
+		}
+		self.unstarted.insert(key.clone())
+		self.starts.remove(key)
+	}
 }
 
 /// **One round of what carries outside data** (#1573): every function and
@@ -826,235 +1268,477 @@ impl ProverOutside {
 /// rounds repeat until nothing is added. Bindings are followed in the order
 /// they are written, without branches told apart: a value that may come
 /// from outside is taken as coming from outside.
-fn prover_outside(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> ProverOutside {
-    let mut found = ProverOutside { results: state.outside.results.clone(), fields: state.outside.fields.clone(), returning: collections::BTreeSet(), valued: collections::BTreeSet(), leads: collections::BTreeMap(), operand_valued: collections::BTreeSet(), starts: collections::BTreeMap(), unstarted: collections::BTreeSet() }
-    let leaving = ProverLeaving::of(program, own, words)
-    for item in program.items {
-        match item.node {
-            Item::Fn { .. } => prover_outside_function(found, item, null, leaving, words, library, state, holes_of),
-            Item::Impl { methods, target, .. } => {
-                let owner = words.resolve(target.name).clone()
-                for method in methods {
-                    prover_outside_function(found, method, owner.clone(), leaving, words, library, state, holes_of)
-                }
-            },
-            else => {},
-        }
-    }
-    return found
+fn prover_outside(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> ProverOutside {
+	let mut found = ProverOutside {
+		results: state.outside.results.clone(),
+		fields: state.outside.fields.clone(),
+		returning: collections::BTreeSet(),
+		valued: collections::BTreeSet(),
+		leads: collections::BTreeMap(),
+		operand_valued: collections::BTreeSet(),
+		starts: collections::BTreeMap(),
+		unstarted: collections::BTreeSet(),
+	}
+	let leaving = ProverLeaving::of(program, own, words)
+	for item in program.items {
+		match item.node {
+			Item::Fn { .. } => prover_outside_function(
+				found,
+				item,
+				null,
+				leaving,
+				words,
+				library,
+				state,
+				holes_of,
+			),
+			Item::Impl { methods, target, .. } => {
+				let owner = words.resolve(target.name).clone()
+				for method in methods {
+					prover_outside_function(
+						found,
+						method,
+						owner.clone(),
+						leaving,
+						words,
+						library,
+						state,
+						holes_of,
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	return found
 }
 
 /// One function or method of `owner`: its body read twice, so a binding a
 /// loop taints later is seen where it is read before.
-fn prover_outside_function(mut found: ProverOutside, item: ref Spanned[Item], owner: String?, leaving: ref ProverLeaving, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    match item.node {
-        Item::Fn { name, body, ret_type, receiver, args, .. } => {
-            let symbol = name ?? return
-            let plain = words.resolve(symbol)
-            let key = if owner != null { f"{owner ?? ""}::{plain}" } else { plain.clone() }
-            let mut tainted: collections::BTreeSet[String] = collections::BTreeSet()
-            let mut sources: collections::BTreeMap[String, String] = collections::BTreeMap()
-            if ret_type != null {
-                found.returning.insert(key.clone())
-            }
-            let here = leaving.within(args, body, words)
-            for _ in 0..<2 {
-                let mut proof = OutsideProof::of(args, receiver != null, here.clone(), ret_type != null, words)
-                prover_outside_block(found, body, key, ret_type != null, tainted, sources, proof, words, library, state, holes_of)
-            }
-        },
-        else => {},
-    }
+fn prover_outside_function(
+	mut found: ProverOutside,
+	item: ref Spanned[Item],
+	owner: String?,
+	leaving: ref ProverLeaving,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	match item.node {
+		Item::Fn { name, body, ret_type, receiver, args, .. } => {
+			let symbol = name ?? return
+			let plain = words.resolve(symbol)
+			let key = if owner != null { f"{owner ?? ""}::{plain}" } else { plain.clone() }
+			let mut tainted: collections::BTreeSet[String] = collections::BTreeSet()
+			let mut sources: collections::BTreeMap[String, String] = collections::BTreeMap()
+			if ret_type != null {
+				found.returning.insert(key.clone())
+			}
+			let here = leaving.within(args, body, words)
+			for _ in 0..<2 {
+				let mut proof = OutsideProof::of(
+					args,
+					receiver != null,
+					here.clone(),
+					ret_type != null,
+					words,
+				)
+				prover_outside_block(
+					found,
+					body,
+					key,
+					ret_type != null,
+					tainted,
+					sources,
+					proof,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			}
+		},
+		else => {},
+	}
 }
 
 /// The statements of `block`: what each binds from outside, each `return`
 /// and, where `tail` says the block's value is the result, its last
 /// expression; each struct literal's fields; then the blocks inside.
-fn prover_outside_block(mut found: ProverOutside, block: ref Block, key: ref String, tail: bool, mut tainted: collections::BTreeSet[String], mut sources: collections::BTreeMap[String, String], mut proof: OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    let last = block.stmts.len() - 1
-    // What a guard or a binding proves holds to the end of its block.
-    let before = proof.clone()
-    for (at, stmt) in block.stmts.iter().enumerate() {
-        match stmt.node {
-            Stmt::Let { names, value, mutable, .. } => {
-                // A name bound once to a value that starts proved hands the
-                // proof on to what it starts (D14, #2694), asked where the
-                // function hands back a value.
-                let starts_proved = proof.returns && names.len() == 1 && !mutable && proof.operand_proved(value, state.outside, words)
-                let list = names.len() == 1 && proof.list_proved(value, state.outside, words)
-                proof.bind(names, mutable, value, words, holes_of)
-                if starts_proved {
-                    proof.operands.insert(words.resolve(names[0]).clone())
-                }
-                if list {
-                    proof.lists.insert(words.resolve(names[0]).clone())
-                }
-                let outside = from_outside(value, tainted, words, library, state, holes_of)
-                if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, state.outside.returning, words, holes_of) {
-                    proof.clean.insert(words.resolve(names[0]).clone())
-                }
-                if outside {
-                    let source: String = outside_source(value, tainted, sources, words, library, state, holes_of) ?? ""
-                    for name in names {
-                        let n = words.resolve(name).clone()
-                        if !source.is_empty() {
-                            sources.insert(n.clone(), source.clone())
-                        }
-                        tainted.insert(n)
-                    }
-                }
-            },
-            Stmt::Assign { target, value, .. } => {
-                match target {
-                    Expr::Index { base, .. } => {
-                        // `v[i] = x` keeps a proved list proved only where
-                        // `x` starts proved.
-                        let list = raw_sink_name(base, words) ?? ""
-                        if proof.lists.contains(list) && !proof.operand_proved(value, state.outside, words) {
-                            proof.lists.remove(list)
-                        }
-                        if list != "" && from_outside(value, tainted, words, library, state, holes_of) {
-                            tainted.insert(list.clone())
-                        }
-                    },
-                    Expr::Variable(name, _) => {
-                        let list = proof.list_proved(value, state.outside, words)
-                        proof.forget(words.resolve(name))
-                        if list {
-                            proof.lists.insert(words.resolve(name).clone())
-                        }
-                        if from_outside(value, tainted, words, library, state, holes_of) {
-                            let n = words.resolve(name).clone()
-                            let source = outside_source(value, tainted, sources, words, library, state, holes_of)
-                            if source != null {
-                                sources.insert(n.clone(), source ?? "")
-                            }
-                            tainted.insert(n)
-                        }
-                    },
-                    else => {},
-                }
-            },
-            Stmt::For { bindings, iter, .. } => {
-                for name in bindings {
-                    proof.forget(words.resolve(name))
-                }
-                if from_outside(iter, tainted, words, library, state, holes_of) {
-                    let source: String = outside_source(iter, tainted, sources, words, library, state, holes_of) ?? ""
-                    for name in bindings {
-                        let n = words.resolve(name).clone()
-                        if !source.is_empty() {
-                            sources.insert(n.clone(), source.clone())
-                        }
-                        tainted.insert(n)
-                    }
-                }
-            },
-            Stmt::Return(value) => {
-                let returned = value ?? continue
-                prover_outside_result(found, returned, key, tainted, sources, proof, words, library, state, holes_of)
-            },
-            Stmt::Expr(inner) => {
-                let kept = proof.list_changed(inner, state.outside, words)
-                let filled = outside_filled(inner, tainted, sources, words, library, state, holes_of)
-                if filled != null {
-                    let (n, source) = filled ?? ("", "")
-                    proof.forget(n)
-                    if (kept ?? "") == n {
-                        proof.lists.insert(n.clone())
-                    }
-                    if !source.is_empty() {
-                        sources.insert(n.clone(), source.clone())
-                    }
-                    tainted.insert(n)
-                }
-                if tail && at == last {
-                    prover_outside_tail(found, inner, key, tainted, sources, proof, words, library, state, holes_of)
-                }
-            },
-            else => {},
-        }
-        for expr in check_visit_stmt(stmt.node) {
-            prover_outside_expr(found, expr, key, tainted, sources, proof, words, library, state, holes_of)
-        }
-        // A statement `if`'s first block is its `then` block, where what
-        // its condition proves holds (`guard_then`).
-        let mut then = match stmt.node {
-            Stmt::Expr(inner) => match inner {
-                Expr::If { .. } => true,
-                else => false,
-            },
-            else => false,
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            let saved = proof.operands.clone()
-            if then {
-                match stmt.node {
-                    Stmt::Expr(inner) => match inner {
-                        Expr::If { cond, .. } => proof.guard_then(cond, words),
-                        else => {},
-                    },
-                    else => {},
-                }
-                then = false
-            }
-            prover_outside_block(found, inner, key, false, tainted, sources, proof, words, library, state, holes_of)
-            proof.operands = saved
-        }
-        proof.guard(stmt.node, words)
-    }
-    proof.restore(before)
+fn prover_outside_block(
+	mut found: ProverOutside,
+	block: ref Block,
+	key: ref String,
+	tail: bool,
+	mut tainted: collections::BTreeSet[String],
+	mut sources: collections::BTreeMap[String, String],
+	mut proof: OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	let last = block.stmts.len() - 1
+	// What a guard or a binding proves holds to the end of its block.
+	let before = proof.clone()
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		match stmt.node {
+			Stmt::Let { names, value, mutable, .. } => {
+				// A name bound once to a value that starts proved hands the
+				// proof on to what it starts (D14, #2694), asked where the
+				// function hands back a value.
+				let starts_proved = proof.returns
+					&& names.len() == 1
+					&& !mutable
+					&& proof.operand_proved(value, state.outside, words)
+				let list = names.len() == 1 && proof.list_proved(value, state.outside, words)
+				proof.bind(names, mutable, value, words, holes_of)
+				if starts_proved {
+					proof.operands.insert(words.resolve(names[0]).clone())
+				}
+				if list {
+					proof.lists.insert(words.resolve(names[0]).clone())
+				}
+				let outside = from_outside(value, tainted, words, library, state, holes_of)
+				if names.len() == 1
+					&& !mutable
+					&& !outside
+					&& proof.reads_clean(value, state.outside.returning, words, holes_of) {
+						proof.clean.insert(words.resolve(names[0]).clone())
+					}
+				if outside {
+					let source: String = outside_source(
+						value,
+						tainted,
+						sources,
+						words,
+						library,
+						state,
+						holes_of,
+					)
+						?? ""
+					for name in names {
+						let n = words.resolve(name).clone()
+						if !source.is_empty() {
+							sources.insert(n.clone(), source.clone())
+						}
+						tainted.insert(n)
+					}
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Index { base, .. } => {
+						// `v[i] = x` keeps a proved list proved only where
+						// `x` starts proved.
+						let list = raw_sink_name(base, words) ?? ""
+						if proof.lists.contains(list)
+							&& !proof.operand_proved(value, state.outside, words) {
+								proof.lists.remove(list)
+							}
+						if list != ""
+							&& from_outside(value, tainted, words, library, state, holes_of) {
+								tainted.insert(list.clone())
+							}
+					},
+					Expr::Variable(name, _) => {
+						let list = proof.list_proved(value, state.outside, words)
+						proof.forget(words.resolve(name))
+						if list {
+							proof.lists.insert(words.resolve(name).clone())
+						}
+						if from_outside(value, tainted, words, library, state, holes_of) {
+							let n = words.resolve(name).clone()
+							let source = outside_source(
+								value,
+								tainted,
+								sources,
+								words,
+								library,
+								state,
+								holes_of,
+							)
+							if source != null {
+								sources.insert(n.clone(), source ?? "")
+							}
+							tainted.insert(n)
+						}
+					},
+					else => {},
+				}
+			},
+			Stmt::For { bindings, iter, .. } => {
+				for name in bindings {
+					proof.forget(words.resolve(name))
+				}
+				if from_outside(iter, tainted, words, library, state, holes_of) {
+					let source: String = outside_source(
+						iter,
+						tainted,
+						sources,
+						words,
+						library,
+						state,
+						holes_of,
+					)
+						?? ""
+					for name in bindings {
+						let n = words.resolve(name).clone()
+						if !source.is_empty() {
+							sources.insert(n.clone(), source.clone())
+						}
+						tainted.insert(n)
+					}
+				}
+			},
+			Stmt::Return(value) => {
+				let returned = value ?? continue
+				prover_outside_result(
+					found,
+					returned,
+					key,
+					tainted,
+					sources,
+					proof,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			},
+			Stmt::Expr(inner) => {
+				let kept = proof.list_changed(inner, state.outside, words)
+				let filled = outside_filled(
+					inner,
+					tainted,
+					sources,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+				if filled != null {
+					let (n, source) = filled ?? ("", "")
+					proof.forget(n)
+					if (kept ?? "") == n {
+						proof.lists.insert(n.clone())
+					}
+					if !source.is_empty() {
+						sources.insert(n.clone(), source.clone())
+					}
+					tainted.insert(n)
+				}
+				if tail && at == last {
+					prover_outside_tail(
+						found,
+						inner,
+						key,
+						tainted,
+						sources,
+						proof,
+						words,
+						library,
+						state,
+						holes_of,
+					)
+				}
+			},
+			else => {},
+		}
+		for expr in check_visit_stmt(stmt.node) {
+			prover_outside_expr(
+				found,
+				expr,
+				key,
+				tainted,
+				sources,
+				proof,
+				words,
+				library,
+				state,
+				holes_of,
+			)
+		}
+		// A statement `if`'s first block is its `then` block, where what
+		// its condition proves holds (`guard_then`).
+		let mut then = match stmt.node {
+			Stmt::Expr(inner) => match inner {
+				Expr::If { .. } => true,
+				else => false,
+			},
+			else => false,
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			let saved = proof.operands.clone()
+			if then {
+				match stmt.node {
+					Stmt::Expr(inner) => match inner {
+						Expr::If { cond, .. } => proof.guard_then(cond, words),
+						else => {},
+					},
+					else => {},
+				}
+				then = false
+			}
+			prover_outside_block(
+				found,
+				inner,
+				key,
+				false,
+				tainted,
+				sources,
+				proof,
+				words,
+				library,
+				state,
+				holes_of,
+			)
+			proof.operands = saved
+		}
+		proof.guard(stmt.node, words)
+	}
+	proof.restore(before)
 }
 
 /// A block's last expression where it is the function's result: an `if`'s
 /// and a block's by their own last expression, a `match` by each arm's.
-fn prover_outside_tail(mut found: ProverOutside, expr: ref Expr, key: ref String, mut tainted: collections::BTreeSet[String], mut sources: collections::BTreeMap[String, String], mut proof: OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    match expr {
-        Expr::If { cond, then_branch, else_branch, .. } => {
-            let saved = proof.operands.clone()
-            proof.guard_then(cond, words)
-            prover_outside_block(found, then_branch, key, true, tainted, sources, proof, words, library, state, holes_of)
-            proof.operands = saved
-            let other = else_branch ?? return
-            prover_outside_block(found, other, key, true, tainted, sources, proof, words, library, state, holes_of)
-        },
-        Expr::Block(block, _) => prover_outside_block(found, block, key, true, tainted, sources, proof, words, library, state, holes_of),
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                prover_outside_tail(found, arm.body, key, tainted, sources, proof, words, library, state, holes_of)
-            }
-        },
-        else => prover_outside_result(found, expr, key, tainted, sources, proof, words, library, state, holes_of),
-    }
+fn prover_outside_tail(
+	mut found: ProverOutside,
+	expr: ref Expr,
+	key: ref String,
+	mut tainted: collections::BTreeSet[String],
+	mut sources: collections::BTreeMap[String, String],
+	mut proof: OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	match expr {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let saved = proof.operands.clone()
+			proof.guard_then(cond, words)
+			prover_outside_block(
+				found,
+				then_branch,
+				key,
+				true,
+				tainted,
+				sources,
+				proof,
+				words,
+				library,
+				state,
+				holes_of,
+			)
+			proof.operands = saved
+			let other = else_branch ?? return
+			prover_outside_block(
+				found,
+				other,
+				key,
+				true,
+				tainted,
+				sources,
+				proof,
+				words,
+				library,
+				state,
+				holes_of,
+			)
+		},
+		Expr::Block(block, _) => prover_outside_block(
+			found,
+			block,
+			key,
+			true,
+			tainted,
+			sources,
+			proof,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				prover_outside_tail(
+					found,
+					arm.body,
+					key,
+					tainted,
+					sources,
+					proof,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+			}
+		},
+		else => prover_outside_result(
+			found,
+			expr,
+			key,
+			tainted,
+			sources,
+			proof,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+	}
 }
 
 /// `value` handed back by the function `key`: when it comes from outside,
 /// so does the function's result, unless it is proved (ADR-raw-sinks-1 D10,
 /// D14): a literal, or a guarded name joined to a clean part, the
 /// parameters it reads unguarded kept in `leads`.
-fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref String, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    if !proof.operand_proved(value, state.outside, words) {
-        found.operand_valued.insert(key.clone())
-    }
-    found.started(key, prover_start(value, tainted, proof, words, library, state, holes_of))
-    let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
-    if !proof.proved(value, words, holes_of, leads) {
-        found.valued.insert(key.clone())
-    } else {
-        if !leads.is_empty() {
-            let mut known = found.leads.get(key)?.clone() ?? collections::BTreeSet()
-            for at in leads {
-                known.insert(at)
-            }
-            found.leads.insert(key.clone(), known)
-        }
-        return
-    }
-    if found.results.contains_key(key) || !from_outside(value, tainted, words, library, state, holes_of) {
-        return
-    }
-    let source = outside_source(value, tainted, sources, words, library, state, holes_of) ?? key.clone()
-    found.results.insert(key.clone(), source)
+fn prover_outside_result(
+	mut found: ProverOutside,
+	value: ref Expr,
+	key: ref String,
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	proof: ref OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	if !proof.operand_proved(value, state.outside, words) {
+		found.operand_valued.insert(key.clone())
+	}
+	found.started(key, prover_start(value, tainted, proof, words, library, state, holes_of))
+	let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
+	if !proof.proved(value, words, holes_of, leads) {
+		found.valued.insert(key.clone())
+	} else {
+		if !leads.is_empty() {
+			let mut known = found.leads.get(key)?.clone() ?? collections::BTreeSet()
+			for at in leads {
+				known.insert(at)
+			}
+			found.leads.insert(key.clone(), known)
+		}
+		return
+	}
+	if found.results.contains_key(key)
+		|| !from_outside(value, tainted, words, library, state, holes_of) {
+			return
+		}
+	let source = outside_source(value, tainted, sources, words, library, state, holes_of)
+		?? key.clone()
+	found.results.insert(key.clone(), source)
 }
 
 /// **Where a value a function hands back starts** (ADR-raw-sinks-1 D18
@@ -1065,192 +1749,235 @@ fn prover_outside_result(mut found: ProverOutside, value: ref Expr, key: ref Str
 /// (D18 item 4), and through a call of the package by the callee's start;
 /// null for anything else. An `if`, a `match` or a block is read by the
 /// values it ends in.
-fn prover_start(value: ref Expr, tainted: ref collections::BTreeSet[String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> i64? {
-    if literal_only(value) {
-        return -1
-    }
-    match value {
-        Expr::If { then_branch, else_branch, .. } => {
-            let other = else_branch ?? return null
-            return prover_start_joined(prover_start_tail(then_branch, tainted, proof, words, library, state, holes_of), prover_start_tail(other, tainted, proof, words, library, state, holes_of))
-        },
-        Expr::Block(block, _) => return prover_start_tail(block, tainted, proof, words, library, state, holes_of),
-        Expr::Match { arms, .. } => {
-            let mut start: i64? = -1
-            for arm in arms {
-                start = prover_start_joined(start, prover_start(arm.body, tainted, proof, words, library, state, holes_of))
-            }
-            return start
-        },
-        else => {},
-    }
-    let first = prover_first_part(value) ?? return -1
-    let name = raw_sink_name(first, words) ?? ""
-    if proof.params.contains_key(name) {
-        return proof.params.get(name)
-    }
-    match first {
-        Expr::Call { func, args, config, .. } => {
-            let called = outside_source_named(func, words) ?? ""
-            if !called.is_empty() && config.is_empty() {
-                let lead = state.outside.start_of(called)
-                if lead != null {
-                    let at = lead ?? -1
-                    if at < 0 {
-                        return -1
-                    }
-                    return if at < args.len() { prover_start(args[at], tainted, proof, words, library, state, holes_of) } else { null }
-                }
-            }
-        },
-        else => {},
-    }
-    let mut path = first.clone()
-    match first {
-        Expr::MethodCall { receiver, method, args, .. } => {
-            let said = words.resolve(method)
-            if args.is_empty() && (said == "to_text" || said == "display") {
-                path = receiver.clone()
-            }
-        },
-        else => {},
-    }
-    match path {
-        Expr::MethodCall { receiver, method, args, .. } => {
-            if args.is_empty() && words.resolve(method) == "path" {
-                let base = prover_root_base(receiver)
-                if raw_sink_scratch(base, words) {
-                    return -1
-                }
-                if raw_sink_anywhere(base, words, fn(e) { "" }) {
-                    let mut joins: Vec[Expr] = []
-                    proof_root_base(receiver, words, joins)
-                    if joins.is_empty() {
-                        return -1
-                    }
-                    return prover_start(joins[0], tainted, proof, words, library, state, holes_of)
-                }
-                match raw_sink_dir(base, words) {
-                    null => {},
-                    dir => return prover_start(dir, tainted, proof, words, library, state, holes_of),
-                }
-            }
-        },
-        else => {},
-    }
-    if proof.reads_clean(first, state.outside.returning, words, holes_of) && !from_outside(first, tainted, words, library, state, holes_of) {
-        return -1
-    }
-    return null
+fn prover_start(
+	value: ref Expr,
+	tainted: ref collections::BTreeSet[String],
+	proof: ref OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> i64? {
+	if literal_only(value) {
+		return -1
+	}
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return null
+			return prover_start_joined(
+				prover_start_tail(then_branch, tainted, proof, words, library, state, holes_of),
+				prover_start_tail(other, tainted, proof, words, library, state, holes_of),
+			)
+		},
+		Expr::Block(block, _) => return prover_start_tail(
+			block,
+			tainted,
+			proof,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Match { arms, .. } => {
+			let mut start: i64? = -1
+			for arm in arms {
+				start = prover_start_joined(
+					start,
+					prover_start(arm.body, tainted, proof, words, library, state, holes_of),
+				)
+			}
+			return start
+		},
+		else => {},
+	}
+	let first = prover_first_part(value) ?? return -1
+	let name = raw_sink_name(first, words) ?? ""
+	if proof.params.contains_key(name) {
+		return proof.params.get(name)
+	}
+	match first {
+		Expr::Call { func, args, config, .. } => {
+			let called = outside_source_named(func, words) ?? ""
+			if !called.is_empty() && config.is_empty() {
+				let lead = state.outside.start_of(called)
+				if lead != null {
+					let at = lead ?? -1
+					if at < 0 {
+						return -1
+					}
+					return if at < args.len() {
+						prover_start(args[at], tainted, proof, words, library, state, holes_of)
+					} else {
+						null
+					}
+				}
+			}
+		},
+		else => {},
+	}
+	let mut path = first.clone()
+	match first {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let said = words.resolve(method)
+			if args.is_empty() && (said == "to_text" || said == "display") {
+				path = receiver.clone()
+			}
+		},
+		else => {},
+	}
+	match path {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "path" {
+				let base = prover_root_base(receiver)
+				if raw_sink_scratch(base, words) {
+					return -1
+				}
+				if raw_sink_anywhere(base, words, fn(e) { "" }) {
+					let mut joins: Vec[Expr] = []
+					proof_root_base(receiver, words, joins)
+					if joins.is_empty() {
+						return -1
+					}
+					return prover_start(joins[0], tainted, proof, words, library, state, holes_of)
+				}
+				match raw_sink_dir(base, words) {
+					null => {},
+					dir => return prover_start(
+						dir,
+						tainted,
+						proof,
+						words,
+						library,
+						state,
+						holes_of,
+					),
+				}
+			}
+		},
+		else => {},
+	}
+	if proof.reads_clean(first, state.outside.returning, words, holes_of)
+		&& !from_outside(first, tainted, words, library, state, holes_of) {
+			return -1
+		}
+	return null
 }
 
 /// The start of the value `block` ends in, where the block is that value
 /// alone (`OutsideProof::proved_tail`).
-fn prover_start_tail(block: ref Block, tainted: ref collections::BTreeSet[String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> i64? {
-    if block.stmts.len() != 1 {
-        return null
-    }
-    let tail = tail_value_of(block) ?? return null
-    return prover_start(tail, tainted, proof, words, library, state, holes_of)
+fn prover_start_tail(
+	block: ref Block,
+	tainted: ref collections::BTreeSet[String],
+	proof: ref OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> i64? {
+	if block.stmts.len() != 1 {
+		return null
+	}
+	let tail = tail_value_of(block) ?? return null
+	return prover_start(tail, tainted, proof, words, library, state, holes_of)
 }
 
 /// Two starts of one value, as `ProverOutside::started` joins them.
 fn prover_start_joined(one: i64?, other: i64?) -> i64? {
-    if one == null || other == null {
-        return null
-    }
-    let a = one ?? -1
-    let b = other ?? -1
-    if a < 0 {
-        return b
-    }
-    if b < 0 || a == b {
-        return a
-    }
-    return null
+	if one == null || other == null {
+		return null
+	}
+	let a = one ?? -1
+	let b = other ?? -1
+	if a < 0 {
+		return b
+	}
+	if b < 0 || a == b {
+		return a
+	}
+	return null
 }
 
 /// The part a text starts with, as `raw_sink_first_part` reads it: the
 /// first hole of an f-string or the left operand of `+`, through an empty
 /// literal; null where it starts with a literal piece.
 fn prover_first_part(expr: ref Expr) -> Expr? {
-    match expr {
-        Expr::LitInterpolated { parts, .. } => {
-            for part in parts {
-                match part {
-                    FPart::Text(text) => {
-                        if !text.is_empty() {
-                            return null
-                        }
-                    },
-                    FPart::Hole { expr, .. } => return prover_first_part(expr),
-                }
-            }
-            return null
-        },
-        Expr::Binary { op, lhs, rhs, .. } => {
-            if op != BinaryOp::Add {
-                return expr.clone()
-            }
-            match lhs {
-                Expr::LitStr { text, .. } => {
-                    if text.is_empty() {
-                        return prover_first_part(rhs)
-                    }
-                },
-                else => {},
-            }
-            return prover_first_part(lhs)
-        },
-        Expr::LitStr { .. } => return null,
-        else => return expr.clone(),
-    }
+	match expr {
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Text(text) => {
+						if !text.is_empty() {
+							return null
+						}
+					},
+					FPart::Hole { expr, .. } => return prover_first_part(expr),
+				}
+			}
+			return null
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::Add {
+				return expr.clone()
+			}
+			match lhs {
+				Expr::LitStr { text, .. } => {
+					if text.is_empty() {
+						return prover_first_part(rhs)
+					}
+				},
+				else => {},
+			}
+			return prover_first_part(lhs)
+		},
+		Expr::LitStr { .. } => return null,
+		else => return expr.clone(),
+	}
 }
 
 /// The root a `root.join(part)` chain is joined under (D11): the
 /// receiver of the first `join`.
 fn prover_root_base(arg: ref Expr) -> Expr {
-    match arg {
-        Expr::MethodCall { receiver, args, .. } => {
-            if args.len() == 1 {
-                return prover_root_base(receiver)
-            }
-        },
-        else => {},
-    }
-    return arg.clone()
+	match arg {
+		Expr::MethodCall { receiver, args, .. } => {
+			if args.len() == 1 {
+				return prover_root_base(receiver)
+			}
+		},
+		else => {},
+	}
+	return arg.clone()
 }
 
 /// Whether `value` is a literal without holes, or an `if`, a `match` or a
 /// block every value of which is one.
 fn literal_only(value: ref Expr) -> bool {
-    return match value {
-        Expr::LitStr { .. } => true,
-        Expr::LitInt { .. } => true,
-        Expr::LitBool(_, _) => true,
-        Expr::LitFloat(_, _) => true,
-        Expr::LitChar(_, _) => true,
-        Expr::If { then_branch, else_branch, .. } => {
-            let other = else_branch ?? return false
-            literal_tail(then_branch) && literal_tail(other)
-        },
-        Expr::Block(block, _) => literal_tail(block),
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                if !literal_only(arm.body) {
-                    return false
-                }
-            }
-            true
-        },
-        else => false,
-    }
+	return match value {
+		Expr::LitStr { .. } => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			literal_tail(then_branch) && literal_tail(other)
+		},
+		Expr::Block(block, _) => literal_tail(block),
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				if !literal_only(arm.body) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
 }
 
 /// Whether the value `block` ends in is a literal (`literal_only`).
 fn literal_tail(block: ref Block) -> bool {
-    let tail = tail_value_of(block) ?? return false
-    return literal_only(tail)
+	let tail = tail_value_of(block) ?? return false
+	return literal_only(tail)
 }
 
 /// **What proves the values a function hands back** (ADR-raw-sinks-1 D14,
@@ -1265,487 +1992,576 @@ fn literal_tail(block: ref Block) -> bool {
 /// and reads no parameter (a literal, `env::var("HOME") ?? ""`): a clean
 /// part a join may start with (D14, "a part that is not outside").
 struct OutsideProof {
-    params: collections::BTreeMap[String, i64],
-    fixed: collections::BTreeSet[String],
-    guarded: collections::BTreeSet[String],
-    joined: collections::BTreeMap[String, collections::BTreeSet[i64]],
-    clean: collections::BTreeSet[String],
-    /// The fixed names a guard proved `process::is_operand` of (D18 item 2).
-    operands: collections::BTreeSet[String],
-    /// The lists whose every element starts proved (D18 items 2 and 3): bound
-    /// to a list literal of such elements or to a call that hands back such a
-    /// list, given only such elements since (`push`, `v[i] = ...`), so a
-    /// function that hands one back hands back its proof (#2694).
-    lists: collections::BTreeSet[String],
-    /// The calls that never come back in this function (#2485).
-    leaving: ProverLeaving,
-    /// Whether the function hands back a value: only then is what starts
-    /// proved (`operands`) asked (`prover_outside_result`).
-    returns: bool,
+	params: collections::BTreeMap[String, i64],
+	fixed: collections::BTreeSet[String],
+	guarded: collections::BTreeSet[String],
+	joined: collections::BTreeMap[String, collections::BTreeSet[i64]],
+	clean: collections::BTreeSet[String],
+	/// The fixed names a guard proved `process::is_operand` of (D18 item 2).
+	operands: collections::BTreeSet[String],
+	/// The lists whose every element starts proved (D18 items 2 and 3): bound
+	/// to a list literal of such elements or to a call that hands back such a
+	/// list, given only such elements since (`push`, `v[i] = ...`), so a
+	/// function that hands one back hands back its proof (#2694).
+	lists: collections::BTreeSet[String],
+	/// The calls that never come back in this function (#2485).
+	leaving: ProverLeaving,
+	/// Whether the function hands back a value: only then is what starts
+	/// proved (`operands`) asked (`prover_outside_result`).
+	returns: bool,
 }
 
 impl OutsideProof {
-    fn of(args: ref Vec[FnArg], method: bool, leaving: ProverLeaving, returns: bool, words: ref winnow_grammar::InternerContext) -> OutsideProof {
-        let mut proof = OutsideProof { params: collections::BTreeMap(), fixed: collections::BTreeSet(), guarded: collections::BTreeSet(), joined: collections::BTreeMap(), clean: collections::BTreeSet(), operands: collections::BTreeSet(), lists: collections::BTreeSet(), leaving: leaving, returns: returns }
-        for (at, arg) in args.iter().enumerate() {
-            if arg.mutable {
-                continue
-            }
-            let n = words.resolve(arg.name).clone()
-            proof.fixed.insert(n.clone())
-            if !method {
-                proof.params.insert(n, at as i64)
-            }
-        }
-        return proof
-    }
+	fn of(
+		args: ref Vec[FnArg],
+		method: bool,
+		leaving: ProverLeaving,
+		returns: bool,
+		words: ref winnow_grammar::InternerContext,
+	) -> OutsideProof {
+		let mut proof = OutsideProof {
+			params: collections::BTreeMap(),
+			fixed: collections::BTreeSet(),
+			guarded: collections::BTreeSet(),
+			joined: collections::BTreeMap(),
+			clean: collections::BTreeSet(),
+			operands: collections::BTreeSet(),
+			lists: collections::BTreeSet(),
+			leaving: leaving,
+			returns: returns,
+		}
+		for (at, arg) in args.iter().enumerate() {
+			if arg.mutable {
+				continue
+			}
+			let n = words.resolve(arg.name).clone()
+			proof.fixed.insert(n.clone())
+			if !method {
+				proof.params.insert(n, at as i64)
+			}
+		}
+		return proof
+	}
 
-    fn restore(mut self, before: OutsideProof) {
-        self.params = before.params
-        self.fixed = before.fixed
-        self.guarded = before.guarded
-        self.joined = before.joined
-        self.clean = before.clean
-        self.operands = before.operands
-        // A list a block gave an element that is not proved stays unproved
-        // after it; one it proved anew is forgotten with the block.
-        let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
-        for name in before.lists {
-            if self.lists.contains(name) {
-                lists.insert(name.clone())
-            }
-        }
-        self.lists = lists
-    }
+	fn restore(mut self, before: OutsideProof) {
+		self.params = before.params
+		self.fixed = before.fixed
+		self.guarded = before.guarded
+		self.joined = before.joined
+		self.clean = before.clean
+		self.operands = before.operands
+		// A list a block gave an element that is not proved stays unproved
+		// after it; one it proved anew is forgotten with the block.
+		let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+		for name in before.lists {
+			if self.lists.contains(name) {
+				lists.insert(name.clone())
+			}
+		}
+		self.lists = lists
+	}
 
-    /// `name` bound or changed again: nothing proved of it holds.
-    fn forget(mut self, name: ref String) {
-        self.params.remove(name)
-        self.fixed.remove(name)
-        self.guarded.remove(name)
-        self.joined.remove(name)
-        self.clean.remove(name)
-        self.operands.remove(name)
-        self.lists.remove(name)
-    }
+	/// `name` bound or changed again: nothing proved of it holds.
+	fn forget(mut self, name: ref String) {
+		self.params.remove(name)
+		self.fixed.remove(name)
+		self.guarded.remove(name)
+		self.joined.remove(name)
+		self.clean.remove(name)
+		self.operands.remove(name)
+		self.lists.remove(name)
+	}
 
-    /// **Whether `value` is a list whose every element starts proved**
-    /// (`lists`, D18 items 2 and 3): a list literal of values that start
-    /// proved, a proved list's name or a call of a function that hands one
-    /// back (`operand_proved`).
-    fn list_proved(ref self, value: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
-        match value {
-            Expr::ListLit { items, .. } => {
-                for item in items {
-                    if !self.operand_proved(item, outside, words) {
-                        return false
-                    }
-                }
-                return true
-            },
-            Expr::Call { .. } => return self.operand_proved(value, outside, words),
-            else => {},
-        }
-        let name = raw_sink_name(value, words) ?? return false
-        return self.lists.contains(name)
-    }
+	/// **Whether `value` is a list whose every element starts proved**
+	/// (`lists`, D18 items 2 and 3): a list literal of values that start
+	/// proved, a proved list's name or a call of a function that hands one
+	/// back (`operand_proved`).
+	fn list_proved(
+		ref self,
+		value: ref Expr,
+		outside: ref ProverOutside,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		match value {
+			Expr::ListLit { items, .. } => {
+				for item in items {
+					if !self.operand_proved(item, outside, words) {
+						return false
+					}
+				}
+				return true
+			},
+			Expr::Call { .. } => return self.operand_proved(value, outside, words),
+			else => {},
+		}
+		let name = raw_sink_name(value, words) ?? return false
+		return self.lists.contains(name)
+	}
 
-    /// **A statement that changes a proved list** (`lists`): `v.push(x)`, or
-    /// any other call on it, keeps it proved when every argument starts
-    /// proved, or the method only reads; else it is forgotten. The name kept,
-    /// for the caller to keep it past `outside_filled`.
-    fn list_changed(mut self, expr: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> String? {
-        match expr {
-            Expr::Try(inner, _) => return self.list_changed(inner, outside, words),
-            Expr::MethodCall { receiver, method, args, .. } => {
-                let name = match receiver {
-                    Expr::Variable(name, _) => words.resolve(name).clone(),
-                    else => return null,
-                }
-                if !self.lists.contains(name) {
-                    return null
-                }
-                if mut_scan_reading(words.resolve(method)) {
-                    return name
-                }
-                for arg in args {
-                    if !self.operand_proved(arg, outside, words) {
-                        self.lists.remove(name)
-                        return null
-                    }
-                }
-                return name
-            },
-            else => return null,
-        }
-    }
+	/// **A statement that changes a proved list** (`lists`): `v.push(x)`, or
+	/// any other call on it, keeps it proved when every argument starts
+	/// proved, or the method only reads; else it is forgotten. The name kept,
+	/// for the caller to keep it past `outside_filled`.
+	fn list_changed(
+		mut self,
+		expr: ref Expr,
+		outside: ref ProverOutside,
+		words: ref winnow_grammar::InternerContext,
+	) -> String? {
+		match expr {
+			Expr::Try(inner, _) => return self.list_changed(inner, outside, words),
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = match receiver {
+					Expr::Variable(name, _) => words.resolve(name).clone(),
+					else => return null,
+				}
+				if !self.lists.contains(name) {
+					return null
+				}
+				if mut_scan_reading(words.resolve(method)) {
+					return name
+				}
+				for arg in args {
+					if !self.operand_proved(arg, outside, words) {
+						self.lists.remove(name)
+						return null
+					}
+				}
+				return name
+			},
+			else => return null,
+		}
+	}
 
-    /// `if cond { ... }`: a fixed name `cond` proves `process::is_operand`
-    /// of, by itself or as one side of an `&&`, is proved in the block
-    /// (D18 item 2), as `guard` proves it after a block that leaves.
-    fn guard_then(mut self, cond: ref Expr, words: ref winnow_grammar::InternerContext) {
-        match cond {
-            Expr::Binary { op, lhs, rhs, .. } => {
-                if op == BinaryOp::And {
-                    self.guard_then(lhs, words)
-                    self.guard_then(rhs, words)
-                }
-            },
-            Expr::Call { func, args, config, .. } => {
-                let called = outside_source_named(func, words) ?? return
-                if called != "process::is_operand" || args.len() != 1 || !config.is_empty() {
-                    return
-                }
-                let on = raw_sink_name(args[0], words) ?? return
-                if self.fixed.contains(on) {
-                    self.operands.insert(on)
-                }
-            },
-            else => {},
-        }
-    }
+	/// `if cond { ... }`: a fixed name `cond` proves `process::is_operand`
+	/// of, by itself or as one side of an `&&`, is proved in the block
+	/// (D18 item 2), as `guard` proves it after a block that leaves.
+	fn guard_then(mut self, cond: ref Expr, words: ref winnow_grammar::InternerContext) {
+		match cond {
+			Expr::Binary { op, lhs, rhs, .. } => {
+				if op == BinaryOp::And {
+					self.guard_then(lhs, words)
+					self.guard_then(rhs, words)
+				}
+			},
+			Expr::Call { func, args, config, .. } => {
+				let called = outside_source_named(func, words) ?? return
+				if called != "process::is_operand" || args.len() != 1 || !config.is_empty() {
+					return
+				}
+				let on = raw_sink_name(args[0], words) ?? return
+				if self.fixed.contains(on) {
+					self.operands.insert(on)
+				}
+			},
+			else => {},
+		}
+	}
 
-    /// Whether `value`, handed back, starts with a part that is a literal
-    /// piece, a `clean` name or a name a guard proved `process::is_operand`
-    /// of (D18 item 2); an `if`, a `match` or a one-statement block by each
-    /// value it ends in.
-    fn operand_proved(ref self, value: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
-        if literal_only(value) {
-            return true
-        }
-        match value {
-            Expr::If { then_branch, else_branch, .. } => {
-                let other = else_branch ?? return false
-                return self.operand_proved_tail(then_branch, outside, words) && self.operand_proved_tail(other, outside, words)
-            },
-            Expr::Block(block, _) => return self.operand_proved_tail(block, outside, words),
-            Expr::Match { arms, .. } => {
-                for arm in arms {
-                    if !self.operand_proved(arm.body, outside, words) {
-                        return false
-                    }
-                }
-                return true
-            },
-            else => {},
-        }
-        let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
-        return self.operand_start(first, outside, words)
-    }
+	/// Whether `value`, handed back, starts with a part that is a literal
+	/// piece, a `clean` name or a name a guard proved `process::is_operand`
+	/// of (D18 item 2); an `if`, a `match` or a one-statement block by each
+	/// value it ends in.
+	fn operand_proved(
+		ref self,
+		value: ref Expr,
+		outside: ref ProverOutside,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		if literal_only(value) {
+			return true
+		}
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let other = else_branch ?? return false
+				return self.operand_proved_tail(then_branch, outside, words)
+					&& self.operand_proved_tail(other, outside, words)
+			},
+			Expr::Block(block, _) => return self.operand_proved_tail(block, outside, words),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if !self.operand_proved(arm.body, outside, words) {
+						return false
+					}
+				}
+				return true
+			},
+			else => {},
+		}
+		let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
+		return self.operand_start(first, outside, words)
+	}
 
-    /// Whether the part a value handed back starts with is proved: a `clean`
-    /// name or one a guard proved `process::is_operand` of (D18 item 2), or
-    /// the path of a root, `root.path()` or `root.join(part).path()` through
-    /// `.to_text()` or `.display()`, which starts with the root's own text
-    /// (D18 item 4, as `raw_sink_option_start` reads it at the sink): none
-    /// for `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`, the
-    /// start of the first joined part for `Anywhere`; or a call of a function
-    /// that hands back the proof itself (D18 item 2), as `outside` knows it
-    /// from the round before (`prove_outside`).
-    fn operand_start(ref self, first: ref Expr, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
-        let name = raw_sink_name(first, words) ?? ""
-        if name != "" {
-            return self.operands.contains(name) || self.clean.contains(name) || self.lists.contains(name)
-        }
-        match first {
-            Expr::Call { func, .. } => return outside.operand_result(outside_source_named(func, words) ?? ""),
-            else => {},
-        }
-        let mut path = first.clone()
-        match first {
-            Expr::MethodCall { receiver, method, args, .. } => {
-                let m = words.resolve(method)
-                if args.is_empty() && (m == "to_text" || m == "display") {
-                    path = receiver.clone()
-                }
-            },
-            else => {},
-        }
-        let receiver = match path {
-            Expr::MethodCall { receiver, method, args, .. } => {
-                if !args.is_empty() || words.resolve(method) != "path" {
-                    return false
-                }
-                receiver.clone()
-            },
-            else => return false,
-        }
-        let mut joins: Vec[Expr] = []
-        let base = proof_root_base(receiver, words, joins)
-        if raw_sink_scratch(base, words) {
-            return true
-        }
-        if raw_sink_anywhere(base, words, fn(e) { "" }) {
-            if joins.is_empty() {
-                return true
-            }
-            return self.operand_proved(joins[0], outside, words)
-        }
-        let dir = raw_sink_dir(base, words) ?? return false
-        return self.operand_proved(dir, outside, words)
-    }
+	/// Whether the part a value handed back starts with is proved: a `clean`
+	/// name or one a guard proved `process::is_operand` of (D18 item 2), or
+	/// the path of a root, `root.path()` or `root.join(part).path()` through
+	/// `.to_text()` or `.display()`, which starts with the root's own text
+	/// (D18 item 4, as `raw_sink_option_start` reads it at the sink): none
+	/// for `fs::scratch()`, the start of `dir` for `fs::Root::Dir(dir)`, the
+	/// start of the first joined part for `Anywhere`; or a call of a function
+	/// that hands back the proof itself (D18 item 2), as `outside` knows it
+	/// from the round before (`prove_outside`).
+	fn operand_start(
+		ref self,
+		first: ref Expr,
+		outside: ref ProverOutside,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		let name = raw_sink_name(first, words) ?? ""
+		if name != "" {
+			return self.operands.contains(name)
+				|| self.clean.contains(name)
+				|| self.lists.contains(name)
+		}
+		match first {
+			Expr::Call { func, .. } => return outside.operand_result(outside_source_named(
+				func,
+				words,
+			) ?? ""),
+			else => {},
+		}
+		let mut path = first.clone()
+		match first {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let m = words.resolve(method)
+				if args.is_empty() && (m == "to_text" || m == "display") {
+					path = receiver.clone()
+				}
+			},
+			else => {},
+		}
+		let receiver = match path {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if !args.is_empty() || words.resolve(method) != "path" {
+					return false
+				}
+				receiver.clone()
+			},
+			else => return false,
+		}
+		let mut joins: Vec[Expr] = []
+		let base = proof_root_base(receiver, words, joins)
+		if raw_sink_scratch(base, words) {
+			return true
+		}
+		if raw_sink_anywhere(base, words, fn(e) { "" }) {
+			if joins.is_empty() {
+				return true
+			}
+			return self.operand_proved(joins[0], outside, words)
+		}
+		let dir = raw_sink_dir(base, words) ?? return false
+		return self.operand_proved(dir, outside, words)
+	}
 
-    fn operand_proved_tail(ref self, block: ref Block, outside: ref ProverOutside, words: ref winnow_grammar::InternerContext) -> bool {
-        if block.stmts.len() != 1 {
-            return false
-        }
-        let tail = tail_value_of(block) ?? return false
-        return self.operand_proved(tail, outside, words)
-    }
+	fn operand_proved_tail(
+		ref self,
+		block: ref Block,
+		outside: ref ProverOutside,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		if block.stmts.len() != 1 {
+			return false
+		}
+		let tail = tail_value_of(block) ?? return false
+		return self.operand_proved(tail, outside, words)
+	}
 
-    /// Whether `value` reads nothing but literals and `clean` names, through
-    /// operators, `??`, holes and calls whose arguments do, of a path
-    /// (`env::var(..)`) or of a function of the program (in `functions`, not
-    /// a local name): no parameter, so the caller's arguments cannot reach
-    /// it. Whether it comes from outside is the caller's question.
-    fn reads_clean(ref self, value: ref Expr, functions: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> bool {
-        if literal_only(value) {
-            return true
-        }
-        return match value {
-            Expr::Variable(name, _) => self.clean.contains(words.resolve(name)),
-            Expr::LitInterpolated { .. } => {
-                for hole in holes_of(value) {
-                    if !self.reads_clean(hole, functions, words, holes_of) {
-                        return false
-                    }
-                }
-                true
-            },
-            Expr::Binary { lhs, rhs, .. } => self.reads_clean(lhs, functions, words, holes_of) && self.reads_clean(rhs, functions, words, holes_of),
-            Expr::Coalesce { value, fallback, .. } => self.reads_clean(value, functions, words, holes_of) && self.reads_clean(fallback, functions, words, holes_of),
-            // A method of a value that reads no parameter, handed arguments
-            // that read none, reads none either (#2694).
-            Expr::MethodCall { receiver, args, .. } => {
-                if !self.reads_clean(receiver, functions, words, holes_of) {
-                    return false
-                }
-                for arg in args {
-                    if !self.reads_clean(arg, functions, words, holes_of) {
-                        return false
-                    }
-                }
-                true
-            },
-            Expr::Call { func, args, config, .. } => {
-                match func {
-                    Expr::Path(_, _) => {},
-                    Expr::Variable(name, _) => {
-                        let n = words.resolve(name)
-                        if !functions.contains(n) || self.fixed.contains(n) || self.params.contains_key(n) {
-                            return false
-                        }
-                    },
-                    else => return false,
-                }
-                if !config.is_empty() {
-                    return false
-                }
-                for arg in args {
-                    if !self.reads_clean(arg, functions, words, holes_of) {
-                        return false
-                    }
-                }
-                true
-            },
-            Expr::MethodCall { receiver, args, config, .. } => {
-                if !config.is_empty() || !self.reads_clean(receiver, functions, words, holes_of) {
-                    return false
-                }
-                for arg in args {
-                    if !self.reads_clean(arg, functions, words, holes_of) {
-                        return false
-                    }
-                }
-                true
-            },
-            Expr::Path(_, _) => true,
-            else => false,
-        }
-    }
+	/// Whether `value` reads nothing but literals and `clean` names, through
+	/// operators, `??`, holes and calls whose arguments do, of a path
+	/// (`env::var(..)`) or of a function of the program (in `functions`, not
+	/// a local name): no parameter, so the caller's arguments cannot reach
+	/// it. Whether it comes from outside is the caller's question.
+	fn reads_clean(
+		ref self,
+		value: ref Expr,
+		functions: ref collections::BTreeSet[String],
+		words: ref winnow_grammar::InternerContext,
+		holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	) -> bool {
+		if literal_only(value) {
+			return true
+		}
+		return match value {
+			Expr::Variable(name, _) => self.clean.contains(words.resolve(name)),
+			Expr::LitInterpolated { .. } => {
+				for hole in holes_of(value) {
+					if !self.reads_clean(hole, functions, words, holes_of) {
+						return false
+					}
+				}
+				true
+			},
+			Expr::Binary { lhs, rhs, .. } => self.reads_clean(lhs, functions, words, holes_of)
+				&& self.reads_clean(rhs, functions, words, holes_of),
+			Expr::Coalesce { value, fallback, .. } => self.reads_clean(
+				value,
+				functions,
+				words,
+				holes_of,
+			)
+				&& self.reads_clean(fallback, functions, words, holes_of),
+			// A method of a value that reads no parameter, handed arguments
+			// that read none, reads none either (#2694).
+			Expr::MethodCall { receiver, args, .. } => {
+				if !self.reads_clean(receiver, functions, words, holes_of) {
+					return false
+				}
+				for arg in args {
+					if !self.reads_clean(arg, functions, words, holes_of) {
+						return false
+					}
+				}
+				true
+			},
+			Expr::Call { func, args, config, .. } => {
+				match func {
+					Expr::Path(_, _) => {},
+					Expr::Variable(name, _) => {
+						let n = words.resolve(name)
+						if !functions.contains(n)
+							|| self.fixed.contains(n)
+							|| self.params.contains_key(n) {
+								return false
+							}
+					},
+					else => return false,
+				}
+				if !config.is_empty() {
+					return false
+				}
+				for arg in args {
+					if !self.reads_clean(arg, functions, words, holes_of) {
+						return false
+					}
+				}
+				true
+			},
+			Expr::MethodCall { receiver, args, config, .. } => {
+				if !config.is_empty() || !self.reads_clean(receiver, functions, words, holes_of) {
+					return false
+				}
+				for arg in args {
+					if !self.reads_clean(arg, functions, words, holes_of) {
+						return false
+					}
+				}
+				true
+			},
+			Expr::Path(_, _) => true,
+			else => false,
+		}
+	}
 
-    /// `let names = value`: a single name bound without `mut` to a proved
-    /// join carries its proof (D14, as `ProverScope::joined` does).
-    fn bind(mut self, names: ref Vec[winnow_grammar::Symbol], mutable: bool, value: ref Expr, words: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-        let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
-        let carried = names.len() == 1 && !mutable && !literal_only(value) && self.proved(value, words, holes_of, leads)
-        for name in names {
-            let n = words.resolve(name).clone()
-            self.forget(n)
-            if !mutable {
-                self.fixed.insert(n.clone())
-            }
-            if carried {
-                self.joined.insert(n, leads.clone())
-            }
-        }
-    }
+	/// `let names = value`: a single name bound without `mut` to a proved
+	/// join carries its proof (D14, as `ProverScope::joined` does).
+	fn bind(
+		mut self,
+		names: ref Vec[winnow_grammar::Symbol],
+		mutable: bool,
+		value: ref Expr,
+		words: ref winnow_grammar::InternerContext,
+		holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	) {
+		let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
+		let carried = names.len() == 1
+			&& !mutable
+			&& !literal_only(value)
+			&& self.proved(value, words, holes_of, leads)
+		for name in names {
+			let n = words.resolve(name).clone()
+			self.forget(n)
+			if !mutable {
+				self.fixed.insert(n.clone())
+			}
+			if carried {
+				self.joined.insert(n, leads.clone())
+			}
+		}
+	}
 
-    /// `if cond { return ... }` (`return ... if cond`, or a block ending in
-    /// `process::exit(…)` or `panic(…)`), whose block always leaves: a name `cond` is true for where `!path::is_component(name)`
-    /// (or `path::is_below`) holds, by itself or as one side of an `||`, is
-    /// guarded after it.
-    fn guard(mut self, stmt: ref Stmt, words: ref winnow_grammar::InternerContext) {
-        match stmt {
-            Stmt::Expr(inner) => {
-                match inner {
-                    Expr::If { cond, then_branch, else_branch, .. } => {
-                        if else_branch == null && always_leaves(then_branch, self.leaving, words) {
-                            self.guard_cond(cond, words)
-                        }
-                    },
-                    else => {},
-                }
-            },
-            else => {},
-        }
-    }
+	/// `if cond { return ... }` (`return ... if cond`, or a block ending in
+	/// `process::exit(…)` or `panic(…)`), whose block always leaves: a name `cond` is true for where `!path::is_component(name)`
+	/// (or `path::is_below`) holds, by itself or as one side of an `||`, is
+	/// guarded after it.
+	fn guard(mut self, stmt: ref Stmt, words: ref winnow_grammar::InternerContext) {
+		match stmt {
+			Stmt::Expr(inner) => {
+				match inner {
+					Expr::If { cond, then_branch, else_branch, .. } => {
+						if else_branch == null && always_leaves(then_branch, self.leaving, words) {
+							self.guard_cond(cond, words)
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
 
-    fn guard_cond(mut self, cond: ref Expr, words: ref winnow_grammar::InternerContext) {
-        match cond {
-            Expr::Binary { op, lhs, rhs, .. } => {
-                if op == BinaryOp::Or {
-                    self.guard_cond(lhs, words)
-                    self.guard_cond(rhs, words)
-                }
-            },
-            Expr::Unary { op, expr, .. } => {
-                if op != UnaryOp::Not {
-                    return
-                }
-                match expr {
-                    Expr::Call { func, args, config, .. } => {
-                        let called = outside_source_named(func, words) ?? return
-                        if args.len() != 1 || !config.is_empty() {
-                            return
-                        }
-                        let on = raw_sink_name(args[0], words) ?? return
-                        if !self.fixed.contains(on) {
-                            return
-                        }
-                        if called == "process::is_operand" {
-                            self.operands.insert(on)
-                        } else if called == "path::is_component" || called == "path::is_below" {
-                            self.guarded.insert(on)
-                        }
-                    },
-                    else => {},
-                }
-            },
-            else => {},
-        }
-    }
+	fn guard_cond(mut self, cond: ref Expr, words: ref winnow_grammar::InternerContext) {
+		match cond {
+			Expr::Binary { op, lhs, rhs, .. } => {
+				if op == BinaryOp::Or {
+					self.guard_cond(lhs, words)
+					self.guard_cond(rhs, words)
+				}
+			},
+			Expr::Unary { op, expr, .. } => {
+				if op != UnaryOp::Not {
+					return
+				}
+				match expr {
+					Expr::Call { func, args, config, .. } => {
+						let called = outside_source_named(func, words) ?? return
+						if args.len() != 1 || !config.is_empty() {
+							return
+						}
+						let on = raw_sink_name(args[0], words) ?? return
+						if !self.fixed.contains(on) {
+							return
+						}
+						if called == "process::is_operand" {
+							self.operands.insert(on)
+						} else if called == "path::is_component" || called == "path::is_below" {
+							self.guarded.insert(on)
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
 
-    /// Whether `value` is proved: a literal, a `clean` name, a name bound to
-    /// a proved join, or a join that starts with a clean part (a literal
-    /// piece, a parameter or such a name) whose every part is a literal, a
-    /// guarded name, such a name or a parameter, those parameters (and those such names start
-    /// with) added to `leads`; an `if`, a `match` or a one-statement block by
-    /// each value it ends in.
-    fn proved(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut leads: collections::BTreeSet[i64]) -> bool {
-        if literal_only(value) {
-            return true
-        }
-        match value {
-            Expr::If { then_branch, else_branch, .. } => {
-                let other = else_branch ?? return false
-                return self.proved_tail(then_branch, words, holes_of, leads) && self.proved_tail(other, words, holes_of, leads)
-            },
-            Expr::Block(block, _) => return self.proved_tail(block, words, holes_of, leads),
-            Expr::Match { arms, .. } => {
-                for arm in arms {
-                    if !self.proved(arm.body, words, holes_of, leads) {
-                        return false
-                    }
-                }
-                return true
-            },
-            Expr::LitInterpolated { .. } => {},
-            Expr::Binary { op, .. } => {
-                if op != BinaryOp::Add {
-                    return false
-                }
-            },
-            else => {
-                let name = raw_sink_name(value, words) ?? return false
-                if self.clean.contains(name) {
-                    return true
-                }
-                let carried = self.joined.get(name) ?? return false
-                for at in carried {
-                    leads.insert(at)
-                }
-                return true
-            },
-        }
-        let lead = self.lead_of(value, words) ?? return false
-        if lead >= 0 {
-            leads.insert(lead)
-        }
-        let mut parts: Vec[Expr] = []
-        raw_sink_parts(value, holes_of, parts)
-        for part in parts {
-            if literal_only(part) {
-                continue
-            }
-            let name = raw_sink_name(part, words) ?? return false
-            if self.guarded.contains(name) || self.clean.contains(name) {
-                continue
-            }
-            match self.joined.get(name) {
-                null => {},
-                carried => {
-                    for at in carried {
-                        leads.insert(at)
-                    }
-                    continue
-                },
-            }
-            let at = self.params.get(name) ?? return false
-            leads.insert(at)
-        }
-        return true
-    }
+	/// Whether `value` is proved: a literal, a `clean` name, a name bound to
+	/// a proved join, or a join that starts with a clean part (a literal
+	/// piece, a parameter or such a name) whose every part is a literal, a
+	/// guarded name, such a name or a parameter, those parameters (and those such names start
+	/// with) added to `leads`; an `if`, a `match` or a one-statement block by
+	/// each value it ends in.
+	fn proved(
+		ref self,
+		value: ref Expr,
+		words: ref winnow_grammar::InternerContext,
+		holes_of: fn(ref Expr) -> Vec[Expr] sync,
+		mut leads: collections::BTreeSet[i64],
+	) -> bool {
+		if literal_only(value) {
+			return true
+		}
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let other = else_branch ?? return false
+				return self.proved_tail(then_branch, words, holes_of, leads)
+					&& self.proved_tail(other, words, holes_of, leads)
+			},
+			Expr::Block(block, _) => return self.proved_tail(block, words, holes_of, leads),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if !self.proved(arm.body, words, holes_of, leads) {
+						return false
+					}
+				}
+				return true
+			},
+			Expr::LitInterpolated { .. } => {},
+			Expr::Binary { op, .. } => {
+				if op != BinaryOp::Add {
+					return false
+				}
+			},
+			else => {
+				let name = raw_sink_name(value, words) ?? return false
+				if self.clean.contains(name) {
+					return true
+				}
+				let carried = self.joined.get(name) ?? return false
+				for at in carried {
+					leads.insert(at)
+				}
+				return true
+			},
+		}
+		let lead = self.lead_of(value, words) ?? return false
+		if lead >= 0 {
+			leads.insert(lead)
+		}
+		let mut parts: Vec[Expr] = []
+		raw_sink_parts(value, holes_of, parts)
+		for part in parts {
+			if literal_only(part) {
+				continue
+			}
+			let name = raw_sink_name(part, words) ?? return false
+			if self.guarded.contains(name) || self.clean.contains(name) {
+				continue
+			}
+			match self.joined.get(name) {
+				null => {},
+				carried => {
+					for at in carried {
+						leads.insert(at)
+					}
+					continue
+				},
+			}
+			let at = self.params.get(name) ?? return false
+			leads.insert(at)
+		}
+		return true
+	}
 
-    /// A block's value, where the block is that value alone: a binding
-    /// before it would be read with what holds outside the block.
-    fn proved_tail(ref self, block: ref Block, words: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut leads: collections::BTreeSet[i64]) -> bool {
-        if block.stmts.len() != 1 {
-            return false
-        }
-        let tail = tail_value_of(block) ?? return false
-        return self.proved(tail, words, holes_of, leads)
-    }
+	/// A block's value, where the block is that value alone: a binding
+	/// before it would be read with what holds outside the block.
+	fn proved_tail(
+		ref self,
+		block: ref Block,
+		words: ref winnow_grammar::InternerContext,
+		holes_of: fn(ref Expr) -> Vec[Expr] sync,
+		mut leads: collections::BTreeSet[i64],
+	) -> bool {
+		if block.stmts.len() != 1 {
+			return false
+		}
+		let tail = tail_value_of(block) ?? return false
+		return self.proved(tail, words, holes_of, leads)
+	}
 
-    /// The clean part a join starts with: the position of a parameter, -1
-    /// for a literal piece, a `clean` name or a name bound to a proved join (whose
-    /// parameters its parts add); null for anything else.
-    fn lead_of(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> i64? {
-        match value {
-            Expr::LitInterpolated { parts, .. } => {
-                for part in parts {
-                    match part {
-                        FPart::Text(text) => {
-                            if !text.is_empty() {
-                                return -1
-                            }
-                        },
-                        FPart::Hole { expr, .. } => return self.lead_of(expr, words),
-                    }
-                }
-                return null
-            },
-            Expr::LitStr { text, .. } => return if text.is_empty() { null } else { -1 },
-            Expr::Binary { op, lhs, .. } => return if op == BinaryOp::Add { self.lead_of(lhs, words) } else { null },
-            else => {
-                let name = raw_sink_name(value, words) ?? return null
-                if self.joined.contains_key(name) || self.clean.contains(name) {
-                    return -1
-                }
-                return self.params.get(name)
-            },
-        }
-    }
+	/// The clean part a join starts with: the position of a parameter, -1
+	/// for a literal piece, a `clean` name or a name bound to a proved join (whose
+	/// parameters its parts add); null for anything else.
+	fn lead_of(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> i64? {
+		match value {
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Text(text) => {
+							if !text.is_empty() {
+								return -1
+							}
+						},
+						FPart::Hole { expr, .. } => return self.lead_of(expr, words),
+					}
+				}
+				return null
+			},
+			Expr::LitStr { text, .. } => return if text.is_empty() { null } else { -1 },
+			Expr::Binary { op, lhs, .. } => return if op == BinaryOp::Add {
+				self.lead_of(lhs, words)
+			} else {
+				null
+			},
+			else => {
+				let name = raw_sink_name(value, words) ?? return null
+				if self.joined.contains_key(name) || self.clean.contains(name) {
+					return -1
+				}
+				return self.params.get(name)
+			},
+		}
+	}
 }
 
 /// **Which calls never come back** (ADR-raw-sinks-1 D14, #2485): the
@@ -1754,220 +2570,265 @@ impl OutsideProof {
 /// `panic` or `exit`, or a package `process` with an `exit`, may come back,
 /// so a guard ending in one proves nothing.
 pub struct ProverLeaving {
-    /// `panic` alone is the prelude's: no function of the program has the name.
-    panic: bool,
-    /// The heads that name `std`'s `process`: `process` after `use
-    /// std::process`, `p` after `use std::process as p`.
-    exit_heads: collections::BTreeSet[String],
-    /// The names alone that are `std::process::exit`: `exit` after `use
-    /// std::process::exit`, where no function of the program has the name.
-    exit_names: collections::BTreeSet[String],
+	/// `panic` alone is the prelude's: no function of the program has the name.
+	panic: bool,
+	/// The heads that name `std`'s `process`: `process` after `use
+	/// std::process`, `p` after `use std::process as p`.
+	exit_heads: collections::BTreeSet[String],
+	/// The names alone that are `std::process::exit`: `exit` after `use
+	/// std::process::exit`, where no function of the program has the name.
+	exit_names: collections::BTreeSet[String],
 }
 
 impl ProverLeaving {
-    /// What leaves in `program`, whose package's functions `own` describes
-    /// (those of its other files too).
-    fn of(program: ref Program, own: ref Ledger, words: ref winnow_grammar::InternerContext) -> ProverLeaving {
-        let mut functions: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut imported: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut heads: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-        for item in program.items {
-            match item.node {
-                Item::Fn { name, .. } => {
-                    let symbol = name ?? continue
-                    functions.insert(words.resolve(symbol).clone())
-                },
-                Item::Extern { declarations, .. } => {
-                    for declared in declarations {
-                        functions.insert(words.resolve(declared.node.name).clone())
-                    }
-                },
-                Item::Import { path, alias } => {
-                    let last = path.last() ?? continue
-                    let bound = words.resolve(alias ?? last).clone()
-                    let into_process = path.len() >= 2 && words.resolve(path[0]) == "std" && words.resolve(path[1]) == "process"
-                    if into_process && path.len() == 2 {
-                        heads.insert(bound)
-                    } else if into_process && path.len() == 3 && words.resolve(path[2]) == "exit" {
-                        names.insert(bound)
-                    } else {
-                        imported.insert(bound)
-                    }
-                },
-                else => {},
-            }
-        }
-        let mut leaving = ProverLeaving { panic: !functions.contains("panic") && !own.functions.contains_key("panic"), exit_heads: collections::BTreeSet(), exit_names: collections::BTreeSet() }
-        for head in heads {
-            if !imported.contains(head) {
-                leaving.exit_heads.insert(head.clone())
-            }
-        }
-        for name in names {
-            if !imported.contains(name) && !functions.contains(name) && !own.functions.contains_key(name) {
-                leaving.exit_names.insert(name.clone())
-            }
-        }
-        // **A function of the program that ends in a call that never comes
-        // back, and leaves no other way, never comes back either**
-        // (ADR-raw-sinks-1 D14, D18): `fn refuse(why: String) throws {
-        // eprintln(why); process::exit(2) }` ends a guard as
-        // `process::exit` does. Followed until no more are found.
-        let mut found = true
-        while found {
-            found = false
-            for item in program.items {
-                match item.node {
-                    Item::Fn { name, receiver, generics, args, body, .. } => {
-                        // The cheap tests first: `within` reads the whole body.
-                        if receiver != null || !generics.is_empty() || !prover_ends_in_leaving_call(leaving, body, words) {
-                            continue
-                        }
-                        let symbol = name ?? continue
-                        let text = words.resolve(symbol).clone()
-                        if leaving.exit_names.contains(text) || imported.contains(text) {
-                            continue
-                        }
-                        if prover_body_never_back(leaving.within(args, body, words), body, words) {
-                            leaving.exit_names.insert(text)
-                            found = true
-                        }
-                    },
-                    else => {},
-                }
-            }
-        }
-        return leaving
-    }
+	/// What leaves in `program`, whose package's functions `own` describes
+	/// (those of its other files too).
+	fn of(
+		program: ref Program,
+		own: ref Ledger,
+		words: ref winnow_grammar::InternerContext,
+	) -> ProverLeaving {
+		let mut functions: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut imported: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut heads: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in program.items {
+			match item.node {
+				Item::Fn { name, .. } => {
+					let symbol = name ?? continue
+					functions.insert(words.resolve(symbol).clone())
+				},
+				Item::Extern { declarations, .. } => {
+					for declared in declarations {
+						functions.insert(words.resolve(declared.node.name).clone())
+					}
+				},
+				Item::Import { path, alias } => {
+					let last = path.last() ?? continue
+					let bound = words.resolve(alias ?? last).clone()
+					let into_process = path.len() >= 2
+						&& words.resolve(path[0]) == "std"
+						&& words.resolve(path[1]) == "process"
+					if into_process && path.len() == 2 {
+						heads.insert(bound)
+					} else if into_process && path.len() == 3 && words.resolve(path[2]) == "exit" {
+						names.insert(bound)
+					} else {
+						imported.insert(bound)
+					}
+				},
+				else => {},
+			}
+		}
+		let mut leaving = ProverLeaving {
+			panic: !functions.contains("panic") && !own.functions.contains_key("panic"),
+			exit_heads: collections::BTreeSet(),
+			exit_names: collections::BTreeSet(),
+		}
+		for head in heads {
+			if !imported.contains(head) {
+				leaving.exit_heads.insert(head.clone())
+			}
+		}
+		for name in names {
+			if !imported.contains(name)
+				&& !functions.contains(name)
+				&& !own.functions.contains_key(name) {
+					leaving.exit_names.insert(name.clone())
+				}
+		}
+		// **A function of the program that ends in a call that never comes
+		// back, and leaves no other way, never comes back either**
+		// (ADR-raw-sinks-1 D14, D18): `fn refuse(why: String) throws {
+		// eprintln(why); process::exit(2) }` ends a guard as
+		// `process::exit` does. Followed until no more are found.
+		let mut found = true
+		while found {
+			found = false
+			for item in program.items {
+				match item.node {
+					Item::Fn { name, receiver, generics, args, body, .. } => {
+						// The cheap tests first: `within` reads the whole body.
+						if receiver != null
+							|| !generics.is_empty()
+							|| !prover_ends_in_leaving_call(leaving, body, words) {
+								continue
+							}
+						let symbol = name ?? continue
+						let text = words.resolve(symbol).clone()
+						if leaving.exit_names.contains(text) || imported.contains(text) {
+							continue
+						}
+						if prover_body_never_back(leaving.within(args, body, words), body, words) {
+							leaving.exit_names.insert(text)
+							found = true
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		return leaving
+	}
 
-    /// Whether a call of `func` never comes back, where `locals` are the
-    /// names bound around it.
-    fn leaves(ref self, func: ref Expr, locals: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
-        return match func {
-            Expr::Variable(name, _) => {
-                let text = words.resolve(name)
-                if locals.contains(text) {
-                    return false
-                }
-                (text == "panic" && self.panic) || self.exit_names.contains(text)
-            },
-            Expr::Path(segments, _) => {
-                if segments.len() == 2 {
-                    self.exit_heads.contains(words.resolve(segments[0])) && words.resolve(segments[1]) == "exit"
-                } else {
-                    segments.len() == 3 && words.resolve(segments[0]) == "std" && words.resolve(segments[1]) == "process" && words.resolve(segments[2]) == "exit"
-                }
-            },
-            else => false,
-        }
-    }
+	/// Whether a call of `func` never comes back, where `locals` are the
+	/// names bound around it.
+	fn leaves(
+		ref self,
+		func: ref Expr,
+		locals: ref collections::BTreeSet[String],
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		return match func {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if locals.contains(text) {
+					return false
+				}
+				(text == "panic" && self.panic) || self.exit_names.contains(text)
+			},
+			Expr::Path(segments, _) => {
+				if segments.len() == 2 {
+					self.exit_heads.contains(words.resolve(segments[0]))
+						&& words.resolve(segments[1]) == "exit"
+				} else {
+					segments.len() == 3
+						&& words.resolve(segments[0]) == "std"
+						&& words.resolve(segments[1]) == "process"
+						&& words.resolve(segments[2]) == "exit"
+				}
+			},
+			else => false,
+		}
+	}
 
-    /// The same inside a function that binds some of the names alone
-    /// itself: a parameter, a `let`, a `for`, a closure's parameter or a
-    /// `match` arm's pattern hides the function of that name.
-    fn within(ref self, args: ref Vec[FnArg], body: ref Block, words: ref winnow_grammar::InternerContext) -> ProverLeaving {
-        let mut here = self.clone()
-        let mut alone: Vec[String] = []
-        if self.panic {
-            alone.push("panic")
-        }
-        for name in self.exit_names {
-            alone.push(name.clone())
-        }
-        // One walk for all the names first: mostly none is bound again, and
-        // then each would have taken two walks of its own.
-        let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
-        for name in alone {
-            wanted.insert(name.clone())
-        }
-        let mut named = false
-        for arg in args {
-            if wanted.contains(words.resolve(arg.name)) {
-                named = true
-            }
-        }
-        if !named && !rebinds_any(body, wanted, words) && !prover_binds_anywhere(body, wanted, words) {
-            return here
-        }
-        for name in alone {
-            let mut one: collections::BTreeSet[String] = collections::BTreeSet()
-            one.insert(name.clone())
-            let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, one, words)
-            for arg in args {
-                if words.resolve(arg.name) == name {
-                    hidden = true
-                }
-            }
-            if hidden {
-                if name == "panic" {
-                    here.panic = false
-                }
-                here.exit_names.remove(name)
-            }
-        }
-        return here
-    }
+	/// The same inside a function that binds some of the names alone
+	/// itself: a parameter, a `let`, a `for`, a closure's parameter or a
+	/// `match` arm's pattern hides the function of that name.
+	fn within(
+		ref self,
+		args: ref Vec[FnArg],
+		body: ref Block,
+		words: ref winnow_grammar::InternerContext,
+	) -> ProverLeaving {
+		let mut here = self.clone()
+		let mut alone: Vec[String] = []
+		if self.panic {
+			alone.push("panic")
+		}
+		for name in self.exit_names {
+			alone.push(name.clone())
+		}
+		// One walk for all the names first: mostly none is bound again, and
+		// then each would have taken two walks of its own.
+		let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
+		for name in alone {
+			wanted.insert(name.clone())
+		}
+		let mut named = false
+		for arg in args {
+			if wanted.contains(words.resolve(arg.name)) {
+				named = true
+			}
+		}
+		if !named
+			&& !rebinds_any(body, wanted, words)
+			&& !prover_binds_anywhere(body, wanted, words) {
+				return here
+			}
+		for name in alone {
+			let mut one: collections::BTreeSet[String] = collections::BTreeSet()
+			one.insert(name.clone())
+			let mut hidden = rebinds(body, name, words) || prover_binds_anywhere(body, one, words)
+			for arg in args {
+				if words.resolve(arg.name) == name {
+					hidden = true
+				}
+			}
+			if hidden {
+				if name == "panic" {
+					here.panic = false
+				}
+				here.exit_names.remove(name)
+			}
+		}
+		return here
+	}
 }
 
 /// Whether the last statement of `body` is a call `leaving` says never comes
 /// back where no name is hidden: the cheap test before
 /// `ProverLeaving::within` reads the body (hiding only makes it false).
-fn prover_ends_in_leaving_call(leaving: ref ProverLeaving, body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
-    let last = body.stmts.last() ?? return false
-    return match last.node {
-        Stmt::Expr(inner) => {
-            match inner {
-                Expr::Call { func, .. } => leaving.leaves(func, collections::BTreeSet(), words),
-                else => false,
-            }
-        },
-        else => false,
-    }
+fn prover_ends_in_leaving_call(
+	leaving: ref ProverLeaving,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let last = body.stmts.last() ?? return false
+	return match last.node {
+		Stmt::Expr(inner) => {
+			match inner {
+				Expr::Call { func, .. } => leaving.leaves(func, collections::BTreeSet(), words),
+				else => false,
+			}
+		},
+		else => false,
+	}
 }
 
 /// **Whether `call` never comes back** (#2889): a call of `panic` or
 /// `process::exit` as `leaving` resolves it, where `locals` hide none.
-fn prover_never_back(call: ref Expr, leaving: ref ProverLeaving, locals: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
-    return match call {
-        Expr::Call { func, .. } => prover_leaving_spelled(func, words) && leaving.leaves(func, locals, words),
-        else => false,
-    }
+fn prover_never_back(
+	call: ref Expr,
+	leaving: ref ProverLeaving,
+	locals: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match call {
+		Expr::Call { func, .. } => prover_leaving_spelled(func, words)
+			&& leaving.leaves(func, locals, words),
+		else => false,
+	}
 }
 
 /// Whether `body` never comes back (`ProverLeaving::of`): it ends in a call
 /// `leaving` says never comes back, and no `return`, `throw`, `?` or `break`
 /// leaves it before.
-fn prover_body_never_back(leaving: ref ProverLeaving, body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
-    let last = body.stmts.last() ?? return false
-    let ends = match last.node {
-        Stmt::Expr(inner) => {
-            match inner {
-                Expr::Call { func, .. } => prover_leaving_spelled(func, words) && leaving.leaves(func, collections::BTreeSet(), words),
-                else => false,
-            }
-        },
-        else => false,
-    }
-    return ends && !leaves_block(body, fn(e) { false }, prover_no_holes, false)
+fn prover_body_never_back(
+	leaving: ref ProverLeaving,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let last = body.stmts.last() ?? return false
+	let ends = match last.node {
+		Stmt::Expr(inner) => {
+			match inner {
+				Expr::Call { func, .. } => prover_leaving_spelled(func, words)
+					&& leaving.leaves(func, collections::BTreeSet(), words),
+				else => false,
+			}
+		},
+		else => false,
+	}
+	return ends && !leaves_block(body, fn(e) { false }, prover_no_holes, false)
 }
 
 /// No holes: a `return` in an f-string's hole is not looked for.
 fn prover_no_holes(e: ref Expr) -> Vec[Expr] sync {
-    return []
+	return []
 }
 
 /// Whether a call is spelled as one that may never come back, `panic(…)`,
 /// `exit(…)` or `….exit(…)`: the cheap test before `ProverLeaving` is asked.
 fn prover_leaving_spelled(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
-    return match func {
-        Expr::Variable(_, _) => true,
-        Expr::Path(segments, _) => {
-            let last = segments.last() ?? return false
-            words.resolve(last) == "exit"
-        },
-        else => false,
-    }
+	return match func {
+		Expr::Variable(_, _) => true,
+		Expr::Path(segments, _) => {
+			let last = segments.last() ?? return false
+			words.resolve(last) == "exit"
+		},
+		else => false,
+	}
 }
 
 /// Whether a `match` arm's pattern in `block` binds `name`; `rebinds`
@@ -1975,106 +2836,152 @@ fn prover_leaving_spelled(func: ref Expr, words: ref winnow_grammar::InternerCon
 /// Each expression and block is read once: `check_visit_stmt` hands the
 /// expressions of a statement outside its blocks, `check_visit_stmt_blocks`
 /// those blocks.
-fn prover_binds_anywhere(block: ref Block, names: ref collections::BTreeSet[String], words: ref winnow_grammar::InternerContext) -> bool {
-    for stmt in block.stmts {
-        for expr in check_visit_stmt(stmt.node) {
-            match expr {
-                Expr::Match { arms, .. } => {
-                    for arm in arms {
-                        let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-                        prover_pattern_names(arm.pattern, words, bound)
-                        for name in bound {
-                            if names.contains(name) {
-                                return true
-                            }
-                        }
-                    }
-                },
-                else => {},
-            }
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            if prover_binds_anywhere(inner, names, words) {
-                return true
-            }
-        }
-    }
-    return false
+fn prover_binds_anywhere(
+	block: ref Block,
+	names: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+						prover_pattern_names(arm.pattern, words, bound)
+						for name in bound {
+							if names.contains(name) {
+								return true
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if prover_binds_anywhere(inner, names, words) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// Whether `block` always leaves where it ends: its last statement is a
 /// `return`, a `throw`, a `break`, a `continue` or a call that never comes
 /// back (`ProverLeaving`: `panic`, `process::exit`, which always throws
 /// `Exit`, ADR-345, #2469, #2485).
-fn always_leaves(block: ref Block, leaving: ref ProverLeaving, words: ref winnow_grammar::InternerContext) -> bool {
-    let last = block.stmts.last() ?? return false
-    return match last.node {
-        Stmt::Return(_) => true,
-        Stmt::Break => true,
-        Stmt::Continue => true,
-        Stmt::Expr(inner) => match inner {
-            Expr::Throw(_, _) => true,
-            Expr::Return(_, _) => true,
-            Expr::Break(_) => true,
-            Expr::Continue(_) => true,
-            // The names the function binds are out of `leaving` already
-            // (`ProverLeaving::within`).
-            Expr::Call { func, .. } => leaving.leaves(func, collections::BTreeSet(), words),
-            else => false,
-        },
-        else => false,
-    }
+fn always_leaves(
+	block: ref Block,
+	leaving: ref ProverLeaving,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let last = block.stmts.last() ?? return false
+	return match last.node {
+		Stmt::Return(_) => true,
+		Stmt::Break => true,
+		Stmt::Continue => true,
+		Stmt::Expr(inner) => match inner {
+			Expr::Throw(_, _) => true,
+			Expr::Return(_, _) => true,
+			Expr::Break(_) => true,
+			Expr::Continue(_) => true,
+			// The names the function binds are out of `leaving` already
+			// (`ProverLeaving::within`).
+			Expr::Call { func, .. } => leaving.leaves(func, collections::BTreeSet(), words),
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// One expression outside the blocks it holds: a `return` inside it hands
 /// its value back, a struct literal fills each field with what it is given.
-fn prover_outside_expr(mut found: ProverOutside, expr: ref Expr, key: ref String, tainted: ref collections::BTreeSet[String], sources: ref collections::BTreeMap[String, String], proof: ref OutsideProof, words: ref winnow_grammar::InternerContext, library: ref Ledger, state: ref ProverState, holes_of: fn(ref Expr) -> Vec[Expr] sync) {
-    match expr {
-        Expr::Return(value, _) => {
-            let returned = value ?? return
-            prover_outside_result(found, returned, key, tainted, sources, proof, words, library, state, holes_of)
-        },
-        Expr::StructLit { name, fields, .. } => {
-            let owner = words.resolve(name)
-            for field in fields {
-                let named = words.resolve(field.name)
-                let at = f"{owner}.{named}"
-                if found.fields.contains_key(at) {
-                    continue
-                }
-                match field.value {
-                    null => {
-                        // `Reading { name }`: the binding of the same name.
-                        if tainted.contains(named) {
-                            found.fields.insert(at.clone(), sources[named]?.clone() ?? named.clone())
-                        }
-                    },
-                    given => {
-                        if from_outside(given, tainted, words, library, state, holes_of) {
-                            let source = outside_source(given, tainted, sources, words, library, state, holes_of) ?? at.clone()
-                            found.fields.insert(at.clone(), source)
-                        }
-                    },
-                }
-            }
-        },
-        else => {},
-    }
+fn prover_outside_expr(
+	mut found: ProverOutside,
+	expr: ref Expr,
+	key: ref String,
+	tainted: ref collections::BTreeSet[String],
+	sources: ref collections::BTreeMap[String, String],
+	proof: ref OutsideProof,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	state: ref ProverState,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	match expr {
+		Expr::Return(value, _) => {
+			let returned = value ?? return
+			prover_outside_result(
+				found,
+				returned,
+				key,
+				tainted,
+				sources,
+				proof,
+				words,
+				library,
+				state,
+				holes_of,
+			)
+		},
+		Expr::StructLit { name, fields, .. } => {
+			let owner = words.resolve(name)
+			for field in fields {
+				let named = words.resolve(field.name)
+				let at = f"{owner}.{named}"
+				if found.fields.contains_key(at) {
+					continue
+				}
+				match field.value {
+					null => {
+						// `Reading { name }`: the binding of the same name.
+						if tainted.contains(named) {
+							found.fields.insert(
+								at.clone(),
+								sources[named]?.clone() ?? named.clone(),
+							)
+						}
+					},
+					given => {
+						if from_outside(given, tainted, words, library, state, holes_of) {
+							let source = outside_source(
+								given,
+								tainted,
+								sources,
+								words,
+								library,
+								state,
+								holes_of,
+							)
+								?? at.clone()
+							found.fields.insert(at.clone(), source)
+						}
+					},
+				}
+			}
+		},
+		else => {},
+	}
 }
 
 /// The root a chain of `.join(part)` calls starts from, with the joined parts
 /// in order into `joins`: the receiver below the last `.join` that is not
 /// one itself (#2694).
-fn proof_root_base(arg: ref Expr, words: ref winnow_grammar::InternerContext, mut joins: Vec[Expr]) -> Expr {
-    match arg {
-        Expr::MethodCall { receiver, method, args, .. } => {
-            if words.resolve(method) == "join" && args.len() == 1 {
-                let base = proof_root_base(receiver, words, joins)
-                joins.push(args[0].clone())
-                return base
-            }
-        },
-        else => {},
-    }
-    return arg.clone()
+fn proof_root_base(
+	arg: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut joins: Vec[Expr],
+) -> Expr {
+	match arg {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if words.resolve(method) == "join" && args.len() == 1 {
+				let base = proof_root_base(receiver, words, joins)
+				joins.push(args[0].clone())
+				return base
+			}
+		},
+		else => {},
+	}
+	return arg.clone()
 }

@@ -11,323 +11,427 @@ use std::collections
 
 /// The members, as a message names them: `` `ConfigError`, `io::IoError` ``.
 fn members_named(members: ref Vec[Ty]) -> String sync {
-    let mut names: Vec[String] = []
-    for member in members {
-        names.push(f"`{member.shown()}`")
-    }
-    return names.join(", ")
+	let mut names: Vec[String] = []
+	for member in members {
+		names.push(f"`{member.shown()}`")
+	}
+	return names.join(", ")
 }
 
 /// What an `fs::Root` parameter is, where the signature has one: the root is
 /// either `fs::Root::Dir(store)` or `fs::Root::Anywhere`.
 fn a_root_is_one_of_two(wanted: ref Vec[(String, Ty)]) -> String sync {
-    for one in wanted {
-        let text = one.1.text()
-        let mut bare: String = text.clone()
-        if text.starts_with("ref ") {
-            bare = (text.strip_prefix("ref ") ?? "").clone()
-        }
-        if one.0 == "root" && bare == "fs::Root" {
-            return ". The root is either `fs::Root::Dir(store)`, which keeps the path inside `store`, or `fs::Root::Anywhere`, which checks nothing and says so where a reviewer will look"
-        }
-    }
-    return ""
+	for one in wanted {
+		let text = one.1.text()
+		let mut bare: String = text.clone()
+		if text.starts_with("ref ") {
+			bare = (text.strip_prefix("ref ") ?? "").clone()
+		}
+		if one.0 == "root" && bare == "fs::Root" {
+			return ". The root is either `fs::Root::Dir(store)`, which keeps the path inside `store`, or `fs::Root::Anywhere`, which checks nothing and says so where a reviewer will look"
+		}
+	}
+	return ""
 }
 
 /// **A type stamped as read from a lock** (ADR-281 D22): an option is stamped
 /// inside (#2334), since `Seen[T]?` may be `null`, as `match` and `??` ask,
 /// and `Seen[T?]` never would be.
 fn stamped_type(ty: ref Ty) -> Ty sync {
-    let plain = ty.unseen()
-    match plain {
-        Ty::Nullable(inner) => {
-            return Ty::Nullable(Ty::Named { name: SEEN.clone(), args: [inner.clone()], view: false })
-        }
-        else => {}
-    }
-    return Ty::Named { name: SEEN.clone(), args: [plain], view: false }
+	let plain = ty.unseen()
+	match plain {
+		Ty::Nullable(inner) => {
+			return Ty::Nullable(Ty::Named {
+				name: SEEN.clone(),
+				args: [inner.clone()],
+				view: false,
+			})
+		}
+		else => {}
+	}
+	return Ty::Named { name: SEEN.clone(), args: [plain], view: false }
 }
 
 impl CheckState {
-    /// The one message shape for a door written wrong.
-    fn no_door(ref mut self, written: ref String, shape: ref String, wanted: ref String, span: ref Span) sync {
-        self.findings.push(check_refusal("NK1124", span, f"Write `{written}` like this: `{shape}`.", [wanted.clone()], null))
-    }
+	/// The one message shape for a door written wrong.
+	fn no_door(
+		ref mut self,
+		written: ref String,
+		shape: ref String,
+		wanted: ref String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1124",
+			span,
+			f"Write `{written}` like this: `{shape}`.",
+			[wanted.clone()],
+			null,
+		))
+	}
 
-    /// **A value that came out of a lock passes the stamp on** (ADR-281 D22): a
-    /// callee that touches a lock, or that nothing describes, does not. A
-    /// stamped receiver passes it on as an argument does (D23, `stand.abs()`,
-    /// #2334).
-    fn stamped_through(ref self, contract: ref FnContract, given: ref Vec[Ty], receiver_seen: bool, result: Ty) -> Ty sync {
-        let mut any_seen = receiver_seen
-        for one in given {
-            if one.is_seen() {
-                any_seen = true
-            }
-        }
-        if result.is_seen() || !any_seen {
-            return result
-        }
-        let mut reaches_a_lock = !contract.touches_known
-        for touch in contract.touches {
-            if touch.names_a_lock() {
-                reaches_a_lock = true
-            }
-        }
-        if reaches_a_lock {
-            return result
-        }
-        return stamped_type(result)
-    }
+	/// **A value that came out of a lock passes the stamp on** (ADR-281 D22): a
+	/// callee that touches a lock, or that nothing describes, does not. A
+	/// stamped receiver passes it on as an argument does (D23, `stand.abs()`,
+	/// #2334).
+	fn stamped_through(
+		ref self,
+		contract: ref FnContract,
+		given: ref Vec[Ty],
+		receiver_seen: bool,
+		result: Ty,
+	) -> Ty sync {
+		let mut any_seen = receiver_seen
+		for one in given {
+			if one.is_seen() {
+				any_seen = true
+			}
+		}
+		if result.is_seen() || !any_seen {
+			return result
+		}
+		let mut reaches_a_lock = !contract.touches_known
+		for touch in contract.touches {
+			if touch.names_a_lock() {
+				reaches_a_lock = true
+			}
+		}
+		if reaches_a_lock {
+			return result
+		}
+		return stamped_type(result)
+	}
 
-    /// **`NK1132`: a `break` or a `continue` with no loop to act on.** Two shapes
-    /// and one code: there is no loop, or there is one and a function boundary
-    /// stands between.
-    fn a_jump_with_nowhere_to_go(ref mut self, word: ref String, span: ref Span) sync {
-        let mut does: String = "starts the innermost loop's next turn"
-        if word == "break" {
-            does = "leaves the innermost loop around it"
-        }
-        if self.flow.barrier != null {
-            let what = (self.flow.barrier ?? "").clone()
-            self.findings.push(check_refusal("NK1132", span, f"`{word}` {does}, but the nearest loop is outside this {what}.", [f"{with_article(what)} runs as a function of its own, and `{word}` can't jump out of a function."], f"Decide inside the {what} and act on the answer outside it: return a `bool` and test it in the loop."))
-            return
-        }
-        self.findings.push(check_refusal("NK1132", span, f"`{word}` {does}, but this isn't inside a loop.", ["It only works inside a `while` or a `for`."], "To leave the function instead, write `return`."))
-    }
+	/// **`NK1132`: a `break` or a `continue` with no loop to act on.** Two shapes
+	/// and one code: there is no loop, or there is one and a function boundary
+	/// stands between.
+	fn a_jump_with_nowhere_to_go(ref mut self, word: ref String, span: ref Span) sync {
+		let mut does: String = "starts the innermost loop's next turn"
+		if word == "break" {
+			does = "leaves the innermost loop around it"
+		}
+		if self.flow.barrier != null {
+			let what = (self.flow.barrier ?? "").clone()
+			self.findings.push(check_refusal(
+				"NK1132",
+				span,
+				f"`{word}` {does}, but the nearest loop is outside this {what}.",
+				[f"{with_article(what)} runs as a function of its own, and `{word}` can't jump out of a function."],
+				f"Decide inside the {what} and act on the answer outside it: return a `bool` and test it in the loop.",
+			))
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1132",
+			span,
+			f"`{word}` {does}, but this isn't inside a loop.",
+			["It only works inside a `while` or a `for`."],
+			"To leave the function instead, write `return`.",
+		))
+	}
 
-    /// **`NK2120`: an `async` form inside a loop's body** (ADR-async-v7 D30).
-    /// `async` starts only tasks whose number stands in the source; a lambda
-    /// is a function of its own, so one written in a loop may hold the form
-    /// (the count starts again at zero there, `enter_boundary`). A
-    /// free task, `async(detached)`, is not asked: its group is the
-    /// process, so there is no group's count to keep (ADR-async-v7 D42).
-    fn an_async_inside_a_loop(ref mut self, span: ref Span) sync {
-        self.findings.push(check_refusal("NK2120", span, "This `async` stands inside a loop's body, but `async` starts only tasks whose number stands in the source.", ["A loop would start one task each time round, and a group's tasks are counted where they are written."], "To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`."))
-    }
+	/// **`NK2120`: an `async` form inside a loop's body** (ADR-async-v7 D30).
+	/// `async` starts only tasks whose number stands in the source; a lambda
+	/// is a function of its own, so one written in a loop may hold the form
+	/// (the count starts again at zero there, `enter_boundary`). A
+	/// free task, `async(detached)`, is not asked: its group is the
+	/// process, so there is no group's count to keep (ADR-async-v7 D42).
+	fn an_async_inside_a_loop(ref mut self, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK2120",
+			span,
+			"This `async` stands inside a loop's body, but `async` starts only tasks whose number stands in the source.",
+			["A loop would start one task each time round, and a group's tasks are counted where they are written."],
+			"To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.",
+		))
+	}
 
-    /// **`NK2126` (warning): a `select`** (ADR-async-v7 D44). Where every
-    /// arm is a call whose value the block gives (`x = a() => { x }`) or
-    /// drops (`_ = a() => {}`), the edit writes `async(race) { a()  b() }`;
-    /// where an arm binds its value for a body of its own, a warning without
-    /// one.
-    fn a_select_replaced(ref mut self, world: ref CheckWorld, whole: ref Expr, arms: ref Vec[SelectArm], span: ref Span) sync {
-        let edit = select_rewritten(world, whole, arms)
-        let mut help: String = "Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win."
-        if edit != null {
-            help = f"{help} `nikaia fix --only NK2126` makes the edit."
-        } else {
-            help = f"{help} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`."
-        }
-        let mut warned = check_refusal("NK2126", span, "`select` is replaced by `async(race)`, which races each statement as a task.", ["A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten."], help)
-        warned.severity = CheckSeverity::Warning
-        warned.edit = edit
-        self.findings.push(warned)
-    }
+	/// **`NK2126` (warning): a `select`** (ADR-async-v7 D44). Where every
+	/// arm is a call whose value the block gives (`x = a() => { x }`) or
+	/// drops (`_ = a() => {}`), the edit writes `async(race) { a()  b() }`;
+	/// where an arm binds its value for a body of its own, a warning without
+	/// one.
+	fn a_select_replaced(
+		ref mut self,
+		world: ref CheckWorld,
+		whole: ref Expr,
+		arms: ref Vec[SelectArm],
+		span: ref Span,
+	) sync {
+		let edit = select_rewritten(world, whole, arms)
+		let mut help: String = "Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win."
+		if edit != null {
+			help = f"{help} `nikaia fix --only NK2126` makes the edit."
+		} else {
+			help = f"{help} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`."
+		}
+		let mut warned = check_refusal(
+			"NK2126",
+			span,
+			"`select` is replaced by `async(race)`, which races each statement as a task.",
+			["A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten."],
+			help,
+		)
+		warned.severity = CheckSeverity::Warning
+		warned.edit = edit
+		self.findings.push(warned)
+	}
 
-    /// **`NK2110`: a task with nothing beside it** (ADR-async-v7 D7): nothing
-    /// runs between its start and its wait point; `why` says which shape.
-    fn a_task_with_nothing_beside_it(ref mut self, span: ref Span, why: String) sync {
-        self.findings.push(check_refusal("NK2110", span, f"This `async` starts a task with nothing beside it: {why}.", ["A task runs beside the code between its start and its wait point; here that is nothing, so it would only be waited for."], "Remove the word `async`: the expression runs on the main line with the same value."))
-    }
+	/// **`NK2110`: a task with nothing beside it** (ADR-async-v7 D7): nothing
+	/// runs between its start and its wait point; `why` says which shape.
+	fn a_task_with_nothing_beside_it(ref mut self, span: ref Span, why: String) sync {
+		self.findings.push(check_refusal(
+			"NK2110",
+			span,
+			f"This `async` starts a task with nothing beside it: {why}.",
+			["A task runs beside the code between its start and its wait point; here that is nothing, so it would only be waited for."],
+			"Remove the word `async`: the expression runs on the main line with the same value.",
+		))
+	}
 
-    /// **`NK2111`: an `async { … }` that starts no task** (ADR-async-v7 D9).
-    fn a_group_with_no_task(ref mut self, span: ref Span) sync {
-        self.findings.push(check_refusal("NK2111", span, "This `async { … }` starts no task, so it waits for nothing.", ["Its statements run in order, as any block's; only an `async` inside it starts a task its end waits for."], "Remove the word `async`. For one task of several steps, write `async fn { … }`."))
-    }
+	/// **`NK2111`: an `async { … }` that starts no task** (ADR-async-v7 D9).
+	fn a_group_with_no_task(ref mut self, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK2111",
+			span,
+			"This `async { … }` starts no task, so it waits for nothing.",
+			["Its statements run in order, as any block's; only an `async` inside it starts a task its end waits for."],
+			"Remove the word `async`. For one task of several steps, write `async fn { … }`.",
+		))
+	}
 
-    /// **`NK2122`: a child handle that leaves its group** (Part I 8.1.2,
-    /// ADR-async-v7 D11): it borrows from the group, which waits for it.
-    fn a_child_handle_leaving_its_group(ref mut self, span: ref Span, why: ref String) sync {
-        self.findings.push(check_refusal("NK2122", span, f"A child handle (`async(handle)`) leaves its group here: {why}.", ["A child task is bound to the group it starts in: it may borrow from it, and the group waits for it at its end, so its handle cannot outlive the group."], "Write `async(detached) fn { … }` for a task whose handle outlives its group."))
-    }
+	/// **`NK2122`: a child handle that leaves its group** (Part I 8.1.2,
+	/// ADR-async-v7 D11): it borrows from the group, which waits for it.
+	fn a_child_handle_leaving_its_group(ref mut self, span: ref Span, why: ref String) sync {
+		self.findings.push(check_refusal(
+			"NK2122",
+			span,
+			f"A child handle (`async(handle)`) leaves its group here: {why}.",
+			["A child task is bound to the group it starts in: it may borrow from it, and the group waits for it at its end, so its handle cannot outlive the group."],
+			"Write `async(detached) fn { … }` for a task whose handle outlives its group.",
+		))
+	}
 
-    /// **`NK1132`: a `return` that would leave an `async` form** (ADR-async-v7
-    /// D10): a task is a boundary no jump leaves.
-    fn a_return_out_of_an_async_form(ref mut self, span: ref Span) sync {
-        self.findings.push(check_refusal("NK1132", span, "`return` leaves the function, but it stands inside an `async` form.", ["A task is a boundary no jump leaves, and an `async { … }` waits for its tasks at its end."], "For a task of several steps that can end early, write `async fn { … }`: `return` in it ends the task with its value."))
-    }
+	/// **`NK1132`: a `return` that would leave an `async` form** (ADR-async-v7
+	/// D10): a task is a boundary no jump leaves.
+	fn a_return_out_of_an_async_form(ref mut self, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1132",
+			span,
+			"`return` leaves the function, but it stands inside an `async` form.",
+			["A task is a boundary no jump leaves, and an `async { … }` waits for its tasks at its end."],
+			"For a task of several steps that can end early, write `async fn { … }`: `return` in it ends the task with its value.",
+		))
+	}
 
-    /// What a value's own type arguments bind its declaration's parameters to:
-    /// `Pair[i64]` against `struct Pair[T]` gives `T = i64`, positionally.
-    fn arguments_of(ref self, on: ref Ty) -> collections::BTreeMap[String, Ty] sync {
-        let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-        match on {
-            Ty::Named { name, args, .. } => {
-                let order = self.struct_parameters[name] ?? return bound
-                let mut at = 0
-                while at < order.len() && at < args.len() {
-                    if !args[at].is_unknown() {
-                        bound.insert(order[at].clone(), args[at].clone())
-                    }
-                    at = at + 1
-                }
-            }
-            else => {}
-        }
-        return bound
-    }
+	/// What a value's own type arguments bind its declaration's parameters to:
+	/// `Pair[i64]` against `struct Pair[T]` gives `T = i64`, positionally.
+	fn arguments_of(ref self, on: ref Ty) -> collections::BTreeMap[String, Ty] sync {
+		let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		match on {
+			Ty::Named { name, args, .. } => {
+				let order = self.struct_parameters[name] ?? return bound
+				let mut at = 0
+				while at < order.len() && at < args.len() {
+					if !args[at].is_unknown() {
+						bound.insert(order[at].clone(), args[at].clone())
+					}
+					at = at + 1
+				}
+			}
+			else => {}
+		}
+		return bound
+	}
 
-    /// **Whether a `match` is over a place this function owns**: a name, or a
-    /// field of one, that is not itself a view. Only there can a part be lent and
-    /// the whole stay.
-    fn an_owned_place(ref self, world: ref CheckWorld, value: ref Expr, on: ref Ty) -> bool sync {
-        let a_name = match on {
-            Ty::Named { .. } => true,
-            else => false,
-        }
-        if on.is_a_view() || !a_name {
-            return false
-        }
-        let mut root = value
-        let mut walking = true
-        while walking {
-            match root {
-                Expr::Field { base, .. } => {
-                    root = base
-                }
-                else => {
-                    walking = false
-                }
-            }
-        }
-        return match root {
-            Expr::Variable(name, _) => {
-                let word = world.words.resolve(name).clone()
-                let local = self.binding(word) ?? return false
-                // A name `get`, `first` or `last` handed back past a jump is
-                // a reference to the element (D30, #2240), whatever type it
-                // was given: its parts are views, as through a view's.
-                !local.lent && !local.ty.is_a_view() && !self.lent_here(word) && !self.got_past_a_jump.contains(word)
-            }
-            else => false,
-        }
-    }
+	/// **Whether a `match` is over a place this function owns**: a name, or a
+	/// field of one, that is not itself a view. Only there can a part be lent and
+	/// the whole stay.
+	fn an_owned_place(ref self, world: ref CheckWorld, value: ref Expr, on: ref Ty) -> bool sync {
+		let a_name = match on {
+			Ty::Named { .. } => true,
+			else => false,
+		}
+		if on.is_a_view() || !a_name {
+			return false
+		}
+		let mut root = value
+		let mut walking = true
+		while walking {
+			match root {
+				Expr::Field { base, .. } => {
+					root = base
+				}
+				else => {
+					walking = false
+				}
+			}
+		}
+		return match root {
+			Expr::Variable(name, _) => {
+				let word = world.words.resolve(name).clone()
+				let local = self.binding(word) ?? return false
+				// A name `get`, `first` or `last` handed back past a jump is
+				// a reference to the element (D30, #2240), whatever type it
+				// was given: its parts are views, as through a view's.
+				!local.lent
+					&& !local.ty.is_a_view()
+					&& !self.lent_here(word)
+					&& !self.got_past_a_jump.contains(word)
+			}
+			else => false,
+		}
+	}
 
-    /// Whether parameter `at` is a by-value type variable that nothing else in
-    /// the signature binds: no receiver, and no other parameter names it.
-    fn decided_by_this_argument(ref self, signature: ref Signature, wanted: ref Vec[(String, Ty)], at: i64) -> bool sync {
-        assert(0 <= at)
-        if at >= wanted.len() {
-            return false
-        }
-        let name = match wanted[at].1 {
-            Ty::Var { name, view } => {
-                if view {
-                    return false
-                }
-                name.clone()
-            }
-            else => return false,
-        }
-        if signature.takes_a_receiver() {
-            return false
-        }
-        let mark = f"${name}"
-        let mut other = 0
-        while other < wanted.len() {
-            if other != at && wanted[other].1.text().contains(ref mark) {
-                return false
-            }
-            other = other + 1
-        }
-        return true
-    }
+	/// Whether parameter `at` is a by-value type variable that nothing else in
+	/// the signature binds: no receiver, and no other parameter names it.
+	fn decided_by_this_argument(
+		ref self,
+		signature: ref Signature,
+		wanted: ref Vec[(String, Ty)],
+		at: i64,
+	) -> bool sync {
+		assert(0 <= at)
+		if at >= wanted.len() {
+			return false
+		}
+		let name = match wanted[at].1 {
+			Ty::Var { name, view } => {
+				if view {
+					return false
+				}
+				name.clone()
+			}
+			else => return false,
+		}
+		if signature.takes_a_receiver() {
+			return false
+		}
+		let mark = f"${name}"
+		let mut other = 0
+		while other < wanted.len() {
+			if other != at && wanted[other].1.text().contains(ref mark) {
+				return false
+			}
+			other = other + 1
+		}
+		return true
+	}
 
-    /// **A kept function takes its arguments by value**, so a text literal handed
-    /// to one where it keeps text is built there (ADR-text-representation-v2 D4).
-    fn kept_arguments_are_its_own(ref mut self, world: ref CheckWorld, args: ref Vec[Expr], params: ref Vec[Ty]) sync {
-        let mut at = 0
-        while at < args.len() && at < params.len() {
-            let built = self.text_literal(world, params[at], args[at], true)
-            at = at + 1
-        }
-    }
+	/// **A kept function takes its arguments by value**, so a text literal handed
+	/// to one where it keeps text is built there (ADR-text-representation-v2 D4).
+	fn kept_arguments_are_its_own(
+		ref mut self,
+		world: ref CheckWorld,
+		args: ref Vec[Expr],
+		params: ref Vec[Ty],
+	) sync {
+		let mut at = 0
+		while at < args.len() && at < params.len() {
+			let built = self.text_literal(world, params[at], args[at], true)
+			at = at + 1
+		}
+	}
 
-    /// **`NK1151` for a `match` over a `catch`'s error** (ADR-280 D18): the
-    /// variants within one error type are closed and the set of error types is
-    /// open, so a handler that names variants of two of them has covered no set
-    /// at all; `else` is what says the rest.
-    ///
-    /// *Changed by ADR-357 D1, D2:* where the set is known, closed, a `match`
-    /// naming every type in it is complete (`a_closed_set_that_misses_a_case`
-    /// asks that); `else` stays needed where the set cannot be named.
-    fn a_match_over_several_error_types(ref mut self, world: ref CheckWorld, on: ref Ty, value: ref Expr, arms: ref Vec[MatchArm], span: ref Span) sync {
-        if !self.flow.caught_several || several_errors_of(on).len() > 0 {
-            return
-        }
-        let is_error = match value {
-            Expr::Variable(name, _) => world.words.resolve(name) == "error",
-            else => false,
-        }
-        if !is_error {
-            return
-        }
-        let mut caught = false
-        for arm in arms {
-            if arm.guard == null && catches_everything(arm.pattern) {
-                caught = true
-            }
-        }
-        if !caught {
-            self.a_case_is_missing("else", span)
-        }
-    }
+	/// **`NK1151` for a `match` over a `catch`'s error** (ADR-280 D18): the
+	/// variants within one error type are closed and the set of error types is
+	/// open, so a handler that names variants of two of them has covered no set
+	/// at all; `else` is what says the rest.
+	///
+	/// *Changed by ADR-357 D1, D2:* where the set is known, closed, a `match`
+	/// naming every type in it is complete (`a_closed_set_that_misses_a_case`
+	/// asks that); `else` stays needed where the set cannot be named.
+	fn a_match_over_several_error_types(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		value: ref Expr,
+		arms: ref Vec[MatchArm],
+		span: ref Span,
+	) sync {
+		if !self.flow.caught_several || several_errors_of(on).len() > 0 {
+			return
+		}
+		let is_error = match value {
+			Expr::Variable(name, _) => world.words.resolve(name) == "error",
+			else => false,
+		}
+		if !is_error {
+			return
+		}
+		let mut caught = false
+		for arm in arms {
+			if arm.guard == null && catches_everything(arm.pattern) {
+				caught = true
+			}
+		}
+		if !caught {
+			self.a_case_is_missing("else", span)
+		}
+	}
 }
 
 // **The edit `NK2126` suggests** (ADR-async-v7 D44): `select { x = a() => {
 // x }  y = b() => { y } }` written `async(race) { a()  b() }`, and so where
 // every arm drops its value (an empty body). Only where every arm's raced
 // expression is a call and every span is known.
-fn select_rewritten(world: ref CheckWorld, whole: ref Expr, arms: ref Vec[SelectArm]) -> CheckEdit? sync {
-    if arms.len() < 2 {
-        return null
-    }
-    let at = world.here.spans.get(id_of(whole)) ?? return null
-    let mut gives = 0
-    let mut drops = 0
-    let mut also: Vec[CheckEditPart] = []
-    for arm in arms {
-        match arm.value {
-            Expr::Call { .. } => {},
-            Expr::MethodCall { .. } => {},
-            else => return null,
-        }
-        let read = world.here.spans.get(id_of(arm.value)) ?? return null
-        if arm.body.stmts.len() == 0 {
-            drops += 1
-        } else if select_gives_its_binding(world, arm) {
-            gives += 1
-        } else {
-            return null
-        }
-        if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end {
-            return null
-        }
-        if read.start > arm.at {
-            also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: "" })
-        }
-        if arm.end > read.end {
-            also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: "" })
-        }
-    }
-    if gives > 0 && drops > 0 {
-        return null
-    }
-    return CheckEdit { span: Span { start: at.start, end: at.start + "select".len() as u32 }, text: "async(race)", also: also }
+fn select_rewritten(
+	world: ref CheckWorld,
+	whole: ref Expr,
+	arms: ref Vec[SelectArm],
+) -> CheckEdit? sync {
+	if arms.len() < 2 {
+		return null
+	}
+	let at = world.here.spans.get(id_of(whole)) ?? return null
+	let mut gives = 0
+	let mut drops = 0
+	let mut also: Vec[CheckEditPart] = []
+	for arm in arms {
+		match arm.value {
+			Expr::Call { .. } => {},
+			Expr::MethodCall { .. } => {},
+			else => return null,
+		}
+		let read = world.here.spans.get(id_of(arm.value)) ?? return null
+		if arm.body.stmts.len() == 0 {
+			drops += 1
+		} else if select_gives_its_binding(world, arm) {
+			gives += 1
+		} else {
+			return null
+		}
+		if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end {
+			return null
+		}
+		if read.start > arm.at {
+			also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: "" })
+		}
+		if arm.end > read.end {
+			also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: "" })
+		}
+	}
+	if gives > 0 && drops > 0 {
+		return null
+	}
+	return CheckEdit {
+		span: Span { start: at.start, end: at.start + "select".len() as u32 },
+		text: "async(race)",
+		also: also,
+	}
 }
 
 // An arm whose body is its binding and nothing else: `x = a() => { x }`.
 fn select_gives_its_binding(world: ref CheckWorld, arm: ref SelectArm) -> bool sync {
-    let name = arm.binding ?? return false
-    if arm.body.stmts.len() != 1 {
-        return false
-    }
-    return match arm.body.stmts[0].node {
-        Stmt::Expr(value) => match value {
-            Expr::Variable(named, _) => world.words.resolve(named) == world.words.resolve(name),
-            else => false,
-        },
-        else => false,
-    }
+	let name = arm.binding ?? return false
+	if arm.body.stmts.len() != 1 {
+		return false
+	}
+	return match arm.body.stmts[0].node {
+		Stmt::Expr(value) => match value {
+			Expr::Variable(named, _) => world.words.resolve(named) == world.words.resolve(name),
+			else => false,
+		},
+		else => false,
+	}
 }

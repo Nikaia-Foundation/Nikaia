@@ -70,7 +70,10 @@ struct BoundsReportWalk {
 
 /// The gate `gates` names for the function `name`; a function it does not
 /// name, which `derived_of` never weighed, is none its callers bound.
-fn bounds_report_gate(gates: ref collections::BTreeMap[String, String], name: ref String) -> String {
+fn bounds_report_gate(
+	gates: ref collections::BTreeMap[String, String],
+	name: ref String,
+) -> String {
 	return gates[name]?.clone() ?? "a function the derivation does not weigh"
 }
 
@@ -147,7 +150,16 @@ pub fn bounds_report_unproved(
 			why => notes.push(f"The walk does not prove it: {why}."),
 		}
 		notes.push("`unproved-checks = \"error\"` refuses every index, overflow and division the compiler does not prove; `nikaia check --bounds` lists each with its reason.")
-		refused.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: site.span.start, end: site.span.end }, code: "NK1313", message: f"`{site.text}` is not proved {site.keeps}, and this package refuses a check the compiler does not prove.", notes: notes, help: site.guard.clone(), labels: [], edit: null })
+		refused.push(CheckFinding {
+			severity: CheckSeverity::Error,
+			span: Span { start: site.span.start, end: site.span.end },
+			code: "NK1313",
+			message: f"`{site.text}` is not proved {site.keeps}, and this package refuses a check the compiler does not prove.",
+			notes: notes,
+			help: site.guard.clone(),
+			labels: [],
+			edit: null,
+		})
 	}
 	return refused
 }
@@ -160,7 +172,12 @@ fn bounds_report_sites(
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Vec[BoundsReportSite] {
-	let mut walk = BoundsReportWalk { seen: collections::BTreeSet(), sites: [], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 } }
+	let mut walk = BoundsReportWalk {
+		seen: collections::BTreeSet(),
+		sites: [],
+		gate: bounds_report_no_function(),
+		at: Span { start: 0, end: 0 },
+	}
 	let none: Vec[FnArg] = []
 	for item in program.items {
 		match item.node {
@@ -260,33 +277,36 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Ve
 			from = f"from `{found.source}`"
 		}
 		let mut verdict = "refused NK1302"
-		if found.operation && !found.proved && found.site >= 0 && facts.proven_arithmetic.contains(found.site) {
-			// **The bounds walk proved it** (ADR-prover-refusals-v1 D3): by ranges, where
-			// the prover states no goal or leaves it open - an `i64`'s
-			// `n + 1` after `if n > 1000 { return }`.
-			verdict = "proved by the bounds walk's ranges"
-		} else if found.operation && !found.proved {
-			// **Not refused yet** (ADR-prover-refusals-v1 D12, D13 step 3): the site
-			// `NK1303` will refuse, and whether the walk stated its goal.
-			verdict = "checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)"
-			if found.within != "" {
-				// **The goal an `i64` or `u64` was asked within** (D8 step
-				// 2, #1810): the window, not the type's ends.
-				verdict = f"checked: not proved within {found.within}, an NK1303 site (ADR-prover-refusals-v1 D13)"
-			} else if !found.stated {
-				// Every whole-number type has its goal now (#1810): only an
-				// operand the prover reads no whole number of, `line.len()`,
-				// leaves it unstated.
-				verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"
+		if found.operation
+			&& !found.proved
+			&& found.site >= 0
+			&& facts.proven_arithmetic.contains(found.site) {
+				// **The bounds walk proved it** (ADR-prover-refusals-v1 D3): by ranges, where
+				// the prover states no goal or leaves it open - an `i64`'s
+				// `n + 1` after `if n > 1000 { return }`.
+				verdict = "proved by the bounds walk's ranges"
+			} else if found.operation && !found.proved {
+				// **Not refused yet** (ADR-prover-refusals-v1 D12, D13 step 3): the site
+				// `NK1303` will refuse, and whether the walk stated its goal.
+				verdict = "checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)"
+				if found.within != "" {
+					// **The goal an `i64` or `u64` was asked within** (D8 step
+					// 2, #1810): the window, not the type's ends.
+					verdict = f"checked: not proved within {found.within}, an NK1303 site (ADR-prover-refusals-v1 D13)"
+				} else if !found.stated {
+					// Every whole-number type has its goal now (#1810): only an
+					// operand the prover reads no whole number of, `line.len()`,
+					// leaves it unstated.
+					verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"
+				}
+			} else if found.proved {
+				verdict = "proved"
+				if found.guard_at >= 0 {
+					verdict = f"proved by the guard on line {bounds_report_line(source, found.guard_at)} (`{found.guard}`)"
+				}
+			} else if facts.unproved_warn {
+				verdict = "checked (unproved-claims = warn)"
 			}
-		} else if found.proved {
-			verdict = "proved"
-			if found.guard_at >= 0 {
-				verdict = f"proved by the guard on line {bounds_report_line(source, found.guard_at)} (`{found.guard}`)"
-			}
-		} else if facts.unproved_warn {
-			verdict = "checked (unproved-claims = warn)"
-		}
 		rows.push(f"{bounds_report_line(source, found.at)}  {found.written}, `{found.name}` {from}: {verdict}")
 	}
 	return rows
@@ -613,7 +633,15 @@ fn bounds_report_site(
 				}
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_index(receiver, given[0], args, body, words, source, walk.gate)
+					blocked = blocked_index(
+						receiver,
+						given[0],
+						args,
+						body,
+						words,
+						source,
+						walk.gate,
+					)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: line,
@@ -685,7 +713,11 @@ fn bounds_report_keeps(op: BinaryOp) -> String {
 
 /// **The guard that proves an index** where the value arrives (ADR-prover-refusals-v1
 /// D5): `return if i < 0 || i >= xs.len()`, a cut's bounds likewise.
-fn bounds_report_index_guard(words: ref winnow_grammar::InternerContext, base: ref Expr, index: ref Expr) -> String {
+fn bounds_report_index_guard(
+	words: ref winnow_grammar::InternerContext,
+	base: ref Expr,
+	index: ref Expr,
+) -> String {
 	let list = written_expression(words, base)
 	let guard = match index {
 		Expr::Range { start, end, inclusive, .. } => {
@@ -704,14 +736,24 @@ fn bounds_report_index_guard(words: ref winnow_grammar::InternerContext, base: r
 
 /// **The guard that proves an operation** where its operands arrive
 /// (ADR-prover-refusals-v1 D5): a divisor that is not zero, or the operands bounded.
-fn bounds_report_operation_guard(op: BinaryOp, words: ref winnow_grammar::InternerContext, lhs: ref Expr, rhs: ref Expr) -> String {
+fn bounds_report_operation_guard(
+	op: BinaryOp,
+	words: ref winnow_grammar::InternerContext,
+	lhs: ref Expr,
+	rhs: ref Expr,
+) -> String {
 	let left = written_expression(words, lhs)
 	let right = written_expression(words, rhs)
 	return match op {
 		BinaryOp::Div => f"Check the divisor where it arrives, with a guard the program handles: `return if {right} == 0`, or a `throw` there. After that line, the division is proved.",
 		BinaryOp::Rem => f"Check the divisor where it arrives, with a guard the program handles: `return if {right} == 0`, or a `throw` there. After that line, the division is proved.",
 		else => {
-			let named = [left.clone(), right.clone()].iter().filter(fn(t) { !bounds_report_number(t) }).map(fn(t) { t.clone() }).collect()
+			let named = [
+				left.clone(),
+				right.clone(),
+			].iter().filter(fn(t) { !bounds_report_number(t) }).map(fn(t) {
+				t.clone()
+			}).collect()
 			let first = named.first()?.clone() ?? left
 			let others = if named.len() > 1 { f", and the same for `{named[1]}`" } else { "" }
 			f"Bound the operands where they arrive, with a guard the program handles: `return if {first} > LIMIT || {first} < -LIMIT`{others}, or a `throw` there. After that, the operation is proved."

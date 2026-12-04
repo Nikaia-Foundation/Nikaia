@@ -192,8 +192,8 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
 }
 
 pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13820| {
-        let (name, entry) = __nikaia_tuple13820;
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13259| {
+        let (name, entry) = __nikaia_tuple13259;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);

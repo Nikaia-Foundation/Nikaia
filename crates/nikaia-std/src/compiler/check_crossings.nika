@@ -12,100 +12,115 @@ use std::collections
 
 /// **Where the paths after a `let h = spawn …` leave the handle** (`NK2109`).
 pub enum CheckCrossingsPath {
-    /// A mention used it up: a `join`, a `detach`, a `cancel`, a hand-over.
-    Taken,
-    /// The path left the scope and took the handle with it.
-    Gone,
-    /// The path left the scope without it.
-    Left,
-    /// The path goes on to the next statement.
-    Falls,
-    /// A `join(within:)` timed out and the path left with the handle still
-    /// live (ADR-async-v7 D17).
-    Live,
+	/// A mention used it up: a `join`, a `detach`, a `cancel`, a hand-over.
+	Taken,
+	/// The path left the scope and took the handle with it.
+	Gone,
+	/// The path left the scope without it.
+	Left,
+	/// The path goes on to the next statement.
+	Falls,
+	/// A `join(within:)` timed out and the path left with the handle still
+	/// live (ADR-async-v7 D17).
+	Live,
 }
 
 /// Whether `name` is mentioned in `stmt`.
 fn check_crossings_named(world: ref CheckWorld, name: ref String, stmt: ref Stmt) -> bool {
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    names_in_statement(stmt, world.words, seen)
-    return seen.contains(name)
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_statement(stmt, world.words, seen)
+	return seen.contains(name)
 }
 
 /// Whether `name` is mentioned in `expr`.
 fn check_crossings_named_in(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    names_in(expr, world.words, seen)
-    return seen.contains(name)
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, world.words, seen)
+	return seen.contains(name)
 }
 
 /// A `return` hands the handle out where it names it, and leaves it otherwise.
-fn check_crossings_returned(world: ref CheckWorld, name: ref String, value: ref Expr?) -> CheckCrossingsPath {
-    let given: ref Expr = value ?? return CheckCrossingsPath::Left
-    if check_crossings_named_in(world, name, given) {
-        return CheckCrossingsPath::Gone
-    }
-    return CheckCrossingsPath::Left
+fn check_crossings_returned(
+	world: ref CheckWorld,
+	name: ref String,
+	value: ref Expr?,
+) -> CheckCrossingsPath {
+	let given: ref Expr = value ?? return CheckCrossingsPath::Left
+	if check_crossings_named_in(world, name, given) {
+		return CheckCrossingsPath::Gone
+	}
+	return CheckCrossingsPath::Left
 }
 
 /// Whether `expr` is the name `name` itself.
 fn check_crossings_is_name(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
-    return match expr {
-        Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
-        else => false,
-    }
+	return match expr {
+		Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
+		else => false,
+	}
 }
 
 /// A mention takes the handle; no mention goes on.
-fn check_crossings_mentioned(world: ref CheckWorld, name: ref String, expr: ref Expr) -> CheckCrossingsPath {
-    if check_crossings_named_in(world, name, expr) {
-        return CheckCrossingsPath::Taken
-    }
-    return CheckCrossingsPath::Falls
+fn check_crossings_mentioned(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+) -> CheckCrossingsPath {
+	if check_crossings_named_in(world, name, expr) {
+		return CheckCrossingsPath::Taken
+	}
+	return CheckCrossingsPath::Falls
 }
 
 /// **Every path through `stmts` from `from` on takes the handle `name`**: a
 /// mention takes it, a `return`, `throw`, or a `break`/`continue` outside a
 /// nested loop that does not mention it leaves it behind, and branches must
 /// all take it.
-fn check_crossings_path(world: ref CheckWorld, name: ref String, stmts: ref Vec[Spanned[Stmt]], from: i64, in_loop: bool) -> CheckCrossingsPath {
-    let mut at = from
-    while at < stmts.len() as i64 {
-        let flow = check_crossings_step(world, name, stmts[at].node, in_loop)
-        // **A path that takes the handle and then leaves** goes on nowhere,
-        // as one that left with it: `h.cancel()` then `return` in one branch
-        // and `h.start()` in the other (ADR-async-v7 D12) join as the one
-        // that goes on.
-        if flow == CheckCrossingsPath::Taken && check_crossings_leaves_after(stmts, at + 1, in_loop) {
-            return CheckCrossingsPath::Gone
-        }
-        if flow != CheckCrossingsPath::Falls {
-            return flow
-        }
-        at += 1
-    }
-    return CheckCrossingsPath::Falls
+fn check_crossings_path(
+	world: ref CheckWorld,
+	name: ref String,
+	stmts: ref Vec[Spanned[Stmt]],
+	from: i64,
+	in_loop: bool,
+) -> CheckCrossingsPath {
+	let mut at = from
+	while at < stmts.len() as i64 {
+		let flow = check_crossings_step(world, name, stmts[at].node, in_loop)
+		// **A path that takes the handle and then leaves** goes on nowhere,
+		// as one that left with it: `h.cancel()` then `return` in one branch
+		// and `h.start()` in the other (ADR-async-v7 D12) join as the one
+		// that goes on.
+		if flow == CheckCrossingsPath::Taken
+			&& check_crossings_leaves_after(stmts, at + 1, in_loop) {
+				return CheckCrossingsPath::Gone
+			}
+		if flow != CheckCrossingsPath::Falls {
+			return flow
+		}
+		at += 1
+	}
+	return CheckCrossingsPath::Falls
 }
 
 /// Whether a statement of `stmts` from `from` on leaves the scope whatever
 /// comes before it: a `return`, a `throw`, or a `break` or `continue` outside
 /// a loop of the walk.
 fn check_crossings_leaves_after(stmts: ref Vec[Spanned[Stmt]], from: i64, in_loop: bool) -> bool {
-    let mut at = from
-    while at < stmts.len() as i64 {
-        match stmts[at].node {
-            Stmt::Return(_) => return true,
-            Stmt::Break | Stmt::Continue if !in_loop => return true,
-            Stmt::Expr(e) => match e {
-                Expr::Return(_, _) | Expr::Throw(_, _) => return true,
-                Expr::Break(_) | Expr::Continue(_) if !in_loop => return true,
-                else => {},
-            },
-            else => {},
-        }
-        at += 1
-    }
-    return false
+	let mut at = from
+	while at < stmts.len() as i64 {
+		match stmts[at].node {
+			Stmt::Return(_) => return true,
+			Stmt::Break | Stmt::Continue if !in_loop => return true,
+			Stmt::Expr(e) => match e {
+				Expr::Return(_, _) | Expr::Throw(_, _) => return true,
+				Expr::Break(_) | Expr::Continue(_) if !in_loop => return true,
+				else => {},
+			},
+			else => {},
+		}
+		at += 1
+	}
+	return false
 }
 
 /// **`name.join(within: d)` that keeps the task on time-out**
@@ -113,47 +128,48 @@ fn check_crossings_leaves_after(stmts: ref Vec[Spanned[Stmt]], from: i64, in_loo
 /// `join` with `within:` and without `on_timeout: task::OnTimeout::Cancel`
 /// written, called on `name` itself.
 fn check_crossings_keeping_join(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
-    match expr {
-        Expr::MethodCall { receiver, method, config, .. } => {
-            if f"{world.words.resolve(method)}" != "join" {
-                return false
-            }
-            let on: bool = match receiver {
-                Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
-                else => false,
-            }
-            if !on {
-                return false
-            }
-            let mut within = false
-            let mut cancels = false
-            for option in config {
-                let option_name: String = f"{world.words.resolve(option.name)}"
-                if option_name == "within" {
-                    within = true
-                }
-                if option_name == "on_timeout" {
-                    cancels = check_crossings_names_cancel(world, option.value)
-                }
-            }
-            return within && !cancels
-        }
-        else => return false,
-    }
+	match expr {
+		Expr::MethodCall { receiver, method, config, .. } => {
+			if f"{world.words.resolve(method)}" != "join" {
+				return false
+			}
+			let on: bool = match receiver {
+				Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
+				else => false,
+			}
+			if !on {
+				return false
+			}
+			let mut within = false
+			let mut cancels = false
+			for option in config {
+				let option_name: String = f"{world.words.resolve(option.name)}"
+				if option_name == "within" {
+					within = true
+				}
+				if option_name == "on_timeout" {
+					cancels = check_crossings_names_cancel(world, option.value)
+				}
+			}
+			return within && !cancels
+		}
+		else => return false,
+	}
 }
 
 /// Whether an `on_timeout:` value is written as `task::OnTimeout::Cancel`.
 fn check_crossings_names_cancel(world: ref CheckWorld, value: ref Expr) -> bool {
-    match value {
-        Expr::Path(parts, _) => {
-            let count = parts.len() as i64
-            if count < 2 {
-                return false
-            }
-            return f"{world.words.resolve(parts[count - 1])}" == "Cancel" && f"{world.words.resolve(parts[count - 2])}" == "OnTimeout"
-        }
-        else => return false,
-    }
+	match value {
+		Expr::Path(parts, _) => {
+			let count = parts.len() as i64
+			if count < 2 {
+				return false
+			}
+			return f"{world.words.resolve(parts[count - 1])}" == "Cancel"
+				&& f"{world.words.resolve(parts[count - 2])}" == "OnTimeout"
+		}
+		else => return false,
+	}
 }
 
 /// **The path where a keeping `join(within:)` threw `task::TimedOut`**
@@ -161,279 +177,335 @@ fn check_crossings_names_cancel(world: ref CheckWorld, value: ref Expr) -> bool 
 /// time-out path leaves it live, so the handler of a `catch` directly around
 /// the join must take it on every path out; with no such `catch` the error
 /// leaves the scope with the handle. Null where `expr` is no such join.
-fn check_crossings_timed_out(world: ref CheckWorld, name: ref String, expr: ref Expr, in_loop: bool) -> CheckCrossingsPath? {
-    match expr {
-        Expr::TryCatch { expr: tried, handler, .. } => {
-            if !check_crossings_keeping_join(world, name, tried) {
-                return null
-            }
-            let flow = check_crossings_handler_path(world, name, handler.stmts, in_loop)
-            if flow == CheckCrossingsPath::Taken || flow == CheckCrossingsPath::Gone {
-                return CheckCrossingsPath::Taken
-            }
-            return CheckCrossingsPath::Live
-        }
-        Expr::Try(tried, _) => {
-            if check_crossings_keeping_join(world, name, tried) {
-                return CheckCrossingsPath::Live
-            }
-            return null
-        }
-        else => {
-            if check_crossings_keeping_join(world, name, expr) {
-                return CheckCrossingsPath::Live
-            }
-            return null
-        }
-    }
+fn check_crossings_timed_out(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+	in_loop: bool,
+) -> CheckCrossingsPath? {
+	match expr {
+		Expr::TryCatch { expr: tried, handler, .. } => {
+			if !check_crossings_keeping_join(world, name, tried) {
+				return null
+			}
+			let flow = check_crossings_handler_path(world, name, handler.stmts, in_loop)
+			if flow == CheckCrossingsPath::Taken || flow == CheckCrossingsPath::Gone {
+				return CheckCrossingsPath::Taken
+			}
+			return CheckCrossingsPath::Live
+		}
+		Expr::Try(tried, _) => {
+			if check_crossings_keeping_join(world, name, tried) {
+				return CheckCrossingsPath::Live
+			}
+			return null
+		}
+		else => {
+			if check_crossings_keeping_join(world, name, expr) {
+				return CheckCrossingsPath::Live
+			}
+			return null
+		}
+	}
 }
 
 /// The statements of a handler on the time-out path: a `match error` there
 /// runs only the arms `task::TimedOut` can reach.
-fn check_crossings_handler_path(world: ref CheckWorld, name: ref String, stmts: ref Vec[Spanned[Stmt]], in_loop: bool) -> CheckCrossingsPath {
-    for stmt in stmts {
-        let mut flow = CheckCrossingsPath::Falls
-        let mut matched = false
-        match stmt.node {
-            Stmt::Expr(e) => {
-                let arms: CheckCrossingsPath? = check_crossings_error_arms(world, name, e, in_loop)
-                if arms != null {
-                    flow = arms ?? CheckCrossingsPath::Falls
-                    matched = true
-                }
-            }
-            Stmt::Let { value, .. } => {
-                let arms: CheckCrossingsPath? = check_crossings_error_arms(world, name, value, in_loop)
-                if arms != null {
-                    flow = arms ?? CheckCrossingsPath::Falls
-                    matched = true
-                }
-            }
-            else => {}
-        }
-        if !matched {
-            flow = check_crossings_step(world, name, stmt.node, in_loop)
-        }
-        if flow != CheckCrossingsPath::Falls {
-            return flow
-        }
-    }
-    return CheckCrossingsPath::Falls
+fn check_crossings_handler_path(
+	world: ref CheckWorld,
+	name: ref String,
+	stmts: ref Vec[Spanned[Stmt]],
+	in_loop: bool,
+) -> CheckCrossingsPath {
+	for stmt in stmts {
+		let mut flow = CheckCrossingsPath::Falls
+		let mut matched = false
+		match stmt.node {
+			Stmt::Expr(e) => {
+				let arms: CheckCrossingsPath? = check_crossings_error_arms(world, name, e, in_loop)
+				if arms != null {
+					flow = arms ?? CheckCrossingsPath::Falls
+					matched = true
+				}
+			}
+			Stmt::Let { value, .. } => {
+				let arms: CheckCrossingsPath? = check_crossings_error_arms(
+					world,
+					name,
+					value,
+					in_loop,
+				)
+				if arms != null {
+					flow = arms ?? CheckCrossingsPath::Falls
+					matched = true
+				}
+			}
+			else => {}
+		}
+		if !matched {
+			flow = check_crossings_step(world, name, stmt.node, in_loop)
+		}
+		if flow != CheckCrossingsPath::Falls {
+			return flow
+		}
+	}
+	return CheckCrossingsPath::Falls
 }
 
 /// A `match error`: its arms that `task::TimedOut` can reach, in order, up to
 /// the first that takes it whatever it is, joined. Null for anything else.
-fn check_crossings_error_arms(world: ref CheckWorld, name: ref String, expr: ref Expr, in_loop: bool) -> CheckCrossingsPath? {
-    match expr {
-        Expr::Match { value, arms, .. } => {
-            let on_error: bool = match value {
-                Expr::Variable(word, _) => f"{world.words.resolve(word)}" == "error",
-                else => false,
-            }
-            if !on_error {
-                return null
-            }
-            let mut branches: Vec[CheckCrossingsPath] = []
-            let mut whole = false
-            for arm in arms {
-                if !whole && check_crossings_reaches_timed_out(world, arm.pattern) {
-                    branches.push(check_crossings_arm(world, name, arm, in_loop))
-                    if arm.guard == null {
-                        whole = true
-                    }
-                }
-            }
-            return check_crossings_joined(branches, !whole)
-        }
-        else => return null,
-    }
+fn check_crossings_error_arms(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+	in_loop: bool,
+) -> CheckCrossingsPath? {
+	match expr {
+		Expr::Match { value, arms, .. } => {
+			let on_error: bool = match value {
+				Expr::Variable(word, _) => f"{world.words.resolve(word)}" == "error",
+				else => false,
+			}
+			if !on_error {
+				return null
+			}
+			let mut branches: Vec[CheckCrossingsPath] = []
+			let mut whole = false
+			for arm in arms {
+				if !whole && check_crossings_reaches_timed_out(world, arm.pattern) {
+					branches.push(check_crossings_arm(world, name, arm, in_loop))
+					if arm.guard == null {
+						whole = true
+					}
+				}
+			}
+			return check_crossings_joined(branches, !whole)
+		}
+		else => return null,
+	}
 }
 
 /// Whether an arm's pattern can match `task::TimedOut`: `else`, a binding, a
 /// path ending in `TimedOut`, or a choice holding one.
 fn check_crossings_reaches_timed_out(world: ref CheckWorld, pattern: ref MatchPattern) -> bool {
-    match pattern {
-        MatchPattern::Otherwise => return true,
-        MatchPattern::Path(parts) => {
-            let count = parts.len() as i64
-            if count == 1 {
-                return true
-            }
-            return f"{world.words.resolve(parts[count - 1])}" == "TimedOut"
-        }
-        MatchPattern::Or(choices) => {
-            for choice in choices {
-                if check_crossings_reaches_timed_out(world, choice) {
-                    return true
-                }
-            }
-            return false
-        }
-        else => return false,
-    }
+	match pattern {
+		MatchPattern::Otherwise => return true,
+		MatchPattern::Path(parts) => {
+			let count = parts.len() as i64
+			if count == 1 {
+				return true
+			}
+			return f"{world.words.resolve(parts[count - 1])}" == "TimedOut"
+		}
+		MatchPattern::Or(choices) => {
+			for choice in choices {
+				if check_crossings_reaches_timed_out(world, choice) {
+					return true
+				}
+			}
+			return false
+		}
+		else => return false,
+	}
 }
 
 /// One statement of `check_crossings_path`.
-fn check_crossings_step(world: ref CheckWorld, name: ref String, stmt: ref Stmt, in_loop: bool) -> CheckCrossingsPath {
-    let timed_out: CheckCrossingsPath? = match stmt {
-        Stmt::Expr(e) => check_crossings_timed_out(world, name, e, in_loop),
-        Stmt::Let { value, .. } => check_crossings_timed_out(world, name, value, in_loop),
-        else => null,
-    }
-    if timed_out != null {
-        return timed_out ?? CheckCrossingsPath::Left
-    }
-    match stmt {
-        Stmt::Return(value) => return check_crossings_returned(world, name, value),
-        Stmt::Break | Stmt::Continue if !in_loop => return CheckCrossingsPath::Left,
-        Stmt::Expr(e) => return check_crossings_expr_path(world, name, e, in_loop),
-        Stmt::Let { value, .. } => return check_crossings_expr_path(world, name, value, in_loop),
-        Stmt::For { iter, body, .. } => {
-            if check_crossings_named_in(world, name, iter) {
-                return CheckCrossingsPath::Taken
-            }
-            return check_crossings_loop_body(world, name, body)
-        }
-        Stmt::While { cond, body } => {
-            if check_crossings_named_in(world, name, cond) {
-                return CheckCrossingsPath::Taken
-            }
-            return check_crossings_loop_body(world, name, body)
-        }
-        else => {}
-    }
-    if check_crossings_named(world, name, stmt) {
-        return CheckCrossingsPath::Taken
-    }
-    return CheckCrossingsPath::Falls
+fn check_crossings_step(
+	world: ref CheckWorld,
+	name: ref String,
+	stmt: ref Stmt,
+	in_loop: bool,
+) -> CheckCrossingsPath {
+	let timed_out: CheckCrossingsPath? = match stmt {
+		Stmt::Expr(e) => check_crossings_timed_out(world, name, e, in_loop),
+		Stmt::Let { value, .. } => check_crossings_timed_out(world, name, value, in_loop),
+		else => null,
+	}
+	if timed_out != null {
+		return timed_out ?? CheckCrossingsPath::Left
+	}
+	match stmt {
+		Stmt::Return(value) => return check_crossings_returned(world, name, value),
+		Stmt::Break | Stmt::Continue if !in_loop => return CheckCrossingsPath::Left,
+		Stmt::Expr(e) => return check_crossings_expr_path(world, name, e, in_loop),
+		Stmt::Let { value, .. } => return check_crossings_expr_path(world, name, value, in_loop),
+		Stmt::For { iter, body, .. } => {
+			if check_crossings_named_in(world, name, iter) {
+				return CheckCrossingsPath::Taken
+			}
+			return check_crossings_loop_body(world, name, body)
+		}
+		Stmt::While { cond, body } => {
+			if check_crossings_named_in(world, name, cond) {
+				return CheckCrossingsPath::Taken
+			}
+			return check_crossings_loop_body(world, name, body)
+		}
+		else => {},
+	}
+	if check_crossings_named(world, name, stmt) {
+		return CheckCrossingsPath::Taken
+	}
+	return CheckCrossingsPath::Falls
 }
 
 /// A loop body: a mention anywhere takes the handle, a `return` or `throw`
 /// before any mention leaves it.
-fn check_crossings_loop_body(world: ref CheckWorld, name: ref String, body: ref Block) -> CheckCrossingsPath {
-    let flow = check_crossings_path(world, name, body.stmts, 0, true)
-    if flow == CheckCrossingsPath::Left || flow == CheckCrossingsPath::Live {
-        return flow
-    }
-    if flow == CheckCrossingsPath::Gone {
-        return CheckCrossingsPath::Taken
-    }
-    for stmt in body.stmts {
-        if check_crossings_named(world, name, stmt.node) {
-            return CheckCrossingsPath::Taken
-        }
-    }
-    return CheckCrossingsPath::Falls
+fn check_crossings_loop_body(
+	world: ref CheckWorld,
+	name: ref String,
+	body: ref Block,
+) -> CheckCrossingsPath {
+	let flow = check_crossings_path(world, name, body.stmts, 0, true)
+	if flow == CheckCrossingsPath::Left || flow == CheckCrossingsPath::Live {
+		return flow
+	}
+	if flow == CheckCrossingsPath::Gone {
+		return CheckCrossingsPath::Taken
+	}
+	for stmt in body.stmts {
+		if check_crossings_named(world, name, stmt.node) {
+			return CheckCrossingsPath::Taken
+		}
+	}
+	return CheckCrossingsPath::Falls
 }
 
 /// An expression standing as a statement: a `throw` or a `return` leaves, a
 /// block goes on through its statements, and an `if` or a `match` joins its
 /// branches.
-fn check_crossings_expr_path(world: ref CheckWorld, name: ref String, expr: ref Expr, in_loop: bool) -> CheckCrossingsPath {
-    let mut branches: Vec[CheckCrossingsPath] = []
-    match expr {
-        Expr::Throw(inner, _) => {
-            if check_crossings_named_in(world, name, inner) {
-                return CheckCrossingsPath::Gone
-            }
-            return CheckCrossingsPath::Left
-        }
-        Expr::Return(value, _) => return check_crossings_returned(world, name, value),
-        Expr::Block(b, _) => return check_crossings_path(world, name, b.stmts, 0, in_loop),
-        Expr::AsyncGroup(b, _, _, _, _) => return check_crossings_path(world, name, b.stmts, 0, in_loop),
-        Expr::If { cond, then_branch, else_branch, .. } => {
-            if check_crossings_named_in(world, name, cond) {
-                return CheckCrossingsPath::Taken
-            }
-            branches.push(check_crossings_path(world, name, then_branch.stmts, 0, in_loop))
-            let otherwise: ref Block = else_branch ?? return check_crossings_joined(branches, true)
-            branches.push(check_crossings_path(world, name, otherwise.stmts, 0, in_loop))
-        }
-        Expr::Match { value, arms, .. } => {
-            if check_crossings_named_in(world, name, value) {
-                return CheckCrossingsPath::Taken
-            }
-            for arm in arms {
-                branches.push(check_crossings_arm(world, name, arm, in_loop))
-            }
-        }
-        // `h.start()` of a deferred handle starts the task and keeps the
-        // handle (ADR-async-v7 D12): it takes nothing.
-        Expr::MethodCall { receiver, method, args, .. } if args.len() == 0 && f"{world.words.resolve(method)}" == "start" && check_crossings_is_name(world, name, receiver) => return CheckCrossingsPath::Falls,
-        else => return check_crossings_mentioned(world, name, expr),
-    }
-    return check_crossings_joined(branches, false)
+fn check_crossings_expr_path(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+	in_loop: bool,
+) -> CheckCrossingsPath {
+	let mut branches: Vec[CheckCrossingsPath] = []
+	match expr {
+		Expr::Throw(inner, _) => {
+			if check_crossings_named_in(world, name, inner) {
+				return CheckCrossingsPath::Gone
+			}
+			return CheckCrossingsPath::Left
+		}
+		Expr::Return(value, _) => return check_crossings_returned(world, name, value),
+		Expr::Block(b, _) => return check_crossings_path(world, name, b.stmts, 0, in_loop),
+		Expr::AsyncGroup(b, _, _, _, _) => return check_crossings_path(
+			world,
+			name,
+			b.stmts,
+			0,
+			in_loop,
+		),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			if check_crossings_named_in(world, name, cond) {
+				return CheckCrossingsPath::Taken
+			}
+			branches.push(check_crossings_path(world, name, then_branch.stmts, 0, in_loop))
+			let otherwise: ref Block = else_branch ?? return check_crossings_joined(branches, true)
+			branches.push(check_crossings_path(world, name, otherwise.stmts, 0, in_loop))
+		}
+		Expr::Match { value, arms, .. } => {
+			if check_crossings_named_in(world, name, value) {
+				return CheckCrossingsPath::Taken
+			}
+			for arm in arms {
+				branches.push(check_crossings_arm(world, name, arm, in_loop))
+			}
+		}
+		// `h.start()` of a deferred handle starts the task and keeps the
+		// handle (ADR-async-v7 D12): it takes nothing.
+		Expr::MethodCall { receiver, method, args, .. } if args.len() == 0
+			&& f"{world.words.resolve(method)}" == "start"
+			&& check_crossings_is_name(world, name, receiver) => return CheckCrossingsPath::Falls,
+		else => return check_crossings_mentioned(world, name, expr),
+	}
+	return check_crossings_joined(branches, false)
 }
 
 /// One arm of a `match`: a guard that names the handle takes it.
-fn check_crossings_arm(world: ref CheckWorld, name: ref String, arm: ref MatchArm, in_loop: bool) -> CheckCrossingsPath {
-    let guard: ref Expr = arm.guard ?? return check_crossings_expr_path(world, name, arm.body, in_loop)
-    if check_crossings_named_in(world, name, guard) {
-        return CheckCrossingsPath::Taken
-    }
-    return check_crossings_expr_path(world, name, arm.body, in_loop)
+fn check_crossings_arm(
+	world: ref CheckWorld,
+	name: ref String,
+	arm: ref MatchArm,
+	in_loop: bool,
+) -> CheckCrossingsPath {
+	let guard: ref Expr = arm.guard
+		?? return check_crossings_expr_path(world, name, arm.body, in_loop)
+	if check_crossings_named_in(world, name, guard) {
+		return CheckCrossingsPath::Taken
+	}
+	return check_crossings_expr_path(world, name, arm.body, in_loop)
 }
 
 /// The branches joined: one that left the scope with the handle does not go
 /// on; the rest must agree. `falls` adds a missing `else`, which goes on.
-fn check_crossings_joined(branches: ref Vec[CheckCrossingsPath], falls: bool) -> CheckCrossingsPath {
-    let mut on = 0
-    let mut taken = 0
-    let mut fallen = 0
-    for branch in branches {
-        if branch != CheckCrossingsPath::Gone {
-            on += 1
-        }
-        if branch == CheckCrossingsPath::Taken {
-            taken += 1
-        }
-        if branch == CheckCrossingsPath::Falls {
-            fallen += 1
-        }
-    }
-    if falls {
-        on += 1
-        fallen += 1
-    }
-    if on == 0 {
-        return CheckCrossingsPath::Gone
-    }
-    if taken == on {
-        return CheckCrossingsPath::Taken
-    }
-    if fallen == on {
-        return CheckCrossingsPath::Falls
-    }
-    return CheckCrossingsPath::Left
+fn check_crossings_joined(
+	branches: ref Vec[CheckCrossingsPath],
+	falls: bool,
+) -> CheckCrossingsPath {
+	let mut on = 0
+	let mut taken = 0
+	let mut fallen = 0
+	for branch in branches {
+		if branch != CheckCrossingsPath::Gone {
+			on += 1
+		}
+		if branch == CheckCrossingsPath::Taken {
+			taken += 1
+		}
+		if branch == CheckCrossingsPath::Falls {
+			fallen += 1
+		}
+	}
+	if falls {
+		on += 1
+		fallen += 1
+	}
+	if on == 0 {
+		return CheckCrossingsPath::Gone
+	}
+	if taken == on {
+		return CheckCrossingsPath::Taken
+	}
+	if fallen == on {
+		return CheckCrossingsPath::Falls
+	}
+	return CheckCrossingsPath::Left
 }
 
 /// The name a `let` binds a task's handle to - a `spawn`, or a call that
 /// hands one back - where it binds one name that is not `_`.
-fn check_crossings_spawned(world: ref CheckWorld, handles: ref collections::BTreeSet[i64], stmt: ref Stmt, at: i64) -> String? {
-    match stmt {
-        Stmt::Let { names, value, .. } => {
-            if names.len() != 1 {
-                return null
-            }
-            match value {
-                // A child handle (`async(handle)`) is not asked: its group
-                // waits for it (Part III `NK2109`, ADR-async-v7 D11).
-                Expr::Spawn { child, .. } if child => return null,
-                Expr::Spawn { .. } => {}
-                else => {
-                    if !handles.contains(at) {
-                        return null
-                    }
-                },
-            }
-            let name: String = f"{world.words.resolve(names[0])}"
-            if name == "_" {
-                return null
-            }
-            return name
-        }
-        else => return null,
-    }
+fn check_crossings_spawned(
+	world: ref CheckWorld,
+	handles: ref collections::BTreeSet[i64],
+	stmt: ref Stmt,
+	at: i64,
+) -> String? {
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			if names.len() != 1 {
+				return null
+			}
+			match value {
+				// A child handle (`async(handle)`) is not asked: its group
+				// waits for it (Part III `NK2109`, ADR-async-v7 D11).
+				Expr::Spawn { child, .. } if child => return null,
+				Expr::Spawn { .. } => {}
+				else => {
+					if !handles.contains(at) {
+						return null
+					}
+				},
+			}
+			let name: String = f"{world.words.resolve(names[0])}"
+			if name == "_" {
+				return null
+			}
+			return name
+		}
+		else => return null,
+	}
 }
 
 /// **`NK2109`: a bound handle is used up before it leaves its scope**
@@ -441,31 +513,58 @@ fn check_crossings_spawned(world: ref CheckWorld, handles: ref collections::BTre
 /// spawn …`, or a `let` of a call that hands back a `TaskHandle`, whose name
 /// no later statement of the block mentions is forgotten: nobody joins,
 /// cancels, detaches or hands it on.
-fn check_crossings_a_bound_handle_is_taken(mut state: CheckState, world: ref CheckWorld, block: ref Block) sync {
-    let mut at = 0
-    for stmt in block.stmts {
-        at += 1
-        let spawned: String? = check_crossings_spawned(world, state.flow.handle_lets, stmt.node, stmt.span.start as i64)
-        if spawned != null {
-            let name: String = spawned ?? ""
-            let flow = check_crossings_path(world, name, block.stmts, at, false)
-            if flow == CheckCrossingsPath::Live {
-                state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: "NK2109", message: f"The task handle `{name}` is still live where its `join(within:)` timed out.", notes: ["Without `on_timeout: task::OnTimeout::Cancel` the task keeps running when the time runs out, and the handle is taken only where the join succeeds; the handler of `task::TimedOut` must take it on every path."], help: f"In the handler, write `{name}.join()` to wait on, or `{name}.detach()` if nobody waits for it; or pass `on_timeout: task::OnTimeout::Cancel`.", labels: [], edit: null })
-            } else if flow != CheckCrossingsPath::Taken && flow != CheckCrossingsPath::Gone {
-                state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: "NK2109", message: f"The task handle `{name}` is never joined, cancelled or detached.", notes: ["An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends."], help: f"Write `{name}.join()` to wait for the task, or `{name}.detach()` if nobody waits for it.", labels: [], edit: null })
-            }
-        }
-    }
+fn check_crossings_a_bound_handle_is_taken(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) sync {
+	let mut at = 0
+	for stmt in block.stmts {
+		at += 1
+		let spawned: String? = check_crossings_spawned(
+			world,
+			state.flow.handle_lets,
+			stmt.node,
+			stmt.span.start as i64,
+		)
+		if spawned != null {
+			let name: String = spawned ?? ""
+			let flow = check_crossings_path(world, name, block.stmts, at, false)
+			if flow == CheckCrossingsPath::Live {
+				state.findings.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: Span { start: stmt.span.start, end: stmt.span.end },
+					code: "NK2109",
+					message: f"The task handle `{name}` is still live where its `join(within:)` timed out.",
+					notes: ["Without `on_timeout: task::OnTimeout::Cancel` the task keeps running when the time runs out, and the handle is taken only where the join succeeds; the handler of `task::TimedOut` must take it on every path."],
+					help: f"In the handler, write `{name}.join()` to wait on, or `{name}.detach()` if nobody waits for it; or pass `on_timeout: task::OnTimeout::Cancel`.",
+					labels: [],
+					edit: null,
+				})
+			} else if flow != CheckCrossingsPath::Taken && flow != CheckCrossingsPath::Gone {
+				state.findings.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: Span { start: stmt.span.start, end: stmt.span.end },
+					code: "NK2109",
+					message: f"The task handle `{name}` is never joined, cancelled or detached.",
+					notes: ["An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends."],
+					help: f"Write `{name}.join()` to wait for the task, or `{name}.detach()` if nobody waits for it.",
+					labels: [],
+					edit: null,
+				})
+			}
+		}
+	}
 }
 
 /// **A value with a cleanup may die in the function being walked** (ADR-297
 /// D2): the settle the function reaches is a call it makes.
 fn check_crossings_settle(mut state: CheckState, fails: bool, pauses: bool) sync {
-    let key: String? = state.a_settle_in_this_function(fails, pauses)
-    if key == null {
-        return
-    }
-    check_core_call_on_reached(state, key)
+	let key: String? = state.a_settle_in_this_function(fails, pauses)
+	if key == null {
+		return
+	}
+	check_core_call_on_reached(state, key)
 }
 
 /// A value with a cleanup, made by a call or a literal (ADR-297 D2). **One
@@ -473,24 +572,35 @@ fn check_crossings_settle(mut state: CheckState, fails: bool, pauses: bool) sync
 /// cleanup that may pause is refused there in a `sync` function and under a
 /// lock, as a `let`'s is. One handed on (returned, bound, passed) dies
 /// elsewhere.
-fn check_crossings_a_value_with_a_cleanup_made(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, ty: ref Ty, span: ref Span) sync {
-    let held = state.cleanup_of(world, ty) ?? return
-    check_crossings_settle(state, held.fails, held.pauses)
-    if state.discarded.contains(id_of(expr) as i64) {
-        check_crossings_a_value_with_a_cleanup_dies_here(state, world, ty, span)
-    }
+fn check_crossings_a_value_with_a_cleanup_made(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	ty: ref Ty,
+	span: ref Span,
+) sync {
+	let held = state.cleanup_of(world, ty) ?? return
+	check_crossings_settle(state, held.fails, held.pauses)
+	if state.discarded.contains(id_of(expr) as i64) {
+		check_crossings_a_value_with_a_cleanup_dies_here(state, world, ty, span)
+	}
 }
 
 /// **A value made here dies here** (ADR-297 D3): unused (#2588), lent to a
 /// call (#2589), read through a field or lent as a receiver (#2866). A
 /// cleanup that may pause is refused in a `sync` function and under a lock.
-fn check_crossings_a_value_with_a_cleanup_dies_here(mut state: CheckState, world: ref CheckWorld, ty: ref Ty, span: ref Span) sync {
-    let held = state.cleanup_of(world, ty) ?? return
-    if !held.pauses {
-        return
-    }
-    state.a_cleanup_that_may_pause(held.owner, span)
-    state.a_pausing_cleanup_in_a_sync_body(held.owner, held.owner, span, false)
+fn check_crossings_a_value_with_a_cleanup_dies_here(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	span: ref Span,
+) sync {
+	let held = state.cleanup_of(world, ty) ?? return
+	if !held.pauses {
+		return
+	}
+	state.a_cleanup_that_may_pause(held.owner, span)
+	state.a_pausing_cleanup_in_a_sync_body(held.owner, held.owner, span, false)
 }
 
 /// **A parameter the function keeps, with a cleanup** (ADR-297 D2): it dies
@@ -498,230 +608,367 @@ fn check_crossings_a_value_with_a_cleanup_dies_here(mut state: CheckState, world
 /// `let`'s do (#2877): `NK2202` in a `sync` function and `NK2605` are said at
 /// the function's end, unless `return r` or the body's value `r` hands it on,
 /// or `close()` closes it on every path.
-fn check_crossings_a_kept_parameter_with_a_cleanup(mut state: CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty, span: ref Span) sync {
-    let held = state.cleanup_of(world, ty) ?? return
-    check_crossings_settle(state, held.fails, held.pauses)
-    if held.pauses {
-        state.a_cleanup_that_may_pause(name, span)
-        state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, true)
-    }
-    if !held.fails {
-        return
-    }
-    let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
-    let finding = refused ?? return
-    state.a_failing_cleanup_held(name, finding, span)
+fn check_crossings_a_kept_parameter_with_a_cleanup(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	ty: ref Ty,
+	span: ref Span,
+) sync {
+	let held = state.cleanup_of(world, ty) ?? return
+	check_crossings_settle(state, held.fails, held.pauses)
+	if held.pauses {
+		state.a_cleanup_that_may_pause(name, span)
+		state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, true)
+	}
+	if !held.fails {
+		return
+	}
+	let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
+	let finding = refused ?? return
+	state.a_failing_cleanup_held(name, finding, span)
 }
 
 /// **A value with a cleanup, bound by a `let`** (ADR-297 D2, D3): the block
 /// is settled where it ends. A cleanup that can fail is `NK2605` only where
 /// the value is still held there (#934): the refusal waits for the block's
 /// end (`failing_cleanups_settled`), and a `close()` on every path drops it.
-fn check_crossings_a_value_with_a_cleanup_bound(mut state: CheckState, world: ref CheckWorld, name: ref String, ty: ref Ty, span: ref Span) sync {
-    let held = state.cleanup_of(world, ty) ?? return
-    check_crossings_settle(state, held.fails, held.pauses)
-    if held.pauses {
-        state.a_cleanup_that_may_pause(name, span)
-        state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, true)
-    }
-    state.facts.settle_lets.insert(span.start as i64, held.fails)
-    if !held.fails {
-        return
-    }
-    let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
-    let finding = refused ?? return
-    state.a_failing_cleanup_held(name, finding, span)
+fn check_crossings_a_value_with_a_cleanup_bound(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	ty: ref Ty,
+	span: ref Span,
+) sync {
+	let held = state.cleanup_of(world, ty) ?? return
+	check_crossings_settle(state, held.fails, held.pauses)
+	if held.pauses {
+		state.a_cleanup_that_may_pause(name, span)
+		state.a_pausing_cleanup_in_a_sync_body(name, held.owner, span, true)
+	}
+	state.facts.settle_lets.insert(span.start as i64, held.fails)
+	if !held.fails {
+		return
+	}
+	let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
+	let finding = refused ?? return
+	state.a_failing_cleanup_held(name, finding, span)
 }
 
 /// `NK1188`'s question, asked of what the state collected (a free function:
 /// `CheckComparable` holds references, NK1106).
-fn check_crossings_refusal(beside: ref collections::BTreeMap[String, Vec[Ty]], structs: ref collections::BTreeMap[String, Vec[FieldContract]], enums: ref collections::BTreeMap[String, collections::BTreeSet[String]], payloads: ref collections::BTreeMap[String, Vec[Ty]], parameters: ref collections::BTreeMap[String, Vec[String]], world: ref CheckWorld, left: ref Ty, right: ref Ty, span: ref Span) -> CheckFinding? {
-    let asking = CheckComparable { beside: beside, structs: structs, enums: enums, payloads: payloads, parameters: parameters, own: world.own, library: world.library }
-    return compare_refusal(asking, left, right, span)
+fn check_crossings_refusal(
+	beside: ref collections::BTreeMap[String, Vec[Ty]],
+	structs: ref collections::BTreeMap[String, Vec[FieldContract]],
+	enums: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	payloads: ref collections::BTreeMap[String, Vec[Ty]],
+	parameters: ref collections::BTreeMap[String, Vec[String]],
+	world: ref CheckWorld,
+	left: ref Ty,
+	right: ref Ty,
+	span: ref Span,
+) -> CheckFinding? {
+	let asking = CheckComparable {
+		beside: beside,
+		structs: structs,
+		enums: enums,
+		payloads: payloads,
+		parameters: parameters,
+		own: world.own,
+		library: world.library,
+	}
+	return compare_refusal(asking, left, right, span)
 }
 
 /// **`NK1188`: `==` on a type that does not compare**
 /// ([ADR-204](../../../docs/specification/adr/adr-204.md) D3), asked of one
 /// side and only where its type is known.
-fn check_crossings_a_type_that_does_not_compare(mut state: CheckState, world: ref CheckWorld, left: ref Ty, right: ref Ty, span: ref Span) sync {
-    let refused: CheckFinding? = check_crossings_refusal(world.parts_beside, state.structs, state.enums, state.enum_payloads, state.struct_parameters, world, left, right, span)
-    let finding = refused ?? return
-    state.findings.push(finding)
+fn check_crossings_a_type_that_does_not_compare(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	left: ref Ty,
+	right: ref Ty,
+	span: ref Span,
+) sync {
+	let refused: CheckFinding? = check_crossings_refusal(
+		world.parts_beside,
+		state.structs,
+		state.enums,
+		state.enum_payloads,
+		state.struct_parameters,
+		world,
+		left,
+		right,
+		span,
+	)
+	let finding = refused ?? return
+	state.findings.push(finding)
 }
 
 /// **`NK1188` for `<`: a type with no order** (#2123), asked as `==`'s is.
 /// A type parameter is `NK1248`'s, which `an_operator_needs_a_bound` asks.
-fn check_crossings_a_type_with_no_order(mut state: CheckState, world: ref CheckWorld, op: ref String, left: ref Ty, right: ref Ty, span: ref Span) sync {
-    for side in [left, right] {
-        match side {
-            Ty::Named { name, .. } => if state.type_parameters.contains_key(name) {
-                return
-            },
-            else => {},
-        }
-    }
-    let asking = CheckComparable { beside: world.parts_beside, structs: state.structs, enums: state.enums, payloads: state.enum_payloads, parameters: state.struct_parameters, own: world.own, library: world.library }
-    let refused: CheckFinding? = compare_order_refusal(asking, op, left, right, span)
-    let finding = refused ?? return
-    state.findings.push(finding)
+fn check_crossings_a_type_with_no_order(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	op: ref String,
+	left: ref Ty,
+	right: ref Ty,
+	span: ref Span,
+) sync {
+	for side in [left, right] {
+		match side {
+			Ty::Named { name, .. } => if state.type_parameters.contains_key(name) {
+				return
+			},
+			else => {},
+		}
+	}
+	let asking = CheckComparable {
+		beside: world.parts_beside,
+		structs: state.structs,
+		enums: state.enums,
+		payloads: state.enum_payloads,
+		parameters: state.struct_parameters,
+		own: world.own,
+		library: world.library,
+	}
+	let refused: CheckFinding? = compare_order_refusal(asking, op, left, right, span)
+	let finding = refused ?? return
+	state.findings.push(finding)
 }
 
 /// `NK1164`'s question, asked of what the state collected.
-fn check_crossings_bounds(beside: ref collections::BTreeMap[String, Vec[Ty]], structs: ref collections::BTreeMap[String, Vec[FieldContract]], enums: ref collections::BTreeMap[String, collections::BTreeSet[String]], payloads: ref collections::BTreeMap[String, Vec[Ty]], parameters: ref collections::BTreeMap[String, Vec[String]], world: ref CheckWorld, type_parameters: ref collections::BTreeMap[String, Vec[String]], key: ref String, wanted: ref collections::BTreeMap[String, Vec[String]], bound: ref collections::BTreeMap[String, Ty], span: ref Span) -> Vec[CheckFinding] {
-    let asking = CheckComparable { beside: beside, structs: structs, enums: enums, payloads: payloads, parameters: parameters, own: world.own, library: world.library }
-    return compare_standard_bounds(asking, type_parameters, key, wanted, bound, span)
+fn check_crossings_bounds(
+	beside: ref collections::BTreeMap[String, Vec[Ty]],
+	structs: ref collections::BTreeMap[String, Vec[FieldContract]],
+	enums: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	payloads: ref collections::BTreeMap[String, Vec[Ty]],
+	parameters: ref collections::BTreeMap[String, Vec[String]],
+	world: ref CheckWorld,
+	type_parameters: ref collections::BTreeMap[String, Vec[String]],
+	key: ref String,
+	wanted: ref collections::BTreeMap[String, Vec[String]],
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) -> Vec[CheckFinding] {
+	let asking = CheckComparable {
+		beside: beside,
+		structs: structs,
+		enums: enums,
+		payloads: payloads,
+		parameters: parameters,
+		own: world.own,
+		library: world.library,
+	}
+	return compare_standard_bounds(asking, type_parameters, key, wanted, bound, span)
 }
 
 /// **`NK1164` for `[T: Eq]` and `[T: Ord]`: the argument's type is neither**
 /// ([ADR-traits-order-v1](../../../../docs/specification/adr/adr-traits-order-v1.md) D4). The bound is
 /// the language's, so no `impl` in a ledger answers it. **A ledger's
 /// signature declares them too** (#1209): `Vec::sort` is `[T: Ord]`.
-fn check_crossings_a_standard_bound_not_met(mut state: CheckState, world: ref CheckWorld, key: ref String, bound: ref collections::BTreeMap[String, Ty], span: ref Span) sync {
-    let mut wanted: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-    if state.declared_bounds.contains_key(key) {
-        wanted = state.declared_bounds.get(key)?.clone() ?? return
-    } else {
-        wanted = bounds_in_a_signature(world, key) ?? return
-    }
-    let refused = check_crossings_bounds(world.parts_beside, state.structs, state.enums, state.enum_payloads, state.struct_parameters, world, state.type_parameters, key, wanted, bound, span)
-    for finding in refused {
-        state.findings.push(finding.clone())
-    }
+fn check_crossings_a_standard_bound_not_met(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) sync {
+	let mut wanted: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	if state.declared_bounds.contains_key(key) {
+		wanted = state.declared_bounds.get(key)?.clone() ?? return
+	} else {
+		wanted = bounds_in_a_signature(world, key) ?? return
+	}
+	let refused = check_crossings_bounds(
+		world.parts_beside,
+		state.structs,
+		state.enums,
+		state.enum_payloads,
+		state.struct_parameters,
+		world,
+		state.type_parameters,
+		key,
+		wanted,
+		bound,
+		span,
+	)
+	for finding in refused {
+		state.findings.push(finding.clone())
+	}
 }
 
 /// `NK1249`'s question, asked of what the state collected.
-fn check_crossings_impls(beside: ref collections::BTreeMap[String, Vec[Ty]], structs: ref collections::BTreeMap[String, Vec[FieldContract]], enums: ref collections::BTreeMap[String, collections::BTreeSet[String]], payloads: ref collections::BTreeMap[String, Vec[Ty]], parameters: ref collections::BTreeMap[String, Vec[String]], world: ref CheckWorld) -> Vec[CheckFinding] {
-    let asking = CheckComparable { beside: beside, structs: structs, enums: enums, payloads: payloads, parameters: parameters, own: world.own, library: world.library }
-    return compare_language_impls(asking, world.here)
+fn check_crossings_impls(
+	beside: ref collections::BTreeMap[String, Vec[Ty]],
+	structs: ref collections::BTreeMap[String, Vec[FieldContract]],
+	enums: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	payloads: ref collections::BTreeMap[String, Vec[Ty]],
+	parameters: ref collections::BTreeMap[String, Vec[String]],
+	world: ref CheckWorld,
+) -> Vec[CheckFinding] {
+	let asking = CheckComparable {
+		beside: beside,
+		structs: structs,
+		enums: enums,
+		payloads: payloads,
+		parameters: parameters,
+		own: world.own,
+		library: world.library,
+	}
+	return compare_language_impls(asking, world.here)
 }
 
 /// **`NK1249`: an `impl Eq` or `impl Ord` the language cannot honour**
 /// ([ADR-traits-order-v1](../../../../docs/specification/adr/adr-traits-order-v1.md) D5).
 fn check_crossings_language_impls(mut state: CheckState, world: ref CheckWorld) sync {
-    let refused = check_crossings_impls(world.parts_beside, state.structs, state.enums, state.enum_payloads, state.struct_parameters, world)
-    for finding in refused {
-        state.findings.push(finding.clone())
-    }
+	let refused = check_crossings_impls(
+		world.parts_beside,
+		state.structs,
+		state.enums,
+		state.enum_payloads,
+		state.struct_parameters,
+		world,
+	)
+	for finding in refused {
+		state.findings.push(finding.clone())
+	}
 }
 
 /// Which pausing form a lambda handed to `key` is lowered to, where there is
 /// one: a step of the state the compiler writes, or the function it declares
 /// for an eager entry (ADR-233 D2).
-fn check_crossings_entry(state: ref CheckState, key: ref String, chained: bool) -> FactPausing? sync {
-    if key == "Seq::map" {
-        if chained {
-            return FactPausing::Method("then")
-        }
-        return FactPausing::Function("then")
-    }
-    if key == "Seq::filter" {
-        if chained {
-            return FactPausing::Method("then_filter")
-        }
-        return FactPausing::Function("then_filter")
-    }
-    if key == "list::ListExt::map" {
-        return FactPausing::Function("map_list")
-    }
-    // A `mut` parameter is a `&mut Vec` already, and handed on as it is: a
-    // second `&mut` may not be taken of it (ADR-094 D3).
-    if key == "Vec::sort_by_key" {
-        let named: String = state.flow.receiver_name?.clone() ?? ""
-        let local = state.binding(named) ?? return FactPausing::Lent("sort_by_key")
-        if local.changing {
-            return FactPausing::Function("sort_by_key")
-        }
-        return FactPausing::Lent("sort_by_key")
-    }
-    if key == "Entry::or_insert_with" {
-        return FactPausing::Function("or_insert_with")
-    }
-    if key == "Entry::and_modify" {
-        return FactPausing::Function("and_modify")
-    }
-    return null
+fn check_crossings_entry(
+	state: ref CheckState,
+	key: ref String,
+	chained: bool,
+) -> FactPausing? sync {
+	if key == "Seq::map" {
+		if chained {
+			return FactPausing::Method("then")
+		}
+		return FactPausing::Function("then")
+	}
+	if key == "Seq::filter" {
+		if chained {
+			return FactPausing::Method("then_filter")
+		}
+		return FactPausing::Function("then_filter")
+	}
+	if key == "list::ListExt::map" {
+		return FactPausing::Function("map_list")
+	}
+	// A `mut` parameter is a `&mut Vec` already, and handed on as it is: a
+	// second `&mut` may not be taken of it (ADR-094 D3).
+	if key == "Vec::sort_by_key" {
+		let named: String = state.flow.receiver_name?.clone() ?? ""
+		let local = state.binding(named) ?? return FactPausing::Lent("sort_by_key")
+		if local.changing {
+			return FactPausing::Function("sort_by_key")
+		}
+		return FactPausing::Lent("sort_by_key")
+	}
+	if key == "Entry::or_insert_with" {
+		return FactPausing::Function("or_insert_with")
+	}
+	if key == "Entry::and_modify" {
+		return FactPausing::Function("and_modify")
+	}
+	return null
 }
 
 /// The state the compiler writes that runs a `par_iter` step's
 /// pausing lambda as one task per element (ADR-async-v7 D25), where `key` is
 /// one of the three steps whose lambda may pause (D24).
 fn check_crossings_fanned(key: ref String) -> String? sync {
-    if key == "Seq::map" {
-        return "fan_map"
-    }
-    if key == "Seq::filter" {
-        return "fan_filter"
-    }
-    if key == "Seq::for_each" {
-        return "fan_for_each"
-    }
-    return null
+	if key == "Seq::map" {
+		return "fan_map"
+	}
+	if key == "Seq::filter" {
+		return "fan_filter"
+	}
+	if key == "Seq::for_each" {
+		return "fan_for_each"
+	}
+	return null
 }
 
 /// **A lambda that pauses, handed to a `std` entry**
 /// ([ADR-233](../../../docs/specification/adr/adr-233.md)): `args[lambda_at]`
 /// is the lambda, `-1` none. A lazy `map` or `filter` hands back a sequence
 /// whose step pauses (D1); the eager entries pause where they are called (D2).
-fn check_crossings_a_lambda_that_pauses_at_an_entry(mut state: CheckState, key: ref String, receiver: ref Expr, on: ref Ty, args: ref Vec[Expr], lambda_at: i64, result: Ty, span: ref Span) -> Ty sync {
-    let parallel = match on {
-        Ty::Seq { parallel, .. } => parallel,
-        else => false,
-    }
-    let chained = a_paused_chain(key, on)
-    // **A `par_iter` chain's `map`, `filter` and `for_each` with a lambda
-    // that pauses run one task per element** (ADR-async-v7 D24, D25), and the
-    // results come back in input order (D26). A step after one that already
-    // pauses is a step of that sequence; any other lambda of a `Par[T]` may
-    // not pause at all, and `NK2209` has said so.
-    if parallel && !chained {
-        let fanned: String? = check_crossings_fanned(key)
-        if fanned == null || lambda_at < 0 || lambda_at >= args.len() as i64 {
-            return result
-        }
-        state.facts.pausing_lambdas.insert(id_of(args[lambda_at]) as i64, FactPausing::Function((fanned ?? "").clone()))
-        if key == "Seq::map" || key == "Seq::filter" {
-            return a_pausing_sequence(result, on)
-        }
-        let written = id_of(receiver) as i64
-        state.flow.settled_methods.remove(written)
-        state.flow.pausing_methods.insert(written)
-        state.a_call_that_may_pause(key, true, false, span)
-        return result
-    }
-    if lambda_at < 0 || lambda_at >= args.len() as i64 {
-        // A plain lambda over a sequence that already pauses: the step still
-        // does, so the result is one too.
-        if chained {
-            return a_pausing_sequence(result, on)
-        }
-        return result
-    }
-    // An entry with no counterpart keeps the lowering's refusal.
-    let entry = check_crossings_entry(state, key, chained) ?? return result
-    state.facts.pausing_lambdas.insert(id_of(args[lambda_at]) as i64, entry)
-    if key == "Seq::map" || key == "Seq::filter" {
-        return a_pausing_sequence(result, on)
-    }
-    // The eager ones pause where they are called, for every rule that asks.
-    let written = id_of(receiver) as i64
-    state.flow.settled_methods.remove(written)
-    state.flow.pausing_methods.insert(written)
-    state.a_call_that_may_pause(key, true, false, span)
-    return result
+fn check_crossings_a_lambda_that_pauses_at_an_entry(
+	mut state: CheckState,
+	key: ref String,
+	receiver: ref Expr,
+	on: ref Ty,
+	args: ref Vec[Expr],
+	lambda_at: i64,
+	result: Ty,
+	span: ref Span,
+) -> Ty sync {
+	let parallel = match on {
+		Ty::Seq { parallel, .. } => parallel,
+		else => false,
+	}
+	let chained = a_paused_chain(key, on)
+	// **A `par_iter` chain's `map`, `filter` and `for_each` with a lambda
+	// that pauses run one task per element** (ADR-async-v7 D24, D25), and the
+	// results come back in input order (D26). A step after one that already
+	// pauses is a step of that sequence; any other lambda of a `Par[T]` may
+	// not pause at all, and `NK2209` has said so.
+	if parallel && !chained {
+		let fanned: String? = check_crossings_fanned(key)
+		if fanned == null || lambda_at < 0 || lambda_at >= args.len() as i64 {
+			return result
+		}
+		state.facts.pausing_lambdas.insert(
+			id_of(args[lambda_at]) as i64,
+			FactPausing::Function((fanned ?? "").clone()),
+		)
+		if key == "Seq::map" || key == "Seq::filter" {
+			return a_pausing_sequence(result, on)
+		}
+		let written = id_of(receiver) as i64
+		state.flow.settled_methods.remove(written)
+		state.flow.pausing_methods.insert(written)
+		state.a_call_that_may_pause(key, true, false, span)
+		return result
+	}
+	if lambda_at < 0 || lambda_at >= args.len() as i64 {
+		// A plain lambda over a sequence that already pauses: the step still
+		// does, so the result is one too.
+		if chained {
+			return a_pausing_sequence(result, on)
+		}
+		return result
+	}
+	// An entry with no counterpart keeps the lowering's refusal.
+	let entry = check_crossings_entry(state, key, chained) ?? return result
+	state.facts.pausing_lambdas.insert(id_of(args[lambda_at]) as i64, entry)
+	if key == "Seq::map" || key == "Seq::filter" {
+		return a_pausing_sequence(result, on)
+	}
+	// The eager ones pause where they are called, for every rule that asks.
+	let written = id_of(receiver) as i64
+	state.flow.settled_methods.remove(written)
+	state.flow.pausing_methods.insert(written)
+	state.a_call_that_may_pause(key, true, false, span)
+	return result
 }
 
 /// Whether `ty` is the type parameter `name`.
 fn check_crossings_is_var(ty: ref Ty, name: ref String) -> bool {
-    return match ty {
-        Ty::Var { name: n, .. } => n == name,
-        else => false,
-    }
+	return match ty {
+		Ty::Var { name: n, .. } => n == name,
+		else => false,
+	}
 }
 
 /// Whether `bound` gives `name` a type this compiler worked out.
 fn check_crossings_known(bound: ref collections::BTreeMap[String, Ty], name: ref String) -> bool {
-    let ty = bound.get(name) ?? return false
-    return !ty.is_unknown()
+	let ty = bound.get(name) ?? return false
+	return !ty.is_unknown()
 }
 
 /// **A generic call whose result only an open number binds** (#497):
@@ -729,47 +976,90 @@ fn check_crossings_known(bound: ref collections::BTreeMap[String, Ty], name: ref
 /// uses decide (ADR-285 D1), so the call is that open number. So is
 /// `hand(b.item)` of a `b = Box { item: 3 }` (#1239): a member of a value
 /// with an open argument, which stands back as such (`NK1245`).
-fn check_crossings_a_call_that_hands_its_number_back(mut state: CheckState, world: ref CheckWorld, contract: ref FnContract, bound: ref collections::BTreeMap[String, Ty], args: ref Vec[Expr]) sync {
-    let signature: ref Signature = contract.signature ?? return
-    let result: ref Ty = signature.result ?? return
-    let name: String = match result {
-        Ty::Var { name, .. } => name.clone(),
-        else => return,
-    }
-    if check_crossings_known(bound, name) {
-        return
-    }
-    // The arguments a call passes: the parameters after a receiver.
-    let mut skip = 0
-    if signature.params.len() > 0 && signature.params[0].0 == "self" {
-        skip = 1
-    }
-    let mut at: Vec[i64] = []
-    let mut i = skip
-    while i < signature.params.len() as i64 {
-        if i - skip < args.len() as i64 && check_crossings_is_var(signature.params[i].1, name) {
-            at.push(i - skip)
-        }
-        i += 1
-    }
-    if at.len() == 0 {
-        return
-    }
-    for k in at {
-        if !state.number_shaped(world, args[k]) && !state.a_member_of_an_open_argument(world, args[k]) {
-            return
-        }
-    }
-    state.flow.open_calls.insert(id_of(args[0]) as i64, at)
+fn check_crossings_a_call_that_hands_its_number_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	bound: ref collections::BTreeMap[String, Ty],
+	args: ref Vec[Expr],
+) sync {
+	let signature: ref Signature = contract.signature ?? return
+	let result: ref Ty = signature.result ?? return
+	let name: String = match result {
+		Ty::Var { name, .. } => name.clone(),
+		else => return,
+	}
+	if check_crossings_known(bound, name) {
+		return
+	}
+	// The arguments a call passes: the parameters after a receiver.
+	let mut skip = 0
+	if signature.params.len() > 0 && signature.params[0].0 == "self" {
+		skip = 1
+	}
+	let mut at: Vec[i64] = []
+	let mut i = skip
+	while i < signature.params.len() as i64 {
+		if i - skip < args.len() as i64 && check_crossings_is_var(signature.params[i].1, name) {
+			at.push(i - skip)
+		}
+		i += 1
+	}
+	if at.len() == 0 {
+		return
+	}
+	for k in at {
+		if !state.number_shaped(world, args[k])
+			&& !state.a_member_of_an_open_argument(world, args[k]) {
+				return
+			}
+	}
+	state.flow.open_calls.insert(id_of(args[0]) as i64, at)
 }
 
 /// **The count and the types of what a call passes**, against what it takes
 /// (`check_arguments`), with what moved in the callee's `keeps` since the
 /// committed ledger (ADR-297 D12).
-fn check_crossings_arguments[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, key: ref String, written: ref String, contract: ref FnContract, given: ref Vec[Expr], found: ref Vec[Ty], passed: ref Vec[(String, Ty)], span: ref Span) -> Ty sync {
-    let none: Vec[(String, bool, String)] = []
-    let keeps = world.newly_keeps.get(key) ?? return check_arguments(state, world, host, key, written, contract, given, found, passed, none, span)
-    return check_arguments(state, world, host, key, written, contract, given, found, passed, keeps, span)
+fn check_crossings_arguments[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: ref String,
+	written: ref String,
+	contract: ref FnContract,
+	given: ref Vec[Expr],
+	found: ref Vec[Ty],
+	passed: ref Vec[(String, Ty)],
+	span: ref Span,
+) -> Ty sync {
+	let none: Vec[(String, bool, String)] = []
+	let keeps = world.newly_keeps.get(key)
+		?? return check_arguments(
+			state,
+			world,
+			host,
+			key,
+			written,
+			contract,
+			given,
+			found,
+			passed,
+			none,
+			span,
+		)
+	return check_arguments(
+		state,
+		world,
+		host,
+		key,
+		written,
+		contract,
+		given,
+		found,
+		passed,
+		keeps,
+		span,
+	)
 }
 
 /// **Where the paths after a `let h = async(deferred) …` may hold the
@@ -777,34 +1067,41 @@ fn check_crossings_arguments[H: CheckHost](mut state: CheckState, world: ref Che
 /// cancelled) once, started a second time. A path that hands the handle on
 /// holds none of these, and is no longer asked.
 struct CheckDeferredPaths {
-    fresh: bool,
-    started: bool,
-    twice: bool,
+	fresh: bool,
+	started: bool,
+	twice: bool,
 }
 
 /// What the walk of one deferred handle found: a path that leaves it
 /// unstarted, and the first `start()` that started it again.
 struct CheckDeferredFound {
-    unstarted: bool,
-    twice: Span?,
+	unstarted: bool,
+	twice: Span?,
 }
 
 /// No path, as after a `return` or a hand-over.
 fn check_deferred_none() -> CheckDeferredPaths {
-    return CheckDeferredPaths { fresh: false, started: false, twice: false }
+	return CheckDeferredPaths { fresh: false, started: false, twice: false }
 }
 
 /// The paths of either.
-fn check_deferred_union(a: ref CheckDeferredPaths, b: ref CheckDeferredPaths) -> CheckDeferredPaths {
-    return CheckDeferredPaths { fresh: a.fresh || b.fresh, started: a.started || b.started, twice: a.twice || b.twice }
+fn check_deferred_union(
+	a: ref CheckDeferredPaths,
+	b: ref CheckDeferredPaths,
+) -> CheckDeferredPaths {
+	return CheckDeferredPaths {
+		fresh: a.fresh || b.fresh,
+		started: a.started || b.started,
+		twice: a.twice || b.twice,
+	}
 }
 
 /// A path leaves the handle's scope here: one that has not started it, nor
 /// cancelled it, leaves the task unstarted.
 fn check_deferred_leave(paths: ref CheckDeferredPaths, mut found: CheckDeferredFound) {
-    if paths.fresh {
-        found.unstarted = true
-    }
+	if paths.fresh {
+		found.unstarted = true
+	}
 }
 
 /// **`h.start()`, `h.cancel()`, or another use of `name` in `expr`**, in the
@@ -814,248 +1111,364 @@ fn check_deferred_leave(paths: ref CheckDeferredPaths, mut found: CheckDeferredF
 /// on, and the paths that do so are no longer asked. An `if`, a `match` and
 /// a block are paths of their own; a lambda or a task that names the handle
 /// hands it on.
-fn check_deferred_expr(world: ref CheckWorld, name: ref String, expr: ref Expr, paths: CheckDeferredPaths, mut found: CheckDeferredFound, mut jumps: CheckDeferredPaths, at: ref Span) -> CheckDeferredPaths {
-    match expr {
-        Expr::Variable(_, _) => {
-            if check_crossings_named_in(world, name, expr) {
-                return check_deferred_none()
-            }
-            return paths
-        },
-        Expr::MethodCall { receiver, method, args, .. } => {
-            let on: bool = match receiver {
-                Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
-                else => false,
-            }
-            if !on {
-                let mut now = check_deferred_expr(world, name, receiver, paths, found, jumps, at)
-                for arg in args {
-                    now = check_deferred_expr(world, name, arg, now, found, jumps, at)
-                }
-                return now
-            }
-            let mut now = paths
-            for arg in args {
-                now = check_deferred_expr(world, name, arg, now, found, jumps, at)
-            }
-            let called: String = f"{world.words.resolve(method)}"
-            if called == "start" {
-                if (now.started || now.twice) && found.twice == null {
-                    found.twice = at.clone()
-                }
-                return CheckDeferredPaths { fresh: false, started: now.fresh, twice: now.started || now.twice }
-            }
-            if called == "cancel" {
-                return CheckDeferredPaths { fresh: false, started: now.fresh || now.started, twice: now.twice }
-            }
-            if called == "join" || called == "detach" {
-                return now
-            }
-            return check_deferred_none()
-        },
-        Expr::Block(b, _) => return check_deferred_path(world, name, b.stmts, 0, paths, found, jumps, false),
-        Expr::AsyncGroup(b, _, _, _, _) => return check_deferred_path(world, name, b.stmts, 0, paths, found, jumps, false),
-        Expr::If { cond, then_branch, else_branch, .. } => {
-            let tested = check_deferred_expr(world, name, cond, paths, found, jumps, at)
-            let then = check_deferred_path(world, name, then_branch.stmts, 0, tested.clone(), found, jumps, false)
-            let otherwise: ref Block = else_branch ?? return check_deferred_union(then, tested)
-            let other = check_deferred_path(world, name, otherwise.stmts, 0, tested, found, jumps, false)
-            return check_deferred_union(then, other)
-        },
-        Expr::Match { value, arms, .. } => {
-            let matched = check_deferred_expr(world, name, value, paths, found, jumps, at)
-            let mut out = check_deferred_none()
-            for arm in arms {
-                let left = check_deferred_arm(world, name, arm, matched.clone(), found, jumps, at)
-                out = check_deferred_union(out, left)
-            }
-            return out
-        },
-        Expr::TryCatch { expr: tried, handler, .. } => {
-            let done = check_deferred_expr(world, name, tried, paths.clone(), found, jumps, at)
-            let caught = check_deferred_path(world, name, handler.stmts, 0, check_deferred_union(paths, done), found, jumps, false)
-            return check_deferred_union(done, caught)
-        },
-        Expr::Return(value, _) => return check_deferred_returned(world, name, value, paths, found),
-        Expr::Throw(inner, _) => {
-            if !check_crossings_named_in(world, name, inner) {
-                check_deferred_leave(paths, found)
-            }
-            return check_deferred_none()
-        },
-        // A lambda or a task that names the handle hands it on; one that
-        // does not leaves the paths as they are, a `return` in it being its own.
-        Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _) => {
-            if check_crossings_named_in(world, name, expr) {
-                return check_deferred_none()
-            }
-            return paths
-        },
-        else => {
-            let mut now = paths
-            for child in child_exprs_of(expr) {
-                now = check_deferred_expr(world, name, child, now, found, jumps, at)
-            }
-            for block in blocks_of_expr(expr) {
-                if check_crossings_named_in_block(world, name, block) {
-                    return check_deferred_none()
-                }
-            }
-            return now
-        },
-    }
+fn check_deferred_expr(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+	paths: CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+	mut jumps: CheckDeferredPaths,
+	at: ref Span,
+) -> CheckDeferredPaths {
+	match expr {
+		Expr::Variable(_, _) => {
+			if check_crossings_named_in(world, name, expr) {
+				return check_deferred_none()
+			}
+			return paths
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let on: bool = match receiver {
+				Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
+				else => false,
+			}
+			if !on {
+				let mut now = check_deferred_expr(world, name, receiver, paths, found, jumps, at)
+				for arg in args {
+					now = check_deferred_expr(world, name, arg, now, found, jumps, at)
+				}
+				return now
+			}
+			let mut now = paths
+			for arg in args {
+				now = check_deferred_expr(world, name, arg, now, found, jumps, at)
+			}
+			let called: String = f"{world.words.resolve(method)}"
+			if called == "start" {
+				if (now.started || now.twice) && found.twice == null {
+					found.twice = at.clone()
+				}
+				return CheckDeferredPaths {
+					fresh: false,
+					started: now.fresh,
+					twice: now.started || now.twice,
+				}
+			}
+			if called == "cancel" {
+				return CheckDeferredPaths {
+					fresh: false,
+					started: now.fresh || now.started,
+					twice: now.twice,
+				}
+			}
+			if called == "join" || called == "detach" {
+				return now
+			}
+			return check_deferred_none()
+		},
+		Expr::Block(b, _) => return check_deferred_path(
+			world,
+			name,
+			b.stmts,
+			0,
+			paths,
+			found,
+			jumps,
+			false,
+		),
+		Expr::AsyncGroup(b, _, _, _, _) => return check_deferred_path(
+			world,
+			name,
+			b.stmts,
+			0,
+			paths,
+			found,
+			jumps,
+			false,
+		),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let tested = check_deferred_expr(world, name, cond, paths, found, jumps, at)
+			let then = check_deferred_path(
+				world,
+				name,
+				then_branch.stmts,
+				0,
+				tested.clone(),
+				found,
+				jumps,
+				false,
+			)
+			let otherwise: ref Block = else_branch ?? return check_deferred_union(then, tested)
+			let other = check_deferred_path(
+				world,
+				name,
+				otherwise.stmts,
+				0,
+				tested,
+				found,
+				jumps,
+				false,
+			)
+			return check_deferred_union(then, other)
+		},
+		Expr::Match { value, arms, .. } => {
+			let matched = check_deferred_expr(world, name, value, paths, found, jumps, at)
+			let mut out = check_deferred_none()
+			for arm in arms {
+				let left = check_deferred_arm(world, name, arm, matched.clone(), found, jumps, at)
+				out = check_deferred_union(out, left)
+			}
+			return out
+		},
+		Expr::TryCatch { expr: tried, handler, .. } => {
+			let done = check_deferred_expr(world, name, tried, paths.clone(), found, jumps, at)
+			let caught = check_deferred_path(
+				world,
+				name,
+				handler.stmts,
+				0,
+				check_deferred_union(paths, done),
+				found,
+				jumps,
+				false,
+			)
+			return check_deferred_union(done, caught)
+		},
+		Expr::Return(value, _) => return check_deferred_returned(world, name, value, paths, found),
+		Expr::Throw(inner, _) => {
+			if !check_crossings_named_in(world, name, inner) {
+				check_deferred_leave(paths, found)
+			}
+			return check_deferred_none()
+		},
+		// A lambda or a task that names the handle hands it on; one that
+		// does not leaves the paths as they are, a `return` in it being its own.
+		Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _) => {
+			if check_crossings_named_in(world, name, expr) {
+				return check_deferred_none()
+			}
+			return paths
+		},
+		else => {
+			let mut now = paths
+			for child in child_exprs_of(expr) {
+				now = check_deferred_expr(world, name, child, now, found, jumps, at)
+			}
+			for block in blocks_of_expr(expr) {
+				if check_crossings_named_in_block(world, name, block) {
+					return check_deferred_none()
+				}
+			}
+			return now
+		},
+	}
 }
 
 /// A `return`: one that hands the handle out takes it with it; any other
 /// leaves the scope.
-fn check_deferred_returned(world: ref CheckWorld, name: ref String, value: ref Expr?, paths: ref CheckDeferredPaths, mut found: CheckDeferredFound) -> CheckDeferredPaths {
-    if value == null {
-        check_deferred_leave(paths, found)
-        return check_deferred_none()
-    }
-    let given: ref Expr = value ?? return check_deferred_none()
-    if !check_crossings_named_in(world, name, given) {
-        check_deferred_leave(paths, found)
-    }
-    return check_deferred_none()
+fn check_deferred_returned(
+	world: ref CheckWorld,
+	name: ref String,
+	value: ref Expr?,
+	paths: ref CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+) -> CheckDeferredPaths {
+	if value == null {
+		check_deferred_leave(paths, found)
+		return check_deferred_none()
+	}
+	let given: ref Expr = value ?? return check_deferred_none()
+	if !check_crossings_named_in(world, name, given) {
+		check_deferred_leave(paths, found)
+	}
+	return check_deferred_none()
 }
 
 /// One arm of a `match`: its guard runs before its body.
-fn check_deferred_arm(world: ref CheckWorld, name: ref String, arm: ref MatchArm, paths: CheckDeferredPaths, mut found: CheckDeferredFound, mut jumps: CheckDeferredPaths, at: ref Span) -> CheckDeferredPaths {
-    let guard: ref Expr = arm.guard ?? return check_deferred_expr(world, name, arm.body, paths, found, jumps, at)
-    let tested = check_deferred_expr(world, name, guard, paths, found, jumps, at)
-    return check_deferred_expr(world, name, arm.body, tested, found, jumps, at)
+fn check_deferred_arm(
+	world: ref CheckWorld,
+	name: ref String,
+	arm: ref MatchArm,
+	paths: CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+	mut jumps: CheckDeferredPaths,
+	at: ref Span,
+) -> CheckDeferredPaths {
+	let guard: ref Expr = arm.guard
+		?? return check_deferred_expr(world, name, arm.body, paths, found, jumps, at)
+	let tested = check_deferred_expr(world, name, guard, paths, found, jumps, at)
+	return check_deferred_expr(world, name, arm.body, tested, found, jumps, at)
 }
 
 /// Whether `name` is mentioned in a block.
-fn check_crossings_named_in_block(world: ref CheckWorld, name: ref String, block: ref Block) -> bool {
-    for stmt in block.stmts {
-        if check_crossings_named(world, name, stmt.node) {
-            return true
-        }
-    }
-    return false
+fn check_crossings_named_in_block(
+	world: ref CheckWorld,
+	name: ref String,
+	block: ref Block,
+) -> bool {
+	for stmt in block.stmts {
+		if check_crossings_named(world, name, stmt.node) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **The paths through `stmts` from `from` on** (`NK2121`): what each
 /// statement does to them, in order; a `return`, a `throw`, and a `break`
 /// or `continue` outside a loop of the walk leave the scope, and inside one
 /// end the path at that loop (`jumps`). What falls off the end is returned.
-fn check_deferred_path(world: ref CheckWorld, name: ref String, stmts: ref Vec[Spanned[Stmt]], from: i64, paths: CheckDeferredPaths, mut found: CheckDeferredFound, mut jumps: CheckDeferredPaths, in_loop: bool) -> CheckDeferredPaths {
-    let mut now = paths
-    let mut at = from
-    while at < stmts.len() as i64 {
-        let span = Span { start: stmts[at].span.start, end: stmts[at].span.end }
-        match stmts[at].node {
-            Stmt::Return(value) => return check_deferred_returned(world, name, value, now, found),
-            Stmt::Break | Stmt::Continue => {
-                if in_loop {
-                    jumps = check_deferred_union(jumps, now)
-                } else {
-                    check_deferred_leave(now, found)
-                }
-                return check_deferred_none()
-            },
-            Stmt::Expr(e) => {
-                now = check_deferred_jump(world, name, e, now, found, jumps, span, in_loop)
-            },
-            Stmt::Let { value, .. } => {
-                now = check_deferred_expr(world, name, value, now, found, jumps, span)
-            },
-            Stmt::Assign { target, value, .. } => {
-                now = check_deferred_expr(world, name, value, now, found, jumps, span)
-                now = check_deferred_expr(world, name, target, now, found, jumps, span)
-            },
-            Stmt::For { iter, body, .. } => {
-                now = check_deferred_expr(world, name, iter, now, found, jumps, span)
-                now = check_deferred_loop(world, name, body, now, found)
-            },
-            Stmt::While { cond, body } => {
-                now = check_deferred_expr(world, name, cond, now, found, jumps, span)
-                now = check_deferred_loop(world, name, body, now, found)
-            },
-            else => {
-                if check_crossings_named(world, name, stmts[at].node) {
-                    return check_deferred_none()
-                }
-            },
-        }
-        if !now.fresh && !now.started && !now.twice {
-            return now
-        }
-        at += 1
-    }
-    return now
+fn check_deferred_path(
+	world: ref CheckWorld,
+	name: ref String,
+	stmts: ref Vec[Spanned[Stmt]],
+	from: i64,
+	paths: CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+	mut jumps: CheckDeferredPaths,
+	in_loop: bool,
+) -> CheckDeferredPaths {
+	let mut now = paths
+	let mut at = from
+	while at < stmts.len() as i64 {
+		let span = Span { start: stmts[at].span.start, end: stmts[at].span.end }
+		match stmts[at].node {
+			Stmt::Return(value) => return check_deferred_returned(world, name, value, now, found),
+			Stmt::Break | Stmt::Continue => {
+				if in_loop {
+					jumps = check_deferred_union(jumps, now)
+				} else {
+					check_deferred_leave(now, found)
+				}
+				return check_deferred_none()
+			},
+			Stmt::Expr(e) => {
+				now = check_deferred_jump(world, name, e, now, found, jumps, span, in_loop)
+			},
+			Stmt::Let { value, .. } => {
+				now = check_deferred_expr(world, name, value, now, found, jumps, span)
+			},
+			Stmt::Assign { target, value, .. } => {
+				now = check_deferred_expr(world, name, value, now, found, jumps, span)
+				now = check_deferred_expr(world, name, target, now, found, jumps, span)
+			},
+			Stmt::For { iter, body, .. } => {
+				now = check_deferred_expr(world, name, iter, now, found, jumps, span)
+				now = check_deferred_loop(world, name, body, now, found)
+			},
+			Stmt::While { cond, body } => {
+				now = check_deferred_expr(world, name, cond, now, found, jumps, span)
+				now = check_deferred_loop(world, name, body, now, found)
+			},
+			else => {
+				if check_crossings_named(world, name, stmts[at].node) {
+					return check_deferred_none()
+				}
+			},
+		}
+		if !now.fresh && !now.started && !now.twice {
+			return now
+		}
+		at += 1
+	}
+	return now
 }
 
 /// An expression statement: `break` and `continue` written as expressions
 /// jump as the statements do.
-fn check_deferred_jump(world: ref CheckWorld, name: ref String, expr: ref Expr, paths: CheckDeferredPaths, mut found: CheckDeferredFound, mut jumps: CheckDeferredPaths, at: ref Span, in_loop: bool) -> CheckDeferredPaths {
-    match expr {
-        Expr::Break(_) | Expr::Continue(_) => {
-            if in_loop {
-                jumps = check_deferred_union(jumps, paths)
-            } else {
-                check_deferred_leave(paths, found)
-            }
-            return check_deferred_none()
-        },
-        else => return check_deferred_expr(world, name, expr, paths, found, jumps, at),
-    }
+fn check_deferred_jump(
+	world: ref CheckWorld,
+	name: ref String,
+	expr: ref Expr,
+	paths: CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+	mut jumps: CheckDeferredPaths,
+	at: ref Span,
+	in_loop: bool,
+) -> CheckDeferredPaths {
+	match expr {
+		Expr::Break(_) | Expr::Continue(_) => {
+			if in_loop {
+				jumps = check_deferred_union(jumps, paths)
+			} else {
+				check_deferred_leave(paths, found)
+			}
+			return check_deferred_none()
+		},
+		else => return check_deferred_expr(world, name, expr, paths, found, jumps, at),
+	}
 }
 
 /// **A loop of the walk**: it may run its body no times, once, or again,
 /// so what reaches its end is any of these, and a `start()` its body makes
 /// on every run starts the handle twice.
-fn check_deferred_loop(world: ref CheckWorld, name: ref String, body: ref Block, paths: CheckDeferredPaths, mut found: CheckDeferredFound) -> CheckDeferredPaths {
-    let mut jumps = check_deferred_none()
-    let once = check_deferred_path(world, name, body.stmts, 0, paths.clone(), found, jumps, true)
-    let again = check_deferred_path(world, name, body.stmts, 0, check_deferred_union(once, jumps), found, jumps, true)
-    return check_deferred_union(check_deferred_union(paths, once), check_deferred_union(again, jumps))
+fn check_deferred_loop(
+	world: ref CheckWorld,
+	name: ref String,
+	body: ref Block,
+	paths: CheckDeferredPaths,
+	mut found: CheckDeferredFound,
+) -> CheckDeferredPaths {
+	let mut jumps = check_deferred_none()
+	let once = check_deferred_path(world, name, body.stmts, 0, paths.clone(), found, jumps, true)
+	let again = check_deferred_path(
+		world,
+		name,
+		body.stmts,
+		0,
+		check_deferred_union(once, jumps),
+		found,
+		jumps,
+		true,
+	)
+	return check_deferred_union(
+		check_deferred_union(paths, once),
+		check_deferred_union(again, jumps),
+	)
 }
 
 /// Whether `expr` is a deferred task, `async(deferred) fn { … }` or
 /// `async(detached, deferred) fn { … }`, with or without its fallback.
 fn check_deferred_task(expr: ref Expr) -> bool {
-    return match expr {
-        Expr::Spawn { deferred, .. } => deferred,
-        Expr::TryCatch { expr: guarded, .. } => match guarded {
-            Expr::Spawn { deferred, .. } => deferred,
-            else => false,
-        },
-        else => false,
-    }
+	return match expr {
+		Expr::Spawn { deferred, .. } => deferred,
+		Expr::TryCatch { expr: guarded, .. } => match guarded {
+			Expr::Spawn { deferred, .. } => deferred,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// Whether `expr` is a task that starts at once and hands back a handle
 /// (`async(handle)`, `async(detached)`, `spawn`, none `deferred`): its
 /// handle's `start()` is `NK2121` (ADR-async-v7 D12).
 fn check_started_task(expr: ref Expr) -> bool {
-    return match expr {
-        Expr::Spawn { deferred, .. } => !deferred,
-        Expr::TryCatch { expr: guarded, .. } => match guarded {
-            Expr::Spawn { deferred, .. } => !deferred,
-            else => false,
-        },
-        else => false,
-    }
+	return match expr {
+		Expr::Spawn { deferred, .. } => !deferred,
+		Expr::TryCatch { expr: guarded, .. } => match guarded {
+			Expr::Spawn { deferred, .. } => !deferred,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// The options that make the task `expr` deferred and keep its kind: a
 /// child task's `deferred`, a detached one's `detached, deferred`.
 fn check_started_options(expr: ref Expr) -> String {
-    let child: bool = match expr {
-        Expr::Spawn { child, .. } => child,
-        Expr::TryCatch { expr: guarded, .. } => match guarded {
-            Expr::Spawn { child, .. } => child,
-            else => false,
-        },
-        else => false,
-    }
-    if child {
-        return "deferred"
-    }
-    return "detached, deferred"
+	let child: bool = match expr {
+		Expr::Spawn { child, .. } => child,
+		Expr::TryCatch { expr: guarded, .. } => match guarded {
+			Expr::Spawn { child, .. } => child,
+			else => false,
+		},
+		else => false,
+	}
+	if child {
+		return "deferred"
+	}
+	return "detached, deferred"
 }
 
 /// **`NK2121`: a deferred handle is started, or cancelled, once on every
@@ -1065,55 +1478,101 @@ fn check_started_options(expr: ref Expr) -> String {
 /// refused at the `let`, and a second `start()` on a path at that `start()`.
 /// A deferred task nothing binds is never started, and a task that started
 /// at once is not started again by its handle's `start()`.
-fn check_crossings_a_deferred_handle_starts(mut state: CheckState, world: ref CheckWorld, block: ref Block) sync {
-    let mut at = 0
-    for stmt in block.stmts {
-        at += 1
-        let span = Span { start: stmt.span.start, end: stmt.span.end }
-        match stmt.node {
-            Stmt::Expr(value) => {
-                if check_deferred_task(value) {
-                    state.findings.push(check_refusal("NK2121", span, "This deferred task is never started: nothing holds its handle.", ["A deferred task runs only from its handle's `start()`, so one whose handle is dropped never runs."], "Bind it, `let mut h = async(deferred) fn { … }`, and write `h.start()` where it should run; or write `async fn { … }` to start it at once."))
-                }
-            },
-            Stmt::Let { names, value, .. } => {
-                if check_deferred_task(value) && names.len() == 1 {
-                    let name: String = f"{world.words.resolve(names[0])}"
-                    let mut found = CheckDeferredFound { unstarted: false, twice: null }
-                    if name == "_" {
-                        found.unstarted = true
-                    } else {
-                        let mut jumps = check_deferred_none()
-                        let start = CheckDeferredPaths { fresh: true, started: false, twice: false }
-                        let left = check_deferred_path(world, name, block.stmts, at, start, found, jumps, false)
-                        check_deferred_leave(left, found)
-                    }
-                    if found.unstarted {
-                        state.findings.push(check_refusal("NK2121", span, f"The deferred task handle `{name}` is neither started nor cancelled on some path.", ["A deferred task runs only from its handle's `start()`: on a path that leaves without it, the task never runs, and nothing says so."], f"Write `{name}.start()` where the task should run, and `{name}.cancel()` on the path where it should not."))
-                    }
-                    let twice: Span? = found.twice?.clone()
-                    if twice != null {
-                        state.findings.push(check_refusal("NK2121", twice ?? span, f"The deferred task handle `{name}` is started a second time here, on some path.", ["`start()` starts the task, and a task runs once."], f"Start `{name}` once on every path: in each branch, or once after them."))
-                    }
-                }
-                if check_started_task(value) && names.len() == 1 {
-                    let name: String = f"{world.words.resolve(names[0])}"
-                    if name != "_" {
-                        // The task started at once: the walk begins with
-                        // the handle started, so its first `start()` is
-                        // a second one.
-                        let mut found = CheckDeferredFound { unstarted: false, twice: null }
-                        let mut jumps = check_deferred_none()
-                        let start = CheckDeferredPaths { fresh: false, started: true, twice: false }
-                        check_deferred_path(world, name, block.stmts, at, start, found, jumps, false)
-                        let started: Span? = found.twice?.clone()
-                        if started != null {
-                            state.findings.push(check_refusal("NK2121", started ?? span, f"`{name}.start()` starts a task that started at once.", ["Only a deferred task waits for its handle's `start()`: this one started when it was made."], f"Write `let mut {name} = async({check_started_options(value)}) fn {{ … }}` to start it here, or drop the `start()`."))
-                        }
-                    }
-                }
-            },
-            else => {},
-        }
-    }
+fn check_crossings_a_deferred_handle_starts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) sync {
+	let mut at = 0
+	for stmt in block.stmts {
+		at += 1
+		let span = Span { start: stmt.span.start, end: stmt.span.end }
+		match stmt.node {
+			Stmt::Expr(value) => {
+				if check_deferred_task(value) {
+					state.findings.push(check_refusal(
+						"NK2121",
+						span,
+						"This deferred task is never started: nothing holds its handle.",
+						["A deferred task runs only from its handle's `start()`, so one whose handle is dropped never runs."],
+						"Bind it, `let mut h = async(deferred) fn { … }`, and write `h.start()` where it should run; or write `async fn { … }` to start it at once.",
+					))
+				}
+			},
+			Stmt::Let { names, value, .. } => {
+				if check_deferred_task(value) && names.len() == 1 {
+					let name: String = f"{world.words.resolve(names[0])}"
+					let mut found = CheckDeferredFound { unstarted: false, twice: null }
+					if name == "_" {
+						found.unstarted = true
+					} else {
+						let mut jumps = check_deferred_none()
+						let start = CheckDeferredPaths { fresh: true, started: false, twice: false }
+						let left = check_deferred_path(
+							world,
+							name,
+							block.stmts,
+							at,
+							start,
+							found,
+							jumps,
+							false,
+						)
+						check_deferred_leave(left, found)
+					}
+					if found.unstarted {
+						state.findings.push(check_refusal(
+							"NK2121",
+							span,
+							f"The deferred task handle `{name}` is neither started nor cancelled on some path.",
+							["A deferred task runs only from its handle's `start()`: on a path that leaves without it, the task never runs, and nothing says so."],
+							f"Write `{name}.start()` where the task should run, and `{name}.cancel()` on the path where it should not.",
+						))
+					}
+					let twice: Span? = found.twice?.clone()
+					if twice != null {
+						state.findings.push(check_refusal(
+							"NK2121",
+							twice ?? span,
+							f"The deferred task handle `{name}` is started a second time here, on some path.",
+							["`start()` starts the task, and a task runs once."],
+							f"Start `{name}` once on every path: in each branch, or once after them.",
+						))
+					}
+				}
+				if check_started_task(value) && names.len() == 1 {
+					let name: String = f"{world.words.resolve(names[0])}"
+					if name != "_" {
+						// The task started at once: the walk begins with
+						// the handle started, so its first `start()` is
+						// a second one.
+						let mut found = CheckDeferredFound { unstarted: false, twice: null }
+						let mut jumps = check_deferred_none()
+						let start = CheckDeferredPaths { fresh: false, started: true, twice: false }
+						check_deferred_path(
+							world,
+							name,
+							block.stmts,
+							at,
+							start,
+							found,
+							jumps,
+							false,
+						)
+						let started: Span? = found.twice?.clone()
+						if started != null {
+							state.findings.push(check_refusal(
+								"NK2121",
+								started ?? span,
+								f"`{name}.start()` starts a task that started at once.",
+								["Only a deferred task waits for its handle's `start()`: this one started when it was made."],
+								f"Write `let mut {name} = async({check_started_options(value)}) fn {{ … }}` to start it here, or drop the `start()`.",
+							))
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
 }

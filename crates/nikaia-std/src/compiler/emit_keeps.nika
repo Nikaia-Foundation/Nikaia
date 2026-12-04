@@ -13,460 +13,521 @@ use std::collections
 /// The name of a keep that stands at a statement: `__keep_3`, or `&__keep_3`
 /// where it is lent.
 fn emit_keep_numbered(at: i64, lent: bool) -> String {
-    if lent {
-        return f"&__keep_{at}"
-    }
-    return f"__keep_{at}"
+	if lent {
+		return f"&__keep_{at}"
+	}
+	return f"__keep_{at}"
 }
 
 /// How a keep is named in the Rust, owned or lent.
 fn emit_keep_expr(keep: ref KeepAt, lent: bool) -> String {
-    match keep {
-        KeepAt::Param => return "__keep",
-        KeepAt::Frame => {
-            if lent {
-                return "&__keep_frame"
-            }
-            return "__keep_frame"
-        },
-        KeepAt::Local(at) => return emit_keep_numbered(at, lent),
-        KeepAt::Element(at) => return emit_keep_numbered(at, lent),
-        KeepAt::Task => return "(&*__keep_task)",
-    }
+	match keep {
+		KeepAt::Param => return "__keep",
+		KeepAt::Frame => {
+			if lent {
+				return "&__keep_frame"
+			}
+			return "__keep_frame"
+		},
+		KeepAt::Local(at) => return emit_keep_numbered(at, lent),
+		KeepAt::Element(at) => return emit_keep_numbered(at, lent),
+		KeepAt::Task => return "(&*__keep_task)",
+	}
 }
 
 /// **The pool of the loop over a stream at `at`** (ADR-stream-buffers-v1
 /// D3), where the plan has one there.
 fn emit_stream_pool(plan: ref BufferPlan, at: i64) -> i64? {
-    for stream in plan.streams {
-        if stream.at == at {
-            return stream.pool
-        }
-    }
-    return null
+	for stream in plan.streams {
+		if stream.at == at {
+			return stream.pool
+		}
+	}
+	return null
 }
 
 /// Whether a keep is the element keep of the statement `at`.
 fn emit_is_element(keep: ref KeepAt, at: i64) -> bool {
-    return match keep {
-        KeepAt::Element(held) => held == at,
-        else => false,
-    }
+	return match keep {
+		KeepAt::Element(held) => held == at,
+		else => false,
+	}
 }
 
 /// **The handle a keep is counted with** (ADR-tether-v1 D28, #2892): `Rc`
 /// where the plan's count is plain, `Arc`, the floor, everywhere else.
 fn emit_keep_handle(count: Count) -> String {
-    if count == Count::Plain {
-        return "std::rc::Rc"
-    }
-    return "std::sync::Arc"
+	if count == Count::Plain {
+		return "std::rc::Rc"
+	}
+	return "std::sync::Arc"
 }
 
 impl EmitState {
-    /// **The handle the keeps of the function being written are counted
-    /// with** (ADR-tether-v1 D28): its plan's answer, the floor where it has
-    /// none.
-    fn keep_handle(ref self, walk: ref EmitWalk) -> String {
-        let plan = self.keep_plans.get(walk.keep_function) ?? return "std::sync::Arc"
-        return emit_keep_handle(plan.count)
-    }
+	/// **The handle the keeps of the function being written are counted
+	/// with** (ADR-tether-v1 D28): its plan's answer, the floor where it has
+	/// none.
+	fn keep_handle(ref self, walk: ref EmitWalk) -> String {
+		let plan = self.keep_plans.get(walk.keep_function) ?? return "std::sync::Arc"
+		return emit_keep_handle(plan.count)
+	}
 
-    /// `Held` as the type of a place that holds views of those keeps.
-    fn held_type(ref self, walk: ref EmitWalk) -> String {
-        let handle = self.keep_handle(walk)
-        if handle == "std::rc::Rc" {
-            return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
-        }
-        return "nikaia_std::tether::Held"
-    }
+	/// `Held` as the type of a place that holds views of those keeps.
+	fn held_type(ref self, walk: ref EmitWalk) -> String {
+		let handle = self.keep_handle(walk)
+		if handle == "std::rc::Rc" {
+			return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
+		}
+		return "nikaia_std::tether::Held"
+	}
 
-    /// The key a function's plan is under: the function's own, or else the
-    /// one being written.
-    fn keep_plan_key(ref self, walk: ref EmitWalk, function: ref String) -> String? {
-        if self.keep_plans.contains_key(function) {
-            return function.clone()
-        }
-        if self.keep_plans.contains_key(walk.keep_function) {
-            return walk.keep_function.clone()
-        }
-        return null
-    }
+	/// The key a function's plan is under: the function's own, or else the
+	/// one being written.
+	fn keep_plan_key(ref self, walk: ref EmitWalk, function: ref String) -> String? {
+		if self.keep_plans.contains_key(function) {
+			return function.clone()
+		}
+		if self.keep_plans.contains_key(walk.keep_function) {
+			return walk.keep_function.clone()
+		}
+		return null
+	}
 
-    /// The lines that declare the keeps of the statement `at`, where a
-    /// function has any.
-    fn keep_prelude(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String? {
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        let mut lines: Vec[String] = []
-        if plan.first == at {
-            if plan.frame_keep {
-                lines.push("let __keep_frame = nikaia_std::tether::Keep::new();")
-            }
-            if plan.task_keep {
-                lines.push("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());")
-            }
-            // **A buffer read per turn gets a spare before the loop** (#2859):
-            // the buffer of the turn whose last view died, for the next read.
-            for read in plan.reads {
-                lines.push(f"let __spare_{read} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();")
-            }
-        }
-        if plan.local_keeps.contains(at) {
-            lines.push(f"let __keep_{at} = nikaia_std::tether::Keep::new();")
-        }
-        let mut element = false
-        for (_, keep) in plan.puts {
-            if emit_is_element(keep, at) {
-                element = true
-            }
-        }
-        for (_, keep) in plan.calls {
-            if emit_is_element(keep, at) {
-                element = true
-            }
-        }
-        // **A loop over a stream binds its keep from each line**
-        // (ADR-stream-buffers-v1 D1): the chunk's, not one of its own.
-        if element && emit_stream_pool(plan, at) == null {
-            // **The keep of a turn's read hands its buffer back** (#2859).
-            // **Counted plainly where the analysis proved it stays on its
-            // thread** (ADR-tether-v1 D28).
-            let handle = emit_keep_handle(plan.count)
-            if plan.reads.contains(at) {
-                lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::returning(&__spare_{at}));")
-            } else {
-                lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::new());")
-            }
-        }
-        if lines.len() == 0 {
-            return null
-        }
-        return lines.join(" ")
-    }
+	/// The lines that declare the keeps of the statement `at`, where a
+	/// function has any.
+	fn keep_prelude(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let mut lines: Vec[String] = []
+		if plan.first == at {
+			if plan.frame_keep {
+				lines.push("let __keep_frame = nikaia_std::tether::Keep::new();")
+			}
+			if plan.task_keep {
+				lines.push("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());")
+			}
+			// **A buffer read per turn gets a spare before the loop** (#2859):
+			// the buffer of the turn whose last view died, for the next read.
+			for read in plan.reads {
+				lines.push(f"let __spare_{read} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();")
+			}
+		}
+		if plan.local_keeps.contains(at) {
+			lines.push(f"let __keep_{at} = nikaia_std::tether::Keep::new();")
+		}
+		let mut element = false
+		for (_, keep) in plan.puts {
+			if emit_is_element(keep, at) {
+				element = true
+			}
+		}
+		for (_, keep) in plan.calls {
+			if emit_is_element(keep, at) {
+				element = true
+			}
+		}
+		// **A loop over a stream binds its keep from each line**
+		// (ADR-stream-buffers-v1 D1): the chunk's, not one of its own.
+		if element && emit_stream_pool(plan, at) == null {
+			// **The keep of a turn's read hands its buffer back** (#2859).
+			// **Counted plainly where the analysis proved it stays on its
+			// thread** (ADR-tether-v1 D28).
+			let handle = emit_keep_handle(plan.count)
+			if plan.reads.contains(at) {
+				lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::returning(&__spare_{at}));")
+			} else {
+				lines.push(f"let __keep_{at} = {handle}::new(nikaia_std::tether::Keep::new());")
+			}
+		}
+		if lines.len() == 0 {
+			return null
+		}
+		return lines.join(" ")
+	}
 
-    /// **Whether `name` holds a line of a stream across turns**
-    /// (ADR-stream-buffers-v1 D2, D3): a name a loop over a stream counts,
-    /// which holds each line with a handle on its buffer, `Held` in its type.
-    fn stream_counted(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> bool {
-        let key = self.keep_plan_key(walk, function) ?? return false
-        let plan = self.keep_plans.get(key) ?? return false
-        for stream in plan.streams {
-            if stream.counted.contains(name) {
-                return true
-            }
-            // **And a name the task that receives on its channel keeps a
-            // received item in** (ADR-stream-buffers-v1 D2's third row): the
-            // item came with its handle, which the name holds.
-            for channel in stream.channels {
-                if channel.kept.contains(name) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
+	/// **Whether `name` holds a line of a stream across turns**
+	/// (ADR-stream-buffers-v1 D2, D3): a name a loop over a stream counts,
+	/// which holds each line with a handle on its buffer, `Held` in its type.
+	fn stream_counted(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		name: ref String,
+	) -> bool {
+		let key = self.keep_plan_key(walk, function) ?? return false
+		let plan = self.keep_plans.get(key) ?? return false
+		for stream in plan.streams {
+			if stream.counted.contains(name) {
+				return true
+			}
+			// **And a name the task that receives on its channel keeps a
+			// received item in** (ADR-stream-buffers-v1 D2's third row): the
+			// item came with its handle, which the name holds.
+			for channel in stream.channels {
+				if channel.kept.contains(name) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 
-    /// **Whether the `let` at `at` reads its buffer into the spare of its
-    /// loop** (#2859): a file read into a keep of its own per turn.
-    fn reads_into_spare(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> bool {
-        let key = self.keep_plan_key(walk, function) ?? return false
-        let plan = self.keep_plans.get(key) ?? return false
-        return plan.reads.contains(at)
-    }
+	/// **Whether the `let` at `at` reads its buffer into the spare of its
+	/// loop** (#2859): a file read into a keep of its own per turn.
+	fn reads_into_spare(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> bool {
+		let key = self.keep_plan_key(walk, function) ?? return false
+		let plan = self.keep_plans.get(key) ?? return false
+		return plan.reads.contains(at)
+	}
 
-    /// **The step the loop over a stream at `at` counts its views with**
-    /// (ADR-stream-buffers-v1 D5), "" where `at` is no such loop.
-    fn stream_counting_at(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String {
-        let key = self.keep_plan_key(walk, function) ?? return ""
-        let plan = self.keep_plans.get(key) ?? return ""
-        for stream in plan.streams {
-            if stream.at == at {
-                return stream.counting.clone()
-            }
-        }
-        return ""
-    }
+	/// **The step the loop over a stream at `at` counts its views with**
+	/// (ADR-stream-buffers-v1 D5), "" where `at` is no such loop.
+	fn stream_counting_at(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String {
+		let key = self.keep_plan_key(walk, function) ?? return ""
+		let plan = self.keep_plans.get(key) ?? return ""
+		for stream in plan.streams {
+			if stream.at == at {
+				return stream.counting.clone()
+			}
+		}
+		return ""
+	}
 
-    /// **One more handle on the keep of the buffer at `b`**, for a view held
-    /// past its turn: the cursor's next turn where the loop over a stream at
-    /// `b` lets its views go in order (D5's second step), a plain count where
-    /// they come free out of order in one thread, else the function's count.
-    fn keep_clone(ref self, walk: ref EmitWalk, function: ref String, b: i64) -> String {
-        let counting = self.stream_counting_at(walk, function, b)
-        if counting == "Cursor" {
-            return f"__keep_{b}.hold()"
-        }
-        if counting == "Plain" {
-            return f"std::rc::Rc::clone(&__keep_{b})"
-        }
-        // An atomic count per buffer is the pool's `Arc` whatever the
-        // function's own keeps are counted with: the loop may stand in a
-        // task the function starts (#3016).
-        if counting == "Shared" {
-            return f"std::sync::Arc::clone(&__keep_{b})"
-        }
-        return f"{self.keep_handle(walk)}::clone(&__keep_{b})"
-    }
+	/// **One more handle on the keep of the buffer at `b`**, for a view held
+	/// past its turn: the cursor's next turn where the loop over a stream at
+	/// `b` lets its views go in order (D5's second step), a plain count where
+	/// they come free out of order in one thread, else the function's count.
+	fn keep_clone(ref self, walk: ref EmitWalk, function: ref String, b: i64) -> String {
+		let counting = self.stream_counting_at(walk, function, b)
+		if counting == "Cursor" {
+			return f"__keep_{b}.hold()"
+		}
+		if counting == "Plain" {
+			return f"std::rc::Rc::clone(&__keep_{b})"
+		}
+		// An atomic count per buffer is the pool's `Arc` whatever the
+		// function's own keeps are counted with: the loop may stand in a
+		// task the function starts (#3016).
+		if counting == "Shared" {
+			return f"std::sync::Arc::clone(&__keep_{b})"
+		}
+		return f"{self.keep_handle(walk)}::clone(&__keep_{b})"
+	}
 
-    /// **The step the loop that counts `name` counts with** (D5): the loop
-    /// counts the name, or its channel's receiver keeps an item in it.
-    fn stream_counting_of(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
-        let key = self.keep_plan_key(walk, function) ?? return ""
-        let plan = self.keep_plans.get(key) ?? return ""
-        for stream in plan.streams {
-            if stream.counted.contains(name) {
-                return stream.counting.clone()
-            }
-            for channel in stream.channels {
-                if channel.kept.contains(name) {
-                    return stream.counting.clone()
-                }
-            }
-        }
-        return ""
-    }
+	/// **The step the loop that counts `name` counts with** (D5): the loop
+	/// counts the name, or its channel's receiver keeps an item in it.
+	fn stream_counting_of(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		name: ref String,
+	) -> String {
+		let key = self.keep_plan_key(walk, function) ?? return ""
+		let plan = self.keep_plans.get(key) ?? return ""
+		for stream in plan.streams {
+			if stream.counted.contains(name) {
+				return stream.counting.clone()
+			}
+			for channel in stream.channels {
+				if channel.kept.contains(name) {
+					return stream.counting.clone()
+				}
+			}
+		}
+		return ""
+	}
 
-    /// **The type of an item received on a channel a stream's lines are
-    /// sent on** (ADR-stream-buffers-v1 D2's third row, #3050): `value` is
-    /// `rx.recv()`, alone or before a `??`, and `rx` that channel's
-    /// receiver; the item is `Held` with the handle its loop's step sends
-    /// it with (D5), whatever type the `let` writes, as a view's type is
-    /// inferred and never written (ADR-views-v4 D5); `recv()` alone hands
-    /// back the item or nothing, an `Option` of it. `null` for any other
-    /// value.
-    fn received_held_type(ref self, world: ref EmitWorld, walk: ref EmitWalk, function: ref String, value: ref Expr) -> String? {
-        let receiver = emit_keeps_received_on(world, value) ?? return null
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        for stream in plan.streams {
-            for channel in stream.channels {
-                if channel.receiver == receiver {
-                    let held = self.held_type_counted(walk, stream.counting)
-                    return match value {
-                        Expr::Coalesce { .. } => held,
-                        else => f"Option<{held}>",
-                    }
-                }
-            }
-        }
-        return null
-    }
+	/// **The type of an item received on a channel a stream's lines are
+	/// sent on** (ADR-stream-buffers-v1 D2's third row, #3050): `value` is
+	/// `rx.recv()`, alone or before a `??`, and `rx` that channel's
+	/// receiver; the item is `Held` with the handle its loop's step sends
+	/// it with (D5), whatever type the `let` writes, as a view's type is
+	/// inferred and never written (ADR-views-v4 D5); `recv()` alone hands
+	/// back the item or nothing, an `Option` of it. `null` for any other
+	/// value.
+	fn received_held_type(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		value: ref Expr,
+	) -> String? {
+		let receiver = emit_keeps_received_on(world, value) ?? return null
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		for stream in plan.streams {
+			for channel in stream.channels {
+				if channel.receiver == receiver {
+					let held = self.held_type_counted(walk, stream.counting)
+					return match value {
+						Expr::Coalesce { .. } => held,
+						else => f"Option<{held}>",
+					}
+				}
+			}
+		}
+		return null
+	}
 
-    /// **The item type written after the callee that makes a channel
-    /// without one** (ADR-135 D2's rule, ADR-149 D1): the type the checker
-    /// read off its first `send` once the body was walked
-    /// (`channel_items`), or `Held` with the handle its loop's step sends a
-    /// stream's line with where it carries them (ADR-stream-buffers-v1 D2's
-    /// third row, D5). Told where the channel is made, Rust knows the type
-    /// at every receive, before the `send` too. "" for any other callee, and
-    /// for an item type with no written form.
-    fn made_channel_types[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, host: ref H, function: ref String, callee: ref Expr) -> String {
-        let at = node_key(callee)
-        let item: ref Ty = self.facts.channel_items.get(at) ?? return ""
-        let key = self.keep_plan_key(walk, function)
-        if key != null {
-            let plan = self.keep_plans.get(key ?? "") ?? return ""
-            for stream in plan.streams {
-                for channel in stream.channels {
-                    if channel.made == at {
-                        return f"::<{self.held_type_counted(walk, stream.counting)}>"
-                    }
-                }
-            }
-        }
-        let written = tier_written_type(item, world.words) ?? return ""
-        return f"::<{self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), written, EmitLifetimes::Elided)}>"
-    }
+	/// **The item type written after the callee that makes a channel
+	/// without one** (ADR-135 D2's rule, ADR-149 D1): the type the checker
+	/// read off its first `send` once the body was walked
+	/// (`channel_items`), or `Held` with the handle its loop's step sends a
+	/// stream's line with where it carries them (ADR-stream-buffers-v1 D2's
+	/// third row, D5). Told where the channel is made, Rust knows the type
+	/// at every receive, before the `send` too. "" for any other callee, and
+	/// for an item type with no written form.
+	fn made_channel_types[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		function: ref String,
+		callee: ref Expr,
+	) -> String {
+		let at = node_key(callee)
+		let item: ref Ty = self.facts.channel_items.get(at) ?? return ""
+		let key = self.keep_plan_key(walk, function)
+		if key != null {
+			let plan = self.keep_plans.get(key ?? "") ?? return ""
+			for stream in plan.streams {
+				for channel in stream.channels {
+					if channel.made == at {
+						return f"::<{self.held_type_counted(walk, stream.counting)}>"
+					}
+				}
+			}
+		}
+		let written = tier_written_type(item, world.words) ?? return ""
+		return f"::<{self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), written, EmitLifetimes::Elided)}>"
+	}
 
-    /// `Held` with the handle a loop's step holds a line with (D5): a
-    /// cursor's turn, an `Rc`, an `Arc`, or the function's.
-    fn held_type_counted(ref self, walk: ref EmitWalk, counting: ref String) -> String {
-        if counting == "Cursor" {
-            return "nikaia_std::tether::Held<nikaia_std::tether::Turn>"
-        }
-        if counting == "Plain" {
-            return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
-        }
-        if counting == "Shared" {
-            return "nikaia_std::tether::Held"
-        }
-        return self.held_type(walk)
-    }
+	/// `Held` with the handle a loop's step holds a line with (D5): a
+	/// cursor's turn, an `Rc`, an `Arc`, or the function's.
+	fn held_type_counted(ref self, walk: ref EmitWalk, counting: ref String) -> String {
+		if counting == "Cursor" {
+			return "nikaia_std::tether::Held<nikaia_std::tether::Turn>"
+		}
+		if counting == "Plain" {
+			return "nikaia_std::tether::Held<std::rc::Rc<nikaia_std::tether::Keep>>"
+		}
+		if counting == "Shared" {
+			return "nikaia_std::tether::Held"
+		}
+		return self.held_type(walk)
+	}
 
-    /// `Held` as the type of a name a loop over a stream counts, with the
-    /// handle its loop's step holds a line with (D5): a cursor's turn, an
-    /// `Rc`, or the function's.
-    fn stream_held_type(ref self, walk: ref EmitWalk, function: ref String, name: ref String) -> String {
-        return self.held_type_counted(walk, self.stream_counting_of(walk, function, name))
-    }
+	/// `Held` as the type of a name a loop over a stream counts, with the
+	/// handle its loop's step holds a line with (D5): a cursor's turn, an
+	/// `Rc`, or the function's.
+	fn stream_held_type(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		name: ref String,
+	) -> String {
+		return self.held_type_counted(walk, self.stream_counting_of(walk, function, name))
+	}
 
-    /// The pool of the loop over a stream at `at`, in the plan of the
-    /// function being written.
-    fn stream_pool(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> i64? {
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        return emit_stream_pool(plan, at)
-    }
+	/// The pool of the loop over a stream at `at`, in the plan of the
+	/// function being written.
+	fn stream_pool(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> i64? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		return emit_stream_pool(plan, at)
+	}
 
-    /// The keep argument `i` of a call to `callee` at the statement is lent.
-    fn argument_keep(ref self, walk: ref EmitWalk, function: ref String, statement: i64, callee: ref String, i: i64) -> String? {
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        let keep = plan.calls.get((statement, f"{callee}#{i}")) ?? return null
-        return emit_keep_expr(keep, true)
-    }
+	/// The keep argument `i` of a call to `callee` at the statement is lent.
+	fn argument_keep(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		statement: i64,
+		callee: ref String,
+		i: i64,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let keep = plan.calls.get((statement, f"{callee}#{i}")) ?? return null
+		return emit_keep_expr(keep, true)
+	}
 
-    /// **The keep a copy of a struct of views goes into** (owner, 2026-12-02,
-    /// ADR-grammar-typed-read-v2 D7): the copy `.clone()` makes at the
-    /// statement of the receiver at `node`, where the plan keeps it past its
-    /// scope.
-    fn copy_keep(ref self, walk: ref EmitWalk, function: ref String, statement: i64, node: i64) -> String? {
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        let keep = plan.calls.get((statement, f"clone@{node}")) ?? return null
-        return emit_keep_expr(keep, true)
-    }
+	/// **The keep a copy of a struct of views goes into** (owner, 2026-12-02,
+	/// ADR-grammar-typed-read-v2 D7): the copy `.clone()` makes at the
+	/// statement of the receiver at `node`, where the plan keeps it past its
+	/// scope.
+	fn copy_keep(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		statement: i64,
+		node: i64,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let keep = plan.calls.get((statement, f"clone@{node}")) ?? return null
+		return emit_keep_expr(keep, true)
+	}
 
-    /// The keep a call to `callee` at the statement is handed.
-    fn keep_handed(ref self, walk: ref EmitWalk, function: ref String, statement: i64, callee: ref String) -> String? {
-        let key = self.keep_plan_key(walk, function) ?? return null
-        let plan = self.keep_plans.get(key) ?? return null
-        let keep = plan.calls.get((statement, callee.clone())) ?? return null
-        return emit_keep_expr(keep, true)
-    }
+	/// The keep a call to `callee` at the statement is handed.
+	fn keep_handed(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		statement: i64,
+		callee: ref String,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let keep = plan.calls.get((statement, callee.clone())) ?? return null
+		return emit_keep_expr(keep, true)
+	}
 
-    /// The lifetimes a function that takes a keep is written with, where the
-    /// function is one.
-    fn kept_lifetimes(ref self, key: ref String, lifetimes: EmitLifetimes) -> EmitLifetimes? {
-        let contract = self.own_contracts.functions.get(key) ?? return null
-        if !takes_a_keep(contract) {
-            return null
-        }
-        if lifetimes.params() == "'a" {
-            return EmitLifetimes::Named
-        }
-        return EmitLifetimes::Kept
-    }
+	/// The lifetimes a function that takes a keep is written with, where the
+	/// function is one.
+	fn kept_lifetimes(ref self, key: ref String, lifetimes: EmitLifetimes) -> EmitLifetimes? {
+		let contract = self.own_contracts.functions.get(key) ?? return null
+		if !takes_a_keep(contract) {
+			return null
+		}
+		if lifetimes.params() == "'a" {
+			return EmitLifetimes::Named
+		}
+		return EmitLifetimes::Kept
+	}
 
-    /// Whether the view at `position` of the function is tethered.
-    fn tethered_position(ref self, key: ref String, position: ref String) -> bool {
-        let contract = self.own_contracts.functions.get(key) ?? return false
-        for held in contract.views {
-            if held.position == position && held.state == State::Tethered {
-                return true
-            }
-        }
-        return false
-    }
+	/// Whether the view at `position` of the function is tethered.
+	fn tethered_position(ref self, key: ref String, position: ref String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? return false
+		for held in contract.views {
+			if held.position == position && held.state == State::Tethered {
+				return true
+			}
+		}
+		return false
+	}
 
-    /// Whether the expression is a name the function's plan reads through a
-    /// handle.
-    fn reads_through_handle(ref self, world: ref EmitWorld, walk: ref EmitWalk, function: ref String, expr: ref Expr) -> bool {
-        match expr {
-            Expr::Variable(name, _) => {
-                let key = self.keep_plan_key(walk, function) ?? return false
-                let plan = self.keep_plans.get(key) ?? return false
-                return plan.struct_keepers.contains(world.words.resolve(name))
-            },
-            else => {},
-        }
-        return false
-    }
+	/// Whether the expression is a name the function's plan reads through a
+	/// handle.
+	fn reads_through_handle(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		expr: ref Expr,
+	) -> bool {
+		match expr {
+			Expr::Variable(name, _) => {
+				let key = self.keep_plan_key(walk, function) ?? return false
+				let plan = self.keep_plans.get(key) ?? return false
+				return plan.struct_keepers.contains(world.words.resolve(name))
+			},
+			else => {},
+		}
+		return false
+	}
 
-    /// Whether a type names a struct that holds a view.
-    fn names_borrowing(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
-        let code = ty.code ?? return self.names_borrowing_written(world, ty)
-        let result = code.result ?? return false
-        return self.names_borrowing(world, result)
-    }
+	/// Whether a type names a struct that holds a view.
+	fn names_borrowing(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
+		let code = ty.code ?? return self.names_borrowing_written(world, ty)
+		let result = code.result ?? return false
+		return self.names_borrowing(world, result)
+	}
 
-    fn names_borrowing_written(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
-        if self.borrowing.contains(world.words.resolve(ty.name)) {
-            return true
-        }
-        for inner in ty.generics {
-            if self.names_borrowing(world, inner) {
-                return true
-            }
-        }
-        return false
-    }
+	fn names_borrowing_written(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
+		if self.borrowing.contains(world.words.resolve(ty.name)) {
+			return true
+		}
+		for inner in ty.generics {
+			if self.names_borrowing(world, inner) {
+				return true
+			}
+		}
+		return false
+	}
 
-    /// Whether the field of the struct a keeper name stands for carries a view;
-    /// it does where nothing says it does not.
-    fn held_field_carries_view(ref self, world: ref EmitWorld, walk: ref EmitWalk, function: ref String, keeper: ref Expr, field: winnow_grammar::Symbol) -> bool {
-        match keeper {
-            Expr::Variable(held, _) => {
-                let key = self.keep_plan_key(walk, function) ?? return true
-                let plan = self.keep_plans.get(key) ?? return true
-                let owner = plan.keeper_structs.get(world.words.resolve(held)) ?? return true
-                let wanted = world.words.resolve(field)
-                for item in world.items {
-                    match item.node {
-                        Item::Struct { name, fields, .. } => {
-                            if world.words.resolve(name) == owner {
-                                for each in fields {
-                                    if world.words.resolve(each.name) == wanted {
-                                        return holds_view(each.ty) || self.names_borrowing(world, each.ty)
-                                    }
-                                }
-                            }
-                        },
-                        else => {},
-                    }
-                }
-                return true
-            },
-            else => {},
-        }
-        return true
-    }
+	/// Whether the field of the struct a keeper name stands for carries a view;
+	/// it does where nothing says it does not.
+	fn held_field_carries_view(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		keeper: ref Expr,
+		field: winnow_grammar::Symbol,
+	) -> bool {
+		match keeper {
+			Expr::Variable(held, _) => {
+				let key = self.keep_plan_key(walk, function) ?? return true
+				let plan = self.keep_plans.get(key) ?? return true
+				let owner = plan.keeper_structs.get(world.words.resolve(held)) ?? return true
+				let wanted = world.words.resolve(field)
+				for item in world.items {
+					match item.node {
+						Item::Struct { name, fields, .. } => {
+							if world.words.resolve(name) == owner {
+								for each in fields {
+									if world.words.resolve(each.name) == wanted {
+										return holds_view(each.ty)
+											|| self.names_borrowing(world, each.ty)
+									}
+								}
+							}
+						},
+						else => {},
+					}
+				}
+				return true
+			},
+			else => {},
+		}
+		return true
+	}
 }
 
 /// The result type of the function of the file called `wanted`.
 fn emit_returned_by(world: ref EmitWorld, wanted: ref String) -> Type? {
-    for item in world.items {
-        match item.node {
-            Item::Fn { name, ret_type, .. } => {
-                let called = name ?? continue
-                if world.words.resolve(called) == wanted {
-                    let result = ret_type ?? continue
-                    return result.clone()
-                }
-            },
-            else => {},
-        }
-    }
-    return null
+	for item in world.items {
+		match item.node {
+			Item::Fn { name, ret_type, .. } => {
+				let called = name ?? continue
+				if world.words.resolve(called) == wanted {
+					let result = ret_type ?? continue
+					return result.clone()
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// The type a tethered `let` holds: the one written, or else the result type
 /// of the function the value calls.
 fn emit_tethered_type(world: ref EmitWorld, ty: ref Type?, value: ref Expr) -> Type? {
-    if ty != null {
-        return ty?.clone()
-    }
-    match value {
-        Expr::Try(inner, _) => return emit_tethered_call(world, inner),
-        Expr::Async(inner, _, _, _) => return emit_tethered_call(world, inner),
-        else => return emit_tethered_call(world, value),
-    }
+	if ty != null {
+		return ty?.clone()
+	}
+	match value {
+		Expr::Try(inner, _) => return emit_tethered_call(world, inner),
+		Expr::Async(inner, _, _, _) => return emit_tethered_call(world, inner),
+		else => return emit_tethered_call(world, value),
+	}
 }
 
 fn emit_tethered_call(world: ref EmitWorld, call: ref Expr) -> Type? {
-    match call {
-        Expr::Call { func, .. } => {
-            match func {
-                Expr::Variable(name, _) => {
-                    return emit_returned_by(world, world.words.resolve(name))
-                },
-                else => {},
-            }
-        },
-        else => {},
-    }
-    return null
+	match call {
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(name, _) => {
+					return emit_returned_by(world, world.words.resolve(name))
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return null
 }
 
 /// **What stands before and after a value held by `keeps`** (ADR-tether-v1
@@ -475,278 +536,404 @@ fn emit_tethered_call(world: ref EmitWorld, call: ref Expr) -> Type? {
 /// a view of it, where a miss is the compiler's fault, `hold_near` where it
 /// may be a literal; elsewhere it is found again among the keeps.
 fn emit_held_around(keeps: ref String, place: (i64, bool)?, kept: ref String) -> (String, String) {
-    let named = place ?? return ("{ use nikaia_std::tether::Hold as _; (", f").hold([{keeps}]) }}")
-    if named.1 {
-        return (f"nikaia_std::tether::Held::in_place({kept}, __place_{named.0}, ", ")")
-    }
-    return ("{ use nikaia_std::tether::Hold as _; (", f").hold_near([{keeps}], __place_{named.0}) }}")
+	let named = place ?? return ("{ use nikaia_std::tether::Hold as _; (", f").hold([{keeps}]) }}")
+	if named.1 {
+		return (f"nikaia_std::tether::Held::in_place({kept}, __place_{named.0}, ", ")")
+	}
+	return (
+		"{ use nikaia_std::tether::Hold as _; (",
+		f").hold_near([{keeps}], __place_{named.0}) }}",
+	)
 }
 
 /// **Whether a held value is an `if` the emitter checks arm by arm**
 /// (ADR-tether-v1 D15, #2848): each arm one expression, with an `else`,
 /// ending in a literal or a value.
 fn emit_held_arms_fit(value: ref Expr) -> bool {
-    return match value {
-        Expr::If { then_branch, else_branch, .. } => {
-            let other = else_branch ?? return false
-            emit_held_arm_fits(then_branch) && emit_held_arm_fits(other)
-        }
-        else => false,
-    }
+	return match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			emit_held_arm_fits(then_branch) && emit_held_arm_fits(other)
+		}
+		else => false,
+	}
 }
 
 fn emit_held_arm_fits(block: ref Block) -> bool {
-    if block.stmts.len() != 1 {
-        return false
-    }
-    let tail = ending_of(block) ?? return false
-    return match tail {
-        Expr::If { .. } => emit_held_arms_fit(tail),
-        else => true,
-    }
+	if block.stmts.len() != 1 {
+		return false
+	}
+	let tail = ending_of(block) ?? return false
+	return match tail {
+		Expr::If { .. } => emit_held_arms_fit(tail),
+		else => true,
+	}
 }
 
 impl EmitState {
-    /// **A value held by `keeps`, checked against the buffer the plan names**
-    /// (ADR-tether-v1 D12, D14, D15, #2842, #2848): plainly a view of it,
-    /// `Held::in_place`; an `if` whose arms are a plain view or a literal,
-    /// each arm on its own - the view checked, a miss the compiler's fault,
-    /// the literal held with no keep; a struct literal, each field against its
-    /// own buffer (`__hold_at`); else `hold_near`, or found again among the
-    /// keeps where the plan names no buffer. `buffers` are the keeps' buffers
-    /// in their order, empty where they are not known.
-    fn emit_held_value[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, keeps: ref String, buffers: ref Vec[i64], place: (i64, bool)?, function: ref String, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        let key = self.keep_plan_key(walk, function) ?? ""
-        let plan = self.keep_plans.get(key)
-        let parts: collections::BTreeSet[i64] = plan?.plain_parts?.clone() ?? collections::BTreeSet()
-        let fields: collections::BTreeMap[String, (i64, bool)]? = plan?.field_places?.get(node_key(value))?.clone()
-        let at = self.emit_held_fields(world, value, fields, place, buffers, false)
-        if at != null {
-            // A struct of views is written bare, so its `__hold_at` is
-            // reached (no `Cleaned` around it: `emit_held_fields`).
-            out.push("(")
-            self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-            out.push(f").__hold_at([{keeps}], {at ?? ""})")
-            return
-        }
-        let named = place ?? (-1, false)
-        if named.0 >= 0 && !named.1 && emit_held_arms_fit(value) && self.emit_held_arms_plain(world, walk, host, value, parts, depth, flow, scope) {
-            self.emit_held_arm(world, walk, out, host, value, keeps, named.0, parts, depth, flow, scope)
-            return
-        }
-        let kept = self.keep_clone(walk, function, (place ?? (-1, false)).0)
-        let (before, after) = emit_held_around(keeps, place, kept)
-        out.push(before)
-        self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-        out.push(after)
-    }
+	/// **A value held by `keeps`, checked against the buffer the plan names**
+	/// (ADR-tether-v1 D12, D14, D15, #2842, #2848): plainly a view of it,
+	/// `Held::in_place`; an `if` whose arms are a plain view or a literal,
+	/// each arm on its own - the view checked, a miss the compiler's fault,
+	/// the literal held with no keep; a struct literal, each field against its
+	/// own buffer (`__hold_at`); else `hold_near`, or found again among the
+	/// keeps where the plan names no buffer. `buffers` are the keeps' buffers
+	/// in their order, empty where they are not known.
+	fn emit_held_value[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		keeps: ref String,
+		buffers: ref Vec[i64],
+		place: (i64, bool)?,
+		function: ref String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let key = self.keep_plan_key(walk, function) ?? ""
+		let plan = self.keep_plans.get(key)
+		let parts: collections::BTreeSet[i64] = plan?.plain_parts?.clone()
+			?? collections::BTreeSet()
+		let fields: collections::BTreeMap[String, (i64, bool)]? = plan?.field_places
+			?.get(node_key(value))
+			?.clone()
+		let at = self.emit_held_fields(world, value, fields, place, buffers, false)
+		if at != null {
+			// A struct of views is written bare, so its `__hold_at` is
+			// reached (no `Cleaned` around it: `emit_held_fields`).
+			out.push("(")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(f").__hold_at([{keeps}], {at ?? ""})")
+			return
+		}
+		let named = place ?? (-1, false)
+		if named.0 >= 0
+			&& !named.1
+			&& emit_held_arms_fit(value)
+			&& self.emit_held_arms_plain(world, walk, host, value, parts, depth, flow, scope) {
+				self.emit_held_arm(
+					world,
+					walk,
+					out,
+					host,
+					value,
+					keeps,
+					named.0,
+					parts,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			}
+		let kept = self.keep_clone(walk, function, (place ?? (-1, false)).0)
+		let (before, after) = emit_held_around(keeps, place, kept)
+		out.push(before)
+		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		out.push(after)
+	}
 
-    /// **Whether every arm of a held `if` is a literal or a plain view**
-    /// (#2848), each written as it stands - a literal as static text, a view
-    /// with nothing around it (no `Some(..)` of a nullable place): only then
-    /// is each arm held on its own, the literal with no keep.
-    fn emit_held_arms_plain[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, host: ref H, value: ref Expr, parts: ref collections::BTreeSet[i64], depth: i64, flow: EmitFlow, scope: ref EmitScope) -> bool sync throws {
-        match value {
-            Expr::If { then_branch, else_branch, .. } => {
-                let other = else_branch ?? return false
-                let first = ending_of(then_branch) ?? return false
-                let second = ending_of(other) ?? return false
-                return self.emit_held_arms_plain(world, walk, host, first, parts, depth, flow, scope) && self.emit_held_arms_plain(world, walk, host, second, parts, depth, flow, scope)
-            }
-            Expr::LitStr { .. } => {
-                let mut written = EmitOut::empty()
-                self.emit_expr(world, walk, written, host, value, depth, flow, scope)
-                return written.buf.starts_with("\"") && written.buf.ends_with("\"")
-            }
-            else => {
-                if !parts.contains(node_key(value)) {
-                    return false
-                }
-                let mut written = EmitOut::empty()
-                self.emit_expr(world, walk, written, host, value, depth, flow, scope)
-                return !written.buf.starts_with("Some(")
-            }
-        }
-    }
+	/// **Whether every arm of a held `if` is a literal or a plain view**
+	/// (#2848), each written as it stands - a literal as static text, a view
+	/// with nothing around it (no `Some(..)` of a nullable place): only then
+	/// is each arm held on its own, the literal with no keep.
+	fn emit_held_arms_plain[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		value: ref Expr,
+		parts: ref collections::BTreeSet[i64],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let other = else_branch ?? return false
+				let first = ending_of(then_branch) ?? return false
+				let second = ending_of(other) ?? return false
+				return self.emit_held_arms_plain(
+					world,
+					walk,
+					host,
+					first,
+					parts,
+					depth,
+					flow,
+					scope,
+				)
+					&& self.emit_held_arms_plain(
+						world,
+						walk,
+						host,
+						second,
+						parts,
+						depth,
+						flow,
+						scope,
+					)
+			}
+			Expr::LitStr { .. } => {
+				let mut written = EmitOut::empty()
+				self.emit_expr(world, walk, written, host, value, depth, flow, scope)
+				return written.buf.starts_with("\"") && written.buf.ends_with("\"")
+			}
+			else => {
+				if !parts.contains(node_key(value)) {
+					return false
+				}
+				let mut written = EmitOut::empty()
+				self.emit_expr(world, walk, written, host, value, depth, flow, scope)
+				return !written.buf.starts_with("Some(")
+			}
+		}
+	}
 
-    /// One arm of a held `if` (#2848): a literal held with no keep, a plain
-    /// view checked against the buffer at `buffer`, anything else `hold_near`.
-    fn emit_held_arm[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, keeps: ref String, buffer: i64, parts: ref collections::BTreeSet[i64], depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
-        match value {
-            Expr::If { cond, then_branch, else_branch, .. } => {
-                let other = else_branch ?? return
-                let first = ending_of(then_branch) ?? return
-                let second = ending_of(other) ?? return
-                out.push("if ")
-                self.emit_expr(world, walk, out, host, cond, depth, flow, scope)
-                out.push(" { ")
-                self.emit_held_arm(world, walk, out, host, first, keeps, buffer, parts, depth, flow, scope)
-                out.push(" } else { ")
-                self.emit_held_arm(world, walk, out, host, second, keeps, buffer, parts, depth, flow, scope)
-                out.push(" }")
-            }
-            Expr::LitStr { .. } => {
-                out.push("nikaia_std::tether::Held::literal(")
-                self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-                out.push(")")
-            }
-            else => {
-                let (before, after) = emit_held_around(keeps, (buffer, parts.contains(node_key(value))), self.keep_clone(walk, scope.function, buffer))
-                out.push(before)
-                self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-                out.push(after)
-            }
-        }
-    }
+	/// One arm of a held `if` (#2848): a literal held with no keep, a plain
+	/// view checked against the buffer at `buffer`, anything else `hold_near`.
+	fn emit_held_arm[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		keeps: ref String,
+		buffer: i64,
+		parts: ref collections::BTreeSet[i64],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match value {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				let other = else_branch ?? return
+				let first = ending_of(then_branch) ?? return
+				let second = ending_of(other) ?? return
+				out.push("if ")
+				self.emit_expr(world, walk, out, host, cond, depth, flow, scope)
+				out.push(" { ")
+				self.emit_held_arm(
+					world,
+					walk,
+					out,
+					host,
+					first,
+					keeps,
+					buffer,
+					parts,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(" } else { ")
+				self.emit_held_arm(
+					world,
+					walk,
+					out,
+					host,
+					second,
+					keeps,
+					buffer,
+					parts,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(" }")
+			}
+			Expr::LitStr { .. } => {
+				out.push("nikaia_std::tether::Held::literal(")
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				out.push(")")
+			}
+			else => {
+				let (before, after) = emit_held_around(
+					keeps,
+					(buffer, parts.contains(node_key(value))),
+					self.keep_clone(walk, scope.function, buffer),
+				)
+				out.push(before)
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				out.push(after)
+			}
+		}
+	}
 
-    /// **Where each field of a struct literal held or packed is checked**
-    /// (ADR-tether-v1 D14, D15, #2848): `[At; fields]` in the order the struct
-    /// declares them, for its `__hold_at` / `__rebase_at` - a view field at
-    /// the place of its own buffer, `In` where it is plainly a view of it,
-    /// `Near` where it may be a literal, `Copied` for a literal; a field the
-    /// plan names no buffer for at the value's one buffer, else `Found`. The
-    /// keep is the buffer's among `buffers`, or the task's (`packed`). Null
-    /// where it is no struct literal of views or the plan names nothing.
-    fn emit_held_fields(ref self, world: ref EmitWorld, value: ref Expr, named: collections::BTreeMap[String, (i64, bool)]?, place: (i64, bool)?, buffers: ref Vec[i64], packed: bool) -> String? {
-        let name = match value {
-            Expr::StructLit { name, .. } => emit_text(world, name).clone(),
-            else => return null,
-        }
-        if named == null && place == null {
-            return null
-        }
-        let by_field = named ?? collections::BTreeMap()
-        let mut declared: Vec[FieldDef]? = null
-        for item in world.items {
-            match item.node {
-                Item::Struct { name: own, generics, fields, .. } => {
-                    if world.words.resolve(own) == name && generics.len() == 0 && self.borrowing.contains(name) {
-                        declared = fields.clone()
-                    }
-                },
-                else => {},
-            }
-        }
-        let fields = declared ?? return null
-        if self.cleaned_types.contains(name) {
-            return null
-        }
-        let mut at: Vec[String] = []
-        for field in fields {
-            if !holds_view(field.ty) && !self.names_borrowing(world, field.ty) {
-                at.push("nikaia_std::tether::At::Found")
-                continue
-            }
-            let mut named_here: (i64, bool)? = by_field.get(world.words.resolve(field.name))?.clone()
-            if named_here == null && place != null {
-                let whole = place ?? (-1, false)
-                named_here = (whole.0, false)
-            }
-            let (buffer, sure) = named_here ?? (-2, false)
-            if buffer == -1 {
-                at.push("nikaia_std::tether::At::Copied(0)")
-                continue
-            }
-            let mut keep = -1
-            if packed {
-                keep = 0
-            } else {
-                for k in 0..<buffers.len() {
-                    if keep < 0 && buffers[k] == buffer {
-                        keep = k
-                    }
-                }
-            }
-            if buffer < 0 || keep < 0 {
-                at.push("nikaia_std::tether::At::Found")
-            } else if sure {
-                at.push(f"nikaia_std::tether::At::In({keep}, __place_{buffer})")
-            } else {
-                at.push(f"nikaia_std::tether::At::Near({keep}, __place_{buffer})")
-            }
-        }
-        let joined = at.join(", ")
-        return f"[{joined}]"
-    }
+	/// **Where each field of a struct literal held or packed is checked**
+	/// (ADR-tether-v1 D14, D15, #2848): `[At; fields]` in the order the struct
+	/// declares them, for its `__hold_at` / `__rebase_at` - a view field at
+	/// the place of its own buffer, `In` where it is plainly a view of it,
+	/// `Near` where it may be a literal, `Copied` for a literal; a field the
+	/// plan names no buffer for at the value's one buffer, else `Found`. The
+	/// keep is the buffer's among `buffers`, or the task's (`packed`). Null
+	/// where it is no struct literal of views or the plan names nothing.
+	fn emit_held_fields(
+		ref self,
+		world: ref EmitWorld,
+		value: ref Expr,
+		named: collections::BTreeMap[String, (i64, bool)]?,
+		place: (i64, bool)?,
+		buffers: ref Vec[i64],
+		packed: bool,
+	) -> String? {
+		let name = match value {
+			Expr::StructLit { name, .. } => emit_text(world, name).clone(),
+			else => return null,
+		}
+		if named == null && place == null {
+			return null
+		}
+		let by_field = named ?? collections::BTreeMap()
+		let mut declared: Vec[FieldDef]? = null
+		for item in world.items {
+			match item.node {
+				Item::Struct { name: own, generics, fields, .. } => {
+					if world.words.resolve(own) == name
+						&& generics.len() == 0
+						&& self.borrowing.contains(name) {
+							declared = fields.clone()
+						}
+				},
+				else => {},
+			}
+		}
+		let fields = declared ?? return null
+		if self.cleaned_types.contains(name) {
+			return null
+		}
+		let mut at: Vec[String] = []
+		for field in fields {
+			if !holds_view(field.ty) && !self.names_borrowing(world, field.ty) {
+				at.push("nikaia_std::tether::At::Found")
+				continue
+			}
+			let mut named_here: (i64, bool)? = by_field
+				.get(world.words.resolve(field.name))
+				?.clone()
+			if named_here == null && place != null {
+				let whole = place ?? (-1, false)
+				named_here = (whole.0, false)
+			}
+			let (buffer, sure) = named_here ?? (-2, false)
+			if buffer == -1 {
+				at.push("nikaia_std::tether::At::Copied(0)")
+				continue
+			}
+			let mut keep = -1
+			if packed {
+				keep = 0
+			} else {
+				for k in 0..<buffers.len() {
+					if keep < 0 && buffers[k] == buffer {
+						keep = k
+					}
+				}
+			}
+			if buffer < 0 || keep < 0 {
+				at.push("nikaia_std::tether::At::Found")
+			} else if sure {
+				at.push(f"nikaia_std::tether::At::In({keep}, __place_{buffer})")
+			} else {
+				at.push(f"nikaia_std::tether::At::Near({keep}, __place_{buffer})")
+			}
+		}
+		let joined = at.join(", ")
+		return f"[{joined}]"
+	}
 
-    /// **How many fields of the struct `name` hold a view** (#2905): where
-    /// one alone does, a field overwritten leaves no other field a handle
-    /// to keep.
-    fn emit_held_view_fields(ref self, world: ref EmitWorld, name: ref String) -> i64 {
-        let mut count = 0
-        for item in world.items {
-            match item.node {
-                Item::Struct { name: own, fields, .. } => {
-                    if world.words.resolve(own) == name {
-                        for field in fields {
-                            if holds_view(field.ty) || self.names_borrowing(world, field.ty) {
-                                count += 1
-                            }
-                        }
-                    }
-                },
-                else => {},
-            }
-        }
-        return count
-    }
+	/// **How many fields of the struct `name` hold a view** (#2905): where
+	/// one alone does, a field overwritten leaves no other field a handle
+	/// to keep.
+	fn emit_held_view_fields(ref self, world: ref EmitWorld, name: ref String) -> i64 {
+		let mut count = 0
+		for item in world.items {
+			match item.node {
+				Item::Struct { name: own, fields, .. } => {
+					if world.words.resolve(own) == name {
+						for field in fields {
+							if holds_view(field.ty) || self.names_borrowing(world, field.ty) {
+								count += 1
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		return count
+	}
 
-    /// **Where each field of a held struct is checked when one field of it is
-    /// overwritten** (ADR-tether-v1 D12, #2878): `[At; fields]` for its
-    /// `__rebase_at` in `Holding::within`, the field written at the place of
-    /// the buffer the plan names for the value (`In` where it is plainly a
-    /// view of it, else `Near`), every other field `Found` among the new keeps
-    /// and the element's own, so it keeps the handle it had (#2905). Null
-    /// where `name` is no struct of views the file declares without type
-    /// parameters.
-    fn emit_held_field_at(ref self, world: ref EmitWorld, name: ref String, written: ref String, place: (i64, bool)?, buffers: ref Vec[i64]) -> String? {
-        let mut declared: Vec[FieldDef]? = null
-        for item in world.items {
-            match item.node {
-                Item::Struct { name: own, generics, fields, .. } => {
-                    if world.words.resolve(own) == name && generics.len() == 0 && self.borrowing.contains(name) {
-                        declared = fields.clone()
-                    }
-                },
-                else => {},
-            }
-        }
-        let fields = declared ?? return null
-        let (buffer, sure) = place ?? (-2, false)
-        let mut keep = -1
-        for k in 0..<buffers.len() {
-            if keep < 0 && buffers[k] == buffer {
-                keep = k
-            }
-        }
-        let mut at: Vec[String] = []
-        for field in fields {
-            if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 {
-                at.push("nikaia_std::tether::At::Found")
-            } else if sure {
-                at.push(f"nikaia_std::tether::At::In({keep}, __place_{buffer})")
-            } else {
-                at.push(f"nikaia_std::tether::At::Near({keep}, __place_{buffer})")
-            }
-        }
-        let joined = at.join(", ")
-        return f"[{joined}]"
-    }
+	/// **Where each field of a held struct is checked when one field of it is
+	/// overwritten** (ADR-tether-v1 D12, #2878): `[At; fields]` for its
+	/// `__rebase_at` in `Holding::within`, the field written at the place of
+	/// the buffer the plan names for the value (`In` where it is plainly a
+	/// view of it, else `Near`), every other field `Found` among the new keeps
+	/// and the element's own, so it keeps the handle it had (#2905). Null
+	/// where `name` is no struct of views the file declares without type
+	/// parameters.
+	fn emit_held_field_at(
+		ref self,
+		world: ref EmitWorld,
+		name: ref String,
+		written: ref String,
+		place: (i64, bool)?,
+		buffers: ref Vec[i64],
+	) -> String? {
+		let mut declared: Vec[FieldDef]? = null
+		for item in world.items {
+			match item.node {
+				Item::Struct { name: own, generics, fields, .. } => {
+					if world.words.resolve(own) == name
+						&& generics.len() == 0
+						&& self.borrowing.contains(name) {
+							declared = fields.clone()
+						}
+				},
+				else => {},
+			}
+		}
+		let fields = declared ?? return null
+		let (buffer, sure) = place ?? (-2, false)
+		let mut keep = -1
+		for k in 0..<buffers.len() {
+			if keep < 0 && buffers[k] == buffer {
+				keep = k
+			}
+		}
+		let mut at: Vec[String] = []
+		for field in fields {
+			if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 {
+				at.push("nikaia_std::tether::At::Found")
+			} else if sure {
+				at.push(f"nikaia_std::tether::At::In({keep}, __place_{buffer})")
+			} else {
+				at.push(f"nikaia_std::tether::At::Near({keep}, __place_{buffer})")
+			}
+		}
+		let joined = at.join(", ")
+		return f"[{joined}]"
+	}
 }
 
 /// The receiver `value` receives on: `rx.recv()`, alone or before a `??`.
 fn emit_keeps_received_on(world: ref EmitWorld, value: ref Expr) -> String? {
-    match value {
-        Expr::Coalesce { value, .. } => return emit_keeps_received_on(world, value),
-        Expr::MethodCall { receiver, method, args, .. } => {
-            if emit_text(world, method) != "recv" || args.len() != 0 {
-                return null
-            }
-            return match receiver {
-                Expr::Variable(name, _) => emit_text(world, name).clone(),
-                else => null,
-            }
-        },
-        else => return null,
-    }
+	match value {
+		Expr::Coalesce { value, .. } => return emit_keeps_received_on(world, value),
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if emit_text(world, method) != "recv" || args.len() != 0 {
+				return null
+			}
+			return match receiver {
+				Expr::Variable(name, _) => emit_text(world, name).clone(),
+				else => null,
+			}
+		},
+		else => return null,
+	}
 }

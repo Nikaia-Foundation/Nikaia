@@ -40,55 +40,55 @@ pub comptime PROVE_RUN_ROUNDS: i64 = 4
 
 /// **What running a call for a claim came to** (ADR-359 D11, D12).
 pub enum ProveClaimRun {
-    /// The value it handed back.
-    Value(i64),
-    /// Why it was not run: the claim stays a check, and `--asserts` says this.
-    NotRun(String),
-    /// It ran and stopped, in the words the program would print.
-    Stopped(String),
+	/// The value it handed back.
+	Value(i64),
+	/// Why it was not run: the claim stays a check, and `--asserts` says this.
+	NotRun(String),
+	/// It ran and stopped, in the words the program would print.
+	Stopped(String),
 }
 
 /// **What the build computed for each integer `comptime`** (ADR-359 D7): an
 /// item's by its name, one inside a body by its statement's start.
 pub struct ProveComptimes {
-    pub by_name: collections::BTreeMap[String, i64],
-    pub at: collections::BTreeMap[i64, i64],
-    /// The checker's `whole_lets`: each `let` without a written type whose
-    /// value is a whole number, by its statement's start, with the type
-    /// (#1358).
-    pub whole_lets: collections::BTreeMap[i64, String],
-    /// The checker's `method_callees`: the ledger entry each method call
-    /// resolved to, by its receiver's node (#1446).
-    pub method_callees: collections::BTreeMap[i64, String],
-    /// The checker's `field_owners`: the struct each field is read from, by
-    /// its base's node (#1573).
-    pub field_owners: collections::BTreeMap[i64, String],
-    /// The checker's `outside`: what carries outside data (#1573).
-    pub outside: ProverOutside,
-    /// The checker's `zero_divisors`: each divisor `NK1118` refused, by its
-    /// node (#1566).
-    pub zero_divisors: collections::BTreeSet[i64],
-    /// The checker's `arithmetic`: the type of each `+`, `-` and `*`, by its
-    /// operator's start (ADR-prover-refusals-v1 D1).
-    pub arithmetic: collections::BTreeMap[i64, String],
-    /// The checker's `divisions`: the type of each `/` and `%` whose divisor
-    /// is not a literal, by its operator's start (ADR-prover-refusals-v1 D12).
-    pub divisions: collections::BTreeMap[i64, String],
-    /// The checker's `unfit_numbers`: each statement `NK1116` refused a
-    /// folded number at, by its start.
-    pub unfit_numbers: collections::BTreeSet[i64],
-    /// The checker's `map_indices`: the base of each index that reads a
-    /// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
-    pub map_indices: collections::BTreeSet[i64],
+	pub by_name: collections::BTreeMap[String, i64],
+	pub at: collections::BTreeMap[i64, i64],
+	/// The checker's `whole_lets`: each `let` without a written type whose
+	/// value is a whole number, by its statement's start, with the type
+	/// (#1358).
+	pub whole_lets: collections::BTreeMap[i64, String],
+	/// The checker's `method_callees`: the ledger entry each method call
+	/// resolved to, by its receiver's node (#1446).
+	pub method_callees: collections::BTreeMap[i64, String],
+	/// The checker's `field_owners`: the struct each field is read from, by
+	/// its base's node (#1573).
+	pub field_owners: collections::BTreeMap[i64, String],
+	/// The checker's `outside`: what carries outside data (#1573).
+	pub outside: ProverOutside,
+	/// The checker's `zero_divisors`: each divisor `NK1118` refused, by its
+	/// node (#1566).
+	pub zero_divisors: collections::BTreeSet[i64],
+	/// The checker's `arithmetic`: the type of each `+`, `-` and `*`, by its
+	/// operator's start (ADR-prover-refusals-v1 D1).
+	pub arithmetic: collections::BTreeMap[i64, String],
+	/// The checker's `divisions`: the type of each `/` and `%` whose divisor
+	/// is not a literal, by its operator's start (ADR-prover-refusals-v1 D12).
+	pub divisions: collections::BTreeMap[i64, String],
+	/// The checker's `unfit_numbers`: each statement `NK1116` refused a
+	/// folded number at, by its start.
+	pub unfit_numbers: collections::BTreeSet[i64],
+	/// The checker's `map_indices`: the base of each index that reads a
+	/// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
+	pub map_indices: collections::BTreeSet[i64],
 }
 
 /// What the walk and its passes made.
 pub struct ProveWalked {
-    pub walk: ProverWalk,
-    pub answers: ProverAnswers,
-    /// **Each function's result summary, as the bounds walk asks it**
-    /// (ADR-359 D14, #1904), by the ledger's key: `prove_summaries`.
-    pub summaries: collections::BTreeMap[String, Ensured],
+	pub walk: ProverWalk,
+	pub answers: ProverAnswers,
+	/// **Each function's result summary, as the bounds walk asks it**
+	/// (ADR-359 D14, #1904), by the ledger's key: `prove_summaries`.
+	pub summaries: collections::BTreeMap[String, Ensured],
 }
 
 /// Read off the checker's `comptime_values` (the type below and the literal,
@@ -96,30 +96,55 @@ pub struct ProveWalked {
 /// number and whose literal an `i64` holds; its `whole_lets`,
 /// `method_callees`, `zero_divisors`, `arithmetic`, `divisions`, `unfit_numbers` and `map_indices`, as
 /// they are.
-pub fn prove_comptimes_of(program: ref Program, words: ref winnow_grammar::InternerContext, values: ref collections::BTreeMap[i64, (String, String)], whole_lets: ref collections::BTreeMap[i64, String], method_callees: ref collections::BTreeMap[i64, String], field_owners: ref collections::BTreeMap[i64, String], outside: ref ProverOutside, zero_divisors: ref collections::BTreeSet[i64], arithmetic: ref collections::BTreeMap[i64, String], divisions: ref collections::BTreeMap[i64, String], unfit_numbers: ref collections::BTreeSet[i64], map_indices: ref collections::BTreeSet[i64]) -> ProveComptimes {
-    let mut found = ProveComptimes { by_name: collections::BTreeMap(), at: collections::BTreeMap(), whole_lets: whole_lets.clone(), method_callees: method_callees.clone(), field_owners: field_owners.clone(), outside: outside.clone(), zero_divisors: zero_divisors.clone(), arithmetic: arithmetic.clone(), divisions: divisions.clone(), unfit_numbers: unfit_numbers.clone(), map_indices: map_indices.clone() }
-    for (at, (below, written)) in values {
-        if !prove_whole(below) {
-            continue
-        }
-        let value = text::parse_i64(written.trim().replace("_", "")) ?? continue
-        found.at.insert(at, value)
-    }
-    for item in program.items {
-        match item.node {
-            Item::Comptime { name, .. } => {
-                let value = found.at.remove(item.span.start as i64) ?? continue
-                found.by_name.insert(words.resolve(name).clone(), value)
-            }
-            else => {}
-        }
-    }
-    return found
+pub fn prove_comptimes_of(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	values: ref collections::BTreeMap[i64, (String, String)],
+	whole_lets: ref collections::BTreeMap[i64, String],
+	method_callees: ref collections::BTreeMap[i64, String],
+	field_owners: ref collections::BTreeMap[i64, String],
+	outside: ref ProverOutside,
+	zero_divisors: ref collections::BTreeSet[i64],
+	arithmetic: ref collections::BTreeMap[i64, String],
+	divisions: ref collections::BTreeMap[i64, String],
+	unfit_numbers: ref collections::BTreeSet[i64],
+	map_indices: ref collections::BTreeSet[i64],
+) -> ProveComptimes {
+	let mut found = ProveComptimes {
+		by_name: collections::BTreeMap(),
+		at: collections::BTreeMap(),
+		whole_lets: whole_lets.clone(),
+		method_callees: method_callees.clone(),
+		field_owners: field_owners.clone(),
+		outside: outside.clone(),
+		zero_divisors: zero_divisors.clone(),
+		arithmetic: arithmetic.clone(),
+		divisions: divisions.clone(),
+		unfit_numbers: unfit_numbers.clone(),
+		map_indices: map_indices.clone(),
+	}
+	for (at, (below, written)) in values {
+		if !prove_whole(below) {
+			continue
+		}
+		let value = text::parse_i64(written.trim().replace("_", "")) ?? continue
+		found.at.insert(at, value)
+	}
+	for item in program.items {
+		match item.node {
+			Item::Comptime { name, .. } => {
+				let value = found.at.remove(item.span.start as i64) ?? continue
+				found.by_name.insert(words.resolve(name).clone(), value)
+			}
+			else => {}
+		}
+	}
+	return found
 }
 
 /// Whether a type below is a whole number.
 fn prove_whole(below: String) -> bool {
-    return ["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize"].contains(below)
+	return ["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize"].contains(below)
 }
 
 /// **Prove every `assert` of the program.** `claims` are the checker's: a
@@ -134,95 +159,196 @@ fn prove_whole(below: String) -> bool {
 /// book is the thread's, so the adapter asks it (`asked_so_far`,
 /// `invariants_here`, `ask_again_from`, `record`). `searched` counts each
 /// walk's invariants, `counted` each round's extra queries.
-pub fn prove_rounds(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref ProveComptimes, run: (fn(ref Expr, ref String, ref Vec[i64]) -> ProveClaimRun sync)?, asked_so_far: fn() -> ProofsSoFar sync, invariants_here: fn() -> collections::BTreeMap[i64, String] sync, ask_again_from: fn(ref ProofsSoFar) sync, record: fn(ref collections::BTreeMap[i64, String]) sync, searched: fn(ref ProverState) sync, counted: fn(ref ProverState) sync, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) -> ProveWalked sync {
-    let mut pinned = comptimes.by_name.clone()
-    let mut not_run: collections::BTreeMap[String, String] = collections::BTreeMap()
-    let mut stopped: collections::BTreeMap[String, String] = collections::BTreeMap()
-    // **Once per call and its arguments** (D13): two calls of `f(2)` are one
-    // run.
-    let mut answered: collections::BTreeMap[(String, Vec[i64]), ProveClaimRun] = collections::BTreeMap()
-    // **What a body's tree gives the raw-sink judging** (`MutPlan`) does not
-    // change between walks: each walk starts from the plans the last one made.
-    let mut plans: Vec[MutPlan] = []
-    let mut round = 0
-    while true {
-        let before = asked_so_far()
-        let mut recorded = invariants_here()
-        let mut walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded, plans), ask, model, escape, holes_of, unaliased, written_of, condition)
-        plans = walked.walk.state.mut_plans
-        walked.walk.state.mut_plans = []
-        searched(walked.walk.state)
-        for _ in 0..<2 {
-            if walked.walk.state.loops_used == recorded {
-                break
-            }
-            ask_again_from(before)
-            recorded = walked.walk.state.loops_used.clone()
-            walked = prove_walked(program, words, own, library, claims, prove_state(pinned, comptimes, not_run, stopped, recorded, plans), ask, model, escape, holes_of, unaliased, written_of, condition)
-            plans = walked.walk.state.mut_plans
-            walked.walk.state.mut_plans = []
-            searched(walked.walk.state)
-        }
-        record(walked.walk.state.loops_used)
-        counted(walked.walk.state)
-        round += 1
-        let wanted: Vec[String] = walked.walk.state.wanted.iter().filter(fn(call) { !pinned.contains_key(call) && !not_run.contains_key(call) && !stopped.contains_key(call) }).map(fn(call) { call.clone() }).collect()
-        if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run == null {
-            walked.summaries = prove_summaries(walked.walk, program, words)
-            return walked
-        }
-        for call in wanted {
-            let site = walked.walk.state.call_sites.get(call) ?? continue
-            let called = walked.walk.state.call_args.get(call) ?? continue
-            let (callee, args) = called
-            let key = (callee.clone(), args.clone())
-            let came = match answered.get(key) {
-                null => {
-                    let fresh = run(site, callee, args)
-                    answered.insert(key, fresh.clone())
-                    fresh
-                }
-                known => known.clone(),
-            }
-            match came {
-                ProveClaimRun::Value(value) => pinned.insert(call.clone(), value),
-                ProveClaimRun::NotRun(why) => not_run.insert(call.clone(), why),
-                ProveClaimRun::Stopped(said) => stopped.insert(call.clone(), said),
-            }
-        }
-    }
+pub fn prove_rounds(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	comptimes: ref ProveComptimes,
+	run: (fn(ref Expr, ref String, ref Vec[i64]) -> ProveClaimRun sync)?,
+	asked_so_far: fn() -> ProofsSoFar sync,
+	invariants_here: fn() -> collections::BTreeMap[i64, String] sync,
+	ask_again_from: fn(ref ProofsSoFar) sync,
+	record: fn(ref collections::BTreeMap[i64, String]) sync,
+	searched: fn(ref ProverState) sync,
+	counted: fn(ref ProverState) sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+	escape: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+	written_of: fn(ref Expr) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) -> ProveWalked sync {
+	let mut pinned = comptimes.by_name.clone()
+	let mut not_run: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut stopped: collections::BTreeMap[String, String] = collections::BTreeMap()
+	// **Once per call and its arguments** (D13): two calls of `f(2)` are one
+	// run.
+	let mut answered: collections::BTreeMap[(String, Vec[i64]), ProveClaimRun] = collections::BTreeMap()
+	// **What a body's tree gives the raw-sink judging** (`MutPlan`) does not
+	// change between walks: each walk starts from the plans the last one made.
+	let mut plans: Vec[MutPlan] = []
+	let mut round = 0
+	while true {
+		let before = asked_so_far()
+		let mut recorded = invariants_here()
+		let mut walked = prove_walked(
+			program,
+			words,
+			own,
+			library,
+			claims,
+			prove_state(pinned, comptimes, not_run, stopped, recorded, plans),
+			ask,
+			model,
+			escape,
+			holes_of,
+			unaliased,
+			written_of,
+			condition,
+		)
+		plans = walked.walk.state.mut_plans
+		walked.walk.state.mut_plans = []
+		searched(walked.walk.state)
+		for _ in 0..<2 {
+			if walked.walk.state.loops_used == recorded {
+				break
+			}
+			ask_again_from(before)
+			recorded = walked.walk.state.loops_used.clone()
+			walked = prove_walked(
+				program,
+				words,
+				own,
+				library,
+				claims,
+				prove_state(pinned, comptimes, not_run, stopped, recorded, plans),
+				ask,
+				model,
+				escape,
+				holes_of,
+				unaliased,
+				written_of,
+				condition,
+			)
+			plans = walked.walk.state.mut_plans
+			walked.walk.state.mut_plans = []
+			searched(walked.walk.state)
+		}
+		record(walked.walk.state.loops_used)
+		counted(walked.walk.state)
+		round += 1
+		let wanted: Vec[String] = walked.walk.state.wanted.iter().filter(fn(call) {
+			!pinned.contains_key(call) && !not_run.contains_key(call) && !stopped.contains_key(call)
+		}).map(fn(call) {
+			call.clone()
+		}).collect()
+		if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run == null {
+			walked.summaries = prove_summaries(walked.walk, program, words)
+			return walked
+		}
+		for call in wanted {
+			let site = walked.walk.state.call_sites.get(call) ?? continue
+			let called = walked.walk.state.call_args.get(call) ?? continue
+			let (callee, args) = called
+			let key = (callee.clone(), args.clone())
+			let came = match answered.get(key) {
+				null => {
+					let fresh = run(site, callee, args)
+					answered.insert(key, fresh.clone())
+					fresh
+				}
+				known => known.clone(),
+			}
+			match came {
+				ProveClaimRun::Value(value) => pinned.insert(call.clone(), value),
+				ProveClaimRun::NotRun(why) => not_run.insert(call.clone(), why),
+				ProveClaimRun::Stopped(said) => stopped.insert(call.clone(), said),
+			}
+		}
+	}
 }
 
 /// The state a walk starts from: what the runs came to, and the invariants
 /// to check without a search.
-fn prove_state(pinned: ref collections::BTreeMap[String, i64], comptimes: ref ProveComptimes, not_run: ref collections::BTreeMap[String, String], stopped: ref collections::BTreeMap[String, String], recorded: ref collections::BTreeMap[i64, String], mut plans: Vec[MutPlan]) -> ProverState {
-    let mut state = ProverState::fresh()
-    state.mut_plans = plans.drain().collect()
-    state.pinned = pinned.clone()
-    state.comptime_at = comptimes.at.clone()
-    state.whole_lets = comptimes.whole_lets.clone()
-    state.method_callees = comptimes.method_callees.clone()
-    state.zero_divisors = comptimes.zero_divisors.clone()
-    state.field_owners = comptimes.field_owners.clone()
-    state.outside = comptimes.outside.clone()
-    state.arithmetic = comptimes.arithmetic.clone()
-    state.divisions = comptimes.divisions.clone()
-    state.unfit_numbers = comptimes.unfit_numbers.clone()
-    state.map_indices = comptimes.map_indices.clone()
-    state.not_run = not_run.clone()
-    state.stopped = stopped.clone()
-    state.loops_recorded = recorded.clone()
-    return state
+fn prove_state(
+	pinned: ref collections::BTreeMap[String, i64],
+	comptimes: ref ProveComptimes,
+	not_run: ref collections::BTreeMap[String, String],
+	stopped: ref collections::BTreeMap[String, String],
+	recorded: ref collections::BTreeMap[i64, String],
+	mut plans: Vec[MutPlan],
+) -> ProverState {
+	let mut state = ProverState::fresh()
+	state.mut_plans = plans.drain().collect()
+	state.pinned = pinned.clone()
+	state.comptime_at = comptimes.at.clone()
+	state.whole_lets = comptimes.whole_lets.clone()
+	state.method_callees = comptimes.method_callees.clone()
+	state.zero_divisors = comptimes.zero_divisors.clone()
+	state.field_owners = comptimes.field_owners.clone()
+	state.outside = comptimes.outside.clone()
+	state.arithmetic = comptimes.arithmetic.clone()
+	state.divisions = comptimes.divisions.clone()
+	state.unfit_numbers = comptimes.unfit_numbers.clone()
+	state.map_indices = comptimes.map_indices.clone()
+	state.not_run = not_run.clone()
+	state.stopped = stopped.clone()
+	state.loops_recorded = recorded.clone()
+	return state
 }
 
 /// **The passes, and what they make** (`prover_passes.nika`): the walk
 /// repeated until the preconditions, then the postconditions, stop changing
 /// (ADR-269 D15, D17); the checked entries (D20), what the ledger publishes
 /// (D18), and how a claim no walk reached is held.
-fn prove_walked(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, claims: ref collections::BTreeSet[(i64, i64)], state: ProverState, ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync, escape: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, unaliased: fn(ref String) -> String sync, written_of: fn(ref Expr) -> String sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) -> ProveWalked sync {
-    let mut walk = ProverWalk { state: state, arena: logic::TermArena::empty(), held: collections::BTreeMap(), reaches: collections::BTreeMap(), findings: [], claims: claims.clone(), std_claims: collections::BTreeMap(), outside: collections::BTreeMap(), raw_paths: collections::BTreeMap(), raw_sites: [], raw_calls: [], raw_relays: [], leaving: ProverLeaving::of(program, own, words) }
-    let answers = prover_passes(walk, program, words, own, library, ask, model, escape, holes_of, unaliased, written_of, condition)
-    return ProveWalked { walk: walk, answers: answers, summaries: collections::BTreeMap() }
+fn prove_walked(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	state: ProverState,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+	escape: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+	written_of: fn(ref Expr) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) -> ProveWalked sync {
+	let mut walk = ProverWalk {
+		state: state,
+		arena: logic::TermArena::empty(),
+		held: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+		findings: [],
+		claims: claims.clone(),
+		std_claims: collections::BTreeMap(),
+		outside: collections::BTreeMap(),
+		raw_paths: collections::BTreeMap(),
+		raw_sites: [],
+		raw_calls: [],
+		raw_relays: [],
+		leaving: ProverLeaving::of(program, own, words),
+	}
+	let answers = prover_passes(
+		walk,
+		program,
+		words,
+		own,
+		library,
+		ask,
+		model,
+		escape,
+		holes_of,
+		unaliased,
+		written_of,
+		condition,
+	)
+	return ProveWalked { walk: walk, answers: answers, summaries: collections::BTreeMap() }
 }
 
 /// **The result summaries, as a callee's ledger entry is read** (ADR-359
@@ -233,76 +359,99 @@ fn prove_walked(program: ref Program, words: ref winnow_grammar::InternerContext
 /// about what a function hands back; a function without a summary (a trait's
 /// method, one whose every exit is unreadable) and one with options add
 /// nothing.
-fn prove_summaries(walk: ref ProverWalk, program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, Ensured] {
-    let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
-    for (key, exits) in walk.state.summaries {
-        let function = prover_summed_function(program, words, key) ?? continue
-        if !function.options.is_empty() || exits.is_empty() {
-            continue
-        }
-        let mut chars: Vec[bool] = []
-        for _ in function.params {
-            chars.push(false)
-        }
-        let mut conditions: Vec[Vec[logic::SolverTerm]] = []
-        for exit in exits {
-            conditions.push(walk.arena.nodes_of(exit.term))
-        }
-        out.insert(key.clone(), Ensured { params: function.params.clone(), chars: chars, options: [], conditions: conditions })
-    }
-    return out
+fn prove_summaries(
+	walk: ref ProverWalk,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Ensured] {
+	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
+	for (key, exits) in walk.state.summaries {
+		let function = prover_summed_function(program, words, key) ?? continue
+		if !function.options.is_empty() || exits.is_empty() {
+			continue
+		}
+		let mut chars: Vec[bool] = []
+		for _ in function.params {
+			chars.push(false)
+		}
+		let mut conditions: Vec[Vec[logic::SolverTerm]] = []
+		for exit in exits {
+			conditions.push(walk.arena.nodes_of(exit.term))
+		}
+		out.insert(
+			key.clone(),
+			Ensured {
+				params: function.params.clone(),
+				chars: chars,
+				options: [],
+				conditions: conditions,
+			},
+		)
+	}
+	return out
 }
 
 /// What the book says to a question, as `prover_solver` reads it.
 pub fn prove_answer(asked: ProofsAsked) -> SolverAnswer {
-    return match asked {
-        ProofsAsked::Proved => SolverAnswer::Proved,
-        ProofsAsked::Rejected(why) => SolverAnswer::Rejected(why),
-        else => SolverAnswer::NotProved,
-    }
+	return match asked {
+		ProofsAsked::Proved => SolverAnswer::Proved,
+		ProofsAsked::Rejected(why) => SolverAnswer::Rejected(why),
+		else => SolverAnswer::NotProved,
+	}
 }
 
 /// A checked model of `facts` and `goal`'s negation, from what the book said
 /// to them (`asked`): the values it gives (#1092).
-pub fn prove_model(held: ref logic::TermArena, facts: ref Vec[i64], goal: i64, asked: ProofsAsked) -> collections::BTreeMap[String, i64]? {
-    let model = match asked {
-        ProofsAsked::Refuted(model) => model
-        else => {
-            return null
-        },
-    }
-    return (if logic::lg_verify_model(held, facts, goal, model) { model.values } else { null })
+pub fn prove_model(
+	held: ref logic::TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	asked: ProofsAsked,
+) -> collections::BTreeMap[String, i64]? {
+	let model = match asked {
+		ProofsAsked::Refuted(model) => model
+		else => {
+			return null
+		},
+	}
+	return (if logic::lg_verify_model(held, facts, goal, model) { model.values } else { null })
 }
 
 /// Whether the conditions `from` imply every one of `to`, by the reference
 /// solver with a checked certificate; `false` where it cannot show it, or a
 /// condition does not read back (`condition` gives no nodes).
-pub fn prove_implies(from: ref Vec[String], to: ref Vec[String], names: ref collections::BTreeSet[String], ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync, condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync) -> bool {
-    if to.iter().all(fn(c) { from.contains(c) }) {
-        return true
-    }
-    let mut arena = logic::TermArena::empty()
-    let mut facts: Vec[i64] = []
-    for c in from {
-        let nodes = condition(c, names)
-        if nodes.is_empty() {
-            return false
-        }
-        facts.push(arena.adopt(nodes))
-    }
-    let mut goals: Vec[i64] = []
-    for c in to {
-        let nodes = condition(c, names)
-        if nodes.is_empty() {
-            return false
-        }
-        goals.push(arena.adopt(nodes))
-    }
-    let goal = arena.and(goals)
-    return match ask(arena, facts, goal) {
-        SolverAnswer::Proved => true,
-        else => false,
-    }
+pub fn prove_implies(
+	from: ref Vec[String],
+	to: ref Vec[String],
+	names: ref collections::BTreeSet[String],
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) -> bool {
+	if to.iter().all(fn(c) { from.contains(c) }) {
+		return true
+	}
+	let mut arena = logic::TermArena::empty()
+	let mut facts: Vec[i64] = []
+	for c in from {
+		let nodes = condition(c, names)
+		if nodes.is_empty() {
+			return false
+		}
+		facts.push(arena.adopt(nodes))
+	}
+	let mut goals: Vec[i64] = []
+	for c in to {
+		let nodes = condition(c, names)
+		if nodes.is_empty() {
+			return false
+		}
+		goals.push(arena.adopt(nodes))
+	}
+	let goal = arena.and(goals)
+	return match ask(arena, facts, goal) {
+		SolverAnswer::Proved => true,
+		else => false,
+	}
 }
 
 /// **The ledger with what the prover published of each function** (ADR-269
@@ -310,22 +459,25 @@ pub fn prove_implies(from: ref Vec[String], to: ref Vec[String], names: ref coll
 /// bounds walk, as a described callee's are (ADR-314 D3), and its
 /// preconditions goals at a call. The ledger file gets them only after the
 /// program is lowered.
-pub fn prove_with_published(own: ref Ledger, published: ref collections::BTreeMap[String, Published]) -> Ledger {
-    let mut ledger = own.clone()
-    for (key, found) in published {
-        let mut contract = ledger.functions.get(key) ?? continue
-        for ensured in found.ensures {
-            contract.ensures.push(ensured.clone())
-        }
-        // Its preconditions, which the bounds walk proves at a method's call
-        // that the prover does not see prove them (ADR-269 D20).
-        for required in found.requires {
-            if !contract.requires.contains(required) {
-                contract.requires.push(required.clone())
-            }
-        }
-    }
-    return ledger
+pub fn prove_with_published(
+	own: ref Ledger,
+	published: ref collections::BTreeMap[String, Published],
+) -> Ledger {
+	let mut ledger = own.clone()
+	for (key, found) in published {
+		let mut contract = ledger.functions.get(key) ?? continue
+		for ensured in found.ensures {
+			contract.ensures.push(ensured.clone())
+		}
+		// Its preconditions, which the bounds walk proves at a method's call
+		// that the prover does not see prove them (ADR-269 D20).
+		for required in found.requires {
+			if !contract.requires.contains(required) {
+				contract.requires.push(required.clone())
+			}
+		}
+	}
+	return ledger
 }
 
 /// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573): the
@@ -334,37 +486,49 @@ pub fn prove_with_published(own: ref Ledger, published: ref collections::BTreeMa
 /// as many rounds as items settle it. A function of a dependency whose
 /// ledger entry in `own` says `provenance = "untrusted"` hands back outside
 /// data too, its source named by its key.
-pub fn prove_outside(program: ref Program, words: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, method_callees: ref collections::BTreeMap[i64, String], field_owners: ref collections::BTreeMap[i64, String], holes_of: fn(ref Expr) -> Vec[Expr] sync) -> ProverOutside {
-    let mut state = ProverState::fresh()
-    state.method_callees = method_callees.clone()
-    state.field_owners = field_owners.clone()
-    // Which functions hand back proved values only does not depend on what is
-    // outside, so a first read settles it before the rounds that add.
-    let first = prover_outside(program, words, own, library, state, holes_of)
-    state.outside.returning = first.returning
-    state.outside.valued = first.valued
-    state.outside.leads = first.leads
-    // Which functions hand back the proof of `process::is_operand` grows from
-    // none: a call proves the start of a value once the round before proved
-    // the callee's result (ADR-raw-sinks-1 D18 item 2), so the rounds go on
-    // until that set is settled too, and a function never proves itself.
-    state.outside.operand_valued = first.operand_valued
-    state.outside.starts = first.starts
-    state.outside.unstarted = first.unstarted
-    let bound = program.items.len() + 2
-    for _ in 0..<bound {
-        let found = prover_outside(program, words, own, library, state, holes_of)
-        let settled = found.results.len() == state.outside.results.len() && found.fields.len() == state.outside.fields.len() && found.operand_valued.len() == state.outside.operand_valued.len() && found.starts == state.outside.starts && found.unstarted == state.outside.unstarted
-        state.outside = found
-        if settled {
-            break
-        }
-    }
-    for (key, contract) in own.functions {
-        let provenance = contract.provenance ?? continue
-        if provenance == Provenance::Untrusted && !state.outside.results.contains_key(key) {
-            state.outside.results.insert(key.clone(), key.clone())
-        }
-    }
-    return state.outside
+pub fn prove_outside(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	method_callees: ref collections::BTreeMap[i64, String],
+	field_owners: ref collections::BTreeMap[i64, String],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> ProverOutside {
+	let mut state = ProverState::fresh()
+	state.method_callees = method_callees.clone()
+	state.field_owners = field_owners.clone()
+	// Which functions hand back proved values only does not depend on what is
+	// outside, so a first read settles it before the rounds that add.
+	let first = prover_outside(program, words, own, library, state, holes_of)
+	state.outside.returning = first.returning
+	state.outside.valued = first.valued
+	state.outside.leads = first.leads
+	// Which functions hand back the proof of `process::is_operand` grows from
+	// none: a call proves the start of a value once the round before proved
+	// the callee's result (ADR-raw-sinks-1 D18 item 2), so the rounds go on
+	// until that set is settled too, and a function never proves itself.
+	state.outside.operand_valued = first.operand_valued
+	state.outside.starts = first.starts
+	state.outside.unstarted = first.unstarted
+	let bound = program.items.len() + 2
+	for _ in 0..<bound {
+		let found = prover_outside(program, words, own, library, state, holes_of)
+		let settled = found.results.len() == state.outside.results.len()
+			&& found.fields.len() == state.outside.fields.len()
+			&& found.operand_valued.len() == state.outside.operand_valued.len()
+			&& found.starts == state.outside.starts
+			&& found.unstarted == state.outside.unstarted
+		state.outside = found
+		if settled {
+			break
+		}
+	}
+	for (key, contract) in own.functions {
+		let provenance = contract.provenance ?? continue
+		if provenance == Provenance::Untrusted && !state.outside.results.contains_key(key) {
+			state.outside.results.insert(key.clone(), key.clone())
+		}
+	}
+	return state.outside
 }

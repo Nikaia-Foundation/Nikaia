@@ -11,32 +11,36 @@ use std::collections
 
 /// A named type with no arguments.
 fn pattern_named(name: ref String, view: bool) -> Ty sync {
-    return Ty::Named { name: name.clone(), args: [], view: view }
+	return Ty::Named { name: name.clone(), args: [], view: view }
 }
 
 fn pattern_text() -> Ty sync {
-    return Ty::Named { name: "str", args: [], view: true }
+	return Ty::Named { name: "str", args: [], view: true }
 }
 
 fn pattern_scalar() -> Ty sync {
-    return Ty::Named { name: "scalar", args: [], view: false }
+	return Ty::Named { name: "scalar", args: [], view: false }
 }
 
 /// A `Vec` of an item type, or `?` where the item is not known.
 fn list_of_known(item: Ty) -> Ty sync {
-    if item.is_unknown() {
-        return Ty::Unknown
-    }
-    return Ty::Named { name: "Vec", args: [item], view: false }
+	if item.is_unknown() {
+		return Ty::Unknown
+	}
+	return Ty::Named { name: "Vec", args: [item], view: false }
 }
 
 /// The name of a reference to a rule or built-in with no arguments or
 /// generics, and an empty one for any other pattern.
 fn bare_reference(pattern: ref Pattern, world: ref CheckWorld) -> String sync {
-    return match pattern {
-        Pattern::Ref { name, generics, args } => if generics.len() == 0 && args.len() == 0 { world.words.resolve(name).clone() } else { "" },
-        else => "",
-    }
+	return match pattern {
+		Pattern::Ref { name, generics, args } => if generics.len() == 0 && args.len() == 0 {
+			world.words.resolve(name).clone()
+		} else {
+			""
+		},
+		else => "",
+	}
 }
 
 /// **Whether `iter` calls a `@stream` entry** (ADR-grammar-typed-read-v2 D7,
@@ -45,84 +49,107 @@ fn bare_reference(pattern: ref Pattern, world: ref CheckWorld) -> String sync {
 /// alone, takes `input` first and hands back a sequence, as the emitter's
 /// `emit_stmt_a_stream_entry` finds it.
 fn grammar_a_stream_call(world: ref CheckWorld, iter: ref Expr) -> bool sync {
-    return match iter {
-        Expr::Call { func, args, .. } => match func {
-            Expr::Path(segments, _) => args.len() > 0 && grammar_a_stream_entry(world, segments),
-            else => false,
-        },
-        else => false,
-    }
+	return match iter {
+		Expr::Call { func, args, .. } => match func {
+			Expr::Path(segments, _) => args.len() > 0 && grammar_a_stream_entry(world, segments),
+			else => false,
+		},
+		else => false,
+	}
 }
 
-fn grammar_a_stream_entry(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol]) -> bool sync {
-    if segments.len() == 2 {
-        let book = f"{world.words.resolve(segments[0])}"
-        let rule = f"{world.words.resolve(segments[1])}"
-        if grammar_a_stream_entry_in(world.here, book, rule) {
-            return true
-        }
-        for view in world.beside {
-            if grammar_a_stream_entry_in(view, book, rule) {
-                return true
-            }
-        }
-    }
-    let contract = world.own.functions.get(check_core_call_joined(world, segments)) ?? return false
-    if contract.fails_with.len() != 1 || contract.fails_with[0] != "ParseError" {
-        return false
-    }
-    let signature = contract.signature ?? return false
-    let result = signature.result ?? return false
-    return signature.params.len() >= 1 && signature.params[0].0 == "input" && a_sequence_type(result)
+fn grammar_a_stream_entry(
+	world: ref CheckWorld,
+	segments: ref Vec[winnow_grammar::Symbol],
+) -> bool sync {
+	if segments.len() == 2 {
+		let book = f"{world.words.resolve(segments[0])}"
+		let rule = f"{world.words.resolve(segments[1])}"
+		if grammar_a_stream_entry_in(world.here, book, rule) {
+			return true
+		}
+		for view in world.beside {
+			if grammar_a_stream_entry_in(view, book, rule) {
+				return true
+			}
+		}
+	}
+	let contract = world.own.functions.get(check_core_call_joined(world, segments)) ?? return false
+	if contract.fails_with.len() != 1 || contract.fails_with[0] != "ParseError" {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return signature.params.len() >= 1
+		&& signature.params[0].0 == "input"
+		&& a_sequence_type(result)
 }
 
-fn grammar_a_stream_entry_in(view: ref ParsedView, book: ref String, rule: ref String) -> bool sync {
-    for item in view.items {
-        match item.node {
-            Item::Grammar(def) => {
-                if view.text(def.name) == book {
-                    for r in def.rules {
-                        if r.is_entry && r.stream && view.text(r.name) == rule {
-                            return r.ret_type != null
-                        }
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return false
+fn grammar_a_stream_entry_in(
+	view: ref ParsedView,
+	book: ref String,
+	rule: ref String,
+) -> bool sync {
+	for item in view.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if view.text(def.name) == book {
+					for r in def.rules {
+						if r.is_entry && r.stream && view.text(r.name) == rule {
+							return r.ret_type != null
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// The built-in `text(..)` or `bytes(..)` with a pattern inside, not a rule
 /// of that name: what its pattern binds is the alternative's (Part II 10,
 /// #2409).
-fn grammar_a_text_call(world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String]) -> bool sync {
-    return match pattern {
-        Pattern::Ref { name, generics, args } => generics.len() == 0 && args.len() >= 1 && (world.words.resolve(name) == "text" || world.words.resolve(name) == "bytes") && !rules.contains(world.words.resolve(name)),
-        else => false,
-    }
+fn grammar_a_text_call(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+) -> bool sync {
+	return match pattern {
+		Pattern::Ref { name, generics, args } => generics.len() == 0
+			&& args.len() >= 1
+			&& (world.words.resolve(name) == "text" || world.words.resolve(name) == "bytes")
+			&& !rules.contains(world.words.resolve(name)),
+		else => false,
+	}
 }
 
 /// The built-in `span(p)`, not a rule of that name.
-fn grammar_a_span_call(world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String]) -> bool sync {
-    return match pattern {
-        Pattern::Ref { name, generics, args } => generics.len() == 0 && args.len() == 1 && world.words.resolve(name) == "span" && !rules.contains(world.words.resolve(name)),
-        else => false,
-    }
+fn grammar_a_span_call(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+) -> bool sync {
+	return match pattern {
+		Pattern::Ref { name, generics, args } => generics.len() == 0
+			&& args.len() == 1
+			&& world.words.resolve(name) == "span"
+			&& !rules.contains(world.words.resolve(name)),
+		else => false,
+	}
 }
 
 /// **A pattern through every group around one element**: what a label on it
 /// binds, as Part II 10.8 reads `( p )` (the emitter's `emit_ungrouped`).
 fn grammar_ungrouped(pattern: ref Pattern) -> ref Pattern sync {
-    return match pattern {
-        Pattern::Group(inner) => match inner.node {
-            Pattern::Seq(_) => pattern,
-            Pattern::Choice(_) => pattern,
-            else => grammar_ungrouped(inner.node),
-        },
-        else => pattern,
-    }
+	return match pattern {
+		Pattern::Group(inner) => match inner.node {
+			Pattern::Seq(_) => pattern,
+			Pattern::Choice(_) => pattern,
+			else => grammar_ungrouped(inner.node),
+		},
+		else => pattern,
+	}
 }
 
 /// **The built-ins of Part II 10.8** (*The Grammar's Vocabulary*), by name:
@@ -133,16 +160,22 @@ fn grammar_ungrouped(pattern: ref Pattern) -> ref Pattern sync {
 /// syntactic*). A number type named bare (`n:i64`, as `dec[i64]` reads it)
 /// is the generated parser's too (`grammar_stream_counted`).
 fn grammar_built_ins() -> Vec[String] sync {
-    return ["until", "text", "bytes", "span", "here", "count", "same_line", "dec", "intern", "ident", "raw_ident", "string", "char", "any", "digit", "alpha1", "hex_digit", "multispace0", "multispace1", "line_ending", "empty", "eof", "frame_end", "fail", "refuse", "members", "recover", "list", "fold", "par_fold", "not", "peek", "paren", "byte", "WS", "i32", "i64", "u8", "u32", "u64", "f32", "f64"]
+	return ["until", "text", "bytes", "span", "here", "count", "same_line", "dec", "intern", "ident", "raw_ident", "string", "char", "any", "digit", "alpha1", "hex_digit", "multispace0", "multispace1", "line_ending", "empty", "eof", "frame_end", "fail", "refuse", "members", "recover", "list", "fold", "par_fold", "not", "peek", "paren", "byte", "WS", "i32", "i64", "u8", "u32", "u64", "f32", "f64"]
 }
 
 /// Whether `called` is a built-in of Part II 10.8.
 fn a_grammar_built_in(called: ref String) -> bool sync {
-    return grammar_built_ins().contains(called)
+	return grammar_built_ins().contains(called)
 }
 
 fn an_offered_number_name(name: ref String) -> bool sync {
-    return name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64"
+	return name == "i32"
+		|| name == "i64"
+		|| name == "u8"
+		|| name == "u32"
+		|| name == "u64"
+		|| name == "f32"
+		|| name == "f64"
 }
 
 /// **An `@stream` entry repeats one item on a fixed path** (ADR-grammar-typed-read-v2
@@ -153,339 +186,481 @@ fn an_offered_number_name(name: ref String) -> bool sync {
 /// items and each can be handed over as it is parsed. An entry whose items
 /// are handed over by `emit` in the rules it reaches (`emitted`, amended
 /// 2026-11-18, #2061) needs neither the one alternative nor the repetition.
-fn grammar_stream_refused(world: ref CheckWorld, rule: ref GrammarRule, results: ref collections::BTreeMap[String, Ty], rules: ref collections::BTreeSet[String], emitted: bool) -> CheckFinding? {
-    let entry = world.words.resolve(rule.name).clone()
-    let wanted: Ty = results[entry]?.clone() ?? Ty::Unknown
-    if wanted.is_unknown() {
-        return grammar_stream_refusal(entry, rule.span, "it names no item type", f"Write the type of one item after the arrow: `@stream entry rule {entry} -> Item = item*`.")
-    }
-    if emitted {
-        for alt in rule.alts {
-            if alt.action != null {
-                return grammar_stream_refusal(entry, rule.span, "it has an action", "Leave the action out: the items are handed over by `emit` in the rules below it, so the entry builds nothing.")
-            }
-        }
-        return null
-    }
-    if rule.alts.len() != 1 {
-        return grammar_stream_refusal(entry, rule.span, f"it has {rule.alts.len()} alternatives", "Put the choice into the item's rule, and leave the entry one repetition: `item*`.")
-    }
-    if rule.alts[0].action != null {
-        return grammar_stream_refusal(entry, rule.span, "it has an action", "Leave the action out: each item goes to the caller as it is parsed, so there is no list for an action to read.")
-    }
-    let found = grammar_stream_paths(world, rule.alts[0].pattern.node, wanted, results, rules)
-    if found == 1 {
-        return null
-    }
-    let item = wanted.text()
-    if found == 0 {
-        return grammar_stream_refusal(entry, rule.span, f"no element of it repeats a rule of type `{item}`", f"Repeat the rule of one item: `item*`, `item+` or `list(item, \",\")`, where `item` is a rule `-> {item}`.")
-    }
-    return grammar_stream_refusal(entry, rule.span, f"{found} of its elements repeat a rule of type `{item}`", "Stream one repetition, and fold the others into the item's rule.")
+fn grammar_stream_refused(
+	world: ref CheckWorld,
+	rule: ref GrammarRule,
+	results: ref collections::BTreeMap[String, Ty],
+	rules: ref collections::BTreeSet[String],
+	emitted: bool,
+) -> CheckFinding? {
+	let entry = world.words.resolve(rule.name).clone()
+	let wanted: Ty = results[entry]?.clone() ?? Ty::Unknown
+	if wanted.is_unknown() {
+		return grammar_stream_refusal(
+			entry,
+			rule.span,
+			"it names no item type",
+			f"Write the type of one item after the arrow: `@stream entry rule {entry} -> Item = item*`.",
+		)
+	}
+	if emitted {
+		for alt in rule.alts {
+			if alt.action != null {
+				return grammar_stream_refusal(
+					entry,
+					rule.span,
+					"it has an action",
+					"Leave the action out: the items are handed over by `emit` in the rules below it, so the entry builds nothing.",
+				)
+			}
+		}
+		return null
+	}
+	if rule.alts.len() != 1 {
+		return grammar_stream_refusal(
+			entry,
+			rule.span,
+			f"it has {rule.alts.len()} alternatives",
+			"Put the choice into the item's rule, and leave the entry one repetition: `item*`.",
+		)
+	}
+	if rule.alts[0].action != null {
+		return grammar_stream_refusal(
+			entry,
+			rule.span,
+			"it has an action",
+			"Leave the action out: each item goes to the caller as it is parsed, so there is no list for an action to read.",
+		)
+	}
+	let found = grammar_stream_paths(world, rule.alts[0].pattern.node, wanted, results, rules)
+	if found == 1 {
+		return null
+	}
+	let item = wanted.text()
+	if found == 0 {
+		return grammar_stream_refusal(
+			entry,
+			rule.span,
+			f"no element of it repeats a rule of type `{item}`",
+			f"Repeat the rule of one item: `item*`, `item+` or `list(item, \",\")`, where `item` is a rule `-> {item}`.",
+		)
+	}
+	return grammar_stream_refusal(
+		entry,
+		rule.span,
+		f"{found} of its elements repeat a rule of type `{item}`",
+		"Stream one repetition, and fold the others into the item's rule.",
+	)
 }
 
-fn grammar_stream_refusal(entry: ref String, span: ref Span, why: String, help: String) -> CheckFinding sync {
-    let notes: Vec[String] = ["A streamed entry hands each item to the caller's `for` as the parser produces it (ADR-grammar-typed-read-v2 D7): its body is one repetition of the item's rule, with only what is matched and dropped around it."]
-    return check_refusal("NK1349", span, f"`{entry}` is `@stream`, so its body has to repeat one item on a fixed path, but {why}.", notes, help)
+fn grammar_stream_refusal(
+	entry: ref String,
+	span: ref Span,
+	why: String,
+	help: String,
+) -> CheckFinding sync {
+	let notes: Vec[String] = ["A streamed entry hands each item to the caller's `for` as the parser produces it (ADR-grammar-typed-read-v2 D7): its body is one repetition of the item's rule, with only what is matched and dropped around it."]
+	return check_refusal(
+		"NK1349",
+		span,
+		f"`{entry}` is `@stream`, so its body has to repeat one item on a fixed path, but {why}.",
+		notes,
+		help,
+	)
 }
 
 /// How many elements on the body's one path repeat an item of type `wanted`:
 /// a sequence and a group hand on what they hold, a choice or anything else
 /// counts none.
-fn grammar_stream_paths(world: ref CheckWorld, pattern: ref Pattern, wanted: ref Ty, results: ref collections::BTreeMap[String, Ty], rules: ref collections::BTreeSet[String]) -> i64 sync {
-    match pattern {
-        Pattern::Group(inner) => return grammar_stream_paths(world, inner.node, wanted, results, rules),
-        Pattern::Seq(parts) => {
-            let mut count = 0
-            for part in parts {
-                count += grammar_stream_paths(world, part.node, wanted, results, rules)
-            }
-            return count
-        },
-        Pattern::Repeat { pat, rep } => {
-            if rep != Repeat::Optional && grammar_stream_item(world, pat.node, wanted, results, rules) {
-                return 1
-            }
-            return 0
-        },
-        Pattern::Counted { pat, .. } => {
-            if grammar_stream_item(world, pat.node, wanted, results, rules) {
-                return 1
-            }
-            return 0
-        },
-        Pattern::Ref { name, generics, args } => {
-            let called = world.words.resolve(name).clone()
-            if called == "list" && !rules.contains(called) && generics.len() == 0 && args.len() == 2 && grammar_stream_item(world, args[0].node, wanted, results, rules) {
-                return 1
-            }
-            return 0
-        },
-        else => return 0,
-    }
+fn grammar_stream_paths(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	wanted: ref Ty,
+	results: ref collections::BTreeMap[String, Ty],
+	rules: ref collections::BTreeSet[String],
+) -> i64 sync {
+	match pattern {
+		Pattern::Group(inner) => return grammar_stream_paths(
+			world,
+			inner.node,
+			wanted,
+			results,
+			rules,
+		),
+		Pattern::Seq(parts) => {
+			let mut count = 0
+			for part in parts {
+				count += grammar_stream_paths(world, part.node, wanted, results, rules)
+			}
+			return count
+		},
+		Pattern::Repeat { pat, rep } => {
+			if rep != Repeat::Optional
+				&& grammar_stream_item(world, pat.node, wanted, results, rules) {
+					return 1
+				}
+			return 0
+		},
+		Pattern::Counted { pat, .. } => {
+			if grammar_stream_item(world, pat.node, wanted, results, rules) {
+				return 1
+			}
+			return 0
+		},
+		Pattern::Ref { name, generics, args } => {
+			let called = world.words.resolve(name).clone()
+			if called == "list"
+				&& !rules.contains(called)
+				&& generics.len() == 0
+				&& args.len() == 2
+				&& grammar_stream_item(world, args[0].node, wanted, results, rules) {
+					return 1
+				}
+			return 0
+		},
+		else => return 0,
+	}
 }
 
 /// A call of a rule of the grammar whose declared type is the item's.
-fn grammar_stream_item(world: ref CheckWorld, pattern: ref Pattern, wanted: ref Ty, results: ref collections::BTreeMap[String, Ty], rules: ref collections::BTreeSet[String]) -> bool sync {
-    let mut called: String = ""
-    match pattern {
-        Pattern::Group(inner) => return grammar_stream_item(world, inner.node, wanted, results, rules),
-        Pattern::Ref { name, generics, .. } => {
-            if generics.len() == 0 {
-                called = world.words.resolve(name).clone()
-            }
-        },
-        Pattern::Call { name, .. } => {
-            called = world.words.resolve(name).clone()
-        },
-        else => {},
-    }
-    if called == "" || !rules.contains(called) {
-        return false
-    }
-    let declared: Ty = results[called]?.clone() ?? return false
-    return declared.text() == wanted.text()
+fn grammar_stream_item(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	wanted: ref Ty,
+	results: ref collections::BTreeMap[String, Ty],
+	rules: ref collections::BTreeSet[String],
+) -> bool sync {
+	let mut called: String = ""
+	match pattern {
+		Pattern::Group(inner) => return grammar_stream_item(
+			world,
+			inner.node,
+			wanted,
+			results,
+			rules,
+		),
+		Pattern::Ref { name, generics, .. } => {
+			if generics.len() == 0 {
+				called = world.words.resolve(name).clone()
+			}
+		},
+		Pattern::Call { name, .. } => {
+			called = world.words.resolve(name).clone()
+		},
+		else => {},
+	}
+	if called == "" || !rules.contains(called) {
+		return false
+	}
+	let declared: Ty = results[called]?.clone() ?? return false
+	return declared.text() == wanted.text()
 }
 
 impl CheckState {
-    /// **The type a pattern's result has** in a rule's action.
-    fn pattern_type(ref self, world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String]) -> Ty sync {
-        return match pattern {
-            Pattern::Repeat { pat, rep } => self.repeat_type(world, pat.node, rep, rules),
-            Pattern::Group(pat) => self.pattern_type(world, pat.node, rules),
-            Pattern::Choice(alternatives) => self.choice_type(world, alternatives, rules),
-            Pattern::Ref { name, generics, args } => self.reference_type(world, name, generics, args, rules),
-            // a rule handed values hands back its result (ADR-grammar-syntax-v1 D12)
-            Pattern::Call { name, .. } => self.rule_results[world.words.resolve(name).clone()]?.clone() ?? Ty::Unknown,
-            Pattern::Counted { pat, .. } => self.repeat_type(world, pat.node, Repeat::Star, rules),
-            // a label on a literal binds the text matched (Part II 10.8, #1030)
-            Pattern::Literal(_) => pattern_text(),
-            // `members[S](..)` builds an `S` (ADR-grammar-typed-read-v2 D3)
-            Pattern::Members { ty, .. } => if ty.generics.len() == 0 && !ty.is_tuple { pattern_named(world.words.resolve(ty.name), ty.is_nullable) } else { Ty::Unknown },
-            else => Ty::Unknown,
-        }
-    }
+	/// **The type a pattern's result has** in a rule's action.
+	fn pattern_type(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref Pattern,
+		rules: ref collections::BTreeSet[String],
+	) -> Ty sync {
+		return match pattern {
+			Pattern::Repeat { pat, rep } => self.repeat_type(world, pat.node, rep, rules),
+			Pattern::Group(pat) => self.pattern_type(world, pat.node, rules),
+			Pattern::Choice(alternatives) => self.choice_type(world, alternatives, rules),
+			Pattern::Ref { name, generics, args } => self.reference_type(
+				world,
+				name,
+				generics,
+				args,
+				rules,
+			),
+			// a rule handed values hands back its result (ADR-grammar-syntax-v1 D12)
+			Pattern::Call { name, .. } => self.rule_results[world.words.resolve(name).clone()]?.clone()
+				?? Ty::Unknown,
+			Pattern::Counted { pat, .. } => self.repeat_type(world, pat.node, Repeat::Star, rules),
+			// a label on a literal binds the text matched (Part II 10.8, #1030)
+			Pattern::Literal(_) => pattern_text(),
+			// `members[S](..)` builds an `S` (ADR-grammar-typed-read-v2 D3)
+			Pattern::Members { ty, .. } => if ty.generics.len() == 0 && !ty.is_tuple {
+				pattern_named(world.words.resolve(ty.name), ty.is_nullable)
+			} else {
+				Ty::Unknown
+			},
+			else => Ty::Unknown,
+		}
+	}
 
-    fn repeat_type(ref self, world: ref CheckWorld, pat: ref Pattern, rep: ref Repeat, rules: ref collections::BTreeSet[String]) -> Ty sync {
-        if rep == Repeat::Optional {
-            let inner = self.pattern_type(world, pat, rules)
-            return match inner {
-                Ty::Nullable(_) => inner,
-                else => Ty::Nullable(inner),
-            }
-        }
-        let called = bare_reference(pat, world)
-        if (called == "digit" || called == "hex_digit" || called == "any") && !rules.contains(called) {
-            return pattern_text()
-        }
-        return list_of_known(self.pattern_type(world, pat, rules))
-    }
+	fn repeat_type(
+		ref self,
+		world: ref CheckWorld,
+		pat: ref Pattern,
+		rep: ref Repeat,
+		rules: ref collections::BTreeSet[String],
+	) -> Ty sync {
+		if rep == Repeat::Optional {
+			let inner = self.pattern_type(world, pat, rules)
+			return match inner {
+				Ty::Nullable(_) => inner,
+				else => Ty::Nullable(inner),
+			}
+		}
+		let called = bare_reference(pat, world)
+		if (called == "digit" || called == "hex_digit" || called == "any")
+			&& !rules.contains(called) {
+				return pattern_text()
+			}
+		return list_of_known(self.pattern_type(world, pat, rules))
+	}
 
-    fn choice_type(ref self, world: ref CheckWorld, alternatives: ref Vec[Spanned[Pattern]], rules: ref collections::BTreeSet[String]) -> Ty sync {
-        let mut first = Ty::Unknown
-        let mut at = 0
-        while at < alternatives.len() {
-            let ty = self.pattern_type(world, alternatives[at].node, rules)
-            if at == 0 {
-                if ty.is_unknown() {
-                    return Ty::Unknown
-                }
-                first = ty
-            } else if ty.text() != first.text() {
-                return Ty::Unknown
-            }
-            at = at + 1
-        }
-        return first
-    }
+	fn choice_type(
+		ref self,
+		world: ref CheckWorld,
+		alternatives: ref Vec[Spanned[Pattern]],
+		rules: ref collections::BTreeSet[String],
+	) -> Ty sync {
+		let mut first = Ty::Unknown
+		let mut at = 0
+		while at < alternatives.len() {
+			let ty = self.pattern_type(world, alternatives[at].node, rules)
+			if at == 0 {
+				if ty.is_unknown() {
+					return Ty::Unknown
+				}
+				first = ty
+			} else if ty.text() != first.text() {
+				return Ty::Unknown
+			}
+			at = at + 1
+		}
+		return first
+	}
 
-    fn reference_type(ref self, world: ref CheckWorld, name: winnow_grammar::Symbol, generics: ref Vec[Type], args: ref Vec[Spanned[Pattern]], rules: ref collections::BTreeSet[String]) -> Ty sync {
-        let called = world.words.resolve(name).clone()
-        if rules.contains(called) {
-            return self.rule_results[called]?.clone() ?? Ty::Unknown
-        }
-        if called == "dec" && generics.len() == 1 {
-            let written = world.words.resolve(generics[0].name).clone()
-            if generics[0].generics.len() == 0 && an_offered_number_name(written) {
-                return pattern_named(written, false)
-            }
-            return Ty::Unknown
-        }
-        if generics.len() == 0 {
-            if args.len() == 0 {
-                if called == "digit" || called == "hex_digit" || called == "any" || called == "char" {
-                    return pattern_scalar()
-                }
-                if called == "raw_ident" || called == "string" || called == "alpha1" || called == "multispace0" || called == "multispace1" {
-                    return pattern_text()
-                }
-            }
-            if (called == "until" || called == "text") && args.len() >= 1 {
-                return pattern_text()
-            }
-            // **`ident` and `intern(p)` yield the `Symbol` interned into the
-            // table** (Part II 10.6, ADR-grammar-input-v1): known here, an action handing
-            // it to a `Symbol?` result is wrapped as any other value (#1202).
-            if (called == "ident" && args.len() == 0) || (called == "intern" && args.len() == 1) {
-                return pattern_named("winnow_grammar::Symbol", false)
-            }
-            // **`bytes(p)` is what `p` covered, as bytes** (ADR-grammar-input-v1 D4), over
-            // either input.
-            if called == "bytes" && args.len() >= 1 {
-                return pattern_named("Bytes", true)
-            }
-            // **`span(p)` is the range `p` covered, `here` the position**
-            // (ADR-grammar-syntax-v1 D16, ADR-text-positions-v2 D7): over text a
-            // `text::Match` and a `text::Pos` of the input, over a `Bytes` a
-            // `text::Span` of two `u32` and a `u32`.
-            if called == "span" && args.len() == 1 {
-                return pattern_named(if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false)
-            }
-            if called == "here" && args.len() == 0 {
-                return pattern_named(if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false)
-            }
-            // **`same_line` matches nothing and fails after a line break**
-            // (ADR-grammar-syntax-v1 D17): it covers no input and yields no value.
-            if called == "same_line" && args.len() == 0 {
-                return Ty::Tuple([])
-            }
-            // **How often `p` matched**, an `i64` (ADR-grammar-syntax-v1 D15).
-            if called == "count" && args.len() == 1 {
-                return pattern_named("i64", false)
-            }
-            if called == "peek" && args.len() == 1 {
-                return self.pattern_type(world, args[0].node, rules)
-            }
-            if called == "list" && args.len() == 2 {
-                return list_of_known(self.pattern_type(world, args[0].node, rules))
-            }
-        }
-        return Ty::Unknown
-    }
+	fn reference_type(
+		ref self,
+		world: ref CheckWorld,
+		name: winnow_grammar::Symbol,
+		generics: ref Vec[Type],
+		args: ref Vec[Spanned[Pattern]],
+		rules: ref collections::BTreeSet[String],
+	) -> Ty sync {
+		let called = world.words.resolve(name).clone()
+		if rules.contains(called) {
+			return self.rule_results[called]?.clone() ?? Ty::Unknown
+		}
+		if called == "dec" && generics.len() == 1 {
+			let written = world.words.resolve(generics[0].name).clone()
+			if generics[0].generics.len() == 0 && an_offered_number_name(written) {
+				return pattern_named(written, false)
+			}
+			return Ty::Unknown
+		}
+		if generics.len() == 0 {
+			if args.len() == 0 {
+				if called == "digit"
+					|| called == "hex_digit"
+					|| called == "any"
+					|| called == "char" {
+						return pattern_scalar()
+					}
+				if called == "raw_ident"
+					|| called == "string"
+					|| called == "alpha1"
+					|| called == "multispace0"
+					|| called == "multispace1" {
+						return pattern_text()
+					}
+			}
+			if (called == "until" || called == "text") && args.len() >= 1 {
+				return pattern_text()
+			}
+			// **`ident` and `intern(p)` yield the `Symbol` interned into the
+			// table** (Part II 10.6, ADR-grammar-input-v1): known here, an action handing
+			// it to a `Symbol?` result is wrapped as any other value (#1202).
+			if (called == "ident" && args.len() == 0) || (called == "intern" && args.len() == 1) {
+				return pattern_named("winnow_grammar::Symbol", false)
+			}
+			// **`bytes(p)` is what `p` covered, as bytes** (ADR-grammar-input-v1 D4), over
+			// either input.
+			if called == "bytes" && args.len() >= 1 {
+				return pattern_named("Bytes", true)
+			}
+			// **`span(p)` is the range `p` covered, `here` the position**
+			// (ADR-grammar-syntax-v1 D16, ADR-text-positions-v2 D7): over text a
+			// `text::Match` and a `text::Pos` of the input, over a `Bytes` a
+			// `text::Span` of two `u32` and a `u32`.
+			if called == "span" && args.len() == 1 {
+				return pattern_named(
+					if self.a_grammar_over_text() { "text::Match" } else { "text::Span" },
+					false,
+				)
+			}
+			if called == "here" && args.len() == 0 {
+				return pattern_named(
+					if self.a_grammar_over_text() { "text::Pos" } else { "u32" },
+					false,
+				)
+			}
+			// **`same_line` matches nothing and fails after a line break**
+			// (ADR-grammar-syntax-v1 D17): it covers no input and yields no value.
+			if called == "same_line" && args.len() == 0 {
+				return Ty::Tuple([])
+			}
+			// **How often `p` matched**, an `i64` (ADR-grammar-syntax-v1 D15).
+			if called == "count" && args.len() == 1 {
+				return pattern_named("i64", false)
+			}
+			if called == "peek" && args.len() == 1 {
+				return self.pattern_type(world, args[0].node, rules)
+			}
+			if called == "list" && args.len() == 2 {
+				return list_of_known(self.pattern_type(world, args[0].node, rules))
+			}
+		}
+		return Ty::Unknown
+	}
 
-    /// **The names a rule's pattern binds**, each with its pattern's type, in
-    /// the order they stand: those the emitter binds at the alternative's
-    /// level (#1039, `EmitWalk.grammar_nested`). A sequence, a group and a
-    /// label hand on what they hold, and so do `text(..)`, bound or not, and
-    /// a bound `span(..)`; below a repeat, a counted repeat, a choice or any
-    /// other built-in's argument a name stays there (Part II 10).
-    fn bindings_of(ref mut self, world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String]) -> Vec[CheckLocal] sync {
-        let mut out: Vec[CheckLocal] = []
-        match pattern {
-            Pattern::Bind { name, pat } => {
-                let ty = self.pattern_type(world, pat.node, rules)
-                self.next_binding = self.next_binding + 1
-                out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
-                // a bound `span(p)` is `p` with the range it covered (ADR-grammar-syntax-v1 D16)
-                let inner = grammar_ungrouped(pat.node)
-                match inner {
-                    Pattern::Ref { args, .. } if grammar_a_span_call(world, inner, rules) => {
-                        for bound in self.bindings_of(world, args[0].node, rules) {
-                            out.push(bound)
-                        }
-                    },
-                    else => {
-                        for bound in self.bindings_of(world, pat.node, rules) {
-                            out.push(bound)
-                        }
-                    },
-                }
-            },
-            Pattern::Seq(parts) => {
-                for part in parts {
-                    for inner in self.bindings_of(world, part.node, rules) {
-                        out.push(inner)
-                    }
-                }
-            },
-            Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern, rules) => {
-                for arg in args {
-                    for inner in self.bindings_of(world, arg.node, rules) {
-                        out.push(inner)
-                    }
-                }
-            },
-            Pattern::Group(pat) => {
-                for inner in self.bindings_of(world, pat.node, rules) {
-                    out.push(inner)
-                }
-            },
-            else => {},
-        }
-        return out
-    }
+	/// **The names a rule's pattern binds**, each with its pattern's type, in
+	/// the order they stand: those the emitter binds at the alternative's
+	/// level (#1039, `EmitWalk.grammar_nested`). A sequence, a group and a
+	/// label hand on what they hold, and so do `text(..)`, bound or not, and
+	/// a bound `span(..)`; below a repeat, a counted repeat, a choice or any
+	/// other built-in's argument a name stays there (Part II 10).
+	fn bindings_of(
+		ref mut self,
+		world: ref CheckWorld,
+		pattern: ref Pattern,
+		rules: ref collections::BTreeSet[String],
+	) -> Vec[CheckLocal] sync {
+		let mut out: Vec[CheckLocal] = []
+		match pattern {
+			Pattern::Bind { name, pat } => {
+				let ty = self.pattern_type(world, pat.node, rules)
+				self.next_binding = self.next_binding + 1
+				out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
+				// a bound `span(p)` is `p` with the range it covered (ADR-grammar-syntax-v1 D16)
+				let inner = grammar_ungrouped(pat.node)
+				match inner {
+					Pattern::Ref { args, .. } if grammar_a_span_call(world, inner, rules) => {
+						for bound in self.bindings_of(world, args[0].node, rules) {
+							out.push(bound)
+						}
+					},
+					else => {
+						for bound in self.bindings_of(world, pat.node, rules) {
+							out.push(bound)
+						}
+					},
+				}
+			},
+			Pattern::Seq(parts) => {
+				for part in parts {
+					for inner in self.bindings_of(world, part.node, rules) {
+						out.push(inner)
+					}
+				}
+			},
+			Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern, rules) => {
+				for arg in args {
+					for inner in self.bindings_of(world, arg.node, rules) {
+						out.push(inner)
+					}
+				}
+			},
+			Pattern::Group(pat) => {
+				for inner in self.bindings_of(world, pat.node, rules) {
+					out.push(inner)
+				}
+			},
+			else => {},
+		}
+		return out
+	}
 }
 
 /// The first `span(p)` or `here` a pattern writes, where the grammar declares
 /// no rule of that name, or an empty text.
-fn grammar_position_written(world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String]) -> String sync {
-    return match pattern {
-        Pattern::Ref { name, generics, args } => {
-            let called = world.words.resolve(name).clone()
-            let built_in = !rules.contains(called) && generics.len() == 0
-            if built_in && ((called == "span" && args.len() == 1) || (called == "here" && args.len() == 0)) {
-                return called
-            }
-            grammar_position_in_any(world, args, rules)
-        },
-        Pattern::Seq(parts) => grammar_position_in_any(world, parts, rules),
-        Pattern::Choice(parts) => grammar_position_in_any(world, parts, rules),
-        Pattern::Bind { pat, .. } => grammar_position_written(world, pat.node, rules),
-        Pattern::Repeat { pat, .. } => grammar_position_written(world, pat.node, rules),
-        Pattern::Group(inner) => grammar_position_written(world, inner.node, rules),
-        else => "",
-    }
+fn grammar_position_written(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+) -> String sync {
+	return match pattern {
+		Pattern::Ref { name, generics, args } => {
+			let called = world.words.resolve(name).clone()
+			let built_in = !rules.contains(called) && generics.len() == 0
+			if built_in
+				&& ((called == "span" && args.len() == 1) || (called == "here" && args.len() == 0)) {
+					return called
+				}
+			grammar_position_in_any(world, args, rules)
+		},
+		Pattern::Seq(parts) => grammar_position_in_any(world, parts, rules),
+		Pattern::Choice(parts) => grammar_position_in_any(world, parts, rules),
+		Pattern::Bind { pat, .. } => grammar_position_written(world, pat.node, rules),
+		Pattern::Repeat { pat, .. } => grammar_position_written(world, pat.node, rules),
+		Pattern::Group(inner) => grammar_position_written(world, inner.node, rules),
+		else => "",
+	}
 }
 
-fn grammar_position_in_any(world: ref CheckWorld, parts: ref Vec[Spanned[Pattern]], rules: ref collections::BTreeSet[String]) -> String sync {
-    for part in parts {
-        let found = grammar_position_written(world, part.node, rules)
-        if found != "" {
-            return found
-        }
-    }
-    return ""
+fn grammar_position_in_any(
+	world: ref CheckWorld,
+	parts: ref Vec[Spanned[Pattern]],
+	rules: ref collections::BTreeSet[String],
+) -> String sync {
+	for part in parts {
+		let found = grammar_position_written(world, part.node, rules)
+		if found != "" {
+			return found
+		}
+	}
+	return ""
 }
 
 /// The first `span(p)` or `here` the grammar `named` writes in this file or
 /// beside it, or an empty text.
 fn grammar_position_of(world: ref CheckWorld, named: ref String) -> String sync {
-    let found = grammar_position_in_view(world, world.here, named)
-    if found != "" {
-        return found
-    }
-    for view in world.beside {
-        let beside = grammar_position_in_view(world, view, named)
-        if beside != "" {
-            return beside
-        }
-    }
-    return ""
+	let found = grammar_position_in_view(world, world.here, named)
+	if found != "" {
+		return found
+	}
+	for view in world.beside {
+		let beside = grammar_position_in_view(world, view, named)
+		if beside != "" {
+			return beside
+		}
+	}
+	return ""
 }
 
-fn grammar_position_in_view(world: ref CheckWorld, view: ref ParsedView, named: ref String) -> String sync {
-    for item in view.items {
-        match item.node {
-            Item::Grammar(def) => {
-                if view.text(def.name) == named {
-                    let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
-                    for rule in def.rules {
-                        rules.insert(view.text(rule.name))
-                    }
-                    for rule in def.rules {
-                        for alt in rule.alts {
-                            let found = grammar_position_written(world, alt.pattern.node, rules)
-                            if found != "" {
-                                return found
-                            }
-                        }
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return ""
+fn grammar_position_in_view(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	named: ref String,
+) -> String sync {
+	for item in view.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if view.text(def.name) == named {
+					let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+					for rule in def.rules {
+						rules.insert(view.text(rule.name))
+					}
+					for rule in def.rules {
+						for alt in rule.alts {
+							let found = grammar_position_written(world, alt.pattern.node, rules)
+							if found != "" {
+								return found
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return ""
 }
 
 /// **`span(p)` and `here` take the kind of the input** (ADR-text-positions-v2 D7,
@@ -494,405 +669,588 @@ fn grammar_position_in_view(world: ref CheckWorld, view: ref ParsedView, named: 
 /// so a grammar that writes one of them and is entered with both kinds is
 /// refused (`NK1187`) where the second kind comes. Asked where an entry of the
 /// grammar `named` is handed the second kind.
-fn grammar_positions_over_both(world: ref CheckWorld, key: ref String, named: ref String, span: ref Span) -> CheckFinding? {
-    let written = grammar_position_of(world, named)
-    if written == "" {
-        return null
-    }
-    let notes: Vec[String] = [f"Over text `{written}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v2 D7); an action of the grammar is checked for one of them."]
-    return check_refusal("NK1187", span, f"`{key}` is handed text and a `Bytes`, and its grammar uses `{written}`, whose type depends on which.", notes, f"Hand the entries of `{named}` one kind of input.")
+fn grammar_positions_over_both(
+	world: ref CheckWorld,
+	key: ref String,
+	named: ref String,
+	span: ref Span,
+) -> CheckFinding? {
+	let written = grammar_position_of(world, named)
+	if written == "" {
+		return null
+	}
+	let notes: Vec[String] = [f"Over text `{written}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v2 D7); an action of the grammar is checked for one of them."]
+	return check_refusal(
+		"NK1187",
+		span,
+		f"`{key}` is handed text and a `Bytes`, and its grammar uses `{written}`, whose type depends on which.",
+		notes,
+		f"Hand the entries of `{named}` one kind of input.",
+	)
 }
 
 impl CheckState {
-    /// **Whether the grammar being walked reads text** (ADR-text-positions-v2 D7): every
-    /// grammar does but one entered with a `Bytes` only, whose `here` and
-    /// `span(p)` stay offsets.
-    fn a_grammar_over_text(ref self) -> bool sync {
-        let key: String = self.current?.clone() ?? ""
-        let cut = key.find("::")?.start ?? key.start()
-        let named = key.before(cut)
-        return !self.facts.bytes_grammars.contains(named) || self.facts.text_grammars.contains(named)
-    }
+	/// **Whether the grammar being walked reads text** (ADR-text-positions-v2 D7): every
+	/// grammar does but one entered with a `Bytes` only, whose `here` and
+	/// `span(p)` stay offsets.
+	fn a_grammar_over_text(ref self) -> bool sync {
+		let key: String = self.current?.clone() ?? ""
+		let cut = key.find("::")?.start ?? key.start()
+		let named = key.before(cut)
+		return !self.facts.bytes_grammars.contains(named)
+			|| self.facts.text_grammars.contains(named)
+	}
 
-    /// **The values a rule takes** (ADR-grammar-syntax-v1 D12): its parameters and its
-    /// options, each a local of its patterns and of its actions.
-    /// A value written plain or `ref` is lent (ADR-grammar-actions-v1 D7, ADR-views-v4
-    /// D1): the action reads the caller's, as a function's parameter does.
-    /// Plain text is a view of text there, as in a function (ADR-text-representation-v2 D2).
-    fn rule_values[H: CheckHost](ref mut self, world: ref CheckWorld, host: ref H, rule: ref GrammarRule) -> Vec[CheckLocal] sync {
-        let mut out: Vec[CheckLocal] = []
-        let owner: String = self.current?.clone() ?? ""
-        for arg in rule.args {
-            self.next_binding = self.next_binding + 1
-            let name = world.words.resolve(arg.name).clone()
-            let mut ty = host.type_of(arg.ty)
-            if self.a_lent_rule_value(world, host, arg) {
-                self.facts.lent_rule_values.insert(f"{owner}::{name}")
-                let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.len() == 0 && !arg.ty.is_nullable && !arg.ty.is_slice
-                if plain_text && !arg.ty.is_view {
-                    let mut viewed = arg.ty.clone()
-                    viewed.is_view = true
-                    ty = host.type_of(viewed)
-                }
-            }
-            out.push(CheckLocal::free(name, ty, self.next_binding))
-        }
-        for option in rule.config {
-            self.next_binding = self.next_binding + 1
-            out.push(CheckLocal::free(world.words.resolve(option.name).clone(), host.type_of(option.ty), self.next_binding))
-        }
-        return out
-    }
+	/// **The values a rule takes** (ADR-grammar-syntax-v1 D12): its parameters and its
+	/// options, each a local of its patterns and of its actions.
+	/// A value written plain or `ref` is lent (ADR-grammar-actions-v1 D7, ADR-views-v4
+	/// D1): the action reads the caller's, as a function's parameter does.
+	/// Plain text is a view of text there, as in a function (ADR-text-representation-v2 D2).
+	fn rule_values[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		rule: ref GrammarRule,
+	) -> Vec[CheckLocal] sync {
+		let mut out: Vec[CheckLocal] = []
+		let owner: String = self.current?.clone() ?? ""
+		for arg in rule.args {
+			self.next_binding = self.next_binding + 1
+			let name = world.words.resolve(arg.name).clone()
+			let mut ty = host.type_of(arg.ty)
+			if self.a_lent_rule_value(world, host, arg) {
+				self.facts.lent_rule_values.insert(f"{owner}::{name}")
+				let plain_text = world.words.resolve(arg.ty.name) == "String"
+					&& arg.ty.generics.len() == 0
+					&& !arg.ty.is_nullable
+					&& !arg.ty.is_slice
+				if plain_text && !arg.ty.is_view {
+					let mut viewed = arg.ty.clone()
+					viewed.is_view = true
+					ty = host.type_of(viewed)
+				}
+			}
+			out.push(CheckLocal::free(name, ty, self.next_binding))
+		}
+		for option in rule.config {
+			self.next_binding = self.next_binding + 1
+			out.push(CheckLocal::free(
+				world.words.resolve(option.name).clone(),
+				host.type_of(option.ty),
+				self.next_binding,
+			))
+		}
+		return out
+	}
 
-    /// **What a pattern computes, checked where it stands** (ADR-grammar-syntax-v1
-    /// D12-D14): a rule's arguments against its values, a bound as an `i64`, a
-    /// guard as a `bool`, each over what is in scope there - the rule's own
-    /// values and the bindings written before it in its sequence. Hands back
-    /// what is in scope after it: a sequence's bindings are its followers',
-    /// and what an alternative, a group or a repetition binds stays inside.
-    /// What the pattern inside a `text(..)`, bound or not, binds is handed on
-    /// as well (#1013, #1039): a guard after `s:text(d:P+)` or `text(d:P+)`
-    /// reads `d`, as the action does.
-    fn grammar_values[H: CheckHost](ref mut self, world: ref CheckWorld, host: ref H, gram: ref GrammarDef, pattern: ref Spanned[Pattern], rules: ref collections::BTreeSet[String], scope: Vec[CheckLocal]) -> Vec[CheckLocal] sync {
-        match pattern.node {
-            Pattern::Seq(parts) => {
-                let mut now = scope
-                for part in parts {
-                    now = self.grammar_values(world, host, gram, part, rules, now)
-                }
-                return now
-            },
-            Pattern::Bind { name, pat } => {
-                let mut out = scope.clone()
-                match pat.node {
-                    Pattern::Ref { args, .. } if grammar_a_text_call(world, pat.node, rules) => {
-                        for arg in args {
-                            out = self.grammar_values(world, host, gram, arg, rules, out)
-                        }
-                    },
-                    else => {
-                        self.grammar_values(world, host, gram, pat, rules, scope.clone())
-                    },
-                }
-                let ty = self.pattern_type(world, pat.node, rules)
-                self.next_binding = self.next_binding + 1
-                out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
-                return out
-            },
-            Pattern::Choice(parts) => {
-                for part in parts {
-                    self.grammar_values(world, host, gram, part, rules, scope.clone())
-                }
-                return scope
-            },
-            Pattern::Group(inner) => {
-                self.grammar_values(world, host, gram, inner, rules, scope.clone())
-                return scope
-            },
-            Pattern::Repeat { pat, .. } => {
-                self.grammar_values(world, host, gram, pat, rules, scope.clone())
-                return scope
-            },
-            // an unbound `text(..)` hands on what its pattern binds, as a
-            // bound one does (#1039)
-            Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern.node, rules) => {
-                let mut out = scope
-                for arg in args {
-                    out = self.grammar_values(world, host, gram, arg, rules, out)
-                }
-                return out
-            },
-            Pattern::Ref { name, generics, args } => {
-                for arg in args {
-                    self.grammar_values(world, host, gram, arg, rules, scope.clone())
-                }
-                // **A rule that takes values is called with them**: `Block`
-                // alone, where `Block(n: i64)` was declared, has none to give.
-                let called = world.words.resolve(name).clone()
-                // **A name with no values is a rule of the grammar or a
-                // built-in of Part II 10.8** (#2245): any other is refused
-                // here, before a parser is generated that cannot compile.
-                if args.len() == 0 && generics.len() == 0 && !rules.contains(called) && !a_grammar_built_in(called) {
-                    let grammar_name = world.words.resolve(gram.name).clone()
-                    let mut known: Vec[String] = []
-                    for rule in gram.rules {
-                        known.push(world.words.resolve(rule.name).clone())
-                    }
-                    for built_in in grammar_built_ins() {
-                        known.push(built_in)
-                    }
-                    let near = nearest_name(called, known)
-                    let help: String = if near != null { let one = near ?? ""
-                        f"Did you mean `{one}`?" } else { "Declare the rule, or use a built-in of Part II 10.8." }
-                    self.findings.push(check_refusal("NK1171", pattern.span, f"Grammar `{grammar_name}` has no rule called `{called}`.", ["A name in a pattern is a rule of the grammar or a built-in of Part II 10.8."], help))
-                }
-                if args.len() == 0 && rules.contains(called) {
-                    for rule in gram.rules {
-                        if rule.name == name && rule.args.len() > 0 {
-                            self.findings.push(check_refusal("NK1101", pattern.span, f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but none is given.", ["A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12)."], f"Write `{called}(…)` with a value for each."))
-                        }
-                    }
-                }
-                return scope
-            },
-            Pattern::Counted { pat, low, high, .. } => {
-                self.grammar_values(world, host, gram, pat, rules, scope.clone())
-                let whole = pattern_named("i64", false)
-                self.grammar_fixed(world, host, low, whole.clone(), scope, pattern.span, "A bound", "A bound counts repetitions: write an `i64`, such as `n` or `n - 1`.")
-                match high {
-                    bound => self.grammar_fixed(world, host, bound, whole, scope, pattern.span, "A bound", "A bound counts repetitions: write an `i64`, such as `n` or `n - 1`."),
-                    null => {},
-                }
-                return scope
-            },
-            // Resolved by the copying before any check (grammar_types.nika).
-            Pattern::Choose { .. } => {
-                return scope
-            },
-            Pattern::Members { key, sep, .. } => {
-                self.grammar_values(world, host, gram, key, rules, scope.clone())
-                self.grammar_values(world, host, gram, sep, rules, scope.clone())
-                return scope
-            },
-            Pattern::Guard { cond, .. } => {
-                self.grammar_fixed(world, host, cond, pattern_named("bool", false), scope, pattern.span, "A guard", "A guard is a condition: compare, as in `if(m > n)`.")
-                return scope
-            },
-            Pattern::Call { name, args, config, .. } => {
-                self.grammar_call(world, host, gram, name, args, config, scope, pattern.span)
-                return scope
-            },
-            else => return scope,
-        }
-    }
+	/// **What a pattern computes, checked where it stands** (ADR-grammar-syntax-v1
+	/// D12-D14): a rule's arguments against its values, a bound as an `i64`, a
+	/// guard as a `bool`, each over what is in scope there - the rule's own
+	/// values and the bindings written before it in its sequence. Hands back
+	/// what is in scope after it: a sequence's bindings are its followers',
+	/// and what an alternative, a group or a repetition binds stays inside.
+	/// What the pattern inside a `text(..)`, bound or not, binds is handed on
+	/// as well (#1013, #1039): a guard after `s:text(d:P+)` or `text(d:P+)`
+	/// reads `d`, as the action does.
+	fn grammar_values[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		gram: ref GrammarDef,
+		pattern: ref Spanned[Pattern],
+		rules: ref collections::BTreeSet[String],
+		scope: Vec[CheckLocal],
+	) -> Vec[CheckLocal] sync {
+		match pattern.node {
+			Pattern::Seq(parts) => {
+				let mut now = scope
+				for part in parts {
+					now = self.grammar_values(world, host, gram, part, rules, now)
+				}
+				return now
+			},
+			Pattern::Bind { name, pat } => {
+				let mut out = scope.clone()
+				match pat.node {
+					Pattern::Ref { args, .. } if grammar_a_text_call(world, pat.node, rules) => {
+						for arg in args {
+							out = self.grammar_values(world, host, gram, arg, rules, out)
+						}
+					},
+					else => {
+						self.grammar_values(world, host, gram, pat, rules, scope.clone())
+					},
+				}
+				let ty = self.pattern_type(world, pat.node, rules)
+				self.next_binding = self.next_binding + 1
+				out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
+				return out
+			},
+			Pattern::Choice(parts) => {
+				for part in parts {
+					self.grammar_values(world, host, gram, part, rules, scope.clone())
+				}
+				return scope
+			},
+			Pattern::Group(inner) => {
+				self.grammar_values(world, host, gram, inner, rules, scope.clone())
+				return scope
+			},
+			Pattern::Repeat { pat, .. } => {
+				self.grammar_values(world, host, gram, pat, rules, scope.clone())
+				return scope
+			},
+			// an unbound `text(..)` hands on what its pattern binds, as a
+			// bound one does (#1039)
+			Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern.node, rules) => {
+				let mut out = scope
+				for arg in args {
+					out = self.grammar_values(world, host, gram, arg, rules, out)
+				}
+				return out
+			},
+			Pattern::Ref { name, generics, args } => {
+				for arg in args {
+					self.grammar_values(world, host, gram, arg, rules, scope.clone())
+				}
+				// **A rule that takes values is called with them**: `Block`
+				// alone, where `Block(n: i64)` was declared, has none to give.
+				let called = world.words.resolve(name).clone()
+				// **A name with no values is a rule of the grammar or a
+				// built-in of Part II 10.8** (#2245): any other is refused
+				// here, before a parser is generated that cannot compile.
+				if args.len() == 0
+					&& generics.len() == 0
+					&& !rules.contains(called)
+					&& !a_grammar_built_in(called) {
+						let grammar_name = world.words.resolve(gram.name).clone()
+						let mut known: Vec[String] = []
+						for rule in gram.rules {
+							known.push(world.words.resolve(rule.name).clone())
+						}
+						for built_in in grammar_built_ins() {
+							known.push(built_in)
+						}
+						let near = nearest_name(called, known)
+						let help: String = if near != null { let one = near ?? ""
+							f"Did you mean `{one}`?" } else {
+								"Declare the rule, or use a built-in of Part II 10.8."
+							}
+						self.findings.push(check_refusal(
+							"NK1171",
+							pattern.span,
+							f"Grammar `{grammar_name}` has no rule called `{called}`.",
+							["A name in a pattern is a rule of the grammar or a built-in of Part II 10.8."],
+							help,
+						))
+					}
+				if args.len() == 0 && rules.contains(called) {
+					for rule in gram.rules {
+						if rule.name == name && rule.args.len() > 0 {
+							self.findings.push(check_refusal(
+								"NK1101",
+								pattern.span,
+								f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but none is given.",
+								["A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12)."],
+								f"Write `{called}(…)` with a value for each.",
+							))
+						}
+					}
+				}
+				return scope
+			},
+			Pattern::Counted { pat, low, high, .. } => {
+				self.grammar_values(world, host, gram, pat, rules, scope.clone())
+				let whole = pattern_named("i64", false)
+				self.grammar_fixed(
+					world,
+					host,
+					low,
+					whole.clone(),
+					scope,
+					pattern.span,
+					"A bound",
+					"A bound counts repetitions: write an `i64`, such as `n` or `n - 1`.",
+				)
+				match high {
+					bound => self.grammar_fixed(
+						world,
+						host,
+						bound,
+						whole,
+						scope,
+						pattern.span,
+						"A bound",
+						"A bound counts repetitions: write an `i64`, such as `n` or `n - 1`.",
+					),
+					null => {},
+				}
+				return scope
+			},
+			// Resolved by the copying before any check (grammar_types.nika).
+			Pattern::Choose { .. } => {
+				return scope
+			},
+			Pattern::Members { key, sep, .. } => {
+				self.grammar_values(world, host, gram, key, rules, scope.clone())
+				self.grammar_values(world, host, gram, sep, rules, scope.clone())
+				return scope
+			},
+			Pattern::Guard { cond, .. } => {
+				self.grammar_fixed(
+					world,
+					host,
+					cond,
+					pattern_named("bool", false),
+					scope,
+					pattern.span,
+					"A guard",
+					"A guard is a condition: compare, as in `if(m > n)`.",
+				)
+				return scope
+			},
+			Pattern::Call { name, args, config, .. } => {
+				self.grammar_call(world, host, gram, name, args, config, scope, pattern.span)
+				return scope
+			},
+			else => return scope,
+		}
+	}
 
-    /// A bound or a guard: a value whose type the grammar fixes, so the help
-    /// says what to write rather than which declaration to change.
-    ///
-    /// **It reads the labels, it does not take them** (#1050): the engine
-    /// runs it as a closure below the alternative, whose action reads the
-    /// labels after it, so a label handed to a parameter that keeps it is
-    /// `NK2105`, as it is inside a lambda.
-    fn grammar_fixed[H: CheckHost](ref mut self, world: ref CheckWorld, host: ref H, value: ref Expr, want: Ty, scope: ref Vec[CheckLocal], span: ref Span, what: ref String, help: String) sync {
-        self.scope.push(scope.clone())
-        let mut word: String = "bound"
-        if what == "A guard" {
-            word = "guard"
-        }
-        self.repeats.push(CheckRepeats { frame: self.scope.len() as i64, what: word, revived: collections::BTreeSet(), revived_parts: collections::BTreeSet(), leaves: false, opened: -1, held: [] })
-        let found = check_core_expr(self, world, host, value, span)
-        self.repeats.pop()
-        self.scope.pop()
-        if found.is_unknown() || found.text() == want.text() {
-            return
-        }
-        self.findings.push(check_refusal("NK1102", span, spoken_in(f"{what} here is `{found.text()}`, but it has to be `{want.text()}`.", found, want), [], shown_in(help, found, want)))
-    }
+	/// A bound or a guard: a value whose type the grammar fixes, so the help
+	/// says what to write rather than which declaration to change.
+	///
+	/// **It reads the labels, it does not take them** (#1050): the engine
+	/// runs it as a closure below the alternative, whose action reads the
+	/// labels after it, so a label handed to a parameter that keeps it is
+	/// `NK2105`, as it is inside a lambda.
+	fn grammar_fixed[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		value: ref Expr,
+		want: Ty,
+		scope: ref Vec[CheckLocal],
+		span: ref Span,
+		what: ref String,
+		help: String,
+	) sync {
+		self.scope.push(scope.clone())
+		let mut word: String = "bound"
+		if what == "A guard" {
+			word = "guard"
+		}
+		self.repeats.push(CheckRepeats {
+			frame: self.scope.len() as i64,
+			what: word,
+			revived: collections::BTreeSet(),
+			revived_parts: collections::BTreeSet(),
+			leaves: false,
+			opened: -1,
+			held: [],
+		})
+		let found = check_core_expr(self, world, host, value, span)
+		self.repeats.pop()
+		self.scope.pop()
+		if found.is_unknown() || found.text() == want.text() {
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			spoken_in(
+				f"{what} here is `{found.text()}`, but it has to be `{want.text()}`.",
+				found,
+				want,
+			),
+			[],
+			shown_in(help, found, want),
+		))
+	}
 
-    /// **Whether a rule's value is lent** (ADR-grammar-actions-v1 D7): written plain or
-    /// `ref`, neither `mut` nor `keep`, and of a type a word does not hold
-    /// (ADR-279 D8), which is copied as a function's is.
-    fn a_lent_rule_value[H: CheckHost](ref self, world: ref CheckWorld, host: ref H, arg: ref FnArg) -> bool sync {
-        if arg.mutable || arg.keep || arg.ty.code != null {
-            return false
-        }
-        let ty = host.type_of(arg.ty)
-        return !ty.is_unknown() && !self.a_word_by_its_kind(world, ty.owned())
-    }
+	/// **Whether a rule's value is lent** (ADR-grammar-actions-v1 D7): written plain or
+	/// `ref`, neither `mut` nor `keep`, and of a type a word does not hold
+	/// (ADR-279 D8), which is copied as a function's is.
+	fn a_lent_rule_value[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		arg: ref FnArg,
+	) -> bool sync {
+		if arg.mutable || arg.keep || arg.ty.code != null {
+			return false
+		}
+		let ty = host.type_of(arg.ty)
+		return !ty.is_unknown() && !self.a_word_by_its_kind(world, ty.owned())
+	}
 
-    /// One value, typed in the scope it stands in, against what it must be.
-    /// **A lent value takes a view as well** (ADR-grammar-actions-v1 D7): the rule
-    /// reads what it is handed, as a function's lent parameter does.
-    fn grammar_value[H: CheckHost](ref mut self, world: ref CheckWorld, host: ref H, value: ref Expr, want: Ty, lent: bool, scope: ref Vec[CheckLocal], span: ref Span, what: ref String) sync {
-        self.scope.push(scope.clone())
-        let mut found = check_core_expr(self, world, host, value, span)
-        self.scope.pop()
-        let mut wanted = want
-        if lent {
-            found = found.owned()
-            wanted = wanted.owned()
-        }
-        self.expect_type(world, found, wanted, span, "argument", fn(was, wanted) { f"{what} here is `{was}`, but it has to be `{wanted}`." })
-    }
+	/// One value, typed in the scope it stands in, against what it must be.
+	/// **A lent value takes a view as well** (ADR-grammar-actions-v1 D7): the rule
+	/// reads what it is handed, as a function's lent parameter does.
+	fn grammar_value[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		value: ref Expr,
+		want: Ty,
+		lent: bool,
+		scope: ref Vec[CheckLocal],
+		span: ref Span,
+		what: ref String,
+	) sync {
+		self.scope.push(scope.clone())
+		let mut found = check_core_expr(self, world, host, value, span)
+		self.scope.pop()
+		let mut wanted = want
+		if lent {
+			found = found.owned()
+			wanted = wanted.owned()
+		}
+		self.expect_type(
+			world,
+			found,
+			wanted,
+			span,
+			"argument",
+			fn(was, wanted) { f"{what} here is `{was}`, but it has to be `{wanted}`." },
+		)
+	}
 
-    /// **A rule of the grammar handed values** (ADR-grammar-syntax-v1 D12), checked as
-    /// a function's call is: one value per parameter before the `;`, an
-    /// option by a name the rule declares, each of its type.
-    fn grammar_call[H: CheckHost](ref mut self, world: ref CheckWorld, host: ref H, gram: ref GrammarDef, name: winnow_grammar::Symbol, args: ref Vec[Expr], config: ref Vec[ConfigArg], scope: ref Vec[CheckLocal], span: ref Span) sync {
-        let called = world.words.resolve(name).clone()
-        let grammar_name = world.words.resolve(gram.name).clone()
-        for rule in gram.rules {
-            if rule.name != name {
-                continue
-            }
-            if args.len() != rule.args.len() {
-                self.findings.push(check_refusal("NK1101", span, f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but you passed {args.len()}.", ["A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12)."], "Give one value for each, by position; an option goes after the `;` by name."))
-            }
-            for i in 0..<args.len() {
-                if i < rule.args.len() {
-                    let want = host.type_of(rule.args[i].ty)
-                    let what = f"The value for `{world.words.resolve(rule.args[i].name)}`"
-                    let lent = self.a_lent_rule_value(world, host, rule.args[i])
-                    self.grammar_value(world, host, args[i], want, lent, scope, span, what)
-                }
-            }
-            for given in config {
-                let option = world.words.resolve(given.name).clone()
-                let mut found = false
-                for declared in rule.config {
-                    if declared.name == given.name {
-                        found = true
-                        let what = f"The option `{option}`"
-                        self.grammar_value(world, host, given.value, host.type_of(declared.ty), false, scope, span, what)
-                    }
-                }
-                if !found {
-                    self.findings.push(check_refusal("NK1109", span, f"`{called}` has no option called `{option}`.", [f"It is a rule of grammar `{grammar_name}`; its options are what it declares after its `;`."], "Name an option the rule declares, or declare it."))
-                }
-            }
-            return
-        }
-        self.findings.push(check_refusal("NK1171", span, f"Grammar `{grammar_name}` has no rule called `{called}`.", ["A name called with values is a rule of the grammar; the built-ins that take patterns are Part II 10.8's."], "Declare the rule, or call one the grammar has."))
-    }
+	/// **A rule of the grammar handed values** (ADR-grammar-syntax-v1 D12), checked as
+	/// a function's call is: one value per parameter before the `;`, an
+	/// option by a name the rule declares, each of its type.
+	fn grammar_call[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		gram: ref GrammarDef,
+		name: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		scope: ref Vec[CheckLocal],
+		span: ref Span,
+	) sync {
+		let called = world.words.resolve(name).clone()
+		let grammar_name = world.words.resolve(gram.name).clone()
+		for rule in gram.rules {
+			if rule.name != name {
+				continue
+			}
+			if args.len() != rule.args.len() {
+				self.findings.push(check_refusal(
+					"NK1101",
+					span,
+					f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but you passed {args.len()}.",
+					["A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12)."],
+					"Give one value for each, by position; an option goes after the `;` by name.",
+				))
+			}
+			for i in 0..<args.len() {
+				if i < rule.args.len() {
+					let want = host.type_of(rule.args[i].ty)
+					let what = f"The value for `{world.words.resolve(rule.args[i].name)}`"
+					let lent = self.a_lent_rule_value(world, host, rule.args[i])
+					self.grammar_value(world, host, args[i], want, lent, scope, span, what)
+				}
+			}
+			for given in config {
+				let option = world.words.resolve(given.name).clone()
+				let mut found = false
+				for declared in rule.config {
+					if declared.name == given.name {
+						found = true
+						let what = f"The option `{option}`"
+						self.grammar_value(
+							world,
+							host,
+							given.value,
+							host.type_of(declared.ty),
+							false,
+							scope,
+							span,
+							what,
+						)
+					}
+				}
+				if !found {
+					self.findings.push(check_refusal(
+						"NK1109",
+						span,
+						f"`{called}` has no option called `{option}`.",
+						[f"It is a rule of grammar `{grammar_name}`; its options are what it declares after its `;`."],
+						"Name an option the rule declares, or declare it.",
+					))
+				}
+			}
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1171",
+			span,
+			f"Grammar `{grammar_name}` has no rule called `{called}`.",
+			["A name called with values is a rule of the grammar; the built-ins that take patterns are Part II 10.8's."],
+			"Declare the rule, or call one the grammar has.",
+		))
+	}
 }
 
 /// **The rules a pattern calls**: a rule of the grammar referred to, called
 /// with values or folded, through every element that holds a pattern.
-fn grammar_called_rules(world: ref CheckWorld, pattern: ref Pattern, rules: ref collections::BTreeSet[String], mut out: collections::BTreeSet[String]) sync {
-    match pattern {
-        Pattern::Seq(parts) => {
-            for part in parts {
-                grammar_called_rules(world, part.node, rules, out)
-            }
-        },
-        Pattern::Choice(parts) => {
-            for part in parts {
-                grammar_called_rules(world, part.node, rules, out)
-            }
-        },
-        Pattern::Bind { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-        Pattern::Repeat { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-        Pattern::Counted { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-        Pattern::Group(inner) => grammar_called_rules(world, inner.node, rules, out),
-        Pattern::Ref { name, args, .. } => {
-            let called = world.words.resolve(name).clone()
-            if rules.contains(called) {
-                out.insert(called)
-            }
-            for arg in args {
-                grammar_called_rules(world, arg.node, rules, out)
-            }
-        },
-        Pattern::Call { name, .. } => {
-            let called = world.words.resolve(name).clone()
-            if rules.contains(called) {
-                out.insert(called)
-            }
-        },
-        Pattern::Fold(spec) => {
-            let called = world.words.resolve(spec.rule).clone()
-            if rules.contains(called) {
-                out.insert(called)
-            }
-        },
-        Pattern::Choose { arms, .. } => {
-            for arm in arms {
-                for alt in arm.alts {
-                    grammar_called_rules(world, alt.pattern.node, rules, out)
-                }
-            }
-        },
-        Pattern::Members { key, sep, .. } => {
-            grammar_called_rules(world, key.node, rules, out)
-            grammar_called_rules(world, sep.node, rules, out)
-        },
-        else => {},
-    }
+fn grammar_called_rules(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+	mut out: collections::BTreeSet[String],
+) sync {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				grammar_called_rules(world, part.node, rules, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				grammar_called_rules(world, part.node, rules, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
+		Pattern::Repeat { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
+		Pattern::Counted { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
+		Pattern::Group(inner) => grammar_called_rules(world, inner.node, rules, out),
+		Pattern::Ref { name, args, .. } => {
+			let called = world.words.resolve(name).clone()
+			if rules.contains(called) {
+				out.insert(called)
+			}
+			for arg in args {
+				grammar_called_rules(world, arg.node, rules, out)
+			}
+		},
+		Pattern::Call { name, .. } => {
+			let called = world.words.resolve(name).clone()
+			if rules.contains(called) {
+				out.insert(called)
+			}
+		},
+		Pattern::Fold(spec) => {
+			let called = world.words.resolve(spec.rule).clone()
+			if rules.contains(called) {
+				out.insert(called)
+			}
+		},
+		Pattern::Choose { arms, .. } => {
+			for arm in arms {
+				for alt in arm.alts {
+					grammar_called_rules(world, alt.pattern.node, rules, out)
+				}
+			}
+		},
+		Pattern::Members { key, sep, .. } => {
+			grammar_called_rules(world, key.node, rules, out)
+			grammar_called_rules(world, sep.node, rules, out)
+		},
+		else => {},
+	}
 }
 
 /// **The rules each `@stream` entry reaches** (ADR-grammar-typed-read-v2 D7, amended
 /// 2026-11-18, #2061), the entry with them: a rule's name and the item type
 /// of the first entry, in the grammar's order, that reaches it.
-fn grammar_streamed_rules(world: ref CheckWorld, gram: ref GrammarDef, results: ref collections::BTreeMap[String, Ty], rules: ref collections::BTreeSet[String]) -> collections::BTreeMap[String, Ty] sync {
-    let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-    for rule in gram.rules {
-        if rule.stream && rule.is_entry {
-            let entry = world.words.resolve(rule.name).clone()
-            let item: Ty = results[entry]?.clone() ?? Ty::Unknown
-            for reached in grammar_reached_from(world, gram, entry, rules) {
-                if !out.contains_key(reached) {
-                    out.insert(reached.clone(), item.clone())
-                }
-            }
-        }
-    }
-    return out
+fn grammar_streamed_rules(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	results: ref collections::BTreeMap[String, Ty],
+	rules: ref collections::BTreeSet[String],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for rule in gram.rules {
+		if rule.stream && rule.is_entry {
+			let entry = world.words.resolve(rule.name).clone()
+			let item: Ty = results[entry]?.clone() ?? Ty::Unknown
+			for reached in grammar_reached_from(world, gram, entry, rules) {
+				if !out.contains_key(reached) {
+					out.insert(reached.clone(), item.clone())
+				}
+			}
+		}
+	}
+	return out
 }
 
 /// The rules reached from `start`, `start` among them.
-fn grammar_reached_from(world: ref CheckWorld, gram: ref GrammarDef, start: ref String, rules: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] sync {
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut todo: Vec[String] = [start.clone()]
-    while todo.len() > 0 {
-        let next = todo.pop() ?? break
-        if seen.contains(next) {
-            continue
-        }
-        seen.insert(next.clone())
-        for rule in gram.rules {
-            if world.words.resolve(rule.name) == next {
-                let mut called: collections::BTreeSet[String] = collections::BTreeSet()
-                for alt in rule.alts {
-                    grammar_called_rules(world, alt.pattern.node, rules, called)
-                }
-                for one in called {
-                    if !seen.contains(one) {
-                        todo.push(one.clone())
-                    }
-                }
-            }
-        }
-    }
-    return seen
+fn grammar_reached_from(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	start: ref String,
+	rules: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] sync {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut todo: Vec[String] = [start.clone()]
+	while todo.len() > 0 {
+		let next = todo.pop() ?? break
+		if seen.contains(next) {
+			continue
+		}
+		seen.insert(next.clone())
+		for rule in gram.rules {
+			if world.words.resolve(rule.name) == next {
+				let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+				for alt in rule.alts {
+					grammar_called_rules(world, alt.pattern.node, rules, called)
+				}
+				for one in called {
+					if !seen.contains(one) {
+						todo.push(one.clone())
+					}
+				}
+			}
+		}
+	}
+	return seen
 }
 
 /// The spans of the `emit` statements in a block, through the blocks nested
 /// in its statements.
 fn grammar_emits_in(block: ref Block, mut out: Vec[Span]) sync {
-    for stmt in block.stmts {
-        match stmt.node {
-            Stmt::Emit(_) => out.push(stmt.span.clone()),
-            else => {},
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            grammar_emits_in(inner, out)
-        }
-    }
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Emit(_) => out.push(stmt.span.clone()),
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			grammar_emits_in(inner, out)
+		}
+	}
 }
 
 /// Whether one of a rule's actions holds an `emit`.
 fn grammar_rule_emits(rule: ref GrammarRule) -> bool sync {
-    for alt in rule.alts {
-        let action = alt.action?.clone() ?? continue
-        let mut found: Vec[Span] = []
-        grammar_emits_in(action, found)
-        if found.len() > 0 {
-            return true
-        }
-    }
-    return false
+	for alt in rule.alts {
+		let action = alt.action?.clone() ?? continue
+		let mut found: Vec[Span] = []
+		grammar_emits_in(action, found)
+		if found.len() > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether some rule `entry` reaches hands over its items with `emit`: then
 /// the entry states no repetition of its own (`NK1349` asks none).
-fn grammar_entry_emits(world: ref CheckWorld, gram: ref GrammarDef, entry: ref String, rules: ref collections::BTreeSet[String]) -> bool sync {
-    let reached = grammar_reached_from(world, gram, entry, rules)
-    for rule in gram.rules {
-        if reached.contains(world.words.resolve(rule.name)) && grammar_rule_emits(rule) {
-            return true
-        }
-    }
-    return false
+fn grammar_entry_emits(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	entry: ref String,
+	rules: ref collections::BTreeSet[String],
+) -> bool sync {
+	let reached = grammar_reached_from(world, gram, entry, rules)
+	for rule in gram.rules {
+		if reached.contains(world.words.resolve(rule.name)) && grammar_rule_emits(rule) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **What a pattern does to an `emit` run inside a call it holds**: the call
@@ -900,33 +1258,33 @@ fn grammar_entry_emits(world: ref CheckWorld, gram: ref GrammarDef, entry: ref S
 /// (`Undone`, with that choice said), or neither, and whether a failure at or
 /// after the call can leave the pattern (`Passed`).
 enum GrammarUndo {
-    Absent,
-    Undone(String),
-    Passed(bool),
+	Absent,
+	Undone(String),
+	Passed(bool),
 }
 
 /// Whether a pattern can fail: a `*` or `?` repetition, a cut, the position
 /// `here`, a `count(p)` (zero times is a count, #1443), and what holds only
 /// those cannot; anything else may.
 fn grammar_can_fail(world: ref CheckWorld, pattern: ref Pattern) -> bool sync {
-    return match pattern {
-        Pattern::Repeat { rep, .. } => rep != Repeat::Star && rep != Repeat::Optional,
-        Pattern::Cut => false,
-        Pattern::Ref { name, args, .. } => {
-            let called = world.words.resolve(name)
-            !((called == "here" && args.len() == 0) || (called == "count" && args.len() == 1))
-        },
-        Pattern::Group(inner) => grammar_can_fail(world, inner.node),
-        Pattern::Bind { pat, .. } => grammar_can_fail(world, pat.node),
-        Pattern::Seq(parts) => parts.iter().any(fn(part) { grammar_can_fail(world, part.node) }),
-        Pattern::Choice(parts) => parts.iter().all(fn(part) { grammar_can_fail(world, part.node) }),
-        else => true,
-    }
+	return match pattern {
+		Pattern::Repeat { rep, .. } => rep != Repeat::Star && rep != Repeat::Optional,
+		Pattern::Cut => false,
+		Pattern::Ref { name, args, .. } => {
+			let called = world.words.resolve(name)
+			!((called == "here" && args.len() == 0) || (called == "count" && args.len() == 1))
+		},
+		Pattern::Group(inner) => grammar_can_fail(world, inner.node),
+		Pattern::Bind { pat, .. } => grammar_can_fail(world, pat.node),
+		Pattern::Seq(parts) => parts.iter().any(fn(part) { grammar_can_fail(world, part.node) }),
+		Pattern::Choice(parts) => parts.iter().all(fn(part) { grammar_can_fail(world, part.node) }),
+		else => true,
+	}
 }
 
 /// The text a pattern is written as, for a message: its first characters.
 fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) -> String sync {
-    return f"{what} in rule `{rule}`"
+	return f"{what} in rule `{rule}`"
 }
 
 /// **The calls of `target` in a pattern, and what stands around them**
@@ -935,148 +1293,198 @@ fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) 
 /// A sequence lets a failure out unless a cut stands before the call; a
 /// choice that has an option left, a repetition that may stop short and a
 /// lookahead undo what ran inside them.
-fn grammar_undo_in(world: ref CheckWorld, pattern: ref Pattern, target: ref String, failing: bool, rule: ref String) -> GrammarUndo sync {
-    match pattern {
-        Pattern::Seq(parts) => {
-            let mut found = false
-            let mut out = false
-            let mut cut = false
-            for i in 0..<parts.len() {
-                match parts[i].node {
-                    Pattern::Cut => { cut = true },
-                    else => {},
-                }
-                match grammar_undo_in(world, parts[i].node, target, failing, rule) {
-                    GrammarUndo::Absent => {},
-                    GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
-                    GrammarUndo::Passed(inner) => {
-                        found = true
-                        if !cut {
-                            let mut after = inner
-                            let mut j = i + 1
-                            while j < parts.len() {
-                                match parts[j].node {
-                                    Pattern::Cut => break,
-                                    else => {},
-                                }
-                                if grammar_can_fail(world, parts[j].node) {
-                                    after = true
-                                }
-                                j += 1
-                            }
-                            out = out || after
-                        }
-                    },
-                }
-            }
-            return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
-        },
-        Pattern::Choice(options) => {
-            let mut found = false
-            let mut out = false
-            for k in 0..<options.len() {
-                match grammar_undo_in(world, options[k].node, target, failing, rule) {
-                    GrammarUndo::Absent => {},
-                    GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
-                    GrammarUndo::Passed(inner) => {
-                        if inner && k + 1 < options.len() {
-                            return GrammarUndo::Undone(grammar_undo_said(world, rule, f"option {k + 2} of a choice"))
-                        }
-                        found = true
-                        out = out || inner
-                    },
-                }
-            }
-            return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
-        },
-        Pattern::Group(inner) => return grammar_undo_in(world, inner.node, target, failing, rule),
-        Pattern::Bind { pat, .. } => return grammar_undo_in(world, pat.node, target, failing, rule),
-        Pattern::Repeat { pat, rep } => {
-            let inner = grammar_undo_in(world, pat.node, target, failing, rule)
-            return match inner {
-                GrammarUndo::Passed(out) => match rep {
-                    Repeat::Exactly(_) => GrammarUndo::Passed(out),
-                    else => if out { GrammarUndo::Undone(grammar_undo_said(world, rule, "the end of a repetition")) } else { GrammarUndo::Passed(false) },
-                },
-                else => inner,
-            }
-        },
-        Pattern::Counted { pat, .. } => return grammar_undo_repeated(world, grammar_undo_in(world, pat.node, target, failing, rule), rule),
-        Pattern::Members { key, sep, .. } => {
-            let keyed = grammar_undo_repeated(world, grammar_undo_in(world, key.node, target, failing, rule), rule)
-            return match keyed {
-                GrammarUndo::Absent => grammar_undo_repeated(world, grammar_undo_in(world, sep.node, target, failing, rule), rule),
-                else => keyed,
-            }
-        },
-        Pattern::Fold(spec) => {
-            if world.words.resolve(spec.rule) != target {
-                return GrammarUndo::Absent
-            }
-            return grammar_undo_repeated(world, GrammarUndo::Passed(failing), rule)
-        },
-        Pattern::Call { name, .. } => return if world.words.resolve(name) == target { GrammarUndo::Passed(failing) } else { GrammarUndo::Absent },
-        Pattern::Ref { name, args, .. } => {
-            let called = world.words.resolve(name).clone()
-            if called == target {
-                return GrammarUndo::Passed(failing)
-            }
-            let mut found = false
-            let mut out = false
-            for arg in args {
-                match grammar_undo_in(world, arg.node, target, failing, rule) {
-                    GrammarUndo::Absent => {},
-                    GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
-                    GrammarUndo::Passed(inner) => {
-                        found = true
-                        out = out || inner
-                    },
-                }
-            }
-            if !found {
-                return GrammarUndo::Absent
-            }
-            // A lookahead goes back to where it started, whatever it
-            // matched; a list is a repetition.
-            if called == "peek" || called == "not" {
-                return GrammarUndo::Undone(grammar_undo_said(world, rule, f"the lookahead `{called}(..)`"))
-            }
-            if called == "list" {
-                return grammar_undo_repeated(world, GrammarUndo::Passed(out), rule)
-            }
-            return GrammarUndo::Passed(out)
-        },
-        Pattern::Choose { arms, .. } => {
-            let mut found = false
-            let mut out = false
-            for arm in arms {
-                for k in 0..<arm.alts.len() {
-                    match grammar_undo_in(world, arm.alts[k].pattern.node, target, failing, rule) {
-                        GrammarUndo::Absent => {},
-                        GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
-                        GrammarUndo::Passed(inner) => {
-                            if inner && k + 1 < arm.alts.len() {
-                                return GrammarUndo::Undone(grammar_undo_said(world, rule, f"alternative {k + 2} of a `choose` arm"))
-                            }
-                            found = true
-                            out = out || inner
-                        },
-                    }
-                }
-            }
-            return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
-        },
-        else => return GrammarUndo::Absent,
-    }
+fn grammar_undo_in(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	target: ref String,
+	failing: bool,
+	rule: ref String,
+) -> GrammarUndo sync {
+	match pattern {
+		Pattern::Seq(parts) => {
+			let mut found = false
+			let mut out = false
+			let mut cut = false
+			for i in 0..<parts.len() {
+				match parts[i].node {
+					Pattern::Cut => { cut = true },
+					else => {},
+				}
+				match grammar_undo_in(world, parts[i].node, target, failing, rule) {
+					GrammarUndo::Absent => {},
+					GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
+					GrammarUndo::Passed(inner) => {
+						found = true
+						if !cut {
+							let mut after = inner
+							let mut j = i + 1
+							while j < parts.len() {
+								match parts[j].node {
+									Pattern::Cut => break,
+									else => {},
+								}
+								if grammar_can_fail(world, parts[j].node) {
+									after = true
+								}
+								j += 1
+							}
+							out = out || after
+						}
+					},
+				}
+			}
+			return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
+		},
+		Pattern::Choice(options) => {
+			let mut found = false
+			let mut out = false
+			for k in 0..<options.len() {
+				match grammar_undo_in(world, options[k].node, target, failing, rule) {
+					GrammarUndo::Absent => {},
+					GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
+					GrammarUndo::Passed(inner) => {
+						if inner && k + 1 < options.len() {
+							return GrammarUndo::Undone(grammar_undo_said(
+								world,
+								rule,
+								f"option {k + 2} of a choice",
+							))
+						}
+						found = true
+						out = out || inner
+					},
+				}
+			}
+			return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
+		},
+		Pattern::Group(inner) => return grammar_undo_in(world, inner.node, target, failing, rule),
+		Pattern::Bind { pat, .. } => return grammar_undo_in(world, pat.node, target, failing, rule),
+		Pattern::Repeat { pat, rep } => {
+			let inner = grammar_undo_in(world, pat.node, target, failing, rule)
+			return match inner {
+				GrammarUndo::Passed(out) => match rep {
+					Repeat::Exactly(_) => GrammarUndo::Passed(out),
+					else => if out {
+						GrammarUndo::Undone(grammar_undo_said(
+							world,
+							rule,
+							"the end of a repetition",
+						))
+					} else {
+						GrammarUndo::Passed(false)
+					},
+				},
+				else => inner,
+			}
+		},
+		Pattern::Counted { pat, .. } => return grammar_undo_repeated(
+			world,
+			grammar_undo_in(world, pat.node, target, failing, rule),
+			rule,
+		),
+		Pattern::Members { key, sep, .. } => {
+			let keyed = grammar_undo_repeated(
+				world,
+				grammar_undo_in(world, key.node, target, failing, rule),
+				rule,
+			)
+			return match keyed {
+				GrammarUndo::Absent => grammar_undo_repeated(
+					world,
+					grammar_undo_in(world, sep.node, target, failing, rule),
+					rule,
+				),
+				else => keyed,
+			}
+		},
+		Pattern::Fold(spec) => {
+			if world.words.resolve(spec.rule) != target {
+				return GrammarUndo::Absent
+			}
+			return grammar_undo_repeated(world, GrammarUndo::Passed(failing), rule)
+		},
+		Pattern::Call { name, .. } => return if world.words.resolve(name) == target {
+			GrammarUndo::Passed(failing)
+		} else {
+			GrammarUndo::Absent
+		},
+		Pattern::Ref { name, args, .. } => {
+			let called = world.words.resolve(name).clone()
+			if called == target {
+				return GrammarUndo::Passed(failing)
+			}
+			let mut found = false
+			let mut out = false
+			for arg in args {
+				match grammar_undo_in(world, arg.node, target, failing, rule) {
+					GrammarUndo::Absent => {},
+					GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
+					GrammarUndo::Passed(inner) => {
+						found = true
+						out = out || inner
+					},
+				}
+			}
+			if !found {
+				return GrammarUndo::Absent
+			}
+			// A lookahead goes back to where it started, whatever it
+			// matched; a list is a repetition.
+			if called == "peek" || called == "not" {
+				return GrammarUndo::Undone(grammar_undo_said(
+					world,
+					rule,
+					f"the lookahead `{called}(..)`",
+				))
+			}
+			if called == "list" {
+				return grammar_undo_repeated(world, GrammarUndo::Passed(out), rule)
+			}
+			return GrammarUndo::Passed(out)
+		},
+		Pattern::Choose { arms, .. } => {
+			let mut found = false
+			let mut out = false
+			for arm in arms {
+				for k in 0..<arm.alts.len() {
+					match grammar_undo_in(world, arm.alts[k].pattern.node, target, failing, rule) {
+						GrammarUndo::Absent => {},
+						GrammarUndo::Undone(said) => return GrammarUndo::Undone(said),
+						GrammarUndo::Passed(inner) => {
+							if inner && k + 1 < arm.alts.len() {
+								return GrammarUndo::Undone(grammar_undo_said(
+									world,
+									rule,
+									f"alternative {k + 2} of a `choose` arm",
+								))
+							}
+							found = true
+							out = out || inner
+						},
+					}
+				}
+			}
+			return if found { GrammarUndo::Passed(out) } else { GrammarUndo::Absent }
+		},
+		else => return GrammarUndo::Absent,
+	}
 }
 
 /// A repetition that may stop short, around what a call did: undone where a
 /// failure leaves the item.
-fn grammar_undo_repeated(world: ref CheckWorld, inner: GrammarUndo, rule: ref String) -> GrammarUndo sync {
-    return match inner {
-        GrammarUndo::Passed(out) => if out { GrammarUndo::Undone(grammar_undo_said(world, rule, "the end of a repetition")) } else { GrammarUndo::Passed(false) },
-        else => inner,
-    }
+fn grammar_undo_repeated(
+	world: ref CheckWorld,
+	inner: GrammarUndo,
+	rule: ref String,
+) -> GrammarUndo sync {
+	return match inner {
+		GrammarUndo::Passed(out) => if out {
+			GrammarUndo::Undone(grammar_undo_said(world, rule, "the end of a repetition"))
+		} else {
+			GrammarUndo::Passed(false)
+		},
+		else => inner,
+	}
 }
 
 /// **What could undo an `emit` in rule `target`'s action**, from the rules
@@ -1085,40 +1493,47 @@ fn grammar_undo_repeated(world: ref CheckWorld, inner: GrammarUndo, rule: ref St
 /// run, or `null` where every way up is committed or ends the parse.
 /// `failing` says whether `target` gives up after the `emit`; `seen` holds
 /// the rules asked already, by failing or not.
-fn grammar_undone_from(world: ref CheckWorld, gram: ref GrammarDef, target: ref String, failing: bool, streamed: ref collections::BTreeMap[String, Ty], mut seen: collections::BTreeSet[String]) -> String? sync {
-    let key = f"{target}/{failing}"
-    if seen.contains(key) {
-        return null
-    }
-    seen.insert(key)
-    for rule in gram.rules {
-        let name = world.words.resolve(rule.name).clone()
-        if !streamed.contains_key(name) {
-            continue
-        }
-        let mut found = false
-        let mut out = false
-        for j in 0..<rule.alts.len() {
-            match grammar_undo_in(world, rule.alts[j].pattern.node, target, failing, name) {
-                GrammarUndo::Absent => {},
-                GrammarUndo::Undone(said) => return said,
-                GrammarUndo::Passed(inner) => {
-                    if inner && j + 1 < rule.alts.len() {
-                        return grammar_undo_said(world, name, f"alternative {j + 2}")
-                    }
-                    found = true
-                    out = out || inner
-                },
-            }
-        }
-        if found && !(rule.stream && rule.is_entry) {
-            match grammar_undone_from(world, gram, name, out, streamed, seen) {
-                said => return said,
-                null => {},
-            }
-        }
-    }
-    return null
+fn grammar_undone_from(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	target: ref String,
+	failing: bool,
+	streamed: ref collections::BTreeMap[String, Ty],
+	mut seen: collections::BTreeSet[String],
+) -> String? sync {
+	let key = f"{target}/{failing}"
+	if seen.contains(key) {
+		return null
+	}
+	seen.insert(key)
+	for rule in gram.rules {
+		let name = world.words.resolve(rule.name).clone()
+		if !streamed.contains_key(name) {
+			continue
+		}
+		let mut found = false
+		let mut out = false
+		for j in 0..<rule.alts.len() {
+			match grammar_undo_in(world, rule.alts[j].pattern.node, target, failing, name) {
+				GrammarUndo::Absent => {},
+				GrammarUndo::Undone(said) => return said,
+				GrammarUndo::Passed(inner) => {
+					if inner && j + 1 < rule.alts.len() {
+						return grammar_undo_said(world, name, f"alternative {j + 2}")
+					}
+					found = true
+					out = out || inner
+				},
+			}
+		}
+		if found && !(rule.stream && rule.is_entry) {
+			match grammar_undone_from(world, gram, name, out, streamed, seen) {
+				said => return said,
+				null => {},
+			}
+		}
+	}
+	return null
 }
 
 /// **`NK1370`: an `emit` the parse could still undo** (ADR-grammar-typed-read-v2 D7,
@@ -1127,29 +1542,39 @@ fn grammar_undone_from(world: ref CheckWorld, gram: ref GrammarDef, target: ref 
 /// be tried after the action ran. An alternative of the rule itself after
 /// the one whose action emits is no such choice: the action runs once its
 /// pattern has matched, and the rule does not try another after it.
-fn grammar_emits_undone(world: ref CheckWorld, gram: ref GrammarDef, streamed: ref collections::BTreeMap[String, Ty]) -> Vec[CheckFinding] sync {
-    let mut out: Vec[CheckFinding] = []
-    for rule in gram.rules {
-        let name = world.words.resolve(rule.name).clone()
-        if !streamed.contains_key(name) {
-            continue
-        }
-        let mut emits: Vec[Span] = []
-        for alt in rule.alts {
-            let action = alt.action?.clone() ?? continue
-            grammar_emits_in(action, emits)
-        }
-        if emits.len() == 0 {
-            continue
-        }
-        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-        let undone = grammar_undone_from(world, gram, name, false, streamed, seen) ?? continue
-        for at in emits {
-            let notes: Vec[String] = [f"The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{name}` fails, the parse goes back and tries {undone}, and the item is already handed over. The compiler does not hold items back to hide that."]
-            out.push(check_refusal("NK1370", at, f"This `emit` in rule `{name}` could be undone: {undone} can still be tried after it runs.", notes, "Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))
-        }
-    }
-    return out
+fn grammar_emits_undone(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	streamed: ref collections::BTreeMap[String, Ty],
+) -> Vec[CheckFinding] sync {
+	let mut out: Vec[CheckFinding] = []
+	for rule in gram.rules {
+		let name = world.words.resolve(rule.name).clone()
+		if !streamed.contains_key(name) {
+			continue
+		}
+		let mut emits: Vec[Span] = []
+		for alt in rule.alts {
+			let action = alt.action?.clone() ?? continue
+			grammar_emits_in(action, emits)
+		}
+		if emits.len() == 0 {
+			continue
+		}
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		let undone = grammar_undone_from(world, gram, name, false, streamed, seen) ?? continue
+		for at in emits {
+			let notes: Vec[String] = [f"The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{name}` fails, the parse goes back and tries {undone}, and the item is already handed over. The compiler does not hold items back to hide that."]
+			out.push(check_refusal(
+				"NK1370",
+				at,
+				f"This `emit` in rule `{name}` could be undone: {undone} can still be tried after it runs.",
+				notes,
+				"Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`.",
+			))
+		}
+	}
+	return out
 }
 
 /// **Whether a pattern matches every input** (Part II 10.8, `NK1386`): made
@@ -1158,68 +1583,68 @@ fn grammar_emits_undone(world: ref CheckWorld, gram: ref GrammarDef, streamed: r
 /// declares under a built-in's name is the grammar's own, and may fail.
 /// Unlike `grammar_can_fail`, the empty text and `empty` count here.
 fn grammar_always_matches(
-    world: ref CheckWorld,
-    pattern: ref Pattern,
-    rules: ref collections::BTreeSet[String],
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
-    return match pattern {
-        Pattern::Literal(text) => text.len() == 0,
-        Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
-        Pattern::Cut => true,
-        Pattern::Ref { name, generics, args } => {
-            let called = world.words.resolve(name)
-            generics.len() == 0
-                && !rules.contains(called)
-                && ((args.len() == 0 && (called == "here" || called == "empty")) || (called == "count" && args.len() == 1))
-        },
-        Pattern::Group(inner) => grammar_always_matches(world, inner.node, rules),
-        Pattern::Bind { pat, .. } => grammar_always_matches(world, pat.node, rules),
-        Pattern::Seq(parts) => parts.iter().all(fn(part) {
-            grammar_always_matches(world, part.node, rules)
-        }),
-        Pattern::Choice(parts) => parts.iter().any(fn(part) {
-            grammar_always_matches(world, part.node, rules)
-        }),
-        else => false,
-    }
+	return match pattern {
+		Pattern::Literal(text) => text.len() == 0,
+		Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
+		Pattern::Cut => true,
+		Pattern::Ref { name, generics, args } => {
+			let called = world.words.resolve(name)
+			generics.len() == 0
+				&& !rules.contains(called)
+				&& ((args.len() == 0 && (called == "here" || called == "empty")) || (called == "count" && args.len() == 1))
+		},
+		Pattern::Group(inner) => grammar_always_matches(world, inner.node, rules),
+		Pattern::Bind { pat, .. } => grammar_always_matches(world, pat.node, rules),
+		Pattern::Seq(parts) => parts.iter().all(fn(part) {
+			grammar_always_matches(world, part.node, rules)
+		}),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			grammar_always_matches(world, part.node, rules)
+		}),
+		else => false,
+	}
 }
 
 /// Whether a repetition is satisfied by no match at all: `*`, `?`, `{0}`,
 /// `{0,}`, `{0,n}`.
 fn grammar_repeat_may_run_no_time(rep: ref Repeat) -> bool sync {
-    return match rep {
-        Repeat::Star => true,
-        Repeat::Optional => true,
-        Repeat::Exactly(n) => n == 0,
-        Repeat::AtLeast(n) => n == 0,
-        Repeat::Between(low, _) => low == 0,
-        else => false,
-    }
+	return match rep {
+		Repeat::Star => true,
+		Repeat::Optional => true,
+		Repeat::Exactly(n) => n == 0,
+		Repeat::AtLeast(n) => n == 0,
+		Repeat::Between(low, _) => low == 0,
+		else => false,
+	}
 }
 
 /// **One element as Part II 10.8 compares them**: a label and a group around
 /// one element set aside.
 fn grammar_element(pattern: ref Pattern) -> Pattern sync {
-    return match pattern {
-        Pattern::Bind { pat, .. } => grammar_element(pat.node),
-        Pattern::Group(inner) => match inner.node {
-            Pattern::Seq(_) => pattern.clone(),
-            Pattern::Choice(_) => pattern.clone(),
-            else => grammar_element(inner.node),
-        },
-        else => pattern.clone(),
-    }
+	return match pattern {
+		Pattern::Bind { pat, .. } => grammar_element(pat.node),
+		Pattern::Group(inner) => match inner.node {
+			Pattern::Seq(_) => pattern.clone(),
+			Pattern::Choice(_) => pattern.clone(),
+			else => grammar_element(inner.node),
+		},
+		else => pattern.clone(),
+	}
 }
 
 /// **The elements of one alternative, in order**: a sequence's parts, or the
 /// alternative as one element, through the labels and groups around it.
 fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
-    return match pattern {
-        Pattern::Bind { pat, .. } => grammar_elements(pat.node),
-        Pattern::Group(inner) => grammar_elements(inner.node),
-        Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node) }).collect(),
-        else => [grammar_element(pattern)],
-    }
+	return match pattern {
+		Pattern::Bind { pat, .. } => grammar_elements(pat.node),
+		Pattern::Group(inner) => grammar_elements(inner.node),
+		Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node) }).collect(),
+		else => [grammar_element(pattern)],
+	}
 }
 
 /// **Whether two elements are written alike** (Part II 10.8): only where
@@ -1229,84 +1654,84 @@ fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
 /// or types, a guard, a counted repetition, a fold, `members` and `match` are
 /// never alike another.
 fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern) -> bool sync {
-    let a = grammar_element(first)
-    let b = grammar_element(second)
-    return match a {
-        Pattern::Literal(text) => grammar_literal_alike(text, b),
-        Pattern::Cut => match b {
-            Pattern::Cut => true,
-            else => false,
-        },
-        Pattern::Ref { name, generics, args } => generics.len() == 0
-            && grammar_ref_alike(world, world.words.resolve(name), args, b),
-        Pattern::Repeat { pat, rep } => grammar_repeat_alike(world, pat.node, rep, b),
-        Pattern::Seq(parts) => match b {
-            Pattern::Seq(others) => grammar_all_alike(world, parts, others),
-            else => false,
-        },
-        Pattern::Choice(parts) => match b {
-            Pattern::Choice(others) => grammar_all_alike(world, parts, others),
-            else => false,
-        },
-        Pattern::Group(inner) => grammar_group_alike(world, inner.node, b),
-        else => false,
-    }
+	let a = grammar_element(first)
+	let b = grammar_element(second)
+	return match a {
+		Pattern::Literal(text) => grammar_literal_alike(text, b),
+		Pattern::Cut => match b {
+			Pattern::Cut => true,
+			else => false,
+		},
+		Pattern::Ref { name, generics, args } => generics.len() == 0
+			&& grammar_ref_alike(world, world.words.resolve(name), args, b),
+		Pattern::Repeat { pat, rep } => grammar_repeat_alike(world, pat.node, rep, b),
+		Pattern::Seq(parts) => match b {
+			Pattern::Seq(others) => grammar_all_alike(world, parts, others),
+			else => false,
+		},
+		Pattern::Choice(parts) => match b {
+			Pattern::Choice(others) => grammar_all_alike(world, parts, others),
+			else => false,
+		},
+		Pattern::Group(inner) => grammar_group_alike(world, inner.node, b),
+		else => false,
+	}
 }
 
 fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
-    return match other {
-        Pattern::Literal(written) => text == written,
-        else => false,
-    }
+	return match other {
+		Pattern::Literal(written) => text == written,
+		else => false,
+	}
 }
 
 fn grammar_ref_alike(
-    world: ref CheckWorld,
-    called: ref String,
-    args: ref Vec[Spanned[Pattern]],
-    other: ref Pattern,
+	world: ref CheckWorld,
+	called: ref String,
+	args: ref Vec[Spanned[Pattern]],
+	other: ref Pattern,
 ) -> bool sync {
-    return match other {
-        Pattern::Ref { name, generics, args: given } => generics.len() == 0
-            && world.words.resolve(name) == called
-            && grammar_all_alike(world, args, given),
-        else => false,
-    }
+	return match other {
+		Pattern::Ref { name, generics, args: given } => generics.len() == 0
+			&& world.words.resolve(name) == called
+			&& grammar_all_alike(world, args, given),
+		else => false,
+	}
 }
 
 fn grammar_repeat_alike(
-    world: ref CheckWorld,
-    inner: ref Pattern,
-    kind: ref Repeat,
-    other: ref Pattern,
+	world: ref CheckWorld,
+	inner: ref Pattern,
+	kind: ref Repeat,
+	other: ref Pattern,
 ) -> bool sync {
-    return match other {
-        Pattern::Repeat { pat, rep } => rep == kind && grammar_alike(world, inner, pat.node),
-        else => false,
-    }
+	return match other {
+		Pattern::Repeat { pat, rep } => rep == kind && grammar_alike(world, inner, pat.node),
+		else => false,
+	}
 }
 
 fn grammar_group_alike(world: ref CheckWorld, inner: ref Pattern, other: ref Pattern) -> bool sync {
-    return match other {
-        Pattern::Group(given) => grammar_alike(world, inner, given.node),
-        else => false,
-    }
+	return match other {
+		Pattern::Group(given) => grammar_alike(world, inner, given.node),
+		else => false,
+	}
 }
 
 fn grammar_all_alike(
-    world: ref CheckWorld,
-    first: ref Vec[Spanned[Pattern]],
-    second: ref Vec[Spanned[Pattern]],
+	world: ref CheckWorld,
+	first: ref Vec[Spanned[Pattern]],
+	second: ref Vec[Spanned[Pattern]],
 ) -> bool sync {
-    if first.len() != second.len() {
-        return false
-    }
-    for k in 0..<first.len() {
-        if !grammar_alike(world, first[k].node, second[k].node) {
-            return false
-        }
-    }
-    return true
+	if first.len() != second.len() {
+		return false
+	}
+	for k in 0..<first.len() {
+		if !grammar_alike(world, first[k].node, second[k].node) {
+			return false
+		}
+	}
+	return true
 }
 
 /// **How alternative `a` hides a later `b` of its choice** (Part II 10.8),
@@ -1316,139 +1741,139 @@ fn grammar_all_alike(
 /// literal, which `b`'s literal in its place begins with; empty where `b`
 /// can be tried.
 fn grammar_hides(
-    world: ref CheckWorld,
-    a: ref Pattern,
-    b: ref Pattern,
-    rules: ref collections::BTreeSet[String],
+	world: ref CheckWorld,
+	a: ref Pattern,
+	b: ref Pattern,
+	rules: ref collections::BTreeSet[String],
 ) -> String sync {
-    if grammar_always_matches(world, a, rules) {
-        return "always"
-    }
-    let first = grammar_elements(a)
-    let second = grammar_elements(b)
-    if first.len() > second.len() {
-        return ""
-    }
-    let n = first.len()
-    for k in 0..<n {
-        if grammar_alike(world, first[k], second[k]) {
-            continue
-        }
-        if k + 1 == n && grammar_literal_begins(first[k], second[k]) {
-            return "prefix"
-        }
-        return ""
-    }
-    return if first.len() == second.len() { "same" } else { "start" }
+	if grammar_always_matches(world, a, rules) {
+		return "always"
+	}
+	let first = grammar_elements(a)
+	let second = grammar_elements(b)
+	if first.len() > second.len() {
+		return ""
+	}
+	let n = first.len()
+	for k in 0..<n {
+		if grammar_alike(world, first[k], second[k]) {
+			continue
+		}
+		if k + 1 == n && grammar_literal_begins(first[k], second[k]) {
+			return "prefix"
+		}
+		return ""
+	}
+	return if first.len() == second.len() { "same" } else { "start" }
 }
 
 /// Whether `longer` is a literal that begins with the literal `shorter`.
 fn grammar_literal_begins(shorter: ref Pattern, longer: ref Pattern) -> bool sync {
-    return match shorter {
-        Pattern::Literal(text) => match longer {
-            Pattern::Literal(written) => written.starts_with(text),
-            else => false,
-        },
-        else => false,
-    }
+	return match shorter {
+		Pattern::Literal(text) => match longer {
+			Pattern::Literal(written) => written.starts_with(text),
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// `"<" begins "<="`: `a`'s last literal and the longer one of `b` in its
 /// place, for the message of a `prefix` hiding.
 fn grammar_last_literals(world: ref CheckWorld, a: ref Pattern, b: ref Pattern) -> String sync {
-    let first = grammar_elements(a)
-    let second = grammar_elements(b)
-    let n = first.len()
-    if n == 0 || second.len() < n {
-        return ""
-    }
-    return f"`{grammar_written(world, first[n - 1])}` begins `{grammar_written(world, second[n - 1])}`"
+	let first = grammar_elements(a)
+	let second = grammar_elements(b)
+	let n = first.len()
+	if n == 0 || second.len() < n {
+		return ""
+	}
+	return f"`{grammar_written(world, first[n - 1])}` begins `{grammar_written(world, second[n - 1])}`"
 }
 
 /// **A pattern as it is written**, for a message: the parts a reader
 /// recognizes it by, with `…` for an expression it holds.
 fn grammar_written(world: ref CheckWorld, pattern: ref Pattern) -> String sync {
-    return match pattern {
-        Pattern::Seq(parts) => grammar_written_list(world, parts, " "),
-        Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
-        Pattern::Bind { name, pat } => f"{world.words.resolve(name)}:{grammar_written_atom(world, pat.node)}",
-        Pattern::Literal(text) => grammar_quoted(text),
-        Pattern::Ref { name, generics, args } => grammar_written_ref(
-            world,
-            world.words.resolve(name),
-            generics.len() > 0,
-            args,
-        ),
-        Pattern::Repeat { pat, rep } => f"{grammar_written_atom(world, pat.node)}{grammar_repeat_written(rep)}",
-        Pattern::Group(inner) => f"({grammar_written(world, inner.node)})",
-        Pattern::Cut => "=>",
-        Pattern::Fold(spec) => if spec.parallel { "par_fold(…)" } else { "fold(…)" },
-        Pattern::Call { name, .. } => f"{world.words.resolve(name)}(…)",
-        Pattern::Counted { pat, .. } => f"{grammar_written_atom(world, pat.node)}{{…}}",
-        Pattern::Guard { .. } => "if(…)",
-        Pattern::Choose { .. } => "match …",
-        Pattern::Members { .. } => "members[…](…)",
-    }
+	return match pattern {
+		Pattern::Seq(parts) => grammar_written_list(world, parts, " "),
+		Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
+		Pattern::Bind { name, pat } => f"{world.words.resolve(name)}:{grammar_written_atom(world, pat.node)}",
+		Pattern::Literal(text) => grammar_quoted(text),
+		Pattern::Ref { name, generics, args } => grammar_written_ref(
+			world,
+			world.words.resolve(name),
+			generics.len() > 0,
+			args,
+		),
+		Pattern::Repeat { pat, rep } => f"{grammar_written_atom(world, pat.node)}{grammar_repeat_written(rep)}",
+		Pattern::Group(inner) => f"({grammar_written(world, inner.node)})",
+		Pattern::Cut => "=>",
+		Pattern::Fold(spec) => if spec.parallel { "par_fold(…)" } else { "fold(…)" },
+		Pattern::Call { name, .. } => f"{world.words.resolve(name)}(…)",
+		Pattern::Counted { pat, .. } => f"{grammar_written_atom(world, pat.node)}{{…}}",
+		Pattern::Guard { .. } => "if(…)",
+		Pattern::Choose { .. } => "match …",
+		Pattern::Members { .. } => "members[…](…)",
+	}
 }
 
 /// A part of a larger pattern: a sequence or a choice in parentheses.
 fn grammar_written_atom(world: ref CheckWorld, pattern: ref Pattern) -> String sync {
-    return match pattern {
-        Pattern::Seq(_) => f"({grammar_written(world, pattern)})",
-        Pattern::Choice(_) => f"({grammar_written(world, pattern)})",
-        else => grammar_written(world, pattern),
-    }
+	return match pattern {
+		Pattern::Seq(_) => f"({grammar_written(world, pattern)})",
+		Pattern::Choice(_) => f"({grammar_written(world, pattern)})",
+		else => grammar_written(world, pattern),
+	}
 }
 
 fn grammar_written_list(
-    world: ref CheckWorld,
-    parts: ref Vec[Spanned[Pattern]],
-    between: ref String,
+	world: ref CheckWorld,
+	parts: ref Vec[Spanned[Pattern]],
+	between: ref String,
 ) -> String sync {
-    let mut said: Vec[String] = []
-    for part in parts {
-        said.push(grammar_written_atom(world, part.node))
-    }
-    return said.join(between)
+	let mut said: Vec[String] = []
+	for part in parts {
+		said.push(grammar_written_atom(world, part.node))
+	}
+	return said.join(between)
 }
 
 fn grammar_written_ref(
-    world: ref CheckWorld,
-    called: ref String,
-    typed: bool,
-    args: ref Vec[Spanned[Pattern]],
+	world: ref CheckWorld,
+	called: ref String,
+	typed: bool,
+	args: ref Vec[Spanned[Pattern]],
 ) -> String sync {
-    let mut said = called.clone()
-    if typed {
-        said = f"{said}[…]"
-    }
-    if args.len() > 0 {
-        said = f"{said}({grammar_written_list(world, args, ", ")})"
-    }
-    return said
+	let mut said = called.clone()
+	if typed {
+		said = f"{said}[…]"
+	}
+	if args.len() > 0 {
+		said = f"{said}({grammar_written_list(world, args, ", ")})"
+	}
+	return said
 }
 
 fn grammar_repeat_written(rep: ref Repeat) -> String sync {
-    return match rep {
-        Repeat::Star => "*",
-        Repeat::Plus => "+",
-        Repeat::Optional => "?",
-        Repeat::Exactly(n) => f"{{{n}}}",
-        Repeat::AtLeast(n) => f"{{{n},}}",
-        Repeat::Between(low, high) => f"{{{low},{high}}}",
-    }
+	return match rep {
+		Repeat::Star => "*",
+		Repeat::Plus => "+",
+		Repeat::Optional => "?",
+		Repeat::Exactly(n) => f"{{{n}}}",
+		Repeat::AtLeast(n) => f"{{{n},}}",
+		Repeat::Between(low, high) => f"{{{low},{high}}}",
+	}
 }
 
 /// A literal in quotes, its quote, backslash and control characters escaped.
 fn grammar_quoted(text: ref String) -> String sync {
-    let escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace(
-        "\t",
-        "\\t",
-    ).replace(
-        "\r",
-        "\\r",
-    )
-    return f"\"{escaped}\""
+	let escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace(
+		"\t",
+		"\\t",
+	).replace(
+		"\r",
+		"\\r",
+	)
+	return f"\"{escaped}\""
 }
 
 /// **`NK1386`: alternatives of one choice that are never tried** (Part II
@@ -1456,103 +1881,103 @@ fn grammar_quoted(text: ref String) -> String sync {
 /// one that can hides nothing, and one past the list counts as failing.
 /// `place` names the choice for the message.
 fn grammar_never_tried_in(
-    world: ref CheckWorld,
-    rules: ref collections::BTreeSet[String],
-    place: ref String,
-    alts: ref Vec[Spanned[Pattern]],
-    fails: ref Vec[bool],
-    mut out: Vec[CheckFinding],
+	world: ref CheckWorld,
+	rules: ref collections::BTreeSet[String],
+	place: ref String,
+	alts: ref Vec[Spanned[Pattern]],
+	fails: ref Vec[bool],
+	mut out: Vec[CheckFinding],
 ) sync {
-    for j in 1..<alts.len() {
-        for i in 0..<j {
-            let failing = if i < fails.len() { fails[i] } else { true }
-            if failing {
-                continue
-            }
-            let how = grammar_hides(world, alts[i].node, alts[j].node, rules)
-            if how.len() == 0 {
-                continue
-            }
-            let hiding = grammar_written(world, alts[i].node)
-            let hidden = grammar_written(world, alts[j].node)
-            let why: String = if how == "always" {
-                "matches every input"
-            } else if how == "same" {
-                "is written alike"
-            } else if how == "start" {
-                f"matches the start of every input `{hidden}` matches"
-            } else {
-                f"matches the start of every input `{hidden}` matches ({grammar_last_literals(world, alts[i].node, alts[j].node)})"
-            }
-            let help: String = if how == "always" {
-                f"Write `{hiding}` last: an alternative that matches every input ends its choice."
-            } else if how == "same" {
-                f"Remove alternative {j + 1}, or write it so that it matches what alternative {i + 1} does not."
-            } else {
-                f"Write the longer alternative `{hidden}` before `{hiding}`."
-            }
-            let notes: Vec[String] = ["A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next."]
-            out.push(check_refusal(
-                "NK1386",
-                alts[j].span,
-                f"Alternative {j + 1} of {place}, `{hidden}`, is never tried: alternative {i + 1}, `{hiding}`, {why}.",
-                notes,
-                help,
-            ))
-            break
-        }
-    }
+	for j in 1..<alts.len() {
+		for i in 0..<j {
+			let failing = if i < fails.len() { fails[i] } else { true }
+			if failing {
+				continue
+			}
+			let how = grammar_hides(world, alts[i].node, alts[j].node, rules)
+			if how.len() == 0 {
+				continue
+			}
+			let hiding = grammar_written(world, alts[i].node)
+			let hidden = grammar_written(world, alts[j].node)
+			let why: String = if how == "always" {
+				"matches every input"
+			} else if how == "same" {
+				"is written alike"
+			} else if how == "start" {
+				f"matches the start of every input `{hidden}` matches"
+			} else {
+				f"matches the start of every input `{hidden}` matches ({grammar_last_literals(world, alts[i].node, alts[j].node)})"
+			}
+			let help: String = if how == "always" {
+				f"Write `{hiding}` last: an alternative that matches every input ends its choice."
+			} else if how == "same" {
+				f"Remove alternative {j + 1}, or write it so that it matches what alternative {i + 1} does not."
+			} else {
+				f"Write the longer alternative `{hidden}` before `{hiding}`."
+			}
+			let notes: Vec[String] = ["A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next."]
+			out.push(check_refusal(
+				"NK1386",
+				alts[j].span,
+				f"Alternative {j + 1} of {place}, `{hidden}`, is never tried: alternative {i + 1}, `{hiding}`, {why}.",
+				notes,
+				help,
+			))
+			break
+		}
+	}
 }
 
 /// **Every choice inside a pattern**: a `|` in a group, in a built-in's
 /// argument, in what a repetition repeats. Its alternatives have no actions.
 fn grammar_never_tried_inside(
-    world: ref CheckWorld,
-    rules: ref collections::BTreeSet[String],
-    rule: ref String,
-    pattern: ref Pattern,
-    mut out: Vec[CheckFinding],
+	world: ref CheckWorld,
+	rules: ref collections::BTreeSet[String],
+	rule: ref String,
+	pattern: ref Pattern,
+	mut out: Vec[CheckFinding],
 ) sync {
-    match pattern {
-        Pattern::Choice(parts) => {
-            let none: Vec[bool] = parts.iter().map(fn(_) { false }).collect()
-            grammar_never_tried_in(world, rules, f"a choice in rule `{rule}`", parts, none, out)
-            for part in parts {
-                grammar_never_tried_inside(world, rules, rule, part.node, out)
-            }
-        },
-        Pattern::Seq(parts) => {
-            for part in parts {
-                grammar_never_tried_inside(world, rules, rule, part.node, out)
-            }
-        },
-        Pattern::Bind { pat, .. } => grammar_never_tried_inside(world, rules, rule, pat.node, out),
-        Pattern::Group(inner) => grammar_never_tried_inside(world, rules, rule, inner.node, out),
-        Pattern::Repeat { pat, .. } => grammar_never_tried_inside(
-            world,
-            rules,
-            rule,
-            pat.node,
-            out,
-        ),
-        Pattern::Counted { pat, .. } => grammar_never_tried_inside(
-            world,
-            rules,
-            rule,
-            pat.node,
-            out,
-        ),
-        Pattern::Ref { args, .. } => {
-            for arg in args {
-                grammar_never_tried_inside(world, rules, rule, arg.node, out)
-            }
-        },
-        Pattern::Members { key, sep, .. } => {
-            grammar_never_tried_inside(world, rules, rule, key.node, out)
-            grammar_never_tried_inside(world, rules, rule, sep.node, out)
-        },
-        else => {},
-    }
+	match pattern {
+		Pattern::Choice(parts) => {
+			let none: Vec[bool] = parts.iter().map(fn(_) { false }).collect()
+			grammar_never_tried_in(world, rules, f"a choice in rule `{rule}`", parts, none, out)
+			for part in parts {
+				grammar_never_tried_inside(world, rules, rule, part.node, out)
+			}
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				grammar_never_tried_inside(world, rules, rule, part.node, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => grammar_never_tried_inside(world, rules, rule, pat.node, out),
+		Pattern::Group(inner) => grammar_never_tried_inside(world, rules, rule, inner.node, out),
+		Pattern::Repeat { pat, .. } => grammar_never_tried_inside(
+			world,
+			rules,
+			rule,
+			pat.node,
+			out,
+		),
+		Pattern::Counted { pat, .. } => grammar_never_tried_inside(
+			world,
+			rules,
+			rule,
+			pat.node,
+			out,
+		),
+		Pattern::Ref { args, .. } => {
+			for arg in args {
+				grammar_never_tried_inside(world, rules, rule, arg.node, out)
+			}
+		},
+		Pattern::Members { key, sep, .. } => {
+			grammar_never_tried_inside(world, rules, rule, key.node, out)
+			grammar_never_tried_inside(world, rules, rule, sep.node, out)
+		},
+		else => {},
+	}
 }
 
 /// **`NK1386` over a grammar** (Part II 10.8): each rule's alternatives, and
@@ -1560,23 +1985,23 @@ fn grammar_never_tried_inside(
 /// rule, whether each alternative's action can fail, as the checker of the
 /// actions found it; a rule it lacks hides nothing by its alternatives.
 fn grammar_never_tried(
-    world: ref CheckWorld,
-    gram: ref GrammarDef,
-    rules: ref collections::BTreeSet[String],
-    acting: ref collections::BTreeMap[i64, Vec[bool]],
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	acting: ref collections::BTreeMap[i64, Vec[bool]],
 ) -> Vec[CheckFinding] sync {
-    let mut out: Vec[CheckFinding] = []
-    for k in 0..<gram.rules.len() {
-        let rule = gram.rules[k]
-        let name = world.words.resolve(rule.name).clone()
-        let fails: Vec[bool] = acting.get(k as i64)?.clone() ?? []
-        let patterns: Vec[Spanned[Pattern]] = rule.alts.iter().map(fn(alt) {
-            alt.pattern.clone()
-        }).collect()
-        grammar_never_tried_in(world, rules, f"rule `{name}`", patterns, fails, out)
-        for alt in rule.alts {
-            grammar_never_tried_inside(world, rules, name, alt.pattern.node, out)
-        }
-    }
-    return out
+	let mut out: Vec[CheckFinding] = []
+	for k in 0..<gram.rules.len() {
+		let rule = gram.rules[k]
+		let name = world.words.resolve(rule.name).clone()
+		let fails: Vec[bool] = acting.get(k as i64)?.clone() ?? []
+		let patterns: Vec[Spanned[Pattern]] = rule.alts.iter().map(fn(alt) {
+			alt.pattern.clone()
+		}).collect()
+		grammar_never_tried_in(world, rules, f"rule `{name}`", patterns, fails, out)
+		for alt in rule.alts {
+			grammar_never_tried_inside(world, rules, name, alt.pattern.node, out)
+		}
+	}
+	return out
 }

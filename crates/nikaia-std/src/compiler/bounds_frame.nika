@@ -648,7 +648,10 @@ pub struct BoundsBeside {
 }
 
 /// [`BoundsBeside`] of one file, `words` its words.
-pub fn bounds_beside(program: ref Program, words: ref winnow_grammar::InternerContext) -> BoundsBeside {
+pub fn bounds_beside(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> BoundsBeside {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
 		derived_item_names(item.node, words, names)
@@ -677,7 +680,15 @@ pub fn bounds_beside(program: ref Program, words: ref winnow_grammar::InternerCo
 	for item in program.items {
 		fields_item(item, words, scan, ignored)
 	}
-	return BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words) }
+	return BoundsBeside {
+		names,
+		declared,
+		reached,
+		has_main,
+		lost: scan.lost,
+		changed: scan.changed,
+		returns: fields_returns(program, words),
+	}
 }
 
 /// The last name of `ty` where it is one plain type, not generic, optional
@@ -693,15 +704,21 @@ fn fields_plain(ty: ref Type, words: ref winnow_grammar::InternerContext) -> Str
 /// plain type ([`fields_plain`]); `""` otherwise.
 fn fields_item_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
 	let list = rules_last_name(words.resolve(ty.name))
-	if ty.generics.len() != 1 || ty.is_nullable || ty.is_tuple || (list != "Vec" && list != "List") {
-		return ""
-	}
+	if ty.generics.len() != 1
+		|| ty.is_nullable
+		|| ty.is_tuple
+		|| (list != "Vec" && list != "List") {
+			return ""
+		}
 	return fields_plain(ty.generics[0], words)
 }
 
 /// The type of each field of each struct `program` declares, by `T.f`,
 /// where it is one plain type, and a list field's item type by `T.f[]`.
-fn fields_types(program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, String] {
+fn fields_types(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
@@ -732,7 +749,11 @@ fn fields_types(program: ref Program, words: ref winnow_grammar::InternerContext
 /// `self` in an `impl`, a typed local or parameter, a field of one by
 /// the file's struct declarations (`field_types`), an item of a list it
 /// knows the items of, and a `clone()` of any of these; `""` otherwise.
-fn fields_type_of(expr: ref Expr, words: ref winnow_grammar::InternerContext, scan: ref FieldsScan) -> String {
+fn fields_type_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
 	match expr {
 		Expr::Variable(v, _) => {
 			let name = words.resolve(v)
@@ -762,7 +783,11 @@ fn fields_type_of(expr: ref Expr, words: ref winnow_grammar::InternerContext, sc
 /// The last name of the item type of the list `expr` is, where the scan
 /// can tell: a local or parameter in `items`, a list field of a value whose
 /// type it knows, and a `clone()` or `iter()` of one; `""` otherwise.
-fn fields_items_of(expr: ref Expr, words: ref winnow_grammar::InternerContext, scan: ref FieldsScan) -> String {
+fn fields_items_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
 	match expr {
 		Expr::Variable(v, _) => return scan.items.get(words.resolve(v))?.clone() ?? "",
 		Expr::Field { base, name, .. } => {
@@ -786,7 +811,10 @@ fn fields_items_of(expr: ref Expr, words: ref winnow_grammar::InternerContext, s
 /// The result each function of `program` declares, by the function's
 /// name, where it is one plain type ([`fields_plain`]) and the function is
 /// not generic: what a local bound to a call of it holds (#1930).
-fn fields_returns(program: ref Program, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, String] {
+fn fields_returns(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
@@ -808,7 +836,13 @@ fn fields_returns(program: ref Program, words: ref winnow_grammar::InternerConte
 /// type the `let` declares, a struct literal's type, the function a call
 /// names (`calls`), or the type of a value it can tell ([`fields_type_of`],
 /// [`fields_items_of`], #1943).
-fn fields_let(name: ref String, ty: ref Type?, value: ref Expr, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_let(
+	name: ref String,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	if ty != null {
 		let declared = ty ?? return
 		let plain = fields_plain(declared, words)
@@ -942,11 +976,14 @@ fn fields_declared(
 					let list = words.resolve(ty.name)
 					// A map's values are held as a list's (ADR-prover-found-facts-v1 D5).
 					let map_name: String = (list.split("::").last() ?? "").clone()
-					let map = (map_name == "BTreeMap" || map_name == "HashMap") && ty.generics.len() == 2
-					fits = fits && (((list == "Vec" || list == "List") && ty.generics.len() == 1) || map)
+					let map = (map_name == "BTreeMap" || map_name == "HashMap")
+						&& ty.generics.len() == 2
+					fits = fits
+						&& (((list == "Vec" || list == "List") && ty.generics.len() == 1) || map)
 					if fits {
 						let inner = ref ty.generics[ty.generics.len() - 1]
-						fits = inner.generics.is_empty() && is_whole_number(words.resolve(inner.name))
+						fits = inner.generics.is_empty()
+							&& is_whole_number(words.resolve(inner.name))
 					}
 					let was = scan.live.get(name) ?? true
 					scan.live.insert(name, was && fits)
@@ -974,7 +1011,10 @@ fn fields_item(
 			for arg in args {
 				scan.calls.remove(words.resolve(arg.name))
 				if arg.ty.generics.is_empty() {
-					scan.typed.insert(words.resolve(arg.name).clone(), rules_last_name(words.resolve(arg.ty.name)))
+					scan.typed.insert(
+						words.resolve(arg.name).clone(),
+						rules_last_name(words.resolve(arg.ty.name)),
+					)
 				} else {
 					scan.typed.remove(words.resolve(arg.name))
 				}
@@ -1033,7 +1073,12 @@ fn fields_item(
 
 /// A method that keeps a list's length and moves or rewrites its elements.
 fn fields_reorders(method: ref String) -> bool {
-	return method == "sort" || method == "sort_by" || method == "sort_by_key" || method == "reverse" || method == "swap" || method == "fill"
+	return method == "sort"
+		|| method == "sort_by"
+		|| method == "sort_by_key"
+		|| method == "reverse"
+		|| method == "swap"
+		|| method == "fill"
 }
 
 /// The field `name` is written here: seen where a walk goes, lost elsewhere.
@@ -1054,14 +1099,24 @@ fn fields_write(name: ref String, mut scan: FieldsScan) {
 
 /// The field `name` is changed otherwise than by a value written (`+=`, a
 /// method that may change its length): lost, and changed when recording.
-fn fields_change(base: ref Expr, name: ref String, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_change(
+	base: ref Expr,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	fields_mark(base, name, words, scan)
 	fields_lose(name, scan)
 }
 
 /// Recording, the field `name` of `base` is changed: named with its type
 /// where the scan can tell that type, by its name alone elsewhere.
-fn fields_mark(base: ref Expr, name: ref String, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_mark(
+	base: ref Expr,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	if !scan.recording {
 		return
 	}
@@ -1098,7 +1153,11 @@ fn fields_mark(base: ref Expr, name: ref String, words: ref winnow_grammar::Inte
 
 /// Recording, each field handed to a call as it is: a `mut` parameter
 /// may change it there.
-fn fields_handed(args: ref Vec[Expr], words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_handed(
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	if !scan.recording {
 		return
 	}
@@ -1121,7 +1180,11 @@ fn fields_lose(name: ref String, mut scan: FieldsScan) {
 	}
 }
 
-fn fields_block(block: ref Block, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_block(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	for stmt in block.stmts {
 		fields_stmt(stmt.node, words, scan)
 	}
@@ -1209,14 +1272,22 @@ fn fields_maybe(expr: ref Expr?, words: ref winnow_grammar::InternerContext, mut
 	fields_expr(expr ?? return, words, scan)
 }
 
-fn fields_all(all: ref Vec[Expr], words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_all(
+	all: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	for each in all {
 		fields_expr(each, words, scan)
 	}
 }
 
 /// A lambda's or a task's body: the walks do not go through it.
-fn fields_unwalked(block: ref Block, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_unwalked(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	let was = scan.walked
 	scan.walked = false
 	fields_block(block, words, scan)
@@ -1224,7 +1295,12 @@ fn fields_unwalked(block: ref Block, words: ref winnow_grammar::InternerContext,
 }
 
 /// The fields a literal of `of` gives (`""` where its type is not known).
-fn fields_inits(fields: ref Vec[FieldInit], of: ref String, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+fn fields_inits(
+	fields: ref Vec[FieldInit],
+	of: ref String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
 	for field in fields {
 		let named = words.resolve(field.name)
 		fields_write(named, scan)

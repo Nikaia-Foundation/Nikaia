@@ -20,23 +20,23 @@ use std::time
 /// by Cargo from the same compiled dependencies as anything else in the
 /// build-time directory.
 pub struct ComptimeBundle {
-    /// The library itself.
-    pub dylib: fs::Path,
-    /// Each crate it names, as Cargo compiled it, which `rustc` is pointed at
-    /// so that a path `nikaia_std::…` resolves in every module; the code is
-    /// the library's.
-    pub rlibs: Vec[(String, fs::Path)],
-    /// Where the libraries it was built from are: each directory Cargo put
-    /// one in (#2136). Under Cargo's older layout that is
-    /// `<tree>/<triple>/debug/deps` (and `<tree>/debug/deps` for the proc
-    /// macros); under the layout Cargo 1.100 always uses, each crate has
-    /// its own `build/<crate>/<hash>/out`. The first is `std`'s.
-    pub deps: Vec[fs::Path],
-    /// What changes when the library is rebuilt: part of every key.
-    pub stamp: String,
-    /// Where the toolchain's own `std` is, which a program linked with
-    /// `prefer-dynamic` loads - and beside which the toolchain's `rustc` is.
-    pub libdir: fs::Path,
+	/// The library itself.
+	pub dylib: fs::Path,
+	/// Each crate it names, as Cargo compiled it, which `rustc` is pointed at
+	/// so that a path `nikaia_std::…` resolves in every module; the code is
+	/// the library's.
+	pub rlibs: Vec[(String, fs::Path)],
+	/// Where the libraries it was built from are: each directory Cargo put
+	/// one in (#2136). Under Cargo's older layout that is
+	/// `<tree>/<triple>/debug/deps` (and `<tree>/debug/deps` for the proc
+	/// macros); under the layout Cargo 1.100 always uses, each crate has
+	/// its own `build/<crate>/<hash>/out`. The first is `std`'s.
+	pub deps: Vec[fs::Path],
+	/// What changes when the library is rebuilt: part of every key.
+	pub stamp: String,
+	/// Where the toolchain's own `std` is, which a program linked with
+	/// `prefer-dynamic` loads - and beside which the toolchain's `rustc` is.
+	pub libdir: fs::Path,
 }
 
 /// **What a bundle is built for.** Build-time code counts what it allocates
@@ -46,78 +46,84 @@ pub struct ComptimeBundle {
 /// gives a dependency: no overflow checks, no debug assertions, no debug
 /// information, unwinding.
 pub enum ComptimeBundleFlavour {
-    BuildTime,
-    Run,
+	BuildTime,
+	Run,
 }
 
 /// What Cargo's messages named: the library, and each crate it names.
 pub struct ComptimeBundleArtifacts {
-    pub dylib: fs::Path?,
-    pub rlibs: Vec[(String, fs::Path)],
-    /// The directory of each file Cargo built for the library (#2136).
-    pub dirs: Vec[fs::Path],
+	pub dylib: fs::Path?,
+	pub rlibs: Vec[(String, fs::Path)],
+	/// The directory of each file Cargo built for the library (#2136).
+	pub dirs: Vec[fs::Path],
 }
 
 /// How the child ended: whether it said it succeeded, what it wrote, and
 /// its exit status as the system words it.
 pub struct ComptimeBundleRan {
-    pub success: bool,
-    pub stdout: String,
-    pub stderr: String,
-    pub status: String,
+	pub success: bool,
+	pub stdout: String,
+	pub stderr: String,
+	pub status: String,
 }
 
 /// Why a bundle could not be built or recorded: the text the build reports.
 pub enum ComptimeBundleFailed {
-    Said(String),
+	Said(String),
 }
 
 impl Error for ComptimeBundleFailed {
-    fn message(ref self) -> String {
-        return match self {
-            ComptimeBundleFailed::Said(text) => text.clone(),
-        }
-    }
+	fn message(ref self) -> String {
+		return match self {
+			ComptimeBundleFailed::Said(text) => text.clone(),
+		}
+	}
 }
 
 /// What the compiler hands the bundle's build and a build-time run.
 pub trait ComptimeBundleHost {
-    /// Where `std`'s sources are.
-    fn std_dir(ref self) -> fs::Path sync
-    /// This compiler, as it was built.
-    fn compiler(ref self) -> String sync
-    /// `rustc --version`, once.
-    fn rustc_version(ref self) -> String sync
-    /// The dependency table of the crates `named` (space-separated).
-    fn runtime_dependencies(ref self, named: ref String) -> Vec[(String, String)] sync
-    /// The user cache, where a bundle lives.
-    fn user_cache_dir(ref self) -> fs::Path sync
-    /// Marks a cache entry used.
-    fn use_entry(ref self, at: ref fs::Path) sync
-    /// The target directory a bundle is built in: the one tree every
-    /// build-time sub-build compiles `std` in (#1705).
-    fn shared_target(ref self) -> fs::Path sync
-    /// The triple Cargo is told as `--target`: a program's, so that the
-    /// tree's `std` is the one its build compiled (#1705).
-    fn build_target(ref self) -> String sync
-    /// The directory Cargo and `rustc` start in.
-    fn where_tools_start(ref self) -> fs::Path sync
-    /// `rustc -vV`, once.
-    fn toolchain(ref self) -> String sync
-    /// `rustc --print target-libdir`, once.
-    fn target_libdir(ref self) -> String sync
-    /// The CPU level this process builds for (ADR-371 D6).
-    fn cpu_level(ref self) -> String sync
-    /// What `rustc` said of the program under `key`, where it did not compile
-    /// in this process.
-    fn not_built(ref self, key: ref String) -> String? sync
-    /// Keeps what `rustc` said of the program under `key`.
-    fn remember_not_built(ref self, key: ref String, detail: ref String) sync
-    /// A path beside `path` that no other build writes at the same time.
-    fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
-    /// Runs `binary` with the level it reads and the libraries it loads, and
-    /// names it while it takes long (ADR-321 D12).
-    fn run_child(ref self, binary: ref fs::Path, level: ref String, libraries: ref Vec[fs::Path], name: ref String) -> ComptimeBundleRan sync throws
+	/// Where `std`'s sources are.
+	fn std_dir(ref self) -> fs::Path sync
+	/// This compiler, as it was built.
+	fn compiler(ref self) -> String sync
+	/// `rustc --version`, once.
+	fn rustc_version(ref self) -> String sync
+	/// The dependency table of the crates `named` (space-separated).
+	fn runtime_dependencies(ref self, named: ref String) -> Vec[(String, String)] sync
+	/// The user cache, where a bundle lives.
+	fn user_cache_dir(ref self) -> fs::Path sync
+	/// Marks a cache entry used.
+	fn use_entry(ref self, at: ref fs::Path) sync
+	/// The target directory a bundle is built in: the one tree every
+	/// build-time sub-build compiles `std` in (#1705).
+	fn shared_target(ref self) -> fs::Path sync
+	/// The triple Cargo is told as `--target`: a program's, so that the
+	/// tree's `std` is the one its build compiled (#1705).
+	fn build_target(ref self) -> String sync
+	/// The directory Cargo and `rustc` start in.
+	fn where_tools_start(ref self) -> fs::Path sync
+	/// `rustc -vV`, once.
+	fn toolchain(ref self) -> String sync
+	/// `rustc --print target-libdir`, once.
+	fn target_libdir(ref self) -> String sync
+	/// The CPU level this process builds for (ADR-371 D6).
+	fn cpu_level(ref self) -> String sync
+	/// What `rustc` said of the program under `key`, where it did not compile
+	/// in this process.
+	fn not_built(ref self, key: ref String) -> String? sync
+	/// Keeps what `rustc` said of the program under `key`.
+	fn remember_not_built(ref self, key: ref String, detail: ref String) sync
+	/// A path beside `path` that no other build writes at the same time.
+	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
+	/// Runs `binary` with the level it reads and the libraries it loads, and
+	/// names it while it takes long (ADR-321 D12).
+	fn run_child(
+		ref self,
+		binary: ref fs::Path,
+		level: ref String,
+		libraries: ref Vec[fs::Path],
+		name: ref String,
+	) -> ComptimeBundleRan sync throws
 }
 
 /// **The run bundle's one file**: the crates, named, and the program's
@@ -142,40 +148,49 @@ comptime COMPTIME_BUNDLE_NAMED: Array[ref String, 3] = ["nikaia_std", "winnow", 
 /// **The library and the crates Cargo's JSON messages name** (#1163): the
 /// `library` target's dynamic library (`.so`, `.dylib` or `.dll`, as the
 /// platform names one) and each named crate's `rlib`.
-fn comptime_bundle_artifacts(messages: String, named: ref Vec[String], library: ref String) -> ComptimeBundleArtifacts {
-    let mut dylib: fs::Path? = null
-    let mut rlibs: Vec[(String, fs::Path)] = []
-    let mut dirs: Vec[fs::Path] = []
-    for message in cargo_json_lines(messages) {
-        if !cargo_json_an_artifact(message) {
-            continue
-        }
-        let files = cargo_json_filenames(message)
-        let name = cargo_json_text(cargo_json_member(cargo_json_member(message, "target"), "name")) ?? continue
-        if name != library {
-            for file in files.iter() {
-                match file.parent() {
-                    null => {},
-                    dir => {
-                        if !dirs.contains(dir) {
-                            dirs.push(dir)
-                        }
-                    },
-                }
-            }
-        }
-        if named.iter().any(fn(each) { each == name }) {
-            let rlib = files.iter().find(fn(file) { cargo_json_extension(file) == "rlib" }) ?? continue
-            rlibs.push((name, rlib.clone()))
-        } else if name == library {
-            dylib = files.iter().find(fn(file) { let extension = cargo_json_extension(file); extension == "so" || extension == "dylib" || extension == "dll" })?.clone()
-        }
-    }
-    return ComptimeBundleArtifacts { dylib: dylib, rlibs: rlibs, dirs: dirs }
+fn comptime_bundle_artifacts(
+	messages: String,
+	named: ref Vec[String],
+	library: ref String,
+) -> ComptimeBundleArtifacts {
+	let mut dylib: fs::Path? = null
+	let mut rlibs: Vec[(String, fs::Path)] = []
+	let mut dirs: Vec[fs::Path] = []
+	for message in cargo_json_lines(messages) {
+		if !cargo_json_an_artifact(message) {
+			continue
+		}
+		let files = cargo_json_filenames(message)
+		let name = cargo_json_text(cargo_json_member(cargo_json_member(message, "target"), "name"))
+			?? continue
+		if name != library {
+			for file in files.iter() {
+				match file.parent() {
+					null => {},
+					dir => {
+						if !dirs.contains(dir) {
+							dirs.push(dir)
+						}
+					},
+				}
+			}
+		}
+		if named.iter().any(fn(each) { each == name }) {
+			let rlib = files.iter().find(fn(file) { cargo_json_extension(file) == "rlib" })
+				?? continue
+			rlibs.push((name, rlib.clone()))
+		} else if name == library {
+			dylib = files.iter().find(fn(file) {
+				let extension = cargo_json_extension(file)
+				extension == "so" || extension == "dylib" || extension == "dll"
+			})?.clone()
+		}
+	}
+	return ComptimeBundleArtifacts { dylib: dylib, rlibs: rlibs, dirs: dirs }
 }
 
 fn comptime_bundle_named() -> Vec[String] {
-    return COMPTIME_BUNDLE_NAMED.iter().map(fn(name) { name.clone() }).collect()
+	return COMPTIME_BUNDLE_NAMED.iter().map(fn(name) { name.clone() }).collect()
 }
 
 /// **What the toolchain says of itself**: `rustc --version` and `rustc -vV`,
@@ -183,10 +198,10 @@ fn comptime_bundle_named() -> Vec[String] {
 /// first), so that the bundle's record and a run's key are about one
 /// compiler.
 pub struct ComptimeBundleToolchain {
-    /// `rustc --version`: the first line of `-vV`, as `--version` writes it.
-    pub version: String,
-    /// `rustc -vV`.
-    pub verbose: String,
+	/// `rustc --version`: the first line of `-vV`, as `--version` writes it.
+	pub version: String,
+	/// `rustc -vV`.
+	pub verbose: String,
 }
 
 /// **The toolchain's answers, asked only when what decides the toolchain
@@ -201,65 +216,72 @@ pub struct ComptimeBundleToolchain {
 /// Where `rustc` cannot be asked the answers are empty, as before, and
 /// nothing is kept.
 pub fn comptime_bundle_toolchain[H: ComptimeBundleHost](host: ref H) -> ComptimeBundleToolchain {
-    let rustc = env::var("RUSTC") ?? "rustc"
-    let outer = comptime_bundle_digest(comptime_bundle_toolchain_stamp(rustc, host))
-    let short: String = outer.scalars.take(16).collect()
-    let held_at = host.user_cache_dir().join("toolchain").join(short)
-    let held = fs::read_to_string(held_at, fs::Root::Anywhere) catch { "" }
-    match comptime_bundle_toolchain_held(held, outer) {
-        null => {},
-        answers => {
-            return answers
-        },
-    }
-    let start = host.where_tools_start().display()
-    // **The sysroot first, its stamp next, the answer last**: a toolchain
-    // that changes between two of these steps leaves a record whose stamp
-    // is older than its answer, which the next check asks again; the other
-    // order could keep an old answer under a new stamp.
-    let printed = process::run(rustc, ["--print", "sysroot"]; dir: start) catch { null }
-    let sysroot = match printed {
-        null => "",
-        ran if ran.ok => ran.stdout.trim(),
-        else => "",
-    }
-    let inner = comptime_bundle_toolchain_inner(sysroot)
-    let asked = process::run(rustc, ["-vV"]; dir: start) catch {
-        return ComptimeBundleToolchain { version: "", verbose: "" }
-    }
-    let verbose = asked.stdout
-    let answers = ComptimeBundleToolchain { version: comptime_bundle_first_line(verbose), verbose: verbose.clone() }
-    // Kept only where every part could be read: a toolchain whose `rustc`
-    // is not where its sysroot says is asked again each time.
-    if !asked.ok || verbose.is_empty() || sysroot.is_empty() || inner.contains(" -\n") {
-        return answers
-    }
-    let text = f"{outer}\n{sysroot}\n{comptime_bundle_digest(inner)}\n{verbose}"
-    comptime_bundle_write_if_changed(held_at, text, host.unique_beside(held_at)) catch {}
-    return answers
+	let rustc = env::var("RUSTC") ?? "rustc"
+	let outer = comptime_bundle_digest(comptime_bundle_toolchain_stamp(rustc, host))
+	let short: String = outer.scalars.take(16).collect()
+	let held_at = host.user_cache_dir().join("toolchain").join(short)
+	let held = fs::read_to_string(held_at, fs::Root::Anywhere) catch { "" }
+	match comptime_bundle_toolchain_held(held, outer) {
+		null => {},
+		answers => {
+			return answers
+		},
+	}
+	let start = host.where_tools_start().display()
+	// **The sysroot first, its stamp next, the answer last**: a toolchain
+	// that changes between two of these steps leaves a record whose stamp
+	// is older than its answer, which the next check asks again; the other
+	// order could keep an old answer under a new stamp.
+	let printed = process::run(rustc, ["--print", "sysroot"]; dir: start) catch { null }
+	let sysroot = match printed {
+		null => "",
+		ran if ran.ok => ran.stdout.trim(),
+		else => "",
+	}
+	let inner = comptime_bundle_toolchain_inner(sysroot)
+	let asked = process::run(rustc, ["-vV"]; dir: start) catch {
+		return ComptimeBundleToolchain { version: "", verbose: "" }
+	}
+	let verbose = asked.stdout
+	let answers = ComptimeBundleToolchain {
+		version: comptime_bundle_first_line(verbose),
+		verbose: verbose.clone(),
+	}
+	// Kept only where every part could be read: a toolchain whose `rustc`
+	// is not where its sysroot says is asked again each time.
+	if !asked.ok || verbose.is_empty() || sysroot.is_empty() || inner.contains(" -\n") {
+		return answers
+	}
+	let text = f"{outer}\n{sysroot}\n{comptime_bundle_digest(inner)}\n{verbose}"
+	comptime_bundle_write_if_changed(held_at, text, host.unique_beside(held_at)) catch {}
+	return answers
 }
 
 /// The answers a kept file holds, where it was written under `outer` and
 /// the toolchain its sysroot names is still the one it was.
 fn comptime_bundle_toolchain_held(text: String, outer: String) -> ComptimeBundleToolchain? {
-    let (first, rest) = text.split_once("\n") ?? return null
-    if first != outer {
-        return null
-    }
-    let (sysroot, after) = rest.split_once("\n") ?? return null
-    let (inner, verbose) = after.split_once("\n") ?? return null
-    if verbose.is_empty() || inner != comptime_bundle_digest(comptime_bundle_toolchain_inner(sysroot)) {
-        return null
-    }
-    return ComptimeBundleToolchain { version: comptime_bundle_first_line(verbose), verbose: verbose.clone() }
+	let (first, rest) = text.split_once("\n") ?? return null
+	if first != outer {
+		return null
+	}
+	let (sysroot, after) = rest.split_once("\n") ?? return null
+	let (inner, verbose) = after.split_once("\n") ?? return null
+	if verbose.is_empty()
+		|| inner != comptime_bundle_digest(comptime_bundle_toolchain_inner(sysroot)) {
+			return null
+		}
+	return ComptimeBundleToolchain {
+		version: comptime_bundle_first_line(verbose),
+		verbose: verbose.clone(),
+	}
 }
 
 /// The first line of a text, with its line end, as `rustc --version` ends.
 fn comptime_bundle_first_line(text: ref String) -> String {
-    return match text.split_once("\n") {
-        null => f"{text}\n",
-        (line, _) => f"{line}\n",
-    }
+	return match text.split_once("\n") {
+		null => f"{text}\n",
+		(line, _) => f"{line}\n",
+	}
 }
 
 /// **What decides which `rustc` runs**, each by a cheap read: the variables
@@ -271,70 +293,73 @@ fn comptime_bundle_first_line(text: ref String) -> String {
 /// directory) and each `rust-toolchain` / `rust-toolchain.toml` from there
 /// upwards. A part in doubt is in the stamp: a stamp that misses a change
 /// keeps an answer about another compiler.
-fn comptime_bundle_toolchain_stamp[H: ComptimeBundleHost](rustc: ref String, host: ref H) -> String {
-    let mut stamp = ""
-    for name in ["RUSTC", "RUSTUP_TOOLCHAIN", "RUSTUP_HOME", "CARGO_HOME", "HOME"] {
-        let line = match env::var(name) {
-            null => f"{name} unset\n",
-            value => f"{name}={value}\n",
-        }
-        stamp.push_str(line)
-    }
-    if rustc.contains("/") {
-        let named: fs::Path = rustc
-        stamp.push_str(comptime_bundle_file_stamp(named))
-    }
-    let path = env::var("PATH") ?? ""
-    for dir in path.split(":") {
-        let at: fs::Path = dir
-        let candidate = at.join("rustc")
-        let meta = fs::metadata(candidate, fs::Root::Anywhere) catch { continue }
-        if meta.is_file() {
-            stamp.push_str(comptime_bundle_file_stamp(candidate))
-        }
-    }
-    let home = env::var("HOME") ?? ""
-    let rustup = env::var("RUSTUP_HOME") ?? f"{home}/.rustup"
-    let rustup_home: fs::Path = rustup
-    stamp.push_str(comptime_bundle_file_stamp(rustup_home.join("settings.toml")))
-    stamp.push_str(comptime_bundle_file_stamp(rustup_home.join("toolchains")))
-    let mut dir = host.where_tools_start()
-    stamp.push_str(f"start {dir.display()}\n")
-    while true {
-        for name in ["rust-toolchain", "rust-toolchain.toml"] {
-            stamp.push_str(comptime_bundle_file_stamp(dir.join(name)))
-        }
-        let up = dir.parent() ?? break
-        dir = up.clone()
-    }
-    return stamp
+fn comptime_bundle_toolchain_stamp[H: ComptimeBundleHost](
+	rustc: ref String,
+	host: ref H,
+) -> String {
+	let mut stamp = ""
+	for name in ["RUSTC", "RUSTUP_TOOLCHAIN", "RUSTUP_HOME", "CARGO_HOME", "HOME"] {
+		let line = match env::var(name) {
+			null => f"{name} unset\n",
+			value => f"{name}={value}\n",
+		}
+		stamp.push_str(line)
+	}
+	if rustc.contains("/") {
+		let named: fs::Path = rustc
+		stamp.push_str(comptime_bundle_file_stamp(named))
+	}
+	let path = env::var("PATH") ?? ""
+	for dir in path.split(":") {
+		let at: fs::Path = dir
+		let candidate = at.join("rustc")
+		let meta = fs::metadata(candidate, fs::Root::Anywhere) catch { continue }
+		if meta.is_file() {
+			stamp.push_str(comptime_bundle_file_stamp(candidate))
+		}
+	}
+	let home = env::var("HOME") ?? ""
+	let rustup = env::var("RUSTUP_HOME") ?? f"{home}/.rustup"
+	let rustup_home: fs::Path = rustup
+	stamp.push_str(comptime_bundle_file_stamp(rustup_home.join("settings.toml")))
+	stamp.push_str(comptime_bundle_file_stamp(rustup_home.join("toolchains")))
+	let mut dir = host.where_tools_start()
+	stamp.push_str(f"start {dir.display()}\n")
+	while true {
+		for name in ["rust-toolchain", "rust-toolchain.toml"] {
+			stamp.push_str(comptime_bundle_file_stamp(dir.join(name)))
+		}
+		let up = dir.parent() ?? break
+		dir = up.clone()
+	}
+	return stamp
 }
 
 /// **The resolved toolchain itself**, from the sysroot it named the last
 /// time: the sysroot, its `bin/rustc` and its `lib`, which an update of the
 /// toolchain replaces.
 fn comptime_bundle_toolchain_inner(sysroot: ref String) -> String {
-    let root: fs::Path = sysroot
-    let mut stamp = comptime_bundle_file_stamp(root)
-    stamp.push_str(comptime_bundle_file_stamp(root.join("bin").join("rustc")))
-    stamp.push_str(comptime_bundle_file_stamp(root.join("lib")))
-    return stamp
+	let root: fs::Path = sysroot
+	let mut stamp = comptime_bundle_file_stamp(root)
+	stamp.push_str(comptime_bundle_file_stamp(root.join("bin").join("rustc")))
+	stamp.push_str(comptime_bundle_file_stamp(root.join("lib")))
+	return stamp
 }
 
 /// A file's name, length, last change and identity, or ` -` where it is not.
 fn comptime_bundle_file_stamp(path: ref fs::Path) -> String {
-    let meta = fs::metadata(path, fs::Root::Anywhere) catch { return f"{path.display()} -\n" }
-    let id = match meta.file_id() {
-        null => "?",
-        (dev, ino) => f"{dev}:{ino}",
-    }
-    return f"{path.display()} {meta.len()} {meta.modified().in_nanos()} {id}\n"
+	let meta = fs::metadata(path, fs::Root::Anywhere) catch { return f"{path.display()} -\n" }
+	let id = match meta.file_id() {
+		null => "?",
+		(dev, ino) => f"{dev}:{ino}",
+	}
+	return f"{path.display()} {meta.len()} {meta.modified().in_nanos()} {id}\n"
 }
 
 /// A digest of a text.
 fn comptime_bundle_digest(text: String) -> String {
-    let bytes: Vec[u8] = text.bytes().collect()
-    return hash::sha256_hex(bytes)
+	let bytes: Vec[u8] = text.bytes().collect()
+	return hash::sha256_hex(bytes)
 }
 
 /// Build the bundle, or say why it could not be built.
@@ -347,12 +372,12 @@ fn comptime_bundle_digest(text: String) -> String {
 /// the first `comptime` could run. Cargo's lock on the target directory is what
 /// makes two builds at once wait for one another rather than collide.
 pub fn comptime_bundle_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBundle throws {
-    return comptime_bundle_recorded(ComptimeBundleFlavour::BuildTime, host)
+	return comptime_bundle_recorded(ComptimeBundleFlavour::BuildTime, host)
 }
 
 /// **The bundle `nikaia run` links a program against.**
 pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBundle throws {
-    return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
+	return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
 }
 
 /// **A bundle, built once and then found from its record without starting
@@ -365,39 +390,42 @@ pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](host: ref H) -> Comptim
 /// program's Cargo build then holds locked, before that build starts; the
 /// compiler that build runs as `rustc` finds it here and starts no Cargo of
 /// its own.
-fn comptime_bundle_recorded[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> ComptimeBundle throws {
-    let (manifest, source, _) = comptime_bundle_bundle_text(flavour, host)
-    let at = comptime_bundle_bundle_dir(flavour, manifest, source, host)
-    // **Held before the record is read** (#1128): a program found from the
-    // record links against the bundle and loads it, and a prune by a build
-    // beside this one removed the bundle unheld under it (rustc then found
-    // no `main`). Holding it also dates its last use, which only a rebuild did.
-    host.use_entry(at)
-    let record = at.join("built")
-    let fingerprint = comptime_bundle_run_fingerprint(host)
-    let held = fs::read_to_string(record, fs::Root::Anywhere) catch { "" }
-    // **And the tree it was built in**, which is another cache entry
-    // (#1705): `<tree>/<triple>/debug` holds the library.
-    match comptime_bundle_tree_of(held) {
-        null => {},
-        tree => host.use_entry(tree),
-    }
-    match comptime_bundle_read_record(held, fingerprint) {
-        null => {},
-        bundle => {
-            return bundle
-        },
-    }
-    let bundle = comptime_bundle_bundle_of(flavour, host)
-    let mut text = f"{fingerprint}\n{bundle.dylib.display()}\n{bundle.libdir.display()}\n"
-    for (name, rlib) in bundle.rlibs {
-        text.push_str(f"{name}={rlib.display()}\n")
-    }
-    for dir in bundle.deps {
-        text.push_str(f"{dir.display()}\n")
-    }
-    comptime_bundle_write_if_changed(record, text, host.unique_beside(record))
-    return bundle
+fn comptime_bundle_recorded[H: ComptimeBundleHost](
+	flavour: ComptimeBundleFlavour,
+	host: ref H,
+) -> ComptimeBundle throws {
+	let (manifest, source, _) = comptime_bundle_bundle_text(flavour, host)
+	let at = comptime_bundle_bundle_dir(flavour, manifest, source, host)
+	// **Held before the record is read** (#1128): a program found from the
+	// record links against the bundle and loads it, and a prune by a build
+	// beside this one removed the bundle unheld under it (rustc then found
+	// no `main`). Holding it also dates its last use, which only a rebuild did.
+	host.use_entry(at)
+	let record = at.join("built")
+	let fingerprint = comptime_bundle_run_fingerprint(host)
+	let held = fs::read_to_string(record, fs::Root::Anywhere) catch { "" }
+	// **And the tree it was built in**, which is another cache entry
+	// (#1705): `<tree>/<triple>/debug` holds the library.
+	match comptime_bundle_tree_of(held) {
+		null => {},
+		tree => host.use_entry(tree),
+	}
+	match comptime_bundle_read_record(held, fingerprint) {
+		null => {},
+		bundle => {
+			return bundle
+		},
+	}
+	let bundle = comptime_bundle_bundle_of(flavour, host)
+	let mut text = f"{fingerprint}\n{bundle.dylib.display()}\n{bundle.libdir.display()}\n"
+	for (name, rlib) in bundle.rlibs {
+		text.push_str(f"{name}={rlib.display()}\n")
+	}
+	for dir in bundle.deps {
+		text.push_str(f"{dir.display()}\n")
+	}
+	comptime_bundle_write_if_changed(record, text, host.unique_beside(record))
+	return bundle
 }
 
 /// What the run bundle's record is valid for: this compiler, the toolchain
@@ -408,118 +436,127 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](flavour: ComptimeBundleFlavou
 /// crates under `crates/unsafe` from source, and so does each of them its
 /// own path dependencies, so an edit there rebuilds the bundle too.
 fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](host: ref H) -> String {
-    let mut newest = 0
-    let mut count = 0
-    let mut crates = [host.std_dir()]
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut pending: Vec[fs::Path] = []
-    while true {
-        let root = crates.pop() ?? break
-        if !seen.insert(root.display()) {
-            continue
-        }
-        let manifest = fs::read_to_string(root.join("Cargo.toml"), fs::Root::Anywhere) catch { "" }
-        for line in manifest.lines() {
-            match comptime_bundle_path_dependency(line) {
-                null => {},
-                named => crates.push(root.join(named)),
-            }
-        }
-        pending.push(root)
-    }
-    while true {
-        let dir = pending.pop() ?? break
-        let names = fs::read_dir(dir, fs::Root::Anywhere) catch { continue }
-        for name in names {
-            let named = name.display()
-            if named == "target" || named == "tests" {
-                continue
-            }
-            let path = dir.join(name)
-            let meta = fs::metadata(path, fs::Root::Anywhere) catch { continue }
-            if meta.is_dir() {
-                pending.push(path)
-                continue
-            }
-            count += 1
-            let modified = meta.modified().in_nanos()
-            if modified > newest {
-                newest = modified
-            }
-        }
-    }
-    let rustc = env::var("RUSTC") ?? "rustc"
-    return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{newest}:{count}")
+	let mut newest = 0
+	let mut count = 0
+	let mut crates = [host.std_dir()]
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut pending: Vec[fs::Path] = []
+	while true {
+		let root = crates.pop() ?? break
+		if !seen.insert(root.display()) {
+			continue
+		}
+		let manifest = fs::read_to_string(root.join("Cargo.toml"), fs::Root::Anywhere) catch { "" }
+		for line in manifest.lines() {
+			match comptime_bundle_path_dependency(line) {
+				null => {},
+				named => crates.push(root.join(named)),
+			}
+		}
+		pending.push(root)
+	}
+	while true {
+		let dir = pending.pop() ?? break
+		let names = fs::read_dir(dir, fs::Root::Anywhere) catch { continue }
+		for name in names {
+			let named = name.display()
+			if named == "target" || named == "tests" {
+				continue
+			}
+			let path = dir.join(name)
+			let meta = fs::metadata(path, fs::Root::Anywhere) catch { continue }
+			if meta.is_dir() {
+				pending.push(path)
+				continue
+			}
+			count += 1
+			let modified = meta.modified().in_nanos()
+			if modified > newest {
+				newest = modified
+			}
+		}
+	}
+	let rustc = env::var("RUSTC") ?? "rustc"
+	return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{newest}:{count}")
 }
 
 /// The directory a manifest line names by `path = "..."`, where it names one.
 fn comptime_bundle_path_dependency(line: ref String) -> String? {
-    let text = line.trim()
-    if text.starts_with("#") {
-        return null
-    }
-    let (_, after) = text.split_once("path") ?? return null
-    let (equals, value) = after.split_once("\"") ?? return null
-    if equals.trim() != "=" {
-        return null
-    }
-    let (named, _) = value.split_once("\"") ?? return null
-    return named
+	let text = line.trim()
+	if text.starts_with("#") {
+		return null
+	}
+	let (_, after) = text.split_once("path") ?? return null
+	let (equals, value) = after.split_once("\"") ?? return null
+	if equals.trim() != "=" {
+		return null
+	}
+	let (named, _) = value.split_once("\"") ?? return null
+	return named
 }
 
 /// The target directory a record's crates were built in: three levels above
 /// its library (`<tree>/<triple>/debug/libnikaia_run_bundle_<key>.so`), where
 /// Cargo puts it under either layout (#2136).
 fn comptime_bundle_tree_of(text: ref String) -> fs::Path? {
-    let dylib: fs::Path = text.lines().nth(1) ?? return null
-    return dylib.parent()?.parent()?.parent()?.clone()
+	let dylib: fs::Path = text.lines().nth(1) ?? return null
+	return dylib.parent()?.parent()?.parent()?.clone()
 }
 
 /// The bundle a record names, where it is still the one it names: its
 /// fingerprint, library and toolchain directory, a line `name=rlib` for each
 /// crate it names, and then each directory its libraries are in (#2136).
 fn comptime_bundle_read_record(text: String, fingerprint: String) -> ComptimeBundle? {
-    let lines: Vec[String] = text.lines().collect()
-    if lines.len() < 3 || lines[0] != fingerprint {
-        return null
-    }
-    let dylib: fs::Path = lines[1]
-    let libdir: fs::Path = lines[2]
-    let named = COMPTIME_BUNDLE_NAMED.len()
-    let rlibs: Vec[(String, fs::Path)] = lines.iter().skip(3).take(named).filter_map(fn(line) { line.split_once("=") }).map(fn((name, rlib)) { (name.clone(), comptime_bundle_path(rlib)) }).collect()
-    if rlibs.len() != named {
-        return null
-    }
-    let deps: Vec[fs::Path] = lines.iter().skip(3 + named).map(fn(line) { comptime_bundle_path(line.clone()) }).collect()
-    if deps.is_empty() {
-        return null
-    }
-    let stamp = comptime_bundle_stamp_of(dylib, rlibs, libdir) catch { return null }
-    return ComptimeBundle { dylib: dylib, rlibs: rlibs, deps: deps, stamp: stamp, libdir: libdir }
+	let lines: Vec[String] = text.lines().collect()
+	if lines.len() < 3 || lines[0] != fingerprint {
+		return null
+	}
+	let dylib: fs::Path = lines[1]
+	let libdir: fs::Path = lines[2]
+	let named = COMPTIME_BUNDLE_NAMED.len()
+	let rlibs: Vec[(String, fs::Path)] = lines.iter().skip(3).take(named).filter_map(fn(line) {
+		line.split_once("=")
+	}).map(fn((name, rlib)) {
+		(name.clone(), comptime_bundle_path(rlib))
+	}).collect()
+	if rlibs.len() != named {
+		return null
+	}
+	let deps: Vec[fs::Path] = lines.iter().skip(3 + named).map(fn(line) {
+		comptime_bundle_path(line.clone())
+	}).collect()
+	if deps.is_empty() {
+		return null
+	}
+	let stamp = comptime_bundle_stamp_of(dylib, rlibs, libdir) catch { return null }
+	return ComptimeBundle { dylib: dylib, rlibs: rlibs, deps: deps, stamp: stamp, libdir: libdir }
 }
 
 /// A text, as a path.
 fn comptime_bundle_path(text: String) -> fs::Path {
-    let path: fs::Path = text
-    return path
+	let path: fs::Path = text
+	return path
 }
 
 /// A bundle's manifest, its one file and its crate's name.
 ///
 /// The build-time bundle's own crate keeps Cargo's checks (`cr_own_profile`);
 /// the run bundle's is built as a program's dependency is.
-fn comptime_bundle_bundle_text[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> (String, String, String) {
-    let dependencies = host.runtime_dependencies(comptime_bundle_named().join(" "))
-    let name = comptime_bundle_library(flavour, dependencies)
-    let mut manifest = cr_bundle_manifest(name, dependencies)
-    let source = match flavour {
-        ComptimeBundleFlavour::BuildTime => {
-            manifest.push_str(cr_own_profile(name))
-            cr_bundle_source()
-        },
-        ComptimeBundleFlavour::Run => COMPTIME_BUNDLE_RUN_SOURCE.clone(),
-    }
-    return (manifest, source, name)
+fn comptime_bundle_bundle_text[H: ComptimeBundleHost](
+	flavour: ComptimeBundleFlavour,
+	host: ref H,
+) -> (String, String, String) {
+	let dependencies = host.runtime_dependencies(comptime_bundle_named().join(" "))
+	let name = comptime_bundle_library(flavour, dependencies)
+	let mut manifest = cr_bundle_manifest(name, dependencies)
+	let source = match flavour {
+		ComptimeBundleFlavour::BuildTime => {
+			manifest.push_str(cr_own_profile(name))
+			cr_bundle_source()
+		},
+		ComptimeBundleFlavour::Run => COMPTIME_BUNDLE_RUN_SOURCE.clone(),
+	}
+	return (manifest, source, name)
 }
 
 /// **The bundle's crate**, one name for each flavour and each `std` it is
@@ -530,30 +567,38 @@ fn comptime_bundle_bundle_text[H: ComptimeBundleHost](flavour: ComptimeBundleFla
 /// its own `std`'s `rlib`, and a program compiled against that `rlib` did
 /// not link (#2767: `undefined symbol: nikaia_std::error::crossed_lines`).
 /// What links against one names it `nikaia_bundle` either way (`--extern`).
-fn comptime_bundle_library(flavour: ComptimeBundleFlavour, dependencies: ref Vec[(String, String)]) -> String {
-    let mut text = ""
-    for (dependency, value) in dependencies {
-        text.push_str(f"{dependency} = {value}\n")
-    }
-    let key = comptime_bundle_digest(text)
-    let short: String = key.scalars.take(16).collect()
-    let base = match flavour {
-        ComptimeBundleFlavour::BuildTime => "nikaia_bundle",
-        ComptimeBundleFlavour::Run => "nikaia_run_bundle",
-    }
-    return f"{base}_{short}"
+fn comptime_bundle_library(
+	flavour: ComptimeBundleFlavour,
+	dependencies: ref Vec[(String, String)],
+) -> String {
+	let mut text = ""
+	for (dependency, value) in dependencies {
+		text.push_str(f"{dependency} = {value}\n")
+	}
+	let key = comptime_bundle_digest(text)
+	let short: String = key.scalars.take(16).collect()
+	let base = match flavour {
+		ComptimeBundleFlavour::BuildTime => "nikaia_bundle",
+		ComptimeBundleFlavour::Run => "nikaia_run_bundle",
+	}
+	return f"{base}_{short}"
 }
 
 /// Where a bundle's sources and record live: the user cache, keyed by its
 /// manifest and its file. What Cargo builds goes to the shared tree.
-fn comptime_bundle_bundle_dir[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, manifest: String, source: String, host: ref H) -> fs::Path {
-    let key = comptime_bundle_digest(f"{manifest}\n{source}")
-    let short: String = key.scalars.take(16).collect()
-    let kind = match flavour {
-        ComptimeBundleFlavour::BuildTime => "build-time-bundle",
-        ComptimeBundleFlavour::Run => "run-bundle",
-    }
-    return host.user_cache_dir().join(kind).join(short)
+fn comptime_bundle_bundle_dir[H: ComptimeBundleHost](
+	flavour: ComptimeBundleFlavour,
+	manifest: String,
+	source: String,
+	host: ref H,
+) -> fs::Path {
+	let key = comptime_bundle_digest(f"{manifest}\n{source}")
+	let short: String = key.scalars.take(16).collect()
+	let kind = match flavour {
+		ComptimeBundleFlavour::BuildTime => "build-time-bundle",
+		ComptimeBundleFlavour::Run => "run-bundle",
+	}
+	return host.user_cache_dir().join(kind).join(short)
 }
 
 /// The library and the crates it names, and when each was last built; and
@@ -562,185 +607,254 @@ fn comptime_bundle_bundle_dir[H: ComptimeBundleHost](flavour: ComptimeBundleFlav
 /// (a test that moved `HOME` resolved one of its own, then removed it) is not
 /// trusted once that toolchain is gone, and a program built against it is
 /// built again, since the stamp is part of its key.
-fn comptime_bundle_stamp_of(dylib: ref fs::Path, rlibs: ref Vec[(String, fs::Path)], libdir: ref fs::Path) -> String throws {
-    let mut files: Vec[fs::Path] = [dylib.clone()]
-    for (_, rlib) in rlibs {
-        files.push(rlib.clone())
-    }
-    let mut lines: Vec[String] = []
-    for file in files {
-        let meta = fs::metadata(file, fs::Root::Anywhere) catch { throw ComptimeBundleFailed::Said(f"{file.display()}: {error}") }
-        lines.push(f"{file.display()}:{meta.len()}:{meta.modified().in_nanos()}")
-    }
-    let std_dir = fs::metadata(libdir, fs::Root::Anywhere) catch { throw ComptimeBundleFailed::Said(f"{libdir.display()}: {error}") }
-    if !std_dir.is_dir() {
-        throw ComptimeBundleFailed::Said(f"{libdir.display()}: not a directory")
-    }
-    lines.push(libdir.display())
-    return lines.join("\n")
+fn comptime_bundle_stamp_of(
+	dylib: ref fs::Path,
+	rlibs: ref Vec[(String, fs::Path)],
+	libdir: ref fs::Path,
+) -> String throws {
+	let mut files: Vec[fs::Path] = [dylib.clone()]
+	for (_, rlib) in rlibs {
+		files.push(rlib.clone())
+	}
+	let mut lines: Vec[String] = []
+	for file in files {
+		let meta = fs::metadata(file, fs::Root::Anywhere) catch {
+			throw ComptimeBundleFailed::Said(f"{file.display()}: {error}")
+		}
+		lines.push(f"{file.display()}:{meta.len()}:{meta.modified().in_nanos()}")
+	}
+	let std_dir = fs::metadata(libdir, fs::Root::Anywhere) catch {
+		throw ComptimeBundleFailed::Said(f"{libdir.display()}: {error}")
+	}
+	if !std_dir.is_dir() {
+		throw ComptimeBundleFailed::Said(f"{libdir.display()}: not a directory")
+	}
+	lines.push(libdir.display())
+	return lines.join("\n")
 }
 
 /// Builds the bundle of `flavour` with Cargo, or finds it built.
-fn comptime_bundle_bundle_of[H: ComptimeBundleHost](flavour: ComptimeBundleFlavour, host: ref H) -> ComptimeBundle throws {
-    let (manifest, bundle_source, library) = comptime_bundle_bundle_text(flavour, host)
-    let at = comptime_bundle_bundle_dir(flavour, manifest, bundle_source, host)
-    host.use_entry(at)
-    let dir = at.join("bundle")
-    fs::create_dir(dir.join("src"), fs::Root::Anywhere; recursive: true) catch { throw ComptimeBundleFailed::Said(f"{dir.display()}: {error}") }
-    let cargo_toml = dir.join("Cargo.toml")
-    comptime_bundle_write_if_changed(cargo_toml, manifest, host.unique_beside(cargo_toml))
-    let lib_rs = dir.join("src").join("lib.rs")
-    comptime_bundle_write_if_changed(lib_rs, bundle_source, host.unique_beside(lib_rs))
-    let cargo = env::var("CARGO") ?? "cargo"
-    // **Built in the build-time tree** (#1705): one tree, one dependency
-    // profile and a program's `--target`, so Cargo compiles `std` once for
-    // both bundles, the grammar runs' parsers and a program with no settings.
-    let target = host.shared_target()
-    let triple = host.build_target()
-    let elf = triple.contains("-linux")
-    let mut args: Vec[String] = ["rustc", "--quiet", "--lib", "--crate-type", "dylib", "--message-format=json", "--manifest-path", cargo_toml.display(), "--target-dir", target.display(), "--target", triple, "--", "-C", "prefer-dynamic"]
-    // **The library's calls of its own functions bound when it is linked**
-    // (#2532): a Rust `dylib` exports every function, and each call of one
-    // from within went through a slot the loader filled at every start,
-    // 25,691 symbol lookups that cost a program 40 M instructions before its
-    // `main`, as much as all of Python's start; bound at link time, 2.5 M.
-    if elf {
-        args.push("-C")
-        args.push("link-arg=-Wl,-Bsymbolic-functions")
-    }
-    let built = process::run(cargo, args; dir: host.where_tools_start().display()) catch {
-        throw ComptimeBundleFailed::Said(f"running cargo: {error}")
-    }
-    if !built.ok {
-        throw ComptimeBundleFailed::Said(built.stderr)
-    }
-    let found = comptime_bundle_artifacts(built.stdout, comptime_bundle_named(), library)
-    if found.rlibs.len() != COMPTIME_BUNDLE_NAMED.len() {
-        throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
-    }
-    let dylib = found.dylib ?? throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
-    let std_dir = found.rlibs[0].1.parent() ?? throw ComptimeBundleFailed::Said("no directory for std")
-    // `std`'s directory first: a program built against the bundle loads
-    // from it (`libraries` below).
-    let mut deps: Vec[fs::Path] = [std_dir.clone()]
-    for dir in found.dirs {
-        if dir != std_dir {
-            deps.push(dir.clone())
-        }
-    }
-    let libdir = comptime_bundle_path(host.target_libdir())
-    let stamp = comptime_bundle_stamp_of(dylib, found.rlibs, libdir)
-    return ComptimeBundle { dylib: dylib, rlibs: found.rlibs, deps: deps, stamp: stamp, libdir: libdir }
+fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
+	flavour: ComptimeBundleFlavour,
+	host: ref H,
+) -> ComptimeBundle throws {
+	let (manifest, bundle_source, library) = comptime_bundle_bundle_text(flavour, host)
+	let at = comptime_bundle_bundle_dir(flavour, manifest, bundle_source, host)
+	host.use_entry(at)
+	let dir = at.join("bundle")
+	fs::create_dir(dir.join("src"), fs::Root::Anywhere; recursive: true) catch {
+		throw ComptimeBundleFailed::Said(f"{dir.display()}: {error}")
+	}
+	let cargo_toml = dir.join("Cargo.toml")
+	comptime_bundle_write_if_changed(cargo_toml, manifest, host.unique_beside(cargo_toml))
+	let lib_rs = dir.join("src").join("lib.rs")
+	comptime_bundle_write_if_changed(lib_rs, bundle_source, host.unique_beside(lib_rs))
+	let cargo = env::var("CARGO") ?? "cargo"
+	// **Built in the build-time tree** (#1705): one tree, one dependency
+	// profile and a program's `--target`, so Cargo compiles `std` once for
+	// both bundles, the grammar runs' parsers and a program with no settings.
+	let target = host.shared_target()
+	let triple = host.build_target()
+	let elf = triple.contains("-linux")
+	let mut args: Vec[String] = [
+		"rustc",
+		"--quiet",
+		"--lib",
+		"--crate-type",
+		"dylib",
+		"--message-format=json",
+		"--manifest-path",
+		cargo_toml.display(),
+		"--target-dir",
+		target.display(),
+		"--target",
+		triple,
+		"--",
+		"-C",
+		"prefer-dynamic",
+	]
+	// **The library's calls of its own functions bound when it is linked**
+	// (#2532): a Rust `dylib` exports every function, and each call of one
+	// from within went through a slot the loader filled at every start,
+	// 25,691 symbol lookups that cost a program 40 M instructions before its
+	// `main`, as much as all of Python's start; bound at link time, 2.5 M.
+	if elf {
+		args.push("-C")
+		args.push("link-arg=-Wl,-Bsymbolic-functions")
+	}
+	let built = process::run(cargo, args; dir: host.where_tools_start().display()) catch {
+		throw ComptimeBundleFailed::Said(f"running cargo: {error}")
+	}
+	if !built.ok {
+		throw ComptimeBundleFailed::Said(built.stderr)
+	}
+	let found = comptime_bundle_artifacts(built.stdout, comptime_bundle_named(), library)
+	if found.rlibs.len() != COMPTIME_BUNDLE_NAMED.len() {
+		throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
+	}
+	let dylib = found.dylib
+		?? throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
+	let std_dir = found.rlibs[0].1.parent()
+		?? throw ComptimeBundleFailed::Said("no directory for std")
+	// `std`'s directory first: a program built against the bundle loads
+	// from it (`libraries` below).
+	let mut deps: Vec[fs::Path] = [std_dir.clone()]
+	for dir in found.dirs {
+		if dir != std_dir {
+			deps.push(dir.clone())
+		}
+	}
+	let libdir = comptime_bundle_path(host.target_libdir())
+	let stamp = comptime_bundle_stamp_of(dylib, found.rlibs, libdir)
+	return ComptimeBundle {
+		dylib: dylib,
+		rlibs: found.rlibs,
+		deps: deps,
+		stamp: stamp,
+		libdir: libdir,
+	}
 }
 
 /// **Compile and run one build-time program**, or hand back what it said when
 /// it ran before: its standard output, or `CheckWall::Refused` with what it
 /// wrote where it stopped. Keyed on the program, the toolchain and the bundle
 /// (D4).
-pub fn comptime_bundle_run[H: ComptimeBundleHost](at: ref fs::Path, bundle: ref ComptimeBundle, program: String, name: String, host: ref H) -> String throws {
-    // **A program that asks `target::has` answers for the build's level**
-    // (ADR-371 D6): the level is in its key and handed to it; one that does
-    // not keeps one answer for every level.
-    let level = match program.contains("target::has") {
-        true => host.cpu_level(),
-        false => "",
-    }
-    let key = comptime_bundle_digest(f"{program}\n{host.toolchain()}\n{bundle.stamp}\n{level}")
-    // What the run reads: the level's name, `native` for this machine's.
-    let named = match level.starts_with("native=") {
-        true => "native",
-        false => level,
-    }
-    let dir = at.join("comptime").join(key)
-    let answered = dir.join("answer")
-    let stopped = dir.join("stopped")
-    match fs::read_to_string(answered, fs::Root::Anywhere) catch { null } {
-        null => {},
-        answer => {
-            return answer
-        },
-    }
-    match fs::read_to_string(stopped, fs::Root::Anywhere) catch { null } {
-        null => {},
-        said => throw CheckWall::Refused { detail: said },
-    }
-    // **A program that did not compile is not compiled again** in this
-    // process: the same text fails the same way, and a check asks for one
-    // value many times over (each test, each variant).
-    match host.not_built(key) {
-        null => {},
-        detail => throw CheckWall::DidNotBuild { detail: detail },
-    }
-    let source = dir.join("main.rs")
-    comptime_bundle_write_if_changed(source, program, host.unique_beside(source)) catch { throw CheckWall::Unwritable { dir: at.display() } }
-    // **Each build compiles and runs its own binary, in a directory of its
-    // own**, moved into place after: `rustc` names its object files after the
-    // crate, so two builds of the same program side by side wrote, linked and
-    // deleted each other's.
-    let scratch = host.unique_beside(dir.join("build"))
-    fs::create_dir(scratch, fs::Root::Anywhere; recursive: true) catch { throw CheckWall::Unwritable { dir: at.display() } }
-    let binary = scratch.join("run")
-    let mut args: Vec[String] = ["--edition=2024", "--crate-name", "comptime", "--crate-type", "bin", "-C", "opt-level=0", "-C", "overflow-checks=on", "-C", "debug-assertions=off", "-C", "prefer-dynamic", "-A", "warnings", "--extern", f"nikaia_bundle={bundle.dylib.display()}"]
-    for (crate_name, rlib) in bundle.rlibs {
-        args.push("--extern")
-        args.push(f"{crate_name}={rlib.display()}")
-    }
-    // Each directory a crate the bundle names was built in (#2136).
-    for dir in bundle.deps {
-        args.push("-L")
-        args.push(f"dependency={dir.display()}")
-    }
-    args.push("-o")
-    args.push(binary.display())
-    args.push(source.display())
-    let rustc = env::var("RUSTC") ?? "rustc"
-    let compiled = process::run(rustc, args; dir: host.where_tools_start().display()) catch {
-        throw CheckWall::DidNotBuild { detail: f"running rustc: {error}" }
-    }
-    if !compiled.ok {
-        fs::remove(scratch, fs::Root::Anywhere; recursive: true) catch {}
-        host.remember_not_built(key, compiled.stderr)
-        throw CheckWall::DidNotBuild { detail: compiled.stderr }
-    }
-    let mut libraries: Vec[fs::Path] = []
-    match bundle.dylib.parent() {
-        null => {},
-        parent => libraries.push(parent),
-    }
-    for dir in bundle.deps.iter().take(1) {
-        libraries.push(dir.clone())
-    }
-    libraries.push(comptime_bundle_path(host.target_libdir()))
-    let ran = host.run_child(binary, named, libraries, name) catch {
-        comptime_bundle_tidy(binary, dir, scratch)
-        throw CheckWall::DidNotBuild { detail: f"running {binary.display()}: {error}" }
-    }
-    comptime_bundle_tidy(binary, dir, scratch)
-    if ran.success {
-        let answer = ran.stdout.trim().clone()
-        comptime_bundle_write_if_changed(answered, answer, host.unique_beside(answered)) catch { throw CheckWall::Unwritable { dir: at.display() } }
-        return answer
-    }
-    let mut said = ran.stderr.trim().clone()
-    // **A run that ended without a word** - killed by the system, most often
-    // for its memory - says how it ended instead.
-    if said.is_empty() {
-        said = f"it ended without saying why ({ran.status})"
-    }
-    // **A stop the program reported is an answer**, and kept as one: the same
-    // code stops the same way. A run that died without a word is not, and is
-    // tried again next time.
-    if said.contains("the program stopped") || said.contains("nikaia-build-time:") {
-        comptime_bundle_write_if_changed(stopped, said, host.unique_beside(stopped)) catch { throw CheckWall::Unwritable { dir: at.display() } }
-    }
-    throw CheckWall::Refused { detail: said }
+pub fn comptime_bundle_run[H: ComptimeBundleHost](
+	at: ref fs::Path,
+	bundle: ref ComptimeBundle,
+	program: String,
+	name: String,
+	host: ref H,
+) -> String throws {
+	// **A program that asks `target::has` answers for the build's level**
+	// (ADR-371 D6): the level is in its key and handed to it; one that does
+	// not keeps one answer for every level.
+	let level = match program.contains("target::has") {
+		true => host.cpu_level(),
+		false => "",
+	}
+	let key = comptime_bundle_digest(f"{program}\n{host.toolchain()}\n{bundle.stamp}\n{level}")
+	// What the run reads: the level's name, `native` for this machine's.
+	let named = match level.starts_with("native=") {
+		true => "native",
+		false => level,
+	}
+	let dir = at.join("comptime").join(key)
+	let answered = dir.join("answer")
+	let stopped = dir.join("stopped")
+	match fs::read_to_string(answered, fs::Root::Anywhere) catch { null } {
+		null => {},
+		answer => {
+			return answer
+		},
+	}
+	match fs::read_to_string(stopped, fs::Root::Anywhere) catch { null } {
+		null => {},
+		said => throw CheckWall::Refused { detail: said },
+	}
+	// **A program that did not compile is not compiled again** in this
+	// process: the same text fails the same way, and a check asks for one
+	// value many times over (each test, each variant).
+	match host.not_built(key) {
+		null => {},
+		detail => throw CheckWall::DidNotBuild { detail: detail },
+	}
+	let source = dir.join("main.rs")
+	comptime_bundle_write_if_changed(source, program, host.unique_beside(source)) catch {
+		throw CheckWall::Unwritable { dir: at.display() }
+	}
+	// **Each build compiles and runs its own binary, in a directory of its
+	// own**, moved into place after: `rustc` names its object files after the
+	// crate, so two builds of the same program side by side wrote, linked and
+	// deleted each other's.
+	let scratch = host.unique_beside(dir.join("build"))
+	fs::create_dir(scratch, fs::Root::Anywhere; recursive: true) catch {
+		throw CheckWall::Unwritable { dir: at.display() }
+	}
+	let binary = scratch.join("run")
+	let mut args: Vec[String] = [
+		"--edition=2024",
+		"--crate-name",
+		"comptime",
+		"--crate-type",
+		"bin",
+		"-C",
+		"opt-level=0",
+		"-C",
+		"overflow-checks=on",
+		"-C",
+		"debug-assertions=off",
+		"-C",
+		"prefer-dynamic",
+		"-A",
+		"warnings",
+		"--extern",
+		f"nikaia_bundle={bundle.dylib.display()}",
+	]
+	for (crate_name, rlib) in bundle.rlibs {
+		args.push("--extern")
+		args.push(f"{crate_name}={rlib.display()}")
+	}
+	// Each directory a crate the bundle names was built in (#2136).
+	for dir in bundle.deps {
+		args.push("-L")
+		args.push(f"dependency={dir.display()}")
+	}
+	args.push("-o")
+	args.push(binary.display())
+	args.push(source.display())
+	let rustc = env::var("RUSTC") ?? "rustc"
+	let compiled = process::run(rustc, args; dir: host.where_tools_start().display()) catch {
+		throw CheckWall::DidNotBuild { detail: f"running rustc: {error}" }
+	}
+	if !compiled.ok {
+		fs::remove(scratch, fs::Root::Anywhere; recursive: true) catch {}
+		host.remember_not_built(key, compiled.stderr)
+		throw CheckWall::DidNotBuild { detail: compiled.stderr }
+	}
+	let mut libraries: Vec[fs::Path] = []
+	match bundle.dylib.parent() {
+		null => {},
+		parent => libraries.push(parent),
+	}
+	for dir in bundle.deps.iter().take(1) {
+		libraries.push(dir.clone())
+	}
+	libraries.push(comptime_bundle_path(host.target_libdir()))
+	let ran = host.run_child(binary, named, libraries, name) catch {
+		comptime_bundle_tidy(binary, dir, scratch)
+		throw CheckWall::DidNotBuild { detail: f"running {binary.display()}: {error}" }
+	}
+	comptime_bundle_tidy(binary, dir, scratch)
+	if ran.success {
+		let answer = ran.stdout.trim().clone()
+		comptime_bundle_write_if_changed(answered, answer, host.unique_beside(answered)) catch {
+			throw CheckWall::Unwritable { dir: at.display() }
+		}
+		return answer
+	}
+	let mut said = ran.stderr.trim().clone()
+	// **A run that ended without a word** - killed by the system, most often
+	// for its memory - says how it ended instead.
+	if said.is_empty() {
+		said = f"it ended without saying why ({ran.status})"
+	}
+	// **A stop the program reported is an answer**, and kept as one: the same
+	// code stops the same way. A run that died without a word is not, and is
+	// tried again next time.
+	if said.contains("the program stopped") || said.contains("nikaia-build-time:") {
+		comptime_bundle_write_if_changed(stopped, said, host.unique_beside(stopped)) catch {
+			throw CheckWall::Unwritable { dir: at.display() }
+		}
+	}
+	throw CheckWall::Refused { detail: said }
 }
 
 /// The binary moved beside its program, and the build's own directory gone,
 /// whatever the run came to.
 fn comptime_bundle_tidy(binary: ref fs::Path, dir: ref fs::Path, scratch: ref fs::Path) {
-    fs::rename(binary, dir.join("run"), fs::Root::Anywhere) catch {}
-    fs::remove(scratch, fs::Root::Anywhere; recursive: true) catch {}
+	fs::rename(binary, dir.join("run"), fs::Root::Anywhere) catch {}
+	fs::remove(scratch, fs::Root::Anywhere; recursive: true) catch {}
 }
 
 /// Written only when it changed, so that Cargo's freshness keeps working.
@@ -749,24 +863,32 @@ fn comptime_bundle_tidy(binary: ref fs::Path, dir: ref fs::Path, scratch: ref fs
 /// or read half an answer; so the text goes to `partial` first (a path no
 /// other build writes, `ComptimeBundleHost::unique_beside`) and is moved into
 /// place.
-pub fn comptime_bundle_write_if_changed(path: ref fs::Path, text: ref String, partial: ref fs::Path) throws {
-    match path.parent() {
-        null => {},
-        parent => {
-            fs::create_dir(parent, fs::Root::Anywhere; recursive: true) catch { throw ComptimeBundleFailed::Said(f"{parent.display()}: {error}") }
-        },
-    }
-    let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
-    match held {
-        null => {},
-        same if same == text => {
-            return
-        },
-        else => {},
-    }
-    fs::write(partial, fs::Root::Anywhere, text) catch { throw ComptimeBundleFailed::Said(f"{partial.display()}: {error}") }
-    fs::rename(partial, path, fs::Root::Anywhere) catch {
-        fs::remove(partial, fs::Root::Anywhere) catch {}
-        throw ComptimeBundleFailed::Said(f"{path.display()}: {error}")
-    }
+pub fn comptime_bundle_write_if_changed(
+	path: ref fs::Path,
+	text: ref String,
+	partial: ref fs::Path,
+) throws {
+	match path.parent() {
+		null => {},
+		parent => {
+			fs::create_dir(parent, fs::Root::Anywhere; recursive: true) catch {
+				throw ComptimeBundleFailed::Said(f"{parent.display()}: {error}")
+			}
+		},
+	}
+	let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
+	match held {
+		null => {},
+		same if same == text => {
+			return
+		},
+		else => {},
+	}
+	fs::write(partial, fs::Root::Anywhere, text) catch {
+		throw ComptimeBundleFailed::Said(f"{partial.display()}: {error}")
+	}
+	fs::rename(partial, path, fs::Root::Anywhere) catch {
+		fs::remove(partial, fs::Root::Anywhere) catch {}
+		throw ComptimeBundleFailed::Said(f"{path.display()}: {error}")
+	}
 }

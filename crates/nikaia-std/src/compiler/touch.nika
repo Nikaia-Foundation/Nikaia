@@ -22,41 +22,41 @@ use std::collections
 /// says `file(path)`; a call site says `file` of `"measurements.txt"`, and
 /// this is the second, what two calls are compared on.
 pub struct Reached {
-    pub kind: String,
-    /// The argument that named it, where the compiler could see one. `null`
-    /// means the kind's only resource (`stdout`) **or** an argument this
-    /// compiler cannot evaluate - not told apart, because an unknown argument
-    /// is "might be any of them", which is the answer both want.
-    pub named: String?,
-    /// Where the argument was not readable, so `named` is not a name.
-    pub unknown: bool,
-    pub write: bool,
+	pub kind: String,
+	/// The argument that named it, where the compiler could see one. `null`
+	/// means the kind's only resource (`stdout`) **or** an argument this
+	/// compiler cannot evaluate - not told apart, because an unknown argument
+	/// is "might be any of them", which is the answer both want.
+	pub named: String?,
+	/// Where the argument was not readable, so `named` is not a name.
+	pub unknown: bool,
+	pub write: bool,
 }
 
 impl Reached {
-    /// Whether two reached resources might be the same one. Different
-    /// **families** never are (`stdout` and `stderr` are one destination as
-    /// soon as somebody writes `2>&1`); the same family under two different
-    /// known names never are. Everything else might be, and "might be" is the
-    /// answer that keeps the order.
-    fn might_be_same(ref self, other: ref Reached) -> bool {
-        if family(self.kind) != family(other.kind) {
-            return false
-        }
-        if self.unknown || other.unknown {
-            return true
-        }
-        let mine = self.named?.clone() ?? return true
-        let theirs = other.named?.clone() ?? return true
-        return mine == theirs
-    }
+	/// Whether two reached resources might be the same one. Different
+	/// **families** never are (`stdout` and `stderr` are one destination as
+	/// soon as somebody writes `2>&1`); the same family under two different
+	/// known names never are. Everything else might be, and "might be" is the
+	/// answer that keeps the order.
+	fn might_be_same(ref self, other: ref Reached) -> bool {
+		if family(self.kind) != family(other.kind) {
+			return false
+		}
+		if self.unknown || other.unknown {
+			return true
+		}
+		let mine = self.named?.clone() ?? return true
+		let theirs = other.named?.clone() ?? return true
+		return mine == theirs
+	}
 
-    /// Whether two reached resources force an order between their operations.
-    /// Two reads never do, however much they overlap: reading does not change
-    /// what the other one sees.
-    fn conflicts_with(ref self, other: ref Reached) -> bool {
-        return (self.write || other.write) && self.might_be_same(other)
-    }
+	/// Whether two reached resources force an order between their operations.
+	/// Two reads never do, however much they overlap: reading does not change
+	/// what the other one sees.
+	fn conflicts_with(ref self, other: ref Reached) -> bool {
+		return (self.write || other.write) && self.might_be_same(other)
+	}
 }
 
 /// The family a kind belongs to, which is what two resources are compared
@@ -65,10 +65,10 @@ impl Reached {
 /// names the file the program named, and ordinary statements (ADR-292 D1) are the escape for
 /// resources that look disjoint and are not.
 fn family(kind: ref String) -> String {
-    if kind == "stderr" {
-        return "stdout"
-    }
-    return kind.clone()
+	if kind == "stderr" {
+		return "stdout"
+	}
+	return kind.clone()
 }
 
 /// **What every function whose claim holds touches**, by name - the greatest
@@ -80,56 +80,60 @@ fn family(kind: ref String) -> String {
 /// callees a library describes, `calls` whom in this package it calls. The
 /// set is a union over the whole reachable graph, because what a caller
 /// reaches is what everything it calls reaches.
-fn touches_of(unknown: ref collections::BTreeMap[String, bool], outside: ref collections::BTreeMap[String, Vec[Touch]], calls: ref collections::BTreeMap[String, collections::BTreeSet[String]]) -> collections::BTreeMap[String, Vec[Touch]] {
-    let mut known: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for (name, lost) in unknown {
-        known.insert(name.clone(), !lost)
-    }
-    let mut changed = true
-    while changed {
-        changed = false
-        for (name, called) in calls {
-            let holds = known[name] ?? false
-            if !holds {
-                continue
-            }
-            let mut reaches_unknown = false
-            for callee in called {
-                let theirs = known[callee] ?? false
-                if !theirs {
-                    reaches_unknown = true
-                }
-            }
-            if reaches_unknown {
-                known.insert(name.clone(), false)
-                changed = true
-            }
-        }
-    }
-    let mut settled: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-    for (name, holds) in known {
-        if !holds {
-            continue
-        }
-        let mut found: Vec[Touch] = []
-        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut todo: Vec[String] = [name.clone()]
-        while todo.len() > 0 {
-            let here = todo.pop() ?? break
-            if seen.contains(here) {
-                continue
-            }
-            seen.insert(here.clone())
-            for touch in outside[here]?.clone() ?? [] {
-                found.push(touch)
-            }
-            for callee in calls[here]?.clone() ?? collections::BTreeSet() {
-                todo.push(callee)
-            }
-        }
-        settled.insert(name.clone(), found)
-    }
-    return settled
+fn touches_of(
+	unknown: ref collections::BTreeMap[String, bool],
+	outside: ref collections::BTreeMap[String, Vec[Touch]],
+	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> collections::BTreeMap[String, Vec[Touch]] {
+	let mut known: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, lost) in unknown {
+		known.insert(name.clone(), !lost)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, called) in calls {
+			let holds = known[name] ?? false
+			if !holds {
+				continue
+			}
+			let mut reaches_unknown = false
+			for callee in called {
+				let theirs = known[callee] ?? false
+				if !theirs {
+					reaches_unknown = true
+				}
+			}
+			if reaches_unknown {
+				known.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	let mut settled: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
+	for (name, holds) in known {
+		if !holds {
+			continue
+		}
+		let mut found: Vec[Touch] = []
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut todo: Vec[String] = [name.clone()]
+		while todo.len() > 0 {
+			let here = todo.pop() ?? break
+			if seen.contains(here) {
+				continue
+			}
+			seen.insert(here.clone())
+			for touch in outside[here]?.clone() ?? [] {
+				found.push(touch)
+			}
+			for callee in calls[here]?.clone() ?? collections::BTreeSet() {
+				todo.push(callee)
+			}
+		}
+		settled.insert(name.clone(), found)
+	}
+	return settled
 }
 
 /// What one body reaches, before the fixpoint joins it up (ADR-288 D22):
@@ -138,89 +142,136 @@ fn touches_of(unknown: ref collections::BTreeMap[String, bool], outside: ref col
 /// *"nobody said"* - what it reaches through callees a library describes, and
 /// the functions in this package it calls, whose claims its own rests on.
 pub struct Reach {
-    pub unknown: bool,
-    pub outside: Vec[Touch],
-    pub calls: collections::BTreeSet[String],
-    /// Each call by name of a function in this package, with the locks it
-    /// hands on: the callee's parameter to the caller's (ADR-288 D23, #2953).
-    pub passes: Vec[TouchPass],
+	pub unknown: bool,
+	pub outside: Vec[Touch],
+	pub calls: collections::BTreeSet[String],
+	/// Each call by name of a function in this package, with the locks it
+	/// hands on: the callee's parameter to the caller's (ADR-288 D23, #2953).
+	pub passes: Vec[TouchPass],
 }
 
 /// **One call that hands locks on** (ADR-288 D23, #2953): a callee's lock
 /// parameter by the caller's lock parameter its argument names, so the
 /// callee's `lock(ran)` is the caller's `lock(r)`.
 pub struct TouchPass {
-    pub callee: String,
-    pub params: collections::BTreeMap[String, String],
+	pub callee: String,
+	pub params: collections::BTreeMap[String, String],
 }
 
 /// **The doors a body opens on the locks its parameters hold** (ADR-288 D23,
 /// #2953): `lock(ran) write` for `ran.set(true)`, and whether a door opens on
 /// anything else - a local lock, a field, a `?.` - which only `lock` names.
 struct LockDoors {
-    locks: collections::BTreeSet[String],
-    values: collections::BTreeSet[String],
-    named: Vec[Touch],
-    other: bool,
+	locks: collections::BTreeSet[String],
+	values: collections::BTreeSet[String],
+	named: Vec[Touch],
+	other: bool,
 }
 
 /// The graph the walk builds, with the type checker's method calls by the
 /// key it files each body's answers under (ADR-288) - one record, because
 /// every function of a unit reads the one and writes the other.
 pub struct TouchGraph {
-    pub methods: collections::BTreeMap[String, MethodsCalled],
-    pub reaches: collections::BTreeMap[String, Reach],
+	pub methods: collections::BTreeMap[String, MethodsCalled],
+	pub reaches: collections::BTreeMap[String, Reach],
 }
 
 /// Every function, method and `pub` grammar rule of one unit, into `graph`.
 /// What a call by name goes to is `callee_named`, the one resolution every
 /// analysis shares (ADR-288); a method call is the type checker's answer.
-fn unit_touches(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::InternerContext, unaliased: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, own: ref Ledger, library: ref Ledger, mut graph: TouchGraph) {
-    for item in items {
-        match item.node {
-            Item::Fn { name, args, body, .. } => {
-                let key = key_of_function(name, "", names)
-                let mut reach = Reach { unknown: false, outside: [], calls: collections::BTreeSet(), passes: [] }
-                let doors = lock_doors(args, body, names, holes_of)
-                reached_by(seen_in(body, names, unaliased, holes_of, no_root, false), items, names, own, library, doors.locks, reach)
-                methods_reach(graph.methods[key], own, library, doors, reach)
-                graph.reaches.insert(key, reach)
-            }
-            Item::Impl { target, methods, .. } => {
-                let owner = names.resolve(target.name).clone()
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name, args, body, .. } => {
-                            let key = key_of_function(name, owner, names)
-                            let mut reach = Reach { unknown: false, outside: [], calls: collections::BTreeSet(), passes: [] }
-                            let doors = lock_doors(args, body, names, holes_of)
-                            reached_by(seen_in(body, names, unaliased, holes_of, no_root, false), items, names, own, library, doors.locks, reach)
-                            methods_reach(graph.methods[key], own, library, doors, reach)
-                            graph.reaches.insert(key, reach)
-                        }
-                        else => {}
-                    }
-                }
-            }
-            // **A `entry` rule is an entry, so it gets the walk too** (ADR-grammar-syntax-v1
-            // D5). Its body is every action block in the grammar: which
-            // rules' actions run with it is the parser backend's question, so
-            // the grammar is the unit - the over-approximation ADR-292 D4
-            // asks for in this column.
-            Item::Grammar(def) => {
-                let mut whole = Reach { unknown: false, outside: [], calls: collections::BTreeSet(), passes: [] }
-                let none: collections::BTreeSet[String] = collections::BTreeSet()
-                for rule in def.rules {
-                    for alt in rule.alts {
-                        let action = alt.action ?? continue
-                        reached_by(seen_in(action, names, unaliased, holes_of, no_root, false), items, names, own, library, none, whole)
-                    }
-                }
-                rules_into(def, names, whole, own, library, graph)
-            }
-            else => {}
-        }
-    }
+fn unit_touches(
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	unaliased: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut graph: TouchGraph,
+) {
+	for item in items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let key = key_of_function(name, "", names)
+				let mut reach = Reach {
+					unknown: false,
+					outside: [],
+					calls: collections::BTreeSet(),
+					passes: [],
+				}
+				let doors = lock_doors(args, body, names, holes_of)
+				reached_by(
+					seen_in(body, names, unaliased, holes_of, no_root, false),
+					items,
+					names,
+					own,
+					library,
+					doors.locks,
+					reach,
+				)
+				methods_reach(graph.methods[key], own, library, doors, reach)
+				graph.reaches.insert(key, reach)
+			}
+			Item::Impl { target, methods, .. } => {
+				let owner = names.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, .. } => {
+							let key = key_of_function(name, owner, names)
+							let mut reach = Reach {
+								unknown: false,
+								outside: [],
+								calls: collections::BTreeSet(),
+								passes: [],
+							}
+							let doors = lock_doors(args, body, names, holes_of)
+							reached_by(
+								seen_in(body, names, unaliased, holes_of, no_root, false),
+								items,
+								names,
+								own,
+								library,
+								doors.locks,
+								reach,
+							)
+							methods_reach(graph.methods[key], own, library, doors, reach)
+							graph.reaches.insert(key, reach)
+						}
+						else => {}
+					}
+				}
+			}
+			// **A `entry` rule is an entry, so it gets the walk too** (ADR-grammar-syntax-v1
+			// D5). Its body is every action block in the grammar: which
+			// rules' actions run with it is the parser backend's question, so
+			// the grammar is the unit - the over-approximation ADR-292 D4
+			// asks for in this column.
+			Item::Grammar(def) => {
+				let mut whole = Reach {
+					unknown: false,
+					outside: [],
+					calls: collections::BTreeSet(),
+					passes: [],
+				}
+				let none: collections::BTreeSet[String] = collections::BTreeSet()
+				for rule in def.rules {
+					for alt in rule.alts {
+						let action = alt.action ?? continue
+						reached_by(
+							seen_in(action, names, unaliased, holes_of, no_root, false),
+							items,
+							names,
+							own,
+							library,
+							none,
+							whole,
+						)
+					}
+				}
+				rules_into(def, names, whole, own, library, graph)
+			}
+			else => {}
+		}
+	}
 }
 
 /// The fixpoint over a graph the walk built (`touches_of`), the whole package
@@ -229,15 +280,15 @@ fn unit_touches(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::Intern
 /// touches as they are, where the callees-first route maps a lock parameter on
 /// to the caller's (ADR-288 D23, #2953).
 fn touches_of_graph(graph: ref TouchGraph) -> collections::BTreeMap[String, Vec[Touch]] {
-    let mut unknown: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    let mut outside: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-    let mut calls: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-    for (name, reach) in graph.reaches {
-        unknown.insert(name.clone(), reach.unknown)
-        outside.insert(name.clone(), reach.outside.clone())
-        calls.insert(name.clone(), reach.calls.clone())
-    }
-    return touches_of(unknown, outside, calls)
+	let mut unknown: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut outside: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
+	let mut calls: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (name, reach) in graph.reaches {
+		unknown.insert(name.clone(), reach.unknown)
+		outside.insert(name.clone(), reach.outside.clone())
+		calls.insert(name.clone(), reach.calls.clone())
+	}
+	return touches_of(unknown, outside, calls)
 }
 
 /// **The `touches` column of a package's ledger** (ADR-288 D22): the walk over
@@ -246,25 +297,47 @@ fn touches_of_graph(graph: ref TouchGraph) -> collections::BTreeMap[String, Vec[
 /// `sync` leaves an assertion alone - in the order a set is kept, once each.
 /// `resolved` is the type checker's method answers by the ledger's key, and
 /// `holes_of(unit, expr)` what unit `unit` wrote in a hole of `expr`.
-pub fn touches_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger, resolved: ref collections::BTreeMap[String, CheckMethodCalls], holes_of: fn(i64, ref Expr) -> Vec[Expr] sync) {
-    let mut graph = TouchGraph { methods: collections::BTreeMap(), reaches: collections::BTreeMap() }
-    for (key, calls) in resolved {
-        let called = MethodsCalled { resolved: calls.resolved.clone(), unseen: calls.unresolved, fields: collections::BTreeSet(), swallowed: collections::BTreeMap() }
-        graph.methods.insert(key.clone(), called)
-    }
-    for unit in 0..<units.len() {
-        let view = units[unit]
-        unit_touches(view.items, view.words, fn(name) { view.unaliased(name) }, fn(expr) { holes_of(unit, expr) }, ledger, library, graph)
-    }
-    let answer = touches_callees_first(graph)
-    for (name, touches) in answer {
-        let mut contract = ledger.functions.get(name) ?? continue
-        if contract.touches_known {
-            continue
-        }
-        contract.touches = in_ledger_order(touches)
-        contract.touches_known = true
-    }
+pub fn touches_infer(
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	library: ref Ledger,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
+) {
+	let mut graph = TouchGraph {
+		methods: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+	}
+	for (key, calls) in resolved {
+		let called = MethodsCalled {
+			resolved: calls.resolved.clone(),
+			unseen: calls.unresolved,
+			fields: collections::BTreeSet(),
+			swallowed: collections::BTreeMap(),
+		}
+		graph.methods.insert(key.clone(), called)
+	}
+	for unit in 0..<units.len() {
+		let view = units[unit]
+		unit_touches(
+			view.items,
+			view.words,
+			fn(name) { view.unaliased(name) },
+			fn(expr) { holes_of(unit, expr) },
+			ledger,
+			library,
+			graph,
+		)
+	}
+	let answer = touches_callees_first(graph)
+	for (name, touches) in answer {
+		let mut contract = ledger.functions.get(name) ?? continue
+		if contract.touches_known {
+			continue
+		}
+		contract.touches = in_ledger_order(touches)
+		contract.touches_known = true
+	}
 }
 
 /// **The order a set of touches is kept and written in**: the kind, then the
@@ -273,15 +346,18 @@ pub fn touches_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: re
 /// (ADR-204 §4), so a ledger written before and after reads the same. A touch
 /// twice is kept once.
 fn in_ledger_order(touches: ref Vec[Touch]) -> Vec[Touch] {
-    let mut found: collections::BTreeMap[(String, String?, String?, bool), Touch] = collections::BTreeMap()
-    for touch in touches {
-        found.insert((touch.kind.clone(), touch.parameter?.clone(), touch.named?.clone(), touch.write), touch.clone())
-    }
-    let mut kept: Vec[Touch] = []
-    for (_, touch) in found {
-        kept.push(touch.clone())
-    }
-    return kept
+	let mut found: collections::BTreeMap[(String, String?, String?, bool), Touch] = collections::BTreeMap()
+	for touch in touches {
+		found.insert(
+			(touch.kind.clone(), touch.parameter?.clone(), touch.named?.clone(), touch.write),
+			touch.clone(),
+		)
+	}
+	let mut kept: Vec[Touch] = []
+	for (_, touch) in found {
+		kept.push(touch.clone())
+	}
+	return kept
 }
 
 /// **One function's final column, or its recursive group's** (ADR-100 D7):
@@ -293,119 +369,130 @@ fn in_ledger_order(touches: ref Vec[Touch]) -> Vec[Touch] {
 /// member whose claim holds touches what the unit's bodies it reaches touch
 /// and what its stored callees do; one whose claim falls is left out, as
 /// `touches_of` leaves it out.
-fn touches_of_unit(unit: ref Vec[String], reaches: ref collections::BTreeMap[String, Reach], stored: ref collections::BTreeMap[String, Vec[Touch]]) -> collections::BTreeMap[String, Vec[Touch]] {
-    let mut members: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut known: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for name in unit {
-        members.insert(name.clone())
-        let lost = reaches[name]?.unknown ?? true
-        known.insert(name.clone(), !lost)
-    }
-    let mut changed = true
-    while changed {
-        changed = false
-        for name in unit {
-            let holds = known[name] ?? false
-            if !holds {
-                continue
-            }
-            let reach = reaches[name] ?? continue
-            let mut reaches_unknown = false
-            for callee in reach.calls {
-                let theirs = if members.contains(callee) { known[callee] ?? false } else { stored.contains_key(callee) }
-                if !theirs {
-                    reaches_unknown = true
-                }
-            }
-            if reaches_unknown {
-                known.insert(name.clone(), false)
-                changed = true
-            }
-        }
-    }
-    // A lock a parameter holds keeps its name only in a function that is
-    // not recursive, and only through its own calls (ADR-288 D23, #2953):
-    // what another member reaches through its own parameters is a lock.
-    let mut recursive = unit.len() > 1
-    for name in unit {
-        let mine = reaches[name] ?? continue
-        if mine.calls.contains(name) {
-            recursive = true
-        }
-    }
-    let mut settled: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-    for name in unit {
-        let holds = known[name] ?? false
-        if !holds {
-            continue
-        }
-        let mut found: Vec[Touch] = []
-        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-        let mut todo: Vec[String] = [name.clone()]
-        while todo.len() > 0 {
-            let here = todo.pop() ?? break
-            if seen.contains(here) {
-                continue
-            }
-            seen.insert(here.clone())
-            let reach = reaches[here] ?? continue
-            let direct = here == name && !recursive
-            for touch in reach.outside {
-                found.push(if direct { touch.clone() } else { lock_unnamed(touch) })
-            }
-            for callee in reach.calls {
-                if members.contains(callee) {
-                    todo.push(callee.clone())
-                    continue
-                }
-                for touch in stored[callee]?.clone() ?? [] {
-                    if direct {
-                        found.extend(passed_on(touch, reach.passes, callee))
-                    } else {
-                        found.push(lock_unnamed(touch))
-                    }
-                }
-            }
-        }
-        settled.insert(name.clone(), in_ledger_order(found))
-    }
-    return settled
+fn touches_of_unit(
+	unit: ref Vec[String],
+	reaches: ref collections::BTreeMap[String, Reach],
+	stored: ref collections::BTreeMap[String, Vec[Touch]],
+) -> collections::BTreeMap[String, Vec[Touch]] {
+	let mut members: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut known: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for name in unit {
+		members.insert(name.clone())
+		let lost = reaches[name]?.unknown ?? true
+		known.insert(name.clone(), !lost)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for name in unit {
+			let holds = known[name] ?? false
+			if !holds {
+				continue
+			}
+			let reach = reaches[name] ?? continue
+			let mut reaches_unknown = false
+			for callee in reach.calls {
+				let theirs = if members.contains(callee) { known[callee] ?? false } else {
+					stored.contains_key(callee)
+				}
+				if !theirs {
+					reaches_unknown = true
+				}
+			}
+			if reaches_unknown {
+				known.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	// A lock a parameter holds keeps its name only in a function that is
+	// not recursive, and only through its own calls (ADR-288 D23, #2953):
+	// what another member reaches through its own parameters is a lock.
+	let mut recursive = unit.len() > 1
+	for name in unit {
+		let mine = reaches[name] ?? continue
+		if mine.calls.contains(name) {
+			recursive = true
+		}
+	}
+	let mut settled: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
+	for name in unit {
+		let holds = known[name] ?? false
+		if !holds {
+			continue
+		}
+		let mut found: Vec[Touch] = []
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut todo: Vec[String] = [name.clone()]
+		while todo.len() > 0 {
+			let here = todo.pop() ?? break
+			if seen.contains(here) {
+				continue
+			}
+			seen.insert(here.clone())
+			let reach = reaches[here] ?? continue
+			let direct = here == name && !recursive
+			for touch in reach.outside {
+				found.push(if direct { touch.clone() } else { lock_unnamed(touch) })
+			}
+			for callee in reach.calls {
+				if members.contains(callee) {
+					todo.push(callee.clone())
+					continue
+				}
+				for touch in stored[callee]?.clone() ?? [] {
+					if direct {
+						found.extend(passed_on(touch, reach.passes, callee))
+					} else {
+						found.push(lock_unnamed(touch))
+					}
+				}
+			}
+		}
+		settled.insert(name.clone(), in_ledger_order(found))
+	}
+	return settled
 }
 
 /// A touch with the parameter it names taken away: a lock a parameter held,
 /// seen from a caller that cannot say which, is a lock (ADR-288 D23).
 fn lock_unnamed(touch: ref Touch) -> Touch {
-    if touch.parameter == null {
-        return touch.clone()
-    }
-    return Touch { kind: touch.kind.clone(), parameter: null, named: null, write: touch.write }
+	if touch.parameter == null {
+		return touch.clone()
+	}
+	return Touch { kind: touch.kind.clone(), parameter: null, named: null, write: touch.write }
 }
 
 /// **What a callee's touch is in its caller's words** (ADR-288 D23, #2953):
 /// a lock the callee's parameter holds is, at each call of it, the caller's
 /// lock parameter the call hands it, or a lock where it hands something else.
 fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -> Vec[Touch] {
-    let mut out: Vec[Touch] = []
-    let parameter = touch.parameter?.clone() ?? ""
-    if parameter.len() == 0 {
-        out.push(touch.clone())
-        return out
-    }
-    for pass in passes {
-        if pass.callee != callee {
-            continue
-        }
-        let mine = pass.params[parameter]?.clone() ?? ""
-        if mine.len() == 0 {
-            out.push(lock_unnamed(touch))
-        } else {
-            out.push(Touch { kind: touch.kind.clone(), parameter: mine, named: null, write: touch.write })
-        }
-    }
-    if out.is_empty() {
-        out.push(lock_unnamed(touch))
-    }
-    return out
+	let mut out: Vec[Touch] = []
+	let parameter = touch.parameter?.clone() ?? ""
+	if parameter.len() == 0 {
+		out.push(touch.clone())
+		return out
+	}
+	for pass in passes {
+		if pass.callee != callee {
+			continue
+		}
+		let mine = pass.params[parameter]?.clone() ?? ""
+		if mine.len() == 0 {
+			out.push(lock_unnamed(touch))
+		} else {
+			out.push(Touch {
+				kind: touch.kind.clone(),
+				parameter: mine,
+				named: null,
+				write: touch.write,
+			})
+		}
+	}
+	if out.is_empty() {
+		out.push(lock_unnamed(touch))
+	}
+	return out
 }
 
 /// **The whole package, callees first** (ADR-100 D7): the graph's strongly
@@ -415,76 +502,87 @@ fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -
 /// set the same touches (the order a set is kept in is `in_ledger_order`'s),
 /// except that a lock a parameter holds is named in each caller's words.
 fn touches_callees_first(graph: ref TouchGraph) -> collections::BTreeMap[String, Vec[Touch]] {
-    let mut stored: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-    for unit in touch_units(graph.reaches) {
-        let column = touches_of_unit(unit, graph.reaches, stored)
-        stored.extend(column)
-    }
-    return stored
+	let mut stored: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
+	for unit in touch_units(graph.reaches) {
+		let column = touches_of_unit(unit, graph.reaches, stored)
+		stored.extend(column)
+	}
+	return stored
 }
 
 /// Tarjan's walk over the touch graph: each node's visit number and lowest
 /// reachable one, the nodes still open, and the components in the order they
 /// close, which is callees first.
 struct TouchComponents {
-    index: collections::BTreeMap[String, i64],
-    low: collections::BTreeMap[String, i64],
-    open: collections::BTreeSet[String],
-    stack: Vec[String],
-    units: Vec[Vec[String]],
-    next: i64,
+	index: collections::BTreeMap[String, i64],
+	low: collections::BTreeMap[String, i64],
+	open: collections::BTreeSet[String],
+	stack: Vec[String],
+	units: Vec[Vec[String]],
+	next: i64,
 }
 
 /// The graph's recursive groups, each a unit, in reverse topological order: a
 /// unit comes after every unit it calls into. A call that leaves the graph is
 /// no edge.
 fn touch_units(reaches: ref collections::BTreeMap[String, Reach]) -> Vec[Vec[String]] {
-    let mut walk = TouchComponents { index: collections::BTreeMap(), low: collections::BTreeMap(), open: collections::BTreeSet(), stack: [], units: [], next: 0 }
-    for (name, _) in reaches {
-        if !walk.index.contains_key(name) {
-            touch_connect(reaches, name, walk)
-        }
-    }
-    return walk.units
+	let mut walk = TouchComponents {
+		index: collections::BTreeMap(),
+		low: collections::BTreeMap(),
+		open: collections::BTreeSet(),
+		stack: [],
+		units: [],
+		next: 0,
+	}
+	for (name, _) in reaches {
+		if !walk.index.contains_key(name) {
+			touch_connect(reaches, name, walk)
+		}
+	}
+	return walk.units
 }
 
-fn touch_connect(reaches: ref collections::BTreeMap[String, Reach], name: ref String, mut walk: TouchComponents) {
-    walk.index.insert(name.clone(), walk.next)
-    walk.low.insert(name.clone(), walk.next)
-    walk.next = walk.next + 1
-    walk.stack.push(name.clone())
-    walk.open.insert(name.clone())
-    let reach = reaches[name] ?? return
-    for to in reach.calls {
-        if !reaches.contains_key(to) {
-            continue
-        }
-        let mut reached = -1
-        if !walk.index.contains_key(to) {
-            touch_connect(reaches, to, walk)
-            reached = walk.low[to] ?? -1
-        } else if walk.open.contains(to) {
-            reached = walk.index[to] ?? -1
-        }
-        let mine = walk.low[name] ?? 0
-        if reached >= 0 && reached < mine {
-            walk.low.insert(name.clone(), reached)
-        }
-    }
-    if (walk.low[name] ?? -1) != (walk.index[name] ?? -2) {
-        return
-    }
-    let mut unit: Vec[String] = []
-    while true {
-        let top = walk.stack.pop() ?? break
-        walk.open.remove(top)
-        let last = top == name
-        unit.push(top)
-        if last {
-            break
-        }
-    }
-    walk.units.push(unit)
+fn touch_connect(
+	reaches: ref collections::BTreeMap[String, Reach],
+	name: ref String,
+	mut walk: TouchComponents,
+) {
+	walk.index.insert(name.clone(), walk.next)
+	walk.low.insert(name.clone(), walk.next)
+	walk.next = walk.next + 1
+	walk.stack.push(name.clone())
+	walk.open.insert(name.clone())
+	let reach = reaches[name] ?? return
+	for to in reach.calls {
+		if !reaches.contains_key(to) {
+			continue
+		}
+		let mut reached = -1
+		if !walk.index.contains_key(to) {
+			touch_connect(reaches, to, walk)
+			reached = walk.low[to] ?? -1
+		} else if walk.open.contains(to) {
+			reached = walk.index[to] ?? -1
+		}
+		let mine = walk.low[name] ?? 0
+		if reached >= 0 && reached < mine {
+			walk.low.insert(name.clone(), reached)
+		}
+	}
+	if (walk.low[name] ?? -1) != (walk.index[name] ?? -2) {
+		return
+	}
+	let mut unit: Vec[String] = []
+	while true {
+		let top = walk.stack.pop() ?? break
+		walk.open.remove(top)
+		let last = top == name
+		unit.push(top)
+		if last {
+			break
+		}
+	}
+	walk.units.push(unit)
 }
 
 /// Every resource a `touches` entry may name (ADR-292 D3): `KNOWN_KINDS` in
@@ -580,118 +678,172 @@ fn touch_connect(reaches: ref collections::BTreeMap[String, Reach], name: ref St
 /// effect that cannot be read the same way here as everywhere else: it reaches
 /// everything, so the statement stays put.
 pub fn touch_kind_is_known(touch: ref Touch) -> bool {
-    return known_kind(touch.kind)
+	return known_kind(touch.kind)
 }
 
 // Each `entry` rule of a grammar reaches what the whole grammar does, and the
 // method calls the type checker resolved under the rule's own key.
-fn rules_into(def: ref GrammarDef, names: ref winnow_grammar::InternerContext, whole: ref Reach, own: ref Ledger, library: ref Ledger, mut graph: TouchGraph) {
-    let named = names.resolve(def.name).clone()
-    for rule in def.rules {
-        if !rule.is_entry {
-            continue
-        }
-        let key = f"{named}::{names.resolve(rule.name)}"
-        let mut reach = Reach { unknown: whole.unknown, outside: whole.outside.clone(), calls: whole.calls.clone(), passes: whole.passes.clone() }
-        methods_reach(graph.methods[key], own, library, no_doors(), reach)
-        graph.reaches.insert(key, reach)
-    }
+fn rules_into(
+	def: ref GrammarDef,
+	names: ref winnow_grammar::InternerContext,
+	whole: ref Reach,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut graph: TouchGraph,
+) {
+	let named = names.resolve(def.name).clone()
+	for rule in def.rules {
+		if !rule.is_entry {
+			continue
+		}
+		let key = f"{named}::{names.resolve(rule.name)}"
+		let mut reach = Reach {
+			unknown: whole.unknown,
+			outside: whole.outside.clone(),
+			calls: whole.calls.clone(),
+			passes: whole.passes.clone(),
+		}
+		methods_reach(graph.methods[key], own, library, no_doors(), reach)
+		graph.reaches.insert(key, reach)
+	}
 }
 
 // What the calls the walk met reach: a function of this package is a call, a
 // library's brings its touch set, and a `spawn`, a `dsl` statement and a call
 // of something that is not a name are calls nobody can name. `locks` are the
 // caller's parameters that hold a lock, which a call may hand on.
-fn reached_by(seen: ref Vec[Seen], items: ref Vec[Spanned[Item]], names: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, locks: ref collections::BTreeSet[String], mut reach: Reach) {
-    for one in seen {
-        match one {
-            Seen::Call { name, literals, bindings, .. } => reached_call(callee_named(names, name.clone(), own, library, items), literals, bindings, own, library, locks, reach),
-            Seen::Spawn { .. } => {
-                reach.unknown = true
-            }
-            Seen::Opaque { .. } => {
-                reach.unknown = true
-            }
-            else => {}
-        }
-    }
+fn reached_by(
+	seen: ref Vec[Seen],
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	locks: ref collections::BTreeSet[String],
+	mut reach: Reach,
+) {
+	for one in seen {
+		match one {
+			Seen::Call { name, literals, bindings, .. } => reached_call(
+				callee_named(names, name.clone(), own, library, items),
+				literals,
+				bindings,
+				own,
+				library,
+				locks,
+				reach,
+			),
+			Seen::Spawn { .. } => {
+				reach.unknown = true
+			}
+			Seen::Opaque { .. } => {
+				reach.unknown = true
+			}
+			else => {},
+		}
+	}
 }
 
-fn reached_call(callee: ref Callee?, literals: ref Vec[String?], bindings: ref Vec[String?], own: ref Ledger, library: ref Ledger, locks: ref collections::BTreeSet[String], mut reach: Reach) {
-    let known = callee ?? return
-    match known {
-        Callee::Own(name) => {
-            reach.calls.insert(name.clone())
-            reach.passes.push(TouchPass { callee: name.clone(), params: locks_handed(own.functions[name], bindings, locks) })
-        }
-        Callee::Library { key, .. } => absorb(library.functions[key], literals, locks_handed(library.functions[key], bindings, locks), reach),
-        Callee::Opaque(_) => {
-            reach.unknown = true
-        }
-        else => {}
-    }
+fn reached_call(
+	callee: ref Callee?,
+	literals: ref Vec[String?],
+	bindings: ref Vec[String?],
+	own: ref Ledger,
+	library: ref Ledger,
+	locks: ref collections::BTreeSet[String],
+	mut reach: Reach,
+) {
+	let known = callee ?? return
+	match known {
+		Callee::Own(name) => {
+			reach.calls.insert(name.clone())
+			reach.passes.push(TouchPass {
+				callee: name.clone(),
+				params: locks_handed(own.functions[name], bindings, locks),
+			})
+		}
+		Callee::Library { key, .. } => absorb(
+			library.functions[key],
+			literals,
+			locks_handed(library.functions[key], bindings, locks),
+			reach,
+		),
+		Callee::Opaque(_) => {
+			reach.unknown = true
+		}
+		else => {},
+	}
 }
 
 // **The locks a call by name hands on** (ADR-288 D23, #2953): each parameter
 // of the callee whose argument is a bare name of one of the caller's lock
 // parameters, by that name. A method's `self` may or may not be among the
 // arguments, so the parameters stop there, as `literal_for`'s do.
-fn locks_handed(contract: ref FnContract?, bindings: ref Vec[String?], locks: ref collections::BTreeSet[String]) -> collections::BTreeMap[String, String] {
-    let mut handed: collections::BTreeMap[String, String] = collections::BTreeMap()
-    if locks.is_empty() {
-        return handed
-    }
-    let signature = contract?.signature ?? return handed
-    let mut at = 0
-    for (name, _) in signature.params {
-        if name == "self" || at >= bindings.len() {
-            return handed
-        }
-        let bound = bindings[at]?.clone() ?? ""
-        if locks.contains(bound) {
-            handed.insert(name.clone(), bound)
-        }
-        at += 1
-    }
-    return handed
+fn locks_handed(
+	contract: ref FnContract?,
+	bindings: ref Vec[String?],
+	locks: ref collections::BTreeSet[String],
+) -> collections::BTreeMap[String, String] {
+	let mut handed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	if locks.is_empty() {
+		return handed
+	}
+	let signature = contract?.signature ?? return handed
+	let mut at = 0
+	for (name, _) in signature.params {
+		if name == "self" || at >= bindings.len() {
+			return handed
+		}
+		let bound = bindings[at]?.clone() ?? ""
+		if locks.contains(bound) {
+			handed.insert(name.clone(), bound)
+		}
+		at += 1
+	}
+	return handed
 }
 
 // The method calls the type checker resolved, which this walk cannot
 // (ADR-288): one of this package is a call, any other brings its touch set.
 // Where every door the body opens is on a lock one of its parameters holds,
 // a door's `lock` is that lock by the parameter's name (`lock_doors`).
-fn methods_reach(resolved: ref MethodsCalled?, own: ref Ledger, library: ref Ledger, doors: ref LockDoors, mut reach: Reach) {
-    let known = resolved ?? return
-    if known.unseen {
-        reach.unknown = true
-    }
-    let named = !doors.named.is_empty() && !doors.other
-    let none: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for callee in known.resolved {
-        if own.functions.contains_key(callee) {
-            reach.calls.insert(callee.clone())
-        } else if named && (callee.starts_with("SharedMut::") || callee.starts_with("Locked::")) {
-            let contract = library.functions[callee]
-            if !touches_said(contract) {
-                reach.unknown = true
-                continue
-            }
-            for touch in contract?.touches ?? [] {
-                if touch.kind != "lock" && !holds_touch(reach.outside, touch) {
-                    reach.outside.push(touch.clone())
-                }
-            }
-        } else {
-            absorb(library.functions[callee], [], none, reach)
-        }
-    }
-    if named {
-        for touch in doors.named {
-            if !holds_touch(reach.outside, touch) {
-                reach.outside.push(touch.clone())
-            }
-        }
-    }
+fn methods_reach(
+	resolved: ref MethodsCalled?,
+	own: ref Ledger,
+	library: ref Ledger,
+	doors: ref LockDoors,
+	mut reach: Reach,
+) {
+	let known = resolved ?? return
+	if known.unseen {
+		reach.unknown = true
+	}
+	let named = !doors.named.is_empty() && !doors.other
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for callee in known.resolved {
+		if own.functions.contains_key(callee) {
+			reach.calls.insert(callee.clone())
+		} else if named && (callee.starts_with("SharedMut::") || callee.starts_with("Locked::")) {
+			let contract = library.functions[callee]
+			if !touches_said(contract) {
+				reach.unknown = true
+				continue
+			}
+			for touch in contract?.touches ?? [] {
+				if touch.kind != "lock" && !holds_touch(reach.outside, touch) {
+					reach.outside.push(touch.clone())
+				}
+			}
+		} else {
+			absorb(library.functions[callee], [], none, reach)
+		}
+	}
+	if named {
+		for touch in doors.named {
+			if !holds_touch(reach.outside, touch) {
+				reach.outside.push(touch.clone())
+			}
+		}
+	}
 }
 
 // Take a described callee's touch set into a caller's, or give up. A resource
@@ -700,32 +852,47 @@ fn methods_reach(resolved: ref MethodsCalled?, own: ref Ledger, library: ref Led
 // (`literals`, by the call's argument; #1354), and anything else would be
 // claiming something about the wrong resource. A lock is the caller's lock
 // parameter the call hands it (`handed`), else a lock (ADR-288 D23, #2953).
-fn absorb(contract: ref FnContract?, literals: ref Vec[String?], handed: ref collections::BTreeMap[String, String], mut reach: Reach) {
-    if !touches_said(contract) {
-        reach.unknown = true
-        return
-    }
-    let known = contract ?? return
-    for touch in known.touches {
-        if touch.parameter != null && touch.kind == "lock" {
-            let mine = Touch { kind: "lock", parameter: handed[touch.parameter ?? ""]?.clone(), named: null, write: touch.write }
-            if !holds_touch(reach.outside, mine) {
-                reach.outside.push(mine)
-            }
-        } else if touch.parameter != null {
-            let named = literal_for(known, touch.parameter ?? "", literals) ?? ""
-            if named.len() == 0 {
-                reach.unknown = true
-                continue
-            }
-            let mine = Touch { kind: touch.kind.clone(), parameter: null, named: named, write: touch.write }
-            if !holds_touch(reach.outside, mine) {
-                reach.outside.push(mine)
-            }
-        } else if !holds_touch(reach.outside, touch) {
-            reach.outside.push(touch.clone())
-        }
-    }
+fn absorb(
+	contract: ref FnContract?,
+	literals: ref Vec[String?],
+	handed: ref collections::BTreeMap[String, String],
+	mut reach: Reach,
+) {
+	if !touches_said(contract) {
+		reach.unknown = true
+		return
+	}
+	let known = contract ?? return
+	for touch in known.touches {
+		if touch.parameter != null && touch.kind == "lock" {
+			let mine = Touch {
+				kind: "lock",
+				parameter: handed[touch.parameter ?? ""]?.clone(),
+				named: null,
+				write: touch.write,
+			}
+			if !holds_touch(reach.outside, mine) {
+				reach.outside.push(mine)
+			}
+		} else if touch.parameter != null {
+			let named = literal_for(known, touch.parameter ?? "", literals) ?? ""
+			if named.len() == 0 {
+				reach.unknown = true
+				continue
+			}
+			let mine = Touch {
+				kind: touch.kind.clone(),
+				parameter: null,
+				named: named,
+				write: touch.write,
+			}
+			if !holds_touch(reach.outside, mine) {
+				reach.outside.push(mine)
+			}
+		} else if !holds_touch(reach.outside, touch) {
+			reach.outside.push(touch.clone())
+		}
+	}
 }
 
 // **The doors a body opens on its lock parameters** (ADR-288 D23, #2953): a
@@ -733,209 +900,240 @@ fn absorb(contract: ref FnContract?, literals: ref Vec[String?], handed: ref col
 // and the body binds its name nowhere again. A door on one is `lock` by that
 // parameter; one on a parameter of another type is no door; any other is
 // `other`, and then a door names no lock at all.
-fn lock_doors(args: ref Vec[FnArg], body: ref Block, names: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> LockDoors {
-    let mut doors = no_doors()
-    for arg in args {
-        let name = names.resolve(arg.name).clone()
-        if rebinds(body, name, names) {
-            continue
-        }
-        let ty = names.resolve(arg.ty.name).clone()
-        if !arg.mutable && !arg.ty.is_nullable && (ty == "SharedMut" || ty == "Locked") {
-            doors.locks.insert(name)
-        } else if ty != "SharedMut" && ty != "Locked" {
-            doors.values.insert(name)
-        }
-    }
-    if !doors.locks.is_empty() {
-        doors_in_block(body, names, holes_of, doors)
-    }
-    return doors
+fn lock_doors(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> LockDoors {
+	let mut doors = no_doors()
+	for arg in args {
+		let name = names.resolve(arg.name).clone()
+		if rebinds(body, name, names) {
+			continue
+		}
+		let ty = names.resolve(arg.ty.name).clone()
+		if !arg.mutable && !arg.ty.is_nullable && (ty == "SharedMut" || ty == "Locked") {
+			doors.locks.insert(name)
+		} else if ty != "SharedMut" && ty != "Locked" {
+			doors.values.insert(name)
+		}
+	}
+	if !doors.locks.is_empty() {
+		doors_in_block(body, names, holes_of, doors)
+	}
+	return doors
 }
 
 fn no_doors() -> LockDoors {
-    return LockDoors { locks: collections::BTreeSet(), values: collections::BTreeSet(), named: [], other: false }
+	return LockDoors {
+		locks: collections::BTreeSet(),
+		values: collections::BTreeSet(),
+		named: [],
+		other: false,
+	}
 }
 
-fn doors_in_block(block: ref Block, names: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut doors: LockDoors) {
-    for stmt in block.stmts {
-        for expr in check_visit_stmt(stmt.node) {
-            door_at(expr, names, holes_of, doors)
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            doors_in_block(inner, names, holes_of, doors)
-        }
-    }
+fn doors_in_block(
+	block: ref Block,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut doors: LockDoors,
+) {
+	for stmt in block.stmts {
+		for expr in check_visit_stmt(stmt.node) {
+			door_at(expr, names, holes_of, doors)
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			doors_in_block(inner, names, holes_of, doors)
+		}
+	}
 }
 
 // One expression, and the holes of a literal: a door, by what it opens.
-fn door_at(expr: ref Expr, names: ref winnow_grammar::InternerContext, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut doors: LockDoors) {
-    match expr {
-        Expr::MethodCall { receiver, method, .. } => {
-            let door = names.resolve(method).clone()
-            let write = door == "set" || door == "update"
-            if write || door == "get" || door == "access" || door == "wait_until" {
-                let on = match receiver {
-                    Expr::Variable(name, _) => names.resolve(name).clone(),
-                    else => "",
-                }
-                if doors.locks.contains(on) {
-                    let touch = Touch { kind: "lock", parameter: on, named: null, write: write }
-                    if !holds_touch(doors.named, touch) {
-                        doors.named.push(touch)
-                    }
-                } else if !doors.values.contains(on) {
-                    doors.other = true
-                }
-            }
-        }
-        Expr::SafeMethod { method, .. } => {
-            let door = names.resolve(method).clone()
-            if door == "set" || door == "update" || door == "get" || door == "access" || door == "wait_until" {
-                doors.other = true
-            }
-        }
-        else => {}
-    }
-    if check_visit_has_holes(expr) {
-        let holes = holes_of(expr)
-        for hole in holes {
-            for inner in check_visit_preorder(hole) {
-                door_at(inner, names, holes_of, doors)
-            }
-            for block in check_visit_expr_blocks(hole) {
-                doors_in_block(block, names, holes_of, doors)
-            }
-        }
-    }
+fn door_at(
+	expr: ref Expr,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut doors: LockDoors,
+) {
+	match expr {
+		Expr::MethodCall { receiver, method, .. } => {
+			let door = names.resolve(method).clone()
+			let write = door == "set" || door == "update"
+			if write || door == "get" || door == "access" || door == "wait_until" {
+				let on = match receiver {
+					Expr::Variable(name, _) => names.resolve(name).clone(),
+					else => "",
+				}
+				if doors.locks.contains(on) {
+					let touch = Touch { kind: "lock", parameter: on, named: null, write: write }
+					if !holds_touch(doors.named, touch) {
+						doors.named.push(touch)
+					}
+				} else if !doors.values.contains(on) {
+					doors.other = true
+				}
+			}
+		}
+		Expr::SafeMethod { method, .. } => {
+			let door = names.resolve(method).clone()
+			if door == "set"
+				|| door == "update"
+				|| door == "get"
+				|| door == "access"
+				|| door == "wait_until" {
+					doors.other = true
+				}
+		}
+		else => {}
+	}
+	if check_visit_has_holes(expr) {
+		let holes = holes_of(expr)
+		for hole in holes {
+			for inner in check_visit_preorder(hole) {
+				door_at(inner, names, holes_of, doors)
+			}
+			for block in check_visit_expr_blocks(hole) {
+				doors_in_block(block, names, holes_of, doors)
+			}
+		}
+	}
 }
 
 // The literal a call by name hands the parameter `parameter`, where it is one
 // a ledger can write back (no `"`, `\` or line break in it). A method's
 // `self` may or may not be among the arguments, so a method gives none.
-fn literal_for(contract: ref FnContract, parameter: ref String, literals: ref Vec[String?]) -> String? {
-    let signature = contract.signature ?? return null
-    let mut at = 0
-    for (name, _) in signature.params {
-        if name == "self" {
-            return null
-        }
-        if name == parameter {
-            if at >= literals.len() {
-                return null
-            }
-            let text = literals[at]?.clone() ?? return null
-            if text.contains("\"") || text.contains("\\") || text.contains("\n") {
-                return null
-            }
-            return text
-        }
-        at += 1
-    }
-    return null
+fn literal_for(
+	contract: ref FnContract,
+	parameter: ref String,
+	literals: ref Vec[String?],
+) -> String? {
+	let signature = contract.signature ?? return null
+	let mut at = 0
+	for (name, _) in signature.params {
+		if name == "self" {
+			return null
+		}
+		if name == parameter {
+			if at >= literals.len() {
+				return null
+			}
+			let text = literals[at]?.clone() ?? return null
+			if text.contains("\"") || text.contains("\\") || text.contains("\n") {
+				return null
+			}
+			return text
+		}
+		at += 1
+	}
+	return null
 }
 
 fn touches_said(contract: ref FnContract?) -> bool {
-    let known = contract ?? return false
-    return known.touches_known
+	let known = contract ?? return false
+	return known.touches_known
 }
 
 // A touch is its kind, the parameter that holds its lock (ADR-288 D23), the
 // resource a literal named, and whether it writes.
 fn holds_touch(touches: ref Vec[Touch], touch: ref Touch) -> bool {
-    for one in touches {
-        if one.kind == touch.kind && one.parameter == touch.parameter && one.named == touch.named && one.write == touch.write {
-            return true
-        }
-    }
-    return false
+	for one in touches {
+		if one.kind == touch.kind
+			&& one.parameter == touch.parameter
+			&& one.named == touch.named
+			&& one.write == touch.write {
+				return true
+			}
+	}
+	return false
 }
 
 // --- Tests moved from the compiler's `contracts::touch` (ADR-294, #125) ---
 
 fn touch_test_reached(kind: String, named: String?, write: bool) -> Reached {
-    return Reached { kind: kind, named: named, unknown: false, write: write }
+	return Reached { kind: kind, named: named, unknown: false, write: write }
 }
 
 test "a touch round trips through its text" {
-    for written in ["file(path) read", "file(path) write", "file('a.txt') write", "stdout write", "stderr write", "args read"] {
-        let touch = touch_of(written) catch {
-            assert(false)
-            return
-        }
-        assert(touch.text() == written)
-    }
+	for written in ["file(path) read", "file(path) write", "file('a.txt') write", "stdout write", "stderr write", "args read"] {
+		let touch = touch_of(written) catch {
+			assert(false)
+			return
+		}
+		assert(touch.text() == written)
+	}
 }
 
 test "a touch names its kind and parameter" {
-    let touch = touch_of("file(path) read") catch {
-        assert(false)
-        return
-    }
-    assert(touch.kind == "file")
-    assert((touch.parameter ?? "") == "path")
-    assert(!touch.write)
+	let touch = touch_of("file(path) read") catch {
+		assert(false)
+		return
+	}
+	assert(touch.kind == "file")
+	assert((touch.parameter ?? "") == "path")
+	assert(!touch.write)
 
-    let out = touch_of("stdout write") catch {
-        assert(false)
-        return
-    }
-    assert(out.kind == "stdout")
-    assert(out.parameter == null)
-    assert(out.write)
+	let out = touch_of("stdout write") catch {
+		assert(false)
+		return
+	}
+	assert(out.kind == "stdout")
+	assert(out.parameter == null)
+	assert(out.write)
 }
 
 test "a malformed touch says what is wrong" {
-    for written in ["file(path)", "file(path) maybe", "file(path read", "(x) read"] {
-        let mut parsed = true
-        touch_of(written) catch {
-            parsed = false
-        }
-        assert(!parsed)
-    }
+	for written in ["file(path)", "file(path) maybe", "file(path read", "(x) read"] {
+		let mut parsed = true
+		touch_of(written) catch {
+			parsed = false
+		}
+		assert(!parsed)
+	}
 }
 
 /// An unknown kind would be disjoint from everything: written as an assertion
 /// about the wrong answer, so that anyone who makes `conflicts_with` the guard
 /// sees why it cannot be.
 test "an unknown kind would be disjoint from everything" {
-    let typo = touch_test_reached("stdoutt", null, true)
-    assert(!typo.conflicts_with(touch_test_reached("stdout", null, true)))
-    assert(!typo.conflicts_with(touch_test_reached("file", "a.txt", true)))
+	let typo = touch_test_reached("stdoutt", null, true)
+	assert(!typo.conflicts_with(touch_test_reached("stdout", null, true)))
+	assert(!typo.conflicts_with(touch_test_reached("file", "a.txt", true)))
 }
 
 /// Different kinds never meet. The cheap half of the rule.
 test "different kinds never conflict" {
-    let file = touch_test_reached("file", "a.txt", true)
-    let out = touch_test_reached("stdout", null, true)
-    assert(!file.conflicts_with(out))
+	let file = touch_test_reached("file", "a.txt", true)
+	let out = touch_test_reached("stdout", null, true)
+	assert(!file.conflicts_with(out))
 }
 
 /// The two console handles are one destination under `2>&1`.
 test "the two console handles may be one destination" {
-    let out = touch_test_reached("stdout", null, true)
-    let err = touch_test_reached("stderr", null, true)
-    assert(out.conflicts_with(err))
-    assert(err.conflicts_with(out))
-    assert(!out.conflicts_with(touch_test_reached("file", "a.txt", true)))
-    assert(!err.conflicts_with(touch_test_reached("args", null, false)))
+	let out = touch_test_reached("stdout", null, true)
+	let err = touch_test_reached("stderr", null, true)
+	assert(out.conflicts_with(err))
+	assert(err.conflicts_with(out))
+	assert(!out.conflicts_with(touch_test_reached("file", "a.txt", true)))
+	assert(!err.conflicts_with(touch_test_reached("args", null, false)))
 }
 
 /// Two reads never conflict - a processor's rule for two loads.
 test "two reads never conflict" {
-    let one = touch_test_reached("file", "a.txt", false)
-    let same = touch_test_reached("file", "a.txt", false)
-    assert(!one.conflicts_with(same))
-    let written = touch_test_reached("file", "a.txt", true)
-    assert(one.conflicts_with(written))
-    assert(written.conflicts_with(one))
+	let one = touch_test_reached("file", "a.txt", false)
+	let same = touch_test_reached("file", "a.txt", false)
+	assert(!one.conflicts_with(same))
+	let written = touch_test_reached("file", "a.txt", true)
+	assert(one.conflicts_with(written))
+	assert(written.conflicts_with(one))
 }
 
 /// Two different files do not conflict even when both are written.
 test "two named resources are compared by name" {
-    let a = touch_test_reached("file", "a.txt", true)
-    let b = touch_test_reached("file", "b.txt", true)
-    assert(!a.conflicts_with(b))
+	let a = touch_test_reached("file", "a.txt", true)
+	let b = touch_test_reached("file", "b.txt", true)
+	assert(!a.conflicts_with(b))
 }
 
 /// Every kind the vocabulary names is known, and nothing else is: an unknown
@@ -943,39 +1141,50 @@ test "two named resources are compared by name" {
 /// disjoint from everything and buy an overlap (moved from the compiler's
 /// `contracts::touch`).
 test "a kind outside the vocabulary is not known" {
-    for kind in KNOWN_KINDS {
-        let touch = touch_of(f"{kind} read") catch {
-            assert(false)
-            return
-        }
-        assert(touch_kind_is_known(touch))
-    }
-    for written in ["stdoutt write", "stdin write", "endpoint(url) write"] {
-        let touch = touch_of(written) catch {
-            assert(false)
-            return
-        }
-        assert(!touch_kind_is_known(touch))
-    }
+	for kind in KNOWN_KINDS {
+		let touch = touch_of(f"{kind} read") catch {
+			assert(false)
+			return
+		}
+		assert(touch_kind_is_known(touch))
+	}
+	for written in ["stdoutt write", "stdin write", "endpoint(url) write"] {
+		let touch = touch_of(written) catch {
+			assert(false)
+			return
+		}
+		assert(!touch_kind_is_known(touch))
+	}
 }
 
-fn touch_test_node(mut graph: TouchGraph, name: String, unknown: bool, outside: Vec[String], calls: Vec[String]) {
-    let mut reach = Reach { unknown: unknown, outside: [], calls: collections::BTreeSet(), passes: [] }
-    for kind in outside {
-        reach.outside.push(Touch { kind: kind.clone(), parameter: null, named: null, write: true })
-    }
-    for callee in calls {
-        reach.calls.insert(callee.clone())
-    }
-    graph.reaches.insert(name, reach)
+fn touch_test_node(
+	mut graph: TouchGraph,
+	name: String,
+	unknown: bool,
+	outside: Vec[String],
+	calls: Vec[String],
+) {
+	let mut reach = Reach {
+		unknown: unknown,
+		outside: [],
+		calls: collections::BTreeSet(),
+		passes: [],
+	}
+	for kind in outside {
+		reach.outside.push(Touch { kind: kind.clone(), parameter: null, named: null, write: true })
+	}
+	for callee in calls {
+		reach.calls.insert(callee.clone())
+	}
+	graph.reaches.insert(name, reach)
 }
 
 fn touch_test_texts(touches: ref Vec[Touch]) -> Vec[String] {
-    let mut texts: Vec[String] = []
-    for touch in in_ledger_order(touches) {
-        texts.push(touch.text())
-    }
-    return texts
+	let mut texts: Vec[String] = []
+	for touch in in_ledger_order(touches) {
+		texts.push(touch.text())
+	}
+	return texts
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
@@ -985,54 +1194,61 @@ fn touch_test_texts(touches: ref Vec[Touch]) -> Vec[String] {
 /// pair, and a call that leaves the graph. The chain's head is derived from
 /// its callee's stored column alone, each pair as one unit.
 test "the per-function touches entry gives the whole-package column" {
-    let mut graph = TouchGraph { methods: collections::BTreeMap(), reaches: collections::BTreeMap() }
-    touch_test_node(graph, "a", false, ["stderr"], ["b"])
-    touch_test_node(graph, "b", false, [], ["c"])
-    touch_test_node(graph, "c", false, ["stdout"], [])
-    touch_test_node(graph, "p", false, ["args"], ["q", "c"])
-    touch_test_node(graph, "q", false, ["lock"], ["p"])
-    touch_test_node(graph, "x", false, [], ["y"])
-    touch_test_node(graph, "y", true, [], ["x"])
-    touch_test_node(graph, "w", false, [], ["x"])
-    touch_test_node(graph, "r", false, [], ["gone"])
-    let whole = touches_of_graph(graph)
-    let first = touches_callees_first(graph)
-    assert(whole.len() == first.len())
-    for (name, touches) in whole {
-        let mine = first[name] ?? {
-            assert(false)
-            continue
-        }
-        assert(touch_test_texts(touches) == touch_test_texts(mine))
-    }
-    assert(touch_test_texts(first["a"]?.clone() ?? []) == ["stderr write", "stdout write"])
-    assert(touch_test_texts(first["q"]?.clone() ?? []) == ["args write", "lock write", "stdout write"])
-    for lost in ["x", "y", "w", "r"] {
-        assert(!first.contains_key(lost))
-    }
-    let mut pair = 0
-    for unit in touch_units(graph.reaches) {
-        if unit.len() > 1 {
-            pair = pair + 1
-        }
-    }
-    // `p, q` and `x, y` are the recursive groups.
-    assert(pair == 2)
-    let mut stored: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-    stored.insert("b", [Touch { kind: "stdout", parameter: null, named: null, write: true }])
-    let alone: Vec[String] = ["a"]
-    let head = touches_of_unit(alone, graph.reaches, stored)
-    assert(touch_test_texts(head["a"]?.clone() ?? []) == touch_test_texts(whole["a"]?.clone() ?? []))
+	let mut graph = TouchGraph {
+		methods: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+	}
+	touch_test_node(graph, "a", false, ["stderr"], ["b"])
+	touch_test_node(graph, "b", false, [], ["c"])
+	touch_test_node(graph, "c", false, ["stdout"], [])
+	touch_test_node(graph, "p", false, ["args"], ["q", "c"])
+	touch_test_node(graph, "q", false, ["lock"], ["p"])
+	touch_test_node(graph, "x", false, [], ["y"])
+	touch_test_node(graph, "y", true, [], ["x"])
+	touch_test_node(graph, "w", false, [], ["x"])
+	touch_test_node(graph, "r", false, [], ["gone"])
+	let whole = touches_of_graph(graph)
+	let first = touches_callees_first(graph)
+	assert(whole.len() == first.len())
+	for (name, touches) in whole {
+		let mine = first[name] ?? {
+			assert(false)
+			continue
+		}
+		assert(touch_test_texts(touches) == touch_test_texts(mine))
+	}
+	assert(touch_test_texts(first["a"]?.clone() ?? []) == ["stderr write", "stdout write"])
+	assert(touch_test_texts(first["q"]?.clone() ?? []) == [
+		"args write",
+		"lock write",
+		"stdout write",
+	])
+	for lost in ["x", "y", "w", "r"] {
+		assert(!first.contains_key(lost))
+	}
+	let mut pair = 0
+	for unit in touch_units(graph.reaches) {
+		if unit.len() > 1 {
+			pair = pair + 1
+		}
+	}
+	// `p, q` and `x, y` are the recursive groups.
+	assert(pair == 2)
+	let mut stored: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
+	stored.insert("b", [Touch { kind: "stdout", parameter: null, named: null, write: true }])
+	let alone: Vec[String] = ["a"]
+	let head = touches_of_unit(alone, graph.reaches, stored)
+	assert(touch_test_texts(head["a"]?.clone() ?? []) == touch_test_texts(whole["a"]?.clone() ?? []))
 }
 
 /// A resource the compiler could not name might be any of them: the
 /// fail-closed half.
 test "an unnameable resource conflicts with its whole kind" {
-    let unknown = Reached { kind: "file", named: null, unknown: true, write: true }
-    let read = touch_test_reached("file", "a.txt", false)
-    assert(unknown.conflicts_with(read))
-    assert(read.conflicts_with(unknown))
-    assert(!unknown.conflicts_with(touch_test_reached("stdout", null, true)))
+	let unknown = Reached { kind: "file", named: null, unknown: true, write: true }
+	let read = touch_test_reached("file", "a.txt", false)
+	assert(unknown.conflicts_with(read))
+	assert(read.conflicts_with(unknown))
+	assert(!unknown.conflicts_with(touch_test_reached("stdout", null, true)))
 }
 
 /// **A lock a parameter holds is the caller's through a call** (ADR-288 D23,
@@ -1040,25 +1256,43 @@ test "an unnameable resource conflicts with its whole kind" {
 /// writes `lock(r)`; `main` hands it a local, and a recursive `again` its own
 /// parameter, and each writes *a* lock.
 test "a lock parameter is mapped on through a call" {
-    let mut graph = TouchGraph { methods: collections::BTreeMap(), reaches: collections::BTreeMap() }
-    let ran = Touch { kind: "lock", parameter: "ran", named: null, write: true }
-    let work = Reach { unknown: false, outside: [ran], calls: collections::BTreeSet(), passes: [] }
-    graph.reaches.insert("work", work)
-    let mut handed: collections::BTreeMap[String, String] = collections::BTreeMap()
-    handed.insert("ran", "r")
-    let mut outer = Reach { unknown: false, outside: [], calls: collections::BTreeSet(), passes: [TouchPass { callee: "work", params: handed }] }
-    outer.calls.insert("work")
-    graph.reaches.insert("outer", outer)
-    let mut main = Reach { unknown: false, outside: [], calls: collections::BTreeSet(), passes: [TouchPass { callee: "work", params: collections::BTreeMap() }] }
-    main.calls.insert("work")
-    graph.reaches.insert("main", main)
-    let p = Touch { kind: "lock", parameter: "p", named: null, write: false }
-    let mut again = Reach { unknown: false, outside: [p], calls: collections::BTreeSet(), passes: [] }
-    again.calls.insert("again")
-    graph.reaches.insert("again", again)
-    let first = touches_callees_first(graph)
-    assert(touch_test_texts(first["work"]?.clone() ?? []) == ["lock(ran) write"])
-    assert(touch_test_texts(first["outer"]?.clone() ?? []) == ["lock(r) write"])
-    assert(touch_test_texts(first["main"]?.clone() ?? []) == ["lock write"])
-    assert(touch_test_texts(first["again"]?.clone() ?? []) == ["lock read"])
+	let mut graph = TouchGraph {
+		methods: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+	}
+	let ran = Touch { kind: "lock", parameter: "ran", named: null, write: true }
+	let work = Reach { unknown: false, outside: [ran], calls: collections::BTreeSet(), passes: [] }
+	graph.reaches.insert("work", work)
+	let mut handed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	handed.insert("ran", "r")
+	let mut outer = Reach {
+		unknown: false,
+		outside: [],
+		calls: collections::BTreeSet(),
+		passes: [TouchPass { callee: "work", params: handed }],
+	}
+	outer.calls.insert("work")
+	graph.reaches.insert("outer", outer)
+	let mut main = Reach {
+		unknown: false,
+		outside: [],
+		calls: collections::BTreeSet(),
+		passes: [TouchPass { callee: "work", params: collections::BTreeMap() }],
+	}
+	main.calls.insert("work")
+	graph.reaches.insert("main", main)
+	let p = Touch { kind: "lock", parameter: "p", named: null, write: false }
+	let mut again = Reach {
+		unknown: false,
+		outside: [p],
+		calls: collections::BTreeSet(),
+		passes: [],
+	}
+	again.calls.insert("again")
+	graph.reaches.insert("again", again)
+	let first = touches_callees_first(graph)
+	assert(touch_test_texts(first["work"]?.clone() ?? []) == ["lock(ran) write"])
+	assert(touch_test_texts(first["outer"]?.clone() ?? []) == ["lock(r) write"])
+	assert(touch_test_texts(first["main"]?.clone() ?? []) == ["lock write"])
+	assert(touch_test_texts(first["again"]?.clone() ?? []) == ["lock read"])
 }

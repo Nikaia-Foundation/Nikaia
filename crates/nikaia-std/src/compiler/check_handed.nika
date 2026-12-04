@@ -21,515 +21,598 @@ use std::collections
 
 /// The key the follow answers by: a function's key and a name in it.
 fn check_handed_key(function: ref String, name: ref String) -> String sync {
-    return f"{function}\u{1}{name}"
+	return f"{function}\u{1}{name}"
 }
 
 /// **The names that may hold what an open function was handed**, by
 /// `check_handed_key`, each with the open function it came from as written
 /// (`pub fn api`).
 fn check_handed_follow(world: ref CheckWorld) -> collections::BTreeMap[String, String] sync {
-    let alone = world.here_at < 0
-    let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
-    let mut closed: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut valued: collections::BTreeSet[String] = collections::BTreeSet()
-    if alone {
-        check_handed_closed_in(world.here, closed)
-    }
-    for view in world.beside {
-        check_handed_closed_in(view, closed)
-    }
-    if alone {
-        check_handed_valued_in(world.here, closed, valued)
-    }
-    for view in world.beside {
-        check_handed_valued_in(view, closed, valued)
-    }
-    for name in valued {
-        closed.remove(name)
-    }
-    // The seeds: every parameter of an open function.
-    if alone {
-        check_handed_seed_in(world.here, closed, held)
-    }
-    for view in world.beside {
-        check_handed_seed_in(view, closed, held)
-    }
-    let mut changed = true
-    while changed {
-        changed = false
-        if alone && check_handed_round_in(world, world.here, closed, held) {
-            changed = true
-        }
-        for view in world.beside {
-            if check_handed_round_in(world, view, closed, held) {
-                changed = true
-            }
-        }
-    }
-    return held
+	let alone = world.here_at < 0
+	let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut closed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut valued: collections::BTreeSet[String] = collections::BTreeSet()
+	if alone {
+		check_handed_closed_in(world.here, closed)
+	}
+	for view in world.beside {
+		check_handed_closed_in(view, closed)
+	}
+	if alone {
+		check_handed_valued_in(world.here, closed, valued)
+	}
+	for view in world.beside {
+		check_handed_valued_in(view, closed, valued)
+	}
+	for name in valued {
+		closed.remove(name)
+	}
+	// The seeds: every parameter of an open function.
+	if alone {
+		check_handed_seed_in(world.here, closed, held)
+	}
+	for view in world.beside {
+		check_handed_seed_in(view, closed, held)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		if alone && check_handed_round_in(world, world.here, closed, held) {
+			changed = true
+		}
+		for view in world.beside {
+			if check_handed_round_in(world, view, closed, held) {
+				changed = true
+			}
+		}
+	}
+	return held
 }
 
 /// The functions of a file every call of which the package makes: neither
 /// `pub` nor `extern`, nor a trait's method.
 fn check_handed_closed_in(view: ref ParsedView, mut closed: collections::BTreeSet[String]) sync {
-    for item in view.items {
-        match item.node {
-            Item::Fn { name, is_public, is_extern, .. } => {
-                if !is_public && !is_extern {
-                    closed.insert(check_handed_name(view, name, null))
-                }
-            },
-            Item::Impl { trait_name, target, methods } => {
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name, is_public, is_extern, .. } => {
-                            if !is_public && !is_extern && trait_name == null {
-                                closed.insert(check_handed_name(view, name, view.text(target.name)))
-                            }
-                        },
-                        else => {},
-                    }
-                }
-            },
-            else => {},
-        }
-    }
+	for item in view.items {
+		match item.node {
+			Item::Fn { name, is_public, is_extern, .. } => {
+				if !is_public && !is_extern {
+					closed.insert(check_handed_name(view, name, null))
+				}
+			},
+			Item::Impl { trait_name, target, methods } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, is_public, is_extern, .. } => {
+							if !is_public && !is_extern && trait_name == null {
+								closed.insert(check_handed_name(view, name, view.text(target.name)))
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
 }
 
-fn check_handed_valued_in(view: ref ParsedView, closed: ref collections::BTreeSet[String], mut valued: collections::BTreeSet[String]) sync {
-    for item in view.items {
-        check_handed_valued(view, item.node, closed, valued)
-    }
+fn check_handed_valued_in(
+	view: ref ParsedView,
+	closed: ref collections::BTreeSet[String],
+	mut valued: collections::BTreeSet[String],
+) sync {
+	for item in view.items {
+		check_handed_valued(view, item.node, closed, valued)
+	}
 }
 
-fn check_handed_seed_in(view: ref ParsedView, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String]) sync {
-    for item in view.items {
-        match item.node {
-            Item::Fn { .. } => check_handed_seed(view, item.node, null, closed, held),
-            Item::Impl { target, methods, .. } => {
-                for method in methods {
-                    check_handed_seed(view, method.node, view.text(target.name), closed, held)
-                }
-            },
-            else => {},
-        }
-    }
+fn check_handed_seed_in(
+	view: ref ParsedView,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+) sync {
+	for item in view.items {
+		match item.node {
+			Item::Fn { .. } => check_handed_seed(view, item.node, null, closed, held),
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					check_handed_seed(view, method.node, view.text(target.name), closed, held)
+				}
+			},
+			else => {},
+		}
+	}
 }
 
-fn check_handed_round_in(world: ref CheckWorld, view: ref ParsedView, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String]) -> bool sync {
-    let mut changed = false
-    for item in view.items {
-        match item.node {
-            Item::Fn { .. } => {
-                if check_handed_round(world, view, item.node, null, closed, held) {
-                    changed = true
-                }
-            },
-            Item::Impl { target, methods, .. } => {
-                for method in methods {
-                    if check_handed_round(world, view, method.node, view.text(target.name), closed, held) {
-                        changed = true
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return changed
+fn check_handed_round_in(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut changed = false
+	for item in view.items {
+		match item.node {
+			Item::Fn { .. } => {
+				if check_handed_round(world, view, item.node, null, closed, held) {
+					changed = true
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					if check_handed_round(
+						world,
+						view,
+						method.node,
+						view.text(target.name),
+						closed,
+						held,
+					) {
+						changed = true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return changed
 }
 
-fn check_handed_name(view: ref ParsedView, name: winnow_grammar::Symbol?, target: String?) -> String sync {
-    let mut own_name: String = "new"
-    match name {
-        sym => {
-            own_name = view.text(sym)
-        },
-        null => {},
-    }
-    return if target != null { f"{target?.clone() ?? ""}::{own_name}" } else { own_name }
+fn check_handed_name(
+	view: ref ParsedView,
+	name: winnow_grammar::Symbol?,
+	target: String?,
+) -> String sync {
+	let mut own_name: String = "new"
+	match name {
+		sym => {
+			own_name = view.text(sym)
+		},
+		null => {},
+	}
+	return if target != null { f"{target?.clone() ?? ""}::{own_name}" } else { own_name }
 }
 
 /// The parameters of a function as its body names them: `self` first for a
 /// method.
 fn check_handed_params(view: ref ParsedView, item: ref Item) -> Vec[String] sync {
-    let mut out: Vec[String] = []
-    match item {
-        Item::Fn { receiver, args, .. } => {
-            if receiver != null {
-                out.push("self")
-            }
-            for arg in args {
-                out.push(view.text(arg.name))
-            }
-        },
-        else => {},
-    }
-    return out
+	let mut out: Vec[String] = []
+	match item {
+		Item::Fn { receiver, args, .. } => {
+			if receiver != null {
+				out.push("self")
+			}
+			for arg in args {
+				out.push(view.text(arg.name))
+			}
+		},
+		else => {},
+	}
+	return out
 }
 
 /// **A closed function the program names other than to call it** is open:
 /// where it is called from, the compiler does not see.
-fn check_handed_valued(view: ref ParsedView, item: ref Item, closed: ref collections::BTreeSet[String], mut valued: collections::BTreeSet[String]) sync {
-    match item {
-        Item::Fn { body, .. } => check_handed_valued_block(view, body, closed, valued),
-        Item::Impl { methods, .. } => {
-            for method in methods {
-                check_handed_valued(view, method.node, closed, valued)
-            }
-        },
-        else => {},
-    }
+fn check_handed_valued(
+	view: ref ParsedView,
+	item: ref Item,
+	closed: ref collections::BTreeSet[String],
+	mut valued: collections::BTreeSet[String],
+) sync {
+	match item {
+		Item::Fn { body, .. } => check_handed_valued_block(view, body, closed, valued),
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				check_handed_valued(view, method.node, closed, valued)
+			}
+		},
+		else => {},
+	}
 }
 
-fn check_handed_valued_block(view: ref ParsedView, block: ref Block, closed: ref collections::BTreeSet[String], mut valued: collections::BTreeSet[String]) sync {
-    for stmt in block.stmts {
-        let exprs = check_visit_stmt(stmt.node)
-        let mut called: collections::BTreeSet[i64] = collections::BTreeSet()
-        for expr in exprs {
-            match expr {
-                Expr::Call { func, .. } => {
-                    called.insert(id_of(func) as i64)
-                },
-                else => {},
-            }
-        }
-        for expr in exprs {
-            match expr {
-                Expr::Variable(name, id) => {
-                    let text = view.text(name)
-                    if closed.contains(text) && !called.contains(id.get() as i64) {
-                        valued.insert(text)
-                    }
-                },
-                else => {},
-            }
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            check_handed_valued_block(view, inner, closed, valued)
-        }
-    }
+fn check_handed_valued_block(
+	view: ref ParsedView,
+	block: ref Block,
+	closed: ref collections::BTreeSet[String],
+	mut valued: collections::BTreeSet[String],
+) sync {
+	for stmt in block.stmts {
+		let exprs = check_visit_stmt(stmt.node)
+		let mut called: collections::BTreeSet[i64] = collections::BTreeSet()
+		for expr in exprs {
+			match expr {
+				Expr::Call { func, .. } => {
+					called.insert(id_of(func) as i64)
+				},
+				else => {},
+			}
+		}
+		for expr in exprs {
+			match expr {
+				Expr::Variable(name, id) => {
+					let text = view.text(name)
+					if closed.contains(text) && !called.contains(id.get() as i64) {
+						valued.insert(text)
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_handed_valued_block(view, inner, closed, valued)
+		}
+	}
 }
 
-fn check_handed_seed(view: ref ParsedView, item: ref Item, target: String?, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String]) sync {
-    match item {
-        Item::Fn { name, is_public, .. } => {
-            let key = check_handed_name(view, name, target)
-            if closed.contains(key) {
-                return
-            }
-            let origin = if is_public { f"pub fn {key}" } else { f"fn {key}" }
-            for param in check_handed_params(view, item) {
-                held.insert(check_handed_key(key, param), origin.clone())
-            }
-        },
-        else => {},
-    }
+fn check_handed_seed(
+	view: ref ParsedView,
+	item: ref Item,
+	target: String?,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+) sync {
+	match item {
+		Item::Fn { name, is_public, .. } => {
+			let key = check_handed_name(view, name, target)
+			if closed.contains(key) {
+				return
+			}
+			let origin = if is_public { f"pub fn {key}" } else { f"fn {key}" }
+			for param in check_handed_params(view, item) {
+				held.insert(check_handed_key(key, param), origin.clone())
+			}
+		},
+		else => {},
+	}
 }
 
 /// **One round over one function**: what each use of a name holds where it
 /// stands, and the parameters of the closed functions it hands one to.
 /// Whether anything new was found.
-fn check_handed_round(world: ref CheckWorld, view: ref ParsedView, item: ref Item, target: String?, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String]) -> bool sync {
-    match item {
-        Item::Fn { name, body, .. } => {
-            let key = check_handed_name(view, name, target)
-            let mut changed = false
-            let mut state: collections::BTreeMap[String, String] = collections::BTreeMap()
-            for param in check_handed_params(view, item) {
-                let origin = held.get(check_handed_key(key, param))?.clone()
-                if origin != null {
-                    let from = origin ?? ""
-                    if check_handed_insert(held, key, f"*{param}", from) {
-                        changed = true
-                    }
-                    state.insert(param, from)
-                }
-            }
-            if check_handed_block(world, view, key, body, closed, held, state) {
-                changed = true
-            }
-            return changed
-        },
-        else => {},
-    }
-    return false
+fn check_handed_round(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	item: ref Item,
+	target: String?,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+) -> bool sync {
+	match item {
+		Item::Fn { name, body, .. } => {
+			let key = check_handed_name(view, name, target)
+			let mut changed = false
+			let mut state: collections::BTreeMap[String, String] = collections::BTreeMap()
+			for param in check_handed_params(view, item) {
+				let origin = held.get(check_handed_key(key, param))?.clone()
+				if origin != null {
+					let from = origin ?? ""
+					if check_handed_insert(held, key, f"*{param}", from) {
+						changed = true
+					}
+					state.insert(param, from)
+				}
+			}
+			if check_handed_block(world, view, key, body, closed, held, state) {
+				changed = true
+			}
+			return changed
+		},
+		else => {},
+	}
+	return false
 }
 
 /// Records that `name` of `function` holds what `origin` was handed; an
 /// empty `origin` records a use that holds none, and never overwrites one
 /// that holds. Whether a holding was newly written.
-fn check_handed_insert(mut held: collections::BTreeMap[String, String], function: ref String, name: ref String, origin: ref String) -> bool sync {
-    let at = check_handed_key(function, name)
-    let prior = held.get(at)?.clone()
-    if prior != null {
-        if origin == "" || (prior ?? "") != "" {
-            return false
-        }
-    }
-    held.insert(at, origin.clone())
-    return origin != ""
+fn check_handed_insert(
+	mut held: collections::BTreeMap[String, String],
+	function: ref String,
+	name: ref String,
+	origin: ref String,
+) -> bool sync {
+	let at = check_handed_key(function, name)
+	let prior = held.get(at)?.clone()
+	if prior != null {
+		if origin == "" || (prior ?? "") != "" {
+			return false
+		}
+	}
+	held.insert(at, origin.clone())
+	return origin != ""
 }
 
 /// **What a name holds at a use** (#1699): the walk records each use it
 /// meets by the expression's id (`@id`), so a name rebound to a copy holds
 /// none after the rebind; a use the walk does not meet (a literal's hole)
 /// falls back to what the name held anywhere in the function (`*name`).
-fn check_handed_holds(view: ref ParsedView, key: ref String, name: winnow_grammar::Symbol, number: u32, held: ref collections::BTreeMap[String, String]) -> String? sync {
-    let at = held.get(check_handed_key(key, f"@{number}"))?.clone()
-    if at != null {
-        let origin = at ?? ""
-        return if origin == "" { null } else { origin }
-    }
-    return held.get(check_handed_key(key, f"*{view.text(name)}"))?.clone()
+fn check_handed_holds(
+	view: ref ParsedView,
+	key: ref String,
+	name: winnow_grammar::Symbol,
+	number: u32,
+	held: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	let at = held.get(check_handed_key(key, f"@{number}"))?.clone()
+	if at != null {
+		let origin = at ?? ""
+		return if origin == "" { null } else { origin }
+	}
+	return held.get(check_handed_key(key, f"*{view.text(name)}"))?.clone()
 }
 
 /// Records each name a statement reads with what it holds there.
-fn check_handed_mark(view: ref ParsedView, key: ref String, exprs: ref Vec[ref Expr], state: ref collections::BTreeMap[String, String], mut held: collections::BTreeMap[String, String]) -> bool sync {
-    let mut changed = false
-    for expr in exprs {
-        match expr {
-            Expr::Variable(name, id) => {
-                let origin = state.get(view.text(name))?.clone() ?? ""
-                if check_handed_insert(held, key, f"@{id.get()}", origin) {
-                    changed = true
-                }
-            },
-            else => {},
-        }
-    }
-    return changed
+fn check_handed_mark(
+	view: ref ParsedView,
+	key: ref String,
+	exprs: ref Vec[ref Expr],
+	state: ref collections::BTreeMap[String, String],
+	mut held: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut changed = false
+	for expr in exprs {
+		match expr {
+			Expr::Variable(name, id) => {
+				let origin = state.get(view.text(name))?.clone() ?? ""
+				if check_handed_insert(held, key, f"@{id.get()}", origin) {
+					changed = true
+				}
+			},
+			else => {},
+		}
+	}
+	return changed
 }
 
 /// Binds `name` in the walk's state to `origin`, or to nothing.
-fn check_handed_bind(mut state: collections::BTreeMap[String, String], name: ref String, origin: ref String?) sync {
-    if origin != null {
-        state.insert(name.clone(), origin?.clone() ?? "")
-    } else {
-        state.remove(name)
-    }
+fn check_handed_bind(
+	mut state: collections::BTreeMap[String, String],
+	name: ref String,
+	origin: ref String?,
+) sync {
+	if origin != null {
+		state.insert(name.clone(), origin?.clone() ?? "")
+	} else {
+		state.remove(name)
+	}
 }
 
 /// **One block, in order** (#1699): `state` holds the names that hold one
 /// where the walk stands, and a binding replaces what its name held. A
 /// branch or a loop body may not run, so what it leaves is added to what
 /// held before it; a name the block declares leaves with the block.
-fn check_handed_block(world: ref CheckWorld, view: ref ParsedView, key: ref String, block: ref Block, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String], mut state: collections::BTreeMap[String, String]) -> bool sync {
-    let mut changed = false
-    let outer = state.clone()
-    let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut escaped: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for stmt in block.stmts {
-        let exprs = check_visit_stmt(stmt.node)
-        if check_handed_mark(view, key, exprs, state, held) {
-            changed = true
-        }
-        // The names a part of the statement binds for itself: a `match`
-        // arm's, a lambda's parameters, a `for`'s.
-        let before = state.clone()
-        let mut scoped: Vec[String] = []
-        for expr in exprs {
-            match expr {
-                Expr::Match { value, arms, .. } => {
-                    let origin = check_handed_carries(world, view, key, value, held)
-                    for arm in arms {
-                        for bound in check_handed_pattern_names(view, arm.pattern) {
-                            check_handed_bind(state, bound, origin)
-                            scoped.push(bound)
-                        }
-                    }
-                },
-                // `rows.for_each fn(row) { … }`: the lambda is handed the parts.
-                Expr::MethodCall { receiver, args, .. } => {
-                    let origin = check_handed_carries(world, view, key, receiver, held)
-                    for arg in args {
-                        match arg {
-                            Expr::Closure { params, .. } => {
-                                for param in params {
-                                    let text = view.text(param)
-                                    check_handed_bind(state, text, origin)
-                                    scoped.push(text)
-                                }
-                            },
-                            else => {},
-                        }
-                    }
-                },
-                else => {},
-            }
-        }
-        let mut looping = false
-        match stmt.node {
-            Stmt::For { bindings, iter, .. } => {
-                looping = true
-                let origin = check_handed_carries(world, view, key, iter, held)
-                for bound in bindings {
-                    let text = view.text(bound)
-                    check_handed_bind(state, text, origin)
-                    scoped.push(text)
-                }
-            },
-            Stmt::While { .. } => {
-                looping = true
-            },
-            else => {},
-        }
-        for name in scoped {
-            let origin = state.get(name)?.clone()
-            if origin != null && check_handed_insert(held, key, f"*{name}", origin ?? "") {
-                changed = true
-            }
-        }
-        if scoped.len() > 0 && check_handed_mark(view, key, exprs, state, held) {
-            changed = true
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            // A loop's body runs again with what its last turn left.
-            let mut again = true
-            while again {
-                let entry = state.len()
-                if check_handed_block(world, view, key, inner, closed, held, state) {
-                    changed = true
-                }
-                again = looping && state.len() > entry
-            }
-        }
-        if looping && check_handed_mark(view, key, exprs, state, held) {
-            changed = true
-        }
-        for name in scoped {
-            check_handed_bind(state, name, before.get(name)?.clone())
-        }
-        for expr in exprs {
-            if check_handed_expr(world, view, key, expr, closed, held) {
-                changed = true
-            }
-        }
-        match stmt.node {
-            Stmt::Let { names, value, .. } => {
-                let origin = check_handed_carries(world, view, key, value, held)
-                for bound in names {
-                    let text = view.text(bound)
-                    if !declared.contains(text) {
-                        let shadowed = state.get(text)?.clone()
-                        if shadowed != null {
-                            escaped.insert(text.clone(), shadowed ?? "")
-                        }
-                        declared.insert(text.clone())
-                    }
-                    check_handed_bind(state, text, origin)
-                    if origin != null && check_handed_insert(held, key, f"*{text}", origin ?? "") {
-                        changed = true
-                    }
-                }
-            },
-            Stmt::Assign { target, value, .. } => {
-                let origin = check_handed_carries(world, view, key, value, held)
-                let root = check_handed_root(view, target) ?? continue
-                match target {
-                    Expr::Variable(_, _) => check_handed_bind(state, root, origin),
-                    else => {
-                        if origin != null {
-                            state.insert(root.clone(), origin?.clone() ?? "")
-                        }
-                    },
-                }
-                if origin != null && check_handed_insert(held, key, f"*{root}", origin ?? "") {
-                    changed = true
-                }
-            },
-            else => {},
-        }
-    }
-    // Leaving the block: what it declared goes, what held before stays.
-    let mut left: collections::BTreeMap[String, String] = outer.clone()
-    for (name, origin) in state {
-        if !declared.contains(name) && !left.contains_key(name) {
-            left.insert(name.clone(), origin.clone())
-        }
-    }
-    for (name, origin) in escaped {
-        if !left.contains_key(name) {
-            left.insert(name.clone(), origin.clone())
-        }
-    }
-    let mut gone: Vec[String] = []
-    for (name, _) in state {
-        if !left.contains_key(name) {
-            gone.push(name.clone())
-        }
-    }
-    for name in gone {
-        state.remove(name)
-    }
-    for (name, origin) in left {
-        state.insert(name.clone(), origin.clone())
-    }
-    return changed
+fn check_handed_block(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	key: ref String,
+	block: ref Block,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+	mut state: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut changed = false
+	let outer = state.clone()
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut escaped: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for stmt in block.stmts {
+		let exprs = check_visit_stmt(stmt.node)
+		if check_handed_mark(view, key, exprs, state, held) {
+			changed = true
+		}
+		// The names a part of the statement binds for itself: a `match`
+		// arm's, a lambda's parameters, a `for`'s.
+		let before = state.clone()
+		let mut scoped: Vec[String] = []
+		for expr in exprs {
+			match expr {
+				Expr::Match { value, arms, .. } => {
+					let origin = check_handed_carries(world, view, key, value, held)
+					for arm in arms {
+						for bound in check_handed_pattern_names(view, arm.pattern) {
+							check_handed_bind(state, bound, origin)
+							scoped.push(bound)
+						}
+					}
+				},
+				// `rows.for_each fn(row) { … }`: the lambda is handed the parts.
+				Expr::MethodCall { receiver, args, .. } => {
+					let origin = check_handed_carries(world, view, key, receiver, held)
+					for arg in args {
+						match arg {
+							Expr::Closure { params, .. } => {
+								for param in params {
+									let text = view.text(param)
+									check_handed_bind(state, text, origin)
+									scoped.push(text)
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		let mut looping = false
+		match stmt.node {
+			Stmt::For { bindings, iter, .. } => {
+				looping = true
+				let origin = check_handed_carries(world, view, key, iter, held)
+				for bound in bindings {
+					let text = view.text(bound)
+					check_handed_bind(state, text, origin)
+					scoped.push(text)
+				}
+			},
+			Stmt::While { .. } => {
+				looping = true
+			},
+			else => {},
+		}
+		for name in scoped {
+			let origin = state.get(name)?.clone()
+			if origin != null && check_handed_insert(held, key, f"*{name}", origin ?? "") {
+				changed = true
+			}
+		}
+		if scoped.len() > 0 && check_handed_mark(view, key, exprs, state, held) {
+			changed = true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			// A loop's body runs again with what its last turn left.
+			let mut again = true
+			while again {
+				let entry = state.len()
+				if check_handed_block(world, view, key, inner, closed, held, state) {
+					changed = true
+				}
+				again = looping && state.len() > entry
+			}
+		}
+		if looping && check_handed_mark(view, key, exprs, state, held) {
+			changed = true
+		}
+		for name in scoped {
+			check_handed_bind(state, name, before.get(name)?.clone())
+		}
+		for expr in exprs {
+			if check_handed_expr(world, view, key, expr, closed, held) {
+				changed = true
+			}
+		}
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				let origin = check_handed_carries(world, view, key, value, held)
+				for bound in names {
+					let text = view.text(bound)
+					if !declared.contains(text) {
+						let shadowed = state.get(text)?.clone()
+						if shadowed != null {
+							escaped.insert(text.clone(), shadowed ?? "")
+						}
+						declared.insert(text.clone())
+					}
+					check_handed_bind(state, text, origin)
+					if origin != null && check_handed_insert(held, key, f"*{text}", origin ?? "") {
+						changed = true
+					}
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				let origin = check_handed_carries(world, view, key, value, held)
+				let root = check_handed_root(view, target) ?? continue
+				match target {
+					Expr::Variable(_, _) => check_handed_bind(state, root, origin),
+					else => {
+						if origin != null {
+							state.insert(root.clone(), origin?.clone() ?? "")
+						}
+					},
+				}
+				if origin != null && check_handed_insert(held, key, f"*{root}", origin ?? "") {
+					changed = true
+				}
+			},
+			else => {},
+		}
+	}
+	// Leaving the block: what it declared goes, what held before stays.
+	let mut left: collections::BTreeMap[String, String] = outer.clone()
+	for (name, origin) in state {
+		if !declared.contains(name) && !left.contains_key(name) {
+			left.insert(name.clone(), origin.clone())
+		}
+	}
+	for (name, origin) in escaped {
+		if !left.contains_key(name) {
+			left.insert(name.clone(), origin.clone())
+		}
+	}
+	let mut gone: Vec[String] = []
+	for (name, _) in state {
+		if !left.contains_key(name) {
+			gone.push(name.clone())
+		}
+	}
+	for name in gone {
+		state.remove(name)
+	}
+	for (name, origin) in left {
+		state.insert(name.clone(), origin.clone())
+	}
+	return changed
 }
 
 /// What one expression hands on: a held value to a closed function's
 /// parameter (the parts a `match` or a lambda binds of one are the walk's,
 /// `check_handed_block`).
-fn check_handed_expr(world: ref CheckWorld, view: ref ParsedView, key: ref String, expr: ref Expr, closed: ref collections::BTreeSet[String], mut held: collections::BTreeMap[String, String]) -> bool sync {
-    let mut changed = false
-    match expr {
-        Expr::Call { func, args, .. } => {
-            let callee = check_handed_callee(view, func) ?? return false
-            if !closed.contains(callee) {
-                return false
-            }
-            let params = check_handed_params_of(world, view, callee)
-            let mut j = 0
-            for arg in args {
-                let at = j
-                j = j + 1
-                let origin = check_handed_carries(world, view, key, arg, held) ?? continue
-                if at < params.len() && check_handed_insert(held, callee, params[at], origin) {
-                    changed = true
-                }
-            }
-        },
-        Expr::MethodCall { receiver, method, args, .. } => {
-            let word = view.text(method)
-            let from_receiver = check_handed_carries(world, view, key, receiver, held)
-            // A receiver whose own type the syntax names reaches that type's
-            // method alone (#1700).
-            let mut only: String? = null
-            let owner = check_handed_owner(view, key, receiver)
-            if owner != null {
-                let named = f"{owner ?? ""}::{word}"
-                if check_handed_defines(world, view, named) {
-                    only = named
-                }
-            }
-            for callee in closed {
-                if !callee.ends_with(f"::{word}") {
-                    continue
-                }
-                if only != null && callee != (only ?? "") {
-                    continue
-                }
-                let params = check_handed_params_of(world, view, callee)
-                let skip = if params.len() > 0 && params[0] == "self" { 1 } else { 0 }
-                if from_receiver != null && skip == 1 {
-                    if check_handed_insert(held, callee, "self", from_receiver ?? "") {
-                        changed = true
-                    }
-                }
-                let mut j = 0
-                for arg in args {
-                    let at = j + skip
-                    j = j + 1
-                    let origin = check_handed_carries(world, view, key, arg, held) ?? continue
-                    if at < params.len() && check_handed_insert(held, callee, params[at], origin) {
-                        changed = true
-                    }
-                }
-            }
-        },
-        else => {},
-    }
-    return changed
+fn check_handed_expr(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	key: ref String,
+	expr: ref Expr,
+	closed: ref collections::BTreeSet[String],
+	mut held: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut changed = false
+	match expr {
+		Expr::Call { func, args, .. } => {
+			let callee = check_handed_callee(view, func) ?? return false
+			if !closed.contains(callee) {
+				return false
+			}
+			let params = check_handed_params_of(world, view, callee)
+			let mut j = 0
+			for arg in args {
+				let at = j
+				j = j + 1
+				let origin = check_handed_carries(world, view, key, arg, held) ?? continue
+				if at < params.len() && check_handed_insert(held, callee, params[at], origin) {
+					changed = true
+				}
+			}
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let word = view.text(method)
+			let from_receiver = check_handed_carries(world, view, key, receiver, held)
+			// A receiver whose own type the syntax names reaches that type's
+			// method alone (#1700).
+			let mut only: String? = null
+			let owner = check_handed_owner(view, key, receiver)
+			if owner != null {
+				let named = f"{owner ?? ""}::{word}"
+				if check_handed_defines(world, view, named) {
+					only = named
+				}
+			}
+			for callee in closed {
+				if !callee.ends_with(f"::{word}") {
+					continue
+				}
+				if only != null && callee != (only ?? "") {
+					continue
+				}
+				let params = check_handed_params_of(world, view, callee)
+				let skip = if params.len() > 0 && params[0] == "self" { 1 } else { 0 }
+				if from_receiver != null && skip == 1 {
+					if check_handed_insert(held, callee, "self", from_receiver ?? "") {
+						changed = true
+					}
+				}
+				let mut j = 0
+				for arg in args {
+					let at = j + skip
+					j = j + 1
+					let origin = check_handed_carries(world, view, key, arg, held) ?? continue
+					if at < params.len() && check_handed_insert(held, callee, params[at], origin) {
+						changed = true
+					}
+				}
+			}
+		},
+		else => {},
+	}
+	return changed
 }
 
 /// **The own type a method call's receiver is, as the syntax names it**
@@ -537,395 +620,434 @@ fn check_handed_expr(world: ref CheckWorld, view: ref ParsedView, key: ref Strin
 /// binding of which in the function names `B` (a parameter `b: B`, a `let b =
 /// B { … }` or `let b: B`). Null where the syntax does not say.
 fn check_handed_owner(view: ref ParsedView, key: ref String, receiver: ref Expr) -> String? sync {
-    match receiver {
-        Expr::StructLit { name, .. } => return view.text(name),
-        Expr::Variable(name, _) => {
-            let text = view.text(name)
-            if text == "self" {
-                let parts: Vec[ref String] = key.split("::").collect()
-                return if parts.len() == 2 { parts[0].clone() } else { null }
-            }
-            return check_handed_typed_in(view, key, text)
-        },
-        else => {},
-    }
-    return null
+	match receiver {
+		Expr::StructLit { name, .. } => return view.text(name),
+		Expr::Variable(name, _) => {
+			let text = view.text(name)
+			if text == "self" {
+				let parts: Vec[ref String] = key.split("::").collect()
+				return if parts.len() == 2 { parts[0].clone() } else { null }
+			}
+			return check_handed_typed_in(view, key, text)
+		},
+		else => {},
+	}
+	return null
 }
 
 /// Whether the package defines the function or method `named`.
-fn check_handed_defines(world: ref CheckWorld, view: ref ParsedView, named: ref String) -> bool sync {
-    if check_handed_params_in(view, named) != null {
-        return true
-    }
-    for unit in world.beside {
-        if check_handed_params_in(unit, named) != null {
-            return true
-        }
-    }
-    return false
+fn check_handed_defines(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	named: ref String,
+) -> bool sync {
+	if check_handed_params_in(view, named) != null {
+		return true
+	}
+	for unit in world.beside {
+		if check_handed_params_in(unit, named) != null {
+			return true
+		}
+	}
+	return false
 }
 
 /// The type every binding of `name` in the function `key` of a file names.
 fn check_handed_typed_in(view: ref ParsedView, key: ref String, name: ref String) -> String? sync {
-    for item in view.items {
-        match item.node {
-            Item::Fn { name: own, .. } => {
-                if check_handed_name(view, own, null) == key {
-                    return check_handed_typed(view, item.node, name)
-                }
-            },
-            Item::Impl { target, methods, .. } => {
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name: own, .. } => {
-                            if check_handed_name(view, own, view.text(target.name)) == key {
-                                return check_handed_typed(view, method.node, name)
-                            }
-                        },
-                        else => {},
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return null
+	for item in view.items {
+		match item.node {
+			Item::Fn { name: own, .. } => {
+				if check_handed_name(view, own, null) == key {
+					return check_handed_typed(view, item.node, name)
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name: own, .. } => {
+							if check_handed_name(view, own, view.text(target.name)) == key {
+								return check_handed_typed(view, method.node, name)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 fn check_handed_typed(view: ref ParsedView, item: ref Item, name: ref String) -> String? sync {
-    let mut found: Vec[String] = []
-    match item {
-        Item::Fn { args, body, .. } => {
-            for arg in args {
-                if view.text(arg.name) == name {
-                    found.push(check_handed_type_name(view, arg.ty) ?? return null)
-                }
-            }
-            if !check_handed_typed_block(view, body, name, found) {
-                return null
-            }
-        },
-        else => return null,
-    }
-    if found.len() == 0 {
-        return null
-    }
-    for each in found {
-        if each != found[0] {
-            return null
-        }
-    }
-    return found[0].clone()
+	let mut found: Vec[String] = []
+	match item {
+		Item::Fn { args, body, .. } => {
+			for arg in args {
+				if view.text(arg.name) == name {
+					found.push(check_handed_type_name(view, arg.ty) ?? return null)
+				}
+			}
+			if !check_handed_typed_block(view, body, name, found) {
+				return null
+			}
+		},
+		else => return null,
+	}
+	if found.len() == 0 {
+		return null
+	}
+	for each in found {
+		if each != found[0] {
+			return null
+		}
+	}
+	return found[0].clone()
 }
 
 /// A plain named type, `B` or `ref B`: no arguments, no `?`, no tuple, no code.
 fn check_handed_type_name(view: ref ParsedView, ty: ref Type) -> String? sync {
-    if ty.is_tuple || ty.is_nullable || ty.code != null || ty.generics.len() > 0 {
-        return null
-    }
-    return view.text(ty.name)
+	if ty.is_tuple || ty.is_nullable || ty.code != null || ty.generics.len() > 0 {
+		return null
+	}
+	return view.text(ty.name)
 }
 
 /// Adds the type each `let` of `name` in a block names to `found`; false
 /// where a binding of it names none (a `let` of a call, a `for`, a pattern,
 /// a lambda's parameter).
-fn check_handed_typed_block(view: ref ParsedView, block: ref Block, name: ref String, mut found: Vec[String]) -> bool sync {
-    for stmt in block.stmts {
-        match stmt.node {
-            Stmt::Let { names, ty, value, .. } => {
-                for bound in names {
-                    if view.text(bound) == name {
-                        if names.len() != 1 {
-                            return false
-                        }
-                        if ty != null {
-                            found.push(check_handed_type_name(view, ty ?? return false) ?? return false)
-                        } else {
-                            match value {
-                                Expr::StructLit { name: built, .. } => found.push(view.text(built)),
-                                else => return false,
-                            }
-                        }
-                    }
-                }
-            },
-            Stmt::Comptime { name: bound, .. } => {
-                if view.text(bound) == name {
-                    return false
-                }
-            },
-            Stmt::For { bindings, .. } => {
-                for bound in bindings {
-                    if view.text(bound) == name {
-                        return false
-                    }
-                }
-            },
-            else => {},
-        }
-        for expr in check_visit_stmt(stmt.node) {
-            match expr {
-                Expr::Match { arms, .. } => {
-                    for arm in arms {
-                        if check_handed_pattern_names(view, arm.pattern).contains(name) {
-                            return false
-                        }
-                    }
-                },
-                Expr::Closure { params, .. } => {
-                    for param in params {
-                        if view.text(param) == name {
-                            return false
-                        }
-                    }
-                },
-                Expr::Select(arms, _, _, _, _, _) => {
-                    for arm in arms {
-                        if arm.binding != null && view.text(arm.binding ?? return false) == name {
-                            return false
-                        }
-                    }
-                },
-                Expr::TryCatch { .. } => {
-                    if name == "error" {
-                        return false
-                    }
-                },
-                else => {},
-            }
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            if !check_handed_typed_block(view, inner, name, found) {
-                return false
-            }
-        }
-    }
-    return true
+fn check_handed_typed_block(
+	view: ref ParsedView,
+	block: ref Block,
+	name: ref String,
+	mut found: Vec[String],
+) -> bool sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				for bound in names {
+					if view.text(bound) == name {
+						if names.len() != 1 {
+							return false
+						}
+						if ty != null {
+							found.push(check_handed_type_name(
+								view,
+								ty ?? return false,
+							) ?? return false)
+						} else {
+							match value {
+								Expr::StructLit { name: built, .. } => found.push(view.text(built)),
+								else => return false,
+							}
+						}
+					}
+				}
+			},
+			Stmt::Comptime { name: bound, .. } => {
+				if view.text(bound) == name {
+					return false
+				}
+			},
+			Stmt::For { bindings, .. } => {
+				for bound in bindings {
+					if view.text(bound) == name {
+						return false
+					}
+				}
+			},
+			else => {},
+		}
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						if check_handed_pattern_names(view, arm.pattern).contains(name) {
+							return false
+						}
+					}
+				},
+				Expr::Closure { params, .. } => {
+					for param in params {
+						if view.text(param) == name {
+							return false
+						}
+					}
+				},
+				Expr::Select(arms, _, _, _, _, _) => {
+					for arm in arms {
+						if arm.binding != null && view.text(arm.binding ?? return false) == name {
+							return false
+						}
+					}
+				},
+				Expr::TryCatch { .. } => {
+					if name == "error" {
+						return false
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if !check_handed_typed_block(view, inner, name, found) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 /// The own function a call names, by its key: `helper`, `Bag::make`.
 fn check_handed_callee(view: ref ParsedView, func: ref Expr) -> String? sync {
-    return match func {
-        Expr::Variable(name, _) => view.text(name),
-        Expr::Path(segments, _) => {
-            let mut parts: Vec[String] = []
-            for segment in segments {
-                parts.push(view.text(segment))
-            }
-            return parts.join("::")
-        },
-        else => null,
-    }
+	return match func {
+		Expr::Variable(name, _) => view.text(name),
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(view.text(segment))
+			}
+			return parts.join("::")
+		},
+		else => null,
+	}
 }
 
 /// The parameters of the package's function `callee`, as its body names
 /// them; empty where it is not found.
-fn check_handed_params_of(world: ref CheckWorld, view: ref ParsedView, callee: ref String) -> Vec[String] sync {
-    let mine = check_handed_params_in(view, callee)
-    if mine != null {
-        return mine ?? []
-    }
-    for unit in world.beside {
-        let found = check_handed_params_in(unit, callee)
-        if found != null {
-            return found ?? []
-        }
-    }
-    return []
+fn check_handed_params_of(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	callee: ref String,
+) -> Vec[String] sync {
+	let mine = check_handed_params_in(view, callee)
+	if mine != null {
+		return mine ?? []
+	}
+	for unit in world.beside {
+		let found = check_handed_params_in(unit, callee)
+		if found != null {
+			return found ?? []
+		}
+	}
+	return []
 }
 
 fn check_handed_params_in(unit: ref ParsedView, callee: ref String) -> Vec[String]? sync {
-    for item in unit.items {
-        match item.node {
-            Item::Fn { name, .. } => {
-                if check_handed_name(unit, name, null) == callee {
-                    return check_handed_params(unit, item.node)
-                }
-            },
-            Item::Impl { target, methods, .. } => {
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name, .. } => {
-                            if check_handed_name(unit, name, unit.text(target.name)) == callee {
-                                return check_handed_params(unit, method.node)
-                            }
-                        },
-                        else => {},
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    return null
+	for item in unit.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				if check_handed_name(unit, name, null) == callee {
+					return check_handed_params(unit, item.node)
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							if check_handed_name(unit, name, unit.text(target.name)) == callee {
+								return check_handed_params(unit, method.node)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// The variable a place is rooted in: `bag` of `bag.items`, `rows` of
 /// `rows[0]`.
 fn check_handed_root(view: ref ParsedView, place: ref Expr) -> String? sync {
-    return match place {
-        Expr::Variable(name, _) => view.text(name),
-        Expr::Field { base, .. } => check_handed_root(view, base),
-        Expr::Index { base, .. } => check_handed_root(view, base),
-        else => null,
-    }
+	return match place {
+		Expr::Variable(name, _) => view.text(name),
+		Expr::Field { base, .. } => check_handed_root(view, base),
+		Expr::Index { base, .. } => check_handed_root(view, base),
+		else => null,
+	}
 }
 
 /// **Whether a value may hold what a held name holds**, and from which open
 /// function: a held name, a part of one, a value built of one, the result of
 /// the package's own function given one, a branch's last value.
-fn check_handed_carries(world: ref CheckWorld, view: ref ParsedView, key: ref String, expr: ref Expr, held: ref collections::BTreeMap[String, String]) -> String? sync {
-    match expr {
-        Expr::Variable(name, id) => return check_handed_holds(view, key, name, id.get(), held),
-        Expr::Field { base, .. } => return check_handed_carries(world, view, key, base, held),
-        Expr::SafeField { base, .. } => return check_handed_carries(world, view, key, base, held),
-        Expr::Index { base, .. } => return check_handed_carries(world, view, key, base, held),
-        Expr::Try(inner, _) => return check_handed_carries(world, view, key, inner, held),
-        Expr::Cast { expr, .. } => return check_handed_carries(world, view, key, expr, held),
-        Expr::Block(block, _) => return check_handed_carries_block(world, view, key, block, held),
-        Expr::If { then_branch, else_branch, .. } => {
-            let first = check_handed_carries_block(world, view, key, then_branch, held)
-            if first != null {
-                return first
-            }
-            if else_branch != null {
-                return check_handed_carries_block(world, view, key, else_branch ?? return null, held)
-            }
-            return null
-        },
-        Expr::Match { arms, .. } => {
-            for arm in arms {
-                let origin = check_handed_carries(world, view, key, arm.body, held)
-                if origin != null {
-                    return origin
-                }
-            }
-            return null
-        },
-        Expr::Call { func, args, .. } => {
-            let callee = check_handed_callee(view, func) ?? ""
-            if world.library.functions.contains_key(callee) {
-                return null
-            }
-            let contract = world.own.functions.get(callee)
-            if contract != null && (contract?.described ?? false) {
-                return null
-            }
-            for arg in args {
-                let origin = check_handed_carries(world, view, key, arg, held)
-                if origin != null {
-                    return origin
-                }
-            }
-            return null
-        },
-        Expr::MethodCall { receiver, method, args, .. } => {
-            let word = view.text(method)
-            let mut own = false
-            for (name, contract) in world.own.functions {
-                if !contract.described && name.ends_with(f"::{word}") {
-                    own = true
-                }
-            }
-            if !own {
-                return null
-            }
-            let origin = check_handed_carries(world, view, key, receiver, held)
-            if origin != null {
-                return origin
-            }
-            for arg in args {
-                let found = check_handed_carries(world, view, key, arg, held)
-                if found != null {
-                    return found
-                }
-            }
-            return null
-        },
-        else => {},
-    }
-    // A value built of others: a tuple, a list, a struct, an option's
-    // fallback.
-    for child in check_visit_children(expr) {
-        let origin = check_handed_carries(world, view, key, child, held)
-        if origin != null {
-            return origin
-        }
-    }
-    return null
+fn check_handed_carries(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	key: ref String,
+	expr: ref Expr,
+	held: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	match expr {
+		Expr::Variable(name, id) => return check_handed_holds(view, key, name, id.get(), held),
+		Expr::Field { base, .. } => return check_handed_carries(world, view, key, base, held),
+		Expr::SafeField { base, .. } => return check_handed_carries(world, view, key, base, held),
+		Expr::Index { base, .. } => return check_handed_carries(world, view, key, base, held),
+		Expr::Try(inner, _) => return check_handed_carries(world, view, key, inner, held),
+		Expr::Cast { expr, .. } => return check_handed_carries(world, view, key, expr, held),
+		Expr::Block(block, _) => return check_handed_carries_block(world, view, key, block, held),
+		Expr::If { then_branch, else_branch, .. } => {
+			let first = check_handed_carries_block(world, view, key, then_branch, held)
+			if first != null {
+				return first
+			}
+			if else_branch != null {
+				return check_handed_carries_block(
+					world,
+					view,
+					key,
+					else_branch ?? return null,
+					held,
+				)
+			}
+			return null
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let origin = check_handed_carries(world, view, key, arm.body, held)
+				if origin != null {
+					return origin
+				}
+			}
+			return null
+		},
+		Expr::Call { func, args, .. } => {
+			let callee = check_handed_callee(view, func) ?? ""
+			if world.library.functions.contains_key(callee) {
+				return null
+			}
+			let contract = world.own.functions.get(callee)
+			if contract != null && (contract?.described ?? false) {
+				return null
+			}
+			for arg in args {
+				let origin = check_handed_carries(world, view, key, arg, held)
+				if origin != null {
+					return origin
+				}
+			}
+			return null
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let word = view.text(method)
+			let mut own = false
+			for (name, contract) in world.own.functions {
+				if !contract.described && name.ends_with(f"::{word}") {
+					own = true
+				}
+			}
+			if !own {
+				return null
+			}
+			let origin = check_handed_carries(world, view, key, receiver, held)
+			if origin != null {
+				return origin
+			}
+			for arg in args {
+				let found = check_handed_carries(world, view, key, arg, held)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		},
+		else => {},
+	}
+	// A value built of others: a tuple, a list, a struct, an option's
+	// fallback.
+	for child in check_visit_children(expr) {
+		let origin = check_handed_carries(world, view, key, child, held)
+		if origin != null {
+			return origin
+		}
+	}
+	return null
 }
 
-fn check_handed_carries_block(world: ref CheckWorld, view: ref ParsedView, key: ref String, block: ref Block, held: ref collections::BTreeMap[String, String]) -> String? sync {
-    let count = block.stmts.len()
-    if count == 0 {
-        return null
-    }
-    return match block.stmts[count - 1].node {
-        Stmt::Expr(value) => check_handed_carries(world, view, key, value, held),
-        else => null,
-    }
+fn check_handed_carries_block(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	key: ref String,
+	block: ref Block,
+	held: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	let count = block.stmts.len()
+	if count == 0 {
+		return null
+	}
+	return match block.stmts[count - 1].node {
+		Stmt::Expr(value) => check_handed_carries(world, view, key, value, held),
+		else => null,
+	}
 }
 
 /// **The place a held value is written at** inside an argument, as
 /// written: `items` of `(items, 1)`, `bag.items`; `null` where no held name
 /// stands in it.
-fn check_handed_written(world: ref CheckWorld, key: ref String, expr: ref Expr, held: ref collections::BTreeMap[String, String]) -> String? sync {
-    match expr {
-        Expr::Variable(name, id) => {
-            if check_handed_holds(world.here, key, name, id.get(), held) != null {
-                return world.here.text(name)
-            }
-            return null
-        },
-        Expr::Field { base, name, .. } => {
-            let inner = check_handed_written(world, key, base, held) ?? return null
-            return match base {
-                Expr::Variable(_, _) => f"{inner}.{world.here.text(name)}",
-                Expr::Field { .. } => f"{inner}.{world.here.text(name)}",
-                else => inner,
-            }
-        },
-        else => {},
-    }
-    for child in check_visit_children(expr) {
-        let found = check_handed_written(world, key, child, held)
-        if found != null {
-            return found
-        }
-    }
-    return null
+fn check_handed_written(
+	world: ref CheckWorld,
+	key: ref String,
+	expr: ref Expr,
+	held: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	match expr {
+		Expr::Variable(name, id) => {
+			if check_handed_holds(world.here, key, name, id.get(), held) != null {
+				return world.here.text(name)
+			}
+			return null
+		},
+		Expr::Field { base, name, .. } => {
+			let inner = check_handed_written(world, key, base, held) ?? return null
+			return match base {
+				Expr::Variable(_, _) => f"{inner}.{world.here.text(name)}",
+				Expr::Field { .. } => f"{inner}.{world.here.text(name)}",
+				else => inner,
+			}
+		},
+		else => {},
+	}
+	for child in check_visit_children(expr) {
+		let found = check_handed_written(world, key, child, held)
+		if found != null {
+			return found
+		}
+	}
+	return null
 }
 
 fn check_handed_pattern_names(view: ref ParsedView, pattern: ref MatchPattern) -> Vec[String] sync {
-    let mut out: Vec[String] = []
-    match pattern {
-        MatchPattern::Path(segments) => {
-            if segments.len() == 1 {
-                out.push(view.text(segments[0]))
-            }
-        },
-        MatchPattern::Tuple { parts, .. } => {
-            for part in parts {
-                out.extend(check_handed_pattern_names(view, part))
-            }
-        },
-        MatchPattern::List(parts) => {
-            for part in parts {
-                out.extend(check_handed_pattern_names(view, part))
-            }
-        },
-        MatchPattern::RestNamed(name) => out.push(view.text(name)),
-        MatchPattern::Named { fields, .. } => {
-            for field in fields {
-                out.extend(check_handed_pattern_names(view, field.pat))
-            }
-        },
-        MatchPattern::Or(alternatives) => {
-            if alternatives.len() > 0 {
-                out.extend(check_handed_pattern_names(view, alternatives[0]))
-            }
-        },
-        else => {},
-    }
-    return out
+	let mut out: Vec[String] = []
+	match pattern {
+		MatchPattern::Path(segments) => {
+			if segments.len() == 1 {
+				out.push(view.text(segments[0]))
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				out.extend(check_handed_pattern_names(view, part))
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				out.extend(check_handed_pattern_names(view, part))
+			}
+		},
+		MatchPattern::RestNamed(name) => out.push(view.text(name)),
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				out.extend(check_handed_pattern_names(view, field.pat))
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			if alternatives.len() > 0 {
+				out.extend(check_handed_pattern_names(view, alternatives[0]))
+			}
+		},
+		else => {},
+	}
+	return out
 }

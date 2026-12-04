@@ -131,7 +131,11 @@ fn most_claims() -> i64 {
 }
 
 fn derived_scan() -> DerivedScan {
-	return DerivedScan { calls: collections::BTreeMap(), values: collections::BTreeSet(), locals: [] }
+	return DerivedScan {
+		calls: collections::BTreeMap(),
+		values: collections::BTreeSet(),
+		locals: [],
+	}
 }
 
 /// Nothing derived, for a program not walked through.
@@ -210,14 +214,34 @@ fn derived_of(
 	for item in program.items {
 		match item.node {
 			Item::Fn { .. } => {
-				derived_candidate(derived, item.node, position, false, defined, everywhere, steps, counts, words)
+				derived_candidate(
+					derived,
+					item.node,
+					position,
+					false,
+					defined,
+					everywhere,
+					steps,
+					counts,
+					words,
+				)
 				position += 1
 			},
 			Item::Impl { trait_name, methods, .. } => {
 				for method in methods {
 					// A trait's method is called wherever the trait is.
 					if trait_name == null {
-						derived_candidate(derived, method.node, position, true, defined, everywhere, steps, counts, words)
+						derived_candidate(
+							derived,
+							method.node,
+							position,
+							true,
+							defined,
+							everywhere,
+							steps,
+							counts,
+							words,
+						)
 					}
 					position += 1
 				}
@@ -229,9 +253,11 @@ fn derived_of(
 	// says so, apart from a function this file names as a value.
 	let mut beside_only: Vec[String] = []
 	for (name, gate) in derived.gates {
-		if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(name) {
-			beside_only.push(name.clone())
-		}
+		if gate
+			== "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
+			&& !own_values.contains(name) {
+				beside_only.push(name.clone())
+			}
 	}
 	for name in beside_only {
 		derived.gates.insert(
@@ -324,24 +350,24 @@ fn derived_gate(
 		Item::Fn { receiver, args, config, spread, is_public, is_extern, .. } => {
 			return if is_public {
 
-			"a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)"
-		} else if is_extern {
-			"an `extern` function"
-		} else if (receiver != null) != method {
-			"a function of an `impl` that takes no `self`"
-		} else if spread != null || !config.is_empty() {
-			"a function with a spread or settings"
-		} else if (args.is_empty() && !method) {
-			"a function without parameters"
-		} else if (defined[text] ?? 0) != 1 {
-			"a name defined more than once in the file"
-		} else if everywhere.values.contains(text) {
-			"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
-		} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
-			"a function no body of the package calls"
-		} else {
-			""
-		}
+				"a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)"
+			} else if is_extern {
+				"an `extern` function"
+			} else if (receiver != null) != method {
+				"a function of an `impl` that takes no `self`"
+			} else if spread != null || !config.is_empty() {
+				"a function with a spread or settings"
+			} else if (args.is_empty() && !method) {
+				"a function without parameters"
+			} else if (defined[text] ?? 0) != 1 {
+				"a name defined more than once in the file"
+			} else if everywhere.values.contains(text) {
+				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
+			} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
+				"a function no body of the package calls"
+			} else {
+				""
+			}
 		},
 		else => return "",
 	}
@@ -596,14 +622,36 @@ fn derived_claims(
 	}
 	let mut claims: Vec[DerivedClaim] = []
 	for list in first {
-		claims.push(DerivedClaim { left: "", strict: true, right: list.clone(), length: true, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+		claims.push(DerivedClaim {
+			left: "",
+			strict: true,
+			right: list.clone(),
+			length: true,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 	}
 	for p in ints {
 		if !compared.contains(p) {
 			continue
 		}
 		if !unsigned.contains(p) {
-			claims.push(DerivedClaim { left: "", strict: false, right: p.clone(), length: false, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+			claims.push(DerivedClaim {
+				left: "",
+				strict: false,
+				right: p.clone(),
+				length: false,
+				each: false,
+				fixed: null,
+				scale: 1,
+				offset: 0,
+				apart: false,
+				room: false,
+			})
 		}
 		for list in lists {
 			if indexed.contains(list) {
@@ -946,9 +994,10 @@ fn derived_only_grows(
 				}
 				let counted = counts[callee] ?? continue
 				for j in 0..<args.len() {
-					if derived_names(args[j], list, words) && counted.iter().any(fn(c) { c.param == j as i64 && c.grows }) {
-						kept += 1
-					}
+					if derived_names(args[j], list, words)
+						&& counted.iter().any(fn(c) { c.param == j as i64 && c.grows }) {
+							kept += 1
+						}
 				}
 			},
 			else => {},
@@ -969,15 +1018,23 @@ fn most_room_claims() -> i64 {
 
 /// Whether one of `exprs` may append to `list`: a method of it that adds
 /// items, or a call it is handed to.
-fn derived_appends_in(exprs: ref Vec[ref Expr], list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn derived_appends_in(
+	exprs: ref Vec[ref Expr],
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
 	for e in exprs {
 		match e {
 			Expr::MethodCall { receiver, method, args, .. } => {
 				if derived_names(receiver, list, words) {
 					let m = words.resolve(method)
-					if m == "push" || m == "extend" || m == "insert" || m == "append" || m == "resize" {
-						return true
-					}
+					if m == "push"
+						|| m == "extend"
+						|| m == "insert"
+						|| m == "append"
+						|| m == "resize" {
+							return true
+						}
 				}
 				for a in args {
 					if derived_names(a, list, words) {
@@ -999,7 +1056,11 @@ fn derived_appends_in(exprs: ref Vec[ref Expr], list: ref String, words: ref win
 }
 
 /// Whether `expr` is the name `list`.
-fn derived_names(expr: ref Expr, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn derived_names(
+	expr: ref Expr,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == list,
 		else => false,
@@ -1768,19 +1829,74 @@ fn derived_widened(
 	}
 	let mut out: Vec[DerivedClaim] = []
 	for list in nonempty {
-		out.push(DerivedClaim { left: "", strict: true, right: list.clone(), length: true, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+		out.push(DerivedClaim {
+			left: "",
+			strict: true,
+			right: list.clone(),
+			length: true,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 	}
 	for at in positions {
-		out.push(DerivedClaim { left: "", strict: false, right: at.clone(), length: false, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+		out.push(DerivedClaim {
+			left: "",
+			strict: false,
+			right: at.clone(),
+			length: false,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 		for list in indexed {
-			out.push(DerivedClaim { left: at.clone(), strict: true, right: list.clone(), length: true, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+			out.push(DerivedClaim {
+				left: at.clone(),
+				strict: true,
+				right: list.clone(),
+				length: true,
+				each: false,
+				fixed: null,
+				scale: 1,
+				offset: 0,
+				apart: false,
+				room: false,
+			})
 		}
 	}
 	for g in divisors {
-		out.push(DerivedClaim { left: g.clone(), strict: false, right: "", length: false, each: false, fixed: 0, scale: 1, offset: 0, apart: true, room: false })
+		out.push(DerivedClaim {
+			left: g.clone(),
+			strict: false,
+			right: "",
+			length: false,
+			each: false,
+			fixed: 0,
+			scale: 1,
+			offset: 0,
+			apart: true,
+			room: false,
+		})
 	}
 	for p in floors {
-		out.push(DerivedClaim { left: "", strict: false, right: p.clone(), length: false, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+		out.push(DerivedClaim {
+			left: "",
+			strict: false,
+			right: p.clone(),
+			length: false,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 	}
 	for (p, k) in added {
 		let mut over: Vec[String] = lists.clone()
@@ -1790,7 +1906,18 @@ fn derived_widened(
 			}
 		}
 		for list in over {
-			out.push(DerivedClaim { left: p.clone(), strict: true, right: list.clone(), length: true, each: false, fixed: null, scale: 1, offset: 1 - k, apart: false, room: false })
+			out.push(DerivedClaim {
+				left: p.clone(),
+				strict: true,
+				right: list.clone(),
+				length: true,
+				each: false,
+				fixed: null,
+				scale: 1,
+				offset: 1 - k,
+				apart: false,
+				room: false,
+			})
 		}
 	}
 	return out
@@ -1798,7 +1925,11 @@ fn derived_widened(
 
 /// Whether `index` reads `list` at its first place, `0`, or at its last,
 /// `list.len() - 1`.
-fn derived_first_or_last(index: ref Expr, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn derived_first_or_last(
+	index: ref Expr,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
 	match index {
 		Expr::LitInt { value, .. } => return value == 0,
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -1807,7 +1938,9 @@ fn derived_first_or_last(index: ref Expr, list: ref String, words: ref winnow_gr
 			}
 			match lhs {
 				Expr::MethodCall { receiver, method, args, .. } => {
-					return args.is_empty() && words.resolve(method) == "len" && (path_of(receiver, words) ?? "") == list
+					return args.is_empty()
+						&& words.resolve(method) == "len"
+						&& (path_of(receiver, words) ?? "") == list
 				},
 				else => {},
 			}
@@ -1849,9 +1982,12 @@ fn derived_scaled(
 		room: false,
 	}
 	for was in scaled {
-		if was.left == claim.left && was.right == claim.right && was.scale == claim.scale && was.offset == claim.offset {
-			return
-		}
+		if was.left == claim.left
+			&& was.right == claim.right
+			&& was.scale == claim.scale
+			&& was.offset == claim.offset {
+				return
+			}
 	}
 	scaled.push(claim)
 }
@@ -1888,7 +2024,11 @@ fn derived_step(
 				if k < -64 || k > 64 {
 					return null
 				}
-				return DerivedStep { param: inner.param.clone(), scale: inner.scale, steps: inner.steps + k }
+				return DerivedStep {
+					param: inner.param.clone(),
+					scale: inner.scale,
+					steps: inner.steps + k,
+				}
 			}
 			if inner.scale != 1 || inner.steps != 0 {
 				return null
@@ -1916,7 +2056,11 @@ fn derived_step(
 			if inner.scale != 1 || inner.steps != 0 {
 				return null
 			}
-			return DerivedStep { param: inner.param.clone(), scale: found.1.scale, steps: found.1.steps }
+			return DerivedStep {
+				param: inner.param.clone(),
+				scale: found.1.scale,
+				steps: found.1.steps,
+			}
 		},
 		else => {},
 	}
@@ -1962,7 +2106,10 @@ fn derived_step_functions(
 							}
 							for k in 0..<params.len() {
 								if params[k] == step.param {
-									out.insert(words.resolve(named).clone(), (k as i64, step.clone()))
+									out.insert(
+										words.resolve(named).clone(),
+										(k as i64, step.clone()),
+									)
 								}
 							}
 						},
@@ -2044,9 +2191,31 @@ fn derived_element_claims(
 	for (s, m) in pairs {
 		if !floors.contains(s) {
 			floors.insert(s.clone())
-			out.push(DerivedClaim { left: "", strict: false, right: s.clone(), length: false, each: true, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+			out.push(DerivedClaim {
+				left: "",
+				strict: false,
+				right: s.clone(),
+				length: false,
+				each: true,
+				fixed: null,
+				scale: 1,
+				offset: 0,
+				apart: false,
+				room: false,
+			})
 		}
-		out.push(DerivedClaim { left: s.clone(), strict: true, right: m.clone(), length: true, each: true, fixed: null, scale: 1, offset: 0, apart: false, room: false })
+		out.push(DerivedClaim {
+			left: s.clone(),
+			strict: true,
+			right: m.clone(),
+			length: true,
+			each: true,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 	}
 	return out
 }
@@ -2151,7 +2320,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 	if claim.room {
 		let mut grown = f"{claim.right}.len()"
 		if claim.left != "" {
-			grown = if claim.scale == 1 { f"{grown} + {claim.left}" } else { f"{grown} + {claim.scale} * {claim.left}" }
+			grown = if claim.scale == 1 { f"{grown} + {claim.left}" } else {
+				f"{grown} + {claim.scale} * {claim.left}"
+			}
 		}
 		if claim.offset != 0 {
 			grown = f"{grown} + {claim.offset}"
@@ -2166,7 +2337,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		left = f"{left}[..]"
 	}
 	let op = if claim.strict { "<" } else { "<=" }
-	let right = if claim.fixed != null { (claim.fixed ?? 0).to_string() } else if claim.length { derived_written_length(claim) } else if claim.each {
+	let right = if claim.fixed != null {
+		(claim.fixed ?? 0).to_string()
+	} else if claim.length { derived_written_length(claim) } else if claim.each {
 		f"{claim.right}[..]"
 	} else {
 		claim.right.clone()
@@ -2176,7 +2349,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 
 /// A length side as `--bounds` writes it: `2 * xs.len() - 2`.
 fn derived_written_length(claim: ref DerivedClaim) -> String {
-	let mut out = if claim.scale == 1 { f"{claim.right}.len()" } else { f"{claim.scale} * {claim.right}.len()" }
+	let mut out = if claim.scale == 1 { f"{claim.right}.len()" } else {
+		f"{claim.scale} * {claim.right}.len()"
+	}
 	if claim.offset > 0 {
 		out = f"{out} + {claim.offset}"
 	} else if claim.offset < 0 {

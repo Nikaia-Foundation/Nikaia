@@ -26,59 +26,62 @@ use std::collections
 
 /// What one function's body does to its own claim, as the walk found it.
 pub struct SyncReach {
-    /// It calls something that can pause, or something nothing can name.
-    pub blocked: bool,
-    /// The functions of this package it calls.
-    pub calls: collections::BTreeSet[String],
-    /// The code parameters that may pause and that it calls (ADR-288 D29).
-    pub through_code: collections::BTreeSet[String],
-    /// It pauses itself, at a statement of its own body (ADR-288 D32).
-    pub pauses_here: bool,
+	/// It calls something that can pause, or something nothing can name.
+	pub blocked: bool,
+	/// The functions of this package it calls.
+	pub calls: collections::BTreeSet[String],
+	/// The code parameters that may pause and that it calls (ADR-288 D29).
+	pub through_code: collections::BTreeSet[String],
+	/// It pauses itself, at a statement of its own body (ADR-288 D32).
+	pub pauses_here: bool,
 }
 
 /// The functions that keep the claim. Starts optimistic, then takes the claim
 /// away from anything that reaches a function without it; a callee the graph
 /// does not hold is read as one that pauses.
 pub fn sync_holds(graph: ref collections::BTreeMap[String, SyncReach]) -> collections::BTreeMap[String, bool] {
-    let mut holds: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for (name, reach) in graph {
-        holds.insert(name.clone(), !reach.blocked && reach.through_code.len() == 0)
-    }
-    let mut changed = true
-    while changed {
-        changed = false
-        for (name, reach) in graph {
-            if !held(holds, name) {
-                continue
-            }
-            if reaches_one_that_pauses(reach.calls, holds) {
-                holds.insert(name.clone(), false)
-                changed = true
-            }
-        }
-    }
-    return holds
+	let mut holds: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, reach) in graph {
+		holds.insert(name.clone(), !reach.blocked && reach.through_code.len() == 0)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, reach) in graph {
+			if !held(holds, name) {
+				continue
+			}
+			if reaches_one_that_pauses(reach.calls, holds) {
+				holds.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	return holds
 }
 
 /// The functions that pause **only where their lambdas do** (ADR-288 D29):
 /// nothing they reach blocks, every function of the package they call holds,
 /// and they call a code parameter that may pause. By key, those parameters.
-pub fn paused_only_by_code(graph: ref collections::BTreeMap[String, SyncReach], holds: ref collections::BTreeMap[String, bool]) -> collections::BTreeMap[String, Vec[String]] {
-    let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-    for (name, reach) in graph {
-        if held(holds, name) || reach.blocked || reach.through_code.len() == 0 {
-            continue
-        }
-        if reaches_one_that_pauses(reach.calls, holds) {
-            continue
-        }
-        let mut parameters: Vec[String] = []
-        for parameter in reach.through_code {
-            parameters.push(parameter.clone())
-        }
-        out.insert(name.clone(), parameters)
-    }
-    return out
+pub fn paused_only_by_code(
+	graph: ref collections::BTreeMap[String, SyncReach],
+	holds: ref collections::BTreeMap[String, bool],
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (name, reach) in graph {
+		if held(holds, name) || reach.blocked || reach.through_code.len() == 0 {
+			continue
+		}
+		if reaches_one_that_pauses(reach.calls, holds) {
+			continue
+		}
+		let mut parameters: Vec[String] = []
+		for parameter in reach.through_code {
+			parameters.push(parameter.clone())
+		}
+		out.insert(name.clone(), parameters)
+	}
+	return out
 }
 
 /// **Why a function that does not hold pauses** (ADR-288 D32): the shortest
@@ -86,59 +89,69 @@ pub fn paused_only_by_code(graph: ref collections::BTreeMap[String, SyncReach], 
 /// itself or blocks. Breadth-first and in key order, so the answer is the same
 /// on every build; the last name is where the pause is. Empty where none is
 /// found.
-pub fn pause_chain(graph: ref collections::BTreeMap[String, SyncReach], holds: ref collections::BTreeMap[String, bool], start: ref String) -> Vec[String] {
-    let mut queue: Vec[String] = [start.clone()]
-    let mut came_from: collections::BTreeMap[String, String] = collections::BTreeMap()
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    seen.insert(start.clone())
-    let mut next = 0
-    while next < queue.len() {
-        let at = queue[next].clone()
-        next += 1
-        let reach = graph[at] ?? continue
-        if reach.pauses_here || reach.blocked {
-            return chain_back_to(came_from, at)
-        }
-        for callee in reach.calls {
-            if graph.contains_key(callee) && !held(holds, callee) && !seen.contains(callee) {
-                seen.insert(callee.clone())
-                came_from.insert(callee.clone(), at.clone())
-                queue.push(callee.clone())
-            }
-        }
-    }
-    return []
+pub fn pause_chain(
+	graph: ref collections::BTreeMap[String, SyncReach],
+	holds: ref collections::BTreeMap[String, bool],
+	start: ref String,
+) -> Vec[String] {
+	let mut queue: Vec[String] = [start.clone()]
+	let mut came_from: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	seen.insert(start.clone())
+	let mut next = 0
+	while next < queue.len() {
+		let at = queue[next].clone()
+		next += 1
+		let reach = graph[at] ?? continue
+		if reach.pauses_here || reach.blocked {
+			return chain_back_to(came_from, at)
+		}
+		for callee in reach.calls {
+			if graph.contains_key(callee) && !held(holds, callee) && !seen.contains(callee) {
+				seen.insert(callee.clone())
+				came_from.insert(callee.clone(), at.clone())
+				queue.push(callee.clone())
+			}
+		}
+	}
+	return []
 }
 
 // The names from the start to `at`, following where each was reached from.
-fn chain_back_to(came_from: ref collections::BTreeMap[String, String], at: ref String) -> Vec[String] {
-    let mut backwards: Vec[String] = [at.clone()]
-    let mut back = at.clone()
-    while came_from.contains_key(back) {
-        back = came_from[back]?.clone() ?? ""
-        backwards.push(back.clone())
-    }
-    let mut chain: Vec[String] = []
-    let mut i = backwards.len()
-    while i > 0 {
-        i -= 1
-        chain.push(backwards[i].clone())
-    }
-    return chain
+fn chain_back_to(
+	came_from: ref collections::BTreeMap[String, String],
+	at: ref String,
+) -> Vec[String] {
+	let mut backwards: Vec[String] = [at.clone()]
+	let mut back = at.clone()
+	while came_from.contains_key(back) {
+		back = came_from[back]?.clone() ?? ""
+		backwards.push(back.clone())
+	}
+	let mut chain: Vec[String] = []
+	let mut i = backwards.len()
+	while i > 0 {
+		i -= 1
+		chain.push(backwards[i].clone())
+	}
+	return chain
 }
 
 // Whether a name keeps the claim; one the map does not hold does not.
 fn held(holds: ref collections::BTreeMap[String, bool], name: ref String) -> bool {
-    return holds[name] ?? false
+	return holds[name] ?? false
 }
 
-fn reaches_one_that_pauses(calls: ref collections::BTreeSet[String], holds: ref collections::BTreeMap[String, bool]) -> bool {
-    for callee in calls {
-        if !held(holds, callee) {
-            return true
-        }
-    }
-    return false
+fn reaches_one_that_pauses(
+	calls: ref collections::BTreeSet[String],
+	holds: ref collections::BTreeMap[String, bool],
+) -> bool {
+	for callee in calls {
+		if !held(holds, callee) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **One function's final claim, or its recursive group's** (ADR-100 D7):
@@ -148,31 +161,35 @@ fn reaches_one_that_pauses(calls: ref collections::BTreeSet[String], holds: ref 
 /// a member starts with the claim its own body allows and loses it on calling
 /// one without it; a callee neither in the unit nor stored is read as
 /// `sync_holds` reads one the graph does not hold, as one that pauses.
-pub fn sync_of_unit(unit: ref Vec[String], graph: ref collections::BTreeMap[String, SyncReach], stored: ref collections::BTreeMap[String, bool]) -> collections::BTreeMap[String, bool] {
-    let mut holds: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for name in unit {
-        let reach = graph[name] ?? continue
-        holds.insert(name.clone(), !reach.blocked && reach.through_code.len() == 0)
-    }
-    let mut changed = true
-    while changed {
-        changed = false
-        for name in unit {
-            if !held(holds, name) {
-                continue
-            }
-            let reach = graph[name] ?? continue
-            for callee in reach.calls {
-                let theirs = holds[callee] ?? stored[callee] ?? false
-                if !theirs {
-                    holds.insert(name.clone(), false)
-                    changed = true
-                    break
-                }
-            }
-        }
-    }
-    return holds
+pub fn sync_of_unit(
+	unit: ref Vec[String],
+	graph: ref collections::BTreeMap[String, SyncReach],
+	stored: ref collections::BTreeMap[String, bool],
+) -> collections::BTreeMap[String, bool] {
+	let mut holds: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for name in unit {
+		let reach = graph[name] ?? continue
+		holds.insert(name.clone(), !reach.blocked && reach.through_code.len() == 0)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for name in unit {
+			if !held(holds, name) {
+				continue
+			}
+			let reach = graph[name] ?? continue
+			for callee in reach.calls {
+				let theirs = holds[callee] ?? stored[callee] ?? false
+				if !theirs {
+					holds.insert(name.clone(), false)
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	return holds
 }
 
 /// **The whole package, callees first** (ADR-100 D7): the graph's strongly
@@ -180,76 +197,87 @@ pub fn sync_of_unit(unit: ref Vec[String], graph: ref collections::BTreeMap[Stri
 /// `sync_of_unit` from the claims its callees already have. The greatest
 /// fixpoint is unique, so this answers what `sync_holds` answers.
 pub fn sync_callees_first(graph: ref collections::BTreeMap[String, SyncReach]) -> collections::BTreeMap[String, bool] {
-    let mut stored: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for unit in sync_units(graph) {
-        let column = sync_of_unit(unit, graph, stored)
-        stored.extend(column)
-    }
-    return stored
+	let mut stored: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for unit in sync_units(graph) {
+		let column = sync_of_unit(unit, graph, stored)
+		stored.extend(column)
+	}
+	return stored
 }
 
 /// Tarjan's walk over the sync graph: each node's visit number and lowest
 /// reachable one, the nodes still open, and the components in the order they
 /// close, which is callees first.
 struct SyncComponents {
-    index: collections::BTreeMap[String, i64],
-    low: collections::BTreeMap[String, i64],
-    open: collections::BTreeSet[String],
-    stack: Vec[String],
-    units: Vec[Vec[String]],
-    next: i64,
+	index: collections::BTreeMap[String, i64],
+	low: collections::BTreeMap[String, i64],
+	open: collections::BTreeSet[String],
+	stack: Vec[String],
+	units: Vec[Vec[String]],
+	next: i64,
 }
 
 /// The graph's recursive groups, each a unit, in reverse topological order: a
 /// unit comes after every unit it calls into. A call that leaves the graph is
 /// no edge.
 pub fn sync_units(graph: ref collections::BTreeMap[String, SyncReach]) -> Vec[Vec[String]] {
-    let mut walk = SyncComponents { index: collections::BTreeMap(), low: collections::BTreeMap(), open: collections::BTreeSet(), stack: [], units: [], next: 0 }
-    for (name, _) in graph {
-        if !walk.index.contains_key(name) {
-            sync_connect(graph, name, walk)
-        }
-    }
-    return walk.units
+	let mut walk = SyncComponents {
+		index: collections::BTreeMap(),
+		low: collections::BTreeMap(),
+		open: collections::BTreeSet(),
+		stack: [],
+		units: [],
+		next: 0,
+	}
+	for (name, _) in graph {
+		if !walk.index.contains_key(name) {
+			sync_connect(graph, name, walk)
+		}
+	}
+	return walk.units
 }
 
-fn sync_connect(graph: ref collections::BTreeMap[String, SyncReach], name: ref String, mut walk: SyncComponents) {
-    walk.index.insert(name.clone(), walk.next)
-    walk.low.insert(name.clone(), walk.next)
-    walk.next = walk.next + 1
-    walk.stack.push(name.clone())
-    walk.open.insert(name.clone())
-    let reach = graph[name] ?? return
-    for to in reach.calls {
-        if !graph.contains_key(to) {
-            continue
-        }
-        let mut reached = -1
-        if !walk.index.contains_key(to) {
-            sync_connect(graph, to, walk)
-            reached = walk.low[to] ?? -1
-        } else if walk.open.contains(to) {
-            reached = walk.index[to] ?? -1
-        }
-        let mine = walk.low[name] ?? 0
-        if reached >= 0 && reached < mine {
-            walk.low.insert(name.clone(), reached)
-        }
-    }
-    if (walk.low[name] ?? -1) != (walk.index[name] ?? -2) {
-        return
-    }
-    let mut unit: Vec[String] = []
-    while true {
-        let top = walk.stack.pop() ?? break
-        walk.open.remove(top)
-        let last = top == name
-        unit.push(top)
-        if last {
-            break
-        }
-    }
-    walk.units.push(unit)
+fn sync_connect(
+	graph: ref collections::BTreeMap[String, SyncReach],
+	name: ref String,
+	mut walk: SyncComponents,
+) {
+	walk.index.insert(name.clone(), walk.next)
+	walk.low.insert(name.clone(), walk.next)
+	walk.next = walk.next + 1
+	walk.stack.push(name.clone())
+	walk.open.insert(name.clone())
+	let reach = graph[name] ?? return
+	for to in reach.calls {
+		if !graph.contains_key(to) {
+			continue
+		}
+		let mut reached = -1
+		if !walk.index.contains_key(to) {
+			sync_connect(graph, to, walk)
+			reached = walk.low[to] ?? -1
+		} else if walk.open.contains(to) {
+			reached = walk.index[to] ?? -1
+		}
+		let mine = walk.low[name] ?? 0
+		if reached >= 0 && reached < mine {
+			walk.low.insert(name.clone(), reached)
+		}
+	}
+	if (walk.low[name] ?? -1) != (walk.index[name] ?? -2) {
+		return
+	}
+	let mut unit: Vec[String] = []
+	while true {
+		let top = walk.stack.pop() ?? break
+		walk.open.remove(top)
+		let last = top == name
+		unit.push(top)
+		if last {
+			break
+		}
+	}
+	walk.units.push(unit)
 }
 
 // ---------------------------------------------------------------------------
@@ -259,11 +287,11 @@ fn sync_connect(graph: ref collections::BTreeMap[String, SyncReach], name: ref S
 /// What the inference learns besides the ledger's own column, for the build
 /// to say (ADR-288 D29, D32).
 pub struct SyncNoted {
-    /// The functions that pause only where their lambdas do, with the code
-    /// parameters that decide (D29).
-    pub by_code: collections::BTreeMap[String, Vec[String]],
-    /// Why each function that can pause does (D32).
-    pub why: collections::BTreeMap[String, ModulesPause],
+	/// The functions that pause only where their lambdas do, with the code
+	/// parameters that decide (D29).
+	pub by_code: collections::BTreeMap[String, Vec[String]],
+	/// Why each function that can pause does (D32).
+	pub why: collections::BTreeMap[String, ModulesPause],
 }
 
 /// **Give every function in the ledger the `sync` its body earns** (ADR-288):
@@ -274,41 +302,70 @@ pub struct SyncNoted {
 /// `Sync::Inferred`: an assertion in the source is what the source said, so
 /// that `NK2202` still has something to contradict. `holes_of(unit, expr)` is
 /// what unit `unit` wrote in a hole of `expr`.
-pub fn sync_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger, resolved: ref collections::BTreeMap[String, CheckMethodCalls], holes_of: fn(i64, ref Expr) -> Vec[Expr] sync) -> SyncNoted {
-    let methods: collections::BTreeMap[String, MethodsCalled] = resolved.iter().map(fn(entry) { (entry.0.clone(), MethodsCalled { resolved: entry.1.resolved.clone(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet(), swallowed: collections::BTreeMap() }) }).collect()
-    let mut graph = SyncGraph { methods: methods, nodes: collections::BTreeMap(), unit: 0 }
-    for unit in 0..<units.len() {
-        let view = units[unit]
-        graph.unit = unit
-        unit_sync(view.items, view.words, fn(name) { view.unaliased(name) }, fn(expr) { holes_of(unit, expr) }, ledger, library, graph)
-    }
-    let reached: collections::BTreeMap[String, SyncReach] = graph.nodes.iter().map(fn(entry) { (entry.0.clone(), entry.1.reach.clone()) }).collect()
-    let holds = sync_callees_first(reached)
-    let by_code = paused_only_by_code(reached, holds)
-    for (name, keeps) in holds {
-        if !keeps {
-            continue
-        }
-        let mut contract = ledger.functions.get(name) ?? continue
-        if contract.sync_claim == Sync::No {
-            contract.sync_claim = Sync::Inferred
-        }
-    }
-    // **Why each function that does not hold pauses** (ADR-288 D32): the
-    // shortest way through the package's calls to a statement that pauses
-    // itself, breadth-first and in the map's order, so the answer is the same
-    // on every build.
-    let mut why: collections::BTreeMap[String, ModulesPause] = collections::BTreeMap()
-    for (start, _) in graph.nodes {
-        if held(holds, start) {
-            continue
-        }
-        let chain = pause_chain(reached, holds, start)
-        let at = chain.last() ?? continue
-        let node = graph.nodes[at] ?? continue
-        why.insert(start.clone(), ModulesPause { chain: chain.clone(), unit: node.unit, site: node.site?.clone() })
-    }
-    return SyncNoted { by_code: by_code, why: why }
+pub fn sync_infer(
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	library: ref Ledger,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
+) -> SyncNoted {
+	let methods: collections::BTreeMap[String, MethodsCalled] = resolved.iter().map(fn(entry) {
+		(
+			entry.0.clone(),
+			MethodsCalled {
+				resolved: entry.1.resolved.clone(),
+				unseen: entry.1.unresolved || entry.1.code_pauses,
+				fields: collections::BTreeSet(),
+				swallowed: collections::BTreeMap(),
+			},
+		)
+	}).collect()
+	let mut graph = SyncGraph { methods: methods, nodes: collections::BTreeMap(), unit: 0 }
+	for unit in 0..<units.len() {
+		let view = units[unit]
+		graph.unit = unit
+		unit_sync(
+			view.items,
+			view.words,
+			fn(name) { view.unaliased(name) },
+			fn(expr) { holes_of(unit, expr) },
+			ledger,
+			library,
+			graph,
+		)
+	}
+	let reached: collections::BTreeMap[String, SyncReach] = graph.nodes.iter().map(fn(entry) {
+		(entry.0.clone(), entry.1.reach.clone())
+	}).collect()
+	let holds = sync_callees_first(reached)
+	let by_code = paused_only_by_code(reached, holds)
+	for (name, keeps) in holds {
+		if !keeps {
+			continue
+		}
+		let mut contract = ledger.functions.get(name) ?? continue
+		if contract.sync_claim == Sync::No {
+			contract.sync_claim = Sync::Inferred
+		}
+	}
+	// **Why each function that does not hold pauses** (ADR-288 D32): the
+	// shortest way through the package's calls to a statement that pauses
+	// itself, breadth-first and in the map's order, so the answer is the same
+	// on every build.
+	let mut why: collections::BTreeMap[String, ModulesPause] = collections::BTreeMap()
+	for (start, _) in graph.nodes {
+		if held(holds, start) {
+			continue
+		}
+		let chain = pause_chain(reached, holds, start)
+		let at = chain.last() ?? continue
+		let node = graph.nodes[at] ?? continue
+		why.insert(
+			start.clone(),
+			ModulesPause { chain: chain.clone(), unit: node.unit, site: node.site?.clone() },
+		)
+	}
+	return SyncNoted { by_code: by_code, why: why }
 }
 
 // ---------------------------------------------------------------------------
@@ -319,8 +376,8 @@ pub fn sync_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 /// Where a function first pauses itself (ADR-288 D32): the statement, and what
 /// in it pauses.
 pub struct Site {
-    pub span: Span,
-    pub what: String,
+	pub span: Span,
+	pub what: String,
 }
 
 /// One node of the graph: what the fixpoint reads, where the body first
@@ -328,74 +385,105 @@ pub struct Site {
 /// resolved, or a function of the package it calls - and the unit it is
 /// written in, by its place in the list the walk was handed.
 pub struct SyncNode {
-    pub reach: SyncReach,
-    pub site: Site?,
-    pub unit: i64,
+	pub reach: SyncReach,
+	pub site: Site?,
+	pub unit: i64,
 }
 
 /// The graph the walk builds, with the type checker's method calls by the key
 /// it files each body's answers under (ADR-288), and the unit being walked.
 pub struct SyncGraph {
-    pub methods: collections::BTreeMap[String, MethodsCalled],
-    pub nodes: collections::BTreeMap[String, SyncNode],
-    pub unit: i64,
+	pub methods: collections::BTreeMap[String, MethodsCalled],
+	pub nodes: collections::BTreeMap[String, SyncNode],
+	pub unit: i64,
 }
 
 /// Every function, method, trait method and `pub` grammar rule of one unit,
 /// into `graph`, by the key the ledger records it under.
-pub fn unit_sync(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::InternerContext, unaliased: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, own: ref Ledger, library: ref Ledger, mut graph: SyncGraph) {
-    for item in items {
-        match item.node {
-            Item::Fn { name, args, body, is_sync, sync_by, .. } => {
-                let key = key_of_function(name, "", names)
-                let mut node = sync_node(seen_in(body, names, unaliased, holes_of, no_root, false), items, code_of(args, body, names), names, own, library, graph.unit)
-                sync_methods(graph.methods[key], own, library, node)
-                declared_sync(is_sync, sync_by, node)
-                graph.nodes.insert(key, node)
-            }
-            Item::Impl { trait_name, target, methods, .. } => {
-                let owner = names.resolve(target.name).clone()
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name, args, body, is_sync, sync_by, .. } => {
-                            let key = key_of_function(name, owner, names)
-                            let mut node = sync_node(seen_in(body, names, unaliased, holes_of, no_root, false), items, code_of(args, body, names), names, own, library, graph.unit)
-                            sync_methods(graph.methods[key], own, library, node)
-                            declared_sync(is_sync, sync_by, node)
-                            declared_by(trait_name, key_of_function(name, "", names), names, own, library, node)
-                            graph.nodes.insert(key, node)
-                        }
-                        else => {}
-                    }
-                }
-            }
-            // Kap 4.7: **a trait's methods are leaves**, and each one's
-            // `blocked` is the word it was written with (ADR-288 D24): a trait
-            // method reads like a function type, so without `sync` it may
-            // pause, and a body that calls it through a bound pauses with it.
-            // Inserted either way: a callee the graph does not hold reads as
-            // one that pauses.
-            Item::Trait { name, methods, .. } => {
-                let declaring = names.resolve(name).clone()
-                for method in methods {
-                    let key = f"{declaring}::{names.resolve(method.node.name)}"
-                    graph.nodes.insert(key, leaf(!method.node.is_sync))
-                }
-            }
-            // **A grammar's entries are leaves too, and they hold**
-            // (ADR-grammar-actions-v1 D1, D2): an action may not pause, so the entry is
-            // `sync` and a caller keeps its own claim.
-            Item::Grammar(def) => {
-                let named = names.resolve(def.name).clone()
-                for rule in def.rules {
-                    if rule.is_entry {
-                        graph.nodes.insert(f"{named}::{names.resolve(rule.name)}", leaf(false))
-                    }
-                }
-            }
-            else => {}
-        }
-    }
+pub fn unit_sync(
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	unaliased: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut graph: SyncGraph,
+) {
+	for item in items {
+		match item.node {
+			Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+				let key = key_of_function(name, "", names)
+				let mut node = sync_node(
+					seen_in(body, names, unaliased, holes_of, no_root, false),
+					items,
+					code_of(args, body, names),
+					names,
+					own,
+					library,
+					graph.unit,
+				)
+				sync_methods(graph.methods[key], own, library, node)
+				declared_sync(is_sync, sync_by, node)
+				graph.nodes.insert(key, node)
+			}
+			Item::Impl { trait_name, target, methods, .. } => {
+				let owner = names.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+							let key = key_of_function(name, owner, names)
+							let mut node = sync_node(
+								seen_in(body, names, unaliased, holes_of, no_root, false),
+								items,
+								code_of(args, body, names),
+								names,
+								own,
+								library,
+								graph.unit,
+							)
+							sync_methods(graph.methods[key], own, library, node)
+							declared_sync(is_sync, sync_by, node)
+							declared_by(
+								trait_name,
+								key_of_function(name, "", names),
+								names,
+								own,
+								library,
+								node,
+							)
+							graph.nodes.insert(key, node)
+						}
+						else => {}
+					}
+				}
+			}
+			// Kap 4.7: **a trait's methods are leaves**, and each one's
+			// `blocked` is the word it was written with (ADR-288 D24): a trait
+			// method reads like a function type, so without `sync` it may
+			// pause, and a body that calls it through a bound pauses with it.
+			// Inserted either way: a callee the graph does not hold reads as
+			// one that pauses.
+			Item::Trait { name, methods, .. } => {
+				let declaring = names.resolve(name).clone()
+				for method in methods {
+					let key = f"{declaring}::{names.resolve(method.node.name)}"
+					graph.nodes.insert(key, leaf(!method.node.is_sync))
+				}
+			}
+			// **A grammar's entries are leaves too, and they hold**
+			// (ADR-grammar-actions-v1 D1, D2): an action may not pause, so the entry is
+			// `sync` and a caller keeps its own claim.
+			Item::Grammar(def) => {
+				let named = names.resolve(def.name).clone()
+				for rule in def.rules {
+					if rule.is_entry {
+						graph.nodes.insert(f"{named}::{names.resolve(rule.name)}", leaf(false))
+					}
+				}
+			}
+			else => {}
+		}
+	}
 }
 
 // **A function declared `sync` holds, whatever its body calls** (ADR-288
@@ -407,16 +495,25 @@ pub fn unit_sync(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::Inter
 // lowered `async` around a call that never pauses. One that holds only where
 // its code parameters do (`sync_by`) is left to its body.
 fn declared_sync(is_sync: bool, sync_by: ref Vec[winnow_grammar::Symbol], mut node: SyncNode) {
-    if !is_sync || sync_by.len() > 0 {
-        return
-    }
-    node.reach.blocked = false
-    node.reach.calls.clear()
-    node.reach.through_code.clear()
+	if !is_sync || sync_by.len() > 0 {
+		return
+	}
+	node.reach.blocked = false
+	node.reach.calls.clear()
+	node.reach.through_code.clear()
 }
 
 fn leaf(blocked: bool) -> SyncNode {
-    return SyncNode { reach: SyncReach { blocked: blocked, calls: collections::BTreeSet(), through_code: collections::BTreeSet(), pauses_here: false }, site: null, unit: 0 }
+	return SyncNode {
+		reach: SyncReach {
+			blocked: blocked,
+			calls: collections::BTreeSet(),
+			through_code: collections::BTreeSet(),
+			pauses_here: false,
+		},
+		site: null,
+		unit: 0,
+	}
 }
 
 // **A declaration is the wider claim, and its implementations carry it**
@@ -425,186 +522,242 @@ fn leaf(blocked: bool) -> SyncNode {
 // fixpoint carries it the rest of the way - and only where a ledger declares
 // the trait: an edge to a name the graph has no entry for reads as *pauses*,
 // which would make every error type's methods `async`.
-fn declared_by(trait_name: ref winnow_grammar::Symbol?, method: ref String, names: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, mut node: SyncNode) {
-    let named = trait_name ?? return
-    let declared = f"{names.resolve(named)}::{method}"
-    if own.functions.contains_key(declared) {
-        node.reach.calls.insert(declared)
-    } else if library.functions.contains_key(declared) {
-        // A declaration the library promises `sync` carries no pause: the edge
-        // would read as one, because the graph has no node for a library's
-        // entry (`impl Ord` is `sync`, ADR-traits-order-v1 D1).
-        let entry = library.functions[declared]?.clone() ?? FnContract::empty()
-        if !entry.sync_claim.is_sync() {
-            node.reach.calls.insert(declared)
-        }
-    }
+fn declared_by(
+	trait_name: ref winnow_grammar::Symbol?,
+	method: ref String,
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut node: SyncNode,
+) {
+	let named = trait_name ?? return
+	let declared = f"{names.resolve(named)}::{method}"
+	if own.functions.contains_key(declared) {
+		node.reach.calls.insert(declared)
+	} else if library.functions.contains_key(declared) {
+		// A declaration the library promises `sync` carries no pause: the edge
+		// would read as one, because the graph has no node for a library's
+		// entry (`impl Ord` is `sync`, ADR-traits-order-v1 D1).
+		let entry = library.functions[declared]?.clone() ?? FnContract::empty()
+		if !entry.sync_claim.is_sync() {
+			node.reach.calls.insert(declared)
+		}
+	}
 }
 
 // **The parameters that are code, and whether each may pause** (ADR-277 D6,
 // D11): a call to one of these names is not a name nothing describes.
-fn code_of(args: ref Vec[FnArg], body: ref Block, names: ref winnow_grammar::InternerContext) -> collections::BTreeMap[String, bool] {
-    let mut code: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for arg in args {
-        let declared = arg.ty.code ?? continue
-        code.insert(names.resolve(arg.name).clone(), !declared.is_sync)
-    }
-    code_bound_in(body, names, code)
-    return code
+fn code_of(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, bool] {
+	let mut code: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for arg in args {
+		let declared = arg.ty.code ?? continue
+		code.insert(names.resolve(arg.name).clone(), !declared.is_sync)
+	}
+	code_bound_in(body, names, code)
+	return code
 }
 
 // **Code bound to a local is that code under another name** (#1117): `let r =
 // run ?? return n`, `let r: fn(i64) -> i64 sync = ..` and an arm of `match
 // run` that binds a name call what `run` calls, and pause where it pauses.
 // By name, whether the code may pause.
-fn code_bound_in(block: ref Block, names: ref winnow_grammar::InternerContext, mut code: collections::BTreeMap[String, bool]) {
-    for stmt in block.stmts {
-        match stmt.node {
-            Stmt::Let { names: bound, ty, value, .. } => {
-                if bound.len() == 1 {
-                    let name = names.resolve(bound[0]).clone()
-                    let written = code_written(ty)
-                    if written != null {
-                        code.insert(name, written ?? false)
-                    } else {
-                        let from = code_source(value, names, code)
-                        if from != null {
-                            code.insert(name, from ?? false)
-                        }
-                    }
-                }
-            }
-            else => {}
-        }
-        for expr in check_visit_stmt(stmt.node) {
-            match expr {
-                Expr::Match { value, arms, .. } => {
-                    let from = code_source(value, names, code) ?? continue
-                    for arm in arms {
-                        match arm.pattern {
-                            MatchPattern::Path(segments) => {
-                                if segments.len() == 1 {
-                                    code.insert(names.resolve(segments[0]).clone(), from)
-                                }
-                            }
-                            else => {}
-                        }
-                    }
-                }
-                else => {}
-            }
-        }
-        for inner in check_visit_stmt_blocks(stmt.node) {
-            code_bound_in(inner, names, code)
-        }
-    }
+fn code_bound_in(
+	block: ref Block,
+	names: ref winnow_grammar::InternerContext,
+	mut code: collections::BTreeMap[String, bool],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names: bound, ty, value, .. } => {
+				if bound.len() == 1 {
+					let name = names.resolve(bound[0]).clone()
+					let written = code_written(ty)
+					if written != null {
+						code.insert(name, written ?? false)
+					} else {
+						let from = code_source(value, names, code)
+						if from != null {
+							code.insert(name, from ?? false)
+						}
+					}
+				}
+			}
+			else => {}
+		}
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Match { value, arms, .. } => {
+					let from = code_source(value, names, code) ?? continue
+					for arm in arms {
+						match arm.pattern {
+							MatchPattern::Path(segments) => {
+								if segments.len() == 1 {
+									code.insert(names.resolve(segments[0]).clone(), from)
+								}
+							}
+							else => {}
+						}
+					}
+				}
+				else => {}
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			code_bound_in(inner, names, code)
+		}
+	}
 }
 
 // Whether a declared type is code that may pause; null where it is no code.
 fn code_written(ty: ref Type?) -> bool? {
-    let written = ty ?? return null
-    let declared = written.code ?? return null
-    return !declared.is_sync
+	let written = ty ?? return null
+	let declared = written.code ?? return null
+	return !declared.is_sync
 }
 
 // Whether the code a value hands over may pause: a name bound to code, or its
 // option with a fallback (`run ?? return n`); null where it is no such value.
-fn code_source(value: ref Expr, names: ref winnow_grammar::InternerContext, code: ref collections::BTreeMap[String, bool]) -> bool? {
-    return match value {
-        Expr::Variable(name, _) => code.get(names.resolve(name)),
-        Expr::Coalesce { value: held, .. } => code_source(held, names, code),
-        else => null,
-    }
+fn code_source(
+	value: ref Expr,
+	names: ref winnow_grammar::InternerContext,
+	code: ref collections::BTreeMap[String, bool],
+) -> bool? {
+	return match value {
+		Expr::Variable(name, _) => code.get(names.resolve(name)),
+		Expr::Coalesce { value: held, .. } => code_source(held, names, code),
+		else => null,
+	}
 }
 
 // What one body does to its own claim: the calls the walk met, each by the
 // one resolution every analysis shares (`callee_named`, ADR-288).
-fn sync_node(seen: ref Vec[Seen], items: ref Vec[Spanned[Item]], code: ref collections::BTreeMap[String, bool], names: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, unit: i64) -> SyncNode {
-    let mut node = SyncNode { reach: SyncReach { blocked: false, calls: collections::BTreeSet(), through_code: collections::BTreeSet(), pauses_here: false }, site: null, unit: unit }
-    for one in seen {
-        match one {
-            // A `select` and an `async` group join on the executor (ADR-292 D16).
-            Seen::Joins { construct, span } => {
-                node.reach.blocked = true
-                first_site(span, f"an `{construct}` block", node)
-            }
-            Seen::Call { name, span, .. } => sync_call(callee_named(names, name.clone(), own, library, items), span, code, node),
-            Seen::Spawn { span } => sync_call(Callee::Opaque(null), span, code, node),
-            Seen::Opaque { span } => sync_call(Callee::Opaque(null), span, code, node),
-            else => {}
-        }
-    }
-    node.reach.pauses_here = node.site != null
-    return node
+fn sync_node(
+	seen: ref Vec[Seen],
+	items: ref Vec[Spanned[Item]],
+	code: ref collections::BTreeMap[String, bool],
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	unit: i64,
+) -> SyncNode {
+	let mut node = SyncNode {
+		reach: SyncReach {
+			blocked: false,
+			calls: collections::BTreeSet(),
+			through_code: collections::BTreeSet(),
+			pauses_here: false,
+		},
+		site: null,
+		unit: unit,
+	}
+	for one in seen {
+		match one {
+			// A `select` and an `async` group join on the executor (ADR-292 D16).
+			Seen::Joins { construct, span } => {
+				node.reach.blocked = true
+				first_site(span, f"an `{construct}` block", node)
+			}
+			Seen::Call { name, span, .. } => sync_call(
+				callee_named(names, name.clone(), own, library, items),
+				span,
+				code,
+				node,
+			),
+			Seen::Spawn { span } => sync_call(Callee::Opaque(null), span, code, node),
+			Seen::Opaque { span } => sync_call(Callee::Opaque(null), span, code, node),
+			else => {},
+		}
+	}
+	node.reach.pauses_here = node.site != null
+	return node
 }
 
-fn sync_call(callee: ref Callee?, span: ref Span, code: ref collections::BTreeMap[String, bool], mut node: SyncNode) {
-    let known = callee ?? return
-    match known {
-        Callee::Own(name) => {
-            node.reach.calls.insert(name.clone())
-        }
-        Callee::Library { key, never_pauses } => {
-            if !never_pauses {
-                node.reach.blocked = true
-                first_site(span, f"`{key}`", node)
-            }
-        }
-        Callee::Opaque(name) => opaque_call(name, span, code, node),
-        else => {}
-    }
+fn sync_call(
+	callee: ref Callee?,
+	span: ref Span,
+	code: ref collections::BTreeMap[String, bool],
+	mut node: SyncNode,
+) {
+	let known = callee ?? return
+	match known {
+		Callee::Own(name) => {
+			node.reach.calls.insert(name.clone())
+		}
+		Callee::Library { key, never_pauses } => {
+			if !never_pauses {
+				node.reach.blocked = true
+				first_site(span, f"`{key}`", node)
+			}
+		}
+		Callee::Opaque(name) => opaque_call(name, span, code, node),
+		else => {},
+	}
 }
 
 // A name no ledger knows - unless it is a code parameter, whose lambda decides
 // (ADR-288 D29): one that may pause takes the claim away as `blocked` does, kept
 // apart so that a function whose only pausing is its lambdas' can be named.
-fn opaque_call(name: ref String?, span: ref Span, code: ref collections::BTreeMap[String, bool], mut node: SyncNode) {
-    if a_stop(name) {
-        return
-    }
-    if name == null {
-        node.reach.blocked = true
-        first_site(span, "something this compiler cannot see the end of", node)
-        return
-    }
-    let called = name ?? return
-    if code.contains_key(called) {
-        if code[called] ?? false {
-            first_site(span, f"`{called}`", node)
-            node.reach.through_code.insert(called.clone())
-        }
-        return
-    }
-    node.reach.blocked = true
-    first_site(span, f"`{called}`", node)
+fn opaque_call(
+	name: ref String?,
+	span: ref Span,
+	code: ref collections::BTreeMap[String, bool],
+	mut node: SyncNode,
+) {
+	if a_stop(name) {
+		return
+	}
+	if name == null {
+		node.reach.blocked = true
+		first_site(span, "something this compiler cannot see the end of", node)
+		return
+	}
+	let called = name ?? return
+	if code.contains_key(called) {
+		if code[called] ?? false {
+			first_site(span, f"`{called}`", node)
+			node.reach.through_code.insert(called.clone())
+		}
+		return
+	}
+	node.reach.blocked = true
+	first_site(span, f"`{called}`", node)
 }
 
 fn first_site(span: ref Span, what: ref String, mut node: SyncNode) {
-    if node.site == null {
-        node.site = Site { span: span.clone(), what: what.clone() }
-    }
+	if node.site == null {
+		node.site = Site { span: span.clone(), what: what.clone() }
+	}
 }
 
 // The method calls the type checker resolved (ADR-288), merged rather than
 // reconciled: one whose receiver is not known is enough, and a library
 // method that can pause - or one no ledger carries after all - blocks.
-fn sync_methods(resolved: ref MethodsCalled?, own: ref Ledger, library: ref Ledger, mut node: SyncNode) {
-    let known = resolved ?? return
-    if known.unseen {
-        node.reach.blocked = true
-    }
-    for callee in known.resolved {
-        if own.functions.contains_key(callee) {
-            node.reach.calls.insert(callee.clone())
-        } else if !never_pauses_in(library, callee) {
-            node.reach.blocked = true
-        }
-    }
+fn sync_methods(
+	resolved: ref MethodsCalled?,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut node: SyncNode,
+) {
+	let known = resolved ?? return
+	if known.unseen {
+		node.reach.blocked = true
+	}
+	for callee in known.resolved {
+		if own.functions.contains_key(callee) {
+			node.reach.calls.insert(callee.clone())
+		} else if !never_pauses_in(library, callee) {
+			node.reach.blocked = true
+		}
+	}
 }
 
 fn never_pauses_in(library: ref Ledger, callee: ref String) -> bool {
-    let contract = library.functions[callee] ?? return false
-    return contract.sync_claim.is_sync()
+	let contract = library.functions[callee] ?? return false
+	return contract.sync_claim.is_sync()
 }
 
 /// One call that a `sync` function may not make: the statement it is in, the
@@ -613,59 +766,110 @@ fn never_pauses_in(library: ref Ledger, callee: ref String) -> bool {
 /// the callee never pauses and does not promise it (D28), and whether it is a
 /// construct rather than a function (ADR-292 D16).
 pub struct Violation {
-    pub span: Span,
-    pub caller: String,
-    pub promise: String,
-    pub callee: String,
-    pub from_library: bool,
-    pub unpromised: bool,
-    pub construct: bool,
+	pub span: Span,
+	pub caller: String,
+	pub promise: String,
+	pub callee: String,
+	pub from_library: bool,
+	pub unpromised: bool,
+	pub construct: bool,
 }
 
 // What a `sync` function promised, and the code parameters whose calls the
 // promise allows: one whose type says `sync` (Part I 5.4 C) and one `sync(f)`
 // names (ADR-288 D31) are the caller's to answer for.
 struct Promise {
-    caller: String,
-    promise: String,
-    allowed: collections::BTreeSet[String],
+	caller: String,
+	promise: String,
+	allowed: collections::BTreeSet[String],
 }
 
 /// **Every call a `sync` function of one unit makes that the ledgers say can
 /// pause** (Part II 12.1, `NK2202`), by where each stands in the source:
 /// `view` is the unit, `holes_of` what it wrote in a hole of an expression.
-pub fn sync_violations(view: ref ParsedView, own: ref Ledger, library: ref Ledger, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> Vec[Violation] {
-    let mut found = unit_violations(view.items, view.words, fn(name) { view.unaliased(name) }, holes_of, own, library)
-    found.sort_by_key(fn(v) { v.span.start })
-    return found
+pub fn sync_violations(
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Vec[Violation] {
+	let mut found = unit_violations(
+		view.items,
+		view.words,
+		fn(name) { view.unaliased(name) },
+		holes_of,
+		own,
+		library,
+	)
+	found.sort_by_key(fn(v) { v.span.start })
+	return found
 }
 
 /// Every call a `sync` function of one unit makes that the ledgers say can
 /// pause, in the order the walk meets them.
-fn unit_violations(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::InternerContext, unaliased: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, own: ref Ledger, library: ref Ledger) -> Vec[Violation] {
-    let mut found: Vec[Violation] = []
-    for item in items {
-        match item.node {
-            Item::Fn { name, args, body, is_sync, sync_by, .. } => {
-                let promise = promise_of(key_of_function(name, "", names), args, body, is_sync, sync_by, names) ?? continue
-                violations_in(seen_in(body, names, unaliased, holes_of, no_root, false), promise, items, names, own, library, found)
-            }
-            Item::Impl { target, methods, .. } => {
-                let owner = names.resolve(target.name).clone()
-                for method in methods {
-                    match method.node {
-                        Item::Fn { name, args, body, is_sync, sync_by, .. } => {
-                            let promise = promise_of(key_of_function(name, owner, names), args, body, is_sync, sync_by, names) ?? continue
-                            violations_in(seen_in(body, names, unaliased, holes_of, no_root, false), promise, items, names, own, library, found)
-                        }
-                        else => {}
-                    }
-                }
-            }
-            else => {}
-        }
-    }
-    return once_per_site(found)
+fn unit_violations(
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	unaliased: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> Vec[Violation] {
+	let mut found: Vec[Violation] = []
+	for item in items {
+		match item.node {
+			Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+				let promise = promise_of(
+					key_of_function(name, "", names),
+					args,
+					body,
+					is_sync,
+					sync_by,
+					names,
+				)
+					?? continue
+				violations_in(
+					seen_in(body, names, unaliased, holes_of, no_root, false),
+					promise,
+					items,
+					names,
+					own,
+					library,
+					found,
+				)
+			}
+			Item::Impl { target, methods, .. } => {
+				let owner = names.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+							let promise = promise_of(
+								key_of_function(name, owner, names),
+								args,
+								body,
+								is_sync,
+								sync_by,
+								names,
+							)
+								?? continue
+							violations_in(
+								seen_in(body, names, unaliased, holes_of, no_root, false),
+								promise,
+								items,
+								names,
+								own,
+								library,
+								found,
+							)
+						}
+						else => {}
+					}
+				}
+			}
+			else => {}
+		}
+	}
+	return once_per_site(found)
 }
 
 /// **A call is refused once where it would print the same** (#2247): a
@@ -673,147 +877,229 @@ fn unit_violations(items: ref Vec[Spanned[Item]], names: ref winnow_grammar::Int
 /// name there (`twice(twice(x))`) gave two refusals no reader could tell
 /// apart. The first stays; one that differs in caller, callee or kind stays too.
 fn once_per_site(found: Vec[Violation]) -> Vec[Violation] sync {
-    let mut said: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut kept: Vec[Violation] = []
-    for v in found {
-        let key = f"{v.span.start}\n{v.span.end}\n{v.caller}\n{v.promise}\n{v.callee}\n{v.from_library}\n{v.unpromised}\n{v.construct}"
-        if said.contains(key) {
-            continue
-        }
-        said.insert(key)
-        kept.push(v.clone())
-    }
-    return kept
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut kept: Vec[Violation] = []
+	for v in found {
+		let key = f"{v.span.start}\n{v.span.end}\n{v.caller}\n{v.promise}\n{v.callee}\n{v.from_library}\n{v.unpromised}\n{v.construct}"
+		if said.contains(key) {
+			continue
+		}
+		said.insert(key)
+		kept.push(v.clone())
+	}
+	return kept
 }
 
 /// **Which of the free functions `wanted` pause** (#2316), each by the calls
 /// a `sync` promise would refuse in its body: `lower-std` asks it of a file's
 /// `test` blocks, which become functions after the package's ledger was drawn,
 /// so the emitter can make a pausing one an `async fn`.
-pub fn unit_pausing(program: ref Program, names: ref winnow_grammar::InternerContext, unaliased: fn(ref String) -> String sync, holes_of: fn(ref Expr) -> Vec[Expr] sync, own: ref Ledger, library: ref Ledger, wanted: ref Vec[String]) -> Vec[bool] {
-    let mut answers: Vec[bool] = []
-    for one in wanted {
-        let mut pauses = false
-        for item in program.items {
-            match item.node {
-                Item::Fn { name, args, body, .. } => {
-                    let key = key_of_function(name, "", names)
-                    if key == one {
-                        let promise = promise_of(key, args, body, true, [], names) ?? continue
-                        let mut found: Vec[Violation] = []
-                        violations_in(seen_in(body, names, unaliased, holes_of, no_root, false), promise, program.items, names, own, library, found)
-                        pauses = found.len() > 0
-                    }
-                }
-                else => {}
-            }
-        }
-        answers.push(pauses)
-    }
-    return answers
+pub fn unit_pausing(
+	program: ref Program,
+	names: ref winnow_grammar::InternerContext,
+	unaliased: fn(ref String) -> String sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	own: ref Ledger,
+	library: ref Ledger,
+	wanted: ref Vec[String],
+) -> Vec[bool] {
+	let mut answers: Vec[bool] = []
+	for one in wanted {
+		let mut pauses = false
+		for item in program.items {
+			match item.node {
+				Item::Fn { name, args, body, .. } => {
+					let key = key_of_function(name, "", names)
+					if key == one {
+						let promise = promise_of(key, args, body, true, [], names) ?? continue
+						let mut found: Vec[Violation] = []
+						violations_in(
+							seen_in(body, names, unaliased, holes_of, no_root, false),
+							promise,
+							program.items,
+							names,
+							own,
+							library,
+							found,
+						)
+						pauses = found.len() > 0
+					}
+				}
+				else => {}
+			}
+		}
+		answers.push(pauses)
+	}
+	return answers
 }
 
-fn promise_of(caller: ref String, args: ref Vec[FnArg], body: ref Block, is_sync: bool, sync_by: ref Vec[winnow_grammar::Symbol], names: ref winnow_grammar::InternerContext) -> Promise? {
-    if !is_sync && sync_by.len() == 0 {
-        return null
-    }
-    let mut allowed: collections::BTreeSet[String] = collections::BTreeSet()
-    for arg in args {
-        let declared = arg.ty.code ?? continue
-        if declared.is_sync {
-            allowed.insert(names.resolve(arg.name).clone())
-        }
-    }
-    let mut named: Vec[String] = []
-    for one in sync_by {
-        let parameter = names.resolve(one).clone()
-        allowed.insert(parameter.clone())
-        named.push(parameter)
-    }
-    // The locals bound to such code are kept with it (#1117).
-    let mut kept: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    for parameter in allowed {
-        kept.insert(parameter.clone(), false)
-    }
-    code_bound_in(body, names, kept)
-    for (local, pauses) in kept {
-        if !pauses {
-            allowed.insert(local.clone())
-        }
-    }
-    let mut promise: String = "sync"
-    if named.len() > 0 {
-        let joined = named.join(", ")
-        promise = f"sync({joined})"
-    }
-    return Promise { caller: caller.clone(), promise: promise, allowed: allowed }
+fn promise_of(
+	caller: ref String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	is_sync: bool,
+	sync_by: ref Vec[winnow_grammar::Symbol],
+	names: ref winnow_grammar::InternerContext,
+) -> Promise? {
+	if !is_sync && sync_by.len() == 0 {
+		return null
+	}
+	let mut allowed: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		let declared = arg.ty.code ?? continue
+		if declared.is_sync {
+			allowed.insert(names.resolve(arg.name).clone())
+		}
+	}
+	let mut named: Vec[String] = []
+	for one in sync_by {
+		let parameter = names.resolve(one).clone()
+		allowed.insert(parameter.clone())
+		named.push(parameter)
+	}
+	// The locals bound to such code are kept with it (#1117).
+	let mut kept: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for parameter in allowed {
+		kept.insert(parameter.clone(), false)
+	}
+	code_bound_in(body, names, kept)
+	for (local, pauses) in kept {
+		if !pauses {
+			allowed.insert(local.clone())
+		}
+	}
+	let mut promise: String = "sync"
+	if named.len() > 0 {
+		let joined = named.join(", ")
+		promise = f"sync({joined})"
+	}
+	return Promise { caller: caller.clone(), promise: promise, allowed: allowed }
 }
 
-fn violations_in(seen: ref Vec[Seen], promise: ref Promise, items: ref Vec[Spanned[Item]], names: ref winnow_grammar::InternerContext, own: ref Ledger, library: ref Ledger, mut found: Vec[Violation]) {
-    for one in seen {
-        match one {
-            Seen::Joins { construct, span } => found.push(violation(promise, span, construct, false, false, true)),
-            Seen::Call { name, span, .. } => {
-                // A code parameter the promise names is the caller's to keep.
-                if !name.contains("::") && promise.allowed.contains(name) {
-                    continue
-                }
-                pausing_call(callee_named(names, name.clone(), own, library, items), span, promise, own, found)
-            }
-            Seen::Spawn { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
-            Seen::Opaque { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
-            else => {}
-        }
-    }
+fn violations_in(
+	seen: ref Vec[Seen],
+	promise: ref Promise,
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut found: Vec[Violation],
+) {
+	for one in seen {
+		match one {
+			Seen::Joins { construct, span } => found.push(violation(
+				promise,
+				span,
+				construct,
+				false,
+				false,
+				true,
+			)),
+			Seen::Call { name, span, .. } => {
+				// A code parameter the promise names is the caller's to keep.
+				if !name.contains("::") && promise.allowed.contains(name) {
+					continue
+				}
+				pausing_call(
+					callee_named(names, name.clone(), own, library, items),
+					span,
+					promise,
+					own,
+					found,
+				)
+			}
+			Seen::Spawn { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
+			Seen::Opaque { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
+			else => {},
+		}
+	}
 }
 
-fn pausing_call(callee: ref Callee?, span: ref Span, promise: ref Promise, own: ref Ledger, mut found: Vec[Violation]) {
-    let known = callee ?? return
-    match known {
-        Callee::Own(name) => {
-            let contract = own.functions[name] ?? return
-            if !contract.sync_claim.is_sync() {
-                found.push(violation(promise, span, name, false, unpromised(contract.sync_claim), false))
-            }
-        }
-        Callee::Library { key, never_pauses } => {
-            if !never_pauses {
-                found.push(violation(promise, span, key, true, false, false))
-            }
-        }
-        Callee::Opaque(name) => {
-            if a_stop(name) {
-                return
-            }
-            let called = name?.clone() ?? "something this compiler cannot resolve"
-            found.push(violation(promise, span, called, false, false, false))
-        }
-        else => {}
-    }
+fn pausing_call(
+	callee: ref Callee?,
+	span: ref Span,
+	promise: ref Promise,
+	own: ref Ledger,
+	mut found: Vec[Violation],
+) {
+	let known = callee ?? return
+	match known {
+		Callee::Own(name) => {
+			let contract = own.functions[name] ?? return
+			if !contract.sync_claim.is_sync() {
+				found.push(violation(
+					promise,
+					span,
+					name,
+					false,
+					unpromised(contract.sync_claim),
+					false,
+				))
+			}
+		}
+		Callee::Library { key, never_pauses } => {
+			if !never_pauses {
+				found.push(violation(promise, span, key, true, false, false))
+			}
+		}
+		Callee::Opaque(name) => {
+			if a_stop(name) {
+				return
+			}
+			let called = name?.clone() ?? "something this compiler cannot resolve"
+			found.push(violation(promise, span, called, false, false, false))
+		}
+		else => {}
+	}
 }
 
 // **`panic` stops; it does not pause** (Part I 7.2): a `sync` function - an
 // entry point C calls among them (ADR-284 D5) - may panic, as it may fail an
 // `assert`. The language's own word, which no ledger describes.
 fn a_stop(name: ref String?) -> bool {
-    let called = name ?? return false
-    return called == "panic"
+	let called = name ?? return false
+	return called == "panic"
 }
 
 fn unpromised(claim: ref Sync) -> bool {
-    return claim.is_unpromised()
+	return claim.is_unpromised()
 }
 
-fn violation(promise: ref Promise, span: ref Span, callee: ref String, from_library: bool, unpromised: bool, construct: bool) -> Violation {
-    return Violation { span: span.clone(), caller: promise.caller.clone(), promise: promise.promise.clone(), callee: callee.clone(), from_library: from_library, unpromised: unpromised, construct: construct }
+fn violation(
+	promise: ref Promise,
+	span: ref Span,
+	callee: ref String,
+	from_library: bool,
+	unpromised: bool,
+	construct: bool,
+) -> Violation {
+	return Violation {
+		span: span.clone(),
+		caller: promise.caller.clone(),
+		promise: promise.promise.clone(),
+		callee: callee.clone(),
+		from_library: from_library,
+		unpromised: unpromised,
+		construct: construct,
+	}
 }
 
-fn sync_test_node(mut graph: collections::BTreeMap[String, SyncReach], name: String, blocked: bool, calls: Vec[String]) {
-    let mut reach = SyncReach { blocked: blocked, calls: collections::BTreeSet(), through_code: collections::BTreeSet(), pauses_here: blocked }
-    for callee in calls {
-        reach.calls.insert(callee.clone())
-    }
-    graph.insert(name, reach)
+fn sync_test_node(
+	mut graph: collections::BTreeMap[String, SyncReach],
+	name: String,
+	blocked: bool,
+	calls: Vec[String],
+) {
+	let mut reach = SyncReach {
+		blocked: blocked,
+		calls: collections::BTreeSet(),
+		through_code: collections::BTreeSet(),
+		pauses_here: blocked,
+	}
+	for callee in calls {
+		reach.calls.insert(callee.clone())
+	}
+	graph.insert(name, reach)
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
@@ -824,46 +1110,51 @@ fn sync_test_node(mut graph: collections::BTreeMap[String, SyncReach], name: Str
 /// the graph does not hold. The chain's head is derived from its callee's
 /// stored claim alone, each pair as one unit.
 test "the per-function sync entry gives the whole-package column" {
-    let mut graph: collections::BTreeMap[String, SyncReach] = collections::BTreeMap()
-    sync_test_node(graph, "a", false, ["b"])
-    sync_test_node(graph, "b", false, ["c"])
-    sync_test_node(graph, "c", true, [])
-    sync_test_node(graph, "d", false, ["e"])
-    sync_test_node(graph, "e", false, [])
-    sync_test_node(graph, "p", false, ["q", "e"])
-    sync_test_node(graph, "q", false, ["p"])
-    sync_test_node(graph, "x", false, ["y"])
-    sync_test_node(graph, "y", true, ["x"])
-    sync_test_node(graph, "w", false, ["x"])
-    sync_test_node(graph, "r", false, ["gone"])
-    let mut code = SyncReach { blocked: false, calls: collections::BTreeSet(), through_code: collections::BTreeSet(), pauses_here: false }
-    code.through_code.insert("f")
-    graph.insert("k", code)
-    let whole = sync_holds(graph)
-    let first = sync_callees_first(graph)
-    assert(whole == first)
-    for kept in ["d", "e", "p", "q"] {
-        assert(first[kept] ?? false)
-    }
-    for lost in ["a", "b", "c", "x", "y", "w", "r", "k"] {
-        assert(!(first[lost] ?? true))
-    }
-    let mut pair = 0
-    for unit in sync_units(graph) {
-        if unit.len() > 1 {
-            pair = pair + 1
-        }
-    }
-    // `p, q` and `x, y` are the recursive groups.
-    assert(pair == 2)
-    let mut stored: collections::BTreeMap[String, bool] = collections::BTreeMap()
-    stored.insert("b", false)
-    stored.insert("e", true)
-    let head: Vec[String] = ["a"]
-    assert(sync_of_unit(head, graph, stored)["a"] == whole["a"])
-    let pure: Vec[String] = ["d"]
-    assert(sync_of_unit(pure, graph, stored)["d"] == whole["d"])
-    let group: Vec[String] = ["p", "q"]
-    let both = sync_of_unit(group, graph, stored)
-    assert(both["p"] == whole["p"] && both["q"] == whole["q"])
+	let mut graph: collections::BTreeMap[String, SyncReach] = collections::BTreeMap()
+	sync_test_node(graph, "a", false, ["b"])
+	sync_test_node(graph, "b", false, ["c"])
+	sync_test_node(graph, "c", true, [])
+	sync_test_node(graph, "d", false, ["e"])
+	sync_test_node(graph, "e", false, [])
+	sync_test_node(graph, "p", false, ["q", "e"])
+	sync_test_node(graph, "q", false, ["p"])
+	sync_test_node(graph, "x", false, ["y"])
+	sync_test_node(graph, "y", true, ["x"])
+	sync_test_node(graph, "w", false, ["x"])
+	sync_test_node(graph, "r", false, ["gone"])
+	let mut code = SyncReach {
+		blocked: false,
+		calls: collections::BTreeSet(),
+		through_code: collections::BTreeSet(),
+		pauses_here: false,
+	}
+	code.through_code.insert("f")
+	graph.insert("k", code)
+	let whole = sync_holds(graph)
+	let first = sync_callees_first(graph)
+	assert(whole == first)
+	for kept in ["d", "e", "p", "q"] {
+		assert(first[kept] ?? false)
+	}
+	for lost in ["a", "b", "c", "x", "y", "w", "r", "k"] {
+		assert(!(first[lost] ?? true))
+	}
+	let mut pair = 0
+	for unit in sync_units(graph) {
+		if unit.len() > 1 {
+			pair = pair + 1
+		}
+	}
+	// `p, q` and `x, y` are the recursive groups.
+	assert(pair == 2)
+	let mut stored: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	stored.insert("b", false)
+	stored.insert("e", true)
+	let head: Vec[String] = ["a"]
+	assert(sync_of_unit(head, graph, stored)["a"] == whole["a"])
+	let pure: Vec[String] = ["d"]
+	assert(sync_of_unit(pure, graph, stored)["d"] == whole["d"])
+	let group: Vec[String] = ["p", "q"]
+	let both = sync_of_unit(group, graph, stored)
+	assert(both["p"] == whole["p"] && both["q"] == whole["q"])
 }

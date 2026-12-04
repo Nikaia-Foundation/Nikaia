@@ -305,7 +305,12 @@ pub fn proofs_written_with(
 /// The term `id` onto `out`, as `terms` holds it written at its number,
 /// else written and held there. No term is written empty, so an empty
 /// text is one not written yet.
-fn proofs_write_held(arena: ref logic::TermArena, id: i64, mut terms: Vec[String], mut out: String) {
+fn proofs_write_held(
+	arena: ref logic::TermArena,
+	id: i64,
+	mut terms: Vec[String],
+	mut out: String,
+) {
 	if id < 0 || id >= arena.nodes.len() {
 		proofs_write_term(arena, id, out)
 		return
@@ -1013,8 +1018,12 @@ fn proofs_search(normal: ref logic::LgNormal, key: ref String) -> ProofsSearch {
 	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return found }
 	// Written whole or not at all: a build beside this one may read it.
 	let partial: fs::Path = f"{path.display()}.part"
-	fs::write(partial, fs::Root::Anywhere, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch { return found }
-	fs::rename(partial, path, fs::Root::Anywhere) catch { fs::remove(partial, fs::Root::Anywhere) catch {} }
+	fs::write(partial, fs::Root::Anywhere, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch {
+		return found
+	}
+	fs::rename(partial, path, fs::Root::Anywhere) catch {
+		fs::remove(partial, fs::Root::Anywhere) catch {}
+	}
 	return found
 }
 
