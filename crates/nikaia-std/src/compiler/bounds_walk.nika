@@ -3568,7 +3568,7 @@ fn bounding_at_least_zero(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 
 /// Nothing known about `name`, its length or a path of fields from it
 /// (ADR-prover-walk-v1 D3) holds any more.
-fn bounding_forget(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+fn bounding_forget(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
 		if !bounding_touches(walk, fact, name) {
@@ -3576,6 +3576,40 @@ fn bounding_forget(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref Strin
 		}
 	}
 	facts.facts = kept
+	bounding_forget_axioms(walk, name)
+}
+
+/// **An axiom that ties a number of its own to `name` holds no more once
+/// `name` changes** (#3174): `take == (n - pos).min(4)` states `take <= n -
+/// pos` of the `pos` it was read at, and every proof is handed the axioms,
+/// so past `pos += take` it said `pos + take <= n` of the new `pos` and
+/// proved a read past the end. An axiom that reads only its own name (a
+/// type's range, an element's) is about no other value and stays.
+fn bounding_forget_axioms(mut walk: BoundsWalk, name: ref String) {
+	let mut stale: Vec[String] = []
+	for (key, axiom) in walk.axioms {
+		for fact in axiom {
+			if bounding_reads_other(walk, fact, key) && bounding_touches(walk, fact, name) {
+				stale.push(key.clone())
+				break
+			}
+		}
+	}
+	for key in stale {
+		walk.axioms.remove(key)
+	}
+}
+
+/// Whether `term` reads a name besides `own`.
+fn bounding_reads_other(walk: ref BoundsWalk, term: i64, own: ref String) -> bool {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(term, read)
+	for v in read {
+		if v != own {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether `term` reads `name`, its length or a path of fields from it.
@@ -3656,7 +3690,7 @@ fn bounding_knows_room(walk: ref BoundsWalk, facts: ref BoundsFacts, name: ref S
 	return false
 }
 
-fn bounding_forget_length(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+fn bounding_forget_length(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let length = length_of(name)
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
@@ -3665,6 +3699,7 @@ fn bounding_forget_length(walk: ref BoundsWalk, mut facts: BoundsFacts, name: re
 		}
 	}
 	facts.facts = kept
+	bounding_forget_axioms(walk, length)
 }
 
 /// **The path of a place through at most one element** (ADR-prover-walk-v1 D3,
@@ -3846,6 +3881,33 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 		if walk.arena.mentions(fact, name) {
 			fact = walk.arena.substitute(fact, given)
 		}
+	}
+	// An axiom that ties a number of its own to the name is about its old
+	// value too (#3174). One that reads only its own name, a length's or a
+	// path's range, holds of every value the name takes and stays as it is:
+	// moved, `0 <= len(xs)` would say `1 <= len(xs)` past a push.
+	let mut moved: Vec[(String, Vec[i64])] = []
+	for (key, axiom) in walk.axioms {
+		let mut reads = false
+		for fact in axiom {
+			if walk.arena.mentions(fact, name) && bounding_reads_other(walk, fact, key) {
+				reads = true
+			}
+		}
+		if reads {
+			let mut held: Vec[i64] = []
+			for fact in axiom {
+				if bounding_reads_other(walk, fact, key) {
+					held.push(walk.arena.substitute(fact, given))
+				} else {
+					held.push(fact)
+				}
+			}
+			moved.push((key.clone(), held))
+		}
+	}
+	for (key, held) in moved {
+		walk.axioms.insert(key.clone(), held.clone())
 	}
 }
 
@@ -7050,7 +7112,7 @@ fn bounding_loop_found(mut walk: BoundsWalk, start: i64, invariant: ref BoundsIn
 /// What a guess a `break` need not keep says of the names the loop changes
 /// does not hold past it.
 fn bounding_loop_left(
-	walk: ref BoundsWalk,
+	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	guesses: ref Vec[i64],
 	changed: ref BoundsChanged,

@@ -1,0 +1,10 @@
+bounds in tests/a_min_read_before_its_name_moves_bounds_nothing_after.nika: 2 indexes, 0 proved; 7 operations, 5 proved
+    11  n - pos               proved
+    12  pos += take           proved
+    13  data[pos + take - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    13  pos + take - 1        proved
+    13  pos + take            proved
+    20  n - pos               proved
+    22  data[pos + take - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    22  pos + take - 1        checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    22  pos + take            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
