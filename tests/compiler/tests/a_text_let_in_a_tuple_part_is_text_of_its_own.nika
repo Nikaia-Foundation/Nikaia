@@ -1,6 +1,6 @@
 // #956: a name bound to text literals (one, or an `if` of two), a part of a
 // tuple put into or looked up in a list or a set of `(i64, String)`, is text
-// of its own there (ADR-text-representation-v1 D17). The set holds text of its own, so a
+// of its own there (ADR-text-representation-v2 D17). The set holds text of its own, so a
 // lookup's tuple holds it too: `let other: String`.
 use std::collections
 

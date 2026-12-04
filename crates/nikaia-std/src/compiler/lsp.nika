@@ -13,7 +13,7 @@
 // file it is about. It answers `textDocument/definition` with the place the
 // name under the cursor is declared, as the same check resolved it (#1396).
 // It answers `textDocument/inlayHint` with each give and each reuse the check
-// narrated, the line `--tethers` prints there (ADR-text-representation-v1 D35, #2514).
+// narrated, the line `--tethers` prints there (ADR-text-representation-v2 D35, #2514).
 
 use json
 use std::collections
@@ -37,7 +37,7 @@ use std::text
 /// nothing it resolved, or where the file does not parse.
 ///
 /// `narrated` checks the same program and gives what the check of `entry`
-/// narrated (ADR-text-representation-v1 D35, #2514): each give and each reuse, by the
+/// narrated (ADR-text-representation-v2 D35, #2514): each give and each reuse, by the
 /// first byte of its site; nothing where the file does not parse.
 pub trait LspHost {
     fn diagnose(ref self, entry: ref String, open: ref collections::BTreeMap[String, String], alone: bool, tests: bool) -> Vec[(String, Shown)] sync
@@ -288,7 +288,7 @@ fn lsp_definition[H: LspHost](host: ref H, params: ref json::Value?, open: ref c
     return lsp_object([("uri", lsp_string(lsp_uri_of(file, uris))), ("range", lsp_range(lsp_text_of(file, open), span, name))])
 }
 
-/// **The gives and reuses of a document, as inlay hints** (ADR-text-representation-v1
+/// **The gives and reuses of a document, as inlay hints** (ADR-text-representation-v2
 /// D35, #2514): for each site the check narrated on a line of the asked
 /// range, an `InlayHint` at the end of that line whose label is the line
 /// `--tethers` prints there (`rest takes the buffer of line`). An empty list

@@ -248,7 +248,7 @@ impl CheckState {
     /// one, and there is no `&` the compiler may write here — a struct outlives
     /// the expression that fills it, so a view into a local would be a
     /// reference to something already gone
-    /// ([ADR-text-representation-v1](../../docs/specification/adr/adr-text-representation-v1.md) D7: no copy and no
+    /// ([ADR-text-representation-v2](../../docs/specification/adr/adr-text-representation-v2.md) D7: no copy and no
     /// borrow the program did not write).
     ///
     /// **A parameter is the case where the `&` *is* the compiler's**

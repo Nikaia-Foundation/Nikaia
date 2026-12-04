@@ -245,11 +245,11 @@ impl EmitState {
     }
 
     /// What a `return` or a tail hands back: the nullable wrap, the `Either`
-    /// text, and the `&` of a value lent out of a field (ADR-text-representation-v1 D5).
+    /// text, and the `&` of a value lent out of a field (ADR-text-representation-v2 D5).
     fn emit_core_handed_back[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, value: ref Expr, at: i64, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         let (before, after) = emit_leaf_wrapped(self.facts.nullable_sites, at)
         out.push(before)
-        // `null` is no text of either kind (ADR-text-representation-v1 D5), and goes as `None`.
+        // `null` is no text of either kind (ADR-text-representation-v2 D5), and goes as `None`.
         let is_null = match value {
             Expr::LitNull(_) => true,
             else => false,
@@ -393,7 +393,7 @@ impl EmitState {
     fn emit_core_string[H: EmitHost](ref self, world: ref EmitWorld, mut walk: EmitWalk, mut out: EmitOut, host: ref H, node: ref Expr, depth: i64, flow: EmitFlow, scope: ref EmitScope) sync throws {
         match node {
             // Inert text, transcribed; **unless its use wants text of its own**
-            // (ADR-text-representation-v1 D4), and then it is constructed there.
+            // (ADR-text-representation-v2 D4), and then it is constructed there.
             Expr::LitStr { text, .. } => {
                 if self.facts.owned_texts.contains(node_key(node)) {
                     out.push(f"String::from(\"{text}\")")

@@ -30,7 +30,7 @@ view, and giving an argument up while viewed is allowed (D8, D9);
 [ADR-tether-v1](adr-tether-v1.md) D3, D13, D23, D24 (no implicit copy, the walk, the keep):
 leaned on, unchanged;
 [ADR-collections-v4](adr-collections-v4.md) D41, D42 (an assignment gives back what was taken);
-[ADR-text-representation-v1](adr-text-representation-v1.md) D7 (a copy is written or refused, never inserted);
+[ADR-text-representation-v2](adr-text-representation-v2.md) D7 (a copy is written or refused, never inserted);
 [ADR-356](adr-356.md) (a `for` head is a `let`'s pattern);
 [ADR-118](adr-118.md) (a binding is immutable unless it says `mut`);
 [ADR-373](adr-373.md) D1, D4 (`Bytes`);
@@ -591,7 +591,7 @@ would lift this.
 
 `for mut x in v` over a `Vec` or an `Array` lowers to `for x in v.iter_mut()`
 with `*x` at its uses. An owned source (D26) lowers to Rust's `for mut x in …`.
-No copy is inserted (ADR-text-representation-v1 D7), and no index or bounds check is written.
+No copy is inserted (ADR-text-representation-v2 D7), and no index or bounds check is written.
 
 ### D31 — `NK1139`'s help names `for mut`.
 

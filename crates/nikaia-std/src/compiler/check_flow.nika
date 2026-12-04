@@ -309,7 +309,7 @@ pub struct CheckFlow {
     /// the `&mut` already, lent on to a `mut` parameter as `&mut *x` (#975).
     pub mut_view_bindings: collections::BTreeSet[i64],
     /// **The bindings a `let` gave views and text of its own**, by their id
-    /// (ADR-text-representation-v1 D14, #1310): typed as the view they may be, they hold
+    /// (ADR-text-representation-v2 D14, #1310): typed as the view they may be, they hold
     /// `EitherText`, which a read-only `String` parameter is lent (`&x`).
     pub either_bindings: collections::BTreeSet[i64],
     /// Whether the last `std` method call handed back a view of a `String`
@@ -523,7 +523,7 @@ pub struct CheckFlow {
     /// stored into a place that is not a local, or put into a container. A
     /// `let` over a part of a `mut` place that binds one takes the part.
     pub kept_names: collections::BTreeSet[String],
-    /// **The names of those that are also assigned a field read** (ADR-text-representation-v1
+    /// **The names of those that are also assigned a field read** (ADR-text-representation-v2
     /// D13, #840): views and text of their own flow into them, so a name that
     /// started as a literal holds `EitherText`.
     pub mixed_text: collections::BTreeSet[String],
@@ -550,7 +550,7 @@ pub struct CheckFlow {
     /// binding: a read of the view after a clone keeps the clone needed.
     pub clone_loans: Vec[(String, i64?)],
     /// **The `replace`s on a `let`'s text that may be its last use**
-    /// (ADR-text-representation-v1 D34, #1589), asked where the body ends: those no
+    /// (ADR-text-representation-v2 D34, #1589), asked where the body ends: those no
     /// read follows work in the text's own buffer.
     pub replaces: Vec[CheckClone],
     /// **The names no view is ever taken of** in the body (`lone_texts_of`):

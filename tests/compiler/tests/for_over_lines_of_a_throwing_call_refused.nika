@@ -1,5 +1,5 @@
 // #1287: a view of text a call hands back, kept past the statement, is
-// refused with NK1102 (write `.clone()`, ADR-text-representation-v1 D8), never left to rustc:
+// refused with NK1102 (write `.clone()`, ADR-text-representation-v2 D8), never left to rustc:
 // an element a `for` walks of `.lines()` or
 // `.split(..)` of a call's result, the bare element, and a view of a call's
 // result pushed where it stands.

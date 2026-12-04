@@ -737,7 +737,7 @@ impl EmitState {
 
     /// The keep a kept buffer assigned again goes into, with the call (#293).
     /// **`x = x.replace(a, b)` replaces in `x`'s own buffer**
-    /// (ADR-text-representation-v1 D34, `replaced_assigns`): written
+    /// (ADR-text-representation-v2 D34, `replaced_assigns`): written
     /// `nikaia_std::search::replace_in(&mut x, &a, &b)`. Not where `x` is a
     /// `mut` parameter, rebound beside a view of it or put into a keep: those
     /// assign as before. Whether it was written.
@@ -999,7 +999,7 @@ impl EmitState {
             else => {},
         }
         // **A cut a `let mut` grows is given its source's text**
-        // (ADR-text-representation-v1 D32, #1589): where the cut lies is read off the
+        // (ADR-text-representation-v2 D32, #1589): where the cut lies is read off the
         // cut, and then the source is handed to `given_cut`, which cuts an
         // owned buffer down in place and copies a view.
         if self.facts.given_cuts.contains(node_key(value)) {

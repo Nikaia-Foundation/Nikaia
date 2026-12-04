@@ -1,5 +1,5 @@
 //! A text literal where a `String` is wanted is a `String`
-//! ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)).
+//! ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md)).
 //!
 //! `"x"` is a view of static text, and until this record a view put where a
 //! `String` was declared was refused until the program wrote `.to_text()` -
@@ -12,7 +12,7 @@
 //! keeps) the literal is constructed there (D2). Where the callee only reads it,
 //! the parameter is a `&str` and the literal is handed over as it is, with no
 //! allocation at all (D3). And a **view** of text the program has is still
-//! refused - that is a copy, and a copy is written (ADR-text-representation-v1 D7).
+//! refused - that is a copy, and a copy is written (ADR-text-representation-v2 D7).
 //!
 //! What the programs compute is `tests/language/src/text_literals.nika`; here
 //! stay what the literal is lowered to, the refusals, and the callees that
@@ -97,7 +97,7 @@ fn a_literal_is_a_string_wherever_one_is_kept() {
     assert!(findings(source).is_empty(), "{:?}", findings(source));
     let rust = lowered(source);
     // Only literals flow into each position, so each holds the view of
-    // static text (ADR-text-representation-v1 D29) and nothing is built.
+    // static text (ADR-text-representation-v2 D29) and nothing is built.
     assert!(rust.contains("name: \"Ada\""), "{rust}");
     assert!(rust.contains("Some(\"A\")"), "{rust}");
     assert!(rust.contains("keep(\"kept\")"), "{rust}");
@@ -135,9 +135,9 @@ fn a_literal_nobody_keeps_stays_a_view() {
 }
 
 /// **A view of text the program has is still refused where the field is
-/// published and text of its own flows into it too** (ADR-text-representation-v1 D22), and the
+/// published and text of its own flows into it too** (ADR-text-representation-v2 D22), and the
 /// help says how: that is a copy, and a copy is written where it happens
-/// (ADR-text-representation-v1 D7). Anywhere else the field is a view, or both per value.
+/// (ADR-text-representation-v2 D7). Anywhere else the field is a view, or both per value.
 #[test]
 fn a_view_where_a_string_is_kept_is_refused_with_the_way_out() {
     let found = findings(
@@ -151,7 +151,7 @@ fn a_view_where_a_string_is_kept_is_refused_with_the_way_out() {
     assert!(help.contains(".clone()"), "{help}");
 }
 
-/// **A list a view goes into is a list of views** (ADR-text-representation-v1): the literal
+/// **A list a view goes into is a list of views** (ADR-text-representation-v2): the literal
 /// beside it is a view of static text, so nothing is constructed and nothing
 /// copied - the refusal this used to be is gone.
 #[test]
@@ -198,7 +198,7 @@ fn a_literal_beside_text_of_its_own_becomes_it() {
 }
 
 /// **A view handed to a `String` the callee only reads is lent as it is**
-/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D11). The parameter is
+/// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D11). The parameter is
 /// a `&str` below, so `.clone()` there asked for a copy nothing would keep.
 #[test]
 fn a_view_handed_to_a_reader_needs_no_copy() {
@@ -211,7 +211,7 @@ fn a_view_handed_to_a_reader_needs_no_copy() {
     assert_eq!(ran("relay", source).trim(), "Hamburg");
 }
 
-/// The refusal that stays says **why**, for the case it is (ADR-text-representation-v1 D25):
+/// The refusal that stays says **why**, for the case it is (ADR-text-representation-v2 D25):
 /// whose text it is, what keeps it, and what a copy the compiler made on its
 /// own would cost.
 #[test]
@@ -227,7 +227,7 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
 
     // A parameter: the caller's text, and the answer that copies nothing.
     // Published, with text of its own flowing in too, so the field stays text
-    // of its own (ADR-text-representation-v1 D22).
+    // of its own (ADR-text-representation-v2 D22).
     let (why, help) = notes(
         "pub struct Person { pub name: String }\n\
          pub fn make(n: ref String) -> Person { return Person { name: n } }\n\
@@ -245,7 +245,7 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
 
     // (A name bound to a literal is no longer a case of its own: wherever it
     // is kept as text of its own, the binding is declared `String` for it -
-    // ADR-text-representation-v1 D17, ADR-text-representation-v1.)
+    // ADR-text-representation-v2 D17, ADR-text-representation-v2.)
 
     // Any other view: it points into something that stays.
     let (why, help) = notes(
@@ -260,7 +260,7 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
     assert!(help.contains(".clone()"), "{help}");
 }
 
-/// **An `if` or a `match` of literals is static text too** (#441, ADR-text-representation-v1
+/// **An `if` or a `match` of literals is static text too** (#441, ADR-text-representation-v2
 /// D17), and the rule holds in a program that writes `String` nowhere but in a
 /// list's type: kept, each is declared `String`; only looked at, it stays a
 /// view.
@@ -289,7 +289,7 @@ fn a_branch_of_literals_kept_is_declared_string_and_one_looked_at_is_not() {
     assert!(found.is_empty(), "{found:#?}");
     let rust = lowered(source);
     // The list only literals flow into holds views of static text
-    // (ADR-text-representation-v1 D29), so neither branch is built.
+    // (ADR-text-representation-v2 D29), so neither branch is built.
     assert!(rust.contains("let mut xs: Vec<&'static str>"), "{rust}");
     assert!(rust.contains("let q = if"), "{rust}");
     assert!(rust.contains("let r = match"), "{rust}");
@@ -297,7 +297,7 @@ fn a_branch_of_literals_kept_is_declared_string_and_one_looked_at_is_not() {
 }
 
 /// A text literal handed to a `String` option is a `String`, as it is at a
-/// parameter (ADR-text-representation-v1 D4): the guide's `greet` example.
+/// parameter (ADR-text-representation-v2 D4): the guide's `greet` example.
 #[test]
 fn a_literal_handed_to_a_string_option_is_one() {
     let source = "fn greet(name: String; greeting: String = \"Hello\") -> String {\n\
@@ -312,7 +312,7 @@ fn a_literal_handed_to_a_string_option_is_one() {
 }
 
 /// **A published result stays text of its own, also a list handed back whole
-/// from a call** (ADR-text-representation-v1 D22, D29): `all` hands back `names()`, linked to it
+/// from a call** (ADR-text-representation-v2 D22, D29): `all` hands back `names()`, linked to it
 /// and not flowed into, and was lowered to `Vec<&'static str>` - a published
 /// position holding views. Both lists are text of their own, and the literals
 /// are built; the single `String` beside it was always right.

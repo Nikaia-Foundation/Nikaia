@@ -1,4 +1,4 @@
-// #803: a `Vec[String]` field filled with the result of a function that returns literals, read through a struct a call returned, is the `Vec[String]` it is written as (ADR-text-representation-v1 D29).
+// #803: a `Vec[String]` field filled with the result of a function that returns literals, read through a struct a call returned, is the `Vec[String]` it is written as (ADR-text-representation-v2 D29).
 struct Score {
     kinds: Vec[String],
 }

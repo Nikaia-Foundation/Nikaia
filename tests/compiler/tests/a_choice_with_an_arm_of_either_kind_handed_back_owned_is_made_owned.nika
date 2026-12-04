@@ -1,5 +1,5 @@
 // A `match` or an `if` handed back as owned text (a published result, one
-// kind, ADR-text-representation-v1 D22), one arm of which is a call that hands back either kind,
+// kind, ADR-text-representation-v2 D22), one arm of which is a call that hands back either kind,
 // makes that arm owned (#2417): the `match` forms handed the call's
 // `EitherText` back beside a `Text` arm, a rustc "mismatched types".
 

@@ -1,5 +1,5 @@
 // A trim bound `let mut` and then grown takes its source's text and changes
-// it in that buffer, as a changed index cut does (ADR-text-representation-v1 D32,
+// it in that buffer, as a changed index cut does (ADR-text-representation-v2 D32,
 // #1589): before, the trim stayed a view and `rest += "?"` became `+=` on a
 // `&str` that rustc refused (NK1343).
 

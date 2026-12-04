@@ -1,7 +1,7 @@
 // An element of a `ref Vec[(u32, String)]` is a view of a tuple whose
 // `String` part does not copy; kept by a `push` or by a parameter that
 // keeps it, it is refused with `NK1102` as a view of a struct is
-// (ADR-text-representation-v1 D2, ADR-094 D4, #2754); it reached rustc before.
+// (ADR-text-representation-v2 D2, ADR-094 D4, #2754); it reached rustc before.
 fn store(keep x: (u32, String), mut into: Vec[(u32, String)]) {
 	into.push(x)
 }

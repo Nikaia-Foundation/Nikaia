@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/arm.rs
 //
 // **A choice lent whole whose arms are views and values made there** (#894,
-// ADR-text-representation-v1 D13). `look(if c { t } else { P { .. } })`, where `look` only reads
+// ADR-text-representation-v2 D13). `look(if c { t } else { P { .. } })`, where `look` only reads
 // its argument: the arm `t` is a view, the other arm makes a value, and a
 // reference to that value dies with the arm. The emitter puts every arm into
 // one [`Arm`] instead and lends that, `look(&*if c { Arm::View(t) } else {

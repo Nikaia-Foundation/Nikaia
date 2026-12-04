@@ -1,6 +1,6 @@
 // #2756: a text parameter pushed into a list of tuples with a text part
 // lowers to a list of views of the caller's text; the caller's list is bound
-// again after that text, so it is dropped first (ADR-text-representation-v1 D2: `ref String`
+// again after that text, so it is dropped first (ADR-text-representation-v2 D2: `ref String`
 // and `String` mean the same).
 fn hold(name: ref String, mut into: Vec[(u32, String)]) {
     into.push((1, name))

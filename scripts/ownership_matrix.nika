@@ -3,7 +3,7 @@
 // Each cell either runs (its `.stdout` beside it) or is refused with a
 // specific NK code (its `.stderr`); none may reach rustc and come back as
 // NK1343. The expectations are reviewed and committed by hand from what the
-// language specifies (ADR-text-representation-v1, ADR-views-v4), never blessed blindly.
+// language specifies (ADR-text-representation-v2, ADR-views-v4), never blessed blindly.
 //
 //     nikaia run scripts/ownership_matrix.nika [-- --list]
 //

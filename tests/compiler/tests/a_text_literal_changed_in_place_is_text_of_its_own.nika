@@ -1,6 +1,6 @@
 // #961: a name bound to a text literal and changed in place (`push_str`,
 // `+=`) is built into a `String`, so a set, a list of tuples or a typed
-// `let` it goes into holds text of its own, not `&'static str` (ADR-text-representation-v1 D17).
+// `let` it goes into holds text of its own, not `&'static str` (ADR-text-representation-v2 D17).
 use std::collections
 
 fn main() throws {

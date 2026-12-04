@@ -1,5 +1,5 @@
 // A name bound to a `match` of text of its own and a view (a sliced
-// `.to_string()`, ADR-text-representation-v1 D8) holds `EitherText` (ADR-text-representation-v1 D14); handed to a
+// `.to_string()`, ADR-text-representation-v2 D8) holds `EitherText` (ADR-text-representation-v2 D14); handed to a
 // `String` parameter the callee only reads, it is lent (#1310).
 
 fn width(s: String) -> i64 {

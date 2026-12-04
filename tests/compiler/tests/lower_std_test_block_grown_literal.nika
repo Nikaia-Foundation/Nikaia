@@ -1,6 +1,6 @@
 // A `test` block of a `std` file is checked by `lower-std` as the block it
 // is, before it becomes a function (#2229): a `let mut` of a literal that the
-// block grows (`key = key + "0"`) holds text of its own there too (ADR-text-representation-v1
+// block grows (`key = key + "0"`) holds text of its own there too (ADR-text-representation-v2
 // D31), as in a function, so `lower-std` lowers it instead of NK1105.
 use std::env
 use std::fs

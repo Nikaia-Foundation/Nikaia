@@ -705,7 +705,7 @@ fn check_core_places_a_declared_field[H: CheckHost](mut state: CheckState, world
     if how != null {
         let wrap: FactWrap = how ?? return true
         state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
-        // A view into a `String?` is still a view kept (ADR-text-representation-v1 D12).
+        // A view into a `String?` is still a view kept (ADR-text-representation-v2 D12).
         if views_into_nullable_text(found, want) {
             state.flow.field_either = either_field(world.here, name, field)
             state.expect_kept_asked(world, found, want, value, keeper, span, "field", fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." })

@@ -40,7 +40,7 @@ impl CheckState {
                 // **A positional variant is built by its constructor**, as a
                 // declared enum's is: `fs::Root::Dir("site")` has to meet
                 // `Dir(fs::Path)` so the literal is made a name of its own
-                // (ADR-text-representation-v1 D4, ADR-319 D2).
+                // (ADR-text-representation-v2 D4, ADR-319 D2).
                 if variant.positional && variant.holds.len() > 0 {
                     let mut parts: Vec[Ty] = []
                     for held in variant.holds {

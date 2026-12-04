@@ -1,6 +1,6 @@
 // An element `Vec[String].iter()` gives is a view of text (ADR-184 D2,
 // #1316): a keeper that needs text of its own refuses it, and
-// `` on it is text as it is (ADR-text-representation-v1 D8), so each of these
+// `` on it is text as it is (ADR-text-representation-v2 D8), so each of these
 // is refused with the `.clone()` way out, not lowered to a rustc error.
 use std::collections
 

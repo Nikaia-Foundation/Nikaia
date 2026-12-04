@@ -55,7 +55,7 @@ fn a_parameter_that_is_only_read_is_not_kept() {
 }
 
 /// **Handed back by value, it is lent**, whatever its type: the result is a
-/// view of the argument (ADR-views-v4 D12, #1498; for text ADR-text-representation-v1 D5, D12;
+/// view of the argument (ADR-views-v4 D12, #1498; for text ADR-text-representation-v2 D5, D12;
 /// #678).
 #[test]
 fn a_parameter_returned_by_value_is_lent() {
@@ -433,7 +433,7 @@ fn a_field_of_a_type_this_file_does_not_declare_keeps() {
     assert_eq!(keeps(source, "first"), ["m"]);
 }
 
-/// **Every way a value leaves is a return** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
+/// **Every way a value leaves is a return** ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md)
 /// D4): the body's last expression, an `if`'s or a `match`'s arm, and a name
 /// a `let` bound to the parameter. Each of these was read as lent, and each
 /// came out as `rustc`'s *mismatched types* about a file nobody wrote.

@@ -1,6 +1,6 @@
 // A non-Copy field handed out of a door's block is given away from what the
 // block is only lent: the checker refuses it with the `.clone()` help
-// (ADR-text-representation-v1 D10, #1905), not rustc.
+// (ADR-text-representation-v2 D10, #1905), not rustc.
 struct N { t: String }
 
 fn make() -> String {

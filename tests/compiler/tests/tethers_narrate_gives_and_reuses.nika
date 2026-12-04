@@ -1,4 +1,4 @@
-// ADR-text-representation-v1 D35 (#2514): `--tethers` prints one line per give and per
+// ADR-text-representation-v2 D35 (#2514): `--tethers` prints one line per give and per
 // reuse, with file and line: a grown cut takes its source's buffer (`rest
 // takes the buffer of line`), and `t = t.replace(..)`, a `replace` at the
 // last use of a `let`'s text and a `replace` on what a `replace` made work in

@@ -654,7 +654,7 @@ impl CheckState {
     }
 }
 
-/// **A part the tier pass wraps into a mixed position is taken** (ADR-text-representation-v1
+/// **A part the tier pass wraps into a mixed position is taken** (ADR-text-representation-v2
 /// D5, #1740): `v => all.push(v.into_either())` was `all.push(v)`, which
 /// keeps `v`, so the arm binds it as the value, not as `ref v`.
 fn compare_wrapped_by_the_tiers(body: ref Expr, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {

@@ -1,5 +1,5 @@
 // A list literal's text literals are built as text of its own where such
-// text is pushed into the list later (#1303, ADR-text-representation-v1 D4): in a tuple's part
+// text is pushed into the list later (#1303, ADR-text-representation-v2 D4): in a tuple's part
 // and as a plain item, without an annotation.
 fn main() throws {
 	let d = "a"

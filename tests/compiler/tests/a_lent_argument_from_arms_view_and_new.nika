@@ -1,5 +1,5 @@
 // An `if` or a `match` handed to a lent parameter, one arm a view and the
-// other a value made in the arm (#894, ADR-text-representation-v1 D13): every arm is lent through
+// other a value made in the arm (#894, ADR-text-representation-v2 D13): every arm is lent through
 // the call, declared `ref` or inferred lent, a struct or text.
 
 struct P { name: String }

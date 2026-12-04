@@ -320,7 +320,7 @@ impl CheckState {
             // **An argument that is already a view is passed as it is** (Part
             // I 6.6, #872): a `for` element `ref Person` handed to a `Person`
             // the callee only reads is lent, and the view is the reference.
-            // **Not a view of text** (ADR-text-representation-v1 D27, #1388): the one text view
+            // **Not a view of text** (ADR-text-representation-v2 D27, #1388): the one text view
             // unviewed is `String`, which a keeper asks for, and a described
             // crate's `String` is refused with the copy named, not lent.
             if !fits && !wrote_a_reference && found.is_a_view() && !check_reference_a_plain_text_view(found) {
@@ -371,7 +371,7 @@ impl CheckState {
         let want_nullable_view = check_reference_nullable_view(want)
         let a_lent_nullable = found_nullable && want_nullable_view && self.a_name_that_is_lent(world, given_expr)
         // A value that is already a view needs nothing.
-        // **A name holding `EitherText`** (ADR-text-representation-v1 D14, #1310) is lent, `&x`,
+        // **A name holding `EitherText`** (ADR-text-representation-v2 D14, #1310) is lent, `&x`,
         // at a function of `std` too, whose `&str` it derefs to.
         if found.is_a_view() && !a_lent_nullable {
             if check_reference_a_library_text_view(world, given_expr, found) || self.an_either_name(world, given_expr) {

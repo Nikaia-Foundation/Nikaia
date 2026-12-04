@@ -9,7 +9,7 @@ what it is tested against, and in which order its later layers come (#928)
 [ADR-338](adr-338.md) D2 (formats are official packages; `yaml` joins the list), §6 (editing a text in place: answered here for `yaml`);
 [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D12-D14 (rule parameters, bounds, guards: YAML's indentation `n` and context `c`);
 [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) (a grammar is part of the language, lowered to the winnow-grammar engine);
-[ADR-text-representation-v1](adr-text-representation-v1.md) D12, D13 (a field holding only views is a view position);
+[ADR-text-representation-v2](adr-text-representation-v2.md) D12, D13 (a field holding only views is a view position);
 [ADR-016](adr-016.md) D5 (a grammar over a mapping checks UTF-8 as it reads)
 
 ## 1. Question
@@ -96,10 +96,10 @@ Names may change in the build; the rules may not:
   with an escape or a line break carries its value as text of its own,
   decoded by the grammar (D11); every other scalar's value is a view of the
   input, and folding or a block scalar's indentation is computed on request,
-  a copy only then (ADR-text-representation-v1 D12-D14).
+  a copy only then (ADR-text-representation-v2 D12-D14).
 * `Scalar`'s value is a private field, read through `text()` (owner,
   2026-10-30): whether it is a view or text of its own stays inside the
-  package, as ADR-text-representation-v1 D22 asks of a published field that would hold both
+  package, as ADR-text-representation-v2 D22 asks of a published field that would hold both
   kinds. A double-quoted scalar's escapes are decoded in the grammar in one
   pass, binding inside `text(..)` (`s:text(parts:Part*)`: the raw view and
   the decoded parts together, Part II 10), not by parsing it twice with
@@ -250,7 +250,7 @@ action, that is a compiler defect, fixed before the decoding is built.
   span on every node. Nobody writes a YAML scanner by hand.
 * A YAML file read as `String` must be handed over as `Bytes` until #743.
 * A tree that points into its input lives no longer than the input; a program
-  that keeps a value past it copies it with `.clone()` (ADR-text-representation-v1 D7).
+  that keeps a value past it copies it with `.clone()` (ADR-text-representation-v2 D7).
 * The pass list makes conformance a number that only grows.
 
 ## 6. What this does not decide

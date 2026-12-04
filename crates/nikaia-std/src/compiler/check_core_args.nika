@@ -395,7 +395,7 @@ fn check_core_args_other[H: CheckHost](mut state: CheckState, world: ref CheckWo
         }
     }
     // **A list element past a jump, handed as an argument, is a view of it**
-    // (#827, ADR-text-representation-v1 D7), as a `let` binds it (#819).
+    // (#827, ADR-text-representation-v2 D7), as a `let` binds it (#819).
     state.flow.lending_let = !wants_fn
     // **A value made in an argument the callee lends dies in this function**,
     // where the call's statement ends (ADR-297 D3, #2589): its cleanup is
@@ -602,7 +602,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](mut state: CheckState, world: 
     if is_a_view_of_a_string(handed) {
         handed = Ty::Named { name: "str", args: [], view: true }
     }
-    // Text a function type lends is written `String` (ADR-text-representation-v1 D2), and so
+    // Text a function type lends is written `String` (ADR-text-representation-v2 D2), and so
     // is it shown.
     let mut wanted = want.clone()
     let plain = unviewed_type(want)
@@ -848,7 +848,7 @@ fn check_core_args_door_block[H: CheckHost](mut state: CheckState, world: ref Ch
 /// that is the parameter itself is marked for the emitter's `*`; so is one
 /// over an open number, which the hull types as nothing yet. Any other held
 /// value handed out whole is given away from what the block is only lent
-/// (`NK1131`, ADR-text-representation-v1 D7: the copy is written where it happens). A `let` of
+/// (`NK1131`, ADR-text-representation-v2 D7: the copy is written where it happens). A `let` of
 /// the same name ends the search.
 fn door_views_handed_back(mut state: CheckState, world: ref CheckWorld, body: ref Block, param: winnow_grammar::Symbol, content: ref Ty, span: ref Span) sync {
     for stmt in body.stmts {
@@ -996,7 +996,7 @@ fn check_core_args_a_closure(value: ref Expr) -> bool {
 
 /// **A list literal**: one element type, the elements' agreed type, with a
 /// `null` meeting the rest at `T?` (#312), a text literal taking its
-/// neighbours' text (ADR-text-representation-v1 D4), and two integer types their common one
+/// neighbours' text (ADR-text-representation-v2 D4), and two integer types their common one
 /// (ADR-285 D32). Once per literal: the walk stops reporting after the first
 /// disagreement but keeps walking.
 fn check_core_list_literal[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, items: ref Vec[Expr], span: ref Span) -> Ty sync {
@@ -1051,7 +1051,7 @@ fn check_core_list_literal[H: CheckHost](mut state: CheckState, world: ref Check
             return Ty::Named { name: "Vec", args: [element_ty], view: false }
         }
     }
-    // **A text literal takes its neighbours' text** (ADR-text-representation-v1 D4).
+    // **A text literal takes its neighbours' text** (ADR-text-representation-v2 D4).
     let mut holds_text = false
     for found in walked {
         if check_core_args_plain_name(found) == "String" {

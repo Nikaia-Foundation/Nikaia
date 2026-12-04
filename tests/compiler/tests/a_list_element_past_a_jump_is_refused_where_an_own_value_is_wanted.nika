@@ -1,4 +1,4 @@
-// #827: a list element past a jump is a view of it (ADR-text-representation-v1 D7); a typed `let` or a parameter that wants a value of its own refuses it, as for a map's read (ADR-collections-v4 D26), instead of moving it out of the list.
+// #827: a list element past a jump is a view of it (ADR-text-representation-v2 D7); a typed `let` or a parameter that wants a value of its own refuses it, as for a map's read (ADR-collections-v4 D26), instead of moving it out of the list.
 struct Entry { n: i64, s: String }
 fn keep(s: String) -> Vec[String] {
     let mut o: Vec[String] = []

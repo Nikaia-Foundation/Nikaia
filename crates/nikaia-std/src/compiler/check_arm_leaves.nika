@@ -181,7 +181,7 @@ impl CheckState {
     }
 
     /// **A choice handed to a lent parameter whose arms are views and values
-    /// made there** (#894, ADR-text-representation-v1 D13): no arm can be lent on its own, since
+    /// made there** (#894, ADR-text-representation-v2 D13): no arm can be lent on its own, since
     /// what an arm makes is gone at the arm's end. Every arm is put into one
     /// value made at the argument instead - text into `EitherText`, anything
     /// else into `Arm` - and that value is lent through the call. True where
@@ -237,7 +237,7 @@ impl CheckState {
             return true
         }
         // A literal beside values made there is made one of them by the
-        // rules before (ADR-text-representation-v1 D5): only a name lent here needs this.
+        // rules before (ADR-text-representation-v2 D5): only a name lent here needs this.
         if names + owned.len() == 0 || made.len() + owned.len() == 0 {
             return false
         }
@@ -264,7 +264,7 @@ impl CheckState {
     }
 
     /// **The arms of a function's last value that are a `String` read through
-    /// a borrowed parameter** (ADR-text-representation-v1 D13, D15, #738) are lent, as `return
+    /// a borrowed parameter** (ADR-text-representation-v2 D13, D15, #738) are lent, as `return
     /// h.name` is: into a result both kinds flow into, wrapped one by one;
     /// into a view, where every other arm is a view or `null`, and the whole
     /// is one then. Asked while the scope stands; true where the whole is a
@@ -298,7 +298,7 @@ impl CheckState {
             if (ty == text && self.a_place_of_a_lent_parameter(world, leaf)) || world.here.viewed_arms.contains(node_key(check_peeled(leaf))) || made {
                 lent.push(node_key(leaf))
             } else if arm_leaves_a_text_literal(leaf) {
-                // **A literal is a view of static text** (ADR-text-representation-v1 D13, #740).
+                // **A literal is a view of static text** (ADR-text-representation-v2 D13, #740).
                 literals.push(node_key(check_peeled(leaf)))
             } else if !views_into_text(ty, text) {
                 others_view = false
@@ -327,14 +327,14 @@ impl CheckState {
 
     /// **Views and text of its own meet as text where nothing asks** (#562):
     /// `let y = if c { s } else { int_text(1) }` is text, and the position `y`
-    /// goes into decides what it is (ADR-text-representation-v1 D14). The name is bound as the
-    /// view it may be (ADR-text-representation-v1 D22, D25).
+    /// goes into decides what it is (ADR-text-representation-v2 D14). The name is bound as the
+    /// view it may be (ADR-text-representation-v2 D22, D25).
     fn views_meet_owned_text(ref mut self, world: ref CheckWorld, value: ref Expr) -> Ty? sync {
         return self.choice_of_views_and_text(world, value, false, false)
     }
 
     /// **A `let` over arms that are a `String` read through a borrowed
-    /// parameter** (ADR-text-representation-v1 D13, #744): those arms are lent, as `return
+    /// parameter** (ADR-text-representation-v2 D13, #744): those arms are lent, as `return
     /// h.name` is; beside literals and views the whole is a view, beside text
     /// of its own it is mixed. Null where no arm is such a read.
     fn lent_arms_bound(ref mut self, world: ref CheckWorld, value: ref Expr) -> Ty? sync {
@@ -348,7 +348,7 @@ impl CheckState {
 
     /// **An assignment of a `String` read through a borrowed parameter, or of
     /// arms that are such reads, literals and views, to a name that holds a
-    /// view** (ADR-text-representation-v1 D13, #839): the reads are lent. False where anything
+    /// view** (ADR-text-representation-v2 D13, #839): the reads are lent. False where anything
     /// else flows in (text of its own keeps the hand-over).
     fn lent_views_assigned(ref mut self, world: ref CheckWorld, value: ref Expr, found: ref Ty) -> bool sync {
         if self.a_lent_text_place(world, value, found) {
@@ -383,7 +383,7 @@ impl CheckState {
             let ty = self.arm_type_of(leaf) ?? return null
             if ty == text && self.a_place_of_a_lent_parameter(world, leaf) {
                 // **A field read through a `ref` parameter is a view of it**
-                // in a `let`, as it is handed back (ADR-text-representation-v1 D13, #744).
+                // in a `let`, as it is handed back (ADR-text-representation-v2 D13, #744).
                 lent.push(node_key(leaf))
             } else if arm_leaves_a_text_literal(leaf) {
                 literals.push(node_key(check_peeled(leaf)))
@@ -471,7 +471,7 @@ impl CheckState {
         }
     }
 
-    /// **Every end of a function's tail hands its value back** (ADR-text-representation-v1 D4):
+    /// **Every end of a function's tail hands its value back** (ADR-text-representation-v2 D4):
     /// a proved read there is given up as after `return`.
     fn narrowed_reads_given_back(ref mut self, value: ref Expr) sync {
         match value {
@@ -506,7 +506,7 @@ impl CheckState {
 
     /// **A value handed to something that keeps it** (ADR-collections-v4 D39): a name or
     /// a field path read here is handed over; `name.to_string()` is `name`
-    /// (ADR-text-representation-v1 D8).
+    /// (ADR-text-representation-v2 D8).
     fn hands_over(ref mut self, world: ref CheckWorld, value: ref Expr, ty: ref Ty, to: ref String, span: ref Span) sync {
         self.hands_over_read_at(world, value, ty, to, span, span.start as i64)
     }
@@ -522,7 +522,7 @@ impl CheckState {
         if check_reflect_a_field(ty) {
             return
         }
-        // **Text chosen in arms is the choice's own** (ADR-text-representation-v1 D13, #744): a
+        // **Text chosen in arms is the choice's own** (ADR-text-representation-v2 D13, #744): a
         // view where every arm is one, else each arm copied; nothing moves.
         let a_text = is_text_type(ty) || match ty {
             Ty::Nullable(inner) => is_text_type(inner),
@@ -647,7 +647,7 @@ impl CheckState {
         }
     }
 
-    /// **A key in a map's brackets** (issue #169, ADR-text-representation-v1): written, the map
+    /// **A key in a map's brackets** (issue #169, ADR-text-representation-v2): written, the map
     /// keeps it - handed over, a literal built into text of its own, a view
     /// refused; read, the key is lent or goes in as it is where it is a view
     /// already. A map keyed by views, and one whose key type nothing pinned,
@@ -749,7 +749,7 @@ impl CheckState {
         return (!names_text(found) && self.a_lent_parameter(world, index)) || self.an_either_parameter(world, index)
     }
 
-    /// **A parameter that takes text of either kind** (ADR-text-representation-v1 D14) is a view
+    /// **A parameter that takes text of either kind** (ADR-text-representation-v2 D14) is a view
     /// of it below, so a key read with it goes in as it is (#735).
     fn an_either_parameter(ref self, world: ref CheckWorld, given: ref Expr) -> bool sync {
         let name = match given {
@@ -779,7 +779,7 @@ impl CheckState {
     /// (ADR-094 D4), into a `Vec[(String, i64)]`. A tuple literal's parts are
     /// checked against the wanted tuple's, as a struct literal's fields are,
     /// with the place's code (`NK1102`). A text literal part is built where
-    /// it is kept (ADR-text-representation-v1 D4).
+    /// it is kept (ADR-text-representation-v2 D4).
     fn a_view_kept_in_a_tuple_part(ref mut self, world: ref CheckWorld, key: ref String, name: ref String, value: ref Expr, found: ref Ty, want: ref Ty, span: ref Span) -> bool sync {
         let given: Vec[Expr] = match value {
             Expr::Tuple(parts, _) => parts.clone(),
@@ -808,7 +808,7 @@ impl CheckState {
     }
 
     /// **A tuple whose parts are views, kept by a receiver of tuples whose
-    /// parts are their own** (ADR-text-representation-v1 D2, D19, #2384): a name, an element or
+    /// parts are their own** (ADR-text-representation-v2 D2, D19, #2384): a name, an element or
     /// a call's result, not written out part by part, refused as a function
     /// of this program that keeps such a tuple refuses it (`NK1102`); a part
     /// that copies is read out of its view and is no matter here. Its copy
@@ -836,7 +836,7 @@ impl CheckState {
     }
 
     /// **A tuple a walk or a `let` over a place lends, kept by a receiver of
-    /// tuples of their own** (ADR-text-representation-v1 D2, ADR-094 D4, #2754): `for pair in
+    /// tuples of their own** (ADR-text-representation-v2 D2, ADR-094 D4, #2754): `for pair in
     /// pairs { into.push(pair) }` over a `ref Vec[(u32, String)]`. A tuple
     /// has no view of its own in this compiler, so the binding's type stays
     /// `(u32, String)` and fits; its parts are read as the views they are
@@ -877,7 +877,7 @@ fn a_type_variable(ty: ref Ty) -> bool sync {
 }
 
 impl CheckState {
-    /// **A view kept where the receiver says text of its own** (ADR-text-representation-v1 D19):
+    /// **A view kept where the receiver says text of its own** (ADR-text-representation-v2 D19):
     /// `names.push(line.trim())` on a `Vec[String]`. The signature says `$T`,
     /// which a view fits; the receiver binds `$T` to `String`, and that is the
     /// question `arguments` asks of a parameter that says `String` itself. A
@@ -917,7 +917,7 @@ impl CheckState {
             if !generic || !kept || !views_into_text(found_here, want) {
                 continue
             }
-            // A literal is built into text where it is kept (ADR-text-representation-v1 D4),
+            // A literal is built into text where it is kept (ADR-text-representation-v2 D4),
             // which the caller has already recorded.
             let mut ty = found_here.clone()
             if i < given.len() {
@@ -1012,7 +1012,7 @@ impl CheckState {
         self.findings_moved(span, at, pushed, waiting)
     }
 
-    /// `expect_kept`, for a position that has the value in hand (ADR-text-representation-v1 D25).
+    /// `expect_kept`, for a position that has the value in hand (ADR-text-representation-v2 D25).
     /// **An `if` or a `match` whose arms did not agree is asked arm by arm**
     /// (#596): each is a value written in this position, with this position's
     /// code and help.
@@ -1035,7 +1035,7 @@ impl CheckState {
             return
         }
         // **A position both kinds of text flow into takes each arm as it is**
-        // (ADR-text-representation-v1 D14, #562): the lowering wraps every arm on its own, so the
+        // (ADR-text-representation-v2 D14, #562): the lowering wraps every arm on its own, so the
         // arms that are views and the ones that are text of their own meet as
         // `EitherText`.
         let mut mixed = false
@@ -1051,7 +1051,7 @@ impl CheckState {
                 a_view = true
             }
             // **A `String` read through a borrowed parameter is lent into a
-            // result both kinds flow into** (ADR-text-representation-v1 D13, D15, #738), as
+            // result both kinds flow into** (ADR-text-representation-v2 D13, D15, #738), as
             // `return h.name` is.
             if mixed && what == "returns" && arm.ty == text && arm.tail != null {
                 let tail = arm.tail ?? continue
@@ -1063,7 +1063,7 @@ impl CheckState {
         }
         for asked in arms {
             let arm = asked.tail ?? continue
-            // **A tuple literal arm builds its text parts too** (ADR-text-representation-v1 D4,
+            // **A tuple literal arm builds its text parts too** (ADR-text-representation-v2 D4,
             // #1950): `("a", 1)` beside `(f"b", 2)` under `(String, i64)` is
             // asked as `return ("a", 1)` alone is.
             let mut ty = self.text_literal(world, want, arm, true) ?? self.tuple_literal(world, asked.ty, want, arm) ?? asked.ty.clone()

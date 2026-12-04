@@ -1,5 +1,5 @@
 // A changed cut takes its source's text only where no other view of it is
-// still read (ADR-text-representation-v1 D32, #2243): `rest` would cut `line` down in
+// still read (ADR-text-representation-v2 D32, #2243): `rest` would cut `line` down in
 // place while `head` still points into it. Before, the cut was given the
 // text anyway and rustc refused the move (NK1343).
 

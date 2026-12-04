@@ -1,8 +1,8 @@
 //! **What a declared `String` is below, decided by what flows into it**
-//! ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md),
-//! [ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)).
+//! ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md),
+//! [ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md)).
 //!
-//! [ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D1 made `String` the
+//! [ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D1 made `String` the
 //! one text type and its state - borrowed, tethered, owned - the compiler's,
 //! *the cheapest state that works, chosen per use*. Below, a declaration has
 //! one representation, so for a declared `String` "per use" means: by every
@@ -27,7 +27,7 @@
 //! A position **only literals** (and views of them) flow into is a view of the
 //! program's own static text, `&'static str` below: it borrows no buffer, so it
 //! carries no lifetime and nothing is copied
-//! ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D29). A position
+//! ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D29). A position
 //! literals and text of its own flow into stays `String`, and the literal is
 //! built where it stands as before (D4).
 //!
@@ -37,7 +37,7 @@
 //! exist; a view the package itself puts there is in its ledger as
 //! `ref String`, and a mixed one would need a type no other package can know
 //! to build. There the view is refused as before, saying why
-//! ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D25).
+//! ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D25).
 //!
 //! Run once, right after parsing, so that the checker, every derived column,
 //! the ledger and the emitter all read one answer off the types.
@@ -110,7 +110,7 @@ pub struct BesideFields {
 }
 
 /// **One package's files, each decided against the published fields of all
-/// of them** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D17, D25,
+/// of them** ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, D25,
 /// #956): a name bound to a literal and kept in a `String` of a struct
 /// another file declares is declared `String`. The fields are read before
 /// any file is decided, so the answer does not hang on the order.
@@ -440,7 +440,7 @@ pub(crate) fn visit_expr_mut(
 }
 
 /// **A value going into a mixed position is handed over as `value.into_either()`**
-/// (ADR-text-representation-v1 D14): `EitherText` borrows a view and moves text of its own in,
+/// (ADR-text-representation-v2 D14): `EitherText` borrows a view and moves text of its own in,
 /// and which it is the language below reads off the value's type.
 fn wrap_item(item: &mut Item, wraps: &BTreeMap<usize, usize>, into: [winnow_grammar::Symbol; 6]) {
     if wraps.is_empty() {

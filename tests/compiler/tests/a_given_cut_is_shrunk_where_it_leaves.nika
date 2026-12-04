@@ -1,5 +1,5 @@
 // A given cut's text that leaves its function gives back the room it does not
-// fill (ADR-text-representation-v1 D32, #1589): returned, the body's last value, pushed
+// fill (ADR-text-representation-v2 D32, #1589): returned, the body's last value, pushed
 // or stored in a place, the emitter shrinks its buffer (`index::shrunk`), so a
 // short tail does not hold the long line it was cut from; a cut that stays a
 // local is not shrunk, since it may grow again. Before, no site was shrunk.

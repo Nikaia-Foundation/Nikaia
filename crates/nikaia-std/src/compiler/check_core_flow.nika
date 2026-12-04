@@ -176,7 +176,7 @@ fn check_core_flow_ends_in_text(tail: ref Expr?) -> bool sync {
     return ends_in_text(t)
 }
 
-/// **Arms that meet at text** (ADR-text-representation-v1 D4).
+/// **Arms that meet at text** (ADR-text-representation-v2 D4).
 fn check_core_flow_meet_at_text(mut state: CheckState, world: ref CheckWorld, arms: ref Vec[CheckArm], span: ref Span) -> Ty? sync {
     let text = check_core_flow_named("String")
     let mut any = false
@@ -1860,7 +1860,7 @@ fn check_core_flow_caught_type(guarded: ref CheckGuarded) -> Ty sync {
 }
 
 /// The text literal a handler ends in, built where the guarded value is
-/// (ADR-text-representation-v1 D3).
+/// (ADR-text-representation-v2 D3).
 fn check_core_flow_handler_text(mut state: CheckState, world: ref CheckWorld, answers: ref Ty, handler: ref Block) -> Ty? sync {
     let tail: ref Expr = tail_value_of(handler) ?? return null
     return state.text_literal(world, answers, tail, true)
@@ -2201,7 +2201,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         state.facts.nullable_catches.insert(node_key(guarded_expr))
         return Ty::Nullable(answers.clone())
     }
-    // **A view of text beside text of its own is owned** (ADR-text-representation-v1 D4, Part
+    // **A view of text beside text of its own is owned** (ADR-text-representation-v2 D4, Part
     // I 7.1, #2353), as the two arms of an `if` are: `bad.text() catch {
     // error.message() }` copies the view the guarded call hands back.
     if !state.block_leaves(world, handler) && a_plain_str_view(answers) && a_plain_string(value) {
@@ -2209,7 +2209,7 @@ fn check_core_flow_try_catch[H: CheckHost](mut state: CheckState, world: ref Che
         return value
     }
     if state.block_leaves(world, handler) || value.is_unknown() || value.fits(answers) {
-        // **A type not yet known beside text of its own** (ADR-text-representation-v1 D4): the
+        // **A type not yet known beside text of its own** (ADR-text-representation-v2 D4): the
         // body of a lambda ending in a text literal is a view, the
         // handler's text is owned, so the guarded value is made owned.
         if a_type_variable(answers) && a_plain_string(value) {

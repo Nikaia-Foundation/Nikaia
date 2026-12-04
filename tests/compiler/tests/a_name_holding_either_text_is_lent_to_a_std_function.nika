@@ -1,5 +1,5 @@
 // A name bound to a `match` whose arms are a view and text of its own holds
-// `EitherText` (ADR-text-representation-v1 D14); handed to a `std` function that reads a `&str`,
+// `EitherText` (ADR-text-representation-v2 D14); handed to a `std` function that reads a `&str`,
 // it is lent, `&rel`, as it is to a function of the program (#2694: scripts/
 // ledgers.nika handed such a name to `path::is_below`).
 

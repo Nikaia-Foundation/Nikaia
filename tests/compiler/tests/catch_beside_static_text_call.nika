@@ -1,6 +1,6 @@
 // A `catch` whose handler calls a function that hands back static text,
 // beside a guarded value of its own (#2220): the function's result stays
-// text of its own (ADR-text-representation-v1 D29), as beside an `if`'s other branch, and the
+// text of its own (ADR-text-representation-v2 D29), as beside an `if`'s other branch, and the
 // two arms meet in one type.
 use std::fs
 

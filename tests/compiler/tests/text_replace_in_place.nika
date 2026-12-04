@@ -1,4 +1,4 @@
-// ADR-text-representation-v1 D34: a `replace` whose old text is not read again works
+// ADR-text-representation-v2 D34: a `replace` whose old text is not read again works
 // in that text's buffer, and answers what a new text would.
 
 fn shorter(s: String) -> String {

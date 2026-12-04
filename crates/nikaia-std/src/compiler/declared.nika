@@ -92,7 +92,7 @@ pub fn written_ty(names: ref winnow_grammar::InternerContext, aliases: ref colle
     // (ADR-285 D36): every rule of `i64` is its, and the two take each other.
     let name = if named == "int" { "i64" } else { named }
     // **Text that is a view or its own per value is read as text of its own**
-    // (ADR-text-representation-v1 D15).
+    // (ADR-text-representation-v2 D15).
     if ty.either {
         return Ty::Named { name: TEXT.clone(), args: [], view: false }
     }

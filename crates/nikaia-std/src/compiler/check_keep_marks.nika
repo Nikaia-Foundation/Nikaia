@@ -213,7 +213,7 @@ fn keep_marks_of_body(view: ref ParsedView, item: ref Spanned[Item], target: Str
 /// **The statement that keeps `parameter`**: the first prefix of the body
 /// whose walk keeps it; `null` where none does on its own.
 /// **NK2302's help**: `keep`; and where the body keeps the parameter only by
-/// changing a cut of it, a copy too (ADR-text-representation-v1 D33, #1589): the cut
+/// changing a cut of it, a copy too (ADR-text-representation-v2 D33, #1589): the cut
 /// takes the parameter's text, which only a `keep` parameter has to give.
 fn keep_marks_help(view: ref ParsedView, item: ref Spanned[Item], parameter: ref String, key: ref String) -> String {
     let marked = f"Write `keep {parameter}` in the signature of `{key}`"

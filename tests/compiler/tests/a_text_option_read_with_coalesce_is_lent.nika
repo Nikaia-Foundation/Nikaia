@@ -1,4 +1,4 @@
-// A `String?` option the body only reads with `??` is lent (ADR-text-representation-v1 D5,
+// A `String?` option the body only reads with `??` is lent (ADR-text-representation-v2 D5,
 // #1729, #2607): the name handed to it stays the caller's.
 
 fn made() -> String {

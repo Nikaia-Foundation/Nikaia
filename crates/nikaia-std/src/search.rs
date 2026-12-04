@@ -17,7 +17,7 @@ pub trait TextNeedle {
     /// `text` with the first `count` matches replaced by `to`.
     fn replaced_in(&self, text: &str, to: &str, count: usize) -> String;
     /// The first `count` matches in `text` replaced by `to`, in `text`'s
-    /// own buffer (ADR-text-representation-v1 D34).
+    /// own buffer (ADR-text-representation-v2 D34).
     fn replaced_in_place(&self, text: &mut crate::block::Text, to: &str, count: usize);
     /// How many bytes a match of the needle covers.
     fn byte_len(&self) -> usize;
@@ -223,7 +223,7 @@ pub fn replacen<N: TextNeedle + ?Sized>(
 }
 
 /// **`text = text.replace(from, to)` works in the text's buffer**
-/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
+/// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md)
 /// D34): the emitter writes this call where the old text is not read again.
 /// Rust because the bytes are written in place (approved for #1589).
 #[inline]
@@ -244,7 +244,7 @@ pub fn replacen_in<N: TextNeedle + ?Sized>(
 }
 
 /// **A `replace` on the text another `replace` made works in that text's
-/// buffer** (ADR-text-representation-v1 D34): the link after the first of a chain, or
+/// buffer** (ADR-text-representation-v2 D34): the link after the first of a chain, or
 /// a `let`'s text at its last use (a view is copied).
 #[inline]
 pub fn replaced<G: crate::index::GivenText, N: TextNeedle + ?Sized>(
