@@ -1,5 +1,5 @@
 // A view out of a field of `self`, handed to a method that changes `self`,
-// is refused (ADR-views-v4 D11, ADR-282, #1300): no rustc borrow error.
+// is refused (ADR-views-v4 D11, ADR-text-representation-v1, #1300): no rustc borrow error.
 use std::collections
 
 struct F {

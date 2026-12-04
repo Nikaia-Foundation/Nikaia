@@ -46,7 +46,7 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
     It names what it needs to fail, so a test grown from it fails before the
     fix. Ownership probes use owned text made by a call (`fn make() -> String
     { let mut g = String(); g.push_str("hi"); return g }`), never a literal
-    (the text-tier pass, ADR-282, makes it a `Copy` `&str`). A probe of a
+    (the text-tier pass, ADR-text-representation-v1, makes it a `Copy` `&str`). A probe of a
     missing method is run again with an existing one in its place, in Nikaia's
     names (`compare`, not `cmp`).
   * A lowering or proof difference names the commit (subject, sha) and is
@@ -65,7 +65,7 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
     defect (`docs/measuring.md`), nor is a census of sites by kind: only a group
     no gate or decision explains is filed, with one site's probe. A case half
     in a run's reach is split: the run fixes its part.
-* **I6. The governing decision**: the ADR decision (`ADR-282 D7`) or Part I-III
+* **I6. The governing decision**: the ADR decision (`ADR-text-representation-v1 D7`) or Part I-III
   section that says what is right; without one, "no decision yet" and a
   `decision` issue (CLAUDE.md, *A missing form stops the work*).
   * Never "unclear whether by design": read the code's row in

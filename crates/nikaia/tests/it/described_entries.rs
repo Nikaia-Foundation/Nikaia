@@ -314,7 +314,7 @@ fn the_library_a_build_reads_is_std_and_the_descriptions() {
 }
 
 /// **At a described boundary, text crosses as the entry says**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D27): to a
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D27): to a
 /// `ref String` for free, and to a `String` the crate may keep only as text of
 /// its own - a view handed there is refused with the copy named, never copied
 /// by the compiler.

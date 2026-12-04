@@ -12,10 +12,10 @@ ahash = ["0.8.15"]
 aho-corasick = ["1.1.5"]
 allocator-api2 = ["0.2.22"]
 anstream = ["0.6.21"]
-anstyle = ["1.0.15"]
+anstyle = ["1.0.14"]
 anstyle-parse = ["0.2.7"]
-anstyle-query = ["1.1.6"]
-anstyle-wincon = ["3.0.12"]
+anstyle-query = ["1.1.5"]
+anstyle-wincon = ["3.0.11"]
 bitflags = ["2.13.2"]
 bumpalo = ["3.20.4"]
 byte-blocks = ["0.1.0"]
@@ -25,7 +25,7 @@ cc = ["1.12.0"]
 cfg-if = ["1.0.5"]
 checked-text = ["0.1.0"]
 child-usage = ["0.1.0"]
-colorchoice = ["1.0.6"]
+colorchoice = ["1.0.5"]
 concurrent-queue = ["2.5.0"]
 core-foundation = ["0.10.1"]
 core-foundation-sys = ["0.8.7"]
@@ -65,9 +65,9 @@ once_cell_polyfill = ["1.70.2"]
 openssl-probe = ["0.2.2"]
 parking_lot_core = ["0.9.12"]
 paste = ["1.0.15"]
-pin-project-lite = ["0.2.19"]
+pin-project-lite = ["0.2.18"]
 polled = ["0.1.0"]
-polling = ["3.12.0"]
+polling = ["3.11.0"]
 privileged-start = ["0.1.0"]
 proc-macro2 = ["1.0.107"]
 proven-index = ["0.1.0"]
@@ -81,7 +81,7 @@ regex-automata = ["0.4.19"]
 regex-syntax = ["0.8.12"]
 ring = ["0.17.14"]
 rustix = ["1.1.6"]
-rustls = ["0.23.48"]
+rustls = ["0.23.46"]
 rustls-native-certs = ["0.8.5"]
 rustls-pki-types = ["1.16.0"]
 rustls-webpki = ["0.103.17"]
@@ -119,12 +119,8 @@ wasm-bindgen = ["0.2.130"]
 wasm-bindgen-macro = ["0.2.130"]
 wasm-bindgen-macro-support = ["0.2.130"]
 wasm-bindgen-shared = ["0.2.130"]
-windows-link = [
-    "0.101.0",
-    "0.2.1",
-]
+windows-link = ["0.2.1"]
 windows-sys = [
-    "0.101.0",
     "0.52.0",
     "0.61.2",
 ]
@@ -176,7 +172,7 @@ source = "430957313f5a64182a0c43cea6e0faad7ac1f493e72140e6bbbad8516bd56733"
 source = "150020b638281dd68179ef98221cbc9cefa596489e1d040ccfb833f0b9865e15"
 
 [units."src/main.nika"]
-source = "d48c538b764a74ea007282f7f9d8fb93b02f3c3982369a0789f9bea005160e4f"
+source = "ea773467d881ccf5f40209374495d9bd4da46ac2135e2ff7249bdac09e070761"
 
 [units."src/mut_bindings.nika"]
 source = "000c43c8efac39687a9685951038456f7bbf6493d3197aec5ada06a5a924bd09"

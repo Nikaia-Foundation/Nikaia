@@ -507,7 +507,7 @@ impl EmitState {
                 let input_empty = carries_input.is_empty()
 
                 // **A view handed back out of a parameter that holds views**
-                // (ADR-282 D20).
+                // (ADR-text-representation-v1 D20).
                 let mut inner_views: winnow_grammar::Symbol? = null
                 if emit_is_elided(lifetimes) && receiver == null && !has_kept {
                     match ret_type {
@@ -937,7 +937,7 @@ impl EmitState {
                         walk.code_parameter_runs = held
                     }
                     // **A `String` the body only reads is a `&str`**
-                    // (ADR-282 D5), a list a slice, a `Bytes` a `&[u8]`
+                    // (ADR-text-representation-v1 D5), a list a slice, a `Bytes` a `&[u8]`
                     // (ADR-320 D11).
                     let type_name = emit_text(world, each.ty.name)
                     let plain_text = type_name == "String" && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice
@@ -973,7 +973,7 @@ impl EmitState {
                     }
                     let local = emit_local_name(self.facts.comptime_names, pname)
                     // **A published parameter both kinds of text flow into takes
-                    // whatever hands over as either** (ADR-282 D23).
+                    // whatever hands over as either** (ADR-text-representation-v1 D23).
                     if is_public && each.ty.either && each.ty.generics.is_empty() && reference == "" {
                         let mut by: String = "IntoEither"
                         let mut into: String = "into_either"
@@ -1091,7 +1091,7 @@ impl EmitState {
                             // **A parameter lowered as a view counts too**
                             // (ADR-tether-v1 D24): a view handed back through it
                             // borrows from the caller's argument. A view of
-                            // static text (ADR-282 D29) borrows nothing, so
+                            // static text (ADR-text-representation-v1 D29) borrows nothing, so
                             // the result is `'static` beside it (#1420).
                             let mut borrows_from_something = receiver != null
                             let mut index = 0
@@ -1122,7 +1122,7 @@ impl EmitState {
                                 result = EmitLifetimes::Named
                             } else if emit_is_elided(lifetimes) && receiver == null && !walk.either_prelude.is_empty() && !lifetimes_of_args {
                                 // **A published parameter's `'e` is the one
-                                // lifetime there is** (ADR-282 D23).
+                                // lifetime there is** (ADR-text-representation-v1 D23).
                                 result = EmitLifetimes::Each
                             }
                             let fast = standalone && self.fast_slots.contains(f"r:{own_name}")

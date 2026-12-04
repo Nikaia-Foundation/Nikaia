@@ -922,7 +922,7 @@ fn check_core_call_on_open(state: ref CheckState, bound_name: ref String) -> i64
 }
 
 /// **A list literal's text literals are built where text of its own is put
-/// into the list** (ADR-282 D4, #1303), as they are beside such text in the
+/// into the list** (ADR-text-representation-v1 D4, #1303), as they are beside such text in the
 /// literal: `let mut v = [("x", 1)]` then `v.push((f"s{n}", 2))` holds
 /// `(String, i64)`, and the list's element type says so from here on.
 fn check_core_call_on_listed_texts(mut state: CheckState, world: ref CheckWorld, receiver: ref Expr, entry: ref String, found: ref Vec[Ty]) sync {
@@ -2383,7 +2383,7 @@ fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr, open_hull: bool) ->
     return one && door_copies_out(content)
 }
 
-/// **`NK1104`: `sort_by_key`'s key is a value of its own** (#1872, ADR-282
+/// **`NK1104`: `sort_by_key`'s key is a value of its own** (#1872, ADR-text-representation-v1
 /// D8): the sort moves the items while it compares their keys, so a key that
 /// points into its item, `fn(row) { row }` over a list of text or
 /// `row.name.trim()`, is refused here with the copy to write, not by `rustc`

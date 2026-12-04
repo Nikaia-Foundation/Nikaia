@@ -344,7 +344,7 @@ fn insert_keeps_its_key() {
     );
 }
 
-// --- ADR-282: one word for a copy ------------------------------------------------
+// --- ADR-text-representation-v1: one word for a copy ------------------------------------------------
 
 /// **`.to_text()` is refused, naming `.clone()`**: the language below needs
 /// the second word because its `.clone()` of a reference copies the
@@ -382,7 +382,7 @@ fn a_copy_has_one_word() {
 }
 
 /// **The text form of a number stays, and a literal is kept as itself**
-/// (ADR-282 D8, ADR-text-reuse-1 D1): nothing is copied and nothing is
+/// (ADR-text-representation-v1 D8, ADR-text-representation-v1 D8): nothing is copied and nothing is
 /// written below, also where it is kept in a field.
 #[test]
 fn the_text_form_of_text_is_the_text() {
@@ -405,7 +405,7 @@ fn the_text_form_of_text_is_the_text() {
          }\n",
     );
     // A literal kept in a field makes the field a `&'static str`, so nothing
-    // is refused; `.to_string()` is not written on text (ADR-text-reuse-1 D1).
+    // is refused; `.to_string()` is not written on text (ADR-text-representation-v1 D8).
     assert!(refused.is_empty(), "{refused:#?}");
 }
 
@@ -555,7 +555,7 @@ fn a_drained_mut_parameter_stays_the_callers() {
 
 const ONLY_COMPARED: &str = "fn is_len(name: String) -> bool sync {\n    return match name {\n        \"len\" | \"count\" => true,\n        else => false,\n    }\n}\n\n";
 
-/// A `String` parameter matched against literals alone is read (ADR-282 D5,
+/// A `String` parameter matched against literals alone is read (ADR-text-representation-v1 D5,
 /// D6): a second use of the argument is fine and the parameter is a `&str`.
 #[test]
 fn a_parameter_only_compared_in_a_match_is_read() {

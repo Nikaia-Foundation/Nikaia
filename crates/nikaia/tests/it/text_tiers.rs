@@ -1,5 +1,5 @@
 //! **What a `String` field or result is below is decided by what flows into
-//! it** ([ADR-282](../../../docs/specification/adr/adr-282.md)), and each
+//! it** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)), and each
 //! tier is compiled and **run** here at both settings of `user-pool`:
 //!
 //! | what flows in | below |
@@ -236,7 +236,7 @@ fn both_kinds_of_text_in_one_field_each_as_it_is() {
 
 /// **Text of its own only: nothing changes.** The ordinary field is a
 /// `String` below, as before this record, and a literal in it is built where
-/// it stands (ADR-282 D4). That it runs is in `text_tiers.nika`.
+/// it stands (ADR-text-representation-v1 D4). That it runs is in `text_tiers.nika`.
 #[test]
 fn a_field_only_text_of_its_own_flows_into_stays_a_string() {
     let source = r##"struct Greeting {
@@ -257,7 +257,7 @@ fn main() throws {
     );
 }
 
-/// **What the compiler chose is a report** (ADR-282 D26):
+/// **What the compiler chose is a report** (ADR-text-representation-v1 D26):
 /// `--tethers` names each `String` field or result that is not text of its
 /// own below, and why.
 #[test]
@@ -282,7 +282,7 @@ fn the_tiers_are_reported() {
     );
 }
 
-/// **A published field is never both kinds** (ADR-282 D22): its
+/// **A published field is never both kinds** (ADR-text-representation-v1 D22): its
 /// representation leaves with the package, before the programs that build it
 /// exist. The view is refused as before, saying why.
 #[test]
@@ -310,7 +310,7 @@ fn main() throws {
                 .contains("`Person.name` holds a `String` of its own")),
         "{found:#?}"
     );
-    // The same for one that may be absent (ADR-282 D12).
+    // The same for one that may be absent (ADR-text-representation-v1 D12).
     let nullable = source
         .replace("pub name: String,", "pub name: String?,")
         .replace(
@@ -323,7 +323,7 @@ fn main() throws {
 
 // ---------------------------------------------------------------------------
 // Every other place a program declares `String`
-// ([ADR-282](../../../docs/specification/adr/adr-282.md))
+// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md))
 // ---------------------------------------------------------------------------
 
 /// **A parameter, an annotated `let`, and the elements of a list and a map**
@@ -428,7 +428,7 @@ fn both_kinds_into_a_parameter_a_let_and_a_list_each_as_it_is() {
     assert!(rust.contains("tag(&last).s"), "{rust}");
 }
 
-/// **A `String?` is a position too** ([ADR-282](../../../docs/specification/adr/adr-282.md)
+/// **A `String?` is a position too** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
 /// D1): views only, and `null`, which is no text of either kind, make it a
 /// view that may be absent.
 const NULLABLE: &str = r##"use std::fs
@@ -526,7 +526,7 @@ fn both_kinds_into_a_value_that_may_be_absent_each_as_it_is() {
     assert!(rust.contains("note: None"), "{rust}");
 }
 
-/// **A list going in whole** ([ADR-282](../../../docs/specification/adr/adr-282.md)
+/// **A list going in whole** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
 /// D3): a literal's items one by one, a `collect` item by item, and a list
 /// handed back and bound - with a type or without - is the list it came from,
 /// one representation below, so nothing is converted.
@@ -566,7 +566,7 @@ fn a_list_going_in_whole_is_handed_over_item_by_item_or_is_the_list_it_came_from
     );
 }
 
-/// **A view cut from text is typed as one** ([ADR-282](../../../docs/specification/adr/adr-282.md)
+/// **A view cut from text is typed as one** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
 /// D1): `trim` on text of its own, `lines`, `split` hand back views, so a view
 /// handed straight to a parameter both kinds flow into is borrowed there.
 const VIEWS_TYPED: &str = r##"use std::fs
@@ -598,8 +598,8 @@ fn a_view_cut_from_text_goes_into_a_mixed_parameter_as_it_is() {
     runs("views-typed", VIEWS_TYPED, "# settings own 11 settings");
 }
 
-/// **And where it cannot go as it is, it is refused** (ADR-282 D19): a list a
-/// published function hands back is text of its own (ADR-282 D23), so a view
+/// **And where it cannot go as it is, it is refused** (ADR-text-representation-v1 D19): a list a
+/// published function hands back is text of its own (ADR-text-representation-v1 D23), so a view
 /// pushed into it is kept, and the checker says so - where before the
 /// `rustc` of the file below did.
 #[test]
@@ -633,7 +633,7 @@ fn main() throws {
 }
 
 /// **A view handed back out of a parameter that holds views**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md)): an element of a
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)): an element of a
 /// list of views, a view field of a struct - the result is the buffer's, not a
 /// borrow of the parameter - and a field both kinds flow into, whose struct is
 /// lent as one with a `String` field is (#1341).
@@ -739,7 +739,7 @@ fn a_value_handed_over_inside_a_hole_is_handed_over_there() {
 
 // ---------------------------------------------------------------------------
 /// **A `String` result that hands back a view of a borrowed parameter is a
-/// view result** ([ADR-282](../../../docs/specification/adr/adr-282.md) D2,
+/// view result** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2,
 /// D12, #663): a field of `ref self`, and a method of the program's that
 /// returns a view of it, point into `self`, so `-> String` lowers exactly as
 /// `-> ref String` does. Both were refused before, `NK1131` and `NK1104`.
@@ -773,7 +773,7 @@ fn a_view_of_a_borrowed_parameter_handed_back_is_a_view_result() {
 }
 
 /// **A result both kinds flow into takes the view of `self` beside text of
-/// its own** (ADR-282 D13, D15, #738): it is lent into the mixed result. A
+/// its own** (ADR-text-representation-v1 D13, D15, #738): it is lent into the mixed result. A
 /// published one is one kind, so there the view is refused, naming
 /// `.clone()` (D22), and with the copy the result owns its text.
 #[test]
@@ -839,7 +839,7 @@ fn the_http_example_without_ref_on_its_results_lowers_the_same() {
 }
 
 /// **A `String` parameter the body only reads is handed on as one written
-/// `ref String` is** (ADR-282 D2, D5, #654): `count(dna, k)` and
+/// `ref String` is** (ADR-text-representation-v1 D2, D5, #654): `count(dna, k)` and
 /// `counts.get(fragment)` lend it as it is, with no `&` the written view does
 /// not get, and a parameter only literals flow into is a view of text, not
 /// static text.
@@ -931,7 +931,7 @@ fn the_http_example_without_ref_but_on_method_parameters_lowers_the_same() {
 
 // ---------------------------------------------------------------------------
 /// **A position only literals flow into is a view of the program's own text**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D29, #659):
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D29, #659):
 /// `&'static str` below, with no lifetime and no copy - a field, a list's
 /// element, a result (an all-literal `if` and `match` too) and a `let`. A
 /// map's keys and values stay text of their own: a lookup may be by any text.
@@ -1020,7 +1020,7 @@ fn the_template_bench_without_ref_copies_no_literal() {
 }
 
 /// **With text of its own beside the literals, the literals are built** as
-/// before (ADR-282 D4, D29): a result, a list's element and a field, one
+/// before (ADR-text-representation-v1 D4, D29): a result, a list's element and a field, one
 /// `f"…"` each.
 #[test]
 fn literals_beside_text_of_its_own_are_built() {
@@ -1054,7 +1054,7 @@ fn main() throws {
 }
 
 /// **A published position both kinds flow into stays text of its own** and
-/// its literals are built (ADR-282 D22, D29); the ledger says `String`.
+/// its literals are built (ADR-text-representation-v1 D22, D29); the ledger says `String`.
 #[test]
 fn a_published_position_literals_and_own_text_flow_into_stays_a_string() {
     let source = r##"pub struct Card {
@@ -1080,7 +1080,7 @@ fn main() throws {
     assert!(rust.contains("String::from(\"plain\")"), "{rust}");
 }
 
-/// **A local list linked to a field takes the field's tier** (ADR-282 D16,
+/// **A local list linked to a field takes the field's tier** (ADR-text-representation-v1 D16,
 /// D29): only literals pushed, and both are static text; one `f"…"` pushed,
 /// and both are text of their own, the literal built. Refused with `NK1106`
 /// before.
@@ -1110,7 +1110,7 @@ fn main() throws {
 }
 
 /// **Text changed in place, or kept where no position says what it is, is
-/// text of its own** (ADR-282 D29): `push_str`, `+=`, a `mut` parameter, a
+/// text of its own** (ADR-text-representation-v1 D29): `push_str`, `+=`, a `mut` parameter, a
 /// name read out of a result and changed or assigned, a tuple's part and a
 /// list beside text of its own all keep the literals' positions `String`.
 #[test]
@@ -1159,7 +1159,7 @@ fn main() throws {
 
 // ---------------------------------------------------------------------------
 /// **A `String` parameter handed back unchanged is lent**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D2, D5, D12, #678):
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2, D5, D12, #678):
 /// a result into which only parameters flow as they came in is a view of
 /// them, and so is a field of a struct literal handed back that only such
 /// parameters fill. `x` is lent, not kept, and used again.
@@ -1337,7 +1337,7 @@ fn main() throws {
 }
 
 /// **A struct literal bound to a name handed back is handed back**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D2, D12, #678): `let
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2, D12, #678): `let
 /// t = Tag { label: s }` read through its fields and then `return t` lends
 /// `s` as `return Tag { label: s }` does, and lowers byte for byte as the
 /// `ref String` twin, given text of its own (`x`) and a view (`w`).
@@ -1374,7 +1374,7 @@ fn a_struct_bound_to_a_name_handed_back_lends_its_fields() {
 }
 
 /// **A parameter handed to one that only reads it, and then handed back, is
-/// lent** ([ADR-282](../../../docs/specification/adr/adr-282.md) D2, D5, D12,
+/// lent** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2, D5, D12,
 /// #678): `checked` lowers byte for byte as its `ref String` twin, also where
 /// the reader hands it on to another reader, given text of its own (`x`) and
 /// a view (`w`). One handed to a function that keeps it stays `String`.
@@ -1453,7 +1453,7 @@ fn token_program(header: &str, payload: &str, given: &str) -> String {
     )
 }
 
-/// **A variant's payload only views flow into is a view** (ADR-282 D2, D12,
+/// **A variant's payload only views flow into is a view** (ADR-text-representation-v1 D2, D12,
 /// #680): `Word(String)` lowers byte for byte as `Word(ref String)`, the enum
 /// taking the lifetime a struct of views takes; in a `pub enum` as well
 /// (D25: what is published may be a view).
@@ -1489,7 +1489,7 @@ fn a_variant_payload_only_views_flow_into_is_a_view() {
 }
 
 /// **Text of its own stays `String`, literals only are static text, both are
-/// `EitherText`** (ADR-282 D29, D14, #680), each run.
+/// `EitherText`** (ADR-text-representation-v1 D29, D14, #680), each run.
 #[test]
 fn a_variant_payload_takes_the_tier_of_what_flows_in() {
     let owned = token_program("", "String", "f\"w{n}\"");
@@ -1514,7 +1514,7 @@ fn a_variant_payload_takes_the_tier_of_what_flows_in() {
     runs("variant-mixed", &mixed, "w0\nhi 1");
 }
 
-/// **A payload of static text bound in a match arm** (ADR-282 D29, #680):
+/// **A payload of static text bound in a match arm** (ADR-text-representation-v1 D29, #680):
 /// handed into a result beside text of its own, the payload keeps text of its
 /// own, as a field read there does; beside literals only, the result is the
 /// static text it holds. NK1104 before, on `n` beside `f"?"`.
@@ -1563,7 +1563,7 @@ fn the_json_example_lowers_as_its_ref_twin() {
 }
 
 /// **A `String` parameter changed in place through a name bound to it owns
-/// its text** (ADR-282 D29, #681): never mixed, so a view handed to it is
+/// its text** (ADR-text-representation-v1 D29, #681): never mixed, so a view handed to it is
 /// refused at the call (`NK1102`), published or not, where before it was
 /// taken as `EitherText` and `rustc` refused the `push_str`. With
 /// `.clone()` it runs; a caller taking `String` still hands it over
@@ -1629,7 +1629,7 @@ fn the_map_examples_without_ref_on_their_keys_lower_as_their_ref_twins() {
     }
 }
 
-/// **A map only literals go into is keyed by static text** (#659, ADR-282
+/// **A map only literals go into is keyed by static text** (#659, ADR-text-representation-v1
 /// D29), and text of its own is looked up in it as the `str` it holds: in
 /// the brackets, with `get` and with `contains_key`.
 #[test]
@@ -1799,7 +1799,7 @@ fn main() throws {
 }
 
 /// **A parameter is not lent where a caller's text would die before the
-/// result viewing it** ([ADR-282](../../../docs/specification/adr/adr-282.md)
+/// result viewing it** ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md)
 /// D12, #702): `keep` hands `tag(v)`'s result into `b`, which outlives `v`,
 /// so `tag` keeps `s` and `Tag.label` holds text of its own. `rustc` refused
 /// it before (`v` does not live long enough).
@@ -1907,7 +1907,7 @@ fn a_method_result_viewing_a_kept_parameter_pushed_into_a_container_owns_its_tex
     assert!(rust.contains("label: String,"), "{rust}");
 }
 
-/// **An arm that is a name still read later is a view of it** (ADR-282 D7,
+/// **An arm that is a name still read later is a view of it** (ADR-text-representation-v1 D7,
 /// D13, #712): read in the loop's next turn and after it, `s` is lent to an
 /// `EitherText` beside the arm that makes text of its own, and not moved. An
 /// arm naming a value nothing reads afterwards still moves it, and the choice
@@ -1943,7 +1943,7 @@ fn an_arm_naming_text_read_later_is_a_view_of_it() {
 }
 
 /// **A name handed to a parameter that keeps its text, and still read later,
-/// goes in as a view** (ADR-282 D7, D13, #716): `t`, read again in the loop's
+/// goes in as a view** (ADR-text-representation-v1 D7, D13, #716): `t`, read again in the loop's
 /// next turn, is lent to `longest`'s `a`, which takes both kinds beside the
 /// text of its own the first call hands it. Where nothing reads `t` again, it
 /// is handed over as before and `a` stays a `String`. That the first runs is
@@ -2002,7 +2002,7 @@ fn main() throws {
     assert!(rust.contains("let q = longest(t, \"abcdefg\");"), "{rust}");
 }
 
-/// **A mixed `String?` result lowers** (#696, ADR-282 D14): a `match` whose
+/// **A mixed `String?` result lowers** (#696, ADR-text-representation-v1 D14): a `match` whose
 /// arms all leave is not wrapped as a value, and an arm that is a `String?`
 /// already goes into `either_maybe` as it is, beside a view - on a tail, an
 /// early `return` and `return null`.
@@ -2054,7 +2054,7 @@ fn a_nullable_parameter_handed_back_is_lent() {
 }
 
 /// **A mixed `String?` unwrapped by `??` makes where it goes mixed** (#696
-/// step 3, ADR-282 D13): a list, a field and a set, nothing copied.
+/// step 3, ADR-text-representation-v1 D13): a list, a field and a set, nothing copied.
 #[test]
 fn a_mixed_value_unwrapped_makes_its_position_mixed() {
     let source = include_str!("../../../../tests/accepted/696_mixed_read_into_positions.nika");
@@ -2068,7 +2068,7 @@ fn a_mixed_value_unwrapped_makes_its_position_mixed() {
 }
 
 /// **And where that position is published it stays text of its own** (#696
-/// step 3, ADR-282 D22, D25): the view that made the value mixed is refused
+/// step 3, ADR-text-representation-v1 D22, D25): the view that made the value mixed is refused
 /// where it goes in, naming `.clone()`.
 #[test]
 fn a_mixed_value_unwrapped_into_a_published_position_is_refused() {
@@ -2091,7 +2091,7 @@ fn a_mixed_value_unwrapped_into_a_published_position_is_refused() {
 }
 
 /// **A list the walk cannot link, handed to a parameter, keeps one type**
-/// (#738 item 3, ADR-282 D16, D19, D25): a view pushed into the parameter is
+/// (#738 item 3, ADR-text-representation-v1 D16, D19, D25): a view pushed into the parameter is
 /// refused with the reason, not lowered into a `Vec<EitherText>` the
 /// caller's `Vec<String>` is not.
 #[test]
@@ -2110,7 +2110,7 @@ fn a_view_kept_in_a_list_the_walk_cannot_link_is_refused() {
 }
 
 /// **An element of a lent list handed back through a published result
-/// beside text of its own is refused** (#738 item 1, ADR-282 D22, D25), as
+/// beside text of its own is refused** (#738 item 1, ADR-text-representation-v1 D22, D25), as
 /// `return h.name` is: a published result is one kind.
 #[test]
 fn an_element_of_a_lent_list_into_a_mixed_published_result_is_refused() {
@@ -2126,7 +2126,7 @@ fn an_element_of_a_lent_list_into_a_mixed_published_result_is_refused() {
 }
 
 /// **A local lent to a parameter that keeps it in a list the caller's own
-/// parameter holds is handed over instead** (#738 item 5, ADR-282 D7, D25):
+/// parameter holds is handed over instead** (#738 item 5, ADR-text-representation-v1 D7, D25):
 /// the list outlives the local, so a later read of the local is `NK2105`'s,
 /// naming `.clone()`.
 #[test]
@@ -2144,7 +2144,7 @@ fn a_local_kept_in_a_parameters_list_is_handed_over() {
 }
 
 /// **A local handed through a parameter to one that keeps it in a list the
-/// caller's own parameter holds is handed over too** (#740 item 1, ADR-282
+/// caller's own parameter holds is handed over too** (#740 item 1, ADR-text-representation-v1
 /// D7, D25): the keep is followed through the chain of calls, so a later
 /// read of the local is `NK2105`'s, as one kept a call deep is.
 #[test]
@@ -2163,7 +2163,7 @@ fn a_local_kept_through_two_calls_is_handed_over() {
 }
 
 /// **A literal beside a field read through a borrowed parameter is a view
-/// of static text** (#740 item 2, ADR-282 D13): the result is views only,
+/// of static text** (#740 item 2, ADR-text-representation-v1 D13): the result is views only,
 /// so it lends, and the literal stays `&'static str`.
 #[test]
 fn a_literal_arm_beside_a_lent_field_lends() {
@@ -2181,7 +2181,7 @@ fn a_literal_arm_beside_a_lent_field_lends() {
 }
 
 /// **A name `Some(a)` binds over a field a `ref` parameter lends is a view of
-/// that field** (#808, ADR-282 D7, D13): a literal beside it is a view too,
+/// that field** (#808, ADR-text-representation-v1 D7, D13): a literal beside it is a view too,
 /// so the result lends and nothing is copied.
 #[test]
 fn a_name_bound_over_a_lent_option_field_is_a_view() {

@@ -1,6 +1,6 @@
 // A `match` or an `if` whose arms are lists of text literals, bound to a
 // `Vec[String]` or handed back as one, builds each item as text of its own
-// (ADR-282 D4), as one such list written alone does: it was NK1103 "whose
+// (ADR-text-representation-v1 D4), as one such list written alone does: it was NK1103 "whose
 // items are views".
 fn settings(both: bool) -> Vec[String] {
     let chosen: Vec[String] = match both {

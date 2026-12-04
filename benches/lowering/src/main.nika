@@ -30,7 +30,7 @@ pub struct Node {
 	pub anchor: String?,
 	// The tag, read through `tag()`: as written in the parsed tree (a view of
 	// the input), resolved by `load` (text of its own where a `%TAG` prefix
-	// is joined to the suffix), so it holds either kind (ADR-282 D22).
+	// is joined to the suffix), so it holds either kind (ADR-text-representation-v1 D13).
 	tag: String?,
 	// True for a flow sequence or mapping (`[a]`, `{a: b}`, the single pair
 	// `[a: b]`), false for everything else.
@@ -82,7 +82,8 @@ pub struct Entry {
 // already knows it: for a double-quoted scalar with an escape or a line break
 // its decoded text, of its own (D11); for every other scalar a view of the
 // input, `raw` again, folded on request by `text()` (D4). `value` is private
-// and read through `text()`, since it holds either kind (ADR-282 D22).
+// and read through `text()`, which folds on request; it holds either kind
+// (ADR-text-representation-v1 D13).
 pub struct Scalar {
 	pub raw: String,
 	value: String,

@@ -1,6 +1,6 @@
 // A local handed to a parameter that hands it on to one that keeps it in
 // another argument's list, two and three calls deep: handed over, as one
-// kept a call deep is (#740, ADR-282 D7, D25).
+// kept a call deep is (#740, ADR-text-representation-v1 D7, D25).
 fn fill(a: String, mut into: Vec[String]) { into.push(a) }
 fn fill2(a: String, mut into: Vec[String]) { fill(a, into) }
 fn fill3(b: String, mut list: Vec[String]) { fill2(b, list) }

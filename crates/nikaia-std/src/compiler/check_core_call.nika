@@ -845,7 +845,7 @@ fn check_core_call_described[H: CheckHost](mut state: CheckState, world: ref Che
 }
 
 /// **A list of text written out, handed to an option, is text of its own**
-/// (ADR-282 D4), as it is at a parameter: `env: [("A", "1")]` is the
+/// (ADR-text-representation-v1 D4), as it is at a parameter: `env: [("A", "1")]` is the
 /// `Vec[(String, String)]` the option takes, built where it is kept.
 fn check_core_call_option_texts(mut state: CheckState, world: ref CheckWorld, contract: ref FnContract, config: ref Vec[ConfigArg], passed: ref Vec[(String, Ty)]) -> Vec[(String, Ty)] sync {
     let mut out: Vec[(String, Ty)] = passed.clone()
@@ -875,7 +875,7 @@ fn check_core_call_option_texts(mut state: CheckState, world: ref CheckWorld, co
 
 /// **What an option keeps, it is given** (ADR-collections-v4 D39, #1595), as a
 /// parameter's is in `check_arguments`: an option the callee does not lend
-/// (`lowered_options`, ADR-282 D2) is passed by value below, so a name handed
+/// (`lowered_options`, ADR-text-representation-v1 D2) is passed by value below, so a name handed
 /// to it moves, and a later use is `NK2105`.
 fn check_core_call_options_handed_over(mut state: CheckState, world: ref CheckWorld, contract: ref FnContract, written: ref String, config: ref Vec[ConfigArg], passed: ref Vec[(String, Ty)], span: ref Span) sync {
     let moved = check_core_call_moving_options(state, contract, written, passed)

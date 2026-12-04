@@ -195,8 +195,8 @@ impl CheckState {
 
     /// [`CheckState::expect_type`], for a position that has the value in hand, so a
     /// view of text kept where text of its own is wanted can say **why** here
-    /// (ADR-282 D25). `keeper` is the position's own words for what keeps it.
-    /// **A field declared `String` is said as `String`** (ADR-282 D29): one
+    /// (ADR-text-representation-v1 D25). `keeper` is the position's own words for what keeps it.
+    /// **A field declared `String` is said as `String`** (ADR-text-representation-v1 D29): one
     /// that holds static text is typed as the view it is below, and the
     /// refusals pushed since `before` speak the program's words.
     fn said_as_declared(ref mut self, present: ref Ty, value: ref Expr?, before: i64) sync {
@@ -330,7 +330,7 @@ impl CheckState {
             return
         }
         // **A view into a position both kinds of text flow into** is borrowed
-        // as it is (ADR-282 D14, ADR-282 D15): that is what the position is
+        // as it is (ADR-text-representation-v1 D14, ADR-text-representation-v1 D15): that is what the position is
         // for.
         let mut either = false
         if what == "returns" {
@@ -343,7 +343,7 @@ impl CheckState {
         if either && a_plain_str_view(found) && a_plain_string(want) {
             return
         }
-        // **Into a `String?` the same holds of what is there** (ADR-282 D12):
+        // **Into a `String?` the same holds of what is there** (ADR-text-representation-v1 D12):
         // a view, present or absent, goes into a mixed one as it is, and is
         // refused from an owned one.
         let mut present: ref Ty = found

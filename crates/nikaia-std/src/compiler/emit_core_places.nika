@@ -112,7 +112,7 @@ impl EmitState {
         return f"None::<{plain_rust_spelling(contract.ty)}>"
     }
 
-    /// **A value into a field both kinds of text flow into** (ADR-282 D14),
+    /// **A value into a field both kinds of text flow into** (ADR-text-representation-v1 D14),
     /// made either kind: `either(value)`; a `??` of two options side by side
     /// (#1515), since `p.tag ?? v.tag` of a view and text of either kind is
     /// one `Option<EitherText>` only once each side is.
@@ -208,7 +208,7 @@ impl EmitState {
         let held_copy = walk.reached_copy
         walk.reached_copy = copy
         // **A copy of text reached is `to_string`**: the bound name is a
-        // reference to the text, and where that text is a view (ADR-282 D29)
+        // reference to the text, and where that text is a view (ADR-text-representation-v1 D29)
         // `to_owned` would copy the reference.
         let text_copy = copy && self.facts.text_copies.contains(node_key(receiver)) && args.len() == 0 && world.words.resolve(method) == "clone"
         let mut done = false
@@ -770,7 +770,7 @@ impl EmitState {
                 after = f"{around_after})"
             }
             // **Into a field both kinds of text flow into, each value goes as it
-            // is** (ADR-282 D14): a view borrowed, text of its own moved in.
+            // is** (ADR-text-representation-v1 D14): a view borrowed, text of its own moved in.
             let either = self.either_field(world, owner, field.name) && !emit_place_null(field.value) && !emit_place_mixed(self.facts.mixed_choices, field.value)
             if either {
                 out.push(": ")

@@ -1,5 +1,5 @@
 // A function's mixed `String?` result unwrapped by `??` and read into a
-// list, a field or a set makes that position mixed too (#696 step 3, ADR-282
+// list, a field or a set makes that position mixed too (#696 step 3, ADR-text-representation-v1
 // D13): nothing is copied.
 use std::collections
 struct Box { name: String }

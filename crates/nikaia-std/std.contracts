@@ -5777,7 +5777,7 @@ sync = true
 touches = []
 signature = "(self: ref String) -> ref(self) String"
 
-# **What cuts text into views says so** ([ADR-282](../../docs/specification/adr/adr-282.md)
+# **What cuts text into views says so** ([ADR-text-representation-v1](../../docs/specification/adr/adr-text-representation-v1.md)
 # D1). Each hands back views into the text it is called on, which is what lets
 # the checker ask whether one is kept where text of its own is wanted. A
 # `String` receiver finds these as well: text of its own lends itself as a view.
@@ -6203,7 +6203,7 @@ compares = true
 # variant names only by the path a program wrote, and `fs::Root::Dir("site")`
 # reached `rustc` as a `&str` where `fs.rs` declares `Dir(String)`: the literal
 # is made a `String` of its own only where the checker knows the payload is one
-# (ADR-282 D4), and for a `std` enum it knows that from this column alone.
+# (ADR-text-representation-v1 D4), and for a `std` enum it knows that from this column alone.
 variants = ["Dir(fs::Path)", "Anywhere"]
 
 # A file held as memory: the pages arrive as they are touched rather than being
@@ -7476,7 +7476,7 @@ fields = ["pub code: i64", "pub ok: bool", "pub stdout: String", "pub stderr: St
 # **`args: Vec[String]`, handed over**, and not `?`: an empty list has no
 # element type of its own, and a parameter that names none left `run("pwd", [])`
 # for `rustc` to guess at (ADR-135 D2 - the use answers it). A list of literals
-# is built into text of its own where it is kept (ADR-282 D4), so the ordinary
+# is built into text of its own where it is kept (ADR-text-representation-v1 D4), so the ordinary
 # call is written as it reads.
 # Start a program, wait for it to finish, and hand back what it said.
 #

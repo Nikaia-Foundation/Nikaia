@@ -1,5 +1,5 @@
 // #1449: a list literal of tuples holding text literals takes the type of the
-// parameter it goes to (ADR-282 D3, D16): written at the call, bound by a
+// parameter it goes to (ADR-text-representation-v1 D3, D16): written at the call, bound by a
 // `let` without a type, or filled after an empty `let`, lent to a `ref` list
 // or kept by a published function.
 pub fn count(p: ref Vec[(String, Vec[i64])]) -> i64 {

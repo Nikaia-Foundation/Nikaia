@@ -285,7 +285,7 @@ fn check_core_method_a_list(on: ref Ty) -> bool {
     }
 }
 
-/// A view of text handed over as text of its own (ADR-282 D15).
+/// A view of text handed over as text of its own (ADR-text-representation-v1 D15).
 fn check_core_method_own(ty: Ty) -> Ty {
     if check_core_method_str_view(ty) {
         return check_core_method_named("String")
@@ -345,7 +345,7 @@ fn check_core_method_attribute(named: ref String, read: ref String) -> Ty {
     return Ty::Named { name: "Vec", args: [check_core_method_named(read)], view: false }
 }
 
-/// The item of a run (ADR-184 D3, ADR-282 D9), `null` where it is none.
+/// The item of a run (ADR-184 D3, ADR-text-representation-v1 D9), `null` where it is none.
 fn check_core_method_run(on: ref Ty) -> Ty? {
     match on {
         Ty::Pointed { item, slice, .. } => {
@@ -493,7 +493,7 @@ fn check_core_method_resolved(mut state: CheckState, world: ref CheckWorld, on: 
         let text = match args[0] {
             Expr::Variable(_, _) => check_core_method_text_local(state, world, args[0]),
             Expr::LitStr { .. } => true,
-            // A field of text may be text of its own (ADR-282 D4): asked
+            // A field of text may be text of its own (ADR-text-representation-v1 D4): asked
             // as text where the list holds text.
             Expr::Field { .. } => check_core_method_text_items(on),
             // What a call hands back may be a view of text (`words.resolve(name)`,
@@ -667,7 +667,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
     state.a_copy_under_another_name(world, receiver, method, args, span)
     state.a_call_on_a_literal_that_adds_nothing(world, receiver, method, args, span)
     state.a_text_form_of_text(world, expr, receiver, method, args, on, span)
-    // **The text form of text is the text** (ADR-282 D8).
+    // **The text form of text is the text** (ADR-text-representation-v1 D8).
     let text = match on {
         Ty::Named { name, args, .. } => args.len() == 0 && (name == "String" || name == "str"),
         else => false,
@@ -676,7 +676,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         state.facts.text_finds.insert(id_of(receiver) as i64)
     }
     // **A `replace` on the text a `replace` made works in its buffer**
-    // (ADR-text-reuse-1 D4): the link after the first of a chain is
+    // (ADR-text-representation-v1 D34): the link after the first of a chain is
     // handed a temporary nobody reads again.
     let replacing = name == "replace" || name == "replacen"
     if text && replacing {
@@ -870,7 +870,7 @@ fn check_core_method_called[H: CheckHost](mut state: CheckState, world: ref Chec
         state.inside_a_door = outer_inside
         return called ?? Ty::Unknown
     }
-    // **A copy of a slice is a list** (ADR-282 D9).
+    // **A copy of a slice is a list** (ADR-text-representation-v1 D9).
     let a_run: Ty? = check_core_method_run(on)
     if a_run != null && name == "clone" && args.len() == 0 {
         state.facts.owned_copies.insert(id_of(receiver) as i64)
@@ -1673,7 +1673,7 @@ fn check_core_method_walked[H: CheckHost](mut state: CheckState, world: ref Chec
     if coalesced && state.only_reads_its_receiver(world, name) {
         state.a_pending_coalesce_is_lent(receiver)
     }
-    // **The tier pass's own conversion** (ADR-282 D5, D15), and over an `if`
+    // **The tier pass's own conversion** (ADR-text-representation-v1 D5, D15), and over an `if`
     // or a `match` whose arms are views and text of its own, each arm's
     // (#562).
     let bare = args.len() == 0 && config.len() == 0

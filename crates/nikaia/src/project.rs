@@ -1155,7 +1155,7 @@ pub fn definition(
     })
 }
 
-/// **What the check of `input` narrated** (ADR-text-reuse-1 D5, #2514): each
+/// **What the check of `input` narrated** (ADR-text-representation-v1 D35, #2514): each
 /// give and each reuse, by the first byte of its site, for the language
 /// server's inlay hints; read and checked as [`definition`] does.
 pub fn narrated(input: &Path, open: &modules::Open, alone: bool) -> BTreeSet<(i64, String)> {
@@ -3135,7 +3135,7 @@ fn propagation_of(
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
-/// each reuse the check's walk narrated (ADR-text-reuse-1 D5, #2514).
+/// each reuse the check's walk narrated (ADR-text-representation-v1 D35, #2514).
 fn tethers_report(program: &modules::Program, reads: &assets::Reads, at: usize) -> String {
     let unit = &program.units[at];
     crate::contracts::tether::report(&unit.parsed, &program.contracts)

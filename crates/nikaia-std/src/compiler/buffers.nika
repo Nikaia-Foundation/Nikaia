@@ -42,7 +42,7 @@ pub enum Source {
     /// **A copy of a struct of views** (owner, 2026-12-02,
     /// ADR-grammar-typed-read-v2 D7): `e.clone()` at the statement `at`, by
     /// the receiver's node. The copy is a buffer of its own, as a copy of
-    /// text is (ADR-282 D9): it views nothing the receiver does, and where it
+    /// text is (ADR-text-representation-v1 D9): it views nothing the receiver does, and where it
     /// is kept past its scope its text is copied into the keep of whatever
     /// keeps it (D9-D11, D24), found as a call's by `clone@<node>`.
     Copy { at: i64, node: i64, span: Span },
@@ -220,8 +220,8 @@ pub struct BufferAsk {
     /// literal is a view of it (ADR-views-v4 D9).
     pub viewed: ref collections::BTreeSet[i64],
     /// The cuts the text tiers took as text of their own (`given_pushes`):
-    /// each takes its local's buffer, so it views nothing (ADR-text-reuse-1
-    /// D2, #2291).
+    /// each takes its local's buffer, so it views nothing (ADR-text-representation-v1
+    /// D32, #2291).
     pub given: ref collections::BTreeSet[i64],
 }
 
@@ -2334,7 +2334,7 @@ fn a_named_buffer(made: ref Buffer) -> bool {
     }
 }
 
-// What a one-name `let` makes: a copy of text is a buffer of its own (ADR-282
+// What a one-name `let` makes: a copy of text is a buffer of its own (ADR-text-representation-v1
 // D9), and so is the text form of something that is not text (D3); a call
 // that hands back a buffer of its own makes one; and a name declared `String`
 // is text of this frame's own, built or moved here.
@@ -2377,7 +2377,7 @@ fn made_here(names: ref Vec[winnow_grammar::Symbol], value: ref Expr, ty: ref Ty
         return found
     }
     // **A literal bound without a type, whose views are used after it is
-    // changed, is text of this frame's own** (ADR-282 D31): the checker
+    // changed, is text of this frame's own** (ADR-text-representation-v1 D31): the checker
     // declares it `String`, and it lives in the frame's keep like one written so.
     let literal = match value {
         Expr::LitStr { .. } => true,
@@ -2645,7 +2645,7 @@ fn text_operand(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
     }
 }
 
-// **Whether a `clone` here is a copy of text** (ADR-282 D9), which is text of
+// **Whether a `clone` here is a copy of text** (ADR-text-representation-v1 D9), which is text of
 // its own and points into nothing: a literal, a name whose type was written
 // as text or that holds text with no type written, and a trimmed text or a
 // copy of one. Anything else is the list's answer, which keeps more.
@@ -2765,7 +2765,7 @@ fn formats(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool
 }
 
 // **Whether an expression is a number or a `bool`** (#865), so its `to_string`
-// is the text form of ADR-282 D3 and a buffer of its own: a literal, a
+// is the text form of ADR-text-representation-v1 D3 and a buffer of its own: a literal, a
 // comparison or arithmetic, a `+` with a number on a side, a `len`, and a call
 // of a function that declares a number as its result. What may be text (a
 // field, a method call, a call of a generic) is #851's question and is not one.
@@ -2831,7 +2831,7 @@ fn formats_local(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 // bound to one, or its copy, or an `if` (with an `else`), a `match` or a block
 // each of whose tails is one (#1602): `let h = if c { guard } else { guard }`
 // moves `guard`, as `let h = guard` does. A tail the text tiers took as a
-// view of its name (`ask.viewed`, a name still read after its choice, ADR-282
+// view of its name (`ask.viewed`, a name still read after its choice, ADR-text-representation-v1
 // D13, #712) is no move but a view, which the keep must hold (#1658).
 fn is_the_buffer(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
     return match expr {
@@ -3860,7 +3860,7 @@ fn call_origins(func: ref Expr, args: ref Vec[Expr], ask: ref BufferAsk, holes_o
         if ask.own.functions.contains_key(named) {
             let contract = ask.own.functions[named] ?? return by_args
             owned = answered_by(contract, named, args, ask, out, walk)
-            // **A view of static text points into no argument** (ADR-282
+            // **A view of static text points into no argument** (ADR-text-representation-v1
             // D29): what such a call hands back is the program's own text.
             if a_static_view_result(contract) {
                 return out
@@ -4073,7 +4073,7 @@ fn a_result_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
 
 /// A struct or enum of this unit that holds a view, by its ledger name - or
 /// one of a package this unit uses, whose ledger says a field of it is a
-/// view (ADR-282 D23): `tags::tag(f"app")` hands back a `Tag` viewing it.
+/// view (ADR-text-representation-v1 D23): `tags::tag(f"app")` hands back a `Tag` viewing it.
 fn a_struct_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
     return match result {
         Ty::Named { name, .. } => ask.context.borrowing.contains(name) || ask.context.borrowing.contains(last_segment(name)) || a_library_struct_of_views(name, ask),
@@ -4170,7 +4170,7 @@ fn buffers_view_call(arg: ref Expr, ask: ref BufferAsk, unaliased: fn(ref String
 
 /// Whether a function of this program hands back a view that holds no
 /// buffer: its result is a view and its signature lends none to it - the view
-/// of static text only literals flow into (ADR-282 D29; `function_views`).
+/// of static text only literals flow into (ADR-text-representation-v1 D29; `function_views`).
 fn a_static_view_result(contract: ref FnContract) -> bool {
     if takes_a_keep(contract) {
         return false
@@ -4755,7 +4755,7 @@ fn untethered_owned_text(ty: ref Type, ask: ref BufferAsk) -> bool {
     return last_segment(ask.names.resolve(ty.name)) == "String"
 }
 
-// A text view: `String` the tier pass made a view (ADR-282).
+// A text view: `String` the tier pass made a view (ADR-text-representation-v1).
 fn untethered_text_view(ty: ref Type, ask: ref BufferAsk) -> bool {
     if !ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable {
         return false

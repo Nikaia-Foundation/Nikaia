@@ -234,7 +234,7 @@ fn mapped_as_bytes(found: ref Ty, want: ref Ty) -> bool sync {
     }
 }
 
-/// A view of text, present or absent, going into a `String?` (ADR-282 D12).
+/// A view of text, present or absent, going into a `String?` (ADR-text-representation-v1 D12).
 fn views_into_nullable_text(found: ref Ty, want: ref Ty) -> bool sync {
     let present: ref Ty = match found {
         Ty::Nullable(held) => held,

@@ -493,7 +493,7 @@ pub enum Expr {
     /// reason `LitChar` is.
     ///
     /// **Whether it stays a view of static text or becomes text of its own**
-    /// ([ADR-282](../../../docs/specification/adr/adr-282.md) D4) is decided by
+    /// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D4) is decided by
     /// its *use*, the use is the checker's and the lowering is the emitter's,
     /// and one statement may hold both kinds: the answer travels under the
     /// node's id, as `ListLit`'s does.
@@ -1006,14 +1006,14 @@ pub struct Type {
     /// has nowhere to put.
     pub is_slice: bool,
     /// **Text that is a view or text of its own, decided per value**
-    /// ([ADR-282](../../../docs/specification/adr/adr-282.md) D14). Never
+    /// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D14). Never
     /// written: set by [`crate::text_tiers`] on a `String` field or result
     /// that both kinds of text flow into, which is then also `is_view`. Below
     /// it is `nikaia_std::either_text::EitherText`, which borrows a view and
     /// owns what it was handed, so neither kind pays for the other.
     pub either: bool,
     /// **A view of the program's own static text**
-    /// ([ADR-282](../../../docs/specification/adr/adr-282.md) D29). Never
+    /// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D29). Never
     /// written: set by [`crate::text_tiers`] on a `String` position only
     /// literals (and views of them) flow into, which is then also `is_view`.
     /// Below it is `&'static str`: it borrows no buffer, so it carries no

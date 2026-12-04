@@ -309,7 +309,7 @@ fn emit_arg_is_null(arg: ref Expr) -> bool {
     }
 }
 
-/// A text literal that is a view as it stands (ADR-282 D5).
+/// A text literal that is a view as it stands (ADR-text-representation-v1 D5).
 fn emit_arg_is_text_literal(arg: ref Expr) -> bool {
     return match arg {
         Expr::LitStr { .. } => true,
@@ -403,7 +403,7 @@ impl EmitState {
 
     /// Whether this unit's function `callee` only reads its parameter `i`,
     /// which is then lowered a `&str` (`Option<&str>`) below whatever text
-    /// flows in (ADR-282 D5, D11): a view is lent as it is, not wrapped (#598).
+    /// flows in (ADR-text-representation-v1 D5, D11): a view is lent as it is, not wrapped (#598).
     fn emit_arg_only_read(ref self, world: ref EmitWorld, callee: ref String, method_callee: ref String?, i: i64) -> bool {
         let contract = self.own_contracts.functions.get(method_callee?.clone() ?? callee.clone()) ?? return false
         let signature = contract.signature?.clone() ?? return false
@@ -870,7 +870,7 @@ impl EmitState {
         let count = wants_a_size && !only_literals(arg)
         // **The caller writes no `&`** (ADR-094 D1): where the callee reads this
         // argument rather than keeping it, the reference is the compiler's. A
-        // literal is a view already (ADR-282 D5). Text made a file's name for
+        // literal is a view already (ADR-text-representation-v1 D5). Text made a file's name for
         // the call (ADR-319 D2, #1195) is lent as made, `&PathBuf::from(..)`,
         // and made of a lent place, which the call only reads.
         let lent_path = self.facts.lent_args.contains(node) && emit_arg_made_a_path(self.facts.nullable_args, node)
@@ -909,7 +909,7 @@ impl EmitState {
             }
         }
         // **Into a parameter both kinds of text flow into, each argument goes as
-        // it is** (ADR-282 D2): a view borrowed, text of its own moved in.
+        // it is** (ADR-text-representation-v1 D2): a view borrowed, text of its own moved in.
         let either = !lend && !change && !emit_arg_is_null(arg) && self.either_param(world, callee, i) && !self.emit_arg_only_read(world, callee, method_callee, i) && !self.facts.mixed_choices.contains(node_key(arg))
         // **A plain value lent to a `T?` the callee reads as `&Option<T>`**
         // (#1080) is lent in an option made for the call: `&Some(name.clone())`,

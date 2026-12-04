@@ -250,7 +250,7 @@ impl Parsing {
             })
             .collect();
         // **Each package's text tiers, once all its files are parsed**
-        // ([ADR-282](../../../docs/specification/adr/adr-282.md) D17, #956).
+        // ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D17, #956).
         for range in groups(&units) {
             let mut files: Vec<&mut Parsed> = units[range]
                 .iter_mut()
@@ -1328,7 +1328,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     let mut parsed = parser::parse_unrefined(&text)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     // Against the published fields of the program's own files, as the entry
-    // was without its tests (ADR-282 D17, #956).
+    // was without its tests (ADR-text-representation-v1 D17, #956).
     {
         let mut read: Vec<&Parsed> = own[1..].iter().map(|&at| &units[at].parsed).collect();
         read.push(&parsed);

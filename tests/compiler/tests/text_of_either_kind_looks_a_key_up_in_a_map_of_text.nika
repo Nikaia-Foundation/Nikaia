@@ -1,5 +1,5 @@
 // Text of either kind - its own here, a view of another text there - looks a
-// key up in a map keyed by text of its own (ADR-282 D14).
+// key up in a map keyed by text of its own (ADR-text-representation-v1 D14).
 use std::collections
 
 fn look(inner: String, named: ref collections::BTreeMap[String, i64], hashed: ref collections::HashMap[String, i64]) -> String {

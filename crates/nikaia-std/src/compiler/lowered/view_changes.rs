@@ -1092,7 +1092,7 @@ pub(crate) fn vc_refuse_given_cut(root: &str, name: &str, at: &Span, views: &[Vc
         None => { },
         Some(used) => { labels.push(vc_label(used.clone(), &viewer, format!("`{}` is read here", viewer), false)); },
     }
-    let notes: Vec<String> = vec![format!("A cut that is changed takes the buffer of the text it is cut from and cuts it down in place (ADR-text-reuse-1 D2), which `{}` still points into.", viewer)];
+    let notes: Vec<String> = vec![format!("A cut that is changed takes the buffer of the text it is cut from and cuts it down in place (ADR-text-representation-v1 D32), which `{}` still points into.", viewer)];
     let help = format!("Read `{}` before `{}` is cut, or make `{}` a copy: add `.clone()` after the cut.", viewer, name, name); #[allow(clippy::redundant_locals)] let notes = notes;
     walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets the text of `{}`, but `{}` still reads it afterwards.", name, root, viewer), notes, help: Some(help), warning: false, labels });
 }

@@ -208,7 +208,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
   in `crates/nikaia/src` and `tests/it`: `grep` for them before the bootstrap
   (v18b).
 * `let c: ref Array[T] = v` (or `= x.field`) of a `Vec` local moves it (NK2105 on the next use); only an index or piece (`v[1..]`, `v[0]`) lends. (issue-1270)
-* A by-value parameter handed back is marked `=x` (owned text, no refusal, ADR-282 D12) in a free function, but `!x` (NK2302) in an `impl` of a trait whose result writes `from`, because the contract follows the trait. (issue-1280)
+* A by-value parameter handed back is marked `=x` (owned text, no refusal, ADR-text-representation-v1 D12) in a free function, but `!x` (NK2302) in an `impl` of a trait whose result writes `from`, because the contract follows the trait. (issue-1280)
 * In that `impl` case the checker also gives NK1104 with the help "write `ref`"; following it leaves only NK2302, and `it` test `views_handed_back::following_nk1104s_help_is_a_program` checks that help word for word. (issue-1280)
 * `unviewed_type` of the text view must give owned `String`, not `str`, or `.cloned().collect()` comes out as `Vec[str]`. (issue-1388)
 * The views pass marks a by-value parameter `!` (NK2302) only when its type is not textless (`rsrc_textless`); a struct of only numbers gets no NK2302, so a checker refusal of it must stay. (issue-1386)
@@ -217,18 +217,18 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * Under views-3, NK1131 fires only on bodies that mix a view path with an owned path, on `for`-binding roots and on `mut`-parameter roots; `from` gives NK1104 on all three, so a help must not offer it. (issue-1403)
 * A nullable result written `from self` is still NK1131, and `-> ref U?` on a method is NK1343. (issue-1403)
 * A check run over `value_leaves` (or the `block_tail` leaves of a choice: a function's or a lambda's last value) after the arms are checked must not re-type a leaf with `check_core_expr` unless its root is a parameter (`a_place_of_a_lent_parameter`), or names a `match` pattern bound give NK1117 in `ast.nika` during `lower-std` (`comptime_tree.nika`, `emit_reach.nika`). (issue-1425, #1911)
-* A `pub fn` with a mixed `String` result keeps it owned (ADR-282 D22), so a borrowed-field arm needs the per-arm NK1131; probe both the tail form and the `return if` form. (issue-1425)
+* A `pub fn` with a mixed `String` result keeps it owned (ADR-text-representation-v1 D22), so a borrowed-field arm needs the per-arm NK1131; probe both the tail form and the `return if` form. (issue-1425)
 * `CheckFacts.method_callees` holds the ledger key of **every** described method call, `std`'s too (`Bytes::text`, `str::trim`, `net::Connection::read(within)`), filled in `check_core_call_on_described`, not only the user's own methods its comment's `Holder::put` suggests; `!method_callees.contains_key(on_node)` therefore excludes `std` calls as well. Tell a user method from a `std` one by the key's type part (`starts_with("str::")`, `== "Bytes::text"`, as `emit_core_calls.nika` does) or by `std_receivers`. (issue-1870, #1900)
 * The tether's keep plan (`tools/buffers.nika`, `is_a_buffer` in `tether.nika`) treats only text and bytes as buffers, so a view of a list or struct local handed back is NK2304 (ADR-tether-v1 D9), never NK2303, which is not a refusal. (issue-1155)
 * A `let` over a field of a `ref` parameter (`let k = index.keys`) is NK2106 by design; read the field in place at each use. (issue-1279)
-* A rustc "temporary dropped while borrowed" or "mismatched types" on text usually comes from the text-tier pass (`text_tiers.nika`, ADR-282), not the keep code: lower the probe and check whether a `Vec[String]` became `Vec<&str>`. (issue-1287)
-* `.to_string()` of text is emitted as the bare receiver (`text_as_is`, ADR-282 D8); copying text out of a view is `.clone()`, and a kept view of a temporary is NK1102 by design. (issue-1287)
+* A rustc "temporary dropped while borrowed" or "mismatched types" on text usually comes from the text-tier pass (`text_tiers.nika`, ADR-text-representation-v1), not the keep code: lower the probe and check whether a `Vec[String]` became `Vec<&str>`. (issue-1287)
+* `.to_string()` of text is emitted as the bare receiver (`text_as_is`, ADR-text-representation-v1 D8); copying text out of a view is `.clone()`, and a kept view of a temporary is NK1102 by design. (issue-1287)
 * Typing a path expression `T::X` (variant, method value, `T::fields`, integer limits) is in `check_core_expr_path` in `tools/check_core_expr.nika`. (issue-1294)
 * Nikaia's integer types are only `int`, `i32`, `i64`, `u8`, `u32` and `u64` (Part I 2.2); `integer_named` in `check_names.nika` tests for the fixed widths, and `int` is rewritten to `i64` only in emitted types (`emit_core_types.nika`), not in paths. (issue-1294)
 * A `from` fix for text must also be probed with a struct type: the trait lowers only text `from` as a view, so a fix in `keeps.nika` breaks the struct case. (issue-1250)
 * A text `+` is a `Binary` node that the emitter recognises by `facts.concatenations.contains(span.start as i64)`, using the operator span, not `node_key`. (issue-1251)
 * A `let` bound by `x ?? null` used to lose `x`'s `ref` (it was typed as the `null`); if a `&` appears in front of a `match` in the lowered code, check the checker's result type of the `??` first (`check_core_ops.nika`). (issue-1340)
-* a view of a lent parameter handed to an owning `String` result is a refusal with a `.clone()` hint by ADR-282 D8 and ADR-views-v4 D12/D14, whatever an issue's expected output says. (issue-1263)
+* a view of a lent parameter handed to an owning `String` result is a refusal with a `.clone()` hint by ADR-text-representation-v1 D8 and ADR-views-v4 D12/D14, whatever an issue's expected output says. (issue-1263)
 * A text view in the checker's `Ty` is `Named { name: "str", view: true }` (printed as `ref String`), and `is_a_view_of_a_string` misses it; match `TEXT_VIEW` too. (issue-1264)
 * A refusal of a view handed back where `String` is wanted must exempt static text: ask `text_literal(world, a_string_type(), value, true)`, or `"x"` is refused too. (issue-1264)
 * A `let x: Array[T]` (no length) is made a view by `lv_let_views` in `text_tiers.nika`, like fields (`sf_slice_fields`) and results (`hb_fn`); extend those passes rather than the checker. (issue-1270)
@@ -349,7 +349,7 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * After a `.nika` change, the cycle's first `lower-std` must run with the before binary (`$NIKAIA_OLD`); `target/fast/nikaia` still holds the logic of the previous attempt. (issue-1209)
 * `NIKAIA_LOWER_CACHE_SALT=<fresh>` plus `lower-std --sysroot <copy>` gives an uncached reference run to `diff -r` against for byte-identity, without touching the shared cache. (issue-1277)
 * Whether HEAD lowers a file as committed is shown by that uncached run on a `git archive HEAD | tar -x -C $S/head` copy, diffing the copy's `lowered/` against `git show HEAD:...`; a plain `git diff` of the shared `lowered/` also shows the files other agents lowered mid-run (`bounds_rules.rs`, `bounds_walk.rs` in #1763's run). A `Found:` from such a run names HEAD's subject and sha and the binary's, so the next run can bisect once the tree moves on. (issue-1763, #1793)
-* `nikaia check` on a single `crates/nikaia-std/src/compiler/*.nika` fails with NK1135 for imported types (`Span`); only the `lower-std` cycle checks a tool file. Its first step needs no build: after each edit of a tools file run `$NIKAIA_OLD lower-std` alone (seconds to a minute, one file re-lowered), and fix what it refuses before the 5-minute build (`let mut v = ""` later given a `String` is NK1105 by ADR-282; start it as `String()`). (issue-1289, #1764)
+* `nikaia check` on a single `crates/nikaia-std/src/compiler/*.nika` fails with NK1135 for imported types (`Span`); only the `lower-std` cycle checks a tool file. Its first step needs no build: after each edit of a tools file run `$NIKAIA_OLD lower-std` alone (seconds to a minute, one file re-lowered), and fix what it refuses before the 5-minute build (`let mut v = ""` later given a `String` is NK1105 by ADR-text-representation-v1; start it as `String()`). (issue-1289, #1764)
 * The cycle's first `lower-std` with `$NIKAIA_OLD` can fail on files nobody changed; the new binary's `lower-std` is the one that counts, and that failure goes in the report. (issue-1228)
 * When the before binary's `lower-std` fails on files nobody changed, put HEAD's version of your own `.rs` files back, build, lower, then restore them and build again. (issue-1350)
 * A checker change that makes a tools file fail to check must be lowered with the old binary first (`$OLD lower-std`), or the change never reaches `lowered/`. (issue-1388)
@@ -404,7 +404,7 @@ Paths: `grammar`, `parser`
   in both (y10). A guard: `bind_grammar_pattern` (#1032) and the
   `Pattern::Guard` arm of `emit_pattern.nika` (#1033); probe it alone (y2c).
 * **`peek`, `not`, a cut, a guard and `fail` cannot be bound.** A published
-  field may not hold both a view and owned text (ADR-282 D22). `nikaia fmt` can
+  field may not hold both a view and owned text (ADR-text-representation-v1 D22). `nikaia fmt` can
   break a rule line holding `if(cond, "label")` (#1015): check it still parses.
 * **Open grammar defects** (`ready`; never written around): #1001 branches of
   different types reach rustc; #1002 `hex_digit` undefined; #1004 a temporary
@@ -721,8 +721,8 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
 * [design: ADR-382 D6] no `if let`: `x ?? default`, `match`, or `starts_with`
   then `strip_prefix(..) ?? ""`;
 * [design: ADR-094 D4, ADR-231] no `*x`; loop variables over a `ref Vec` are values;
-* [design: Part I 2.5, ADR-282] `.to_owned()` is `NK1189`: write `.clone()`;
-* [design: ADR-282 D2; transition #654] text is `String`; never `ref` on a
+* [design: Part I 2.5, ADR-text-representation-v1] `.to_owned()` is `NK1189`: write `.clone()`;
+* [design: ADR-text-representation-v1 D2; transition #654] text is `String`; never `ref` on a
   number, `bool` or a data-less enum (`NK1257`). Until #654 step 0, `ref
   String` only in: a field; a type argument; an option after `;`; a function's
   or rule's result; a parameter the result points into; a parameter used as a
@@ -763,7 +763,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
 
 Paths: `host.rs`, `host trait`, `lowered/`, `crates/nikaia/src/`
 
-* `String` is `&str` where a view suffices and `String` where owned (ADR-282
+* `String` is `&str` where a view suffices and `String` where owned (ADR-text-representation-v1
   D2), `ref T` is `&T`, `String?` is `Option<String>`. Most Rust errors after a
   move are `&` against owned. Check that `Display` equals `Ty::text()` before
   replacing `{ty}`.

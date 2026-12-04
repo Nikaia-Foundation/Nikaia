@@ -1,5 +1,5 @@
 // A declared set or list only literals flow into, compared with one holding
-// text of its own, is text of its own inside (ADR-282 D29, D13): both sides
+// text of its own, is text of its own inside (ADR-text-representation-v1 D29, D13): both sides
 // of `==` are one Rust type. Before the fix rustc refused it, NK1343.
 use std::collections
 

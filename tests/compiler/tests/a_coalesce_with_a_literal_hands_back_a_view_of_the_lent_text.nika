@@ -1,5 +1,5 @@
 // `return name ?? "none"` on a lent parameter keeps nothing: the literal
-// side is static text (ADR-282 D29), the other a view of `name` (#1254).
+// side is static text (ADR-text-representation-v1 D29), the other a view of `name` (#1254).
 fn stored(keep s: String) -> Vec[String] {
     return [s]
 }

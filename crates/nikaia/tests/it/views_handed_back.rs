@@ -92,7 +92,7 @@ fn tethers_names_the_keep() {
 /// **Step 5**: `NK1104`'s help is the way out, and following it is a program
 /// (that it runs is `tests/language/src/views_handed_back.nika`). The text is
 /// a local's: a `String` parameter the result points into is lent, and
-/// handing it back is already a program (ADR-282 D5, #654).
+/// handing it back is already a program (ADR-text-representation-v1 D5, #654).
 #[test]
 fn following_nk1104s_help_is_a_program() {
     let refused = "\

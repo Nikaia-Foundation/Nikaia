@@ -328,7 +328,7 @@ pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Ty
     if ty.is_nullable { written = "String?"; }
     let mut help = format!("Write `{}` without `ref`.", written);
     if position == "`let`" { help = format!("Write `{}` without `ref` where the value is text of its own, and leave the type out where it is a view.", written); }
-    out.push(Finding { code: String::from("NK1261"), span: span.clone(), message: format!("`ref` is redundant here: a {} written `ref {}` says what `{}` already says.", position, written, written), notes: vec![String::from("Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-282 D2). Only an `extern \"C\"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.")], help: Some(help), warning: true, labels: declared_label(at, word, &format!("written `ref {}`", written)) });
+    out.push(Finding { code: String::from("NK1261"), span: span.clone(), message: format!("`ref` is redundant here: a {} written `ref {}` says what `{}` already says.", position, written, written), notes: vec![String::from("Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v1 D2). Only an `extern \"C\"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.")], help: Some(help), warning: true, labels: declared_label(at, word, &format!("written `ref {}`", written)) });
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,5 +1,5 @@
 // A `let` over an `if` or a `match` whose arms are a field read through a
-// `ref` parameter and literals is a view of it (ADR-282 D13, #744); an arm of
+// `ref` parameter and literals is a view of it (ADR-text-representation-v1 D13, #744); an arm of
 // text of its own beside them makes it mixed.
 struct Holder { name: String }
 

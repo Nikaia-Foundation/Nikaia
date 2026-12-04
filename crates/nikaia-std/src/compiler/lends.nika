@@ -296,7 +296,7 @@ fn option_at(contract: ref FnContract, name: ref String) -> i64? {
     return null
 }
 
-/// **An option is lent as a parameter is** (ADR-282 D2, D5): a `String`
+/// **An option is lent as a parameter is** (ADR-text-representation-v1 D2, D5): a `String`
 /// option that the body does not keep is a view below, as one written
 /// `ref String` is. One answer for the declaration, the call and the
 /// checker. **A `String?` one too** (#1729), as a `T?` parameter the body

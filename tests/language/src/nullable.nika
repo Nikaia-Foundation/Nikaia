@@ -661,7 +661,7 @@ fn nullable_pick_name(user: ref NullablePerson?, who: ref String) -> i64 {
 }
 
 // `.to_string()` of text is the text itself, so it is no copy beside `??`
-// (ADR-282 D8, Part I 2.3): the literal and the view both join the view on
+// (ADR-text-representation-v1 D8, Part I 2.3): the literal and the view both join the view on
 // the left, and both run.
 test "the text form of text beside a view is the text itself" {
     let user: NullablePerson? = NullablePerson { name: "Ada" }

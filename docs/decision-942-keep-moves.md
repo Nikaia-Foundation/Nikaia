@@ -73,7 +73,7 @@ below, counting owners, copying, or refusing. Which one is the decision.
 | ADR-tether-v1 D3 | the compiler never inserts a copy | decided; rules out an inserted `.clone()` |
 | ADR-tether-v1 D9, D10, D23 | a buffer whose views outlive its scope moves into a keep; a function whose result carries views takes the caller's keep | decided; for a *struct* result holding a view of a local, not built for this shape (fact F7) |
 | ADR-tether-v1 D14 | emitted code for held views writes no `unsafe` | decided; rules out option E as it stands |
-| ADR-282 D13-D16 | a declared `String` position is a view, owned, or `EitherText`, by what flows in; fields, tuples, lists, variant payloads are positions | decided and built (facts F5, F6) |
+| ADR-text-representation-v1 D13-D16 | a declared `String` position is a view, owned, or `EitherText`, by what flows in; fields, tuples, lists, variant payloads are positions | decided and built (facts F5, F6) |
 | ADR-001 D1 | the toolchain is stable; no `-Z` flag in any build | decided |
 | `docs/history/nightly-cost.md` §3 | `-Zpolonius=next` changed 0 of 30 verdicts at +7.11 % instructions; nightly withdrawn | measured then (older nightly) |
 
@@ -96,7 +96,7 @@ includes step 2). **All measured.**
 | F4 | `c.input.push_str(..)` while `v` lives (step 2) | `NK2305` at the change |
 | F5 | `Cursor { input: v.head }` (a view given directly) | runs: tiers make `Cursor<'a> { input: &'a str }` |
 | F5b | `E::A(v.head)`, `(v.head, 0)`, `[v.head]` | runs: `E<'a> { A(&'a str) }`, tuple and `Vec<&str>` |
-| F6 | one `Cursor` built from a view, another from `f"…"` | runs: `input: EitherText<'a>` (ADR-282 D14) |
+| F6 | one `Cursor` built from a view, another from `f"…"` | runs: `input: EitherText<'a>` (ADR-text-representation-v1 D14) |
 | F7 | `fn make() -> Cursor` building `Cursor { input: v.head }`, `v` used after, `c` returned | `NK2105` ("`v.head` was stored in `Cursor.input`"; help: `.clone()`): the tiers make the returned field owned |
 | F8 | `Cursor { input: v.head }` and later `c.input.push_str` | `NK1106` ("`Cursor` keeps its `input` … needs text of its own"; help `.clone()`) |
 | F9 | the zero-copy reorder: `let mut c = Cursor { input: text }; let v = parse(c.input); c.pos = c.pos + 1` | **`NK2305` at `c.pos = …`: a false refusal.** `v` points into `c.input`, not `c.pos`; the same shape in Rust is accepted by every setting (R9 in §6). Filed as #944 |
@@ -153,7 +153,7 @@ one count, `c.input` another.
   ADR-views-v4 D9 rejected. Swift's model.
 
 **D. Insert the copy, with a note.** rustc accepts (K1). Forbidden by
-ADR-tether-v1 D3 and ADR-282 D7 (no inserted copy). Listed for completeness.
+ADR-tether-v1 D3 and ADR-text-representation-v1 D7 (no inserted copy). Listed for completeness.
 
 **E. Unchecked stable address.** Lower `v` as an unchecked view of the heap
 buffer; moving a `String` does not move its heap bytes. rustc accepts (U1),
@@ -302,7 +302,7 @@ Polonius: neither wait for it nor depend on it.
    of the same function" (ADR-views-v4 D9), so the move is kept, not refused? (A vs B)
 2. Is a field's representation changing program-wide (view / `EitherText`)
    because a moved text flows in acceptable, as it already is for a view
-   flowing in (ADR-282 D13)?
+   flowing in (ADR-text-representation-v1 D13)?
 3. Where the field must own its text (changed in place, returned past the
    frame, handed to a keeping callee): the existing refusals (`NK1106`,
    `NK2105`), or one `NK2305` worded as D6 (hand over a copy, or build the

@@ -569,7 +569,7 @@ fn read_tools_package(
     })
     .into_iter()
     .collect::<Result<_>>()?;
-    // **The package's text tiers, once all its files are parsed** (ADR-282
+    // **The package's text tiers, once all its files are parsed** (ADR-text-representation-v1
     // D17, #956): a file reads the published fields of the others.
     let beside = {
         let read: Vec<&crate::parser::Parsed> = parsed.iter().collect();

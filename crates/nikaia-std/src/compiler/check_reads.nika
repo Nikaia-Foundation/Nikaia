@@ -423,7 +423,7 @@ impl CheckState {
         // view, a name lent either - as the `str` it holds, which such a key
         // borrows as (#659); a literal is one already. **So is text looked up
         // in a map of owned text** (#2891): the text tiers may have made its
-        // key a view or its own per value (ADR-282 D14), which the checker
+        // key a view or its own per value (ADR-text-representation-v1 D14), which the checker
         // reads as owned text (D15) and which borrows only as `str`.
         if !a_string && names_text(ty) && check_reads_keyed_by_text(on) {
             self.facts.map_keys.insert((id_of(given) as i64, false), FactKeyForm::Viewed)

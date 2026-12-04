@@ -23,7 +23,7 @@ rather than asks for - D4's model),
 [ADR-313](adr-313.md) D1 (the prelude's list),
 [ADR-184](adr-184.md) D1 and D4 (a view is spelled `ref X`; `&` left the
 language),
-[ADR-282](adr-282.md) D8 (the copy is `.clone()`) and D13 there (a declared
+[ADR-text-representation-v1](adr-text-representation-v1.md) D8 (the copy is `.clone()`) and D13 there (a declared
 `String` that receives only views becomes one, its buffer placed by D9-D13
 here),
 [ADR-218](adr-218.md) D3 (`tether::Holding`, a crate of its own),
@@ -499,7 +499,7 @@ words(f"a b {1}", v)             // the argument lives in this frame's keep
 println(v.len())
 ```
 
-`s` is only read, so it is lent (ADR-282 D5), and `w` is a view of it. A view
+`s` is only read, so it is lent (ADR-text-representation-v1 D5), and `w` is a view of it. A view
 kept in a `mut` parameter's place - an element pushed or inserted, a field
 assigned - outlives the call, as a view handed back does (D24), and points into
 the same thing: the caller's argument. The lowering gives the two parameters
@@ -515,7 +515,7 @@ handed out through a parameter's place differs from one handed back only in
 the door it leaves by.
 
 **Rejected.** Keeping `s` and storing copies in `v`: a copy the program did not
-write, on every element ([ADR-282](adr-282.md) D7). Refusing with `.clone()` as
+write, on every element ([ADR-text-representation-v1](adr-text-representation-v1.md) D7). Refusing with `.clone()` as
 the help: a refusal where the compiler knows the keep, as D24 rejects for a
 view handed back.
 

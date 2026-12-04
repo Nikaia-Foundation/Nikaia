@@ -1,5 +1,5 @@
 // A list's `first()` or `last()` with a literal behind its `??` reads the
-// element as its `get` does (ADR-282 D13, ADR-279 D12; #1731): a view of what
+// element as its `get` does (ADR-text-representation-v1 D13, ADR-279 D12; #1731): a view of what
 // the list keeps or of static text, never a copy made behind your back, so
 // the lowered program converts no found element to text of its own.
 use std::env

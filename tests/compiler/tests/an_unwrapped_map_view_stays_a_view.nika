@@ -1,6 +1,6 @@
 // #1107: an element read through a `ref` map, unwrapped by `?? return null`
 // or by a `match` binding, is the same element: a view of it, bound to a
-// `ref C` or handed back as one (ADR-282 D7, ADR-279 D8).
+// `ref C` or handed back as one (ADR-text-representation-v1 D7, ADR-279 D8).
 use std::collections
 
 struct C { n: i64 }

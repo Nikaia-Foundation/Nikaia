@@ -1,6 +1,6 @@
 // #1010: a `let mut` text literal assigned another literal, in an `if`, a
 // `match` arm or plainly, and then kept in an owned field, is one binding of
-// literals: it is declared `String` and each literal is built (ADR-282 D17).
+// literals: it is declared `String` and each literal is built (ADR-text-representation-v1 D17).
 
 enum E {
 	V(String),

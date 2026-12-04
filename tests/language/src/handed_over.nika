@@ -43,8 +43,8 @@ test "a map keyed by numbers holds text" {
 }
 
 // **A map whose keys are only ever views is a map keyed by views**
-// (ADR-282 D12): the key written `String` is a view below, so nothing is
-// copied - where this used to be refused with ADR-282's sentence asking for a
+// (ADR-text-representation-v1 D12): the key written `String` is a view below, so nothing is
+// copied - where this used to be refused with ADR-text-representation-v1's sentence asking for a
 // `.clone()`.
 fn handed_over_count(text: ref String) -> i64 {
     let mut m: collections::HashMap[String, i64] = collections::HashMap()
@@ -187,10 +187,10 @@ test "a copy of a view is text of its own" {
     assert(kept == 2)
 }
 
-// --- ADR-282: one word for a copy ---
+// --- ADR-text-representation-v1: one word for a copy ---
 
 // **A copy of text is text of its own and a copy of a slice is a list**, each
-// written below as what makes one (ADR-282 D9).
+// written below as what makes one (ADR-text-representation-v1 D9).
 fn handed_over_first(xs: ref Array[i64]) -> Vec[i64] {
     return xs.clone()
 }
@@ -210,7 +210,7 @@ test "a copy is owned whatever it copied" {
     assert(shouted == "hey!")
 }
 
-// **A literal is enough wherever text of its own is kept** (ADR-282 D3): in a
+// **A literal is enough wherever text of its own is kept** (ADR-text-representation-v1 D3): in a
 // tuple, in every link of an `else if` chain, after a `??` inside an f-string
 // hole - the places a program used to write `.to_string()` to get a `String`.
 struct HandedOverU { name: String }

@@ -1,4 +1,4 @@
-// ADR-text-reuse-1 D5 (#2514): `textDocument/inlayHint` answers each give
+// ADR-text-representation-v1 D35 (#2514): `textDocument/inlayHint` answers each give
 // and each reuse the check narrated as a hint at the end of its line, worded
 // as `--tethers` prints it: the grown cut `rest` takes the buffer of `line`,
 // and `t = t.replace(..)` works in the buffer of `t`. A range that holds

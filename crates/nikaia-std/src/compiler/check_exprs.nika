@@ -409,7 +409,7 @@ impl CheckState {
     }
 
     /// **A value assigned to a name that started as a literal and is given
-    /// views and text of its own** (ADR-282 D13, D14, #840) goes in as an
+    /// views and text of its own** (ADR-text-representation-v1 D13, D14, #840) goes in as an
     /// `EitherText`: wrapped on its own, a field read through a `ref`
     /// parameter lent. True where the name is such.
     fn mixed_text_assigned(ref mut self, world: ref CheckWorld, target: ref Expr, value: ref Expr, found: ref Ty) -> bool sync {
@@ -482,7 +482,7 @@ fn a_bare_bit_operation(side: ref Expr) -> bool {
 }
 
 /// What a view kept where text of its own is wanted says: the notes and the way
-/// out (ADR-282 D12); empty where `found` and `want` are not that pair.
+/// out (ADR-text-representation-v1 D12); empty where `found` and `want` are not that pair.
 pub struct CheckKept {
     pub notes: Vec[String],
     pub help: String,

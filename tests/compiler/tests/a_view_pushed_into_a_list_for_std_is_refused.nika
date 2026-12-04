@@ -1,6 +1,6 @@
 // A list handed whole to a `std` parameter that owns its text
 // (`process::run`'s `Vec[String]`, `List<Text>` below) is never both kinds
-// (ADR-282 D25, #2916): a view pushed into it is refused at the push with
+// (ADR-text-representation-v1 D25, #2916): a view pushed into it is refused at the push with
 // NK1102, as into any list of text of its own, not lowered as `EitherText`
 // and refused by rustc (NK1343). Two views: the element of a list of
 // literals walked out of a tuple, and a tuple's part.

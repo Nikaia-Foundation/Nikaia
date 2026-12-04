@@ -382,7 +382,7 @@ fn main() throws {
 
 /// #827: a list element past a jump is a view of it in a `let` typed
 /// `ref T`, in a chain, and as an argument to a parameter that only reads it
-/// (ADR-282 D7): `index::get(..).as_ref()`, never `*index::get(..)`, which
+/// (ADR-text-representation-v1 D7): `index::get(..).as_ref()`, never `*index::get(..)`, which
 /// moved the option out of the list (E0507). A type that copies is copied.
 #[test]
 fn a_list_element_past_a_jump_is_a_view_in_a_typed_let_and_an_argument() {

@@ -1,5 +1,5 @@
 // A literal handed to a generic parameter that another argument binds to
-// `String` is an owned `String` (ADR-282 D4, #1562).
+// `String` is an owned `String` (ADR-text-representation-v1 D4, #1562).
 use std::channel
 
 fn forward[T](tx: channel::Sender[T], x: T) {

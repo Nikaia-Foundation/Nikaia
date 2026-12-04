@@ -71,7 +71,7 @@ fn main() throws {{
 /// Measured as a class before anything was built: a field read off a borrowed
 /// subject leaks by being handed back, by being bound, and by being passed —
 /// and nowhere else. Handed back as the only text a `String` result gets, it
-/// is a view result now (ADR-282 D2, D12, #663), and beside text of its own
+/// is a view result now (ADR-text-representation-v1 D2, D12, #663), and beside text of its own
 /// it is lent into the mixed result (D13, D15, #738); so it is handed back
 /// beside text of its own from a published method here, whose result is one
 /// kind (D22).

@@ -1,5 +1,5 @@
 /// Keeps what `src/tier_beside.nika` hands it, beside text of its own
-/// (ADR-282 D29).
+/// (ADR-text-representation-v1 D29).
 struct TierBesideParams { theory: String }
 
 fn tier_beside_set(theory: String) -> String {

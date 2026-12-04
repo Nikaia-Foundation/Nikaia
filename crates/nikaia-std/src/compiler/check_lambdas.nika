@@ -318,9 +318,9 @@ impl CheckState {
     /// a function type whose result is `String` without `from` owns its text
     /// (ADR-views-v4 D12, D14), and no copy is ever put in (ADR-tether-v1 D3). A
     /// view handed back there - `.to_string()` of text is one, not a copy
-    /// (ADR-282 D8) - or a `String` the lambda captures is refused, as a
+    /// (ADR-text-representation-v1 D8) - or a `String` the lambda captures is refused, as a
     /// named function's view is where that type is wanted, with the help
-    /// `.clone()` (ADR-282 D10).
+    /// `.clone()` (ADR-text-representation-v1 D10).
     fn a_lambda_hands_back_text_it_does_not_own(ref mut self, world: ref CheckWorld, code: ref Ty, params: ref Vec[winnow_grammar::Symbol], body: ref Block, tail: ref Ty, span: ref Span) sync {
         let result: Ty = match code {
             Ty::Fn { result, .. } => result?.clone() ?? return,
@@ -345,7 +345,7 @@ impl CheckState {
     }
 
     fn a_lambda_result_of_its_own(ref mut self, world: ref CheckWorld, wanted: ref String, own: ref collections::BTreeSet[String], body: ref Block, value: ref Expr, ty: ref Ty, at: ref Span) sync {
-        // Static text there is built as text of its own (ADR-282 D4).
+        // Static text there is built as text of its own (ADR-text-representation-v1 D4).
         if lambda_a_text_view(ty) && self.text_literal(world, a_string_type(), value, true) == null {
             self.findings.push(check_refusal("NK1104", at, spoken_in(f"This lambda returns `{ty.text()}`, but `{wanted}` returns text of its own.", ty, null), ["`.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns."], "Hand back a copy with `.clone()`."))
             return
@@ -395,7 +395,7 @@ impl CheckState {
     fn a_lambda_value_is_its_types(ref mut self, world: ref CheckWorld, result: ref Ty, wanted: ref String, value: ref Expr, ty: ref Ty, at: ref Span) sync {
         let text_wanted = result == a_string_type() || lambda_a_text_view(result)
         let mut found: Ty = ty.clone()
-        // Static text is text wherever text is wanted (ADR-282 D4).
+        // Static text is text wherever text is wanted (ADR-text-representation-v1 D4).
         if a_text_literal_expr(value) {
             found = a_string_type()
         }

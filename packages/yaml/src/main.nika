@@ -30,7 +30,7 @@ pub struct Node {
 	pub anchor: String?,
 	// The tag, read through `tag()`: as written in the parsed tree (a view of
 	// the input), resolved by `load` (text of its own where a `%TAG` prefix
-	// is joined to the suffix), so it holds either kind (ADR-282 D22).
+	// is joined to the suffix), so it holds either kind (ADR-text-representation-v1 D13).
 	tag: String?,
 	// True for a flow sequence or mapping (`[a]`, `{a: b}`, the single pair
 	// `[a: b]`), false for everything else.
@@ -82,7 +82,8 @@ pub struct Entry {
 // already knows it: for a double-quoted scalar with an escape or a line break
 // its decoded text, of its own (D11); for every other scalar a view of the
 // input, `raw` again, folded on request by `text()` (D4). `value` is private
-// and read through `text()`, since it holds either kind (ADR-282 D22).
+// and read through `text()`, which folds on request; it holds either kind
+// (ADR-text-representation-v1 D13).
 pub struct Scalar {
 	pub raw: String,
 	value: String,
@@ -2433,7 +2434,8 @@ fn kind_of(n: ref Node) -> String sync {
 
 // A scalar's value: for a double-quoted one what the grammar decoded (D11);
 // line folding (YAML 1.2.2 6.5) and `''` of a plain or a single-quoted one,
-// computed on request. Published, it is text of its own (ADR-282 D22).
+// computed on request. Both kinds flow into the result, so it is mixed
+// (ADR-text-representation-v1 D22; built by #3162, until then a copy).
 pub fn text(s: ref Scalar) -> String sync {
 	return match s.style {
 		Style::Plain => fold(s.raw, false)
@@ -2895,8 +2897,8 @@ fn folds(raw: String, single: bool) -> bool sync {
 // walks the bytes in place (ADR-320 D6) and copies the runs between them at
 // text positions (`push_between`); a scalar with nothing to fold is its raw
 // text, copied in one: its one published caller, `text()`, hands back text of
-// its own (ADR-282 D22), and a view handed back here would be copied there
-// through `EitherText` at more cost (#2417). `value_text` asks `folds` first.
+// its own until its mixed result is built (ADR-text-representation-v1 D22, #3162),
+// and a view handed back here would be copied there at more cost (#2417). `value_text` asks `folds` first.
 fn fold(raw: String, single: bool) -> String sync {
 	let bs = raw.bytes
 	let n = bs.len() as i64

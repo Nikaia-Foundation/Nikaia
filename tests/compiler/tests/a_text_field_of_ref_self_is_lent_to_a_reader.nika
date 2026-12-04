@@ -1,5 +1,5 @@
 // A text field of `ref self` handed to a function that only reads it is lent,
-// not given away (ADR-282 D2, ADR-094 D2, #936): `std`'s `starts_with` and a
+// not given away (ADR-text-representation-v1 D2, ADR-094 D2, #936): `std`'s `starts_with` and a
 // function of the program's own.
 struct S {
     pub p: String,

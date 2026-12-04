@@ -82,7 +82,7 @@ fn item_fn_takes_either(view: ref ParsedView, name: winnow_grammar::Symbol?, arg
 }
 
 /// Whether the parameter `at` of the function `key` (`Type::name` or `name`) is
-/// text both kinds of which flow into (ADR-282 D14).
+/// text both kinds of which flow into (ADR-text-representation-v1 D14).
 fn either_param(view: ref ParsedView, key: ref String, at: i64) -> bool {
     let parts: Vec[ref String] = key.split("::").collect()
     let own = parts[parts.len() - 1].clone()
@@ -120,7 +120,7 @@ fn item_impl_takes_either(view: ref ParsedView, t: ref Type, methods: ref Vec[Sp
     return false
 }
 
-/// Whether a struct's field is text both kinds of which flow into (ADR-282 D14).
+/// Whether a struct's field is text both kinds of which flow into (ADR-text-representation-v1 D14).
 fn either_field(view: ref ParsedView, owner: ref String, field: ref String) -> bool {
     let owner = item_last_segment(owner)
     for item in view.items {
@@ -183,7 +183,7 @@ fn imports_exactly(view: ref ParsedView, head: ref String) -> bool {
 }
 
 /// Whether the file's struct `owner` declares `field` a `String` that holds
-/// static text (ADR-282 D29): its type is the view below, and `String` in the
+/// static text (ADR-text-representation-v1 D29): its type is the view below, and `String` in the
 /// program's words.
 fn a_field_of_static_text(view: ref ParsedView, owner: ref String, field: ref String) -> bool {
     for item in view.items {

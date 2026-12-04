@@ -1,4 +1,4 @@
-// #1286, ADR-282 D14: a declared `String` that a view and text of its own both
+// #1286, ADR-text-representation-v1 D14: a declared `String` that a view and text of its own both
 // flow into (`EitherText` below) goes into a sink that takes bytes
 // (`fs::write`'s data) or a path (`fs::write`, `fs::exists`) as a `String`
 // does (before: accepted, then rustc refused `AsRef<[u8]>` and `AsRef<OsStr>`).

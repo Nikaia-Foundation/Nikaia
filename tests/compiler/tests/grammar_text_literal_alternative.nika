@@ -1,6 +1,6 @@
 // A rule `-> String` whose alternatives are a bound name and a text literal
 // (#1196): the literal is text of its own there, as a function's tail is
-// (ADR-282 D4), in either order and in a nullable rule.
+// (ADR-text-representation-v1 D4), in either order and in a nullable rule.
 
 grammar Words {
     rule WS = "" -> { }

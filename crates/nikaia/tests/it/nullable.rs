@@ -158,7 +158,7 @@ fn main() throws {
     );
     // The second line is the one that needs the wrap written: a `String`
     // standing where a `String?` is wanted. Only literals flow into it, so it
-    // holds static text (ADR-282 D29).
+    // holds static text (ADR-text-representation-v1 D29).
     assert!(rust.contains("maybe_string = Some(\"World\");"), "{rust}");
 }
 
@@ -538,7 +538,7 @@ fn main() throws {
     assert!(rust.contains("shown(b.label)"), "{rust}");
     assert!(!rust.contains("Some(b.label)"), "{rust}");
     // The field itself does need the wrap, which is the other position; only
-    // a literal flows into it, so it holds static text (ADR-282 D29).
+    // a literal flows into it, so it holds static text (ADR-text-representation-v1 D29).
     assert!(rust.contains("label: Some(\"on it\")"), "{rust}");
 }
 
@@ -1426,7 +1426,7 @@ fn main() throws {
 }
 
 /// **`.to_text()` of text is the text itself, so it is no copy beside `??`**
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D8, Part I 2.3).
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D8, Part I 2.3).
 ///
 /// `?? "nobody".to_text()` is the literal and `?? who.to_text()` of a
 /// `ref String` is the view - both join the view on the left, and both run.

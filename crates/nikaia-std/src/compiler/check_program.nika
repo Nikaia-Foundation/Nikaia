@@ -17,7 +17,7 @@ fn check_program_body[H: CheckHost](mut state: CheckState, world: ref CheckWorld
     // **The names the block grows, keeps, mixes and only reads**, asked of
     // its own body as a function's are (`check_function_fn`): a `test`
     // block `lower-std` checks before it becomes a function holds a grown
-    // literal as text of its own too (ADR-282 D31, #2229).
+    // literal as text of its own too (ADR-text-representation-v1 D31, #2229).
     let outer_grown = state.flow.grown_text.clone()
     state.flow.grown_text = check_function_grown_text(world.here, body)
     let outer_kept = state.flow.kept_names.clone()

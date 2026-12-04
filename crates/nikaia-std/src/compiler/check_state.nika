@@ -73,7 +73,7 @@ pub struct CheckLocal {
     /// value, where there is one.
     pub built: BuildValue?,
     /// **The text literal a `let` bound this name to**, for the one sentence
-    /// that has to say so (ADR-282 D25).
+    /// that has to say so (ADR-text-representation-v1 D25).
     pub literal: String?,
     /// Where the `let` stands, for a binding whose value was an **empty list**
     /// and whose element type nothing has said yet (ADR-135 D2).

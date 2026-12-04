@@ -1455,7 +1455,7 @@ impl CheckState {
         self.a_needless_clone(check_span_at(world, value, span), f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.", ["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2)."], "Delete `.clone()`.", clone_deleted(world, value, receiver))
     }
 
-    /// **A text `replace` on a `let`'s own text** (ADR-text-reuse-1 D4,
+    /// **A text `replace` on a `let`'s own text** (ADR-text-representation-v1 D34,
     /// #1589): held to the body's end, where it works in the text's buffer
     /// if no read of the name follows it. As a clone's last use is asked
     /// (`a_clone_seen`), and only of a name no view is ever taken of

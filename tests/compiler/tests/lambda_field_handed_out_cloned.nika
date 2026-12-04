@@ -1,5 +1,5 @@
 // A field handed out of a door's block or a lambda as a copy written with
-// `.clone()` builds, and a field that copies hands out as it is (ADR-282
+// `.clone()` builds, and a field that copies hands out as it is (ADR-text-representation-v1
 // D10, #1905, #1906).
 struct N { t: String, k: i64 }
 

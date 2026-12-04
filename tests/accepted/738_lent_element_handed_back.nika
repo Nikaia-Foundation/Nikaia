@@ -1,5 +1,5 @@
 // An element read out of a list a `ref` parameter lends is a view of it
-// (#738 item 1, ADR-282 D13): the result is lent, whole or beside text of
+// (#738 item 1, ADR-text-representation-v1 D13): the result is lent, whole or beside text of
 // its own, as a field read through a borrowed parameter is.
 struct Shelf { items: Vec[String] }
 fn own(s: String) -> String { s.clone() }

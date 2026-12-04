@@ -330,12 +330,12 @@ impl EmitState {
             return f"{reference}[{element}]"
         }
 
-        // Text both kinds of which flow into a position (ADR-282 D14).
+        // Text both kinds of which flow into a position (ADR-text-representation-v1 D14).
         if ty.either {
             let params = lifetimes.params()
             return f"nikaia_std::either_text::EitherText<{params}>"
         }
-        // A view of the program's own static text borrows nothing (ADR-282
+        // A view of the program's own static text borrows nothing (ADR-text-representation-v1
         // D29).
         if ty.is_view && ty.lasting && name == "String" && ty.generics.len() == 0 {
             return "&'static str"

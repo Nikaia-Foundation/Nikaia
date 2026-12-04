@@ -27,7 +27,7 @@ decisions are D12-D43; the decision on a sequence's pipeline (one loop, none
 of it allocating) is [ADR-chain-loop-v2](adr-chain-loop-v2.md) D8, with its lowering D6 there;
 [ADR-288](adr-288.md) D11 (what `std` offers is decided by the coherence of its types; stands, applied here);
 [ADR-253](adr-253.md) D2 (`a.extend(b)` joins a list to another): changed by D3 to the argument every `extend` takes;
-[ADR-282](adr-282.md) D7, D9 (a copy is the one the program writes; the compiler writes the one below);
+[ADR-text-representation-v1](adr-text-representation-v1.md) D7, D9 (a copy is the one the program writes; the compiler writes the one below);
 [ADR-080](adr-080.md) D2 (a write through the brackets is an `insert`);
 [ADR-278](adr-278.md) (`T?` is a type, `null` a word, `?.` reaches through one);
 [ADR-105](adr-105.md) D1, D2, D4 (`Seq[T]`, its words, the once-only rule
@@ -39,10 +39,10 @@ of it allocating) is [ADR-chain-loop-v2](adr-chain-loop-v2.md) D8, with its lowe
 [ADR-278](adr-278.md) D20 (`??` joins two views; an owned fallback beside a view
 is `NK1185`);
 [ADR-279](adr-279.md) D5 (what `??` does to its left side);
-[ADR-282](adr-282.md) D8 (`.clone()` is the copy, `.to_owned()` is `NK1189`);
-[ADR-282](adr-282.md) D4, D5, D25 (where a literal is
+[ADR-text-representation-v1](adr-text-representation-v1.md) D8 (`.clone()` is the copy, `.to_owned()` is `NK1189`);
+[ADR-text-representation-v1](adr-text-representation-v1.md) D4, D5, D25 (where a literal is
 built into text; a view kept needs a copy);
-[ADR-282](adr-282.md) D12, D16 (text positions and
+[ADR-text-representation-v1](adr-text-representation-v1.md) D12, D16 (text positions and
 `either_items`);
 [ADR-184](adr-184.md) D3 (`ref Array[T]`, a run somebody else keeps);
 [ADR-182](adr-182.md) D2 (a slice read carries no `*`);
@@ -188,8 +188,8 @@ sequence of owned `T` (`s.extend(xs)`, `s.extend(other)`,
 #### D4 — Joining a list that is only read copies its elements, not the list
 
 `s.extend(xs.clone())`, where `xs` is used again, is the program's copy of
-each element (ADR-282 D7); the compiler writes no list in between and lowers
-it to `s.extend(xs.iter().cloned())` (ADR-282 D9, ADR-258's third weight).
+each element (ADR-text-representation-v1 D7); the compiler writes no list in between and lowers
+it to `s.extend(xs.iter().cloned())` (ADR-text-representation-v1 D9, ADR-258's third weight).
 So the one call costs what the loop `for x in xs { s.insert(x.clone()) }`
 costs.
 
@@ -222,7 +222,7 @@ the elements one at a time, lent, as the sequence `Vec::iter()` hands back
 length is known, and every method of a sequence follows (`zip`, `map`,
 `filter`, `enumerate`, `rev`, `take`, `skip`, `fold`, `collect`). It is
 lowered to Rust's `.iter()` on `[T; N]` and on `[T]`. Refusing it on purpose,
-with `.to_vec()` first, would be a copy the program does not need (ADR-282
+with `.to_vec()` first, would be a copy the program does not need (ADR-text-representation-v1
 D7), on the type whose point is that nothing is allocated.
 
 #### D8 — A `for` lends an array as it lends a list
@@ -244,7 +244,7 @@ Why: a set is already walked by `for` (Part I 3.3), and `Vec`, arrays and both
 maps start a pipeline with `iter()`, `keys()` or `values()`; a set without it
 answers the same walk two ways (ADR-288 D11). Rejected: **no `iter`**, with a
 `for` loop and a flag for each `any`, or a copy into a `Vec` first (a copy the
-program does not need, ADR-282 D7); and **the sequence methods on the set
+program does not need, ADR-text-representation-v1 D7); and **the sequence methods on the set
 itself** (option D), which says each thing two ways, doubles the ledger per set
 kind, leaves open whether `s.filter` gives a set or a sequence, and has no
 counterpart in Rust to lower to.
@@ -263,7 +263,7 @@ program's, so it never pauses (`sync = true`).
 #### D11 — `Seq::cloned()` hands on a copy of each element
 
 `xs.iter().cloned()` is `xs.iter().map fn(x) { x.clone() }`: a sequence of
-owned `T`, each element the program's copy (ADR-282 D7), as
+owned `T`, each element the program's copy (ADR-text-representation-v1 D7), as
 `s.extend(xs.clone())` copies each element (D4). On a sequence whose elements
 are views it is a copy of each item, in the body of the chain's loop
 ([ADR-chain-loop-v2](adr-chain-loop-v2.md) D6) and Rust's `cloned()` where no
@@ -316,7 +316,7 @@ over `Option<T>`, one over `Option<&T>` where `T` copies - so a number is
 copied out, a struct stays a view, and the emitter chooses nothing. Where the
 value does not copy the fallback is a view too; an owned fallback beside a view
 is `NK1185` ([ADR-278](adr-278.md) D20), and a copy is written `.clone()`
-([ADR-282](adr-282.md) D8).
+([ADR-text-representation-v1](adr-text-representation-v1.md) D8).
 
 #### D17 — `panic(message)` exists, because it is D12's own way out.
 
@@ -447,7 +447,7 @@ a written one, with no `*` ([ADR-182](adr-182.md) D2).
 checker resolved to a `std` entry (`String::clone`, `str::clone`,
 `Vec::clone`) is written `to_owned`. A program's own `clone` is untouched.
 That `.to_owned()` is not written by a program is
-[ADR-282](adr-282.md) D8's.
+[ADR-text-representation-v1](adr-text-representation-v1.md) D8's.
 
 #### D35 — `collect()` builds a list, or what the `let`, field or result it goes into declares.
 
@@ -461,7 +461,7 @@ item, which ends the walk (#1161).
 
 #### D36 — Into a map whose key or value is mixed text, the pairs go through `either_keys`, `either_values` or `either_pairs`.
 
-As a list's items go through `either_items()` ([ADR-282](adr-282.md) D16). To
+As a list's items go through `either_items()` ([ADR-text-representation-v1](adr-text-representation-v1.md) D16). To
 decide it, the pass that decides text tiers reads what `map` makes as what its
 lambda hands back; `filter`, `rev`, `skip`, `take` and `step_by` hand on what
 they were given; a number, a truth value and `null` are no text of either kind.
@@ -472,9 +472,9 @@ they were given; a number, a truth value and `null` are no text of either kind.
 
 For a map whose keys are owned, the checker tells the emitter per key what the
 brackets do, and `index::at` is not written. **Written**, the map keeps the
-key: a text literal is built into text where it stands ([ADR-282](adr-282.md)
+key: a text literal is built into text where it stands ([ADR-text-representation-v1](adr-text-representation-v1.md)
 D2), a name is handed over (D39), a view is refused (`NK1105`) with
-[ADR-282](adr-282.md) D25's sentence. **Read**, the key is lent (`&name`,
+[ADR-text-representation-v1](adr-text-representation-v1.md) D25's sentence. **Read**, the key is lent (`&name`,
 `&(k + 1)`), or goes in as it is where it is a view already. A map keyed by
 views is unchanged.
 
@@ -483,7 +483,7 @@ views is unchanged.
 `s = "b"` and `ids[k] = "seven"` build the literal into a `String`, as a `let`,
 a field, a `return` and an argument do. `m[k] ?? "-"` over a map of text is a
 view of text (`index::Or<&str> for Option<&String>`); a place that keeps it as
-a `String` is told so in ADR-282's words. So is `m[k] ?? made()` and
+a `String` is told so in ADR-text-representation-v1's words. So is `m[k] ?? made()` and
 `m.get(k) ?? f"…"`, with text made in the fallback (#1322): the made text goes
 into a slot declared before the statement, filled only where the map holds
 nothing, as a value made beside a lent view does (#1256), and the answer is a

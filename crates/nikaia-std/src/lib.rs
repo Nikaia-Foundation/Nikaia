@@ -648,7 +648,7 @@ pub mod prelude {
     // A text's own positions and the cuts at them, `s.before(p)` (ADR-text-positions-v1).
     pub use crate::text::TextPositions as _;
     // **How a value goes into text both kinds flow into**
-    // ([ADR-282](../../../docs/specification/adr/adr-282.md) D5): the tier
+    // ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D5): the tier
     // pass writes `value.into_either()` (and `into_either_maybe`,
     // `either_items`) into the program, and a method needs its trait in scope.
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};

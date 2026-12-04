@@ -173,7 +173,7 @@ fn a_hole_takes_ids_the_file_has_not_given() {
 }
 
 /// A program the text-tier pass rewrites: a value of either kind is handed
-/// over as `value.into_either()` (ADR-282 D14).
+/// over as `value.into_either()` (ADR-text-representation-v1 D14).
 const REWRITTEN: &str = r##"use std::fs
 
 fn shout(s: String) -> String {

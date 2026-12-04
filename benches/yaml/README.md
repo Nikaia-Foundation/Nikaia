@@ -131,7 +131,8 @@ of `events.off`, checks off:
   `winnow_grammar::rt::expected` are 15 % of deep.
 * **Allocation and the UTF-8 check of slices**: `malloc` and `free` are
   about 11 % of deep. The tree and the events view the input; what copies
-  per scalar is `text()`, published and so text of its own (ADR-282 D22),
+  per scalar is `text()`, a published result still kept to one kind (its mixed
+  result, ADR-text-representation-v1 D22, is built by #3162),
   into `Event.text` (626,307 calls of `malloc` from `fold` on large). A
   mapping key's text is a view where nothing is folded (#2417; load large
   4,986 to 4,846 million); the scalar readers cut at text positions

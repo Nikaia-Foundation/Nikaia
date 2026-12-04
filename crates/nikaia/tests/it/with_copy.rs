@@ -48,7 +48,7 @@ const POINT: &str = "struct Point { x: i64, y: i64, z: i64 }\n";
 
 /// **What it lowers to is one struct expression with a base** (§3), and `..p`
 /// rather than `..p.clone()`: no copy is inserted that the program did not
-/// write ([ADR-282](../../../docs/specification/adr/adr-282.md) D7).
+/// write ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D7).
 #[test]
 fn it_lowers_to_a_functional_update_with_no_copy_inserted() {
     let rust = lower(&format!(
@@ -164,7 +164,7 @@ fn an_enum_operand_is_refused_and_the_way_out_names_match() {
 ///
 /// What `with` does not name it takes from the operand by move, and a copy
 /// this compiler inserted would be one the program did not write
-/// ([ADR-282](../../../docs/specification/adr/adr-282.md) D7). Without this the
+/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D7). Without this the
 /// emitted `Point { x: 1, ..p }` over a `&Point` is `rustc`'s *cannot move out
 /// of `*p`* — about a file nobody wrote.
 #[test]

@@ -220,7 +220,7 @@ impl CheckState {
     }
 
     /// **`NK1189`: a copy under another name than `.clone()`**
-    /// ([ADR-282](../../docs/specification/adr/adr-282.md) D8).
+    /// ([ADR-text-representation-v1](../../docs/specification/adr/adr-text-representation-v1.md) D8).
     ///
     /// `.to_owned()` is the language below's name for a copy of a view -
     /// needed there because `.clone()` of a reference copies the reference.
@@ -248,7 +248,7 @@ impl CheckState {
     }
 
     /// **`NK1301`: `.to_string()` or `.clone()` on a plain text literal**
-    /// ([ADR-282](../../docs/specification/adr/adr-282.md) D30).
+    /// ([ADR-text-representation-v1](../../docs/specification/adr/adr-text-representation-v1.md) D30).
     ///
     /// The literal is already the text wherever text is wanted; the call adds
     /// nothing. An f-string with holes and a local are not this.
@@ -267,7 +267,7 @@ impl CheckState {
         self.findings.push(check_refusal("NK1301", span, f"`.{written}()` on a text literal adds nothing.", ["A text literal is already the text wherever text is wanted."], f"Drop `.{written}()`."))
     }
 
-    /// **`NK1301`: `.to_string()` on text** (ADR-text-reuse-1 D1, #1589). A
+    /// **`NK1301`: `.to_string()` on text** (ADR-text-representation-v1 D8, #1589). A
     /// view is a `String` already (Part I 2.3), and the compiler decides
     /// whether text is a view or text of its own, so the call has no job:
     /// where a copy is meant, `.clone()` is the word. Decided by the

@@ -1,7 +1,7 @@
 // #1144: a view a match arm's name binds, put into a set the function hands
 // back as `rest.to_string()`, is bound to what the match is on (here static
 // text), as `let rest = ... ?? continue` is. A view of an element a loop
-// walks of a list made here is copied with `.clone()` (ADR-282 D8: the text
+// walks of a list made here is copied with `.clone()` (ADR-text-representation-v1 D8: the text
 // form of text is the text itself); its `.to_string()` is refused with
 // NK1102, never left to rustc (to_string_of_loop_view_refused).
 use std::collections

@@ -1,4 +1,4 @@
-// A text literal where a `String` is wanted is a `String` (ADR-282): what the
+// A text literal where a `String` is wanted is a `String` (ADR-text-representation-v1): what the
 // programs compute. What the literal is lowered to, the refusals, and the
 // callees that print what they read stay in `crates/nikaia/tests/text_literals.rs`.
 
@@ -34,7 +34,7 @@ fn text_literals_names(n: ref String) -> Vec[String] {
     return all
 }
 
-// A list a view goes into is a list of views (ADR-282): the literal beside it
+// A list a view goes into is a list of views (ADR-text-representation-v1): the literal beside it
 // is a view of static text, so nothing is constructed and nothing copied - the
 // refusal this used to be is gone.
 test "a list with a view in it is a list of views" {
@@ -71,7 +71,7 @@ fn text_literals_look(s: ref String) -> i64 {
     return s.len()
 }
 
-// An `if` or a `match` of literals is static text too (#441, ADR-282 D17),
+// An `if` or a `match` of literals is static text too (#441, ADR-text-representation-v1 D17),
 // and the rule holds in a program that writes `String` nowhere but in a
 // list's type: kept, each is declared `String`; only looked at, it stays a
 // view.

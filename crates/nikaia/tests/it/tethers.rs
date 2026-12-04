@@ -278,7 +278,7 @@ fn findings(source: &str) -> Vec<nikaia::check::Finding> {
 
 /// **A view of a buffer the body owns is tethered, not refused**, with no word
 /// written anywhere (ADR-tether-v1 D10, D4). The buffer is a copy: a literal alone
-/// would be a view of static text, which needs no tether (ADR-282 D29).
+/// would be a view of static text, which needs no tether (ADR-text-representation-v1 D29).
 #[test]
 fn a_view_of_a_buffer_the_body_owns_is_tethered() {
     let source = "struct Token { text: ref String }\n\n\

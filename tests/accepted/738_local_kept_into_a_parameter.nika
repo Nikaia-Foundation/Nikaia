@@ -1,6 +1,6 @@
 // A local handed to a parameter that keeps it in another argument's list:
 // handed over where it is not read again, and lent where the list goes no
-// further than the local (#738 item 5, ADR-282 D7, D25).
+// further than the local (#738 item 5, ADR-text-representation-v1 D7, D25).
 fn fill(a: String, mut into: Vec[String]) { into.push(a) }
 fn outer(mut v: Vec[String]) {
     let s = f"y{2}"

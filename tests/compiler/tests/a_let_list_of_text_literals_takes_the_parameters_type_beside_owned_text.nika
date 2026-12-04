@@ -1,6 +1,6 @@
 // #1501: a `let` without a type bound to a list of text literals, handed whole
 // to a `Vec[String]` parameter another caller hands text of its own, takes the
-// parameter's type (ADR-282 D3, D16): its text is built, not NK1102.
+// parameter's type (ADR-text-representation-v1 D3, D16): its text is built, not NK1102.
 struct Kept {
     v: Vec[String],
 }

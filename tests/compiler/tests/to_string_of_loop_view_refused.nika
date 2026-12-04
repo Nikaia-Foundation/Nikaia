@@ -1,5 +1,5 @@
 // #1144: a view of an element a loop walks of a list made
-// here is that view (ADR-282 D8); put where text of its own is kept, it is
+// here is that view (ADR-text-representation-v1 D8); put where text of its own is kept, it is
 // refused with NK1102, not left to rustc.
 fn make(n: i64) -> Vec[String] {
     let mut v: Vec[String] = []

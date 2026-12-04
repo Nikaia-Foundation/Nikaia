@@ -28,7 +28,7 @@ pub struct Text {
 const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8, Place>>());
 
 impl Text {
-    /// **The text form of text is the text** (ADR-282 D8): a copy, a
+    /// **The text form of text is the text** (ADR-text-representation-v1 D8): a copy, a
     /// block's own, where `ToString` would answer Rust's `String`.
     #[inline]
     #[allow(clippy::inherent_to_string_shadow_display)]
@@ -84,7 +84,7 @@ impl Text {
         self.bytes.capacity()
     }
 
-    /// **Give back the room the text does not use** (ADR-text-reuse-1 D2,
+    /// **Give back the room the text does not use** (ADR-text-representation-v1 D32,
     /// #1589): usually a `realloc` in place.
     #[inline]
     pub fn shrink_to_fit(&mut self) {
@@ -257,7 +257,7 @@ impl Text {
 
     /// **Keep only the bytes `start..end`** (on characters' boundaries), in
     /// this buffer: one move of the kept part to the front, and nothing
-    /// copied out, as [`Text::drain`] does (ADR-text-reuse-1 D2, #1589).
+    /// copied out, as [`Text::drain`] does (ADR-text-representation-v1 D32, #1589).
     #[inline]
     pub fn keep_only(&mut self, start: usize, end: usize) {
         assert!(
@@ -769,14 +769,14 @@ pub fn replacen(s: &str, from: impl Needle, to: &str, count: usize, place: Place
 }
 
 /// **`text` with every `from` replaced by `to`, in its own buffer**
-/// ([ADR-text-reuse-1](../../../../docs/specification/adr/adr-text-reuse-1.md)
-/// D4): what [`replace`] makes, where the old text is not read again.
+/// ([ADR-text-representation-v1](../../../../docs/specification/adr/adr-text-representation-v1.md)
+/// D34): what [`replace`] makes, where the old text is not read again.
 pub fn replace_in<N: Needle + Copy>(text: &mut Text, from: N, to: &str) {
     replacen_in(text, from, to, usize::MAX);
 }
 
 /// **`text` with the first `count` of `from` replaced by `to`, in its own
-/// buffer** (ADR-text-reuse-1 D4): what [`replacen`] makes, with no new
+/// buffer** (ADR-text-representation-v1 D34): what [`replacen`] makes, with no new
 /// allocation where the room suffices. A replacement not longer than the
 /// match is one pass forward and then a cut; a longer one first moves the
 /// text back by what it grows (room is reserved for that), and the same pass

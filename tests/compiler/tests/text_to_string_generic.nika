@@ -1,5 +1,5 @@
 // #1589: `.to_string()` through a bound stays the text form of a value, also
-// where the type parameter is `String` at a call (ADR-text-reuse-1 D1).
+// where the type parameter is `String` at a call (ADR-text-representation-v1 D8).
 trait Named {
     fn to_string(self) -> String
 }

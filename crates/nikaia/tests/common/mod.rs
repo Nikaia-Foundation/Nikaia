@@ -513,7 +513,7 @@ pub fn undescribed_call(receiver: &str) -> String {
 /// in the ledger because `NK1131`'s advice needed it. That is the ledger getting
 /// better and a test measuring the wrong thing, which is exactly the pair this
 /// file exists to keep apart. The sixth was `repeat`: it was `str`'s only, until
-/// [ADR-282](../../../../docs/specification/adr/adr-282.md) D18 let a `String`
+/// [ADR-text-representation-v1](../../../../docs/specification/adr/adr-text-representation-v1.md) D18 let a `String`
 /// receiver find `str`'s entries.
 pub const UNDESCRIBED_VALUE_METHOD: &str = "to_ascii_uppercase";
 

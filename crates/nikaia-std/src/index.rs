@@ -527,7 +527,7 @@ where
 }
 
 /// **Text of either kind read out of a map keyed by text of its own**
-/// (ADR-282 D14): a name both kinds of text flow into is lent to the brackets
+/// (ADR-text-representation-v1 D14): a name both kinds of text flow into is lent to the brackets
 /// as it is lent anywhere, and looked up as the `str` it holds.
 impl<V, S> Get<&crate::either_text::EitherText<'_>> for crate::hash::HashMap<String, V, S>
 where
@@ -632,7 +632,7 @@ where
 
 /// **A place of a `mut` container, lent for change** (#816): what
 /// `let mut x = m[k] ?? continue` binds - a mutable view of the entry, not a
-/// copy (ADR-282 D7). A map answers `Option<&mut V>`; a list of options
+/// copy (ADR-text-representation-v1 D7). A map answers `Option<&mut V>`; a list of options
 /// answers the `Option<&mut T>` inside the element.
 pub trait GetMut<K> {
     type Out<'a>
@@ -1022,7 +1022,7 @@ where
     target.set(key, value);
 }
 
-/// **Where a cut lies in the text it was cut from** (ADR-text-reuse-1 D2,
+/// **Where a cut lies in the text it was cut from** (ADR-text-representation-v1 D32,
 /// #1589): its first byte and the byte after its last, found by where its
 /// bytes are, so any form the cut was written in (`line[a..]`, `line.trim()`)
 /// is read the same. The borrow ends here, and the text can then be given.
@@ -1038,7 +1038,7 @@ pub fn cut_span<W: AsRef<str> + ?Sized, P: AsRef<str> + ?Sized>(
     (start, start + part.len())
 }
 
-/// **Text a changed cut is given** (ADR-text-reuse-1 D2, #1589): owned text
+/// **Text a changed cut is given** (ADR-text-representation-v1 D32, #1589): owned text
 /// gives its buffer, cut down to the span in place; a view is copied, since
 /// it is not ours to give.
 pub trait GivenText {
@@ -1084,7 +1084,7 @@ impl<T: AsRef<str> + ?Sized> GivenText for &T {
     }
 }
 
-/// **A given cut's text where it leaves** (ADR-text-reuse-1 D2, #1589):
+/// **A given cut's text where it leaves** (ADR-text-representation-v1 D32, #1589):
 /// returned, pushed or stored, text that fills less than half its buffer
 /// gives the rest back, so a short tail does not hold a long line's memory.
 #[inline]
