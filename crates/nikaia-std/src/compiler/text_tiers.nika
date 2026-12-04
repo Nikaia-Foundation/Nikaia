@@ -472,6 +472,9 @@ struct FnDecl {
     /// A method that takes `ref mut self` or `mut self`: it may change its
     /// subject.
     changes_self: bool,
+    /// Every way out of the body makes text of its own (`late_makes_its_text`):
+    /// its result views nothing it is handed.
+    makes_its_text: bool,
 }
 
 struct TextDeclared {
@@ -584,7 +587,7 @@ fn declare_rules(def: ref GrammarDef, names: ref winnow_grammar::InternerContext
     for rule in def.rules {
         let key = f"{gname}::{names.resolve(rule.name)}"
         declared.rules.insert(key.clone())
-        declared.fns.insert(key, FnDecl { params: [], changes: [], keeps: [], options: [], text_options: collections::BTreeSet(), result: rule.ret_type?.clone(), published: def.public && rule.is_entry, of_a_trait: false, changes_self: false })
+        declared.fns.insert(key, FnDecl { params: [], changes: [], keeps: [], options: [], text_options: collections::BTreeSet(), result: rule.ret_type?.clone(), published: def.public && rule.is_entry, of_a_trait: false, changes_self: false, makes_its_text: false })
     }
 }
 
@@ -617,7 +620,7 @@ fn declare_function(item: ref Item, target: String?, names: ref winnow_grammar::
             text_options.insert(names.resolve(option.name).clone())
         }
     }
-    declared.fns.insert(key, FnDecl { params: params, changes: changes, keeps: keeps, options: options, text_options: text_options, result: ret_type?.clone(), published: is_public || of_a_trait || beside_calls.contains(own), of_a_trait: of_a_trait, changes_self: changes_self })
+    declared.fns.insert(key, FnDecl { params: params, changes: changes, keeps: keeps, options: options, text_options: text_options, result: ret_type?.clone(), published: is_public || of_a_trait || beside_calls.contains(own), of_a_trait: of_a_trait, changes_self: changes_self, makes_its_text: late_makes_its_text(item, names) })
 }
 
 fn own_name(name: ref winnow_grammar::Symbol?, names: ref winnow_grammar::InternerContext) -> String {
@@ -5009,7 +5012,7 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
     let mut late = TierLate { bound: collections::BTreeMap(), frames: [], serial: 0, loops: 0, leaving: 0, leaves: [], pending: [], found: collections::BTreeSet(), args: collections::BTreeSet(), params: collections::BTreeSet(), params_from: 0, params_upto: 0, branch_args: [], branches: 0, viewing: collections::BTreeSet(), viewing_methods: collections::BTreeSet(), viewing_library: collections::BTreeMap(), variants: collections::BTreeSet(), views: collections::BTreeMap(), viewers: collections::BTreeMap(), moved: collections::BTreeMap(), changing_methods: collections::BTreeSet(), text_fields: collections::BTreeSet(), held: collections::BTreeMap(), held_moves: collections::BTreeSet(), temporaries: collections::BTreeSet(), lendable: collections::BTreeSet(), lent: collections::BTreeSet(), cuts: collections::BTreeSet(), made: collections::BTreeSet(), cut_pushes: collections::BTreeMap(), literal_parts: collections::BTreeMap(), kept_parts: collections::BTreeSet() }
     for (key, function) in declared.fns {
         let result = function.result ?? continue
-        if late_holds_text(result, declared, ask, 0) {
+        if late_holds_text(result, declared, ask, 0) && !function.makes_its_text {
             late.viewing.insert(key.clone())
         }
     }
@@ -5684,6 +5687,49 @@ fn late_single_cuts(late: ref TierLate) -> collections::BTreeSet[i64] {
         }
     }
     return out
+}
+
+/// **A function whose every way out makes text of its own views nothing it
+/// is handed** (ADR-094 D1, ADR-282 D7, #3159): `fn once(own: String, args:
+/// String) -> String { return own + args }` lends `own`, and its result is
+/// new text, so a name lent to it stays the caller's own after the call, and
+/// moved into a literal later is moved, not viewed. Only a plain `String`
+/// (or `String?`) result, no `from`, a body: each way out (`hb_ways_out`),
+/// each arm of a tail choice, is `f"…"`, a `+`, a literal, `null` or a
+/// `.clone()`.
+fn late_makes_its_text(item: ref Item, names: ref winnow_grammar::InternerContext) -> bool {
+    let (ret_type, body, is_extern, ret_from) = match item {
+        Item::Fn { ret_type, body, is_extern, ret_from, .. } => (ret_type, body, is_extern, ret_from),
+        else => return false,
+    }
+    let result = ret_type ?? return false
+    if is_extern || !ret_from.is_empty() || names.resolve(result.name) != "String" || !result.generics.is_empty() || result.is_view || result.is_slice || result.code != null {
+        return false
+    }
+    let ways = hb_ways_out(body)
+    if ways.is_empty() {
+        return false
+    }
+    for way in ways {
+        for arm in hb_text_arms(way) {
+            if !late_made_here(arm, names) {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+/// A value that is new text, or text no parameter holds.
+fn late_made_here(value: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+    return match value {
+        Expr::LitStr { .. } => true,
+        Expr::LitInterpolated { .. } => true,
+        Expr::LitNull(_) => true,
+        Expr::Binary { .. } => true,
+        Expr::MethodCall { method, args, .. } => args.is_empty() && names.resolve(method) == "clone",
+        else => false,
+    }
 }
 
 /// A `let`'s value that makes text rather than naming a place: a `for`'s
