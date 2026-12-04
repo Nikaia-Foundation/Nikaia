@@ -3576,28 +3576,78 @@ fn bounding_forget(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref Strin
 		}
 	}
 	facts.facts = kept
-	bounding_forget_axioms(walk, name)
+	bounding_rename_axioms(walk, name, false)
 }
 
-/// **An axiom that ties a number of its own to `name` holds no more once
-/// `name` changes** (#3174): `take == (n - pos).min(4)` states `take <= n -
-/// pos` of the `pos` it was read at, and every proof is handed the axioms,
-/// so past `pos += take` it said `pos + take <= n` of the new `pos` and
-/// proved a read past the end. An axiom that reads only its own name (a
-/// type's range, an element's) is about no other value and stays.
-fn bounding_forget_axioms(mut walk: BoundsWalk, name: ref String) {
-	let mut stale: Vec[String] = []
+/// **An axiom that ties a number of its own to `name` holds no more of
+/// `name` once `name` changes** (#3174): `take == (n - pos).min(4)` states
+/// `take <= n - pos` of the `pos` it was read at, and every proof is handed
+/// the axioms, so past `pos += take` it said `pos + take <= n` of the new
+/// `pos` and proved a read past the end. Each name such a fact reads that
+/// `touched` picks is renamed to a number of its own, `was#N`, the same in
+/// every axiom: the axiom then says what held of the value the name had,
+/// whatever that was. The axioms are the walk's, not a path's (they outlive
+/// a branch and `bounding_back`, #2886), so they are never rewritten to
+/// speak of a name's new value, which holds on one path only: a rename
+/// only weakens them, on every path, and what ties `was#N` to the name's
+/// new value is a fact of the path (`bounding_shift`). An axiom that reads
+/// only its own name (a type's range, an element's) is about no other
+/// value and stays. Returns the renaming.
+fn bounding_rename_axioms(
+	mut walk: BoundsWalk,
+	name: ref String,
+	exact: bool,
+) -> collections::BTreeMap[String, i64] {
+	let mut picked: collections::BTreeSet[String] = collections::BTreeSet()
 	for (key, axiom) in walk.axioms {
 		for fact in axiom {
-			if bounding_reads_other(walk, fact, key) && bounding_touches(walk, fact, name) {
-				stale.push(key.clone())
-				break
+			if !bounding_reads_other(walk, fact, key) {
+				continue
+			}
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			walk.arena.variables(fact, read)
+			for v in read {
+				let near = path_within(v, name) || bounding_in_elements(v, name)
+				if v != key && (v == name || (!exact && near)) {
+					picked.insert(v.clone())
+				}
 			}
 		}
 	}
-	for key in stale {
-		walk.axioms.remove(key)
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	if picked.is_empty() {
+		return given
 	}
+	for v in picked {
+		let (_, was) = bounding_defined(walk, "was")
+		given.insert(v.clone(), was)
+	}
+	let mut moved: Vec[(String, Vec[i64])] = []
+	for (key, axiom) in walk.axioms {
+		let mut held: Vec[i64] = []
+		let mut renamed = false
+		for fact in axiom {
+			let mut hit = false
+			for (v, _) in given {
+				if walk.arena.mentions(fact, v) {
+					hit = true
+				}
+			}
+			if hit && bounding_reads_other(walk, fact, key) {
+				renamed = true
+				held.push(walk.arena.substitute(fact, given))
+			} else {
+				held.push(fact)
+			}
+		}
+		if renamed {
+			moved.push((key.clone(), held))
+		}
+	}
+	for (key, held) in moved {
+		walk.axioms.insert(key.clone(), held.clone())
+	}
+	return given
 }
 
 /// Whether `term` reads a name besides `own`.
@@ -3699,7 +3749,7 @@ fn bounding_forget_length(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 		}
 	}
 	facts.facts = kept
-	bounding_forget_axioms(walk, length)
+	bounding_rename_axioms(walk, length, true)
 }
 
 /// **The path of a place through at most one element** (ADR-prover-walk-v1 D3,
@@ -3882,33 +3932,13 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 			fact = walk.arena.substitute(fact, given)
 		}
 	}
-	// An axiom that ties a number of its own to the name is about its old
-	// value too (#3174). One that reads only its own name, a length's or a
-	// path's range, holds of every value the name takes and stays as it is:
-	// moved, `0 <= len(xs)` would say `1 <= len(xs)` past a push.
-	let mut moved: Vec[(String, Vec[i64])] = []
-	for (key, axiom) in walk.axioms {
-		let mut reads = false
-		for fact in axiom {
-			if walk.arena.mentions(fact, name) && bounding_reads_other(walk, fact, key) {
-				reads = true
-			}
-		}
-		if reads {
-			let mut held: Vec[i64] = []
-			for fact in axiom {
-				if bounding_reads_other(walk, fact, key) {
-					held.push(walk.arena.substitute(fact, given))
-				} else {
-					held.push(fact)
-				}
-			}
-			moved.push((key.clone(), held))
-		}
-	}
-	for (key, held) in moved {
-		walk.axioms.insert(key.clone(), held.clone())
-	}
+	// What an axiom said of the old value it says of `was#N` now
+	// (`bounding_rename_axioms`, #3174); this path, and only this one,
+	// knows the name moved from it.
+	let renamed = bounding_rename_axioms(walk, name, true)
+	let was = renamed.get(name) ?? return
+	let link = walk.arena.equal(was, old)
+	bounding_push(walk, facts, link)
 }
 
 /// What holds again after a loop's body or a branch changed `changed`: a

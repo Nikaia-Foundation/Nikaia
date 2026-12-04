@@ -2074,21 +2074,46 @@ pub(crate) fn bounding_forget(walk: &mut BoundsWalk, facts: &mut BoundsFacts, na
         if !bounding_touches(&walk, fact, name) { kept.push(fact); }
     }
     facts.facts = kept;
-    bounding_forget_axioms(walk, name);
+    bounding_rename_axioms(walk, name, false);
 }
 
-pub(crate) fn bounding_forget_axioms(walk: &mut BoundsWalk, name: &str) {
-    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+pub(crate) fn bounding_rename_axioms(walk: &mut BoundsWalk, name: &str, exact: bool) -> collections::BTreeMap<String, i64> {
+    let mut picked: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (key, axiom) in walk.axioms.iter() {
         for fact in axiom.iter() {
             let fact = nikaia_std::num::value(fact);
-            if bounding_reads_other(&walk, fact, key) && bounding_touches(&walk, fact, name) {
-                stale.push(nikaia_std::block::Text::from(key.to_string()));
-                break;
+            if !bounding_reads_other(&walk, fact, key) { continue; }
+            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+            walk.arena.variables(fact, &mut read);
+            for v in read.iter() {
+                let near = path_within(v, name) || bounding_in_elements(v, name);
+                if v != key && (v == name || !exact && near) { picked.insert(nikaia_std::block::Text::from(v.to_string())); }
             }
         }
     }
-    for key in stale.iter() { walk.axioms.remove(nikaia_std::index::as_text(&key)); }
+    let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    if picked.is_empty() { return given; }
+    for v in picked.iter() {
+        let (_, was) = bounding_defined(walk, "was");
+        given.insert(nikaia_std::block::Text::from(v.to_string()), was);
+    }
+    let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for (key, axiom) in walk.axioms.iter() {
+        let mut held: Vec<i64> = vec![];
+        let mut renamed = false;
+        for fact in axiom.iter() {
+            let fact = nikaia_std::num::value(fact);
+            let mut hit = false;
+            for (v, _) in given.iter() { if walk.arena.mentions(fact, v) { hit = true; } }
+            if hit && bounding_reads_other(&walk, fact, key) {
+                renamed = true;
+                held.push(walk.arena.substitute(fact, &given));
+            } else { held.push(fact); }
+        }
+        if renamed { moved.push((nikaia_std::block::Text::from(key.to_string()), held)); }
+    }
+    for (key, held) in moved.iter() { walk.axioms.insert(nikaia_std::block::Text::from(key.to_string()), held.copy_owned()); }
+    given
 }
 
 pub(crate) fn bounding_reads_other(walk: &BoundsWalk, term: i64, own: &str) -> bool {
@@ -2155,7 +2180,7 @@ pub(crate) fn bounding_forget_length(walk: &mut BoundsWalk, facts: &mut BoundsFa
         if !walk.arena.mentions(fact, &length) { kept.push(fact); }
     }
     facts.facts = kept;
-    bounding_forget_axioms(walk, &length);
+    bounding_rename_axioms(walk, &length, true);
 }
 
 pub(crate) fn bounding_place_path(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
@@ -2267,23 +2292,10 @@ pub(crate) fn bounding_shift(walk: &mut BoundsWalk, facts: &mut BoundsFacts, nam
     let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     given.insert(nikaia_std::block::Text::from(name.to_string()), old);
     for fact in facts.facts.iter_mut() { if walk.arena.mentions(*fact, name) { *fact = walk.arena.substitute(*fact, &given); } }
-    let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    for (key, axiom) in walk.axioms.iter() {
-        let mut reads = false;
-        for fact in axiom.iter() {
-            let fact = nikaia_std::num::value(fact);
-            if walk.arena.mentions(fact, name) && bounding_reads_other(&walk, fact, key) { reads = true; }
-        }
-        if reads {
-            let mut held: Vec<i64> = vec![];
-            for fact in axiom.iter() {
-                let fact = nikaia_std::num::value(fact);
-                if bounding_reads_other(&walk, fact, key) { held.push(walk.arena.substitute(fact, &given)); } else { held.push(fact); }
-            }
-            moved.push((nikaia_std::block::Text::from(key.to_string()), held));
-        }
-    }
-    for (key, held) in moved.iter() { walk.axioms.insert(nikaia_std::block::Text::from(key.to_string()), held.copy_owned()); }
+    let renamed = bounding_rename_axioms(walk, name, true);
+    let was = match renamed.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+    let link = walk.arena.equal(was, old);
+    bounding_push(&walk, facts, link);
 }
 
 pub(crate) fn bounding_after_change(walk: &mut BoundsWalk, facts: &mut BoundsFacts, changed: &BoundsChanged) {
