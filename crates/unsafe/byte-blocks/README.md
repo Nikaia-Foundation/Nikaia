@@ -18,7 +18,7 @@ The caller is `nikaia-std`'s `bytes::ByteSet`
 block at a time and copies the last, short block into one of zeros. The width
 is the build's (`cfg`), never decided at run time: AVX2 at `x86-64-v3`, SSE2
 (and SSSE3's byte shuffle where the build has it) at x86-64's baseline, eight
-bytes a word on any other target.
+bytes a word on any other target; the lookup is NEON's `tbl` on aarch64.
 
 ## Every `unsafe`, and why it is sound
 
@@ -29,8 +29,9 @@ bytes a word on any other target.
 | `high_bits` | a call of a `#[target_feature]` function | as for `any_of`: AVX2 by the `cfg`, SSE2 as x86-64's baseline |
 | `avx2::bits` (from `avx2::high`), `sse2_high` | `_mm256_loadu_si256`, `_mm_loadu_si128` | each reads one part from `as_chunks::<32>()` or `as_chunks::<16>()` of `lanes`, exactly that part's bytes, any alignment |
 | `avx2::table`, `sse2::tables` | `_mm_loadu_si128` | reads the 16 bytes of a `&[u8; 16]`, any alignment |
-| `lookup` | a call of a `#[target_feature]` function | the `cfg` around the call says the build enables SSSE3 for every function |
+| `lookup` | a call of a `#[target_feature]` function | the `cfg` around the call says the build enables SSSE3 (x86-64) or NEON (aarch64) for every function |
 | `ssse3::lookup` | `_mm_loadu_si128`, `_mm_storeu_si128` | each reads or writes one part from `as_chunks::<16>()` or `as_chunks_mut::<16>()` of a `[u8; L]`, exactly that part's 16 bytes, any alignment |
+| `neon::lookup` | `vld1q_u8`, `vst1q_u8` | as for `ssse3::lookup`: one part of 16 bytes from `as_chunks::<16>()` or `as_chunks_mut::<16>()` of a `[u8; L]`, any alignment |
 
 ## How it is checked
 
@@ -45,4 +46,6 @@ MIRIFLAGS=-Zmiri-tree-borrows cargo +nightly miri test
 
 `scripts/check-unsafe-crates.sh` runs these for every crate under
 `crates/unsafe/`, and CI runs that script. The AVX2 path is the build's at
-`x86-64-v3`: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test`.
+`x86-64-v3`: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test`. The NEON
+lookup runs on an x86 host under Miri: `cargo +nightly miri test --target
+aarch64-unknown-linux-gnu`.
