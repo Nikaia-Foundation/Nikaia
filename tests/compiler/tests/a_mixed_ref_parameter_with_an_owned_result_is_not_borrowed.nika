@@ -1,0 +1,36 @@
+// A `ref` struct parameter holding mixed text is borrowed for the result's
+// lifetime only where the result holds mixed text too (the fix for #3179,
+// ADR-text-representation-v2 D15, ADR-views-v4 D12): a view read out of mixed
+// text is mixed, so `handed_over`, whose `Event` holds views and owned text,
+// points into what `Node` views and takes a local `Node`. Was `fn
+// handed_over<'r>(n: &'r Node<'r>) -> Vec<Event<'r>>`, a rustc "`local` does
+// not live long enough" (NK1343), as benches/lowering's `FirstEvents`.
+struct Node { raw: String, tag: String?, n: i64 }
+struct Event { value: String, tag: String?, n: i64 }
+
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { raw: w, tag: w, n: 0 })
+		out.push(Node { raw: w, tag: f"{w}!", n: 1 })
+	}
+	return out
+}
+
+fn handed_over(n: ref Node) -> Vec[Event] {
+	return [Event { value: n.raw, tag: f"<{n.tag ?? "-"}>", n: n.n }]
+}
+
+fn main() throws {
+	let input = "x y"
+	let mut all: Vec[Event] = []
+	for n in parse(input) {
+		let local = Node { raw: n.raw, tag: n.tag, n: n.n + 1 }
+		for e in handed_over(local) {
+			all.push(e)
+		}
+	}
+	for e in all {
+		println(f"{e.value} {e.tag ?? "-"} {e.n}")
+	}
+}
