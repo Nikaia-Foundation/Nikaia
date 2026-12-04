@@ -329,6 +329,7 @@ fn prover_test(mut walk: ProverWalk, body: ref Block, program: ref Program, word
     walk.state.in_test = true
     let at = ProverWhere { function: null, params: collections::BTreeSet(), no_precondition: "a test has no callers", top: true, free: false, posts: false, lambda: false, throws_out: true, public: false }
     let mut scope = ProverScope::unknown()
+    walk.state.unsigned_lists.clear()
     walk.state.mut_starts.clear()
     walk.state.mut_proved.clear()
     walk.state.mut_judge_at = -1
@@ -383,6 +384,7 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
                     }
                 }
             }
+            walk.state.unsigned_lists.clear()
             for arg in args {
                 let arg_name = words.resolve(arg.name).clone()
                 scope.locals.insert(arg_name.clone())
@@ -391,6 +393,9 @@ fn prover_function(mut walk: ProverWalk, item: ref Spanned[Item], owner: String?
                     scope.fixed.insert(arg_name.clone())
                 }
                 let ty = words.resolve(arg.ty.name)
+                if prover_unsigned_list(arg.ty, words) && !rebinds(body, arg_name, words) {
+                    walk.state.unsigned_lists.insert(arg_name.clone())
+                }
                 if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) {
                     scope.worded.insert(arg_name.clone())
                 }
@@ -1091,6 +1096,12 @@ fn prover_let(mut walk: ProverWalk, names: ref Vec[winnow_grammar::Symbol], muta
         }
     }
     if prover_let_typed(walk, ty, span, words, 1) && scope.ints.contains(name) {
+        scope.not_negative(walk.arena, name)
+    }
+    // **An element of a list of unsigned numbers is not negative** (ADR-269
+    // D9, #3160), converted to another whole number too: `chars[0] as i64`
+    // of a `Vec[u8]`, as `b as i64` of a `u8` is.
+    if scope.ints.contains(name) && prover_unsigned_element(walk, value, words) {
         scope.not_negative(walk.arena, name)
     }
     match value {
@@ -7109,6 +7120,33 @@ fn prover_a_branch(stmt: ref Stmt) -> bool {
 fn prover_symbol_text(symbol: ref winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext) -> String? {
     let present = symbol ?? return null
     return words.resolve(present).clone()
+}
+
+/// Whether `value` reads an element of a list `unsigned_lists` holds,
+/// under conversions to whole numbers or none.
+fn prover_unsigned_element(walk: ref ProverWalk, value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+    return match value {
+        Expr::Cast { expr, ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) && prover_unsigned_element(walk, expr, words),
+        Expr::Index { base, .. } => match base {
+            Expr::Variable(list, _) => walk.state.unsigned_lists.contains(words.resolve(list)),
+            else => false,
+        },
+        else => false,
+    }
+}
+
+/// Whether a parameter's type `ty` is a list of unsigned whole numbers:
+/// `Bytes`, a `Vec` or an `Array` of one.
+fn prover_unsigned_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+    let name = words.resolve(ty.name)
+    if name == "Bytes" {
+        return ty.generics.is_empty()
+    }
+    if (name == "Vec" || name == "Array") && !ty.generics.is_empty() {
+        let element = ty.generics[0]
+        return element.generics.is_empty() && is_unsigned(words.resolve(element.name))
+    }
+    return false
 }
 
 /// `prover_typed` of a `let`'s type, where a `let` written without one has

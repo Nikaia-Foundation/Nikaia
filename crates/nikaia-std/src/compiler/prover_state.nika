@@ -74,6 +74,12 @@ pub struct ProverState {
     /// **A `let` without a written type that binds a whole number**, by its
     /// statement's start, with the type the checker gave it (#1358).
     pub whole_lets: collections::BTreeMap[i64, String],
+    /// **The parameters of the function walked whose elements are unsigned
+    /// whole numbers** (ADR-269 D9, #3160): a `Vec[u8]`, an `Array[u16, N]`,
+    /// `Bytes`, each one the body never binds again. An element read of one
+    /// is not negative, and so is a conversion of it to another whole number,
+    /// which keeps the value or stops the program (Part III A.2).
+    pub unsigned_lists: collections::BTreeSet[String],
     /// **Each divisor the checker refused with `NK1118`**, by its node
     /// (#1566): its zero is that refusal's, and no `d != 0` is asked of it.
     pub zero_divisors: collections::BTreeSet[i64],
@@ -217,6 +223,7 @@ impl ProverState {
             pinned: collections::BTreeMap(),
             comptime_at: collections::BTreeMap(),
             whole_lets: collections::BTreeMap(),
+            unsigned_lists: collections::BTreeSet(),
             zero_divisors: collections::BTreeSet(),
             field_owners: collections::BTreeMap(),
             outside: ProverOutside::nothing(),

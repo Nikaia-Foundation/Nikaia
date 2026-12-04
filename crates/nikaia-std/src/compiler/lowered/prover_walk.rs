@@ -236,6 +236,7 @@ pub(crate) fn prover_test(walk: &mut ProverWalk, body: &Block, program: &Program
     walk.state.in_test = true;
     let at = ProverWhere { function: None, params: collections::BTreeSet::new(), no_precondition: Some(String::from("a test has no callers")), top: true, free: false, posts: false, lambda: false, throws_out: true, public: false };
     let mut scope = ProverScope::unknown();
+    walk.state.unsigned_lists.clear();
     walk.state.mut_starts.clear();
     walk.state.mut_proved.clear();
     walk.state.mut_judge_at = -1;
@@ -272,12 +273,14 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                     }
                 }
             }
+            walk.state.unsigned_lists.clear();
             for arg in args.iter() {
                 let arg_name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
                 scope.locals.insert(nikaia_std::block::Text::from(arg_name.to_string()));
                 scope.carry(&arg_name, Some(&nikaia_std::block::Text::from(arg_name.to_string())));
                 if !arg.mutable { scope.fixed.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 let ty = words.resolve(arg.ty.name);
+                if prover_unsigned_list(&arg.ty, words) && !rebinds(body, &arg_name, words) { walk.state.unsigned_lists.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) { scope.worded.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
                     scope.ints.insert(nikaia_std::block::Text::from(arg_name.to_string()));
@@ -790,6 +793,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         if called_summed.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(called_summed, || vec![].into())); }
     }
     if prover_let_typed(&walk, ty, &span, words, 1) && scope.ints.contains(nikaia_std::index::as_text(&name)) { scope.not_negative(&mut walk.arena, &name); }
+    if scope.ints.contains(nikaia_std::index::as_text(&name)) && prover_unsigned_element(&walk, value, words) { scope.not_negative(&mut walk.arena, &name); }
     match value {
         Expr::ListLit { items, .. } => {
             let known: Option<i64> = Some(items.len() as i64);
@@ -5067,6 +5071,27 @@ pub(crate) fn prover_a_branch(stmt: &Stmt) -> bool {
 pub(crate) fn prover_symbol_text(symbol: Option<&winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext) -> Option<String> {
     let present = match symbol { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from(words.resolve(*present).to_string()))
+}
+
+pub(crate) fn prover_unsigned_element(walk: &ProverWalk, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match value {
+        Expr::Cast { expr, ty, .. } => { let expr = nikaia_std::boxed::open(expr); ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) && prover_unsigned_element(walk, expr, words) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
+            Expr::Variable(list, _) => { let list = *list; walk.state.unsigned_lists.contains(nikaia_std::index::as_text(&(words.resolve(list)))) },
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
+pub(crate) fn prover_unsigned_list(ty: &Type, words: &winnow_grammar::InternerContext) -> bool {
+    let name = words.resolve(ty.name);
+    if name == "Bytes" { return ty.generics.is_empty(); }
+    if (name == "Vec" || name == "Array") && !ty.generics.is_empty() {
+        let element = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
+        return element.generics.is_empty() && is_unsigned(words.resolve(element.name));
+    }
+    false
 }
 
 pub(crate) fn prover_let_typed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext, asked: i64) -> bool {
