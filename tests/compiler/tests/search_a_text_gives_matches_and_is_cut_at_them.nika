@@ -1,5 +1,5 @@
 // A text is searched from a position on and from its end, cut at a match's
-// position, and replaced a counted number of times (ADR-text-positions-v1 D2, D3,
+// position, and replaced a counted number of times (ADR-text-positions-v2 D2, D3,
 // `std::search`): a one-byte needle finds what the text needle finds, a
 // search from a match's end finds the next one, a negative count replaces
 // nothing. A position is shown as the bytes before it. Moved from the

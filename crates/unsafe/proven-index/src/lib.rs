@@ -52,6 +52,43 @@ pub unsafe fn cut<T>(items: &[T], start: usize, end: usize) -> &[T] {
     unsafe { items.get_unchecked(start..end) }
 }
 
+/// The text from byte `start` up to byte `end`, `end` not included: a cut of
+/// a text at two of its own positions (ADR-text-positions-v2 D8).
+///
+/// # Safety
+///
+/// `start <= end <= text.len()`, and both are boundaries between two scalars
+/// of `text` or at either end. A debug build checks it.
+#[inline(always)]
+pub unsafe fn text_cut(text: &str, start: usize, end: usize) -> &str {
+    debug_assert!(
+        start <= end && text.is_char_boundary(start) && text.is_char_boundary(end),
+        "a proved cut of a text is not at its boundaries: {start}..{end} of {}",
+        text.len()
+    );
+    // SAFETY: the caller guarantees `start <= end <= text.len()`, both on a
+    // boundary of `text`.
+    unsafe { text.get_unchecked(start..end) }
+}
+
+/// The text from byte `start` on: a cut of a text after one of its own
+/// positions (ADR-text-positions-v2 D8).
+///
+/// # Safety
+///
+/// `start <= text.len()`, and it is a boundary between two scalars of `text`
+/// or at either end. A debug build checks it.
+#[inline(always)]
+pub unsafe fn text_from(text: &str, start: usize) -> &str {
+    debug_assert!(
+        text.is_char_boundary(start),
+        "a proved cut of a text is not at its boundaries: {start}.. of {}",
+        text.len()
+    );
+    // SAFETY: the caller guarantees `start` is a boundary of `text`.
+    unsafe { text.get_unchecked(start..) }
+}
+
 /// The `N` elements from `at`, as an array: a word read of bytes (ADR-320
 /// D12) is `u64::from_le_bytes(*array::<u8, 8>(bytes, at))`.
 ///

@@ -1,5 +1,5 @@
 fn tails(all: &mut Vec<String>, lines: &[&'static str]) {
-all.push(nikaia_std::index::shrunk({ let __cut = line.after(m.end); let __span = nikaia_std::index::cut_span(&line, __cut); nikaia_std::index::given_cut(line, __span) }));
+all.push(nikaia_std::index::shrunk({ let __cut = { let __nikaia_at = (m.end).byte(); unsafe { nikaia_std::proven::text_from(&line, __nikaia_at) } }; let __span = nikaia_std::index::cut_span(&line, __cut); nikaia_std::index::given_cut(line, __span) }));
 fn echoed<'k>(all: &mut Vec<&'k str>, lines: &[&'static str], __keep: &'k nikaia_std::tether::Keep) -> Result<(), nikaia_std::error::Thrown<io::IoError>> {
 let line = __keep.put_viewed(nikaia_std::block::Text::from(nikaia_std::concat::plus(each, "?")));
 Bonn;3?

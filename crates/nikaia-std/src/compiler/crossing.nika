@@ -30,7 +30,27 @@ comptime PASSES_THROUGH: Array[ref String, 4] = ["Vec", "Option", "Box", "VecDeq
 
 /// The scalar names that travel unchanged, plus `str` which is only ever seen
 /// behind a `&`.
-comptime PLAIN: Array[ref String, 19] = ["bool", "char", "scalar", "str", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "()"]
+comptime PLAIN: Array[ref String, 19] = [
+	"bool",
+	"char",
+	"scalar",
+	"str",
+	"i8",
+	"i16",
+	"i32",
+	"i64",
+	"i128",
+	"isize",
+	"u8",
+	"u16",
+	"u32",
+	"u64",
+	"u128",
+	"usize",
+	"f32",
+	"f64",
+	"()",
+]
 
 /// The calls that hand work to another thread, as a crate writes them.
 ///
@@ -38,28 +58,44 @@ comptime PLAIN: Array[ref String, 19] = ["bool", "char", "scalar", "str", "i8", 
 /// functions' own signatures, and a describer reading the crate cannot read
 /// theirs. A crate that imports the name is answered by its `use` table,
 /// which resolves it back to a path here.
-comptime THREAD_SINKS: Array[ref String, 15] = ["std::thread::spawn", "std::thread::Builder::spawn", "std::thread::scope", "thread::spawn", "thread::scope", "tokio::spawn", "tokio::task::spawn", "tokio::task::spawn_blocking", "tokio::task::spawn_local", "task::spawn_blocking", "rayon::spawn", "rayon::scope", "rayon::join", "async_std::task::spawn", "smol::spawn"]
+comptime THREAD_SINKS: Array[ref String, 15] = [
+	"std::thread::spawn",
+	"std::thread::Builder::spawn",
+	"std::thread::scope",
+	"thread::spawn",
+	"thread::scope",
+	"tokio::spawn",
+	"tokio::task::spawn",
+	"tokio::task::spawn_blocking",
+	"tokio::task::spawn_local",
+	"task::spawn_blocking",
+	"rayon::spawn",
+	"rayon::scope",
+	"rayon::join",
+	"async_std::task::spawn",
+	"smol::spawn",
+]
 
 /// Whether a type with these fields crosses: `MayNot` where one is made of
 /// something that never does, `May` where every one plainly does, and
 /// `Undecided` otherwise - and for a type whose fields are not known.
 pub fn crosses(fields: ref Vec[String]) -> Crosses {
-    if fields.is_empty() {
-        return Crosses::Undecided
-    }
-    for field in fields {
-        for marker in NOT_SENDABLE {
-            if field.contains(marker) {
-                return Crosses::MayNot
-            }
-        }
-    }
-    for field in fields {
-        if !plainly_sendable(field) {
-            return Crosses::Undecided
-        }
-    }
-    return Crosses::May
+	if fields.is_empty() {
+		return Crosses::Undecided
+	}
+	for field in fields {
+		for marker in NOT_SENDABLE {
+			if field.contains(marker) {
+				return Crosses::MayNot
+			}
+		}
+	}
+	for field in fields {
+		if !plainly_sendable(field) {
+			return Crosses::Undecided
+		}
+	}
+	return Crosses::May
 }
 
 /// Whether one field's type is something this can say crosses, with nothing
@@ -69,91 +105,91 @@ pub fn crosses(fields: ref Vec[String]) -> Crosses {
 /// borrowed for long enough is a lifetime question this does not have, so it
 /// is silence.
 fn plainly_sendable(written: ref String) -> bool {
-    let ty = written.trim()
-    if ty.starts_with("&") {
-        return false
-    }
-    for wrapper in PASSES_THROUGH {
-        let inner = generic_of(ty, wrapper)
-        if inner != null {
-            for part in split_top_level(inner ?? "") {
-                if !plainly_sendable(part) {
-                    return false
-                }
-            }
-            return true
-        }
-    }
-    return is_plain(ty) || ty == "String"
+	let ty = written.trim()
+	if ty.starts_with("&") {
+		return false
+	}
+	for wrapper in PASSES_THROUGH {
+		let inner = generic_of(ty, wrapper)
+		if inner != null {
+			for part in split_top_level(inner ?? "") {
+				if !plainly_sendable(part) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return is_plain(ty) || ty == "String"
 }
 
 /// Whether a Rust type name is one of the scalars that travel unchanged into
 /// the ledger's language - or `str`, only ever seen behind a `&`.
 fn is_plain(name: ref String) -> bool {
-    for plain in PLAIN {
-        if name == plain {
-            return true
-        }
-    }
-    return false
+	for plain in PLAIN {
+		if name == plain {
+			return true
+		}
+	}
+	return false
 }
 
 /// `Name<inner>` unwrapped, where the text is exactly that.
 fn generic_of(written: ref String, name: ref String) -> String? {
-    let text = written.trim()
-    if !text.starts_with(name) {
-        return null
-    }
-    let c: Vec[scalar] = text.scalars.collect()
-    let n: Vec[scalar] = name.scalars.collect()
-    let after = slice(c, n.len(), c.len())
-    let rest = after.trim_start()
-    if !rest.starts_with("<") || !rest.ends_with(">") {
-        return null
-    }
-    let r: Vec[scalar] = rest.scalars.collect()
-    return slice(r, 1, r.len() - 1)
+	let text = written.trim()
+	if !text.starts_with(name) {
+		return null
+	}
+	let c: Vec[scalar] = text.scalars.collect()
+	let n: Vec[scalar] = name.scalars.collect()
+	let after = slice(c, n.len(), c.len())
+	let rest = after.trim_start()
+	if !rest.starts_with("<") || !rest.ends_with(">") {
+		return null
+	}
+	let r: Vec[scalar] = rest.scalars.collect()
+	return slice(r, 1, r.len() - 1)
 }
 
 /// Whether a bound list names `Send` as a **word**: `Sender` and `Resend`
 /// contain the letters and are not the bound.
 fn bounds_send(text: ref String) -> bool {
-    let c: Vec[scalar] = text.scalars.collect()
-    let mut start = 0
-    for at in 0..<c.len() + 1 {
-        let ends = at == c.len() || !(c[at].is_alphanumeric() || c[at] == '_')
-        if ends {
-            if slice(c, start, at) == "Send" {
-                return true
-            }
-            start = at + 1
-        }
-    }
-    return false
+	let c: Vec[scalar] = text.scalars.collect()
+	let mut start = 0
+	for at in 0..<c.len() + 1 {
+		let ends = at == c.len() || !(c[at].is_alphanumeric() || c[at] == '_')
+		if ends {
+			if slice(c, start, at) == "Send" {
+				return true
+			}
+			start = at + 1
+		}
+	}
+	return false
 }
 
 /// `a` / `a and b` / `a, b and c`, each in backticks, with the right article
 /// in front: `one` for a single name, `many` for more.
 fn a_list(names: ref Vec[String], one: ref String, many: ref String) -> String {
-    if names.is_empty() {
-        return ""
-    }
-    let mut word = many.clone()
-    if names.len() == 1 {
-        word = one.clone()
-    }
-    let mut out = f"{word} "
-    for at in 0..<names.len() {
-        if at > 0 && at == names.len() - 1 {
-            out.push_str(" and ")
-        } else if at > 0 {
-            out.push_str(", ")
-        }
-        let name = names[at]
-        let quoted = f"`{name}`"
-        out.push_str(ref quoted)
-    }
-    return out
+	if names.is_empty() {
+		return ""
+	}
+	let mut word = many.clone()
+	if names.len() == 1 {
+		word = one.clone()
+	}
+	let mut out = f"{word} "
+	for at in 0..<names.len() {
+		if at > 0 && at == names.len() - 1 {
+			out.push_str(" and ")
+		} else if at > 0 {
+			out.push_str(", ")
+		}
+		let name = names[at]
+		let quoted = f"`{name}`"
+		out.push_str(ref quoted)
+	}
+	return out
 }
 
 /// The path from a function to the first thread sink it reaches, through the
@@ -163,86 +199,92 @@ fn a_list(names: ref Vec[String], one: ref String, many: ref String) -> String {
 /// **Breadth first**, so the path a note names is the shortest one: the
 /// quickest for a reviewer to check. A cycle ends because a function is
 /// walked once.
-fn reaches_a_thread(from: ref String, calls: ref collections::BTreeMap[String, Vec[String]]) -> Vec[String]? {
-    let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-    let mut queue: Vec[String] = [from.clone()]
-    let mut ways: Vec[Vec[String]] = [[]]
-    seen.insert(from.clone())
-    let mut next = 0
-    while next < queue.len() {
-        let at = queue[next].clone()
-        let how = ways[next].clone()
-        next += 1
-        for call in calls[at]?.clone() ?? [] {
-            if is_a_sink(call) {
-                let mut path = how.clone()
-                path.push(call.clone())
-                return path
-            }
-            let inside = the_crates_own(call, calls)
-            if inside == null {
-                continue
-            }
-            let own = inside ?? ""
-            if seen.contains(ref own) {
-                continue
-            }
-            seen.insert(own.clone())
-            let mut way = how.clone()
-            way.push(own.clone())
-            queue.push(own)
-            ways.push(way)
-        }
-    }
-    return null
+fn reaches_a_thread(
+	from: ref String,
+	calls: ref collections::BTreeMap[String, Vec[String]],
+) -> Vec[String]? {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut queue: Vec[String] = [from.clone()]
+	let mut ways: Vec[Vec[String]] = [[]]
+	seen.insert(from.clone())
+	let mut next = 0
+	while next < queue.len() {
+		let at = queue[next].clone()
+		let how = ways[next].clone()
+		next += 1
+		for call in calls[at]?.clone() ?? [] {
+			if is_a_sink(call) {
+				let mut path = how.clone()
+				path.push(call.clone())
+				return path
+			}
+			let inside = the_crates_own(call, calls)
+			if inside == null {
+				continue
+			}
+			let own = inside ?? ""
+			if seen.contains(ref own) {
+				continue
+			}
+			seen.insert(own.clone())
+			let mut way = how.clone()
+			way.push(own.clone())
+			queue.push(own)
+			ways.push(way)
+		}
+	}
+	return null
 }
 
 /// The crate's own function a call names, where exactly one answers to it:
 /// the path as written, or failing that the one function whose path **ends**
 /// with it. Two of that name is an ambiguity this cannot resolve without a
 /// scope table, and a note naming the wrong one is worse than none.
-fn the_crates_own(call: ref String, calls: ref collections::BTreeMap[String, Vec[String]]) -> String? {
-    if calls.contains_key(call) {
-        return call.clone()
-    }
-    let ending = f"::{call}"
-    let mut found: String? = null
-    for (path, _) in calls {
-        if path.ends_with(ref ending) {
-            if found != null {
-                return null
-            }
-            found = path.clone()
-        }
-    }
-    return found
+fn the_crates_own(
+	call: ref String,
+	calls: ref collections::BTreeMap[String, Vec[String]],
+) -> String? {
+	if calls.contains_key(call) {
+		return call.clone()
+	}
+	let ending = f"::{call}"
+	let mut found: String? = null
+	for (path, _) in calls {
+		if path.ends_with(ref ending) {
+			if found != null {
+				return null
+			}
+			found = path.clone()
+		}
+	}
+	return found
 }
 
 // Whether a call is one of the thread sinks.
 fn is_a_sink(call: ref String) -> bool {
-    for sink in THREAD_SINKS {
-        if call == sink {
-            return true
-        }
-    }
-    return false
+	for sink in THREAD_SINKS {
+		if call == sink {
+			return true
+		}
+	}
+	return false
 }
 
 /// **What the describer saw of the crate's promises and did not claim**
 /// (ADR-rust-boundary-1 D10): an `unsafe impl` is a promise the toolchain can see was made
 /// and cannot see is true. The lines of the note, or none where it made none.
 fn promise_lines(promises: ref Vec[String]) -> Vec[String] {
-    let mut out: Vec[String] = []
-    if promises.is_empty() {
-        return out
-    }
-    out.push("**This crate makes promises the toolchain cannot check** (ADR-rust-boundary-1 D10). A tool")
-    out.push("can see that the promise was made; it cannot see whether it is true - which is")
-    out.push("the line between a rule the toolchain enforces and one it inherits:")
-    for promise in promises {
-        out.push(f"  {promise}")
-    }
-    return out
+	let mut out: Vec[String] = []
+	if promises.is_empty() {
+		return out
+	}
+	out.push("**This crate makes promises the toolchain cannot check** (ADR-rust-boundary-1 D10). A tool")
+	out.push("can see that the promise was made; it cannot see whether it is true - which is")
+	out.push("the line between a rule the toolchain enforces and one it inherits:")
+	for promise in promises {
+		out.push(f"  {promise}")
+	}
+	return out
 }
 
 /// **What the describer saw of one function and threads, and did not claim**
@@ -250,43 +292,43 @@ fn promise_lines(promises: ref Vec[String]) -> Vec[String] {
 /// way to a thread sink through the crate's own calls. The lines of the note,
 /// ending with the question a reviewer answers, or none where it saw neither.
 fn thread_lines(name: ref String, bound: ref Vec[String], way: Vec[String]?) -> Vec[String] {
-    let mut out: Vec[String] = []
-    // **The bound**, which carries the safe half on its own (D4): every safe
-    // way of reaching another thread demands it of the caller.
-    if !bound.is_empty() {
-        let listed = a_list(bound, "the parameter", "the parameters")
-        out.push(f"`{name}`: {listed} is bound `Send`.")
-        out.push("  Seen and not claimed (ADR-rust-boundary-1 D8): a `Send` bound says the callee **may**")
-        out.push("  send it, which is usually `spawn` and is sometimes an API keeping a door open.")
-    }
-    // **And the other row**: a sink reached through the crate's own calls,
-    // where an `unsafe impl Send` took the bound away (D4).
-    if way != null {
-        let steps = way ?? []
-        let sink = steps[steps.len() - 1]
-        if steps.len() == 1 {
-            out.push(f"`{name}`: calls `{sink}`.")
-        } else {
-            let mut through: String = ""
-            for at in 0..<steps.len() - 1 {
-                if at > 0 {
-                    through.push_str(" -> ")
-                }
-                let step = steps[at]
-                let quoted = f"`{step}`"
-                through.push_str(ref quoted)
-            }
-            out.push(f"`{name}`: reaches `{sink}` through {through}.")
-        }
-        out.push("  A sink reached through a call says *this function threads something*,")
-        out.push("  never *this function threads your argument* (ADR-rust-boundary-1 D9) - connecting")
-        out.push("  those is dataflow through a closure capture and is not built.")
-    }
-    if out.is_empty() {
-        return out
-    }
-    out.push("  Does this put it on a thread?  -> threads = true | false")
-    return out
+	let mut out: Vec[String] = []
+	// **The bound**, which carries the safe half on its own (D4): every safe
+	// way of reaching another thread demands it of the caller.
+	if !bound.is_empty() {
+		let listed = a_list(bound, "the parameter", "the parameters")
+		out.push(f"`{name}`: {listed} is bound `Send`.")
+		out.push("  Seen and not claimed (ADR-rust-boundary-1 D8): a `Send` bound says the callee **may**")
+		out.push("  send it, which is usually `spawn` and is sometimes an API keeping a door open.")
+	}
+	// **And the other row**: a sink reached through the crate's own calls,
+	// where an `unsafe impl Send` took the bound away (D4).
+	if way != null {
+		let steps = way ?? []
+		let sink = steps[steps.len() - 1]
+		if steps.len() == 1 {
+			out.push(f"`{name}`: calls `{sink}`.")
+		} else {
+			let mut through: String = ""
+			for at in 0..<steps.len() - 1 {
+				if at > 0 {
+					through.push_str(" -> ")
+				}
+				let step = steps[at]
+				let quoted = f"`{step}`"
+				through.push_str(ref quoted)
+			}
+			out.push(f"`{name}`: reaches `{sink}` through {through}.")
+		}
+		out.push("  A sink reached through a call says *this function threads something*,")
+		out.push("  never *this function threads your argument* (ADR-rust-boundary-1 D9) - connecting")
+		out.push("  those is dataflow through a closure capture and is not built.")
+	}
+	if out.is_empty() {
+		return out
+	}
+	out.push("  Does this put it on a thread?  -> threads = true | false")
+	return out
 }
 
 /// **A crate type's entry**, from what its source shows: `crosses` from its
@@ -295,79 +337,79 @@ fn thread_lines(name: ref String, bound: ref Vec[String], way: Vec[String]?) -> 
 /// from the source and written for review. `fields` is empty for a type whose
 /// fields were not read, which is *nobody looked*.
 fn type_entry(fields: ref Vec[String], derives: ref collections::BTreeSet[String]) -> TypeContract {
-    let mut entry = TypeContract::empty()
-    entry.public = true
-    entry.crosses = crosses(fields)
-    entry.compares = derives.contains("PartialEq")
-    entry.orders = derives.contains("Ord") && derives.contains("PartialOrd")
-    entry.equates = derives.contains("Eq") && derives.contains("PartialEq")
-    entry.hashes = entry.equates && derives.contains("Hash")
-    entry.copies = derives.contains("Copy")
-    return entry
+	let mut entry = TypeContract::empty()
+	entry.public = true
+	entry.crosses = crosses(fields)
+	entry.compares = derives.contains("PartialEq")
+	entry.orders = derives.contains("Ord") && derives.contains("PartialOrd")
+	entry.equates = derives.contains("Eq") && derives.contains("PartialEq")
+	entry.hashes = entry.equates && derives.contains("Hash")
+	entry.copies = derives.contains("Copy")
+	return entry
 }
 
 /// `Rc` never crosses, plain data does, and anything else - a view, an
 /// unknown type, no fields known - is silence.
 test "what crosses is read from the fields" {
-    let shared = crosses(["Rc<u8>", "u8"])
-    assert(shared == Crosses::MayNot)
-    let plain = crosses(["Vec<Option<u8>>", "String"])
-    assert(plain == Crosses::May)
-    let two = crosses(["Vec<u8, u16>"])
-    assert(two == Crosses::May)
-    let view = crosses(["&str"])
-    assert(view == Crosses::Undecided)
-    let unknown = crosses(["Handle"])
-    assert(unknown == Crosses::Undecided)
-    let none: Vec[String] = []
-    let no_fields = crosses(none)
-    assert(no_fields == Crosses::Undecided)
-    let inner = generic_of(" Option <u8>", "Option")
-    assert((inner ?? "none") == "u8")
-    let longer = generic_of("Optional<u8>", "Option")
-    assert(longer == null)
+	let shared = crosses(["Rc<u8>", "u8"])
+	assert(shared == Crosses::MayNot)
+	let plain = crosses(["Vec<Option<u8>>", "String"])
+	assert(plain == Crosses::May)
+	let two = crosses(["Vec<u8, u16>"])
+	assert(two == Crosses::May)
+	let view = crosses(["&str"])
+	assert(view == Crosses::Undecided)
+	let unknown = crosses(["Handle"])
+	assert(unknown == Crosses::Undecided)
+	let none: Vec[String] = []
+	let no_fields = crosses(none)
+	assert(no_fields == Crosses::Undecided)
+	let inner = generic_of(" Option <u8>", "Option")
+	assert((inner ?? "none") == "u8")
+	let longer = generic_of("Optional<u8>", "Option")
+	assert(longer == null)
 }
 
 /// `Send` as a word, and not as letters inside one.
 test "a bound names send as a word" {
-    let bound = bounds_send("T: Send + 'static")
-    assert(bound)
-    let alone = bounds_send("Send")
-    assert(alone)
-    let inside = bounds_send("T: Sender<u8>, U: Resend")
-    assert(!inside)
-    let accented = bounds_send("Sendé")
-    assert(!accented)
+	let bound = bounds_send("T: Send + 'static")
+	assert(bound)
+	let alone = bounds_send("Send")
+	assert(alone)
+	let inside = bounds_send("T: Sender<u8>, U: Resend")
+	assert(!inside)
+	let accented = bounds_send("Sendé")
+	assert(!accented)
 }
 
 /// The article and the commas.
 test "a list reads as a sentence" {
-    let one = a_list(["a"], "the one", "the many")
-    assert(one == "the one `a`")
-    let two = a_list(["a", "b"], "x", "the many")
-    assert(two == "the many `a` and `b`")
-    let three = a_list(["a", "b", "c"], "x", "y")
-    assert(three == "y `a`, `b` and `c`")
-    let none: Vec[String] = []
-    let empty = a_list(none, "x", "y")
-    assert(empty == "")
+	let one = a_list(["a"], "the one", "the many")
+	assert(one == "the one `a`")
+	let two = a_list(["a", "b"], "x", "the many")
+	assert(two == "the many `a` and `b`")
+	let three = a_list(["a", "b", "c"], "x", "y")
+	assert(three == "y `a`, `b` and `c`")
+	let none: Vec[String] = []
+	let empty = a_list(none, "x", "y")
+	assert(empty == "")
 }
 
 /// The shortest way to a sink, through the crate's own calls, and an
 /// ambiguous short name is not followed.
 test "the shortest way to a thread is named" {
-    let mut calls: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-    calls.insert("a::run", ["helper", "slow"])
-    calls.insert("a::helper", ["tokio::spawn"])
-    calls.insert("a::slow", ["a::slower"])
-    calls.insert("a::slower", ["std::thread::spawn"])
-    calls.insert("a::loops", ["a::loops"])
-    let way = reaches_a_thread("a::run", calls)
-    let expected: Vec[String]? = ["a::helper", "tokio::spawn"]
-    assert(way == expected)
-    let round = reaches_a_thread("a::loops", calls)
-    assert(round == null)
-    calls.insert("b::helper", [])
-    let ambiguous = the_crates_own("helper", calls)
-    assert(ambiguous == null)
+	let mut calls: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	calls.insert("a::run", ["helper", "slow"])
+	calls.insert("a::helper", ["tokio::spawn"])
+	calls.insert("a::slow", ["a::slower"])
+	calls.insert("a::slower", ["std::thread::spawn"])
+	calls.insert("a::loops", ["a::loops"])
+	let way = reaches_a_thread("a::run", calls)
+	let expected: Vec[String]? = ["a::helper", "tokio::spawn"]
+	assert(way == expected)
+	let round = reaches_a_thread("a::loops", calls)
+	assert(round == null)
+	calls.insert("b::helper", [])
+	let ambiguous = the_crates_own("helper", calls)
+	assert(ambiguous == null)
 }

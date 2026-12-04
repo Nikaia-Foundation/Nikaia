@@ -1,0 +1,36 @@
+// Text of either kind made text of its own converts per kind (#3163): a view
+// is copied once, owned text is handed over, with no `String` between
+// (ADR-text-representation-v2 D14).
+
+pub struct S {
+	raw: String,
+	value: String,
+	k: i64,
+}
+
+fn same(raw: String, b: bool) -> String sync {
+	if b {
+		return raw
+	}
+	let mut out = String()
+	out.push_str("made")
+	return out
+}
+
+pub fn text(s: ref S) -> String sync {
+	return match s.k {
+		0 => same(s.raw, true)
+		1 => same(s.raw, false)
+		else => s.value.clone()
+	}
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let r = input.end()
+	for k in 0..<3 {
+		println(text(S { raw: input.between(p, q), value: input.between(q, r), k: k }))
+	}
+}

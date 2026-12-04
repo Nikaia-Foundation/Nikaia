@@ -362,6 +362,7 @@ pub(crate) fn buffer_plans_indexed(
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .1
     .kept

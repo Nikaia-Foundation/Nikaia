@@ -15,120 +15,134 @@ use std::collections
 /// **`std::simd`'s kinds**: `"Lanes"`, `"Fixed"` or `"Mask"` for one of its
 /// vectors or masks, `""` for any other type.
 fn check_simd_kind(ty: ref Ty) -> String sync {
-    return match ty {
-        Ty::Named { name, view, .. } => if view {
-            ""
-        } else if name == "simd::Lanes" {
-            "Lanes"
-        } else if name == "simd::Fixed" {
-            "Fixed"
-        } else if name == "simd::Mask" {
-            "Mask"
-        } else {
-            ""
-        },
-        else => "",
-    }
+	return match ty {
+		Ty::Named { name, view, .. } => if view {
+			""
+		} else if name == "simd::Lanes" {
+			"Lanes"
+		} else if name == "simd::Fixed" {
+			"Fixed"
+		} else if name == "simd::Mask" {
+			"Mask"
+		} else {
+			""
+		},
+		else => "",
+	}
 }
 
 /// The bits of a lane of type `name`: 8 to 64, 0 for a type that is no lane.
 fn check_simd_bits_of(name: ref String) -> i64 sync {
-    return match name {
-        "u8" => 8, "i8" => 8, "u16" => 16, "i16" => 16, "u32" => 32, "i32" => 32,
-        "u64" => 64, "i64" => 64,
-        else => 0,
-    }
+	return match name {
+		"u8" => 8, "i8" => 8, "u16" => 16, "i16" => 16, "u32" => 32, "i32" => 32,
+		"u64" => 64, "i64" => 64,
+		else => 0,
+	}
 }
 
 /// **A float lane** (D9): `f32` or `f64`.
 fn check_simd_float(name: ref String) -> bool sync {
-    return name == "f32" || name == "f64"
+	return name == "f32" || name == "f64"
 }
 
 /// **A vector of float lanes** (D9), not a mask of them: it has no bit
 /// operators.
 fn check_simd_float_vector(ty: ref Ty) -> bool sync {
-    let kind = check_simd_kind(ty)
-    return (kind == "Fixed" || kind == "Lanes") && check_simd_float(check_simd_lane_of(ty))
+	let kind = check_simd_kind(ty)
+	return (kind == "Fixed" || kind == "Lanes") && check_simd_float(check_simd_lane_of(ty))
 }
 
 /// The bits of any lane of type `name`, integer or float: 8 to 64, 0 for a
 /// type that is no lane.
 fn check_simd_lane_bits(name: ref String) -> i64 sync {
-    return match name {
-        "f32" => 32, "f64" => 64,
-        else => check_simd_bits_of(name),
-    }
+	return match name {
+		"f32" => 32, "f64" => 64,
+		else => check_simd_bits_of(name),
+	}
 }
 
 /// The lane type of a vector or mask, `""` where it is not written.
 fn check_simd_lane_of(ty: ref Ty) -> String sync {
-    return match ty {
-        Ty::Named { args, .. } => if args.len() > 0 {
-            match args[0] {
-                Ty::Named { name, .. } => name.clone(),
-                else => "",
-            }
-        } else {
-            ""
-        },
-        else => "",
-    }
+	return match ty {
+		Ty::Named { args, .. } => if args.len() > 0 {
+			match args[0] {
+				Ty::Named { name, .. } => name.clone(),
+				else => "",
+			}
+		} else {
+			""
+		},
+		else => "",
+	}
 }
 
 /// The lane count of a `Fixed[T, N]` or a `Mask[T, N]`, 0 where it is not
 /// written.
 fn check_simd_count_of(ty: ref Ty) -> i64 sync {
-    return match ty {
-        Ty::Named { args, .. } => if args.len() == 2 {
-            match args[1] {
-                Ty::Count(n) => n,
-                else => 0,
-            }
-        } else {
-            0
-        },
-        else => 0,
-    }
+	return match ty {
+		Ty::Named { args, .. } => if args.len() == 2 {
+			match args[1] {
+				Ty::Count(n) => n,
+				else => 0,
+			}
+		} else {
+			0
+		},
+		else => 0,
+	}
 }
 
 /// **The bytes a load of `ty` reads**: a `Fixed`'s lanes times their size;
 /// for a `Lanes`, whose count is the build's, minus the most it reads on any
 /// CPU level (32 bytes, AVX2's register); 0 for any other type.
 fn check_simd_bytes(ty: ref Ty) -> i64 sync {
-    let bits = check_simd_lane_bits(check_simd_lane_of(ty))
-    let kind = check_simd_kind(ty)
-    if bits == 0 {
-        return 0
-    }
-    if kind == "Lanes" {
-        return -32
-    }
-    if kind == "Fixed" {
-        return check_simd_count_of(ty) * bits / 8
-    }
-    return 0
+	let bits = check_simd_lane_bits(check_simd_lane_of(ty))
+	let kind = check_simd_kind(ty)
+	if bits == 0 {
+		return 0
+	}
+	if kind == "Lanes" {
+		return -32
+	}
+	if kind == "Fixed" {
+		return check_simd_count_of(ty) * bits / 8
+	}
+	return 0
 }
 
 /// `simd::Fixed[lane, count]`.
 fn check_simd_fixed(lane: ref String, count: i64) -> Ty sync {
-    return Ty::Named { name: "simd::Fixed", args: [Ty::Named { name: lane.clone(), args: [], view: false }, Ty::Count(count)], view: false }
+	return Ty::Named {
+		name: "simd::Fixed",
+		args: [Ty::Named { name: lane.clone(), args: [], view: false }, Ty::Count(count)],
+		view: false,
+	}
 }
 
 /// **The lane twice as wide**, signed where it was; `""` past 64 bits.
 fn check_simd_wider(lane: ref String) -> String sync {
-    return match lane {
-        "u8" => "u16", "i8" => "i16", "u16" => "u32", "i16" => "i32", "u32" => "u64", "i32" => "i64",
-        else => "",
-    }
+	return match lane {
+		"u8" => "u16",
+		"i8" => "i16",
+		"u16" => "u32",
+		"i16" => "i32",
+		"u32" => "u64",
+		"i32" => "i64",
+		else => "",
+	}
 }
 
 /// **The lane half as wide**, signed where it was; `""` below 8 bits.
 fn check_simd_narrower(lane: ref String) -> String sync {
-    return match lane {
-        "u16" => "u8", "i16" => "i8", "u32" => "u16", "i32" => "i16", "u64" => "u32", "i64" => "i32",
-        else => "",
-    }
+	return match lane {
+		"u16" => "u8",
+		"i16" => "i8",
+		"u32" => "u16",
+		"i32" => "i16",
+		"u64" => "u32",
+		"i64" => "i32",
+		else => "",
+	}
 }
 
 /// **The type of an operation that changes the lane's width** (D3), from
@@ -136,87 +150,89 @@ fn check_simd_narrower(lane: ref String) -> String sync {
 /// into `i32`, half the lanes), `widen` and `narrow_saturating`. Nothing for
 /// any other method.
 fn check_simd_method_result(on: ref Ty, method: ref String) -> Ty? sync {
-    if check_simd_kind(on) != "Fixed" {
-        return null
-    }
-    let lane = check_simd_lane_of(on)
-    let count = check_simd_count_of(on)
-    if count == 0 {
-        return null
-    }
-    if method == "dot_pairs" {
-        if lane == "u8" {
-            return check_simd_fixed("i16", count / 2)
-        }
-        if lane == "i16" {
-            return check_simd_fixed("i32", count / 2)
-        }
-        return null
-    }
-    if method == "widen" {
-        let wide = check_simd_wider(lane)
-        return if wide.len() > 0 { check_simd_fixed(wide, count) } else { null }
-    }
-    if method == "narrow_saturating" {
-        let narrow = check_simd_narrower(lane)
-        return if narrow.len() > 0 { check_simd_fixed(narrow, count) } else { null }
-    }
-    return null
+	if check_simd_kind(on) != "Fixed" {
+		return null
+	}
+	let lane = check_simd_lane_of(on)
+	let count = check_simd_count_of(on)
+	if count == 0 {
+		return null
+	}
+	if method == "dot_pairs" {
+		if lane == "u8" {
+			return check_simd_fixed("i16", count / 2)
+		}
+		if lane == "i16" {
+			return check_simd_fixed("i32", count / 2)
+		}
+		return null
+	}
+	if method == "widen" {
+		let wide = check_simd_wider(lane)
+		return if wide.len() > 0 { check_simd_fixed(wide, count) } else { null }
+	}
+	if method == "narrow_saturating" {
+		let narrow = check_simd_narrower(lane)
+		return if narrow.len() > 0 { check_simd_fixed(narrow, count) } else { null }
+	}
+	return null
 }
 
 /// **A constant shift count**: the literal written, or -1.
 fn check_simd_literal(value: ref Expr) -> i64 sync {
-    return match value {
-        Expr::LitInt { value, negative, .. } => if negative { -1 } else if value > 64 { 64 } else { value as i64 },
-        else => -1,
-    }
+	return match value {
+		Expr::LitInt { value, negative, .. } => if negative { -1 } else if value > 64 { 64 } else {
+			value as i64
+		},
+		else => -1,
+	}
 }
 
 /// **`simd::Fixed::from([…])` of literals**: the indices written, or
 /// nothing where `of` is anything else.
 fn check_simd_constant_indices(world: ref CheckWorld, of: ref Expr) -> Vec[i64]? sync {
-    let (func, args) = match of {
-        Expr::Call { func, args, .. } => (func, args),
-        else => return null,
-    }
-    let parts = match func {
-        Expr::Path(parts, _) => parts,
-        else => return null,
-    }
-    let mut written: Vec[String] = []
-    for part in parts {
-        written.push(world.words.resolve(part).clone())
-    }
-    let path = written.join("::")
-    if path != "simd::Fixed::from" || args.len() != 1 {
-        return null
-    }
-    let items = match args[0] {
-        Expr::ListLit { items, .. } => items,
-        else => return null,
-    }
-    let mut out: Vec[i64] = []
-    for item in items {
-        let n = check_simd_literal(item)
-        if n < 0 {
-            return null
-        }
-        out.push(n)
-    }
-    return out
+	let (func, args) = match of {
+		Expr::Call { func, args, .. } => (func, args),
+		else => return null,
+	}
+	let parts = match func {
+		Expr::Path(parts, _) => parts,
+		else => return null,
+	}
+	let mut written: Vec[String] = []
+	for part in parts {
+		written.push(world.words.resolve(part).clone())
+	}
+	let path = written.join("::")
+	if path != "simd::Fixed::from" || args.len() != 1 {
+		return null
+	}
+	let items = match args[0] {
+		Expr::ListLit { items, .. } => items,
+		else => return null,
+	}
+	let mut out: Vec[i64] = []
+	for item in items {
+		let n = check_simd_literal(item)
+		if n < 0 {
+			return null
+		}
+		out.push(n)
+	}
+	return out
 }
 
 /// **A call of `std::simd`'s**: `simd::load(…)`, `simd::splat(…)`,
 /// `simd::Fixed::from(…)`, which take their type from where they stand.
 fn check_simd_a_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
-    let func = match value {
-        Expr::Call { func, .. } => func,
-        else => return false,
-    }
-    return match func {
-        Expr::Path(parts, _) => parts.len() > 1 && world.words.resolve(parts[0]) == "simd",
-        else => false,
-    }
+	let func = match value {
+		Expr::Call { func, .. } => func,
+		else => return false,
+	}
+	return match func {
+		Expr::Path(parts, _) => parts.len() > 1 && world.words.resolve(parts[0]) == "simd",
+		else => false,
+	}
 }
 
 /// **The type a constructor of `std::simd` takes where it stands** (D3):
@@ -225,402 +241,562 @@ fn check_simd_a_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
 /// literal declared a `Vec` or `Array` of vectors takes it too, and hands
 /// its element type on to each constructor in it, as under a `let`.
 fn check_simd_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> Ty? sync {
-    let ty: Ty = want?.clone() ?? return null
-    let list = match value {
-        Expr::ListLit { .. } => true,
-        else => false,
-    }
-    if list && check_simd_element(ty) != null {
-        return ty
-    }
-    if !check_simd_a_call(world, value) || check_simd_kind(ty).len() == 0 {
-        return null
-    }
-    return ty
+	let ty: Ty = want?.clone() ?? return null
+	let list = match value {
+		Expr::ListLit { .. } => true,
+		else => false,
+	}
+	if list && check_simd_element(ty) != null {
+		return ty
+	}
+	if !check_simd_a_call(world, value) || check_simd_kind(ty).len() == 0 {
+		return null
+	}
+	return ty
 }
 
 /// **The vector a list's elements are**, where the list is declared a
 /// `Vec` or an `Array` of one (D3); nothing for any other type.
 fn check_simd_element(declared: ref Ty?) -> Ty? sync {
-    let ty: Ty = declared?.clone() ?? return null
-    return match ty {
-        Ty::Named { name, args, view } => if !view && (name == "Vec" || name == "Array") && args.len() > 0 && check_simd_kind(args[0]).len() > 0 { args[0].clone() } else { null },
-        else => null,
-    }
+	let ty: Ty = declared?.clone() ?? return null
+	return match ty {
+		Ty::Named { name, args, view } => if !view
+			&& (name == "Vec" || name == "Array")
+			&& args.len() > 0
+			&& check_simd_kind(args[0]).len() > 0 {
+				args[0].clone()
+			} else {
+				null
+			},
+		else => null,
+	}
 }
 
 /// **The vector a constructor makes** (D3): the type it is written down as,
 /// or for `simd::Fixed::from([…])` a `Fixed` of as many lanes as the list
 /// holds, whose lane type the use decides.
 fn check_simd_made(wanted: ref Ty?, name: ref String, args: ref Vec[Expr]) -> Ty sync {
-    let given: Ty = wanted?.clone() ?? Ty::Unknown
-    if check_simd_kind(given).len() > 0 {
-        return given
-    }
-    if name == "simd::Fixed::from" && args.len() == 1 {
-        return match args[0] {
-            Expr::ListLit { items, .. } => Ty::Named { name: "simd::Fixed", args: [Ty::Unknown, Ty::Count(items.len() as i64)], view: false },
-            else => Ty::Unknown,
-        }
-    }
-    return Ty::Unknown
+	let given: Ty = wanted?.clone() ?? Ty::Unknown
+	if check_simd_kind(given).len() > 0 {
+		return given
+	}
+	if name == "simd::Fixed::from" && args.len() == 1 {
+		return match args[0] {
+			Expr::ListLit { items, .. } => Ty::Named {
+				name: "simd::Fixed",
+				args: [Ty::Unknown, Ty::Count(items.len() as i64)],
+				view: false,
+			},
+			else => Ty::Unknown,
+		}
+	}
+	return Ty::Unknown
 }
 
 impl CheckState {
-    /// **An operator with a vector or a mask on one side** (D3, D4): `& | ^`
-    /// between two of one type, `<<` and `>>` by a constant below the lane's
-    /// width (`NK1299`), and no `+ - * / %` (`NK1296`). The type it answers,
-    /// or nothing where the operator is not one of these and the usual rules
-    /// go on.
-    fn a_lane_operation(ref mut self, op: BinaryOp, left: ref Ty, rhs: ref Expr, right: ref Ty, at: ref Span) -> Ty? sync {
-        let kind = check_simd_kind(left)
-        let other = check_simd_kind(right)
-        let vector = if kind.len() > 0 { left.clone() } else { right.clone() }
-        let shown = vector.text()
-        let arithmetic = match op {
-            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => true,
-            else => false,
-        }
-        // **Float lanes have `+ - * /`, with the scalar's meaning, and no bit
-        // operators** (D9).
-        let float = check_simd_float(check_simd_lane_of(vector)) && check_simd_kind(vector) != "Mask"
-        if float {
-            let written = match op {
-                BinaryOp::Add => "+", BinaryOp::Sub => "-", BinaryOp::Mul => "*", BinaryOp::Div => "/", BinaryOp::Rem => "%",
-                BinaryOp::BitAnd => "&", BinaryOp::BitOr => "|", BinaryOp::BitXor => "^", BinaryOp::Shl => "<<", BinaryOp::Shr => ">>",
-                else => "",
-            }
-            if written.len() == 0 {
-                return null
-            }
-            let lane_wise = arithmetic && op != BinaryOp::Rem
-            if lane_wise && kind.len() > 0 && (left.text() == right.text() || right.is_unknown()) {
-                return left.clone()
-            }
-            if lane_wise && other.len() > 0 && left.is_unknown() {
-                return right.clone()
-            }
-            let mut help: String = "Write the operation lane by lane over `lane(i)`, or with the vector's own methods: `sqrt`, `abs`, `min`, `max`, `select`."
-            if lane_wise {
-                help = f"Write both sides as `{shown}`: a number is made a vector with `simd::splat(x)`."
-            }
-            self.findings.push(check_refusal("NK1296", at, f"`{written}` is not a lane operation between these, and this is a `{shown}`.", ["Float lanes have `+ - * /` between two vectors of one type, each lane the bits the scalar operation gives, and none of the integer operators (ADR-377 D9)."], help))
-            return vector
-        }
-        if arithmetic {
-            let (written, wrapping, saturating) = match op {
-                BinaryOp::Add => ("+", "wrapping_add", "saturating_add"),
-                BinaryOp::Sub => ("-", "wrapping_sub", "saturating_sub"),
-                BinaryOp::Mul => ("*", "wrapping_mul", "wrapping_mul"),
-                BinaryOp::Div => ("/", "", ""),
-                else => ("%", "", ""),
-            }
-            let mut help: String = f"Name what a lane does where the result does not fit: `a.{wrapping}(b)` wraps, `a.{saturating}(b)` stops at the nearest value a lane holds."
-            if op == BinaryOp::Mul {
-                help = "Name what a lane does where the result does not fit: `a.wrapping_mul(b)` keeps the low bits."
-            }
-            if wrapping.len() == 0 {
-                help = "A vector has no lane by lane division; divide the lanes one by one with `lane(i)`."
-            }
-            self.findings.push(check_refusal("NK1296", at, f"`{written}` is not a lane operation, and this is a `{shown}`.", ["A lane's `+` would either check every lane, which costs the compare and branch the vector exists to avoid, or wrap, which `+` never does elsewhere in Nikaia (ADR-377 D4)."], help))
-            return vector
-        }
-        let bits = match op {
-            BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => true,
-            else => false,
-        }
-        if bits && kind.len() > 0 && left.text() == right.text() {
-            return left.clone()
-        }
-        if bits && kind.len() > 0 && right.is_unknown() {
-            return left.clone()
-        }
-        let shift = match op {
-            BinaryOp::Shl | BinaryOp::Shr => true,
-            else => false,
-        }
-        if shift && kind.len() > 0 && kind != "Mask" && other.len() == 0 {
-            let width = check_simd_bits_of(check_simd_lane_of(left))
-            let count = check_simd_literal(rhs)
-            if count < 0 || (width > 0 && count >= width) {
-                let written = if op == BinaryOp::Shl { "<<" } else { ">>" }
-                self.findings.push(check_refusal("NK1299", at, f"A lane shift `{written}` takes a constant count below the lane's {width} bits.", [f"Every lane of a `{shown}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).".clone()], f"Write the count as a literal from 0 to {width - 1}, or choose between shifted values with `simd::select`.".clone()))
-            }
-            return left.clone()
-        }
-        return null
-    }
+	/// **An operator with a vector or a mask on one side** (D3, D4): `& | ^`
+	/// between two of one type, `<<` and `>>` by a constant below the lane's
+	/// width (`NK1299`), and no `+ - * / %` (`NK1296`). The type it answers,
+	/// or nothing where the operator is not one of these and the usual rules
+	/// go on.
+	fn a_lane_operation(
+		ref mut self,
+		op: BinaryOp,
+		left: ref Ty,
+		rhs: ref Expr,
+		right: ref Ty,
+		at: ref Span,
+	) -> Ty? sync {
+		let kind = check_simd_kind(left)
+		let other = check_simd_kind(right)
+		let vector = if kind.len() > 0 { left.clone() } else { right.clone() }
+		let shown = vector.text()
+		let arithmetic = match op {
+			BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => true,
+			else => false,
+		}
+		// **Float lanes have `+ - * /`, with the scalar's meaning, and no bit
+		// operators** (D9).
+		let float = check_simd_float(check_simd_lane_of(vector))
+			&& check_simd_kind(vector) != "Mask"
+		if float {
+			let written = match op {
+				BinaryOp::Add => "+",
+				BinaryOp::Sub => "-",
+				BinaryOp::Mul => "*",
+				BinaryOp::Div => "/",
+				BinaryOp::Rem => "%",
+				BinaryOp::BitAnd => "&",
+				BinaryOp::BitOr => "|",
+				BinaryOp::BitXor => "^",
+				BinaryOp::Shl => "<<",
+				BinaryOp::Shr => ">>",
+				else => "",
+			}
+			if written.len() == 0 {
+				return null
+			}
+			let lane_wise = arithmetic && op != BinaryOp::Rem
+			if lane_wise && kind.len() > 0 && (left.text() == right.text() || right.is_unknown()) {
+				return left.clone()
+			}
+			if lane_wise && other.len() > 0 && left.is_unknown() {
+				return right.clone()
+			}
+			let mut help: String = "Write the operation lane by lane over `lane(i)`, or with the vector's own methods: `sqrt`, `abs`, `min`, `max`, `select`."
+			if lane_wise {
+				help = f"Write both sides as `{shown}`: a number is made a vector with `simd::splat(x)`."
+			}
+			self.findings.push(check_refusal(
+				"NK1296",
+				at,
+				f"`{written}` is not a lane operation between these, and this is a `{shown}`.",
+				["Float lanes have `+ - * /` between two vectors of one type, each lane the bits the scalar operation gives, and none of the integer operators (ADR-377 D9)."],
+				help,
+			))
+			return vector
+		}
+		if arithmetic {
+			let (written, wrapping, saturating) = match op {
+				BinaryOp::Add => ("+", "wrapping_add", "saturating_add"),
+				BinaryOp::Sub => ("-", "wrapping_sub", "saturating_sub"),
+				BinaryOp::Mul => ("*", "wrapping_mul", "wrapping_mul"),
+				BinaryOp::Div => ("/", "", ""),
+				else => ("%", "", ""),
+			}
+			let mut help: String = f"Name what a lane does where the result does not fit: `a.{wrapping}(b)` wraps, `a.{saturating}(b)` stops at the nearest value a lane holds."
+			if op == BinaryOp::Mul {
+				help = "Name what a lane does where the result does not fit: `a.wrapping_mul(b)` keeps the low bits."
+			}
+			if wrapping.len() == 0 {
+				help = "A vector has no lane by lane division; divide the lanes one by one with `lane(i)`."
+			}
+			self.findings.push(check_refusal(
+				"NK1296",
+				at,
+				f"`{written}` is not a lane operation, and this is a `{shown}`.",
+				["A lane's `+` would either check every lane, which costs the compare and branch the vector exists to avoid, or wrap, which `+` never does elsewhere in Nikaia (ADR-377 D4)."],
+				help,
+			))
+			return vector
+		}
+		let bits = match op {
+			BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => true,
+			else => false,
+		}
+		if bits && kind.len() > 0 && left.text() == right.text() {
+			return left.clone()
+		}
+		if bits && kind.len() > 0 && right.is_unknown() {
+			return left.clone()
+		}
+		let shift = match op {
+			BinaryOp::Shl | BinaryOp::Shr => true,
+			else => false,
+		}
+		if shift && kind.len() > 0 && kind != "Mask" && other.len() == 0 {
+			let width = check_simd_bits_of(check_simd_lane_of(left))
+			let count = check_simd_literal(rhs)
+			if count < 0 || (width > 0 && count >= width) {
+				let written = if op == BinaryOp::Shl { "<<" } else { ">>" }
+				self.findings.push(check_refusal(
+					"NK1299",
+					at,
+					f"A lane shift `{written}` takes a constant count below the lane's {width} bits.",
+					[f"Every lane of a `{shown}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).".clone()],
+					f"Write the count as a literal from 0 to {width - 1}, or choose between shifted values with `simd::select`.".clone(),
+				))
+			}
+			return left.clone()
+		}
+		return null
+	}
 
-    /// **`NK1298`: a shuffle whose indices are not constant, or not within
-    /// the lanes** (D3): `of` is a `simd::Fixed::from([…])` of literals each
-    /// below `N`.
-    fn a_shuffle_out_of_lanes(ref mut self, world: ref CheckWorld, on: ref Ty, method: ref String, args: ref Vec[Expr], span: ref Span) sync {
-        if method != "shuffle" || args.len() != 1 || check_simd_kind(on) != "Fixed" {
-            return
-        }
-        let count = check_simd_count_of(on)
-        let indices = check_simd_constant_indices(world, args[0])
-        if indices == null {
-            self.findings.push(check_refusal("NK1298", span, "A shuffle's indices are written as constants.", ["The indices of a shuffle become part of the instruction: a `pshufb` takes them as a constant table, and the checker proves each within the lanes."], "Write them as `simd::Fixed::from([…])` of literals, each below the lane count."))
-            return
-        }
-        for index in indices ?? [] {
-            if count > 0 && index >= count {
-                self.findings.push(check_refusal("NK1298", span, f"The shuffle index {index} is outside the {count} lanes of a `{on.shown()}`.", [f"Each index names a lane, from 0 to {count - 1}.".clone()], f"Write an index below {count}.".clone()))
-                return
-            }
-        }
-    }
+	/// **`NK1298`: a shuffle whose indices are not constant, or not within
+	/// the lanes** (D3): `of` is a `simd::Fixed::from([…])` of literals each
+	/// below `N`.
+	fn a_shuffle_out_of_lanes(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		method: ref String,
+		args: ref Vec[Expr],
+		span: ref Span,
+	) sync {
+		if method != "shuffle" || args.len() != 1 || check_simd_kind(on) != "Fixed" {
+			return
+		}
+		let count = check_simd_count_of(on)
+		let indices = check_simd_constant_indices(world, args[0])
+		if indices == null {
+			self.findings.push(check_refusal(
+				"NK1298",
+				span,
+				"A shuffle's indices are written as constants.",
+				["The indices of a shuffle become part of the instruction: a `pshufb` takes them as a constant table, and the checker proves each within the lanes."],
+				"Write them as `simd::Fixed::from([…])` of literals, each below the lane count.",
+			))
+			return
+		}
+		for index in indices ?? [] {
+			if count > 0 && index >= count {
+				self.findings.push(check_refusal(
+					"NK1298",
+					span,
+					f"The shuffle index {index} is outside the {count} lanes of a `{on.shown()}`.",
+					[f"Each index names a lane, from 0 to {count - 1}.".clone()],
+					f"Write an index below {count}.".clone(),
+				))
+				return
+			}
+		}
+	}
 
-    /// **A lookup by indices known at run time** (D10): `lookup` and
-    /// `lookup_or_zero` are `Fixed[u8, N]`'s only (`NK1171` on any other lane),
-    /// and every lane of `lookup`'s index is proved below `N` (`NK1298`).
-    fn a_lookup_out_of_lanes(ref mut self, world: ref CheckWorld, on: ref Ty, method: ref String, args: ref Vec[Expr], span: ref Span) sync {
-        if (method != "lookup" && method != "lookup_or_zero") || check_simd_kind(on) != "Fixed" {
-            return
-        }
-        let lane = check_simd_lane_of(on)
-        if lane != "u8" {
-            self.findings.push(check_refusal("NK1171", span, f"`{on.shown()}` has no method called `{method}`.", [f"`{method}` picks bytes from a table of bytes: it is offered on `simd::Fixed[u8, N]` only (ADR-377 D10)."], "Write the table and the indices as `simd::Fixed[u8, N]`, or pick lane by lane with `lane(i)`."))
-            return
-        }
-        let count = check_simd_count_of(on)
-        if args.len() != 1 || count == 0 {
-            return
-        }
-        let given: i64 = self.lanes_counted(world, args[0]) ?? count
-        if given != count {
-            self.findings.push(check_refusal("NK1102", span, f"`simd::Fixed::{method}` expects `idx` to be `simd::Fixed[u8, {count}]`, but you're passing `simd::Fixed[u8, {given}]`.", [f"The index picks one byte of the table for each of its lanes, so it has as many lanes as the table (ADR-377 D10)."], f"Write the index with {count} lanes, as the table has."))
-            return
-        }
-        if method != "lookup" {
-            return
-        }
-        let most: i64? = self.lanes_at_most(world, args[0])
-        let help: String = f"Write `lookup_or_zero`, which answers 0 for an index of {count} or more, or bound the index with `& simd::splat({count - 1})`."
-        let note: String = f"Each lane of the index picks a byte of the table, from 0 to {count - 1}; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10)."
-        if most == null {
-            self.findings.push(check_refusal("NK1298", span, f"A lookup's index is not proved below the {count} lanes of a `{on.shown()}`.", [note], help))
-            return
-        }
-        let at_most = most ?? 0
-        if at_most >= count {
-            self.findings.push(check_refusal("NK1298", span, f"A lookup's index can be {at_most}, outside the {count} lanes of a `{on.shown()}`.", [note], help))
-        }
-    }
+	/// **A lookup by indices known at run time** (D10): `lookup` and
+	/// `lookup_or_zero` are `Fixed[u8, N]`'s only (`NK1171` on any other lane),
+	/// and every lane of `lookup`'s index is proved below `N` (`NK1298`).
+	fn a_lookup_out_of_lanes(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		method: ref String,
+		args: ref Vec[Expr],
+		span: ref Span,
+	) sync {
+		if (method != "lookup" && method != "lookup_or_zero") || check_simd_kind(on) != "Fixed" {
+			return
+		}
+		let lane = check_simd_lane_of(on)
+		if lane != "u8" {
+			self.findings.push(check_refusal(
+				"NK1171",
+				span,
+				f"`{on.shown()}` has no method called `{method}`.",
+				[f"`{method}` picks bytes from a table of bytes: it is offered on `simd::Fixed[u8, N]` only (ADR-377 D10)."],
+				"Write the table and the indices as `simd::Fixed[u8, N]`, or pick lane by lane with `lane(i)`.",
+			))
+			return
+		}
+		let count = check_simd_count_of(on)
+		if args.len() != 1 || count == 0 {
+			return
+		}
+		let given: i64 = self.lanes_counted(world, args[0]) ?? count
+		if given != count {
+			self.findings.push(check_refusal(
+				"NK1102",
+				span,
+				f"`simd::Fixed::{method}` expects `idx` to be `simd::Fixed[u8, {count}]`, but you're passing `simd::Fixed[u8, {given}]`.",
+				[f"The index picks one byte of the table for each of its lanes, so it has as many lanes as the table (ADR-377 D10)."],
+				f"Write the index with {count} lanes, as the table has.",
+			))
+			return
+		}
+		if method != "lookup" {
+			return
+		}
+		let most: i64? = self.lanes_at_most(world, args[0])
+		let help: String = f"Write `lookup_or_zero`, which answers 0 for an index of {count} or more, or bound the index with `& simd::splat({count - 1})`."
+		let note: String = f"Each lane of the index picks a byte of the table, from 0 to {count - 1}; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10)."
+		if most == null {
+			self.findings.push(check_refusal(
+				"NK1298",
+				span,
+				f"A lookup's index is not proved below the {count} lanes of a `{on.shown()}`.",
+				[note],
+				help,
+			))
+			return
+		}
+		let at_most = most ?? 0
+		if at_most >= count {
+			self.findings.push(check_refusal(
+				"NK1298",
+				span,
+				f"A lookup's index can be {at_most}, outside the {count} lanes of a `{on.shown()}`.",
+				[note],
+				help,
+			))
+		}
+	}
 
-    /// **How many lanes a lookup's index has**, where its type says it: a name
-    /// bound to a `Fixed`, a `simd::Fixed::from([…])`, and an operation that
-    /// keeps the lanes of its first operand. Nothing where it says none.
-    fn lanes_counted(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
-        return match value {
-            Expr::Variable(name, _) => {
-                let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
-                let count = check_simd_count_of(value_of_a_copy(local.ty.unseen()))
-                if count > 0 { count } else { null }
-            },
-            Expr::Call { func, args, .. } => {
-                let parts = match func {
-                    Expr::Path(parts, _) => parts,
-                    else => return null,
-                }
-                let mut written: Vec[String] = []
-                for part in parts {
-                    written.push(world.words.resolve(part).clone())
-                }
-                if written.join("::") != "simd::Fixed::from" || args.len() != 1 {
-                    return null
-                }
-                match args[0] {
-                    Expr::ListLit { items, .. } => items.len() as i64,
-                    else => null,
-                }
-            },
-            Expr::Binary { lhs, .. } => self.lanes_counted(world, lhs),
-            Expr::MethodCall { receiver, .. } => self.lanes_counted(world, receiver),
-            else => null,
-        }
-    }
+	/// **How many lanes a lookup's index has**, where its type says it: a name
+	/// bound to a `Fixed`, a `simd::Fixed::from([…])`, and an operation that
+	/// keeps the lanes of its first operand. Nothing where it says none.
+	fn lanes_counted(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Variable(name, _) => {
+				let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
+				let count = check_simd_count_of(value_of_a_copy(local.ty.unseen()))
+				if count > 0 { count } else { null }
+			},
+			Expr::Call { func, args, .. } => {
+				let parts = match func {
+					Expr::Path(parts, _) => parts,
+					else => return null,
+				}
+				let mut written: Vec[String] = []
+				for part in parts {
+					written.push(world.words.resolve(part).clone())
+				}
+				if written.join("::") != "simd::Fixed::from" || args.len() != 1 {
+					return null
+				}
+				match args[0] {
+					Expr::ListLit { items, .. } => items.len() as i64,
+					else => null,
+				}
+			},
+			Expr::Binary { lhs, .. } => self.lanes_counted(world, lhs),
+			Expr::MethodCall { receiver, .. } => self.lanes_counted(world, receiver),
+			else => null,
+		}
+	}
 
-    /// **The most any lane of a byte vector can hold** (D10), from what the
-    /// program says of it: a `simd::Fixed::from([…])` or a `simd::splat` of
-    /// constants, `x & simd::splat(c)` and `x.min(simd::splat(c))` (at most
-    /// `c`), a `simd::select` of two such, a lookup from such a table, an
-    /// element of a list of such, and a name a `let` bound to one. Nothing
-    /// where it says none of these.
-    fn lanes_at_most(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
-        return match value {
-            Expr::Call { func, args, .. } => self.lanes_at_most_made(world, func, args),
-            Expr::Binary { op, lhs, rhs, .. } => if op == BinaryOp::BitAnd {
-                check_simd_least(self.lanes_at_most(world, lhs), self.lanes_at_most(world, rhs))
-            } else {
-                null
-            },
-            Expr::MethodCall { receiver, method, args, .. } => {
-                let name = world.words.resolve(method)
-                if name == "min" && args.len() == 1 {
-                    check_simd_least(self.lanes_at_most(world, receiver), self.lanes_at_most(world, args[0]))
-                } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 {
-                    self.lanes_at_most(world, receiver)
-                } else {
-                    null
-                }
-            },
-            Expr::Index { base, .. } => self.lanes_at_most(world, base),
-            Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
-            Expr::Variable(name, _) => {
-                let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
-                local.lanes_at_most
-            },
-            else => null,
-        }
-    }
+	/// **The most any lane of a byte vector can hold** (D10), from what the
+	/// program says of it: a `simd::Fixed::from([…])` or a `simd::splat` of
+	/// constants, `x & simd::splat(c)` and `x.min(simd::splat(c))` (at most
+	/// `c`), a `simd::select` of two such, a lookup from such a table, an
+	/// element of a list of such, and a name a `let` bound to one. Nothing
+	/// where it says none of these.
+	fn lanes_at_most(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Call { func, args, .. } => self.lanes_at_most_made(world, func, args),
+			Expr::Binary { op, lhs, rhs, .. } => if op == BinaryOp::BitAnd {
+				check_simd_least(self.lanes_at_most(world, lhs), self.lanes_at_most(world, rhs))
+			} else {
+				null
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = world.words.resolve(method)
+				if name == "min" && args.len() == 1 {
+					check_simd_least(
+						self.lanes_at_most(world, receiver),
+						self.lanes_at_most(world, args[0]),
+					)
+				} else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 {
+					self.lanes_at_most(world, receiver)
+				} else {
+					null
+				}
+			},
+			Expr::Index { base, .. } => self.lanes_at_most(world, base),
+			Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
+			Expr::Variable(name, _) => {
+				let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
+				local.lanes_at_most
+			},
+			else => null,
+		}
+	}
 
-    /// `simd::Fixed::from([…])`, `simd::splat(c)` and `simd::select(m, a, b)`:
-    /// the most a lane of what they make holds.
-    fn lanes_at_most_made(ref self, world: ref CheckWorld, func: ref Expr, args: ref Vec[Expr]) -> i64? sync {
-        let parts = match func {
-            Expr::Path(parts, _) => parts,
-            else => return null,
-        }
-        let mut written: Vec[String] = []
-        for part in parts {
-            written.push(world.words.resolve(part).clone())
-        }
-        let path = written.join("::")
-        if path == "simd::Fixed::from" && args.len() == 1 {
-            return match args[0] {
-                Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
-                else => null,
-            }
-        }
-        if path == "simd::splat" && args.len() == 1 {
-            return check_simd_constant(args[0])
-        }
-        if path == "simd::select" && args.len() == 3 {
-            let a: i64 = self.lanes_at_most(world, args[1]) ?? return null
-            let b: i64 = self.lanes_at_most(world, args[2]) ?? return null
-            return if a > b { a } else { b }
-        }
-        return null
-    }
+	/// `simd::Fixed::from([…])`, `simd::splat(c)` and `simd::select(m, a, b)`:
+	/// the most a lane of what they make holds.
+	fn lanes_at_most_made(
+		ref self,
+		world: ref CheckWorld,
+		func: ref Expr,
+		args: ref Vec[Expr],
+	) -> i64? sync {
+		let parts = match func {
+			Expr::Path(parts, _) => parts,
+			else => return null,
+		}
+		let mut written: Vec[String] = []
+		for part in parts {
+			written.push(world.words.resolve(part).clone())
+		}
+		let path = written.join("::")
+		if path == "simd::Fixed::from" && args.len() == 1 {
+			return match args[0] {
+				Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
+				else => null,
+			}
+		}
+		if path == "simd::splat" && args.len() == 1 {
+			return check_simd_constant(args[0])
+		}
+		if path == "simd::select" && args.len() == 3 {
+			let a: i64 = self.lanes_at_most(world, args[1]) ?? return null
+			let b: i64 = self.lanes_at_most(world, args[2]) ?? return null
+			return if a > b { a } else { b }
+		}
+		return null
+	}
 
-    /// The most of every item's lanes, each a constant or a vector this
-    /// proves; nothing where one is not.
-    fn lanes_at_most_all(ref self, world: ref CheckWorld, items: ref Vec[Expr]) -> i64? sync {
-        if items.len() == 0 {
-            return null
-        }
-        let mut most = 0
-        for item in items {
-            let one: i64 = check_simd_constant(item) ?? (self.lanes_at_most(world, item) ?? return null)
-            if one > most {
-                most = one
-            }
-        }
-        return most
-    }
+	/// The most of every item's lanes, each a constant or a vector this
+	/// proves; nothing where one is not.
+	fn lanes_at_most_all(ref self, world: ref CheckWorld, items: ref Vec[Expr]) -> i64? sync {
+		if items.len() == 0 {
+			return null
+		}
+		let mut most = 0
+		for item in items {
+			let one: i64 = check_simd_constant(item)
+				?? (self.lanes_at_most(world, item) ?? return null)
+			if one > most {
+				most = one
+			}
+		}
+		return most
+	}
 }
 
 /// **A constant lane**: the literal written, at least 0, or nothing.
 fn check_simd_constant(value: ref Expr) -> i64? sync {
-    return match value {
-        // A lane value beyond `i64` (a `u64` lane's top half, #3082) is no
-        // bound the walk can state.
-        Expr::LitInt { value, negative, .. } => if negative || value > 9223372036854775807 { null } else { value as i64 },
-        else => null,
-    }
+	return match value {
+		// A lane value beyond `i64` (a `u64` lane's top half, #3082) is no
+		// bound the walk can state.
+		Expr::LitInt { value, negative, .. } => if negative || value > 9223372036854775807 {
+			null
+		} else {
+			value as i64
+		},
+		else => null,
+	}
 }
 
 /// The smaller of two bounds where both are known, else the one that is.
 fn check_simd_least(a: i64?, b: i64?) -> i64? sync {
-    let left: i64 = a ?? return b
-    let right: i64 = b ?? return left
-    return if left < right { left } else { right }
+	let left: i64 = a ?? return b
+	let right: i64 = b ?? return left
+	return if left < right { left } else { right }
 }
 
 /// **The methods only integer lanes have** (D3, D4): not offered on float
 /// lanes (D9).
 fn check_simd_integer_only(method: ref String) -> bool sync {
-    return match method {
-        "wrapping_add" => true, "wrapping_sub" => true, "wrapping_mul" => true, "saturating_add" => true,
-        "saturating_sub" => true, "wrapping_sum" => true, "shuffle" => true, "dot_pairs" => true,
-        "widen" => true, "narrow_saturating" => true,
-        else => false,
-    }
+	return match method {
+		"wrapping_add" => true,
+		"wrapping_sub" => true,
+		"wrapping_mul" => true,
+		"saturating_add" => true,
+		"saturating_sub" => true, "wrapping_sum" => true, "shuffle" => true, "dot_pairs" => true,
+		"widen" => true, "narrow_saturating" => true,
+		else => false,
+	}
 }
 
 /// **The methods only float lanes have** (D9).
 fn check_simd_float_only(method: ref String) -> bool sync {
-    return method == "sqrt" || method == "abs" || method == "sum"
+	return method == "sqrt" || method == "abs" || method == "sum"
 }
 
 impl CheckState {
-    /// **`NK1171`: a method of one kind of lane called on the other** (D9):
-    /// float lanes have no wrapping, saturating, shuffling or widening
-    /// operation, integer lanes no `sqrt`, `abs` or `sum`. The ledger
-    /// describes each method for every `T`; this is where the lane decides.
-    fn a_lane_method_not_offered(ref mut self, on: ref Ty, method: ref String, span: ref Span) sync {
-        let kind = check_simd_kind(on)
-        if kind != "Fixed" && kind != "Lanes" {
-            return
-        }
-        let lane = check_simd_lane_of(on)
-        if lane.len() == 0 {
-            return
-        }
-        let float = check_simd_float(lane)
-        if float && check_simd_integer_only(method) {
-            self.findings.push(check_refusal("NK1171", span, f"`{on.shown()}` has no method called `{method}`.", [f"`{method}` is an integer lane's operation; float lanes round by IEEE 754 and neither wrap nor saturate (ADR-377 D9)."], "Write `+`, `-`, `*` or `/` between two float vectors, or `sum()` on a `simd::Fixed`."))
-            return
-        }
-        if !float && check_simd_float_only(method) {
-            let mut help: String = "Write the operation lane by lane over `lane(i)`."
-            if method == "sum" {
-                help = "Write `wrapping_sum()`, which names what a lane does where the sum does not fit."
-            }
-            self.findings.push(check_refusal("NK1171", span, f"`{on.shown()}` has no method called `{method}`.", [f"`{method}` is a float lane's operation (ADR-377 D9)."], help))
-        }
-    }
+	/// **`NK1171`: a method of one kind of lane called on the other** (D9):
+	/// float lanes have no wrapping, saturating, shuffling or widening
+	/// operation, integer lanes no `sqrt`, `abs` or `sum`. The ledger
+	/// describes each method for every `T`; this is where the lane decides.
+	fn a_lane_method_not_offered(
+		ref mut self,
+		on: ref Ty,
+		method: ref String,
+		span: ref Span,
+	) sync {
+		let kind = check_simd_kind(on)
+		if kind != "Fixed" && kind != "Lanes" {
+			return
+		}
+		let lane = check_simd_lane_of(on)
+		if lane.len() == 0 {
+			return
+		}
+		let float = check_simd_float(lane)
+		if float && check_simd_integer_only(method) {
+			self.findings.push(check_refusal(
+				"NK1171",
+				span,
+				f"`{on.shown()}` has no method called `{method}`.",
+				[f"`{method}` is an integer lane's operation; float lanes round by IEEE 754 and neither wrap nor saturate (ADR-377 D9)."],
+				"Write `+`, `-`, `*` or `/` between two float vectors, or `sum()` on a `simd::Fixed`.",
+			))
+			return
+		}
+		if !float && check_simd_float_only(method) {
+			let mut help: String = "Write the operation lane by lane over `lane(i)`."
+			if method == "sum" {
+				help = "Write `wrapping_sum()`, which names what a lane does where the sum does not fit."
+			}
+			self.findings.push(check_refusal(
+				"NK1171",
+				span,
+				f"`{on.shown()}` has no method called `{method}`.",
+				[f"`{method}` is a float lane's operation (ADR-377 D9)."],
+				help,
+			))
+		}
+	}
 }
 
 /// **`NK1297`: a vector written with a lane type or a count it cannot
 /// have** (D1, D2, D9): the lane `u8`, `i8`, `u16`, `i16`, `u32`, `i32`,
 /// `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count a literal power of two
 /// from 2 to 64.
-fn simd_written(names: ref winnow_grammar::InternerContext, name: ref String, ty: ref Type, span: ref Span, mut out: Vec[Finding]) {
-    if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" {
-        return
-    }
-    let help: String = "Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`."
-    if ty.generics.len() == 0 {
-        out.push(refusal("NK1297", span.clone(), f"`{name}` needs its lane type.", ["A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9)."], help))
-        return
-    }
-    let lane = names.resolve(ty.generics[0].name).clone()
-    if ty.generics[0].count != null || check_simd_lane_bits(lane) == 0 {
-        out.push(refusal("NK1297", span.clone(), f"`{name}` can't hold lanes of `{lane}`.", ["A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9)."], help))
-        return
-    }
-    let fixed = name == "simd::Fixed"
-    let mask = name == "simd::Mask"
-    if (fixed && ty.generics.len() != 2) || (!fixed && !mask && ty.generics.len() != 1) || ty.generics.len() > 2 {
-        out.push(refusal("NK1297", span.clone(), f"`{name}` is written with the wrong number of arguments.", ["`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes."], help))
-        return
-    }
-    if ty.generics.len() == 2 {
-        let n = ty.generics[1].count ?? -1
-        let mut power = n >= 2 && n <= 64
-        let mut k = n
-        while power && k > 1 {
-            if k % 2 != 0 {
-                power = false
-            }
-            k = k / 2
-        }
-        if !power {
-            let written = if n < 0 { names.resolve(ty.generics[1].name).clone() } else { f"{n}" }
-            out.push(refusal("NK1297", span.clone(), f"`{name}` can't hold {written} lanes.", ["A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2)."], help))
-        }
-    }
+fn simd_written(
+	names: ref winnow_grammar::InternerContext,
+	name: ref String,
+	ty: ref Type,
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" {
+		return
+	}
+	let help: String = "Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`."
+	if ty.generics.len() == 0 {
+		out.push(refusal(
+			"NK1297",
+			span.clone(),
+			f"`{name}` needs its lane type.",
+			["A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9)."],
+			help,
+		))
+		return
+	}
+	let lane = names.resolve(ty.generics[0].name).clone()
+	if ty.generics[0].count != null || check_simd_lane_bits(lane) == 0 {
+		out.push(refusal(
+			"NK1297",
+			span.clone(),
+			f"`{name}` can't hold lanes of `{lane}`.",
+			["A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9)."],
+			help,
+		))
+		return
+	}
+	let fixed = name == "simd::Fixed"
+	let mask = name == "simd::Mask"
+	if (fixed && ty.generics.len() != 2)
+		|| (!fixed && !mask && ty.generics.len() != 1)
+		|| ty.generics.len() > 2 {
+			out.push(refusal(
+				"NK1297",
+				span.clone(),
+				f"`{name}` is written with the wrong number of arguments.",
+				["`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes."],
+				help,
+			))
+			return
+		}
+	if ty.generics.len() == 2 {
+		let n = ty.generics[1].count ?? -1
+		let mut power = n >= 2 && n <= 64
+		let mut k = n
+		while power && k > 1 {
+			if k % 2 != 0 {
+				power = false
+			}
+			k = k / 2
+		}
+		if !power {
+			let written = if n < 0 { names.resolve(ty.generics[1].name).clone() } else { f"{n}" }
+			out.push(refusal(
+				"NK1297",
+				span.clone(),
+				f"`{name}` can't hold {written} lanes.",
+				["A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2)."],
+				help,
+			))
+		}
+	}
 }

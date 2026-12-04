@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1599 (Draft)
-**Date:** 2026-12-03
+**Version:** 0.0.1603 (Draft)
+**Date:** 2026-12-04
 
 ---
 
@@ -761,7 +761,7 @@ and `rule WS = "" { }` skips nothing.
 | `text(p)` | `p`, handing back the text it covered instead of its value; a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
 | `bytes(p)` | `p`, handing back the bytes it covered, unchecked | a view of the input's bytes |
 | `span(p)` | `p`, handing back the range it covered | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
-| `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v1](adr/adr-text-positions-v1.md) D7) |
+| `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v2](adr/adr-text-positions-v2.md) D7) |
 | `count(p)` | `p` as often as it matches | how often, an `i64`, never below 0 (ADR-grammar-syntax-v1 D15) |
 | `if(cond)`, `if(cond, "what")` | nothing, where the `bool` `cond` holds; otherwise the alternative fails there without consuming, and the next is tried; the message names `"what"`, or the condition as written (D4) | nothing |
 | `same_line` | nothing; fails where the whitespace skipped just before this position held a line break | nothing |
@@ -796,6 +796,30 @@ anywhere else a parse error.
 for the message where it fails at its own start, in place of the list of what
 its alternatives could have begun with (10.6). `alt # "label"` after one
 alternative names that alternative alone.
+
+**An alternative that is never tried is refused.** The alternatives of a
+rule, and those of a `|` in a group or a built-in's argument, are tried in the
+order written, and the first that matches is taken. An alternative `b` after
+an alternative `a` of the same choice is never tried where `a` takes every
+input `b` could begin, and the grammar is refused with `NK1386`, naming both:
+
+* `a` matches every input: it is made only of elements that cannot fail
+  (`p?`, `p*`, `count(p)`, `here`, `empty`, `""`, a cut), as in
+  `"a"? | "b"`;
+* `a` is the start of `b`: `b` begins with `a`'s elements, element for
+  element as written, labels aside, as in `"a" | "a" "b"` and in two
+  alternatives written alike;
+* as before, except that `a`'s last element is a literal and `b`'s element in
+  its place is a longer literal that begins with it, as in `"<" | "<="`.
+
+An action that fails sends the parse on to the next alternative, as a pattern
+that fails does (10.1), so an `a` whose action can fail hides nothing and is
+not refused. Two elements count as written alike only where nothing but their
+spelling decides what they match: a rule handed values, or one that takes
+types, is never alike another. The check reads the order and nothing else; an
+alternative that no input reaches for a reason it does not see (two rules
+that match the same text under two names) is not refused. The help says what
+to write: the longer alternative first, or the one that always matches last.
 
 **Frames.** `@frame(boundary: "\n")` before a rule says a record can be
 found from any offset by scanning to the boundary, which lets the input be cut

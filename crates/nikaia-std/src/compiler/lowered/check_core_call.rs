@@ -1173,7 +1173,9 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
         state.an_assume_outside_unsafe(span);
         return check_core_an_assert(state, world, host, args, config, span, true);
     }
-    check_core_free_call(state, world, host, func, args, config, span)
+    let ty = check_core_free_call(state, world, host, func, args, config, span);
+    check_pos_handed(state, world, func, args, span);
+    ty
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

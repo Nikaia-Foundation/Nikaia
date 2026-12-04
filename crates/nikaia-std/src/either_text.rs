@@ -328,16 +328,22 @@ impl PartialEq<EitherText<'_>> for String {
     }
 }
 
-/// Text of its own from either: an owned answer moves, a view is copied
-/// (`text = either_fn()` into a `String` variable, #911).
-/// Text of both kinds made a block's text (#490): owned text moved in, a
-/// view copied, as into a `String`.
+/// Text of both kinds made a block's text (#490, #3163), directly per kind:
+/// owned text hands its memory over (`Text::from(String)`, D8), a view is
+/// copied once (`Text::from(&str)`), with no `String` between
+/// (ADR-text-representation-v2 D14: nothing is copied the program did not ask
+/// for).
 impl From<EitherText<'_>> for crate::block::Text {
     fn from(text: EitherText<'_>) -> crate::block::Text {
-        crate::block::Text::from(String::from(text))
+        match text.0 {
+            Cow::Borrowed(view) => crate::block::Text::from(view),
+            Cow::Owned(own) => crate::block::Text::from(own),
+        }
     }
 }
 
+/// Text of its own from either: an owned answer moves, a view is copied
+/// (`text = either_fn()` into a `String` variable, #911).
 impl From<EitherText<'_>> for String {
     fn from(text: EitherText<'_>) -> String {
         text.0.into_owned()

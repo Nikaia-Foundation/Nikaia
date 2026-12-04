@@ -14,7 +14,7 @@ use std::collections
 /// `unsafe` because an allocator is, and generated because `std` has none
 /// (ADR-218).
 fn cr_bundle_source() -> String {
-    return "// GENERATED (ADR-321 D3, D10).
+	return "// GENERATED (ADR-321 D3, D10).
 pub extern crate nikaia_std;
 pub extern crate winnow;
 pub extern crate winnow_grammar;
@@ -59,19 +59,19 @@ static HEAP: Heap = Heap;
 /// of one name would each overwrite the other's library. Its dependencies get
 /// the profile a program gives them (`CR_DEPENDENCY_PROFILE`).
 fn cr_bundle_manifest(name: ref String, dependencies: ref Vec[(String, String)]) -> String {
-    let mut manifest: String = "# GENERATED. The library build-time code links against (ADR-321 D3).
+	let mut manifest: String = "# GENERATED. The library build-time code links against (ADR-321 D3).
 
 [workspace]
 
 [package]
 "
-    manifest.push_str(f"name = \"{name}\"\n")
-    manifest.push_str("version = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\n")
-    for (dependency, value) in dependencies {
-        manifest.push_str(f"{dependency} = {value}\n")
-    }
-    manifest.push_str(CR_DEPENDENCY_PROFILE)
-    return manifest
+	manifest.push_str(f"name = \"{name}\"\n")
+	manifest.push_str("version = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\n")
+	for (dependency, value) in dependencies {
+		manifest.push_str(f"{dependency} = {value}\n")
+	}
+	manifest.push_str(CR_DEPENDENCY_PROFILE)
+	return manifest
 }
 
 /// **The profile a generated workspace gives a crate that is not the
@@ -94,7 +94,7 @@ panic = \"unwind\"
 /// build-time bundle's allocator - is checked as it was before its
 /// dependencies took the program's profile.
 fn cr_own_profile(name: ref String) -> String {
-    return f"
+	return f"
 [profile.dev.package.{name}]
 overflow-checks = true
 debug-assertions = true
@@ -105,7 +105,7 @@ debug = 2
 /// The sub-program's `main`: the value is computed on a thread of its own, with
 /// a stack that holds `build_time::DEEPEST` calls, and against the budget (D7).
 fn cr_main(value_fn: ref String, dump: ref String, budget: u64, memory: u64) -> String {
-    return f"
+	return f"
 fn main() {{
 \x20   nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);
 \x20   nikaia_bundle::LIVE.bound({memory});
@@ -129,9 +129,9 @@ fn main() {{
 
 /// A `.nika` file's place in a row: the generated line, and the byte it starts at.
 struct CrRow {
-    line: i64,
-    unit: i64,
-    byte: i64,
+	line: i64,
+	unit: i64,
+	byte: i64,
 }
 
 /// The lowered sub-program with a `main` of its own: the generated one starts
@@ -142,78 +142,87 @@ struct CrRow {
 /// **A stop names the byte it came from**, where the program's own table names a
 /// `.nika` line (ADR-300 D9): the sub-program has no file of its own, and the
 /// checker turns the byte back into a place in the file it is checking.
-fn cr_with_driver(rust: ref String, rows: ref Vec[(i64, i64, i64)], value_fn: ref String, dump: ref String, helpers: ref String, stopped_at: ref String, budget: u64, memory: u64) -> String? {
-    let opened = rust.find("\nfn main() {\n") ?? return null
-    // `"\n}\n"` cannot match where `"\nfn"` starts, so its search starts there.
-    let close = rust.find("\n}\n"; from: opened.start) ?? return null
-    // The rows count bytes: `main`'s ends as byte offsets (ADR-text-positions-v1 D1).
-    let start = rust.before(opened.start).bytes.len()
-    let end = rust.before(close.end).bytes.len()
-    let main = cr_main(value_fn, dump, budget, memory)
-    // Where each line of the lowered program starts, by byte.
-    let mut starts: Vec[i64] = [0]
-    let mut byte = 0
-    for c in rust.scalars {
-        let code = c as i64
-        if code < 128 {
-            byte += 1
-        } else if code < 2048 {
-            byte += 2
-        } else if code < 65536 {
-            byte += 3
-        } else {
-            byte += 4
-        }
-        if c == '\n' {
-            starts.push(byte)
-        }
-    }
-    let mut placed: collections::BTreeMap[i64, CrRow] = collections::BTreeMap()
-    // A line below the `main` this replaces moves by what the new one adds.
-    let moved = cr_lines(main) - cr_lines(rust.between(opened.start, close.end).clone())
-    for (generated, at, unit) in rows {
-        if (generated >= start && generated < end) || at == 0 {
-            continue
-        }
-        // The line a byte is on: after the last line start not past it.
-        let mut low = 0
-        let mut high = starts.len()
-        while low < high {
-            let middle = (low + high) / 2
-            if starts[middle] <= generated {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-        let mut line = low
-        if generated >= end {
-            line = line + moved
-        }
-        placed.entry(line).or_insert(CrRow { line: line, unit: unit, byte: at })
-    }
-    let mut table: String = "const __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[\n"
-    for (line, row) in placed {
-        table.push_str(f"    ({line}, \"{stopped_at}{row.unit}\", {row.byte}),\n")
-    }
-    table.push_str("];\n")
-    let rest = rust.after(close.end).clone()
-    let empty = rest.find("const __NIKAIA_SITES") ?? return null
-    let shut = rest.find("];\n"; from: empty.start) ?? return null
-    // **Nothing goes in front of the program**: the table maps its lines, and one
-    // line more above them would name the wrong one.
-    let front = rust.before(opened.start).clone()
-    let middle = rest.before(empty.start).clone()
-    let back = rest.after(shut.end).clone()
-    return f"{front}{main}{middle}{table}{back}{helpers}\nextern crate nikaia_bundle;\n"
+fn cr_with_driver(
+	rust: ref String,
+	rows: ref Vec[(i64, i64, i64)],
+	value_fn: ref String,
+	dump: ref String,
+	helpers: ref String,
+	stopped_at: ref String,
+	budget: u64,
+	memory: u64,
+) -> String? {
+	let opened = rust.find("\nfn main() {\n") ?? return null
+	// `"\n}\n"` cannot match where `"\nfn"` starts, so its search starts there.
+	let close = rust.find("\n}\n"; from: opened.start) ?? return null
+	// The rows count bytes: `main`'s ends as byte offsets (ADR-text-positions-v2 D1).
+	let start = rust.before(opened.start).bytes.len()
+	let end = rust.before(close.end).bytes.len()
+	let main = cr_main(value_fn, dump, budget, memory)
+	// Where each line of the lowered program starts, by byte.
+	let mut starts: Vec[i64] = [0]
+	let mut byte = 0
+	for c in rust.scalars {
+		let code = c as i64
+		if code < 128 {
+			byte += 1
+		} else if code < 2048 {
+			byte += 2
+		} else if code < 65536 {
+			byte += 3
+		} else {
+			byte += 4
+		}
+		if c == '\n' {
+			starts.push(byte)
+		}
+	}
+	let mut placed: collections::BTreeMap[i64, CrRow] = collections::BTreeMap()
+	// A line below the `main` this replaces moves by what the new one adds.
+	let moved = cr_lines(main) - cr_lines(rust.between(opened.start, close.end).clone())
+	for (generated, at, unit) in rows {
+		if (generated >= start && generated < end) || at == 0 {
+			continue
+		}
+		// The line a byte is on: after the last line start not past it.
+		let mut low = 0
+		let mut high = starts.len()
+		while low < high {
+			let middle = (low + high) / 2
+			if starts[middle] <= generated {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		let mut line = low
+		if generated >= end {
+			line = line + moved
+		}
+		placed.entry(line).or_insert(CrRow { line: line, unit: unit, byte: at })
+	}
+	let mut table: String = "const __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[\n"
+	for (line, row) in placed {
+		table.push_str(f"    ({line}, \"{stopped_at}{row.unit}\", {row.byte}),\n")
+	}
+	table.push_str("];\n")
+	let rest = rust.after(close.end).clone()
+	let empty = rest.find("const __NIKAIA_SITES") ?? return null
+	let shut = rest.find("];\n"; from: empty.start) ?? return null
+	// **Nothing goes in front of the program**: the table maps its lines, and one
+	// line more above them would name the wrong one.
+	let front = rust.before(opened.start).clone()
+	let middle = rest.before(empty.start).clone()
+	let back = rest.after(shut.end).clone()
+	return f"{front}{main}{middle}{table}{back}{helpers}\nextern crate nikaia_bundle;\n"
 }
 
 fn cr_lines(text: ref String) -> i64 {
-    let mut count = 0
-    for c in text.scalars {
-        if c == '\n' {
-            count += 1
-        }
-    }
-    return count
+	let mut count = 0
+	for c in text.scalars {
+		if c == '\n' {
+			count += 1
+		}
+	}
+	return count
 }

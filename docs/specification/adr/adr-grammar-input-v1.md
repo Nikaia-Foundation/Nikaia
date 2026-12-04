@@ -178,8 +178,8 @@ A grammar marked `@text` describes a format that is text throughout (YAML,
 JSON, TOML). Over a `Bytes` input such an entry checks the whole input as
 UTF-8 once, before the parse, with D3's error at the first byte that is not
 UTF-8. From there it parses the input as text: `here` and `span(p)` are
-`text::Pos` and `text::Match` of it (ADR-text-positions-v1 D7), and an element that yields
-text cuts at those positions with no check of its own (ADR-text-positions-v1 D8). D2 stays as
+`text::Pos` and `text::Match` of it (ADR-text-positions-v2 D7), and an element that yields
+text cuts at those positions with no check of its own (ADR-text-positions-v2 D8). D2 stays as
 it is for a grammar without `@text`, so a binary format is never refused whole.
 
 Over a stream (ADR-stream-buffers-v1) the check runs once per stream buffer,
@@ -191,7 +191,7 @@ there; it moves with the rest of the token to the start of the next buffer
 Why: on the yaml benchmark the check per cut cost 2.94 % of the instructions
 (#1934), every scalar, key and tag checked again where it became text and
 overlapping cuts checked more than once. One vectorised check of the whole
-input costs less than the cuts, and ADR-text-positions-v1 already says how a text, once
+input costs less than the cuts, and ADR-text-positions-v2 already says how a text, once
 checked, is cut without a second check. Rejected: a package checking its input
 itself and entering the grammar over a `String` (every text format repeats the
 step, and a stream has no `String` to enter with); a flag on `Bytes` that it was

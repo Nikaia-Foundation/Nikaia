@@ -435,7 +435,10 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
     for rule in gram.rules.iter() { for alt in rule.alts.iter() { state.a_name_the_page_does_not_have(world, &alt.pattern); } }
     let streamed = grammar_streamed_rules(world, gram, &state.rule_results, &rules);
     for refused in grammar_emits_undone(world, gram, &streamed) { state.findings.push(refused); }
+    let mut acting: collections::BTreeMap<i64, Vec<bool>> = collections::BTreeMap::new();
+    let mut at: i64 = -1;
     for rule in gram.rules.iter() {
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if rule.stream {
             let emitted = grammar_entry_emits(world, gram, world.words.resolve(rule.name), &rules);
             if emitted {
@@ -478,6 +481,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             let given = check_core_expr(state, world, host, &option.default, &option.default_span);
             state.expect_type(world, &given, &host.type_of(&option.ty), &option.default_span, "argument", &mut |was, wanted| { format!("This default is `{}`, but the option is `{}`.", was, wanted) });
         }
+        let mut fails: Vec<bool> = vec![];
         for alt in rule.alts.iter() {
             let outer_action: Option<String> = match state.inside_an_action.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -492,16 +496,32 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             state.scope.pop();
             match &alt.action {
                 Some(action) => {
+                    let outer_guarded: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
+                    state.flow.guarded = Some(CheckGuarded::nothing());
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
+                    let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || CheckGuarded { fallible: true, unanswered: true, thrown: collections::BTreeSet::new() });
+                    state.flow.guarded = outer_guarded;
+                    fails.push(met.fallible || met.unanswered);
                     state.inside_an_action = outer_action;
                 },
-                None => { state.inside_an_action = outer_action; },
+                None => {
+                    fails.push(false);
+                    state.inside_an_action = outer_action;
+                },
             }
         }
+        acting.insert(at, fails);
         state.current = outer_current;
         state.emitting = outer_emitting;
         state.flow.expected_either = outer_either;
     }
+    for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -873,6 +893,14 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.expected_either = nikaia_std::index::or(ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
     let outer_throwing = state.flow.throwing;
     state.flow.throwing = can_throw;
+    let outer_pos_result: Option<CheckPosText> = match state.flow.pos_result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let outer_pos_tail = state.flow.pos_result_tail;
+    state.flow.pos_result = check_pos_parameters(state, world, &frame, args, receiver.is_some(), (expected).as_ref(), at.start as i64);
+    state.flow.pos_result_tail = nikaia_std::index::or(check_function_last_span(body).as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) as i64;
+    if body.stmts.is_empty() { state.flow.pos_result_tail = -1; }
     let keeps: Vec<String> = check_function_keeps(world, &key);
     let mut run_code: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let keeps = keeps;
     for local in frame.iter() {
@@ -980,6 +1008,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.expected = outer;
     state.flow.expected_either = outer_either;
     state.flow.throwing = outer_throwing;
+    state.flow.pos_result = outer_pos_result;
+    state.flow.pos_result_tail = outer_pos_tail;
     state.type_parameters = outer_declared;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;

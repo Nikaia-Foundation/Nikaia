@@ -1,0 +1,25 @@
+error[NK1214]: `s.end()` is handed back, a position of `s`, but this function's positions belong to `t`, its text parameter.
+   --> tests/text_pos_of_another_text_is_refused_across_calls.nika:13:5
+    |
+ 13 |     return s.end()
+    |     ^^^^^^^^^^^^^^
+    |
+    = note: A caller follows a position handed back to the text it handed for the function's one text parameter (ADR-text-positions-v2 D5).
+    = help: Hand back a position of `t`: its `start()`, `end()`, a match of `t.find(…)` or a move of one.
+error[NK1214]: `next` is handed `t.start()` for `p`, a position of `t`, but its positions belong to the text handed for `t`, `u`.
+   --> tests/text_pos_of_another_text_is_refused_across_calls.nika:19:5
+    |
+ 19 |     let q = next(u, t.start()) ?? return
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5).
+    = help: Hand `next` a position of `u`: its `start()`, `end()`, a match of `u.find(…)` or a move of one.
+error[NK1214]: `c` goes to `u.start()`, a position of `u`, but `c` holds `t`.
+   --> tests/text_pos_of_another_text_is_refused_across_calls.nika:22:5
+    |
+ 22 |     c.go(u.start())
+    |     ^^^^^^^^^^^^^^^
+    |
+    = note: A cursor holds one text, and its position is a boundary in it (ADR-text-positions-v2 D6).
+    = help: Hand `c.go` a position of `t`: one `c.at()` moved, or a match of `t.find(…)`.
+3 type errors

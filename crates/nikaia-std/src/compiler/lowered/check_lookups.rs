@@ -89,7 +89,7 @@ impl CheckState {
         }
         let name = nikaia_std::block::Text::from(written.join("::"));
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let owner = nikaia_std::block::Text::from(name.before(at.start).to_string());
+        let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
         self.grammars.contains_key(nikaia_std::index::as_text(&owner)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&name))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

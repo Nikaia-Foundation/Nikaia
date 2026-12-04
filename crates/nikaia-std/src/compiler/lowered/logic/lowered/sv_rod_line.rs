@@ -60,12 +60,12 @@ pub(crate) fn sv_new_theory(engine: &str) -> String {
 
 pub(crate) fn sv_engine_name(engine: &str) -> nikaia_std::either_text::EitherText<'_> {
     let at = match nikaia_std::text::find_first(&engine, &":") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::either_text::either(nikaia_std::block::Text::from(engine.to_string())) };
-    nikaia_std::either_text::either(engine.before(at.start))
+    nikaia_std::either_text::either({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&engine, 0, __nikaia_at) } })
 }
 
 pub(crate) fn sv_engine_settings(engine: &str) -> &str {
     let at = match nikaia_std::text::find_first(&engine, &":") { Some(__nikaia_value) => __nikaia_value, None => return "" };
-    engine.after(at.end)
+    { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&engine, __nikaia_at) } }
 }
 
 pub(crate) fn sv_line(source: &str, engine: &str) -> String { sv_line_stats(source, engine, false) }

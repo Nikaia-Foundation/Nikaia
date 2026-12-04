@@ -1257,7 +1257,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if names.len() == 1 && shape.is_empty() {
         let held: Option<CheckPosText> = check_pos_text_of(&state, world, value);
-        if held.is_some() { state.facts.pos_texts.insert(id, match held { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() }); }
+        if held.is_some() {
+            let text: CheckPosText = match held { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+            if !text.chosen && !text.cursor { state.facts.pos_views.insert(span.start as i64, vec![(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), text.text.clone())]); }
+            state.facts.pos_texts.insert(id, text);
+        }
     }
     if ty.is_none() && !mutable {
         match value {
@@ -1676,7 +1680,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         check_fields_map_first_written(state, world, target, value, &found, span);
     }
     if op.is_none() { check_core_a_kept_lambda(state, world, host, &into, value, span); }
-    if op.is_none() { check_pos_assigned(state, world, target, value, span); }
+    if op.is_none() {
+        check_pos_assigned(state, world, target, value, span);
+        check_pos_place_renewed(state, world, target);
+    }
     if op.is_none() && state.mixed_text_assigned(world, target, value, &found) { return check_core_stmt_unit(); }
     if op.is_none() {
         let built = state.text_literal(world, &into, value, true);
@@ -1828,6 +1835,7 @@ pub(crate) fn check_core_stmt_a_stream_line_kept(state: &CheckState, world: &Che
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, cond: &Expr, body: &Block, span: &Span) -> Ty {
+    check_pos_loop_renews(state, world, body);
     ({ let __nikaia_arg1 = state.scope.len() as i64; check_narrow_turn_begins(state, __nikaia_arg1) });
     let cond_ty = check_core_expr(state, world, host, cond, span);
     let at = check_span_at(world, cond, span);
@@ -2160,6 +2168,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let depth = state.scope.len() as i64;
     state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body));
     check_narrow_turn_begins(state, depth);
+    check_pos_loop_renews(state, world, body);
     state.scope.push(frame);
     let frame_at = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
     if mut_view {
@@ -2532,6 +2541,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             _ => { },
         }
     }
+    check_pos_tail(state, world, block);
     state.failing_cleanups_settled();
     if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
     if ends_group.is_some() {

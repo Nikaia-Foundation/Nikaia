@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1599 (Draft)
-**Date:** 2026-12-03
+**Version:** 0.0.1603 (Draft)
+**Date:** 2026-12-04
 
 ---
 
@@ -995,7 +995,7 @@ marks the construct as a place where code appears.
 ### 2.6. Text: Bytes, Scalars and Graphemes
 
 Text is UTF-8 ([ADR-320](adr/adr-320.md)), and a position in it is a
-`text::Pos` ([ADR-text-positions-v1](adr/adr-text-positions-v1.md)). A text is read through a **view** that names what
+`text::Pos` ([ADR-text-positions-v2](adr/adr-text-positions-v2.md)). A text is read through a **view** that names what
 it counts:
 
 | view | an element | reads |
@@ -1088,7 +1088,7 @@ does (6.6): changing the text in place while a position of it is still used
 is refused (`NK2305`). The text may be given up: `t = other` is allowed, and
 the old text lives on while the position is used, but the position stays one
 of the old text, so `t.after(m.end)` after it is `NK1214`
-([ADR-text-positions-v1](adr/adr-text-positions-v1.md) D9).
+([ADR-text-positions-v2](adr/adr-text-positions-v2.md) D9).
 
 **A position is kept in a `text::Cursor`, never in a field** (`NK1284`). A
 cursor is a text and a position in it: `text::Cursor(t)` stands at
@@ -1915,9 +1915,12 @@ The program writes the tree as the tree. A value that held a whole value of its
 own type inline would be larger than itself, so the compiler keeps such a field
 somewhere else and the program never names where: it is built, read, matched
 and assigned as the type it declares (ADR-246). What that costs is one
-allocation per such field built. A pattern cannot yet look *inside* such a part
-(`Expr::Add(Expr::Num(n), b)`); a name binds it, and a `match` in the arm asks
-the question.
+allocation per such field built. A pattern may look one level *inside* such a
+part, `Expr::Add(Expr::Num(0), b)`, and into several parts of the arm at once,
+`Expr::Add(Expr::Num(a), Expr::Num(b))` (ADR-246 D5). It may not yet look
+further, `Expr::Mul(Expr::Add(Expr::Num(x), y), z)`, nor inside such a part in
+one alternative of an `|` (3.4); both are refused with `NK1193` (ADR-246 D4).
+There a name binds the part, and a `match` in the arm asks the question.
 
 **An enum with one variant is built by its type's name** (ADR-347): the
 variant adds nothing the type does not say.

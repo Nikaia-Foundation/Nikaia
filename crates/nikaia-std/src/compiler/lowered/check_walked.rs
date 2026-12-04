@@ -184,7 +184,7 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
 
 pub(crate) fn check_walked_prefix_into(key: &str, prefixes: &mut collections::BTreeSet<String>) {
     let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    prefixes.insert(nikaia_std::block::Text::from(key.before(cut.start).to_string()));
+    prefixes.insert(nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string()));
 }
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
@@ -201,8 +201,8 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     let none = CheckPlace { at: -1, function: None };
     let rest = nikaia_std::block::Text::from(match place.strip_prefix('@') { Some(__nikaia_value) => __nikaia_value, None => return none }.to_string());
     let colon = match nikaia_std::text::find_first(&rest, &":") { Some(__nikaia_value) => __nikaia_value, None => return none };
-    let unit = match text::parse_i64(rest.before(colon.start)) { Some(__nikaia_value) => __nikaia_value, None => return none };
-    let byte = match text::parse_i64(rest.after(colon.end)) { Some(__nikaia_value) => __nikaia_value, None => return none };
+    let unit = match text::parse_i64({ let __nikaia_at = (colon.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return none };
+    let byte = match text::parse_i64({ let __nikaia_at = (colon.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return none };
     if unit < 0 || byte < 0 || byte > 4294967295i64 { return none; }
     if unit == here { return CheckPlace { at: byte, function: None }; }
     let mut function: Option<String> = None;
@@ -271,7 +271,7 @@ pub trait CheckWalkedPasses {
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self) -> Vec<CheckFinding>;
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>) -> Vec<CheckFinding>;
     fn tethered(&self) -> (Option<Vec<BufferPlan>>, Vec<CheckFinding>);
     fn trait_findings(&self) -> Vec<CheckFinding>;
     fn type_findings(&self) -> Vec<CheckFinding>;
@@ -300,7 +300,7 @@ pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, p
     state.findings.extend(passes.view_findings());
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
-    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.cut_gives));
+    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.cut_gives, &state.facts.pos_views));
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
     state.findings.extend(refused);

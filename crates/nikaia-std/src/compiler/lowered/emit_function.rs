@@ -874,8 +874,8 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
     let mut of_field: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for entry in returns.split("),") {
         let colon = match nikaia_std::text::find_first(&entry, &":") { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let path = entry.before(colon.start).trim();
-        let written = entry.after(colon.end).trim();
+        let path = { let __nikaia_at = (colon.start).byte(); unsafe { nikaia_std::proven::text_cut(&entry, 0, __nikaia_at) } }.trim();
+        let written = { let __nikaia_at = (colon.end).byte(); unsafe { nikaia_std::proven::text_from(&entry, __nikaia_at) } }.trim();
         let opened = match written.strip_prefix("ref(") { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut params: Vec<String> = vec![];
         for alternative in opened.trim_end_matches(')').split('|') {
@@ -966,13 +966,13 @@ pub(crate) fn emit_fn_code_that_changes(spelled: &str) -> String {
     let async_at = nikaia_std::text::find_first(&spelled, &"AsyncFn(");
     if async_at.is_some() {
         let at = match async_at { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(spelled.to_string()) };
-        let before = spelled.before(at.start);
-        let after = spelled.after(at.end);
+        let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&spelled, 0, __nikaia_at) } };
+        let after = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&spelled, __nikaia_at) } };
         return format!("{}AsyncFnMut({}", before, after);
     }
     let at = match nikaia_std::text::find_first(&spelled, &"Fn(") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(spelled.to_string()) };
-    let before = spelled.before(at.start);
-    let after = spelled.after(at.end);
+    let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&spelled, 0, __nikaia_at) } };
+    let after = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&spelled, __nikaia_at) } };
     format!("{}FnMut({}", before, after)
 }
 

@@ -18,6 +18,10 @@ use crate::parser::Parsed;
 /// lives in the frame's keep (`tools/view_changes.nika`).
 pub type GiveUps = nikaia_std::compiler::view_changes::VcGiveUps;
 
+/// The positions that are views of their text (ADR-text-positions-v2 D9,
+/// #2523): by the first byte of a `let` or a function, each name and text.
+pub type Positions = std::collections::BTreeMap<i64, Vec<(String, crate::ast::Expr)>>;
+
 /// The refusals (`NK2305`) and the give-ups of one unit.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse(
@@ -29,6 +33,7 @@ pub fn analyse(
     mut_viewed: &BTreeSet<i64>,
     receiver_views: &BTreeSet<i64>,
     cut_gives: &BTreeSet<i64>,
+    positions: &Positions,
 ) -> (Vec<Finding>, GiveUps) {
     use nikaia_std::compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
@@ -41,6 +46,7 @@ pub fn analyse(
         mut_viewed,
         receiver_views,
         cut_gives,
+        positions,
         refused: &parsed.refused_moves,
         viewed: &parsed.viewed_arms,
     };

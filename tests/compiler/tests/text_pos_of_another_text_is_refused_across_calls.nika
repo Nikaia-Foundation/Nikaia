@@ -1,0 +1,24 @@
+// A position belongs to one text across calls too (ADR-text-positions-v2 D5,
+// D6, #743): a call handing a function a position of another text than the
+// one it hands beside it, a function handing back a position of a text of
+// its own, and a cursor sent to a position of another text are `NK1214`.
+use std::text
+
+fn next(t: String, p: text::Pos) -> text::Pos? {
+    return p.forward(scalars: 1)
+}
+
+fn own(t: String) -> text::Pos {
+    let s = "xyz"
+    return s.end()
+}
+
+fn main() throws {
+    let t = "abc"
+    let u = "äbc"
+    let q = next(u, t.start()) ?? return
+    println(u.after(q))
+    let mut c = text::Cursor(t)
+    c.go(u.start())
+    println(own(t) == t.end())
+}

@@ -280,7 +280,7 @@ pub(crate) fn property_mark() -> String { String::from("prop@") }
 
 pub(crate) fn property_base(name: &str) -> Option<String> {
     let at = match nikaia_std::text::find_first(&name, &format!(".{}", property_mark())) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from(name.before(at.start).to_string()))
+    Some(nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string()))
 }
 
 pub(crate) fn property_called(name: &str) -> Option<String> {
@@ -314,7 +314,7 @@ pub(crate) fn property_carried(name: &str) -> bool {
 
 pub(crate) fn property_inner(called: &str) -> Option<String> {
     let open = match nikaia_std::text::find_first(&called, &"(") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let tail = called.after(open.start);
+    let tail = { let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_from(&called, __nikaia_at) } };
     let inner = match tail.strip_prefix('(') { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from(match inner.strip_suffix(')') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
 }
@@ -324,7 +324,7 @@ pub(crate) fn property_shown(name: &str) -> String {
     let called = match property_called(name) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
     if called.starts_with('.') { return format!("{}{}", on, called); }
     let open = match nikaia_std::text::find_first(&called, &"(") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
-    let callee = nikaia_std::block::Text::from(called.before(open.start).to_string());
+    let callee = nikaia_std::block::Text::from({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string());
     let inner = nikaia_std::index::or(property_inner(&called), || "".into());
     if inner.is_empty() { return format!("{}({})", callee, on); }
     format!("{}({}, {})", callee, on, inner)

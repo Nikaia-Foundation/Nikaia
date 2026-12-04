@@ -32,8 +32,8 @@ pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut rest: &str = written;
     loop {
         let found = match nikaia_std::text::find_first(&rest, &"text::Match") { Some(__nikaia_value) => __nikaia_value, None => break };
-        out.push_str(rest.before(found.end));
-        rest = rest.after(found.end);
+        out.push_str({ let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } });
+        rest = { let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } };
         if !rest.starts_with('<') { out.push_str("<'a>"); }
     }
     out.push_str(rest);

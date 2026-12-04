@@ -27,7 +27,7 @@ new text first
 [ADR-views-v4](adr-views-v4.md) D1 (a give is not written), D2 / D9 (use after a
 give), D6 / D10 (the ledger narrates);
 [ADR-258](adr-258.md) — the four weights;
-[ADR-text-positions-v1](adr-text-positions-v1.md) — the names of the cuts;
+[ADR-text-positions-v2](adr-text-positions-v2.md) — the names of the cuts;
 issue [#577](https://github.com/Nikaia-Foundation/Nikaia/issues/577) — the same
 idea for tree nodes;
 [ADR-005](adr-005.md) §3 and [ADR-tether-v1](adr-tether-v1.md) D3 — no copy the program did not write;
@@ -684,7 +684,7 @@ find needs it in one piece`. The language server shows the same as a hint.
   an escape in the grammar; whether its scalars are handed back encoded (D36)
   instead is the yaml record's change, made with the build.
 * **The names of the cuts.** `before` / `after` / `between` are
-  [ADR-text-positions-v1](adr-text-positions-v1.md)'s; until they are built,
+  [ADR-text-positions-v2](adr-text-positions-v2.md)'s; until they are built,
   D32-D34 apply to `s[a..]` / `s[..<b]`.
 * **Methods' arguments.** A method's arguments are not lent
   ([ADR-094](adr-094.md), `lends`), so D5 and D11 do not reach `obj.show(city)`

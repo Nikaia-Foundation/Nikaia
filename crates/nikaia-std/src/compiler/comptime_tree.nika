@@ -22,11 +22,11 @@ pub comptime NOT_COMPUTED_YET: ref String = "a default not computed yet"
 /// the program's `main`, which is not this program's, and its constants, which
 /// are carried as what they came to (`comptime_unit_without_its_constants`).
 pub fn comptime_keeps(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
-    return match item {
-        Item::Fn { name, .. } => a_symbols_text(words, name) != "main",
-        Item::Comptime { .. } => false,
-        else => true,
-    }
+	return match item {
+		Item::Fn { name, .. } => a_symbols_text(words, name) != "main",
+		Item::Comptime { .. } => false,
+		else => true,
+	}
 }
 
 /// **The sub-program for one initialiser**, added to `items`, or false where
@@ -38,25 +38,55 @@ pub fn comptime_keeps(item: ref Item, words: ref winnow_grammar::InternerContext
 /// `bound` is the `comptime` being worked out; `known` is what an earlier one
 /// came to, by name, and nothing for one not worked out yet - which is left
 /// out, as the one being worked out is.
-pub fn comptime_sub_program(mut items: Vec[Spanned[Item]], source: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, bound: String, value: ref Expr, ty: ref Ty, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> bool sync {
-    if !comptime_unit_without_its_constants(items, source, words, bound, known, typed, intern) {
-        return false
-    }
-    let returns = comptime_written_type(ty, intern) ?? return false
-    let main = intern("main")
-    let value_fn = intern(VALUE_FN)
-    items.push(Spanned { node: comptime_a_function(main, null, []), span: Span::nowhere(), doc: null, attributes: [] })
-    let mut stmts = comptime_constants_as_lets(source, words, bound, known, intern)
-    let mut handed: Expr = value.clone()
-    let turn: ComptimeTurn? = comptime_turn_of(value)
-    if turn != null {
-        let one = turn ?? return false
-        items.push(Spanned { node: comptime_turn_function(one, returns, intern), span: Span::nowhere(), doc: null, attributes: [] })
-        handed = comptime_turn_call(one, intern)
-    }
-    stmts.push(Spanned { node: Stmt::Return(handed), span: Span::nowhere(), doc: null, attributes: [] })
-    items.push(Spanned { node: comptime_a_function(value_fn, returns, stmts), span: Span::nowhere(), doc: null, attributes: [] })
-    return true
+pub fn comptime_sub_program(
+	mut items: Vec[Spanned[Item]],
+	source: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	bound: String,
+	value: ref Expr,
+	ty: ref Ty,
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> bool sync {
+	if !comptime_unit_without_its_constants(items, source, words, bound, known, typed, intern) {
+		return false
+	}
+	let returns = comptime_written_type(ty, intern) ?? return false
+	let main = intern("main")
+	let value_fn = intern(VALUE_FN)
+	items.push(Spanned {
+		node: comptime_a_function(main, null, []),
+		span: Span::nowhere(),
+		doc: null,
+		attributes: [],
+	})
+	let mut stmts = comptime_constants_as_lets(source, words, bound, known, intern)
+	let mut handed: Expr = value.clone()
+	let turn: ComptimeTurn? = comptime_turn_of(value)
+	if turn != null {
+		let one = turn ?? return false
+		items.push(Spanned {
+			node: comptime_turn_function(one, returns, intern),
+			span: Span::nowhere(),
+			doc: null,
+			attributes: [],
+		})
+		handed = comptime_turn_call(one, intern)
+	}
+	stmts.push(Spanned {
+		node: Stmt::Return(handed),
+		span: Span::nowhere(),
+		doc: null,
+		attributes: [],
+	})
+	items.push(Spanned {
+		node: comptime_a_function(value_fn, returns, stmts),
+		span: Span::nowhere(),
+		doc: null,
+		attributes: [],
+	})
+	return true
 }
 
 /// **A `comptime` that reads an unrolled turn's field** (Part II 10.3, #1087),
@@ -69,73 +99,167 @@ pub comptime TURN_MARK: ref String = "__nikaia_comptime_turn"
 
 /// The checker's half: `value` read in the turn of `on` at `field`, the turn's
 /// field held by `local`.
-fn comptime_turn_marked(on: ref String, field: ref String, local: ref String, value: ref Expr) -> Expr sync {
-    let texts: Vec[Expr] = [on, field, local].iter().map(fn(text) { Expr::LitStr { text: text.clone(), id: fresh_id() } }).collect()
-    let mut args = texts
-    args.push(value.clone())
-    return Expr::Call { func: Expr::LitStr { text: TURN_MARK.clone(), id: fresh_id() }, args: args, config: [], id: fresh_id() }
+fn comptime_turn_marked(
+	on: ref String,
+	field: ref String,
+	local: ref String,
+	value: ref Expr,
+) -> Expr sync {
+	let texts: Vec[Expr] = [on, field, local].iter().map(fn(text) {
+		Expr::LitStr { text: text.clone(), id: fresh_id() }
+	}).collect()
+	let mut args = texts
+	args.push(value.clone())
+	return Expr::Call {
+		func: Expr::LitStr { text: TURN_MARK.clone(), id: fresh_id() },
+		args: args,
+		config: [],
+		id: fresh_id(),
+	}
 }
 
 struct ComptimeTurn {
-    on: String,
-    field: String,
-    local: String,
-    value: Expr,
+	on: String,
+	field: String,
+	local: String,
+	value: Expr,
 }
 
 // The turn `comptime_turn_marked` wrote into `value`, or nothing.
 fn comptime_turn_of(value: ref Expr) -> ComptimeTurn? sync {
-    let (func, args) = match value {
-        Expr::Call { func, args, .. } => (func, args),
-        else => return null,
-    }
-    return match func {
-        Expr::LitStr { text, .. } if text == TURN_MARK && args.len() == 4 => {
-            let mut texts: Vec[String] = []
-            for arg in args.iter().take(3) {
-                match arg {
-                    Expr::LitStr { text: one, .. } => texts.push(one.clone()),
-                    else => return null,
-                }
-            }
-            ComptimeTurn { on: texts[0].clone(), field: texts[1].clone(), local: texts[2].clone(), value: args[3].clone() }
-        },
-        else => null,
-    }
+	let (func, args) = match value {
+		Expr::Call { func, args, .. } => (func, args),
+		else => return null,
+	}
+	return match func {
+		Expr::LitStr { text, .. } if text == TURN_MARK && args.len() == 4 => {
+			let mut texts: Vec[String] = []
+			for arg in args.iter().take(3) {
+				match arg {
+					Expr::LitStr { text: one, .. } => texts.push(one.clone()),
+					else => return null,
+				}
+			}
+			ComptimeTurn {
+				on: texts[0].clone(),
+				field: texts[1].clone(),
+				local: texts[2].clone(),
+				value: args[3].clone(),
+			}
+		},
+		else => null,
+	}
 }
 
 // `fn __nikaia_comptime_turn[T: Struct]() -> Vec[R] sync`: each turn over
 // `T::fields` that stands at the field pushes the value. A list, not a
 // `return` in the turn, so the function needs no end that is never reached.
-fn comptime_turn_function(turn: ref ComptimeTurn, returns: ref Type, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Item sync {
-    let mut element = returns.clone()
-    element.is_view = false
-    let mut list = comptime_plain("Vec", intern)
-    list.generics = [element]
-    let kept = intern("__nikaia_turned")
-    let local = intern(turn.local)
-    let t = intern("T")
-    let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) { Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] } }
-    let push = Expr::MethodCall { receiver: Expr::Variable(kept, fresh_id()), method: intern("push"), args: [turn.value.clone()], config: [], id: fresh_id() }
-    let at_field = Expr::Binary { op: BinaryOp::Eq, lhs: Expr::Field { base: Expr::Variable(local, fresh_id()), name: intern("name"), id: fresh_id() }, rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() }, span: Span::nowhere(), grouped: false, id: fresh_id() }
-    let pick = Expr::If { cond: at_field, then_branch: Block { stmts: [nowhere(Stmt::Expr(push))] }, else_branch: null, id: fresh_id() }
-    let each = Stmt::For { bindings: [local], shape: [], mutable: false, mut_names: [], iter: Expr::Path([t, intern("fields")], fresh_id()), body: Block { stmts: [nowhere(Stmt::Expr(pick))] } }
-    let start = Stmt::Let { names: [kept], shape: [], mutable: true, mut_names: [], deep: false, ty: list.clone(), value: Expr::ListLit { items: [], id: fresh_id() } }
-    let stmts: Vec[Spanned[Stmt]] = [nowhere(start), nowhere(each), nowhere(Stmt::Return(Expr::Variable(kept, fresh_id())))]
-    let generics: Vec[GenericParam] = [GenericParam { name: t, bounds: [intern("Struct")] }]
-    return Item::Fn { name: intern(TURN_MARK), generics: generics, receiver: null, args: [], config: [], spread: null, ret_type: list, body: Block { stmts: stmts }, is_sync: true, sync_by: [], is_public: false, can_throw: false, is_extern: false, ret_from: [] }
+fn comptime_turn_function(
+	turn: ref ComptimeTurn,
+	returns: ref Type,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Item sync {
+	let mut element = returns.clone()
+	element.is_view = false
+	let mut list = comptime_plain("Vec", intern)
+	list.generics = [element]
+	let kept = intern("__nikaia_turned")
+	let local = intern(turn.local)
+	let t = intern("T")
+	let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) {
+		Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
+	}
+	let push = Expr::MethodCall {
+		receiver: Expr::Variable(kept, fresh_id()),
+		method: intern("push"),
+		args: [turn.value.clone()],
+		config: [],
+		id: fresh_id(),
+	}
+	let at_field = Expr::Binary {
+		op: BinaryOp::Eq,
+		lhs: Expr::Field {
+			base: Expr::Variable(local, fresh_id()),
+			name: intern("name"),
+			id: fresh_id(),
+		},
+		rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() },
+		span: Span::nowhere(),
+		grouped: false,
+		id: fresh_id(),
+	}
+	let pick = Expr::If {
+		cond: at_field,
+		then_branch: Block { stmts: [nowhere(Stmt::Expr(push))] },
+		else_branch: null,
+		id: fresh_id(),
+	}
+	let each = Stmt::For {
+		bindings: [local],
+		shape: [],
+		mutable: false,
+		mut_names: [],
+		iter: Expr::Path([t, intern("fields")], fresh_id()),
+		body: Block { stmts: [nowhere(Stmt::Expr(pick))] },
+	}
+	let start = Stmt::Let {
+		names: [kept],
+		shape: [],
+		mutable: true,
+		mut_names: [],
+		deep: false,
+		ty: list.clone(),
+		value: Expr::ListLit { items: [], id: fresh_id() },
+	}
+	let stmts: Vec[Spanned[Stmt]] = [
+		nowhere(start),
+		nowhere(each),
+		nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))),
+	]
+	let generics: Vec[GenericParam] = [GenericParam { name: t, bounds: [intern("Struct")] }]
+	return Item::Fn {
+		name: intern(TURN_MARK),
+		generics: generics,
+		receiver: null,
+		args: [],
+		config: [],
+		spread: null,
+		ret_type: list,
+		body: Block { stmts: stmts },
+		is_sync: true,
+		sync_by: [],
+		is_public: false,
+		can_throw: false,
+		is_extern: false,
+		ret_from: [],
+	}
 }
 
 // `__nikaia_comptime_turn[On]().remove(0)`: the one value the turn pushed.
-fn comptime_turn_call(turn: ref ComptimeTurn, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Expr sync {
-    let path: Vec[winnow_grammar::Symbol] = turn.on.split("::").map(fn(segment) { intern(segment) }).collect()
-    let on = match path.len() == 1 {
-        true => Expr::Variable(path[0], fresh_id()),
-        false => Expr::Path(path, fresh_id()),
-    }
-    let instance = Expr::Index { base: Expr::Variable(intern(TURN_MARK), fresh_id()), index: on, id: fresh_id() }
-    let called = Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
-    return Expr::MethodCall { receiver: called, method: intern("remove"), args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }], config: [], id: fresh_id() }
+fn comptime_turn_call(
+	turn: ref ComptimeTurn,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Expr sync {
+	let path: Vec[winnow_grammar::Symbol] = turn.on.split("::").map(fn(segment) {
+		intern(segment)
+	}).collect()
+	let on = match path.len() == 1 {
+		true => Expr::Variable(path[0], fresh_id()),
+		false => Expr::Path(path, fresh_id()),
+	}
+	let instance = Expr::Index {
+		base: Expr::Variable(intern(TURN_MARK), fresh_id()),
+		index: on,
+		id: fresh_id(),
+	}
+	let called = Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
+	return Expr::MethodCall {
+		receiver: called,
+		method: intern("remove"),
+		args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }],
+		config: [],
+		id: fresh_id(),
+	}
 }
 
 /// **An earlier `comptime` that holds a `std` type's value**, as a `let` at
@@ -143,43 +267,72 @@ fn comptime_turn_call(turn: ref ComptimeTurn, intern: fn(ref String) -> winnow_g
 /// time::Duration = time::Duration::new(90, 0)`. Its constructor is not a
 /// program's to write and an item cannot hold it, but this run is the
 /// compiler's own, and a later `comptime` reads `A` here.
-fn comptime_constants_as_lets(source: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, bound: String, known: fn(ref String) -> BuildValue? sync, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Vec[Spanned[Stmt]] {
-    let mut out: Vec[Spanned[Stmt]] = []
-    for item in source {
-        match item.node {
-            Item::Comptime { name, ty, .. } => {
-                let stmt = comptime_constant_as_let(words, name, ty, bound, known, intern) ?? continue
-                out.push(stmt)
-            },
-            else => {},
-        }
-    }
-    return out
+fn comptime_constants_as_lets(
+	source: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	bound: String,
+	known: fn(ref String) -> BuildValue? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Vec[Spanned[Stmt]] {
+	let mut out: Vec[Spanned[Stmt]] = []
+	for item in source {
+		match item.node {
+			Item::Comptime { name, ty, .. } => {
+				let stmt = comptime_constant_as_let(words, name, ty, bound, known, intern)
+					?? continue
+				out.push(stmt)
+			},
+			else => {},
+		}
+	}
+	return out
 }
 
 // One constant as `comptime_constants_as_lets` writes it; nothing for one that
 // is `bound`, not worked out, not a `std` type's value, or has a part with no
 // literal.
-fn comptime_constant_as_let(words: ref winnow_grammar::InternerContext, bound_here: winnow_grammar::Symbol, ty: ref Type?, bound: String, known: fn(ref String) -> BuildValue? sync, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Spanned[Stmt]? {
-    let named = words.resolve(bound_here).clone()
-    if named == bound {
-        return null
-    }
-    let held = known(named) ?? return null
-    return match held {
-        BuildValue::Constant { constructor, parts } => {
-            let mut args: Vec[Expr] = []
-            for part in parts {
-                args.push(comptime_literal_of(part, intern) ?? return null)
-            }
-            let names: Vec[winnow_grammar::Symbol] = [intern(named)]
-            let path: Vec[winnow_grammar::Symbol] = constructor.split("::").map(fn(segment) { intern(segment) }).collect()
-            let call = Expr::Call { func: Expr::Path(path, fresh_id()), args: args, config: [], id: fresh_id() }
-            let node = Stmt::Let { names: names, shape: [], mutable: false, mut_names: [], deep: false, ty: ty?.clone(), value: call }
-            Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
-        },
-        else => null,
-    }
+fn comptime_constant_as_let(
+	words: ref winnow_grammar::InternerContext,
+	bound_here: winnow_grammar::Symbol,
+	ty: ref Type?,
+	bound: String,
+	known: fn(ref String) -> BuildValue? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Spanned[Stmt]? {
+	let named = words.resolve(bound_here).clone()
+	if named == bound {
+		return null
+	}
+	let held = known(named) ?? return null
+	return match held {
+		BuildValue::Constant { constructor, parts } => {
+			let mut args: Vec[Expr] = []
+			for part in parts {
+				args.push(comptime_literal_of(part, intern) ?? return null)
+			}
+			let names: Vec[winnow_grammar::Symbol] = [intern(named)]
+			let path: Vec[winnow_grammar::Symbol] = constructor.split("::").map(fn(segment) {
+				intern(segment)
+			}).collect()
+			let call = Expr::Call {
+				func: Expr::Path(path, fresh_id()),
+				args: args,
+				config: [],
+				id: fresh_id(),
+			}
+			let node = Stmt::Let {
+				names: names,
+				shape: [],
+				mutable: false,
+				mut_names: [],
+				deep: false,
+				ty: ty?.clone(),
+				value: call,
+			}
+			Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
+		},
+		else => null,
+	}
 }
 
 /// **One file of the program as the sub-program carries it**: `items`, the
@@ -187,41 +340,66 @@ fn comptime_constant_as_let(words: ref winnow_grammar::InternerContext, bound_he
 /// of `source` that is not `bound` as the literal it came to - or none, where
 /// it has not been worked out. False where one that was worked out has no
 /// literal here.
-pub fn comptime_unit_without_its_constants(mut items: Vec[Spanned[Item]], source: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, bound: String, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> bool {
-    for item in source {
-        match item.node {
-            Item::Comptime { name, ty: declared, public, .. } => {
-                let named = words.resolve(name).clone()
-                if named == bound {
-                    continue
-                }
-                let held = known(named) ?? continue
-                // Carried by `comptime_constants_as_lets` (#519).
-                if (match held { BuildValue::Constant { .. } => true, else => false }) {
-                    continue
-                }
-                let ty = comptime_carried_type(declared, named, held, typed, intern)
-                let value = comptime_literal_of(held, intern) ?? return false
-                let node = Item::Comptime { name: name, ty: ty, value: value, public: public, bounds: [] }
-                items.push(Spanned { node: node, span: Span { start: item.span.start, end: item.span.end }, doc: null, attributes: [] })
-            },
-            else => {},
-        }
-    }
-    return true
+pub fn comptime_unit_without_its_constants(
+	mut items: Vec[Spanned[Item]],
+	source: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	bound: String,
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> bool {
+	for item in source {
+		match item.node {
+			Item::Comptime { name, ty: declared, public, .. } => {
+				let named = words.resolve(name).clone()
+				if named == bound {
+					continue
+				}
+				let held = known(named) ?? continue
+				// Carried by `comptime_constants_as_lets` (#519).
+				if (match held { BuildValue::Constant { .. } => true, else => false }) {
+					continue
+				}
+				let ty = comptime_carried_type(declared, named, held, typed, intern)
+				let value = comptime_literal_of(held, intern) ?? return false
+				let node = Item::Comptime {
+					name: name,
+					ty: ty,
+					value: value,
+					public: public,
+					bounds: [],
+				}
+				items.push(Spanned {
+					node: node,
+					span: Span { start: item.span.start, end: item.span.end },
+					doc: null,
+					attributes: [],
+				})
+			},
+			else => {},
+		}
+	}
+	return true
 }
 
 // **Its type goes with it** (#779): where none is written, the one the
 // checker found, so a list's numbers keep their element type rather than
 // default to `i64`.
-fn comptime_carried_type(declared: ref Type?, named: String, held: ref BuildValue, typed: fn(ref String) -> Ty? sync, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Type? {
-    if declared == null {
-        let found = typed(named) ?? return null
-        let shaped = comptime_held_as(found, held) ?? return null
-        return comptime_written_type(shaped, intern)
-    }
-    let written = declared ?? return null
-    return written.clone()
+fn comptime_carried_type(
+	declared: ref Type?,
+	named: String,
+	held: ref BuildValue,
+	typed: fn(ref String) -> Ty? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Type? {
+	if declared == null {
+		let found = typed(named) ?? return null
+		let shaped = comptime_held_as(found, held) ?? return null
+		return comptime_written_type(shaped, intern)
+	}
+	let written = declared ?? return null
+	return written.clone()
 }
 
 /// **Without what reads a constant the sub-program does not hold** (#528,
@@ -239,84 +417,110 @@ fn comptime_carried_type(declared: ref Type?, named: String, held: ref BuildValu
 /// nothing from a program that built. The value function and `main` are always
 /// kept: a value function that names what went reaches a constant not worked
 /// out yet, which is for the interpreter to answer, not this run.
-pub fn comptime_drop_readers(mut items: Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, gone: ref collections::BTreeSet[String]) -> Vec[String] {
-    let mut dropped: Vec[String] = []
-    let mut kept: Vec[Spanned[Item]] = []
-    for item in items.drain() {
-        match item.node {
-            Item::Impl { trait_name, target, methods } => {
-                let mut left: Vec[Spanned[Item]] = []
-                for method in methods {
-                    if comptime_reads_any(words, method.node, gone) {
-                        comptime_note_own(words, method.node, dropped)
-                    } else {
-                        left.push(method.clone())
-                    }
-                }
-                let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
-                kept.push(Spanned { node: node, span: item.span, doc: item.doc, attributes: item.attributes })
-            },
-            other => {
-                if comptime_reads_any(words, other, gone) {
-                    comptime_note_own(words, other, dropped)
-                } else {
-                    kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes })
-                }
-            },
-        }
-    }
-    items.extend(kept)
-    return dropped
+pub fn comptime_drop_readers(
+	mut items: Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	gone: ref collections::BTreeSet[String],
+) -> Vec[String] {
+	let mut dropped: Vec[String] = []
+	let mut kept: Vec[Spanned[Item]] = []
+	for item in items.drain() {
+		match item.node {
+			Item::Impl { trait_name, target, methods } => {
+				let mut left: Vec[Spanned[Item]] = []
+				for method in methods {
+					if comptime_reads_any(words, method.node, gone) {
+						comptime_note_own(words, method.node, dropped)
+					} else {
+						left.push(method.clone())
+					}
+				}
+				let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
+				kept.push(Spanned {
+					node: node,
+					span: item.span,
+					doc: item.doc,
+					attributes: item.attributes,
+				})
+			},
+			other => {
+				if comptime_reads_any(words, other, gone) {
+					comptime_note_own(words, other, dropped)
+				} else {
+					kept.push(Spanned {
+						node: other,
+						span: item.span,
+						doc: item.doc,
+						attributes: item.attributes,
+					})
+				}
+			},
+		}
+	}
+	items.extend(kept)
+	return dropped
 }
 
 // A dropped item's own name, where it has one, into `dropped`.
-fn comptime_note_own(words: ref winnow_grammar::InternerContext, item: ref Item, mut dropped: Vec[String]) {
-    match item {
-        Item::Fn { name, .. } => {
-            if name != null {
-                dropped.push(a_symbols_text(words, name))
-            }
-        },
-        else => {},
-    }
+fn comptime_note_own(
+	words: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	mut dropped: Vec[String],
+) {
+	match item {
+		Item::Fn { name, .. } => {
+			if name != null {
+				dropped.push(a_symbols_text(words, name))
+			}
+		},
+		else => {},
+	}
 }
 
 /// Whether `item` is a body that names something in `gone` and may be left
 /// out.
-fn comptime_reads_any(words: ref winnow_grammar::InternerContext, item: ref Item, gone: ref collections::BTreeSet[String]) -> bool {
-    let mut named: collections::BTreeSet[String] = collections::BTreeSet()
-    match item {
-        // An option's default is not read here: the call is handed the
-        // value the ledger recorded for it.
-        Item::Fn { name, body, .. } => {
-            let own = a_symbols_text(words, name)
-            if own == "main" || own == VALUE_FN {
-                return false
-            }
-            names_in_block(body, words, named)
-        },
-        Item::Test { body, .. } => names_in_block(body, words, named),
-        Item::Bench { body, .. } => names_in_block(body, words, named),
-        else => return false,
-    }
-    for name in named {
-        if gone.contains(name) {
-            return true
-        }
-    }
-    return false
+fn comptime_reads_any(
+	words: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	gone: ref collections::BTreeSet[String],
+) -> bool {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	match item {
+		// An option's default is not read here: the call is handed the
+		// value the ledger recorded for it.
+		Item::Fn { name, body, .. } => {
+			let own = a_symbols_text(words, name)
+			if own == "main" || own == VALUE_FN {
+				return false
+			}
+			names_in_block(body, words, named)
+		},
+		Item::Test { body, .. } => names_in_block(body, words, named),
+		Item::Bench { body, .. } => names_in_block(body, words, named),
+		else => return false,
+	}
+	for name in named {
+		if gone.contains(name) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Every `comptime` one file declares, by name, added to `out`.
-pub fn comptime_constants_of(items: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    for item in items {
-        match item.node {
-            Item::Comptime { name, .. } => {
-                out.insert(words.resolve(name).clone())
-            },
-            else => {},
-        }
-    }
+pub fn comptime_constants_of(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for item in items {
+		match item.node {
+			Item::Comptime { name, .. } => {
+				out.insert(words.resolve(name).clone())
+			},
+			else => {},
+		}
+	}
 }
 
 /// **Without what reads a constant the sub-program does not hold** (#528,
@@ -324,289 +528,396 @@ pub fn comptime_constants_of(items: ref Vec[Spanned[Item]], words: ref winnow_gr
 /// (`comptime_drop_readers`) and names what went. What goes is followed
 /// through: a function that calls a dropped one goes too, so the `count`
 /// units are gone over until nothing more goes. What went is handed back.
-pub fn comptime_readers_dropped(count: i64, absent: collections::BTreeSet[String], drop: fn(i64, ref collections::BTreeSet[String]) -> Vec[String] sync) -> collections::BTreeSet[String] sync {
-    let mut gone = absent
-    while true {
-        let before = gone.len()
-        for at in 0..<count {
-            let dropped = drop(at, gone)
-            gone.extend(dropped)
-        }
-        if gone.len() == before {
-            return gone
-        }
-    }
+pub fn comptime_readers_dropped(
+	count: i64,
+	absent: collections::BTreeSet[String],
+	drop: fn(i64, ref collections::BTreeSet[String]) -> Vec[String] sync,
+) -> collections::BTreeSet[String] sync {
+	let mut gone = absent
+	while true {
+		let before = gone.len()
+		for at in 0..<count {
+			let dropped = drop(at, gone)
+			gone.extend(dropped)
+		}
+		if gone.len() == before {
+			return gone
+		}
+	}
 }
 
 /// The names the value function of a unit's `items` reads.
-pub fn comptime_value_fn_names(items: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext) -> collections::BTreeSet[String] {
-    let mut named: collections::BTreeSet[String] = collections::BTreeSet()
-    for item in items {
-        match item.node {
-            Item::Fn { name, body, .. } => {
-                if name != null && a_symbols_text(words, name) == VALUE_FN {
-                    names_in_block(body, words, named)
-                }
-            },
-            else => {},
-        }
-    }
-    return named
+pub fn comptime_value_fn_names(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Fn { name, body, .. } => {
+				if name != null && a_symbols_text(words, name) == VALUE_FN {
+					names_in_block(body, words, named)
+				}
+			},
+			else => {},
+		}
+	}
+	return named
 }
 
 /// The `comptime`s `items` declare, in order.
-pub fn comptime_declared_of(items: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext) -> Vec[ComptimeDeclared] {
-    return items.iter().filter_map(fn(item) {
-        match item.node {
-            Item::Comptime { name, ty, value, .. } => ComptimeDeclared { name: words.resolve(name).clone(), ty: ty?.clone(), value: value.clone() },
-            else => null,
-        }
-    }).collect()
+pub fn comptime_declared_of(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[ComptimeDeclared] {
+	return items.iter().filter_map(fn(item) {
+		match item.node {
+			Item::Comptime { name, ty, value, .. } => ComptimeDeclared {
+				name: words.resolve(name).clone(),
+				ty: ty?.clone(),
+				value: value.clone(),
+			},
+			else => null,
+		}
+	}).collect()
 }
 
 /// **A default's type as its run builds it** (#468): the value a view
 /// views - `ref String`'s `String` - which the run hands back, and which is
 /// written into the ledger the same way.
 pub fn comptime_as_built(ty: Ty) -> Ty {
-    return match ty {
-        // `ref String` is read as `str`.
-        Ty::Named { name, args, .. } if name == "str" => Ty::Named { name: "String", args: args, view: false },
-        Ty::Named { name, args, .. } => Ty::Named { name: name, args: args, view: false },
-        other => other,
-    }
+	return match ty {
+		// `ref String` is read as `str`.
+		Ty::Named { name, args, .. } if name == "str" => Ty::Named {
+			name: "String",
+			args: args,
+			view: false,
+		},
+		Ty::Named { name, args, .. } => Ty::Named { name: name, args: args, view: false },
+		other => other,
+	}
 }
 
 /// **The callee nothing declares**, the first call by name in `value` that
 /// neither `library` has nor a file of the program declares
 /// (`declared_in_files`, over `comptime_declares`): its result has no type,
 /// so neither has the value, and the callee is why.
-fn comptime_undeclared_callee(words: ref winnow_grammar::InternerContext, value: ref Expr, library: ref Ledger, declared_in_files: fn(ref String) -> bool sync) -> String? {
-    for expr in visited_in_expr(value) {
-        match expr {
-            Expr::Call { func, .. } => match func {
-                Expr::Variable(name, _) => {
-                    let name = words.resolve(name).clone()
-                    if !library.functions.contains_key(name) && !declared_in_files(name) {
-                        return name
-                    }
-                },
-                else => {},
-            },
-            else => {},
-        }
-    }
-    return null
+fn comptime_undeclared_callee(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	library: ref Ledger,
+	declared_in_files: fn(ref String) -> bool sync,
+) -> String? {
+	for expr in visited_in_expr(value) {
+		match expr {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(name, _) => {
+					let name = words.resolve(name).clone()
+					if !library.functions.contains_key(name) && !declared_in_files(name) {
+						return name
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// Whether one file declares `name`: a function, a struct or an enum.
-fn comptime_declares(items: ref Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, name: String) -> bool {
-    return items.iter().any(fn(item) { comptime_declared_as(item.node, words) == name })
+fn comptime_declares(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+) -> bool {
+	return items.iter().any(fn(item) { comptime_declared_as(item.node, words) == name })
 }
 
 // The name an item declares a function, a struct or an enum under; "" for any
 // other.
 fn comptime_declared_as(item: ref Item, words: ref winnow_grammar::InternerContext) -> String {
-    return match item {
-        Item::Fn { name, .. } => a_symbols_text(words, name),
-        Item::Struct { name, .. } => words.resolve(name).clone(),
-        Item::Enum { name, .. } => words.resolve(name).clone(),
-        else => "",
-    }
+	return match item {
+		Item::Fn { name, .. } => a_symbols_text(words, name),
+		Item::Struct { name, .. } => words.resolve(name).clone(),
+		Item::Enum { name, .. } => words.resolve(name).clone(),
+		else => "",
+	}
 }
 
 /// **The callee the rule forbids, named as the call resolves**: a function by
 /// its name or its path, a method by its key (`Reader::read`), read off the
 /// program's entries (`derived`) and then `std`'s. `forbidden` asks the rule
 /// (D2) of the entry a key names.
-fn comptime_culprit(words: ref winnow_grammar::InternerContext, value: ref Expr, derived: ref Ledger, forbidden: fn(ref String) -> bool sync) -> String? {
-    for expr in visited_in_expr(value) {
-        let key = comptime_key_of(words, expr, derived, forbidden) ?? continue
-        if forbidden(key) {
-            return key
-        }
-    }
-    return null
+fn comptime_culprit(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	derived: ref Ledger,
+	forbidden: fn(ref String) -> bool sync,
+) -> String? {
+	for expr in visited_in_expr(value) {
+		let key = comptime_key_of(words, expr, derived, forbidden) ?? continue
+		if forbidden(key) {
+			return key
+		}
+	}
+	return null
 }
 
 // The ledger key a call in `value` resolves to, a method's the first forbidden
 // one of the program's entries that ends in it.
-fn comptime_key_of(words: ref winnow_grammar::InternerContext, expr: ref Expr, derived: ref Ledger, forbidden: fn(ref String) -> bool sync) -> String? {
-    return match expr {
-        Expr::Call { func, .. } => match func {
-            Expr::Variable(name, _) => words.resolve(name).clone(),
-            Expr::Path(path, _) => {
-                let segments: Vec[String] = path.iter().map(fn(segment) { words.resolve(segment).clone() }).collect()
-                segments.join("::")
-            },
-            else => null,
-        },
-        Expr::MethodCall { method, .. } => comptime_method_key(words, method, derived, forbidden),
-        Expr::SafeMethod { method, .. } => comptime_method_key(words, method, derived, forbidden),
-        else => null,
-    }
+fn comptime_key_of(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	derived: ref Ledger,
+	forbidden: fn(ref String) -> bool sync,
+) -> String? {
+	return match expr {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => words.resolve(name).clone(),
+			Expr::Path(path, _) => {
+				let segments: Vec[String] = path.iter().map(fn(segment) {
+					words.resolve(segment).clone()
+				}).collect()
+				segments.join("::")
+			},
+			else => null,
+		},
+		Expr::MethodCall { method, .. } => comptime_method_key(words, method, derived, forbidden),
+		Expr::SafeMethod { method, .. } => comptime_method_key(words, method, derived, forbidden),
+		else => null,
+	}
 }
 
 // The first key of the program's entries that ends in `::method` and is
 // forbidden.
-fn comptime_method_key(words: ref winnow_grammar::InternerContext, method: winnow_grammar::Symbol, derived: ref Ledger, forbidden: fn(ref String) -> bool sync) -> String? {
-    let method = f"::{words.resolve(method)}"
-    for (key, _) in derived.functions {
-        if key.ends_with(method) && forbidden(key) {
-            return key.clone()
-        }
-    }
-    return null
+fn comptime_method_key(
+	words: ref winnow_grammar::InternerContext,
+	method: winnow_grammar::Symbol,
+	derived: ref Ledger,
+	forbidden: fn(ref String) -> bool sync,
+) -> String? {
+	let method = f"::{words.resolve(method)}"
+	for (key, _) in derived.functions {
+		if key.ends_with(method) && forbidden(key) {
+			return key.clone()
+		}
+	}
+	return null
 }
 
-fn comptime_a_function(name: winnow_grammar::Symbol?, ret_type: Type?, stmts: Vec[Spanned[Stmt]]) -> Item {
-    return Item::Fn { name: name, generics: [], receiver: null, args: [], config: [], spread: null, ret_type: ret_type, body: Block { stmts: stmts }, is_sync: false, sync_by: [], is_public: false, can_throw: false, is_extern: false, ret_from: [] }
+fn comptime_a_function(
+	name: winnow_grammar::Symbol?,
+	ret_type: Type?,
+	stmts: Vec[Spanned[Stmt]],
+) -> Item {
+	return Item::Fn {
+		name: name,
+		generics: [],
+		receiver: null,
+		args: [],
+		config: [],
+		spread: null,
+		ret_type: ret_type,
+		body: Block { stmts: stmts },
+		is_sync: false,
+		sync_by: [],
+		is_public: false,
+		can_throw: false,
+		is_extern: false,
+		ret_from: [],
+	}
 }
 
 /// **An earlier `comptime`'s value as the literal that writes it**: a number,
 /// a truth value, text, and a list, a tuple, a struct or a variant of those.
 /// The names a struct or a variant needs are interned by `intern`, into the
 /// file the literal goes into.
-fn comptime_literal_of(value: ref BuildValue, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Expr? {
-    return match value {
-        BuildValue::Int(n) => Expr::LitInt { value: n.magnitude, negative: n.negative, id: fresh_id() },
-        BuildValue::Bool(b) => Expr::LitBool(b, fresh_id()),
-        BuildValue::Float(f) => Expr::LitFloat(f"{f:?}", fresh_id()),
-        BuildValue::Text(text) => Expr::LitStr { text: as_a_literal(text), id: fresh_id() },
-        BuildValue::List(items) => Expr::ListLit { items: comptime_literals_of(items, intern) ?? return null, id: fresh_id() },
-        BuildValue::Tuple(parts) => Expr::Tuple(comptime_literals_of(parts, intern) ?? return null, fresh_id()),
-        // **A `std` type's constructor is not a program's to write**
-        // (ADR-318 D5): an item cannot hold one, and the value function
-        // gets it as a `let` instead (`comptime_constants_as_lets`, #519).
-        BuildValue::Constant { .. } => null,
-        BuildValue::Struct { name: ty, fields } => {
-            let named = intern(ty)
-            let mut inits: Vec[FieldInit] = []
-            for (field, held) in fields {
-                let value = comptime_literal_of(held, intern) ?? return null
-                inits.push(FieldInit { name: intern(field), value: value })
-            }
-            Expr::StructLit { name: named, fields: inits, id: fresh_id() }
-        },
-        // **A `T?` as the program writes it** (#1087): `null`, or the value.
-        BuildValue::Variant { ty, variant, payload } if ty == "Option" => match variant == "Some" && payload.len() == 1 {
-            true => comptime_literal_of(payload[0], intern) ?? return null,
-            false => Expr::LitNull(fresh_id()),
-        },
-        BuildValue::Variant { ty, variant, payload } => {
-            let segments: Vec[winnow_grammar::Symbol] = [intern(ty), intern(variant)]
-            let path = Expr::Path(segments, fresh_id())
-            match payload.is_empty() {
-                true => path,
-                false => Expr::Call { func: path, args: comptime_literals_of(payload, intern) ?? return null, config: [], id: fresh_id() },
-            }
-        },
-    }
+fn comptime_literal_of(
+	value: ref BuildValue,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Expr? {
+	return match value {
+		BuildValue::Int(n) => Expr::LitInt {
+			value: n.magnitude,
+			negative: n.negative,
+			id: fresh_id(),
+		},
+		BuildValue::Bool(b) => Expr::LitBool(b, fresh_id()),
+		BuildValue::Float(f) => Expr::LitFloat(f"{f:?}", fresh_id()),
+		BuildValue::Text(text) => Expr::LitStr { text: as_a_literal(text), id: fresh_id() },
+		BuildValue::List(items) => Expr::ListLit {
+			items: comptime_literals_of(items, intern) ?? return null,
+			id: fresh_id(),
+		},
+		BuildValue::Tuple(parts) => Expr::Tuple(
+			comptime_literals_of(parts, intern) ?? return null,
+			fresh_id(),
+		),
+		// **A `std` type's constructor is not a program's to write**
+		// (ADR-318 D5): an item cannot hold one, and the value function
+		// gets it as a `let` instead (`comptime_constants_as_lets`, #519).
+		BuildValue::Constant { .. } => null,
+		BuildValue::Struct { name: ty, fields } => {
+			let named = intern(ty)
+			let mut inits: Vec[FieldInit] = []
+			for (field, held) in fields {
+				let value = comptime_literal_of(held, intern) ?? return null
+				inits.push(FieldInit { name: intern(field), value: value })
+			}
+			Expr::StructLit { name: named, fields: inits, id: fresh_id() }
+		},
+		// **A `T?` as the program writes it** (#1087): `null`, or the value.
+		BuildValue::Variant { ty, variant, payload } if ty == "Option" => match variant == "Some"
+			&& payload.len() == 1 {
+				true => comptime_literal_of(payload[0], intern) ?? return null,
+				false => Expr::LitNull(fresh_id()),
+			},
+		BuildValue::Variant { ty, variant, payload } => {
+			let segments: Vec[winnow_grammar::Symbol] = [intern(ty), intern(variant)]
+			let path = Expr::Path(segments, fresh_id())
+			match payload.is_empty() {
+				true => path,
+				false => Expr::Call {
+					func: path,
+					args: comptime_literals_of(payload, intern) ?? return null,
+					config: [],
+					id: fresh_id(),
+				},
+			}
+		},
+	}
 }
 
 // Each of `values` as its literal; nothing where one has none.
-fn comptime_literals_of(values: ref Vec[BuildValue], intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Vec[Expr]? {
-    let mut out: Vec[Expr] = []
-    for value in values {
-        out.push(comptime_literal_of(value, intern) ?? return null)
-    }
-    return out
+fn comptime_literals_of(
+	values: ref Vec[BuildValue],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Vec[Expr]? {
+	let mut out: Vec[Expr] = []
+	for value in values {
+		out.push(comptime_literal_of(value, intern) ?? return null)
+	}
+	return out
 }
 
 /// **The type a worked-out `comptime` is carried under** (#779): the one
 /// found, in the shape a `comptime` holds (`NK1167`): text as `ref String`, a
 /// `Vec` as the `Array` of as many elements as it came to, and so inside.
 fn comptime_held_as(found: Ty, held: ref BuildValue) -> Ty? {
-    return match found {
-        Ty::Named { name, args, view } => comptime_held_named(name, args, view, held),
-        // **An open number past `i64`** (ADR-287 D21) is carried as the
-        // type it fits, which its literal alone would not default to.
-        Ty::Unknown => match held {
-            BuildValue::Int(n) => comptime_held_wide(n),
-            else => Ty::Unknown,
-        },
-        other => other,
-    }
+	return match found {
+		Ty::Named { name, args, view } => comptime_held_named(name, args, view, held),
+		// **An open number past `i64`** (ADR-287 D21) is carried as the
+		// type it fits, which its literal alone would not default to.
+		Ty::Unknown => match held {
+			BuildValue::Int(n) => comptime_held_wide(n),
+			else => Ty::Unknown,
+		},
+		other => other,
+	}
 }
 
 // `comptime_held_as` of a named type.
 fn comptime_held_named(name: String, args: Vec[Ty], view: bool, held: ref BuildValue) -> Ty? {
-    match held {
-        BuildValue::Text(_) => {
-            if name == "String" && args.is_empty() {
-                return Ty::Named { name: name, args: args, view: true }
-            }
-        },
-        BuildValue::List(items) => {
-            if name == "Vec" && args.len() == 1 {
-                let element = match items.is_empty() {
-                    true => args[0].clone(),
-                    false => comptime_held_as(args[0].clone(), items[0]) ?? return null,
-                }
-                return Ty::Named { name: "Array", args: [element, Ty::Count(items.len())], view: view }
-            }
-        },
-        else => {},
-    }
-    return Ty::Named { name: name, args: args, view: view }
+	match held {
+		BuildValue::Text(_) => {
+			if name == "String" && args.is_empty() {
+				return Ty::Named { name: name, args: args, view: true }
+			}
+		},
+		BuildValue::List(items) => {
+			if name == "Vec" && args.len() == 1 {
+				let element = match items.is_empty() {
+					true => args[0].clone(),
+					false => comptime_held_as(args[0].clone(), items[0]) ?? return null,
+				}
+				return Ty::Named {
+					name: "Array",
+					args: [element, Ty::Count(items.len())],
+					view: view,
+				}
+			}
+		},
+		else => {},
+	}
+	return Ty::Named { name: name, args: args, view: view }
 }
 
 // `comptime_held_as` of an open number.
 fn comptime_held_wide(n: ref Integer) -> Ty? {
-    if n.magnitude <= 9223372036854775807 {
-        return Ty::Unknown
-    }
-    if !n.negative {
-        return Ty::Named { name: "u64", args: [], view: false }
-    }
-    if n.magnitude == 9223372036854775808 {
-        return Ty::Unknown
-    }
-    // Below `i64::MIN` no Nikaia type holds it: the checker has refused it
-    // (`NK1116`) before a value is carried.
-    return null
+	if n.magnitude <= 9223372036854775807 {
+		return Ty::Unknown
+	}
+	if !n.negative {
+		return Ty::Named { name: "u64", args: [], view: false }
+	}
+	if n.magnitude == 9223372036854775808 {
+		return Ty::Unknown
+	}
+	// Below `i64::MIN` no Nikaia type holds it: the checker has refused it
+	// (`NK1116`) before a value is carried.
+	return null
 }
 
 /// `ty` as the sub-program writes it in the value function's signature.
-fn comptime_written_type(ty: ref Ty, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Type? {
-    return match ty {
-        Ty::Named { name, args, view } => {
-            let mut out = comptime_plain(name.clone(), intern)
-            out.is_view = view
-            out.generics = comptime_written_types(args, intern) ?? return null
-            out
-        },
-        Ty::Count(n) => {
-            let mut out = comptime_plain(f"{n}", intern)
-            out.count = n
-            out
-        },
-        Ty::Tuple(parts) => {
-            let mut out = comptime_plain("", intern)
-            out.is_tuple = true
-            out.generics = comptime_written_types(parts, intern) ?? return null
-            out
-        },
-        Ty::Nullable(inner) => {
-            let mut out = comptime_written_type(inner, intern) ?? return null
-            out.is_nullable = true
-            out
-        },
-        else => null,
-    }
+fn comptime_written_type(
+	ty: ref Ty,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Type? {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			let mut out = comptime_plain(name.clone(), intern)
+			out.is_view = view
+			out.generics = comptime_written_types(args, intern) ?? return null
+			out
+		},
+		Ty::Count(n) => {
+			let mut out = comptime_plain(f"{n}", intern)
+			out.count = n
+			out
+		},
+		Ty::Tuple(parts) => {
+			let mut out = comptime_plain("", intern)
+			out.is_tuple = true
+			out.generics = comptime_written_types(parts, intern) ?? return null
+			out
+		},
+		Ty::Nullable(inner) => {
+			let mut out = comptime_written_type(inner, intern) ?? return null
+			out.is_nullable = true
+			out
+		},
+		else => null,
+	}
 }
 
 // Each of `tys` as written; nothing where one has no written form.
-fn comptime_written_types(tys: ref Vec[Ty], intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Vec[Type]? {
-    let mut out: Vec[Type] = []
-    for ty in tys {
-        out.push(comptime_written_type(ty, intern) ?? return null)
-    }
-    return out
+fn comptime_written_types(
+	tys: ref Vec[Ty],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Vec[Type]? {
+	let mut out: Vec[Type] = []
+	for ty in tys {
+		out.push(comptime_written_type(ty, intern) ?? return null)
+	}
+	return out
 }
 
 // A type of that name and nothing else.
 fn comptime_plain(name: String, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Type {
-    return Type { name: intern(name), generics: [], is_view: false, is_tuple: false, is_nullable: false, code: null, count: null, is_mut: false, is_slice: false, either: false, lasting: false }
+	return Type {
+		name: intern(name),
+		generics: [],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
 }
 
 /// What assembling a build-time program of several files asks of the
@@ -614,39 +925,53 @@ fn comptime_plain(name: String, intern: fn(ref String) -> winnow_grammar::Symbol
 /// source map stay Rust, so the host answers about the units by index and
 /// keeps the map.
 pub trait ComptimeLowerHost {
-    /// How many units the program has, its own files and its dependencies'.
-    fn unit_count(ref self) -> i64 sync
-    /// The package unit `at` belongs to: `null` for the program's own files.
-    fn package_of(ref self, at: i64) -> String? sync
-    /// The generated file's preamble: what every unit needs, joined.
-    fn preamble(ref self) -> String sync
-    /// The Rust of unit `at` without its foreign parts
-    /// (`comptime_without_foreign`), lowered against the units `beside` and
-    /// `contracts`, holding `fn main` where `entry`. Where `placed_at` is
-    /// given, the host keeps its lines in the source map from that byte of
-    /// the generated file on. `null` where the emitter refuses it.
-    fn emit_unit(ref self, at: i64, beside: ref Vec[i64], contracts: ref Ledger, entry: bool, placed_at: i64?) -> String? sync
-    /// The ledger units `at` come to, derived as one package against `std`.
-    fn infer_package(ref self, at: ref Vec[i64]) -> Ledger sync
+	/// How many units the program has, its own files and its dependencies'.
+	fn unit_count(ref self) -> i64 sync
+	/// The package unit `at` belongs to: `null` for the program's own files.
+	fn package_of(ref self, at: i64) -> String? sync
+	/// The generated file's preamble: what every unit needs, joined.
+	fn preamble(ref self) -> String sync
+	/// The Rust of unit `at` without its foreign parts
+	/// (`comptime_without_foreign`), lowered against the units `beside` and
+	/// `contracts`, holding `fn main` where `entry`. Where `placed_at` is
+	/// given, the host keeps its lines in the source map from that byte of
+	/// the generated file on. `null` where the emitter refuses it.
+	fn emit_unit(
+		ref self,
+		at: i64,
+		beside: ref Vec[i64],
+		contracts: ref Ledger,
+		entry: bool,
+		placed_at: i64?,
+	) -> String? sync
+	/// The ledger units `at` come to, derived as one package against `std`.
+	fn infer_package(ref self, at: ref Vec[i64]) -> Ledger sync
 }
 
 /// **A program of several files, lowered as one** (Part I 9.1): each file
 /// against all of them, in order, as `modules::Program` lowers a package -
 /// `entry` is the file that holds the value function and so the `fn main`.
-pub fn comptime_lowered_units[H: ComptimeLowerHost](host: ref H, entry: i64, contracts: ref Ledger, packages: ref collections::BTreeMap[String, Ledger]) -> String? {
-    let home = host.package_of(entry)
-    let beside: Vec[i64] = (0..<host.unit_count()).filter(fn(u) { host.package_of(u) == home }).collect()
-    let mut rust: String = "// Generated: a `comptime`'s program (ADR-321).\n\n"
-    rust.push_str(host.preamble())
-    rust.push('\n')
-    for at in beside {
-        let body = host.emit_unit(at, beside, contracts, at == entry, rust.len()) ?? return null
-        rust.push_str(body)
-        rust.push('\n')
-    }
-    rust.push_str(comptime_dependency_modules(host, packages) ?? return null)
-    rust.push_str("\nconst __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[];\n")
-    return rust
+pub fn comptime_lowered_units[H: ComptimeLowerHost](
+	host: ref H,
+	entry: i64,
+	contracts: ref Ledger,
+	packages: ref collections::BTreeMap[String, Ledger],
+) -> String? {
+	let home = host.package_of(entry)
+	let beside: Vec[i64] = (0..<host.unit_count()).filter(fn(u) {
+		host.package_of(u) == home
+	}).collect()
+	let mut rust: String = "// Generated: a `comptime`'s program (ADR-321).\n\n"
+	rust.push_str(host.preamble())
+	rust.push('\n')
+	for at in beside {
+		let body = host.emit_unit(at, beside, contracts, at == entry, rust.len()) ?? return null
+		rust.push_str(body)
+		rust.push('\n')
+	}
+	rust.push_str(comptime_dependency_modules(host, packages) ?? return null)
+	rust.push_str("\nconst __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[];\n")
+	return rust
 }
 
 /// **A file without its foreign parts** (ADR-321 D14): no `extern` block, and
@@ -655,87 +980,115 @@ pub fn comptime_lowered_units[H: ComptimeLowerHost](host: ref H, entry: i64, con
 /// what D9 refuses a build-time call to anyway. So the build-time program
 /// neither links a foreign library nor names a Rust crate. `runs` answers for
 /// a function's key, `name` or `Target::name`.
-pub fn comptime_without_foreign(mut items: Vec[Spanned[Item]], words: ref winnow_grammar::InternerContext, runs: fn(ref String) -> bool sync) {
-    let mut kept: Vec[Spanned[Item]] = []
-    for item in items.drain() {
-        match item.node {
-            Item::Extern { .. } => {},
-            Item::Impl { trait_name, target, methods } => {
-                let owner = f"{a_symbols_text(words, target.name)}::"
-                let whole = methods.len()
-                let mut left = methods
-                left.retain(fn(method) { comptime_runs(method.node, words, owner, runs) })
-                // A trait's impl is whole or not there: one that lost a method
-                // is a rustc refusal (E0046), and what calls the lost method
-                // is refused before this program is built.
-                if trait_name != null && left.len() != whole {
-                    continue
-                }
-                let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
-                kept.push(Spanned { node: node, span: item.span, doc: item.doc, attributes: item.attributes })
-            },
-            other => {
-                if comptime_runs(other, words, "", runs) {
-                    kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes })
-                }
-            },
-        }
-    }
-    items.extend(kept)
+pub fn comptime_without_foreign(
+	mut items: Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	runs: fn(ref String) -> bool sync,
+) {
+	let mut kept: Vec[Spanned[Item]] = []
+	for item in items.drain() {
+		match item.node {
+			Item::Extern { .. } => {},
+			Item::Impl { trait_name, target, methods } => {
+				let owner = f"{a_symbols_text(words, target.name)}::"
+				let whole = methods.len()
+				let mut left = methods
+				left.retain(fn(method) { comptime_runs(method.node, words, owner, runs) })
+				// A trait's impl is whole or not there: one that lost a method
+				// is a rustc refusal (E0046), and what calls the lost method
+				// is refused before this program is built.
+				if trait_name != null && left.len() != whole {
+					continue
+				}
+				let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
+				kept.push(Spanned {
+					node: node,
+					span: item.span,
+					doc: item.doc,
+					attributes: item.attributes,
+				})
+			},
+			other => {
+				if comptime_runs(other, words, "", runs) {
+					kept.push(Spanned {
+						node: other,
+						span: item.span,
+						doc: item.doc,
+						attributes: item.attributes,
+					})
+				}
+			},
+		}
+	}
+	items.extend(kept)
 }
 
 // Whether `item` stays in the build-time program: anything but a function
 // `runs` refuses under its key, `owner` (`Target::` or empty) and its name.
-fn comptime_runs(item: ref Item, words: ref winnow_grammar::InternerContext, owner: String, runs: fn(ref String) -> bool sync) -> bool {
-    match item {
-        Item::Fn { name, .. } => {
-            if name == null {
-                return true
-            }
-            return runs(f"{owner}{a_symbols_text(words, name)}")
-        },
-        else => return true,
-    }
+fn comptime_runs(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+	owner: String,
+	runs: fn(ref String) -> bool sync,
+) -> bool {
+	match item {
+		Item::Fn { name, .. } => {
+			if name == null {
+				return true
+			}
+			return runs(f"{owner}{a_symbols_text(words, name)}")
+		},
+		else => return true,
+	}
 }
 
 /// **Each dependency, as the module the program names it by** (ADR-321 D13):
 /// `lib::tripled` is `crate::lib::tripled`, lowered against the package's own
 /// entries and with the prelude its files are written for. Empty where the
 /// build reads no dependency.
-pub fn comptime_dependency_modules[H: ComptimeLowerHost](host: ref H, packages: ref collections::BTreeMap[String, Ledger]) -> String? {
-    let mut rust: String = ""
-    for (name, own) in packages {
-        let wanted: String? = name.clone()
-        let theirs: Vec[i64] = (0..<host.unit_count()).filter(fn(u) { host.package_of(u) == wanted }).collect()
-        rust.push_str(f"pub mod {name} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n")
-        // **A package's `grammar` is a `grammar!` in its module** (#2255:
-        // `yaml`'s were E0433 here), and a `use` at the top of the program
-        // does not reach into a module. The bundle always carries
-        // `winnow_grammar` (`COMPTIME_BUNDLE_NAMED`).
-        rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n")
-        // The block types the package's files are lowered to (#490).
-        rust.push_str(block_types_import(true))
-        for at in theirs {
-            let body = host.emit_unit(at, theirs, own, false, null) ?? return null
-            rust.push_str(body)
-            rust.push('\n')
-        }
-        rust.push_str("}\n")
-    }
-    return rust
+pub fn comptime_dependency_modules[H: ComptimeLowerHost](
+	host: ref H,
+	packages: ref collections::BTreeMap[String, Ledger],
+) -> String? {
+	let mut rust: String = ""
+	for (name, own) in packages {
+		let wanted: String? = name.clone()
+		let theirs: Vec[i64] = (0..<host.unit_count()).filter(fn(u) {
+			host.package_of(u) == wanted
+		}).collect()
+		rust.push_str(f"pub mod {name} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n")
+		// **A package's `grammar` is a `grammar!` in its module** (#2255:
+		// `yaml`'s were E0433 here), and a `use` at the top of the program
+		// does not reach into a module. The bundle always carries
+		// `winnow_grammar` (`COMPTIME_BUNDLE_NAMED`).
+		rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n")
+		// The block types the package's files are lowered to (#490).
+		rust.push_str(block_types_import(true))
+		for at in theirs {
+			let body = host.emit_unit(at, theirs, own, false, null) ?? return null
+			rust.push_str(body)
+			rust.push('\n')
+		}
+		rust.push_str("}\n")
+	}
+	return rust
 }
 
 /// **Each dependency's units, derived as the package they are** (ADR-321
 /// D13), by the name the program reaches it by.
 pub fn comptime_by_package[H: ComptimeLowerHost](host: ref H) -> collections::BTreeMap[String, Ledger] {
-    let names: collections::BTreeSet[String] = (0..<host.unit_count()).filter_map(fn(u) { host.package_of(u) }).collect()
-    let mut out: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
-    for name in names {
-        let wanted: String? = name.clone()
-        let theirs: Vec[i64] = (0..<host.unit_count()).filter(fn(u) { host.package_of(u) == wanted }).collect()
-        out.insert(name.clone(), host.infer_package(theirs))
-    }
-    return out
+	let names: collections::BTreeSet[String] = (0..<host.unit_count()).filter_map(fn(u) {
+		host.package_of(u)
+	}).collect()
+	let mut out: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
+	for name in names {
+		let wanted: String? = name.clone()
+		let theirs: Vec[i64] = (0..<host.unit_count()).filter(fn(u) {
+			host.package_of(u) == wanted
+		}).collect()
+		out.insert(name.clone(), host.infer_package(theirs))
+	}
+	return out
 }
 
 /// Why a value is not computed, where this compiler cannot build its program.
@@ -753,19 +1106,19 @@ pub comptime NOWHERE: ref String = "This check has no place to compile build-tim
 /// What lowering a run's units and giving them a `main` came to
 /// (`comptime_driven`).
 pub enum ComptimeDriven {
-    /// The program, ready to compile.
-    Program(String),
-    /// The driver could not be written, or the units not lowered for no
-    /// refusal of the emitter.
-    NotLowered,
-    /// The emitter refused the program's own code (#2294), in its words, at
-    /// the byte of the value's file it is about, or -1 where it is about
-    /// another file or no place.
-    Refused { message: String, at: i64 },
-    /// The value's type has no form that crosses back, and why.
-    Uncrossed { ty: String, because: String },
-    /// The value's type cannot be handed back, for another reason.
-    NoHandBack,
+	/// The program, ready to compile.
+	Program(String),
+	/// The driver could not be written, or the units not lowered for no
+	/// refusal of the emitter.
+	NotLowered,
+	/// The emitter refused the program's own code (#2294), in its words, at
+	/// the byte of the value's file it is about, or -1 where it is about
+	/// another file or no place.
+	Refused { message: String, at: i64 },
+	/// The value's type has no form that crosses back, and why.
+	Uncrossed { ty: String, because: String },
+	/// The value's type cannot be handed back, for another reason.
+	NoHandBack,
 }
 
 /// **The words a rustc refusal of a build-time program is handed on in**
@@ -778,68 +1131,72 @@ pub comptime COMPTIME_RUSTC_SAID: ref String = "rustc output: "
 /// run's file `unit` by its place among the run's files; `-1` where it maps
 /// to another file. Nothing where rustc named no line of the
 /// program's own code: one of the driver's `main` or its helpers, or none.
-fn comptime_rustc_refusal(program: ref String, detail: ref String, unit: i64) -> (String, i64)? sync {
-    let mut said: String = ""
-    let mut line = -1
-    for one in detail.lines() {
-        if said == "" {
-            if one.starts_with("error") {
-                let colon = one.find(": ") ?? continue
-                said = one.after(colon.end).clone()
-            }
-            continue
-        }
-        let arrow = one.find("--> ") ?? continue
-        let place = one.after(arrow.end)
-        let parts: Vec[ref String] = place.split(":").collect()
-        if parts.len() < 3 {
-            return null
-        }
-        line = text::parse_i64(parts[parts.len() - 2]) ?? return null
-        break
-    }
-    if said == "" || line < 1 {
-        return null
-    }
-    // The driver's `main` and the helpers after the program map nothing.
-    let opened = program.find("\nfn main() {\n") ?? return null
-    let first = cr_lines(program.before(opened.start).clone()) + 2
-    let close = program.find("\n}\n"; from: opened.start) ?? return null
-    let last = cr_lines(program.before(close.end).clone())
-    if line >= first && line <= last {
-        return null
-    }
-    let helpers = program.find(gr_dump_helpers())
-    if helpers != null && line > cr_lines(program.before((helpers ?? return null).start).clone()) {
-        return null
-    }
-    // The last row of the site table at or above the line.
-    let table = program.find("const __NIKAIA_SITES") ?? return null
-    let shut = program.find("];\n"; from: table.start) ?? return null
-    let mut best = -1
-    let mut at = -1
-    let mut in_unit = -1
-    for row in program.between(table.start, shut.start).lines() {
-        let open = row.find("(") ?? continue
-        let fields: Vec[ref String] = row.after(open.end).split(", ").collect()
-        if fields.len() < 3 {
-            continue
-        }
-        let row_line = text::parse_i64(fields[0]) ?? continue
-        let quoted = fields[1].strip_prefix("\"") ?? continue
-        let named = quoted.strip_prefix(COMPTIME_STOPPED_AT) ?? continue
-        let row_unit = text::parse_i64(named.strip_suffix("\"") ?? continue) ?? continue
-        let byte = text::parse_i64(fields[2].strip_suffix("),") ?? continue) ?? continue
-        if row_line <= line && row_line > best {
-            best = row_line
-            at = byte
-            in_unit = row_unit
-        }
-    }
-    if best < 0 {
-        return null
-    }
-    return (f"{COMPTIME_RUSTC_SAID}{said}", if in_unit == unit { at } else { -1 })
+fn comptime_rustc_refusal(
+	program: ref String,
+	detail: ref String,
+	unit: i64,
+) -> (String, i64)? sync {
+	let mut said: String = ""
+	let mut line = -1
+	for one in detail.lines() {
+		if said == "" {
+			if one.starts_with("error") {
+				let colon = one.find(": ") ?? continue
+				said = one.after(colon.end).clone()
+			}
+			continue
+		}
+		let arrow = one.find("--> ") ?? continue
+		let place = one.after(arrow.end)
+		let parts: Vec[ref String] = place.split(":").collect()
+		if parts.len() < 3 {
+			return null
+		}
+		line = text::parse_i64(parts[parts.len() - 2]) ?? return null
+		break
+	}
+	if said == "" || line < 1 {
+		return null
+	}
+	// The driver's `main` and the helpers after the program map nothing.
+	let opened = program.find("\nfn main() {\n") ?? return null
+	let first = cr_lines(program.before(opened.start).clone()) + 2
+	let close = program.find("\n}\n"; from: opened.start) ?? return null
+	let last = cr_lines(program.before(close.end).clone())
+	if line >= first && line <= last {
+		return null
+	}
+	let helpers = program.find(gr_dump_helpers())
+	if helpers != null && line > cr_lines(program.before((helpers ?? return null).start).clone()) {
+		return null
+	}
+	// The last row of the site table at or above the line.
+	let table = program.find("const __NIKAIA_SITES") ?? return null
+	let shut = program.find("];\n"; from: table.start) ?? return null
+	let mut best = -1
+	let mut at = -1
+	let mut in_unit = -1
+	for row in program.between(table.start, shut.start).lines() {
+		let open = row.find("(") ?? continue
+		let fields: Vec[ref String] = row.after(open.end).split(", ").collect()
+		if fields.len() < 3 {
+			continue
+		}
+		let row_line = text::parse_i64(fields[0]) ?? continue
+		let quoted = fields[1].strip_prefix("\"") ?? continue
+		let named = quoted.strip_prefix(COMPTIME_STOPPED_AT) ?? continue
+		let row_unit = text::parse_i64(named.strip_suffix("\"") ?? continue) ?? continue
+		let byte = text::parse_i64(fields[2].strip_suffix("),") ?? continue) ?? continue
+		if row_line <= line && row_line > best {
+			best = row_line
+			at = byte
+			in_unit = row_unit
+		}
+	}
+	if best < 0 {
+		return null
+	}
+	return (f"{COMPTIME_RUSTC_SAID}{said}", if in_unit == unit { at } else { -1 })
 }
 
 /// What a stop's row names instead of a file (`cr_with_driver`): the file's
@@ -849,24 +1206,24 @@ pub comptime COMPTIME_STOPPED_AT: ref String = "@"
 /// **One lowering of a run's units**: the Rust, and the source map's rows
 /// as `(generated line, byte, unit)`.
 pub struct ComptimeLowered {
-    pub rust: String,
-    pub rows: Vec[(i64, i64, i64)],
+	pub rust: String,
+	pub rows: Vec[(i64, i64, i64)],
 }
 
 /// **What the emitter said where it refused a run's unit** (#2294): its
 /// words, the byte of the unit it is about (-1 where it named none) and the
 /// unit, by the index the host handed out.
 pub struct ComptimeRefusal {
-    pub message: String,
-    pub at: i64,
-    pub unit: i64,
+	pub message: String,
+	pub at: i64,
+	pub unit: i64,
 }
 
 /// One `comptime` a file declares, as `comptime_worked_out_ahead` reads it.
 pub struct ComptimeDeclared {
-    pub name: String,
-    pub ty: Type?,
-    pub value: Expr,
+	pub name: String,
+	pub ty: Type?,
+	pub value: Expr,
 }
 
 /// What computing a build-time constant asks of the compiler (K3a, #125):
@@ -874,100 +1231,151 @@ pub struct ComptimeDeclared {
 /// and the build-time directory stay Rust. Files are named by their place among the
 /// program's, units by the index the host handed out.
 pub trait ComptimeComputeHost {
-    /// How many files the program has.
-    fn file_count(ref self) -> i64 sync
-    /// The sub-program for `value` in file `here` (`comptime_sub_program`),
-    /// as a new unit; `null` where this stage builds none.
-    fn sub_program(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync) -> i64? sync
-    /// File `at` as the sub-program carries it
-    /// (`comptime_unit_without_its_constants`), as a new unit; `null` where a
-    /// constant worked out has no literal.
-    fn unit_without_its_constants(ref self, at: i64, bound: ref String, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync) -> i64? sync
-    /// The names of file `at`.
-    fn file_words(ref self, at: i64) -> ref winnow_grammar::InternerContext sync
-    /// The items of file `at`.
-    fn file_items(ref self, at: i64) -> ref Vec[Spanned[Item]] sync
-    /// `std`'s ledger, as the build reads it.
-    fn library(ref self) -> ref Ledger sync
-    /// Every `comptime` the program's files declare.
-    fn constants_of_files(ref self) -> collections::BTreeSet[String] sync
-    /// Every `comptime` the units declare.
-    fn constants_of_units(ref self, units: ref Vec[i64]) -> collections::BTreeSet[String] sync
-    /// Unit `unit` without what reads a name of `gone`
-    /// (`comptime_drop_readers`); what went.
-    fn drop_readers(ref self, unit: i64, gone: ref collections::BTreeSet[String]) -> Vec[String] sync
-    /// The names the value function of unit `unit` reads
-    /// (`comptime_value_fn_names`).
-    fn value_fn_names(ref self, unit: i64) -> collections::BTreeSet[String] sync
-    /// The package unit `unit` belongs to: `null` for the program's own.
-    fn unit_package(ref self, unit: i64) -> String? sync
-    /// Each dependency's units derived as their package (`comptime_by_package`).
-    fn by_package(ref self, units: ref Vec[i64]) -> collections::BTreeMap[String, Ledger] sync
-    /// The `nikaia.contracts` package `package` shipped, as written beside
-    /// its sources; `null` where it ships none (ADR-321 D8).
-    fn shipped_ledger(ref self, package: ref String) -> String? sync
-    /// `said` in the build's trace (`NIKAIA_WRAPPER_TRACE`), where one was
-    /// asked for.
-    fn trace(ref self, said: ref String) sync
-    /// The ledger `units` come to against `std` and `packages`, each under
-    /// its name.
-    fn derived(ref self, units: ref Vec[i64], packages: ref collections::BTreeMap[String, Ledger]) -> Ledger sync
-    /// Unit `unit` lowered alone, its steps counted, from `derived`, the
-    /// ledger `derived` gave it (#2150: not inferred again); `null` where
-    /// the emitter refused it.
-    fn lowered_alone(ref self, unit: i64, derived: ref Ledger) -> ComptimeLowered? sync
-    /// `units` lowered as one program with `units[here]` as the entry, its
-    /// steps counted (`comptime_lowered_units`); `null` where the emitter
-    /// refused one.
-    fn lowered_units(ref self, units: ref Vec[i64], here: i64, derived: ref Ledger, packages: ref collections::BTreeMap[String, Ledger]) -> ComptimeLowered? sync
-    /// What the emitter said where the last `lowered_alone` or
-    /// `lowered_units` came to `null` because it refused a unit, taken: asked
-    /// again, `null`.
-    fn lowering_refused(ref self) -> ComptimeRefusal? sync
-    /// The dump of a value of type `ty` (`grammar_run_dump`) over unit
-    /// `unit`, written to `out`; the wall where it has none.
-    fn dump(ref self, unit: i64, ty: ref Ty, mut out: String) -> CheckWall? sync
-    /// What a run may spend: counted steps and bytes (ADR-321 D7, D10).
-    fn bounds(ref self) -> (u64, u64) sync
-    /// `program` compiled and run in the build-time directory under `bound`: its answer
-    /// written to `answer`, or the wall it met.
-    fn run_comptime(ref self, program: ref String, bound: ref String, mut answer: String) -> CheckWall? sync
-    /// A run's answer read back as a value.
-    fn decode(ref self, text: ref String) -> BuildValue? sync
-    /// `bound` marked as being worked out ahead; `false` where it already was.
-    fn enter_ahead(ref self, bound: ref String) -> bool sync
-    /// Whether `name` is being worked out ahead further up.
-    fn is_ahead(ref self, name: ref String) -> bool sync
-    /// `bound` no longer worked out ahead.
-    fn leave_ahead(ref self, bound: ref String) sync
-    /// **What `bound`, standing in file `here` with type `ty`, came to
-    /// before** in this program: a run is keyed on the program's files, so the
-    /// same constant asked again (by the ledger, the checker, and each run
-    /// that works it out ahead) is compiled and run once.
-    fn remembered(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty) -> BuildValue? sync
-    /// `came_to` kept as what `bound` in file `here`, written `value`, with
-    /// type `ty` came to. `value` is part of the key: a constant in a turn
-    /// has one name and a value per field.
-    fn remember(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty, came_to: ref BuildValue) sync
-    /// **What `bound` in file `here`, written `value`, with type `ty`, is
-    /// kept on disk under** (ADR-321 D4, #2149), as text: the program's
-    /// files read from their sources (not from an interner's numbers, which
-    /// differ between processes), the constant, the bounds of the run, the
-    /// compiler, the toolchain, the bundle's stamp and the CPU level; empty
-    /// where there is no build-time directory or bundle to compute it in.
-    fn value_key(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty) -> String sync
-    /// Where the user's cache is (`Layout::user_cache_dir`).
-    fn user_cache_dir(ref self) -> fs::Path sync
-    /// The cache entry `at` marked used, so that a pruning sees it.
-    fn use_entry(ref self, at: ref fs::Path) sync
-    /// A path beside `path` that no other build writes.
-    fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
-    /// The `comptime`s file `at` declares, in order (`comptime_declared_of`).
-    fn comptimes_of(ref self, at: i64) -> Vec[ComptimeDeclared] sync
-    /// `value` of file `at` folded as literals, with `known` for the constants.
-    fn folded(ref self, at: i64, value: ref Expr, known: fn(ref String) -> BuildValue? sync) -> BuildValue? sync
-    /// The type `written` in file `at` names.
-    fn ty_of(ref self, at: i64, written: ref Type) -> Ty sync
+	/// How many files the program has.
+	fn file_count(ref self) -> i64 sync
+	/// The sub-program for `value` in file `here` (`comptime_sub_program`),
+	/// as a new unit; `null` where this stage builds none.
+	fn sub_program(
+		ref self,
+		here: i64,
+		bound: ref String,
+		value: ref Expr,
+		ty: ref Ty,
+		known: fn(ref String) -> BuildValue? sync,
+		typed: fn(ref String) -> Ty? sync,
+	) -> i64? sync
+	/// File `at` as the sub-program carries it
+	/// (`comptime_unit_without_its_constants`), as a new unit; `null` where a
+	/// constant worked out has no literal.
+	fn unit_without_its_constants(
+		ref self,
+		at: i64,
+		bound: ref String,
+		known: fn(ref String) -> BuildValue? sync,
+		typed: fn(ref String) -> Ty? sync,
+	) -> i64? sync
+	/// The names of file `at`.
+	fn file_words(ref self, at: i64) -> ref winnow_grammar::InternerContext sync
+	/// The items of file `at`.
+	fn file_items(ref self, at: i64) -> ref Vec[Spanned[Item]] sync
+	/// `std`'s ledger, as the build reads it.
+	fn library(ref self) -> ref Ledger sync
+	/// Every `comptime` the program's files declare.
+	fn constants_of_files(ref self) -> collections::BTreeSet[String] sync
+	/// Every `comptime` the units declare.
+	fn constants_of_units(ref self, units: ref Vec[i64]) -> collections::BTreeSet[String] sync
+	/// Unit `unit` without what reads a name of `gone`
+	/// (`comptime_drop_readers`); what went.
+	fn drop_readers(
+		ref self,
+		unit: i64,
+		gone: ref collections::BTreeSet[String],
+	) -> Vec[String] sync
+	/// The names the value function of unit `unit` reads
+	/// (`comptime_value_fn_names`).
+	fn value_fn_names(ref self, unit: i64) -> collections::BTreeSet[String] sync
+	/// The package unit `unit` belongs to: `null` for the program's own.
+	fn unit_package(ref self, unit: i64) -> String? sync
+	/// Each dependency's units derived as their package (`comptime_by_package`).
+	fn by_package(ref self, units: ref Vec[i64]) -> collections::BTreeMap[String, Ledger] sync
+	/// The `nikaia.contracts` package `package` shipped, as written beside
+	/// its sources; `null` where it ships none (ADR-321 D8).
+	fn shipped_ledger(ref self, package: ref String) -> String? sync
+	/// `said` in the build's trace (`NIKAIA_WRAPPER_TRACE`), where one was
+	/// asked for.
+	fn trace(ref self, said: ref String) sync
+	/// The ledger `units` come to against `std` and `packages`, each under
+	/// its name.
+	fn derived(
+		ref self,
+		units: ref Vec[i64],
+		packages: ref collections::BTreeMap[String, Ledger],
+	) -> Ledger sync
+	/// Unit `unit` lowered alone, its steps counted, from `derived`, the
+	/// ledger `derived` gave it (#2150: not inferred again); `null` where
+	/// the emitter refused it.
+	fn lowered_alone(ref self, unit: i64, derived: ref Ledger) -> ComptimeLowered? sync
+	/// `units` lowered as one program with `units[here]` as the entry, its
+	/// steps counted (`comptime_lowered_units`); `null` where the emitter
+	/// refused one.
+	fn lowered_units(
+		ref self,
+		units: ref Vec[i64],
+		here: i64,
+		derived: ref Ledger,
+		packages: ref collections::BTreeMap[String, Ledger],
+	) -> ComptimeLowered? sync
+	/// What the emitter said where the last `lowered_alone` or
+	/// `lowered_units` came to `null` because it refused a unit, taken: asked
+	/// again, `null`.
+	fn lowering_refused(ref self) -> ComptimeRefusal? sync
+	/// The dump of a value of type `ty` (`grammar_run_dump`) over unit
+	/// `unit`, written to `out`; the wall where it has none.
+	fn dump(ref self, unit: i64, ty: ref Ty, mut out: String) -> CheckWall? sync
+	/// What a run may spend: counted steps and bytes (ADR-321 D7, D10).
+	fn bounds(ref self) -> (u64, u64) sync
+	/// `program` compiled and run in the build-time directory under `bound`: its answer
+	/// written to `answer`, or the wall it met.
+	fn run_comptime(
+		ref self,
+		program: ref String,
+		bound: ref String,
+		mut answer: String,
+	) -> CheckWall? sync
+	/// A run's answer read back as a value.
+	fn decode(ref self, text: ref String) -> BuildValue? sync
+	/// `bound` marked as being worked out ahead; `false` where it already was.
+	fn enter_ahead(ref self, bound: ref String) -> bool sync
+	/// Whether `name` is being worked out ahead further up.
+	fn is_ahead(ref self, name: ref String) -> bool sync
+	/// `bound` no longer worked out ahead.
+	fn leave_ahead(ref self, bound: ref String) sync
+	/// **What `bound`, standing in file `here` with type `ty`, came to
+	/// before** in this program: a run is keyed on the program's files, so the
+	/// same constant asked again (by the ledger, the checker, and each run
+	/// that works it out ahead) is compiled and run once.
+	fn remembered(
+		ref self,
+		here: i64,
+		bound: ref String,
+		value: ref Expr,
+		ty: ref Ty,
+	) -> BuildValue? sync
+	/// `came_to` kept as what `bound` in file `here`, written `value`, with
+	/// type `ty` came to. `value` is part of the key: a constant in a turn
+	/// has one name and a value per field.
+	fn remember(
+		ref self,
+		here: i64,
+		bound: ref String,
+		value: ref Expr,
+		ty: ref Ty,
+		came_to: ref BuildValue,
+	) sync
+	/// **What `bound` in file `here`, written `value`, with type `ty`, is
+	/// kept on disk under** (ADR-321 D4, #2149), as text: the program's
+	/// files read from their sources (not from an interner's numbers, which
+	/// differ between processes), the constant, the bounds of the run, the
+	/// compiler, the toolchain, the bundle's stamp and the CPU level; empty
+	/// where there is no build-time directory or bundle to compute it in.
+	fn value_key(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty) -> String sync
+	/// Where the user's cache is (`Layout::user_cache_dir`).
+	fn user_cache_dir(ref self) -> fs::Path sync
+	/// The cache entry `at` marked used, so that a pruning sees it.
+	fn use_entry(ref self, at: ref fs::Path) sync
+	/// A path beside `path` that no other build writes.
+	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
+	/// The `comptime`s file `at` declares, in order (`comptime_declared_of`).
+	fn comptimes_of(ref self, at: i64) -> Vec[ComptimeDeclared] sync
+	/// `value` of file `at` folded as literals, with `known` for the constants.
+	fn folded(
+		ref self,
+		at: i64,
+		value: ref Expr,
+		known: fn(ref String) -> BuildValue? sync,
+	) -> BuildValue? sync
+	/// The type `written` in file `at` names.
+	fn ty_of(ref self, at: i64, written: ref Type) -> Ty sync
 }
 
 /// **Compile and run an initialiser** (ADR-321 D1): `value`, standing in file
@@ -983,40 +1391,48 @@ pub trait ComptimeComputeHost {
 /// rule nor the emitter. The rule is asked on a miss only, which is sound:
 /// everything it reads is in the key. A wall is not kept: it is cheap to
 /// meet again, and its words name the program.
-pub fn comptime_value_computed[H: ComptimeComputeHost](host: ref H, here: i64, bound: String, value: ref Expr, ty: ref Ty, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync) -> CheckComputed {
-    match host.remembered(here, bound, value, ty) {
-        null => {},
-        value => return CheckComputed::Value(value),
-    }
-    let mut answered: String = ""
-    let key = host.value_key(here, bound, value, ty)
-    if key.is_empty() {
-        return comptime_computed(host, here, bound, value, ty, known, typed, answered)
-    }
-    let bytes: Vec[u8] = key.bytes().collect()
-    let entry = host.user_cache_dir().join(COMPTIME_VALUE_DIR).join(hash::sha256_hex(bytes))
-    let kept = entry.join("answer")
-    host.use_entry(entry)
-    match fs::read_to_string(kept, fs::Root::Anywhere) catch { null } {
-        null => {},
-        text => {
-            match host.decode(text) {
-                null => {},
-                found => {
-                    host.remember(here, bound, value, ty, found)
-                    return CheckComputed::Value(found)
-                },
-            }
-        },
-    }
-    let computed = comptime_computed(host, here, bound, value, ty, known, typed, answered)
-    // **A value that could not be kept is computed again next time**: the
-    // cache saves work and decides nothing, so a write that failed is not
-    // the check's refusal.
-    if !answered.is_empty() {
-        comptime_bundle_write_if_changed(kept, answered, host.unique_beside(kept)) catch {}
-    }
-    return computed
+pub fn comptime_value_computed[H: ComptimeComputeHost](
+	host: ref H,
+	here: i64,
+	bound: String,
+	value: ref Expr,
+	ty: ref Ty,
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+) -> CheckComputed {
+	match host.remembered(here, bound, value, ty) {
+		null => {},
+		value => return CheckComputed::Value(value),
+	}
+	let mut answered: String = ""
+	let key = host.value_key(here, bound, value, ty)
+	if key.is_empty() {
+		return comptime_computed(host, here, bound, value, ty, known, typed, answered)
+	}
+	let bytes: Vec[u8] = key.bytes().collect()
+	let entry = host.user_cache_dir().join(COMPTIME_VALUE_DIR).join(hash::sha256_hex(bytes))
+	let kept = entry.join("answer")
+	host.use_entry(entry)
+	match fs::read_to_string(kept, fs::Root::Anywhere) catch { null } {
+		null => {},
+		text => {
+			match host.decode(text) {
+				null => {},
+				found => {
+					host.remember(here, bound, value, ty, found)
+					return CheckComputed::Value(found)
+				},
+			}
+		},
+	}
+	let computed = comptime_computed(host, here, bound, value, ty, known, typed, answered)
+	// **A value that could not be kept is computed again next time**: the
+	// cache saves work and decides nothing, so a write that failed is not
+	// the check's refusal.
+	if !answered.is_empty() {
+		comptime_bundle_write_if_changed(kept, answered, host.unique_beside(kept)) catch {}
+	}
+	return computed
 }
 
 /// Where a computed value is kept, under the user's cache.
@@ -1024,134 +1440,168 @@ pub comptime COMPTIME_VALUE_DIR: ref String = "comptime-value"
 
 /// **Compute the value of `comptime` `bound`** in file `here`; `answered` is
 /// set to the text the run handed back where a run answered.
-fn comptime_computed[H: ComptimeComputeHost](host: ref H, here: i64, bound: String, value: ref Expr, ty: ref Ty, known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync, mut answered: String) -> CheckComputed sync {
-    let not_here: fn(ref String) -> CheckComputed sync = fn(why) { CheckComputed::NotHere(why.clone()) }
-    match host.remembered(here, bound, value, ty) {
-        null => {},
-        value => return CheckComputed::Value(value),
-    }
-    let sub = match host.sub_program(here, bound, value, ty, known, typed) {
-        null => {
-            // **A callee nothing declares is named** (0.0.113): its result has no
-            // type, so neither has the value, and the callee is why.
-            match comptime_callee_nothing_declares(host, here, value) {
-                null => {},
-                callee => {
-                    return CheckComputed::NotHere(f"It calls `{callee}`, which no file of your program declares and `std` doesn't have")
-                },
-            }
-            // The earlier constants, or else the type, had no written form.
-            return match host.unit_without_its_constants(here, bound, known, typed) {
-                null => not_here(COMPTIME_NOT_CARRIED),
-                else => not_here("Its type has no form this compiler writes into the program that computes it"),
-            }
-        },
-        sub => sub,
-    }
-    let mut units: Vec[i64] = []
-    for at in 0..<host.file_count() {
-        let unit: i64? = match at == here {
-            true => sub,
-            false => host.unit_without_its_constants(at, bound, known, typed),
-        }
-        match unit {
-            null => return not_here(COMPTIME_NOT_CARRIED),
-            unit => units.push(unit),
-        }
-    }
-    let carried = host.constants_of_units(units)
-    let declared = host.constants_of_files()
-    let absent: collections::BTreeSet[String] = declared.difference(carried).map(fn(s) { s.clone() }).collect()
-    let gone = comptime_readers_dropped(units.len(), absent.clone(), fn(at, gone) { host.drop_readers(units[at], gone) })
-    let left_out: collections::BTreeSet[String] = gone.difference(absent).map(fn(s) { s.clone() }).collect()
-    // **A value that reads what went** - a constant not worked out yet (one
-    // that is, it holds as a `let`), or a function that reads one - has it
-    // worked out first, here, as an item
-    // read before its declaration is (Part II 10.2), and runs again with it.
-    let named = host.value_fn_names(units[here])
-    if named.iter().any(fn(name) { left_out.contains(name) || (absent.contains(name) && known(name) == null) }) {
-        let ahead = comptime_worked_out_ahead(host, bound, absent, known, typed)
-        // **Only a constant worked out anew is a reason to run again**: one
-        // that stays out stays out, and asking again went round without end.
-        if ahead.keys().all(fn(name) { known(name) != null }) {
-            return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn")
-        }
-        let known = fn(name) { known(name) ?? ahead.get(name)?.clone() }
-        return comptime_computed(host, here, bound, value, ty, known, typed, answered)
-    }
-    // **A dependency's functions are the program's to call** (ADR-321 D13):
-    // each package's units are derived on their own, and the program's
-    // against `std` and those entries, under the package's name - as the
-    // program's own ledger has them.
-    // **The run's home is the package of the file it stands in**: a default
-    // of a dependency's function is computed in that dependency, where the
-    // program's own files are not visible and the other packages are.
-    let home = host.unit_package(units[here])
-    let others: Vec[i64] = units.iter().filter(fn(u) { host.unit_package(u) != null && host.unit_package(u) != home }).collect()
-    let packages = host.by_package(others)
-    for name in packages.keys() {
-        host.trace(f"{name} derived for a build-time run")
-    }
-    // **A dependency's shipped ledger is believed only where this build
-    // derives the same** (ADR-321 D8): the run reads the derived entries, and
-    // a package that ships others is refused, not run.
-    match comptime_shipped_disagreement(host, packages) {
-        null => {},
-        (callee, because) => return CheckComputed::Forbidden { callee: callee, because: because },
-    }
-    let unit_refs: Vec[i64] = units.iter().filter(fn(u) { host.unit_package(u) == home }).collect()
-    let derived = host.derived(unit_refs, packages)
-    match comptime_forbidden_because(derived) {
-        null => {},
-        because => {
-            let callee: String = comptime_forbidden_callee(host, here, value, derived) ?? bound
-            return CheckComputed::Forbidden { callee: callee, because: because }
-        },
-    }
-    let program = match comptime_driven(host, units, here, derived, packages, ty) {
-        ComptimeDriven::Program(program) => program,
-        ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
-        ComptimeDriven::Refused { message, at } => return CheckComputed::Refused { message: message, at: at },
-        ComptimeDriven::Uncrossed { ty, because } => {
-            return CheckComputed::NotHere(f"Its type `{ty}` can't be handed back from the program that computes it: {because}")
-        },
-        ComptimeDriven::NoHandBack => return not_here("Its type can't be handed back from the program that computes it"),
-    }
-    let mut answer: String = ""
-    let wall = host.run_comptime(program, bound, answer) ?? return match host.decode(answer) {
-        null => not_here(COMPTIME_NOT_READ),
-        computed => {
-            host.remember(here, bound, value, ty, computed)
-            answered = answer.clone()
-            CheckComputed::Value(computed)
-        },
-    }
-    return match wall {
-        // A default this run did not have is the default's own refusal,
-        // said where it is written.
-        CheckWall::Refused { detail } if detail.contains(NOT_COMPUTED_YET) => not_here("It leaves out an option whose default isn't computed"),
-        CheckWall::Refused { detail } => CheckComputed::Stopped(detail),
-        CheckWall::NowhereToBuild => not_here(NOWHERE),
-        CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
-        CheckWall::NoCrossedForm { ty, because } => CheckComputed::NotHere(f"`{ty}` has no form that crosses from build time: {because}"),
-        // **A rustc refusal of the program's own code is said as the
-        // program's** (#3087): at the place of this file it maps to, not as
-        // `NK1127` on each `comptime` of the file.
-        CheckWall::DidNotBuild { detail } => match comptime_rustc_refusal(program, detail, here) {
-            null => not_here(COMPTIME_NOT_LOWERED),
-            (message, at) => CheckComputed::Refused { message: message, at: at },
-        },
-        CheckWall::Unwritable { dir } => CheckComputed::NotHere(f"The build-time directory `{dir}` can't be created or written, and a value that runs code is computed only by compiling it and running it"),
-        CheckWall::Unreadable { .. } => not_here(COMPTIME_NOT_READ),
-    }
+fn comptime_computed[H: ComptimeComputeHost](
+	host: ref H,
+	here: i64,
+	bound: String,
+	value: ref Expr,
+	ty: ref Ty,
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+	mut answered: String,
+) -> CheckComputed sync {
+	let not_here: fn(ref String) -> CheckComputed sync = fn(why) {
+		CheckComputed::NotHere(why.clone())
+	}
+	match host.remembered(here, bound, value, ty) {
+		null => {},
+		value => return CheckComputed::Value(value),
+	}
+	let sub = match host.sub_program(here, bound, value, ty, known, typed) {
+		null => {
+			// **A callee nothing declares is named** (0.0.113): its result has no
+			// type, so neither has the value, and the callee is why.
+			match comptime_callee_nothing_declares(host, here, value) {
+				null => {},
+				callee => {
+					return CheckComputed::NotHere(f"It calls `{callee}`, which no file of your program declares and `std` doesn't have")
+				},
+			}
+			// The earlier constants, or else the type, had no written form.
+			return match host.unit_without_its_constants(here, bound, known, typed) {
+				null => not_here(COMPTIME_NOT_CARRIED),
+				else => not_here("Its type has no form this compiler writes into the program that computes it"),
+			}
+		},
+		sub => sub,
+	}
+	let mut units: Vec[i64] = []
+	for at in 0..<host.file_count() {
+		let unit: i64? = match at == here {
+			true => sub,
+			false => host.unit_without_its_constants(at, bound, known, typed),
+		}
+		match unit {
+			null => return not_here(COMPTIME_NOT_CARRIED),
+			unit => units.push(unit),
+		}
+	}
+	let carried = host.constants_of_units(units)
+	let declared = host.constants_of_files()
+	let absent: collections::BTreeSet[String] = declared.difference(carried).map(fn(s) {
+		s.clone()
+	}).collect()
+	let gone = comptime_readers_dropped(
+		units.len(),
+		absent.clone(),
+		fn(at, gone) { host.drop_readers(units[at], gone) },
+	)
+	let left_out: collections::BTreeSet[String] = gone.difference(absent).map(fn(s) {
+		s.clone()
+	}).collect()
+	// **A value that reads what went** - a constant not worked out yet (one
+	// that is, it holds as a `let`), or a function that reads one - has it
+	// worked out first, here, as an item
+	// read before its declaration is (Part II 10.2), and runs again with it.
+	let named = host.value_fn_names(units[here])
+	if named.iter().any(fn(name) {
+		left_out.contains(name) || (absent.contains(name) && known(name) == null)
+	}) {
+		let ahead = comptime_worked_out_ahead(host, bound, absent, known, typed)
+		// **Only a constant worked out anew is a reason to run again**: one
+		// that stays out stays out, and asking again went round without end.
+		if ahead.keys().all(fn(name) { known(name) != null }) {
+			return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn")
+		}
+		let known = fn(name) { known(name) ?? ahead.get(name)?.clone() }
+		return comptime_computed(host, here, bound, value, ty, known, typed, answered)
+	}
+	// **A dependency's functions are the program's to call** (ADR-321 D13):
+	// each package's units are derived on their own, and the program's
+	// against `std` and those entries, under the package's name - as the
+	// program's own ledger has them.
+	// **The run's home is the package of the file it stands in**: a default
+	// of a dependency's function is computed in that dependency, where the
+	// program's own files are not visible and the other packages are.
+	let home = host.unit_package(units[here])
+	let others: Vec[i64] = units.iter().filter(fn(u) {
+		host.unit_package(u) != null && host.unit_package(u) != home
+	}).collect()
+	let packages = host.by_package(others)
+	for name in packages.keys() {
+		host.trace(f"{name} derived for a build-time run")
+	}
+	// **A dependency's shipped ledger is believed only where this build
+	// derives the same** (ADR-321 D8): the run reads the derived entries, and
+	// a package that ships others is refused, not run.
+	match comptime_shipped_disagreement(host, packages) {
+		null => {},
+		(callee, because) => return CheckComputed::Forbidden { callee: callee, because: because },
+	}
+	let unit_refs: Vec[i64] = units.iter().filter(fn(u) { host.unit_package(u) == home }).collect()
+	let derived = host.derived(unit_refs, packages)
+	match comptime_forbidden_because(derived) {
+		null => {},
+		because => {
+			let callee: String = comptime_forbidden_callee(host, here, value, derived) ?? bound
+			return CheckComputed::Forbidden { callee: callee, because: because }
+		},
+	}
+	let program = match comptime_driven(host, units, here, derived, packages, ty) {
+		ComptimeDriven::Program(program) => program,
+		ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
+		ComptimeDriven::Refused { message, at } => return CheckComputed::Refused {
+			message: message,
+			at: at,
+		},
+		ComptimeDriven::Uncrossed { ty, because } => {
+			return CheckComputed::NotHere(f"Its type `{ty}` can't be handed back from the program that computes it: {because}")
+		},
+		ComptimeDriven::NoHandBack => return not_here("Its type can't be handed back from the program that computes it"),
+	}
+	let mut answer: String = ""
+	let wall = host.run_comptime(program, bound, answer) ?? return match host.decode(answer) {
+		null => not_here(COMPTIME_NOT_READ),
+		computed => {
+			host.remember(here, bound, value, ty, computed)
+			answered = answer.clone()
+			CheckComputed::Value(computed)
+		},
+	}
+	return match wall {
+		// A default this run did not have is the default's own refusal,
+		// said where it is written.
+		CheckWall::Refused {
+			detail
+		} if detail.contains(NOT_COMPUTED_YET) => not_here("It leaves out an option whose default isn't computed"),
+		CheckWall::Refused { detail } => CheckComputed::Stopped(detail),
+		CheckWall::NowhereToBuild => not_here(NOWHERE),
+		CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
+		CheckWall::NoCrossedForm { ty, because } => CheckComputed::NotHere(f"`{ty}` has no form that crosses from build time: {because}"),
+		// **A rustc refusal of the program's own code is said as the
+		// program's** (#3087): at the place of this file it maps to, not as
+		// `NK1127` on each `comptime` of the file.
+		CheckWall::DidNotBuild { detail } => match comptime_rustc_refusal(program, detail, here) {
+			null => not_here(COMPTIME_NOT_LOWERED),
+			(message, at) => CheckComputed::Refused { message: message, at: at },
+		},
+		CheckWall::Unwritable { dir } => CheckComputed::NotHere(f"The build-time directory `{dir}` can't be created or written, and a value that runs code is computed only by compiling it and running it"),
+		CheckWall::Unreadable { .. } => not_here(COMPTIME_NOT_READ),
+	}
 }
 
 /// **The callee nothing declares** (`comptime_undeclared_callee`): neither
 /// `std` nor a file of the program, each read with its own names.
-fn comptime_callee_nothing_declares[H: ComptimeComputeHost](host: ref H, here: i64, value: ref Expr) -> String? sync {
-    return comptime_undeclared_callee(host.file_words(here), value, host.library(), fn(name) {
-        (0..<host.file_count()).any(fn(at) { comptime_declares(host.file_items(at), host.file_words(at), name) })
-    })
+fn comptime_callee_nothing_declares[H: ComptimeComputeHost](
+	host: ref H,
+	here: i64,
+	value: ref Expr,
+) -> String? sync {
+	return comptime_undeclared_callee(host.file_words(here), value, host.library(), fn(name) {
+		(0..<host.file_count()).any(fn(at) {
+			comptime_declares(host.file_items(at), host.file_words(at), name)
+		})
+	})
 }
 
 /// **The first entry a dependency's shipped ledger gives otherwise than this
@@ -1162,97 +1612,136 @@ fn comptime_callee_nothing_declares[H: ComptimeComputeHost](host: ref H, here: i
 /// a function the derivation has and the shipped ledger lacks disagrees. A
 /// package that ships no ledger has nothing to disagree with: the run reads
 /// the derived entries either way.
-fn comptime_shipped_disagreement[H: ComptimeComputeHost](host: ref H, packages: ref collections::BTreeMap[String, Ledger]) -> (String, String)? sync {
-    for (name, derived) in packages {
-        let text = host.shipped_ledger(name) ?? continue
-        let shipped = read(text) catch {
-            return (name.clone(), f"The ledger `{name}` shipped (`nikaia.contracts`) does not read ({error}), and its functions run at build time only on entries that agree with what this build derives from its sources.")
-        }
-        for (function, contract) in derived.functions.iter() {
-            // A function this build derives as touching what nothing says is
-            // one whose calls reach a Rust crate (ADR-321 D9) or an entry no
-            // ledger describes: D2 refuses it wherever it is reached, on the
-            // derived entry, so what the package ships for it changes nothing.
-            if !contract.touches_known {
-                continue
-            }
-            let ours = comptime_rule_answer(contract)
-            let said = match shipped.functions.get(function) {
-                null => f"has no entry for `{function}`",
-                found => {
-                    let theirs = comptime_rule_answer(found)
-                    if theirs == ours {
-                        continue
-                    }
-                    f"says `{function}` {theirs}"
-                },
-            }
-            return (f"{name}::{function}", f"`{name}`'s shipped ledger (`nikaia.contracts`) {said}, and this build derives from its sources that it {ours}; a package's functions run at build time only on entries that agree.")
-        }
-    }
-    return null
+fn comptime_shipped_disagreement[H: ComptimeComputeHost](
+	host: ref H,
+	packages: ref collections::BTreeMap[String, Ledger],
+) -> (String, String)? sync {
+	for (name, derived) in packages {
+		let text = host.shipped_ledger(name) ?? continue
+		let shipped = read(text) catch {
+			return (
+				name.clone(),
+				f"The ledger `{name}` shipped (`nikaia.contracts`) does not read ({error}), and its functions run at build time only on entries that agree with what this build derives from its sources.",
+			)
+		}
+		for (function, contract) in derived.functions.iter() {
+			// A function this build derives as touching what nothing says is
+			// one whose calls reach a Rust crate (ADR-321 D9) or an entry no
+			// ledger describes: D2 refuses it wherever it is reached, on the
+			// derived entry, so what the package ships for it changes nothing.
+			if !contract.touches_known {
+				continue
+			}
+			let ours = comptime_rule_answer(contract)
+			let said = match shipped.functions.get(function) {
+				null => f"has no entry for `{function}`",
+				found => {
+					let theirs = comptime_rule_answer(found)
+					if theirs == ours {
+						continue
+					}
+					f"says `{function}` {theirs}"
+				},
+			}
+			return (
+				f"{name}::{function}",
+				f"`{name}`'s shipped ledger (`nikaia.contracts`) {said}, and this build derives from its sources that it {ours}; a package's functions run at build time only on entries that agree.",
+			)
+		}
+	}
+	return null
 }
 
 /// What D2's rule reads of `contract`, as a refusal names it: whether it can
 /// pause and what it touches, the touches sorted.
 fn comptime_rule_answer(contract: ref FnContract) -> String sync {
-    let pauses = if contract.sync_claim.is_sync() { "never pauses" } else { "can pause" }
-    if !contract.touches_known {
-        return f"{pauses} and touches what nothing says"
-    }
-    let mut touched: Vec[String] = contract.touches.iter().map(fn(t) { f"`{t.text()}`" }).collect()
-    touched.sort()
-    if touched.is_empty() {
-        return f"{pauses} and touches nothing"
-    }
-    return f"{pauses} and touches {touched.join(", ")}"
+	let pauses = if contract.sync_claim.is_sync() { "never pauses" } else { "can pause" }
+	if !contract.touches_known {
+		return f"{pauses} and touches what nothing says"
+	}
+	let mut touched: Vec[String] = contract.touches.iter().map(fn(t) { f"`{t.text()}`" }).collect()
+	touched.sort()
+	if touched.is_empty() {
+		return f"{pauses} and touches nothing"
+	}
+	return f"{pauses} and touches {touched.join(", ")}"
 }
 
 /// **Why the value function of `derived` may not run at build time**
 /// (ADR-287 D13, D14), read off its entry; `null` where it may.
 fn comptime_forbidden_because(derived: ref Ledger) -> String? sync {
-    let contract = derived.functions.get(VALUE_FN) ?? return null
-    return bt_may_not_run(contract)
+	let contract = derived.functions.get(VALUE_FN) ?? return null
+	return bt_may_not_run(contract)
 }
 
 /// **The callee the rule forbids** (`comptime_culprit`) of `value` in file
 /// `here`: the rule (D2) is asked of the program's entry for a key, and then
 /// of `std`'s.
-fn comptime_forbidden_callee[H: ComptimeComputeHost](host: ref H, here: i64, value: ref Expr, derived: ref Ledger) -> String? sync {
-    return comptime_culprit(host.file_words(here), value, derived, fn(key) {
-        let contract = derived.functions.get(key) ?? host.library().functions.get(key) ?? return false
-        bt_may_not_run(contract) != null
-    })
+fn comptime_forbidden_callee[H: ComptimeComputeHost](
+	host: ref H,
+	here: i64,
+	value: ref Expr,
+	derived: ref Ledger,
+) -> String? sync {
+	return comptime_culprit(host.file_words(here), value, derived, fn(key) {
+		let contract = derived.functions.get(key)
+			?? host.library().functions.get(key)
+			?? return false
+		bt_may_not_run(contract) != null
+	})
 }
 
 /// **The run's program**: `units` lowered with `units[here]` as the entry
 /// (alone where it is the only one), the dump of `ty`, and a `main` that
 /// reports a stop, computes the value and writes it (`cr_with_driver`).
-fn comptime_driven[H: ComptimeComputeHost](host: ref H, units: ref Vec[i64], here: i64, derived: ref Ledger, packages: ref collections::BTreeMap[String, Ledger], ty: ref Ty) -> ComptimeDriven sync {
-    let found: ComptimeLowered? = match units.len() {
-        1 => host.lowered_alone(units[here], derived),
-        else => host.lowered_units(units, here, derived, packages),
-    }
-    // **A refusal of the program's own code is said as the program's**
-    // (#2294): the whole program is lowered after the check and refused in
-    // the same words, and a value that runs code beside it was `NK1127`'s
-    // *this compiler's fault* instead, the only error the reader saw.
-    let lowered = found ?? return match host.lowering_refused() {
-        null => ComptimeDriven::NotLowered,
-        refused => ComptimeDriven::Refused { message: refused.message.clone(), at: if refused.unit == units[here] { refused.at } else { -1 } },
-    }
-    let mut dump: String = ""
-    let wall = host.dump(units[here], ty, dump)
-    match wall {
-        null => {},
-        refused => return match refused {
-            CheckWall::NoCrossedForm { ty, because } => ComptimeDriven::Uncrossed { ty: ty.clone(), because: because.clone() },
-            else => ComptimeDriven::NoHandBack,
-        },
-    }
-    let (steps, bytes) = host.bounds()
-    let program = cr_with_driver(lowered.rust, lowered.rows, VALUE_FN, dump, gr_dump_helpers(), COMPTIME_STOPPED_AT, steps, bytes) ?? return ComptimeDriven::NotLowered
-    return ComptimeDriven::Program(program)
+fn comptime_driven[H: ComptimeComputeHost](
+	host: ref H,
+	units: ref Vec[i64],
+	here: i64,
+	derived: ref Ledger,
+	packages: ref collections::BTreeMap[String, Ledger],
+	ty: ref Ty,
+) -> ComptimeDriven sync {
+	let found: ComptimeLowered? = match units.len() {
+		1 => host.lowered_alone(units[here], derived),
+		else => host.lowered_units(units, here, derived, packages),
+	}
+	// **A refusal of the program's own code is said as the program's**
+	// (#2294): the whole program is lowered after the check and refused in
+	// the same words, and a value that runs code beside it was `NK1127`'s
+	// *this compiler's fault* instead, the only error the reader saw.
+	let lowered = found ?? return match host.lowering_refused() {
+		null => ComptimeDriven::NotLowered,
+		refused => ComptimeDriven::Refused {
+			message: refused.message.clone(),
+			at: if refused.unit == units[here] { refused.at } else { -1 },
+		},
+	}
+	let mut dump: String = ""
+	let wall = host.dump(units[here], ty, dump)
+	match wall {
+		null => {},
+		refused => return match refused {
+			CheckWall::NoCrossedForm { ty, because } => ComptimeDriven::Uncrossed {
+				ty: ty.clone(),
+				because: because.clone(),
+			},
+			else => ComptimeDriven::NoHandBack,
+		},
+	}
+	let (steps, bytes) = host.bounds()
+	let program = cr_with_driver(
+		lowered.rust,
+		lowered.rows,
+		VALUE_FN,
+		dump,
+		gr_dump_helpers(),
+		COMPTIME_STOPPED_AT,
+		steps,
+		bytes,
+	)
+		?? return ComptimeDriven::NotLowered
+	return ComptimeDriven::Program(program)
 }
 
 /// **The constants a run reads before their turn**, worked out ahead
@@ -1261,37 +1750,52 @@ fn comptime_driven[H: ComptimeComputeHost](host: ref H, units: ref Vec[i64], her
 /// compiled and run as any `comptime` is. One already being worked out
 /// further up is left alone, which is how a ring ends: its run stays without
 /// it and is refused.
-fn comptime_worked_out_ahead[H: ComptimeComputeHost](host: ref H, bound: String, absent: ref collections::BTreeSet[String], known: fn(ref String) -> BuildValue? sync, typed: fn(ref String) -> Ty? sync) -> collections::BTreeMap[String, BuildValue] sync {
-    let mut ahead: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
-    let entered = host.enter_ahead(bound)
-    if !entered {
-        return ahead
-    }
-    for at in 0..<host.file_count() {
-        for item in host.comptimes_of(at) {
-            let named = item.name
-            if !absent.contains(named) || host.is_ahead(named) {
-                continue
-            }
-            let folded = host.folded(at, item.value, known)
-            let worked: BuildValue? = match folded {
-                null => match item.ty {
-                    null => null,
-                    written => {
-                        let ty = host.ty_of(at, written)
-                        let mut answered: String = ""
-                        match comptime_computed(host, at, named, item.value, ty, known, typed, answered) {
-                            CheckComputed::Value(value) => value,
-                            else => null,
-                        }
-                    },
-                },
-                value => value,
-            }
-            let value = worked ?? continue
-            ahead.insert(named.clone(), value)
-        }
-    }
-    host.leave_ahead(bound)
-    return ahead
+fn comptime_worked_out_ahead[H: ComptimeComputeHost](
+	host: ref H,
+	bound: String,
+	absent: ref collections::BTreeSet[String],
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+) -> collections::BTreeMap[String, BuildValue] sync {
+	let mut ahead: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
+	let entered = host.enter_ahead(bound)
+	if !entered {
+		return ahead
+	}
+	for at in 0..<host.file_count() {
+		for item in host.comptimes_of(at) {
+			let named = item.name
+			if !absent.contains(named) || host.is_ahead(named) {
+				continue
+			}
+			let folded = host.folded(at, item.value, known)
+			let worked: BuildValue? = match folded {
+				null => match item.ty {
+					null => null,
+					written => {
+						let ty = host.ty_of(at, written)
+						let mut answered: String = ""
+						match comptime_computed(
+							host,
+							at,
+							named,
+							item.value,
+							ty,
+							known,
+							typed,
+							answered,
+						) {
+							CheckComputed::Value(value) => value,
+							else => null,
+						}
+					},
+				},
+				value => value,
+			}
+			let value = worked ?? continue
+			ahead.insert(named.clone(), value)
+		}
+	}
+	host.leave_ahead(bound)
+	return ahead
 }

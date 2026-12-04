@@ -160,8 +160,8 @@ pub(crate) fn a_list_read_as_a_slice(written: String) -> String {
     let mut rest: String = nikaia_std::block::Text::from(after.to_string());
     if after.starts_with('\'') {
         let space = match nikaia_std::text::find_first(&after, &" ") { Some(__nikaia_value) => __nikaia_value, None => return written };
-        lead = format!("&{} ", after.before(space.start));
-        rest = nikaia_std::block::Text::from(after.after(space.end).to_string());
+        lead = format!("&{} ", { let __nikaia_at = (space.start).byte(); unsafe { nikaia_std::proven::text_cut(&after, 0, __nikaia_at) } });
+        rest = nikaia_std::block::Text::from({ let __nikaia_at = (space.end).byte(); unsafe { nikaia_std::proven::text_from(&after, __nikaia_at) } }.to_string());
     }
     if rest.starts_with("Vec<") {
         let inner = nikaia_std::index::or(rest.strip_prefix("Vec<"), || "");

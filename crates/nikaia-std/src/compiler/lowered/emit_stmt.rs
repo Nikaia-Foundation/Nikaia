@@ -47,7 +47,7 @@ pub(crate) fn emit_stmt_first(buf: &str, what: &str, from: i64) -> i64 {
         Err(_error) => { return 9223372036854775807i64; },
     };
     let found = match nikaia_std::text::find_first(&tail, &what) { Some(__nikaia_value) => __nikaia_value, None => return 9223372036854775807i64 };
-    from + tail.before(found.start).as_bytes().len() as i64
+    from + { let __nikaia_at = (found.start).byte(); unsafe { nikaia_std::proven::text_cut(&tail, 0, __nikaia_at) } }.as_bytes().len() as i64
 }
 
 pub(crate) fn emit_stmt_tuple_pattern(names: &[String], shape: &[i64]) -> String {

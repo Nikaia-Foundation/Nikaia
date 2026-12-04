@@ -166,8 +166,8 @@ pub(crate) fn sv_lin_atom(arena: &mut TermArena, rel: &str, d: &SvLin) -> Option
 
 pub(crate) fn sv_ratio(a: &str) -> Option<SvGot> {
     let at = match nikaia_std::text::find_first(&a, &"/") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let num = a.before(at.start);
-    let den = a.after(at.end);
+    let num = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&a, 0, __nikaia_at) } };
+    let den = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&a, __nikaia_at) } };
     if !sv_is_numeral(num) || !sv_is_numeral(den) { return None; }
     let n = match text::parse_i64(num) { Some(__nikaia_value) => __nikaia_value, None => return Some(sv_overflow(format!("the numeral {}", a))) };
     let d = match text::parse_i64(den) { Some(__nikaia_value) => __nikaia_value, None => return Some(sv_overflow(format!("the numeral {}", a))) };

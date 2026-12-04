@@ -24,10 +24,10 @@ use std::fs
 
 /// What a `[build]` key does with its value.
 pub enum Switch {
-    /// Carried to the parser that owns the setting, as written.
-    Kept,
-    /// Accepted and read by nothing here: the note says where it went.
-    Moved(String),
+	/// Carried to the parser that owns the setting, as written.
+	Kept,
+	/// Accepted and read by nothing here: the note says where it went.
+	Moved(String),
 }
 
 /// The keys `[build]` may carry. A key outside these is a typo until proven
@@ -36,7 +36,7 @@ pub enum Switch {
 /// Part I 1.2 names the options rather than counting them, and this list is
 /// what a manifest is checked against.
 pub fn known() -> Vec[String] {
-    return ["target", "reentrancy-check", "cleanup-deadline", "optimization", "refuted-claims", "unproved-claims", "unproved-checks", "artifact", "symbol-prefix", "raw-sinks", "environment"]
+	return ["target", "reentrancy-check", "cleanup-deadline", "optimization", "refuted-claims", "unproved-claims", "unproved-checks", "artifact", "symbol-prefix", "raw-sinks", "environment"]
 }
 
 /// **The keys `[allow]` may carry** (ADR-raw-sinks-1 D2, D4, D10, D15, D18): one
@@ -44,56 +44,65 @@ pub fn known() -> Vec[String] {
 /// unproved, a path one per operation and `untrusted-paths-anywhere` for all
 /// three. A key outside these is refused naming them, as a `[build]` typo is.
 fn raw_sinks_allow_keys() -> Vec[String] {
-    return ["untrusted-shell", "untrusted-sql", "untrusted-markup", "untrusted-program", "untrusted-option", "untrusted-paths-read", "untrusted-paths-write", "untrusted-paths-remove", "untrusted-paths-anywhere"]
+	return ["untrusted-shell", "untrusted-sql", "untrusted-markup", "untrusted-program", "untrusted-option", "untrusted-paths-read", "untrusted-paths-write", "untrusted-paths-remove", "untrusted-paths-anywhere"]
 }
 
 /// **The sources a path key's list may name** (ADR-raw-sinks-1 D15, ADR-010
 /// D7): `untrusted-paths-read = ["args"]` admits a path from the command
 /// line, and no other.
 fn raw_sinks_allow_sources() -> Vec[String] {
-    return ["args", "stdin", "env", "request", "file", "process", "network"]
+	return ["args", "stdin", "env", "request", "file", "process", "network"]
 }
 
 /// **The words one `[allow]` value lets through** (ADR-raw-sinks-1 D4, D15):
 /// `word` itself for `true`, nothing for `false`, and for a path key a list
 /// of sources, `word=source` for each. Anything else is refused, as is a
 /// source outside `raw_sinks_allow_sources`.
-fn raw_sinks_allow_value(table: ref String, key: ref String, word: ref String, text: ref String) -> Vec[String] throws {
-    let value = text.trim()
-    if value == "true" {
-        return [word.clone()]
-    }
-    if value == "false" {
-        return []
-    }
-    let listed = value.starts_with("[") && value.ends_with("]") && !value.contains("\\")
-    if !key.starts_with("untrusted-paths-") || !listed {
-        let ways = if key.starts_with("untrusted-paths-") { "`true`, `false` or a list of sources" } else { "`true` or `false`" }
-        throw Refused::Because(f"`{key}` in `{table}` is {ways}, not `{value}`.")
-    }
-    let mut words: Vec[String] = []
-    let mut at = 0
-    for piece in value.split("\"") {
-        if at % 2 == 1 {
-            if !contains(raw_sinks_allow_sources(), piece) {
-                let expected = choices(raw_sinks_allow_sources())
-                throw Refused::Because(f"`{key}` in `{table}` lists `{piece}`, which is no source. The sources are: {expected}.")
-            }
-            words.push(f"{word}={piece}")
-        }
-        at += 1
-    }
-    return words
+fn raw_sinks_allow_value(
+	table: ref String,
+	key: ref String,
+	word: ref String,
+	text: ref String,
+) -> Vec[String] throws {
+	let value = text.trim()
+	if value == "true" {
+		return [word.clone()]
+	}
+	if value == "false" {
+		return []
+	}
+	let listed = value.starts_with("[") && value.ends_with("]") && !value.contains("\\")
+	if !key.starts_with("untrusted-paths-") || !listed {
+		let ways = if key.starts_with("untrusted-paths-") {
+			"`true`, `false` or a list of sources"
+		} else {
+			"`true` or `false`"
+		}
+		throw Refused::Because(f"`{key}` in `{table}` is {ways}, not `{value}`.")
+	}
+	let mut words: Vec[String] = []
+	let mut at = 0
+	for piece in value.split("\"") {
+		if at % 2 == 1 {
+			if !contains(raw_sinks_allow_sources(), piece) {
+				let expected = choices(raw_sinks_allow_sources())
+				throw Refused::Because(f"`{key}` in `{table}` lists `{piece}`, which is no source. The sources are: {expected}.")
+			}
+			words.push(f"{word}={piece}")
+		}
+		at += 1
+	}
+	return words
 }
 
 /// **One `[allow]` key, checked** (ADR-raw-sinks-1 D4, D5): one of the keys,
 /// where `table` is how the message names its table (`[allow]`,
 /// `[allow.packages.thumbs]`).
 fn raw_sinks_allow_key(table: ref String, key: ref String) throws {
-    if !contains(raw_sinks_allow_keys(), key) {
-        let expected = choices(raw_sinks_allow_keys())
-        throw Refused::Because(f"`{table}` has no key called `{key}`. The keys are: {expected}.")
-    }
+	if !contains(raw_sinks_allow_keys(), key) {
+		let expected = choices(raw_sinks_allow_keys())
+		throw Refused::Because(f"`{table}` has no key called `{key}`. The keys are: {expected}.")
+	}
 }
 
 // A key this compiler had and no longer has, with what to do instead, or
@@ -103,47 +112,47 @@ fn raw_sinks_allow_key(table: ref String, key: ref String) throws {
 // `user-parallelism` is ADR-threads-v1 D1: a program is built once, and how
 // many threads run your code is D2's `user-pool`, chosen where it runs.
 fn withdrawn(key: ref String) -> String {
-    if key == "ordering" {
-        return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write them as tasks of an `async` group; `--overlaps` shows which tasks it starts"
-    }
-    if key == "user-parallelism" {
-        return "a program is built once, and how many threads run your code is set where it runs: write `user-pool = 1` in the runtime configuration file `nikaia-runtime.toml` to run it on one thread"
-    }
-    return ""
+	if key == "ordering" {
+		return "statements run in the order they are written, so there's nothing left for it to turn off. To run two things together, write them as tasks of an `async` group; `--overlaps` shows which tasks it starts"
+	}
+	if key == "user-parallelism" {
+		return "a program is built once, and how many threads run your code is set where it runs: write `user-pool = 1` in the runtime configuration file `nikaia-runtime.toml` to run it on one thread"
+	}
+	return ""
 }
 
 // A key the manifest still accepts and the compiler no longer reads, with where
 // it went, or nothing. `cleanup-deadline` is ADR-303 D5's move: how long a
 // program waits at exit is an operating property, tuned by whoever runs it.
 fn moved(key: ref String) -> String {
-    if key == "cleanup-deadline" {
-        return "the runtime configuration file `nikaia-runtime.toml`, which is read when the program starts. How long a program waits at exit is set by whoever runs it, and the compiler no longer reads this key"
-    }
-    return ""
+	if key == "cleanup-deadline" {
+		return "the runtime configuration file `nikaia-runtime.toml`, which is read when the program starts. How long a program waits at exit is set by whoever runs it, and the compiler no longer reads this key"
+	}
+	return ""
 }
 
 /// What a `[build]` key does: kept, moved with a note, or refused - as
 /// withdrawn in its own words, or as a typo naming the keys there are.
 fn build_key(key: ref String) -> Switch throws {
-    let gone = withdrawn(key)
-    if gone.len() > 0 {
-        throw Refused::Because(f"`{key}` in `[build]` is no longer supported: {gone}")
-    }
-    if !contains(known(), key) {
-        let expected = choices(known())
-        throw Refused::Because(f"`[build]` has no key called `{key}`. The keys are: {expected}.")
-    }
-    let went = moved(key)
-    if went.len() > 0 {
-        return Switch::Moved(f"`{key}` in `[build]` has moved to {went}")
-    }
-    return Switch::Kept
+	let gone = withdrawn(key)
+	if gone.len() > 0 {
+		throw Refused::Because(f"`{key}` in `[build]` is no longer supported: {gone}")
+	}
+	if !contains(known(), key) {
+		let expected = choices(known())
+		throw Refused::Because(f"`[build]` has no key called `{key}`. The keys are: {expected}.")
+	}
+	let went = moved(key)
+	if went.len() > 0 {
+		return Switch::Moved(f"`{key}` in `[build]` has moved to {went}")
+	}
+	return Switch::Kept
 }
 
 /// The machines a `[build.<target>]` table may name (ADR-037 D1). A table for
 /// a target that does not exist is codegen nothing will ever apply.
 pub fn targets() -> Vec[String] {
-    return ["x86_64-linux", "aarch64-linux", "wasm32-unknown"]
+	return ["x86_64-linux", "aarch64-linux", "wasm32-unknown"]
 }
 
 /// What a `[build.<target>]` table may carry (Part III 13.3). Same rule as
@@ -151,111 +160,117 @@ pub fn targets() -> Vec[String] {
 /// author believed they had changed. `incremental` and `debug` are ADR-002 D5,
 /// `codegen-units` D6.
 fn codegen_keys() -> Vec[String] {
-    return ["opt-level", "lto", "codegen-units", "incremental", "debug"]
+	return ["opt-level", "lto", "codegen-units", "incremental", "debug"]
 }
 
 /// `codegen-units` is a whole number from 1 (ADR-002 D6), or is refused
 /// saying so. `units` is the value where it is a whole number; `written` is
 /// the value as the manifest has it.
 pub fn codegen_units(target: ref String, units: i64?, written: String) throws {
-    if (units ?? 0) < 1 {
-        throw Refused::Because(f"`codegen-units` in `[build.{target}]` is a whole number from 1, the number of pieces rustc cuts each crate into, not `{written}`.")
-    }
+	if (units ?? 0) < 1 {
+		throw Refused::Because(f"`codegen-units` in `[build.{target}]` is a whole number from 1, the number of pieces rustc cuts each crate into, not `{written}`.")
+	}
 }
 
 /// `[build.<target>]` names a machine, or is refused naming the ones there are.
 fn codegen_table(target: ref String) throws {
-    if !contains(targets(), target) {
-        let expected = choices(targets())
-        throw Refused::Because(f"`[build.{target}]` isn't a machine Nikaia builds for. The machines are: {expected}.")
-    }
+	if !contains(targets(), target) {
+		let expected = choices(targets())
+		throw Refused::Because(f"`[build.{target}]` isn't a machine Nikaia builds for. The machines are: {expected}.")
+	}
 }
 
 /// A key of `[build.<target>]` is one it may carry, or is refused.
 fn codegen_key(target: ref String, key: ref String) throws {
-    if !contains(codegen_keys(), key) {
-        let expected = choices(codegen_keys())
-        throw Refused::Because(f"`[build.{target}]` has no key called `{key}`. The keys are: {expected}.")
-    }
+	if !contains(codegen_keys(), key) {
+		let expected = choices(codegen_keys())
+		throw Refused::Because(f"`[build.{target}]` has no key called `{key}`. The keys are: {expected}.")
+	}
 }
 
 /// Which of the four shapes a `[dependencies]` entry is (ADR-002 D1,
 /// ADR-286 D15, ADR-registry-1 D10).
 pub enum DependencyShape {
-    /// `type = "rust"`: a crate, handed to Cargo without the marker.
-    Rust,
-    /// `path = "…"`: a Nikaia package, read as part of this program.
-    Path,
-    /// `git = "…"` with `rev`: a Nikaia package in a Git repository, fetched
-    /// by Nikaia into its cache and read from there as one by `path`; Cargo
-    /// sees only the path
-    /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
-    /// D10, decided ahead by the owner 2026-11-29, #2958).
-    Git,
-    /// A version, or a table with `version`: a Nikaia package Cargo finds as
-    /// the crate `nikaia_<key>`
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D23, D24).
-    Nikaia,
+	/// `type = "rust"`: a crate, handed to Cargo without the marker.
+	Rust,
+	/// `path = "…"`: a Nikaia package, read as part of this program.
+	Path,
+	/// `git = "…"` with `rev`: a Nikaia package in a Git repository, fetched
+	/// by Nikaia into its cache and read from there as one by `path`; Cargo
+	/// sees only the path
+	/// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+	/// D10, decided ahead by the owner 2026-11-29, #2958).
+	Git,
+	/// A version, or a table with `version`: a Nikaia package Cargo finds as
+	/// the crate `nikaia_<key>`
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D23, D24).
+	Nikaia,
 }
 
 /// The shape of dependency `name`, from the `type` it says (where `typed`)
 /// and whether it says a `path` or a `git`. A `type` other than `rust` names
 /// no ecosystem, and is refused rather than guessed at; a `path` and a `git`
 /// together are two answers to where the package is.
-pub fn dependency(name: ref String, typed: bool, kind: ref String, has_path: bool, has_git: bool) -> DependencyShape throws {
-    if typed {
-        if kind == "rust" {
-            return DependencyShape::Rust
-        }
-        throw Refused::Because(f"Dependency `{name}` has `type = \"{kind}\"`, which isn't a kind of dependency Nikaia knows. The only one is `rust`, for a crate from crates.io.")
-    }
-    if has_path && has_git {
-        throw Refused::Because(f"Dependency `{name}` says both a `path` and a `git`: a Nikaia package is in one place. Keep one of them.")
-    }
-    if has_path {
-        return DependencyShape::Path
-    }
-    if has_git {
-        return DependencyShape::Git
-    }
-    return DependencyShape::Nikaia
+pub fn dependency(
+	name: ref String,
+	typed: bool,
+	kind: ref String,
+	has_path: bool,
+	has_git: bool,
+) -> DependencyShape throws {
+	if typed {
+		if kind == "rust" {
+			return DependencyShape::Rust
+		}
+		throw Refused::Because(f"Dependency `{name}` has `type = \"{kind}\"`, which isn't a kind of dependency Nikaia knows. The only one is `rust`, for a crate from crates.io.")
+	}
+	if has_path && has_git {
+		throw Refused::Because(f"Dependency `{name}` says both a `path` and a `git`: a Nikaia package is in one place. Keep one of them.")
+	}
+	if has_path {
+		return DependencyShape::Path
+	}
+	if has_git {
+		return DependencyShape::Git
+	}
+	return DependencyShape::Nikaia
 }
 
 /// The name a program writes for the crate a manifest key declares
 /// (ADR-rust-boundary-1 D1): `hyper-shim` is `hyper_shim::serve_once`, because that is the
 /// crate name Cargo makes of the key.
 pub fn crate_name(key: ref String) -> String {
-    let mut name: String = ""
-    for c in key.scalars {
-        if c == '-' {
-            name.push('_')
-        } else {
-            name.push(c)
-        }
-    }
-    return name
+	let mut name: String = ""
+	for c in key.scalars {
+		if c == '-' {
+			name.push('_')
+		} else {
+			name.push(c)
+		}
+	}
+	return name
 }
 
 // Whether `words` holds `word`.
 fn contains(words: ref Array[String], word: ref String) -> bool {
-    for w in words {
-        if w == word {
-            return true
-        }
-    }
-    return false
+	for w in words {
+		if w == word {
+			return true
+		}
+	}
+	return false
 }
 
 // `a, b, c`, the way a message names the choices.
 fn choices(words: ref Array[String]) -> String {
-    let mut out: String = ""
-    for w in words {
-        if out.len() > 0 {
-            out.push_str(", ")
-        }
-        out.push_str(w)
-    }
-    return out
+	let mut out: String = ""
+	for w in words {
+		if out.len() > 0 {
+			out.push_str(", ")
+		}
+		out.push_str(w)
+	}
+	return out
 }
 
 /// One value of `nikaia.toml`, in the plain words the `toml` reader gives it
@@ -265,35 +280,35 @@ fn choices(words: ref Array[String]) -> String {
 /// `allow.packages` for the tables inside `[allow.packages]`), their entries, and each key of an entry that is a
 /// table. Nothing deeper: no reader looks further in.
 pub struct ManifestItem {
-    /// The top-level table it is in.
-    pub section: String,
-    /// Its key in that table; empty for the section itself.
-    pub name: String,
-    /// Its key inside entry `name`; empty for the entry itself.
-    pub key: String,
-    /// Whether the value is a table.
-    pub table: bool,
-    /// The value as TOML writes it (`toml::Value::to_string`).
-    pub text: String,
-    /// The value where it is a text (`as_str`).
-    pub word: String?,
-    /// The value where it is a whole number (`as_integer`).
-    pub integer: i64?,
-    /// For a `[build.<target>]` table, whether `--target` takes the name as a
-    /// machine (ADR-037 D9; the compiler's `Target::parse` answers it).
-    pub machine: bool,
+	/// The top-level table it is in.
+	pub section: String,
+	/// Its key in that table; empty for the section itself.
+	pub name: String,
+	/// Its key inside entry `name`; empty for the entry itself.
+	pub key: String,
+	/// Whether the value is a table.
+	pub table: bool,
+	/// The value as TOML writes it (`toml::Value::to_string`).
+	pub text: String,
+	/// The value where it is a text (`as_str`).
+	pub word: String?,
+	/// The value where it is a whole number (`as_integer`).
+	pub integer: i64?,
+	/// For a `[build.<target>]` table, whether `--target` takes the name as a
+	/// machine (ADR-037 D9; the compiler's `Target::parse` answers it).
+	pub machine: bool,
 }
 
 /// **Where a Nikaia package by `git` is** (ADR-registry-1 D10, #2958): the
 /// repository, the commit and the package's directory inside it.
 pub struct ManifestGit {
-    /// `git = "…"`, as written: a URL or a path `git fetch` takes.
-    pub url: String,
-    /// `rev = "…"`: the whole commit, 40 hexadecimal digits, in lowercase.
-    pub rev: String,
-    /// `subdir = "…"`: the package's directory, relative to the repository's
-    /// root, its parts joined by `/`; empty for the root itself.
-    pub subdir: String,
+	/// `git = "…"`, as written: a URL or a path `git fetch` takes.
+	pub url: String,
+	/// `rev = "…"`: the whole commit, 40 hexadecimal digits, in lowercase.
+	pub rev: String,
+	/// `subdir = "…"`: the package's directory, relative to the repository's
+	/// root, its parts joined by `/`; empty for the root itself.
+	pub subdir: String,
 }
 
 /// One entry of `[dependencies]`, and which of the four shapes it is.
@@ -304,22 +319,22 @@ pub struct ManifestGit {
 /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D15), and a Nikaia
 /// package named any other way is something nothing has decided yet.
 pub struct ManifestDependency {
-    /// Which of the three it is.
-    pub shape: DependencyShape,
-    /// The value as written. For `Rust`, the compiler's `Dependency` drops its
-    /// `type` key: Cargo would reject it as unknown.
-    pub text: String,
-    /// `path = "…"` where the entry says one: relative to the manifest's own
-    /// directory, the only reading that survives the project being checked out
-    /// somewhere else.
-    pub path: String?,
-    /// For a package by version, the entry the generated `Cargo.toml` writes
-    /// for it: Cargo's own renaming to the crate `nikaia_<key>`
-    /// (`manifest_by_version`).
-    pub cargo: String?,
-    /// For a package by `git`, where it is (`manifest_git`); `project_git`
-    /// fetches it.
-    pub git: ManifestGit?,
+	/// Which of the three it is.
+	pub shape: DependencyShape,
+	/// The value as written. For `Rust`, the compiler's `Dependency` drops its
+	/// `type` key: Cargo would reject it as unknown.
+	pub text: String,
+	/// `path = "…"` where the entry says one: relative to the manifest's own
+	/// directory, the only reading that survives the project being checked out
+	/// somewhere else.
+	pub path: String?,
+	/// For a package by version, the entry the generated `Cargo.toml` writes
+	/// for it: Cargo's own renaming to the crate `nikaia_<key>`
+	/// (`manifest_by_version`).
+	pub cargo: String?,
+	/// For a package by `git`, where it is (`manifest_git`); `project_git`
+	/// fetches it.
+	pub git: ManifestGit?,
 }
 
 /// Where a `nikaia.toml` was found, and what it said.
@@ -328,77 +343,77 @@ pub struct ManifestDependency {
 /// compiles with the built-in defaults and the flags, and littering a manifest
 /// into someone's directory to make that work would be the wrong trade.
 pub struct ManifestFile {
-    pub build: collections::BTreeMap[String, String],
-    /// `[package]`, each value as its text.
-    pub package: collections::BTreeMap[String, String],
-    /// `[package] name`, which becomes the Cargo package and the binary's name.
-    pub name: String?,
-    /// `[package] version`. Cargo requires one, so a project that does not say
-    /// gets `0.0.0` - a version nobody typed, rather than a guess at one they
-    /// meant.
-    pub version: String,
-    /// **`[package] within`** (#1976, owner 2026-11-17): `std` where the
-    /// package is checked as part of `std`, the toolchain's own packages; it
-    /// reaches `std`'s helpers and unpublished modules, and `assume` is
-    /// refused. The one value it takes; null where the manifest does not say.
-    pub within: String?,
-    /// **`[package] described`** (#1976): the ledger of described names the
-    /// package is also checked against, as written, relative to the
-    /// manifest's directory; its names win a collision with `std`'s. Null
-    /// where the manifest does not say.
-    pub described: String?,
-    pub dependencies: collections::BTreeMap[String, ManifestDependency],
-    /// `[build.<target>]` - `opt-level` and `lto`, per machine (Part III 13.3).
-    pub codegen: collections::BTreeMap[String, collections::BTreeMap[String, String]],
-    /// `[library.<name>]`: each system library an `extern(library: …)` block
-    /// names, with the `pkg-config` name it is found by (Part III 13.4,
-    /// [ADR-324](../../../docs/specification/adr/adr-324.md) D2, D3).
-    pub libraries: collections::BTreeMap[String, String],
-    /// `[features]` (ADR-393 D2): read only for a rust-library build.
-    pub features: Vec[ManifestFeature],
-    /// `[rust-library]` (ADR-rust-boundary-1 D23), where the manifest has the table: the
-    /// hand-written crate root spliced in, and the module the lowered items
-    /// move to.
-    pub rust_library: ManifestRustLibrary?,
-    /// What this manifest carries that the compiler no longer reads, and where
-    /// it went. Printed once per build rather than returned as an error:
-    /// failing a manifest somebody already wrote to the specification would
-    /// punish them for the move ([ADR-303](../../../docs/specification/adr/adr-303.md) D5).
-    pub notes: Vec[String],
-    /// **What `[allow]` lets through** (ADR-raw-sinks-1 D4, D5): each key set
-    /// to `true`, the package's own as `untrusted-shell` and a dependency's,
-    /// from `[allow.packages.NAME]`, as `NAME:untrusted-shell`, the words
-    /// `--allow` takes.
-    pub allow: Vec[String],
-    /// **What `[trust]` says the operator chose** (ADR-trust-v1 D1, D2):
-    /// `stdin`, `args` and `files` for a key set to `true`, and `files:DIR`
-    /// for each directory a `files` list names. Only the program's own
-    /// manifest's is read (D3).
-    pub trust: Vec[String],
-    /// The directory the manifest was found in, and therefore the project root.
-    /// `None` when there was no manifest at all.
-    pub root: fs::Path?,
+	pub build: collections::BTreeMap[String, String],
+	/// `[package]`, each value as its text.
+	pub package: collections::BTreeMap[String, String],
+	/// `[package] name`, which becomes the Cargo package and the binary's name.
+	pub name: String?,
+	/// `[package] version`. Cargo requires one, so a project that does not say
+	/// gets `0.0.0` - a version nobody typed, rather than a guess at one they
+	/// meant.
+	pub version: String,
+	/// **`[package] within`** (#1976, owner 2026-11-17): `std` where the
+	/// package is checked as part of `std`, the toolchain's own packages; it
+	/// reaches `std`'s helpers and unpublished modules, and `assume` is
+	/// refused. The one value it takes; null where the manifest does not say.
+	pub within: String?,
+	/// **`[package] described`** (#1976): the ledger of described names the
+	/// package is also checked against, as written, relative to the
+	/// manifest's directory; its names win a collision with `std`'s. Null
+	/// where the manifest does not say.
+	pub described: String?,
+	pub dependencies: collections::BTreeMap[String, ManifestDependency],
+	/// `[build.<target>]` - `opt-level` and `lto`, per machine (Part III 13.3).
+	pub codegen: collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	/// `[library.<name>]`: each system library an `extern(library: …)` block
+	/// names, with the `pkg-config` name it is found by (Part III 13.4,
+	/// [ADR-324](../../../docs/specification/adr/adr-324.md) D2, D3).
+	pub libraries: collections::BTreeMap[String, String],
+	/// `[features]` (ADR-393 D2): read only for a rust-library build.
+	pub features: Vec[ManifestFeature],
+	/// `[rust-library]` (ADR-rust-boundary-1 D23), where the manifest has the table: the
+	/// hand-written crate root spliced in, and the module the lowered items
+	/// move to.
+	pub rust_library: ManifestRustLibrary?,
+	/// What this manifest carries that the compiler no longer reads, and where
+	/// it went. Printed once per build rather than returned as an error:
+	/// failing a manifest somebody already wrote to the specification would
+	/// punish them for the move ([ADR-303](../../../docs/specification/adr/adr-303.md) D5).
+	pub notes: Vec[String],
+	/// **What `[allow]` lets through** (ADR-raw-sinks-1 D4, D5): each key set
+	/// to `true`, the package's own as `untrusted-shell` and a dependency's,
+	/// from `[allow.packages.NAME]`, as `NAME:untrusted-shell`, the words
+	/// `--allow` takes.
+	pub allow: Vec[String],
+	/// **What `[trust]` says the operator chose** (ADR-trust-v1 D1, D2):
+	/// `stdin`, `args` and `files` for a key set to `true`, and `files:DIR`
+	/// for each directory a `files` list names. Only the program's own
+	/// manifest's is read (D3).
+	pub trust: Vec[String],
+	/// The directory the manifest was found in, and therefore the project root.
+	/// `None` when there was no manifest at all.
+	pub root: fs::Path?,
 }
 
 /// The manifest of no project: every section empty.
 pub fn manifest_empty() -> ManifestFile {
-    return ManifestFile {
-        build: collections::BTreeMap(),
-        package: collections::BTreeMap(),
-        name: null,
-        version: "0.0.0",
-        within: null,
-        described: null,
-        dependencies: collections::BTreeMap(),
-        codegen: collections::BTreeMap(),
-        libraries: collections::BTreeMap(),
-        features: [],
-        rust_library: null,
-        notes: [],
-        allow: [],
-        trust: [],
-        root: null,
-    }
+	return ManifestFile {
+		build: collections::BTreeMap(),
+		package: collections::BTreeMap(),
+		name: null,
+		version: "0.0.0",
+		within: null,
+		described: null,
+		dependencies: collections::BTreeMap(),
+		codegen: collections::BTreeMap(),
+		libraries: collections::BTreeMap(),
+		features: [],
+		rust_library: null,
+		notes: [],
+		allow: [],
+		trust: [],
+		root: null,
+	}
 }
 
 /// **One entry of `[features]`** (ADR-393 D2, Part III 13.3): a feature and
@@ -406,11 +421,11 @@ pub fn manifest_empty() -> ManifestFile {
 /// What each root names is decided where the crate is written
 /// (`tools/project_features.nika`).
 pub struct ManifestFeature {
-    pub name: String,
-    /// The list's texts, in order.
-    pub entries: Vec[String],
-    /// Whether the value was a list of texts: anything else is `NK1347`.
-    pub listed: bool,
+	pub name: String,
+	/// The list's texts, in order.
+	pub entries: Vec[String],
+	/// Whether the value was a list of texts: anything else is `NK1347`.
+	pub listed: bool,
 }
 
 /// **`[rust-library]`** (ADR-rust-boundary-1 D23, Part III 13): a hand-written Rust file
@@ -418,155 +433,158 @@ pub struct ManifestFeature {
 /// Whether `root` names a file, and whether the artifact is a rust-library,
 /// is `NK1348`, decided where the crate is written (`tools/project_drive.nika`).
 pub struct ManifestRustLibrary {
-    /// `root`, relative to the package's directory; null where the table
-    /// does not say one.
-    pub root: String?,
-    /// `native`, `"native"` where the table does not say one.
-    pub native: String,
+	/// `root`, relative to the package's directory; null where the table
+	/// does not say one.
+	pub root: String?,
+	/// `native`, `"native"` where the table does not say one.
+	pub native: String,
 }
 
 /// `[rust-library]` as written, or null where the manifest has no such table.
 fn manifest_rust_library(items: ref Vec[ManifestItem]) -> ManifestRustLibrary? {
-    for item in items {
-        if item.section == "rust-library" && item.name.len() == 0 {
-            let root = manifest_word_at(items, "rust-library", "root", "")
-            let native = manifest_word_at(items, "rust-library", "native", "") ?? "native"
-            return ManifestRustLibrary { root: root, native: native }
-        }
-    }
-    return null
+	for item in items {
+		if item.section == "rust-library" && item.name.len() == 0 {
+			let root = manifest_word_at(items, "rust-library", "root", "")
+			let native = manifest_word_at(items, "rust-library", "native", "") ?? "native"
+			return ManifestRustLibrary { root: root, native: native }
+		}
+	}
+	return null
 }
 
 /// `[features]`, in the file's order. A list's texts are read off the text
 /// TOML writes of it, `["a", "b::c"]`; a value that is no such list keeps no
 /// entries and is marked unlisted.
 fn manifest_features(items: ref Vec[ManifestItem]) -> Vec[ManifestFeature] {
-    let mut out: Vec[ManifestFeature] = []
-    for item in items {
-        if item.section != "features" || item.name.len() == 0 || item.key.len() > 0 {
-            continue
-        }
-        let text = item.text.trim()
-        let listed = text.starts_with("[") && text.ends_with("]") && !text.contains("\\")
-        let mut entries: Vec[String] = []
-        if listed {
-            let mut at = 0
-            for piece in text.split("\"") {
-                if at % 2 == 1 {
-                    entries.push(piece.clone())
-                }
-                at += 1
-            }
-        }
-        out.push(ManifestFeature { name: item.name.clone(), entries: entries, listed: listed })
-    }
-    return out
+	let mut out: Vec[ManifestFeature] = []
+	for item in items {
+		if item.section != "features" || item.name.len() == 0 || item.key.len() > 0 {
+			continue
+		}
+		let text = item.text.trim()
+		let listed = text.starts_with("[") && text.ends_with("]") && !text.contains("\\")
+		let mut entries: Vec[String] = []
+		if listed {
+			let mut at = 0
+			for piece in text.split("\"") {
+				if at % 2 == 1 {
+					entries.push(piece.clone())
+				}
+				at += 1
+			}
+		}
+		out.push(ManifestFeature { name: item.name.clone(), entries: entries, listed: listed })
+	}
+	return out
 }
 
 /// `[package]`, `[dependencies]`, `[build]`, the `[build.<target>]`
 /// codegen tables, `[features]` and `[rust-library]`.
 pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
-    let mut manifest = manifest_empty()
-    for item in items {
-        if item.section == "package" && item.name.len() > 0 && item.key.len() == 0 {
-            // A `[build]` switch written under `[package]` would be read by
-            // nothing, and the build would run at its default (#1772).
-            if contains(known(), item.name) {
-                throw Refused::Because(f"`{item.name}` is a `[build]` key, and `[package]` does not read it: move it under `[build]`.")
-            }
-            manifest.package.insert(item.name.clone(), item.text.clone())
-        }
-    }
-    manifest.name = manifest_word_at(items, "package", "name", "")
-    manifest.version = manifest_word_at(items, "package", "version", "") ?? "0.0.0"
-    manifest.within = manifest_within(
-        manifest.package,
-        manifest_word_at(items, "package", "within", ""),
-    )
-    manifest.described = manifest_described(
-        manifest.package,
-        manifest_word_at(items, "package", "described", ""),
-    )
-    manifest.dependencies = manifest_dependencies(items)
-    manifest.libraries = manifest_libraries(items)
-    manifest.features = manifest_features(items)
-    manifest.rust_library = manifest_rust_library(items)
-    manifest.allow = manifest_allow(items)
-    manifest.trust = manifest_trust(items)
+	let mut manifest = manifest_empty()
+	for item in items {
+		if item.section == "package" && item.name.len() > 0 && item.key.len() == 0 {
+			// A `[build]` switch written under `[package]` would be read by
+			// nothing, and the build would run at its default (#1772).
+			if contains(known(), item.name) {
+				throw Refused::Because(f"`{item.name}` is a `[build]` key, and `[package]` does not read it: move it under `[build]`.")
+			}
+			manifest.package.insert(item.name.clone(), item.text.clone())
+		}
+	}
+	manifest.name = manifest_word_at(items, "package", "name", "")
+	manifest.version = manifest_word_at(items, "package", "version", "") ?? "0.0.0"
+	manifest.within = manifest_within(
+		manifest.package,
+		manifest_word_at(items, "package", "within", ""),
+	)
+	manifest.described = manifest_described(
+		manifest.package,
+		manifest_word_at(items, "package", "described", ""),
+	)
+	manifest.dependencies = manifest_dependencies(items)
+	manifest.libraries = manifest_libraries(items)
+	manifest.features = manifest_features(items)
+	manifest.rust_library = manifest_rust_library(items)
+	manifest.allow = manifest_allow(items)
+	manifest.trust = manifest_trust(items)
 
-    for value in items {
-        if value.section != "build" || value.name.len() == 0 || value.key.len() > 0 {
-            continue
-        }
-        if value.table {
-            manifest.codegen.insert(value.name.clone(), manifest_codegen(items, value))
-            continue
-        }
-        // A moved key is not carried into `build`: a key nothing reads must not
-        // be reachable through `setting`, or a later reader would resolve it
-        // from the wrong file.
-        //
-        // Every switch is a word, so a bare `no` (TOML's boolean) or a
-        // count is the plausible mistake. Reporting the type here would
-        // hide the *reason* - `Build::parse` explains why a count is not a
-        // count - so the value is stringified and passed on to the
-        // parser that owns the setting.
-        let switch = build_key(value.name)
-        match switch {
-            Switch::Moved(note) => manifest.notes.push(note),
-            Switch::Kept => manifest.build.insert(value.name.clone(), value.word?.clone() ?? value.text.clone()),
-        }
-    }
-    return manifest
+	for value in items {
+		if value.section != "build" || value.name.len() == 0 || value.key.len() > 0 {
+			continue
+		}
+		if value.table {
+			manifest.codegen.insert(value.name.clone(), manifest_codegen(items, value))
+			continue
+		}
+		// A moved key is not carried into `build`: a key nothing reads must not
+		// be reachable through `setting`, or a later reader would resolve it
+		// from the wrong file.
+		//
+		// Every switch is a word, so a bare `no` (TOML's boolean) or a
+		// count is the plausible mistake. Reporting the type here would
+		// hide the *reason* - `Build::parse` explains why a count is not a
+		// count - so the value is stringified and passed on to the
+		// parser that owns the setting.
+		let switch = build_key(value.name)
+		match switch {
+			Switch::Moved(note) => manifest.notes.push(note),
+			Switch::Kept => manifest.build.insert(
+				value.name.clone(),
+				value.word?.clone() ?? value.text.clone(),
+			),
+		}
+	}
+	return manifest
 }
 
 /// **`[package] within`** (#1976): `std`, or nothing; any other value, or
 /// one that is no text, is refused.
 fn manifest_within(
-    package: ref collections::BTreeMap[String, String],
-    word: String?,
+	package: ref collections::BTreeMap[String, String],
+	word: String?,
 ) -> String? throws {
-    if !package.contains_key("within") {
-        return null
-    }
-    let said = word ?? ""
-    if said != "std" {
-        throw Refused::Because(f"`within` in `[package]` is `{package.get("within") ?? ""}`, and the one package a package can be within is `std`: write `within = \"std\"`, or leave the key out.")
-    }
-    return said
+	if !package.contains_key("within") {
+		return null
+	}
+	let said = word ?? ""
+	if said != "std" {
+		throw Refused::Because(f"`within` in `[package]` is `{package.get("within") ?? ""}`, and the one package a package can be within is `std`: write `within = \"std\"`, or leave the key out.")
+	}
+	return said
 }
 
 /// **`[package] described`** (#1976): the path as written; a value that is
 /// no text, or an empty one, is refused. Whether the file is there is
 /// `manifest_described_at`'s, which knows the manifest's directory.
 fn manifest_described(
-    package: ref collections::BTreeMap[String, String],
-    word: String?,
+	package: ref collections::BTreeMap[String, String],
+	word: String?,
 ) -> String? throws {
-    if !package.contains_key("described") {
-        return null
-    }
-    let said = word ?? ""
-    if said.len() == 0 {
-        throw Refused::Because(f"`described` in `[package]` is `{package.get("described") ?? ""}`, and it takes the path of a ledger of described names, relative to the manifest: `described = \"described.contracts\"`.")
-    }
-    return said
+	if !package.contains_key("described") {
+		return null
+	}
+	let said = word ?? ""
+	if said.len() == 0 {
+		throw Refused::Because(f"`described` in `[package]` is `{package.get("described") ?? ""}`, and it takes the path of a ledger of described names, relative to the manifest: `described = \"described.contracts\"`.")
+	}
+	return said
 }
 
 /// **The ledger `[package] described` names**, resolved against the
 /// manifest's directory (#1976); null where the manifest names none. A file
 /// that is not there is refused, by its path.
 pub fn manifest_described_at(manifest: ref ManifestFile) -> fs::Path? throws {
-    let written = manifest.described ?? return null
-    let bare: fs::Path = written.clone()
-    let path = manifest.root?.join(written) ?? bare
-    let found = fs::metadata(path, fs::Root::Anywhere) catch {
-        throw Refused::Because(f"`described` in `[package]` names {path.display()}, which can't be read: {error}.")
-    }
-    if !found.is_file() {
-        throw Refused::Because(f"`described` in `[package]` names {path.display()}, which is not a file.")
-    }
-    return path
+	let written = manifest.described ?? return null
+	let bare: fs::Path = written.clone()
+	let path = manifest.root?.join(written) ?? bare
+	let found = fs::metadata(path, fs::Root::Anywhere) catch {
+		throw Refused::Because(f"`described` in `[package]` names {path.display()}, which can't be read: {error}.")
+	}
+	if !found.is_file() {
+		throw Refused::Because(f"`described` in `[package]` names {path.display()}, which is not a file.")
+	}
+	return path
 }
 
 /// **`[allow]` and `[allow.packages.NAME]`** (ADR-raw-sinks-1 D4, D5): the
@@ -574,39 +592,41 @@ pub fn manifest_described_at(manifest: ref ManifestFile) -> fs::Path? throws {
 /// sources as `key=source` (D15). A key outside the known ones, or a value
 /// that is not `true`, `false` or such a list, is refused.
 fn manifest_allow(items: ref Vec[ManifestItem]) -> Vec[String] throws {
-    let mut allowed: Vec[String] = []
-    for item in items {
-        if item.name.len() == 0 {
-            continue
-        }
-        let mut table: String = ""
-        let mut key: String = ""
-        let mut word: String = ""
-        if item.section == "allow" && item.key.len() == 0 && !(item.name == "packages" && item.table) {
-            table = "[allow]"
-            key = item.name.clone()
-            word = item.name.clone()
-        } else if item.section == "allow.packages" && item.key.len() > 0 {
-            table = f"[allow.packages.{item.name}]"
-            key = item.key.clone()
-            word = f"{item.name}:{item.key}"
-        } else if item.section == "allow.packages" && !item.table {
-            throw Refused::Because(f"`{item.name}` in `[allow.packages]` is a table of keys, as `[allow.packages.{item.name}]` with `untrusted-shell = true` under it.")
-        } else {
-            continue
-        }
-        raw_sinks_allow_key(table, key)
-        for one in raw_sinks_allow_value(table, key, word, item.text) {
-            allowed.push(one)
-        }
-    }
-    return allowed
+	let mut allowed: Vec[String] = []
+	for item in items {
+		if item.name.len() == 0 {
+			continue
+		}
+		let mut table: String = ""
+		let mut key: String = ""
+		let mut word: String = ""
+		if item.section == "allow"
+			&& item.key.len() == 0
+			&& !(item.name == "packages" && item.table) {
+				table = "[allow]"
+				key = item.name.clone()
+				word = item.name.clone()
+			} else if item.section == "allow.packages" && item.key.len() > 0 {
+				table = f"[allow.packages.{item.name}]"
+				key = item.key.clone()
+				word = f"{item.name}:{item.key}"
+			} else if item.section == "allow.packages" && !item.table {
+				throw Refused::Because(f"`{item.name}` in `[allow.packages]` is a table of keys, as `[allow.packages.{item.name}]` with `untrusted-shell = true` under it.")
+			} else {
+				continue
+			}
+		raw_sinks_allow_key(table, key)
+		for one in raw_sinks_allow_value(table, key, word, item.text) {
+			allowed.push(one)
+		}
+	}
+	return allowed
 }
 
 /// **The keys `[trust]` may carry** (ADR-trust-v1 D1): the sources whose
 /// bytes the operator may choose, each named once for the whole program.
 fn trust_keys() -> Vec[String] {
-    return ["stdin", "args", "files"]
+	return ["stdin", "args", "files"]
 }
 
 /// **`[trust]`** (ADR-trust-v1 D1, D2): each key set to `true` as its name,
@@ -614,38 +634,42 @@ fn trust_keys() -> Vec[String] {
 /// `trust_keys`, any other value (`false` included), or a directory with a
 /// `..` component is refused naming what is allowed, as an `[allow]` typo is.
 fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
-    let mut trusted: Vec[String] = []
-    for item in items {
-        if item.section != "trust" || item.name.len() == 0 || item.key.len() > 0 {
-            continue
-        }
-        let key = item.name.clone()
-        if !contains(trust_keys(), key) {
-            let expected = choices(trust_keys())
-            throw Refused::Because(f"`[trust]` has no key called `{key}`. The keys are: {expected}.")
-        }
-        let value = item.text.trim()
-        if value == "true" {
-            trusted.push(key)
-            continue
-        }
-        let listed = value.starts_with("[") && value.ends_with("]") && !value.contains("\\")
-        if key != "files" || !listed {
-            let ways = if key == "files" { "`true` or a list of directories, as `files = [\"data\"]`" } else { "`true`" }
-            throw Refused::Because(f"`{key}` in `[trust]` is {ways}, not `{value}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.")
-        }
-        let mut at = 0
-        for piece in value.split("\"") {
-            if at % 2 == 1 {
-                if piece.is_empty() || piece.split("/").any(fn(part) { part == ".." }) {
-                    throw Refused::Because(f"`files` in `[trust]` lists `{piece}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.")
-                }
-                trusted.push(f"files:{piece}")
-            }
-            at += 1
-        }
-    }
-    return trusted
+	let mut trusted: Vec[String] = []
+	for item in items {
+		if item.section != "trust" || item.name.len() == 0 || item.key.len() > 0 {
+			continue
+		}
+		let key = item.name.clone()
+		if !contains(trust_keys(), key) {
+			let expected = choices(trust_keys())
+			throw Refused::Because(f"`[trust]` has no key called `{key}`. The keys are: {expected}.")
+		}
+		let value = item.text.trim()
+		if value == "true" {
+			trusted.push(key)
+			continue
+		}
+		let listed = value.starts_with("[") && value.ends_with("]") && !value.contains("\\")
+		if key != "files" || !listed {
+			let ways = if key == "files" {
+				"`true` or a list of directories, as `files = [\"data\"]`"
+			} else {
+				"`true`"
+			}
+			throw Refused::Because(f"`{key}` in `[trust]` is {ways}, not `{value}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.")
+		}
+		let mut at = 0
+		for piece in value.split("\"") {
+			if at % 2 == 1 {
+				if piece.is_empty() || piece.split("/").any(fn(part) { part == ".." }) {
+					throw Refused::Because(f"`files` in `[trust]` lists `{piece}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.")
+				}
+				trusted.push(f"files:{piece}")
+			}
+			at += 1
+		}
+	}
+	return trusted
 }
 
 /// Whether this manifest says anything about how to build.
@@ -656,7 +680,7 @@ fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 /// anything else would put two answers to the parallelism question in one
 /// build. Ignored **and said**, which is why there is a question to ask.
 pub fn manifest_has_build_section(manifest: ref ManifestFile) -> bool {
-    return !manifest.build.is_empty() || !manifest.codegen.is_empty()
+	return !manifest.build.is_empty() || !manifest.codegen.is_empty()
 }
 
 /// **The Rust crates this build declares**, under the name a program writes
@@ -672,85 +696,102 @@ pub fn manifest_has_build_section(manifest: ref ManifestFile) -> bool {
 /// this program and has a ledger of its own; what this names is the set at
 /// whose edge D1's question is asked.
 pub fn manifest_foreign_crates(manifest: ref ManifestFile) -> collections::BTreeSet[String] {
-    let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-    for (name, declared) in manifest.dependencies {
-        match declared.shape {
-            DependencyShape::Rust => out.insert(crate_name(name)),
-            else => {},
-        }
-    }
-    return out
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, declared) in manifest.dependencies {
+		match declared.shape {
+			DependencyShape::Rust => out.insert(crate_name(name)),
+			else => {},
+		}
+	}
+	return out
 }
 
 // The text of `section`.`name`.`key` where it is a text, else as TOML writes it.
-fn manifest_text_at(items: ref Vec[ManifestItem], section: String, name: String, key: String) -> String? {
-    for item in items {
-        if item.section == section && item.name == name && item.key == key {
-            return item.word?.clone() ?? item.text.clone()
-        }
-    }
-    return null
+fn manifest_text_at(
+	items: ref Vec[ManifestItem],
+	section: String,
+	name: String,
+	key: String,
+) -> String? {
+	for item in items {
+		if item.section == section && item.name == name && item.key == key {
+			return item.word?.clone() ?? item.text.clone()
+		}
+	}
+	return null
 }
 
 // The text of `section`.`name`.`key`, where the file has it and it is a text.
-fn manifest_word_at(items: ref Vec[ManifestItem], section: String, name: String, key: String) -> String? {
-    for item in items {
-        if item.section == section && item.name == name && item.key == key {
-            return item.word?.clone()
-        }
-    }
-    return null
+fn manifest_word_at(
+	items: ref Vec[ManifestItem],
+	section: String,
+	name: String,
+	key: String,
+) -> String? {
+	for item in items {
+		if item.section == section && item.name == name && item.key == key {
+			return item.word?.clone()
+		}
+	}
+	return null
 }
 
 /// `[library.<name>]`, checked: a table per library with `pkg-config` and
 /// nothing else, because the compiler forms every argument itself (ADR-324 D3,
 /// D4) and a key it does not read would be one somebody thought it did.
 fn manifest_libraries(items: ref Vec[ManifestItem]) -> collections::BTreeMap[String, String] throws {
-    let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for section in items {
-        if section.section == "library" && section.name.len() == 0 && !section.table {
-            throw Refused::Because("`library` is a table of libraries: `[library.<name>]` with `pkg-config = \"<name>\"`.")
-        }
-    }
-    for entry in items {
-        if entry.section != "library" || entry.name.len() == 0 || entry.key.len() > 0 {
-            continue
-        }
-        let name = entry.name.clone()
-        if !entry.table {
-            throw Refused::Because(f"`library.{name}` is a table: `[library.{name}]` with `pkg-config = \"{name}\"`.")
-        }
-        for item in items {
-            if item.section == "library" && item.name == name && item.key.len() > 0 && item.key != "pkg-config" {
-                let key = item.key.clone()
-                throw Refused::Because(f"`[library.{name}]` takes `pkg-config` and nothing else, not `{key}`: the compiler forms the linker's arguments itself (Part III 13.4).")
-            }
-        }
-        let found_by = manifest_word_at(items, "library", name.clone(), "pkg-config") ?? throw Refused::Because(f"`[library.{name}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).")
-        out.insert(name, found_by)
-    }
-    return out
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for section in items {
+		if section.section == "library" && section.name.len() == 0 && !section.table {
+			throw Refused::Because("`library` is a table of libraries: `[library.<name>]` with `pkg-config = \"<name>\"`.")
+		}
+	}
+	for entry in items {
+		if entry.section != "library" || entry.name.len() == 0 || entry.key.len() > 0 {
+			continue
+		}
+		let name = entry.name.clone()
+		if !entry.table {
+			throw Refused::Because(f"`library.{name}` is a table: `[library.{name}]` with `pkg-config = \"{name}\"`.")
+		}
+		for item in items {
+			if item.section == "library"
+				&& item.name == name
+				&& item.key.len() > 0
+				&& item.key != "pkg-config" {
+					let key = item.key.clone()
+					throw Refused::Because(f"`[library.{name}]` takes `pkg-config` and nothing else, not `{key}`: the compiler forms the linker's arguments itself (Part III 13.4).")
+				}
+		}
+		let found_by = manifest_word_at(items, "library", name.clone(), "pkg-config")
+			?? throw Refused::Because(f"`[library.{name}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).")
+		out.insert(name, found_by)
+	}
+	return out
 }
 
 /// `[build.<target>]`, checked. Any target `--target` takes may have a table
 /// (ADR-037 D9); the refusal for one that is none of them is `codegen_table`'s.
-fn manifest_codegen(items: ref Vec[ManifestItem], table: ref ManifestItem) -> collections::BTreeMap[String, String] throws {
-    let target = table.name.clone()
-    if !table.machine {
-        codegen_table(target)
-    }
-    let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
-    for value in items {
-        if value.section != "build" || value.name != target || value.key.len() == 0 {
-            continue
-        }
-        codegen_key(target, value.key)
-        if value.key == "codegen-units" {
-            codegen_units(target, value.integer, value.text.clone())
-        }
-        out.insert(value.key.clone(), value.text.clone())
-    }
-    return out
+fn manifest_codegen(
+	items: ref Vec[ManifestItem],
+	table: ref ManifestItem,
+) -> collections::BTreeMap[String, String] throws {
+	let target = table.name.clone()
+	if !table.machine {
+		codegen_table(target)
+	}
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for value in items {
+		if value.section != "build" || value.name != target || value.key.len() == 0 {
+			continue
+		}
+		codegen_key(target, value.key)
+		if value.key == "codegen-units" {
+			codegen_units(target, value.integer, value.text.clone())
+		}
+		out.insert(value.key.clone(), value.text.clone())
+	}
+	return out
 }
 
 /// `[dependencies]`, split into the shapes 13.3 shows.
@@ -758,35 +799,45 @@ fn manifest_codegen(items: ref Vec[ManifestItem], table: ref ManifestItem) -> co
 /// `type = "rust"` is the marker: Nikaia's word about which ecosystem the name
 /// belongs to.
 fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[String, ManifestDependency] throws {
-    let mut out: collections::BTreeMap[String, ManifestDependency] = collections::BTreeMap()
-    for value in items {
-        if value.section != "dependencies" || value.name.len() == 0 || value.key.len() > 0 {
-            continue
-        }
-        let kind = manifest_text_at(items, "dependencies", value.name.clone(), "type")
-        let path = manifest_word_at(items, "dependencies", value.name.clone(), "path")
-        let typed = kind != null
-        let has_path = path != null
-        let has_git = value.table && manifest_text_at(items, "dependencies", value.name.clone(), "git") != null
-        let shape = dependency(value.name, typed, kind ?? "", has_path, has_git)
-        let cargo: String? = match shape {
-            DependencyShape::Nikaia => manifest_by_version(items, value),
-            else => null,
-        }
-        let git: ManifestGit? = match shape {
-            DependencyShape::Git => manifest_git(items, value),
-            else => null,
-        }
-        out.insert(value.name.clone(), ManifestDependency { shape: shape, text: value.text.clone(), path: path, cargo: cargo, git: git })
-    }
-    return out
+	let mut out: collections::BTreeMap[String, ManifestDependency] = collections::BTreeMap()
+	for value in items {
+		if value.section != "dependencies" || value.name.len() == 0 || value.key.len() > 0 {
+			continue
+		}
+		let kind = manifest_text_at(items, "dependencies", value.name.clone(), "type")
+		let path = manifest_word_at(items, "dependencies", value.name.clone(), "path")
+		let typed = kind != null
+		let has_path = path != null
+		let has_git = value.table
+			&& manifest_text_at(items, "dependencies", value.name.clone(), "git") != null
+		let shape = dependency(value.name, typed, kind ?? "", has_path, has_git)
+		let cargo: String? = match shape {
+			DependencyShape::Nikaia => manifest_by_version(items, value),
+			else => null,
+		}
+		let git: ManifestGit? = match shape {
+			DependencyShape::Git => manifest_git(items, value),
+			else => null,
+		}
+		out.insert(
+			value.name.clone(),
+			ManifestDependency {
+				shape: shape,
+				text: value.text.clone(),
+				path: path,
+				cargo: cargo,
+				git: git,
+			},
+		)
+	}
+	return out
 }
 
 /// The keys a Nikaia package by version may carry: Cargo's word for which
 /// versions it takes, which the generated entry hands on as written. A `git`
 /// is no package by version: `manifest_git` reads it.
 fn by_version_keys() -> Vec[String] {
-    return ["version"]
+	return ["version"]
 }
 
 /// **A Nikaia package by version** (ADR-286 D23, D24): the entry the generated
@@ -795,40 +846,40 @@ fn by_version_keys() -> Vec[String] {
 /// `"1.2"` is the `version`; a table carries `version`. The key is the name a
 /// `use` line writes, so it is an identifier.
 fn manifest_by_version(items: ref Vec[ManifestItem], value: ref ManifestItem) -> String throws {
-    let key = value.name.clone()
-    if !manifest_an_identifier(key) {
-        let word = key.replace("-", "_")
-        throw Refused::Because(f"Dependency `{key}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
-    }
-    let shapes = f"A Nikaia package is named by a version (`{key} = \"1.2\"`), by a table with `version`, by a `git` with its `rev`, or by a `path`; a Rust crate says `type = \"rust\"`."
-    if !value.table {
-        if value.word == null {
-            throw Refused::Because(f"Dependency `{key}` is `{value.text}`. {shapes}")
-        }
-        return f"{{ package = \"nikaia_{key}\", version = {value.text} }}"
-    }
-    let mut out = f"{{ package = \"nikaia_{key}\""
-    let mut located = false
-    for item in items {
-        if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
-            continue
-        }
-        if !contains(by_version_keys(), item.key) {
-            let expected = choices(by_version_keys())
-            throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by version doesn't take. Its keys are: {expected}.")
-        }
-        located = located || item.key == "version"
-        out = f"{out}, {item.key} = {item.text}"
-    }
-    if !located {
-        throw Refused::Because(f"Dependency `{key}` says no `version`. {shapes}")
-    }
-    return f"{out} }}"
+	let key = value.name.clone()
+	if !manifest_an_identifier(key) {
+		let word = key.replace("-", "_")
+		throw Refused::Because(f"Dependency `{key}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
+	}
+	let shapes = f"A Nikaia package is named by a version (`{key} = \"1.2\"`), by a table with `version`, by a `git` with its `rev`, or by a `path`; a Rust crate says `type = \"rust\"`."
+	if !value.table {
+		if value.word == null {
+			throw Refused::Because(f"Dependency `{key}` is `{value.text}`. {shapes}")
+		}
+		return f"{{ package = \"nikaia_{key}\", version = {value.text} }}"
+	}
+	let mut out = f"{{ package = \"nikaia_{key}\""
+	let mut located = false
+	for item in items {
+		if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
+			continue
+		}
+		if !contains(by_version_keys(), item.key) {
+			let expected = choices(by_version_keys())
+			throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by version doesn't take. Its keys are: {expected}.")
+		}
+		located = located || item.key == "version"
+		out = f"{out}, {item.key} = {item.text}"
+	}
+	if !located {
+		throw Refused::Because(f"Dependency `{key}` says no `version`. {shapes}")
+	}
+	return f"{out} }}"
 }
 
 /// The keys a Nikaia package by `git` may carry (#2958).
 fn git_keys() -> Vec[String] {
-    return ["git", "rev", "subdir"]
+	return ["git", "rev", "subdir"]
 }
 
 /// **A Nikaia package by `git`** (ADR-registry-1 D10, decided ahead by the
@@ -841,263 +892,336 @@ fn git_keys() -> Vec[String] {
 /// later commit can come to share. The key is the name a `use` line writes,
 /// so it is an identifier.
 fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> ManifestGit throws {
-    let key = value.name.clone()
-    if !manifest_an_identifier(key) {
-        let word = key.replace("-", "_")
-        throw Refused::Because(f"Dependency `{key}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
-    }
-    let url = manifest_word_at(items, "dependencies", key.clone(), "git") ?? throw Refused::Because(f"Dependency `{key}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.")
-    let form = f"`{key} = {{ git = \"{url}\", rev = \"<the commit, 40 hex digits>\" }}`"
-    for item in items {
-        if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
-            continue
-        }
-        if item.key == "tag" || item.key == "branch" {
-            throw Refused::Because(f"Dependency `{key}` names a `{item.key}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {form}.")
-        }
-        if !contains(git_keys(), item.key) {
-            let expected = choices(git_keys())
-            throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by `git` doesn't take. Its keys are: {expected}.")
-        }
-    }
-    let rev = manifest_word_at(items, "dependencies", key.clone(), "rev") ?? throw Refused::Because(f"Dependency `{key}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {form}.")
-    if !manifest_a_commit(rev) {
-        throw Refused::Because(f"Dependency `{key}` has `rev = \"{rev}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {form}.")
-    }
-    let said = manifest_word_at(items, "dependencies", key.clone(), "subdir")
-    let subdir = match said {
-        null => "",
-        written => manifest_git_subdir(key, written),
-    }
-    return ManifestGit { url: url, rev: rev.to_lowercase(), subdir: subdir }
+	let key = value.name.clone()
+	if !manifest_an_identifier(key) {
+		let word = key.replace("-", "_")
+		throw Refused::Because(f"Dependency `{key}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
+	}
+	let url = manifest_word_at(items, "dependencies", key.clone(), "git")
+		?? throw Refused::Because(f"Dependency `{key}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.")
+	let form = f"`{key} = {{ git = \"{url}\", rev = \"<the commit, 40 hex digits>\" }}`"
+	for item in items {
+		if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
+			continue
+		}
+		if item.key == "tag" || item.key == "branch" {
+			throw Refused::Because(f"Dependency `{key}` names a `{item.key}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {form}.")
+		}
+		if !contains(git_keys(), item.key) {
+			let expected = choices(git_keys())
+			throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by `git` doesn't take. Its keys are: {expected}.")
+		}
+	}
+	let rev = manifest_word_at(items, "dependencies", key.clone(), "rev")
+		?? throw Refused::Because(f"Dependency `{key}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {form}.")
+	if !manifest_a_commit(rev) {
+		throw Refused::Because(f"Dependency `{key}` has `rev = \"{rev}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {form}.")
+	}
+	let said = manifest_word_at(items, "dependencies", key.clone(), "subdir")
+	let subdir = match said {
+		null => "",
+		written => manifest_git_subdir(key, written),
+	}
+	return ManifestGit { url: url, rev: rev.to_lowercase(), subdir: subdir }
 }
 
 /// Whether `word` is a whole Git commit: 40 hexadecimal digits.
 fn manifest_a_commit(word: ref String) -> bool {
-    let mut count = 0
-    for c in word.scalars {
-        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
-            return false
-        }
-        count += 1
-    }
-    return count == 40
+	let mut count = 0
+	for c in word.scalars {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+		count += 1
+	}
+	return count == 40
 }
 
 /// `subdir` of dependency `key`, checked: relative and inside the repository,
 /// its parts joined by `/` without the empty ones and `.`.
 fn manifest_git_subdir(key: ref String, written: ref String) -> String throws {
-    if written.starts_with("/") || written.starts_with("\\") || written.contains(":") {
-        throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.")
-    }
-    let mut out: String = ""
-    for part in written.split("/") {
-        if part == ".." || part.contains("\\") {
-            throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.")
-        }
-        if part.len() == 0 || part == "." {
-            continue
-        }
-        if out.len() > 0 {
-            out.push('/')
-        }
-        out.push_str(part)
-    }
-    return out
+	if written.starts_with("/") || written.starts_with("\\") || written.contains(":") {
+		throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.")
+	}
+	let mut out: String = ""
+	for part in written.split("/") {
+		if part == ".." || part.contains("\\") {
+			throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.")
+		}
+		if part.len() == 0 || part == "." {
+			continue
+		}
+		if out.len() > 0 {
+			out.push('/')
+		}
+		out.push_str(part)
+	}
+	return out
 }
 
 /// Whether `word` is an identifier: letters, digits and `_`, not starting
 /// with a digit.
 fn manifest_an_identifier(word: ref String) -> bool {
-    let mut first = true
-    for c in word.scalars {
-        if !(c.is_alphanumeric() || c == '_') || (first && c >= '0' && c <= '9') {
-            return false
-        }
-        first = false
-    }
-    return !first
+	let mut first = true
+	for c in word.scalars {
+		if !(c.is_alphanumeric() || c == '_') || (first && c >= '0' && c <= '9') {
+			return false
+		}
+		first = false
+	}
+	return !first
 }
 
 // --- Tests moved from the compiler's `manifest` (ADR-294, #125) ---
 
 fn manifest_test_table(section: String, name: String, machine: bool) -> ManifestItem {
-    return ManifestItem { section: section, name: name, key: "", table: true, text: "", word: null, integer: null, machine: machine }
+	return ManifestItem {
+		section: section,
+		name: name,
+		key: "",
+		table: true,
+		text: "",
+		word: null,
+		integer: null,
+		machine: machine,
+	}
 }
 
 fn manifest_test_word(section: String, name: String, key: String, word: String) -> ManifestItem {
-    return ManifestItem { section: section, name: name, key: key, table: false, text: f"\"{word}\"", word: word, integer: null, machine: false }
+	return ManifestItem {
+		section: section,
+		name: name,
+		key: key,
+		table: false,
+		text: f"\"{word}\"",
+		word: word,
+		integer: null,
+		machine: false,
+	}
 }
 
-fn manifest_test_value(section: String, name: String, key: String, text: String, integer: i64?) -> ManifestItem {
-    return ManifestItem { section: section, name: name, key: key, table: false, text: text, word: null, integer: integer, machine: false }
+fn manifest_test_value(
+	section: String,
+	name: String,
+	key: String,
+	text: String,
+	integer: i64?,
+) -> ManifestItem {
+	return ManifestItem {
+		section: section,
+		name: name,
+		key: key,
+		table: false,
+		text: text,
+		word: null,
+		integer: integer,
+		machine: false,
+	}
 }
 
 // What parsing the items refuses with, or nothing where they parse.
 fn manifest_test_refusal(items: ref Vec[ManifestItem]) -> String {
-    let parsed = manifest_parse(items) catch {
-        return f"{error}"
-    }
-    return f"parsed {parsed.version}"
+	let parsed = manifest_parse(items) catch {
+		return f"{error}"
+	}
+	return f"parsed {parsed.version}"
 }
 
 /// No manifest is the single-file case, not a failure.
 test "a manifest without a build table decides nothing" {
-    let items = [manifest_test_table("package", "", false), manifest_test_word("package", "name", "", "x")]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    assert(manifest.build.is_empty())
-    assert(manifest.notes.is_empty())
-    assert((manifest.name ?? "") == "x")
+	let items = [
+		manifest_test_table("package", "", false),
+		manifest_test_word("package", "name", "", "x"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert(manifest.build.is_empty())
+	assert(manifest.notes.is_empty())
+	assert((manifest.name ?? "") == "x")
 }
 
 /// The mistake this exists for: the switch is spelled with a hyphen in the
 /// manifest and an underscore on the CLI.
 test "an unknown key is named rather than ignored" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "reentrancy_check", "", "yes")]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("reentrancy_check"))
-    assert(said.contains("reentrancy-check"))
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "reentrancy_check", "", "yes"),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("reentrancy_check"))
+	assert(said.contains("reentrancy-check"))
 }
 
 /// A switch in the wrong table would stay at its default unsaid (#1772).
 test "a build key under package is refused naming build" {
-    let items = [manifest_test_table("package", "", false), manifest_test_word("package", "reentrancy-check", "", "yes")]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("reentrancy-check"))
-    assert(said.contains("[build]"))
+	let items = [
+		manifest_test_table("package", "", false),
+		manifest_test_word("package", "reentrancy-check", "", "yes"),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("reentrancy-check"))
+	assert(said.contains("[build]"))
 }
 
 /// `[build.x86_64-linux]` is codegen, not a switch; it has to survive.
 test "a per-target table is not a switch" {
-    let items = [
-        manifest_test_table("build", "", false),
-        manifest_test_word("build", "reentrancy-check", "", "yes"),
-        manifest_test_table("build", "x86_64-linux", true),
-        manifest_test_value("build", "x86_64-linux", "opt-level", "3", 3),
-        manifest_test_value("build", "x86_64-linux", "lto", "true", null),
-        manifest_test_value("build", "x86_64-linux", "incremental", "false", null),
-        manifest_test_value("build", "x86_64-linux", "debug", "2", 2),
-    ]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    assert((manifest.build["reentrancy-check"] ?? "") == "yes")
-    let codegen = manifest.codegen["x86_64-linux"]?.clone() ?? collections::BTreeMap()
-    assert((codegen["opt-level"] ?? "") == "3")
-    assert((codegen["lto"] ?? "") == "true")
-    assert((codegen["incremental"] ?? "") == "false")
-    assert((codegen["debug"] ?? "") == "2")
-    // A machine the manifest says nothing about carries no codegen.
-    assert(manifest.codegen["wasm32-unknown"] == null)
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "reentrancy-check", "", "yes"),
+		manifest_test_table("build", "x86_64-linux", true),
+		manifest_test_value("build", "x86_64-linux", "opt-level", "3", 3),
+		manifest_test_value("build", "x86_64-linux", "lto", "true", null),
+		manifest_test_value("build", "x86_64-linux", "incremental", "false", null),
+		manifest_test_value("build", "x86_64-linux", "debug", "2", 2),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert((manifest.build["reentrancy-check"] ?? "") == "yes")
+	let codegen = manifest.codegen["x86_64-linux"]?.clone() ?? collections::BTreeMap()
+	assert((codegen["opt-level"] ?? "") == "3")
+	assert((codegen["lto"] ?? "") == "true")
+	assert((codegen["incremental"] ?? "") == "false")
+	assert((codegen["debug"] ?? "") == "2")
+	// A machine the manifest says nothing about carries no codegen.
+	assert(manifest.codegen["wasm32-unknown"] == null)
 }
 
 /// The same rule `[build]` has, for the same reason.
 test "an unknown codegen key is named rather than ignored" {
-    let items = [manifest_test_table("build", "x86_64-linux", true), manifest_test_value("build", "x86_64-linux", "opt_level", "3", 3)]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("opt_level"))
-    assert(said.contains("opt-level"))
-    assert(said.contains("codegen-units"))
+	let items = [
+		manifest_test_table("build", "x86_64-linux", true),
+		manifest_test_value("build", "x86_64-linux", "opt_level", "3", 3),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("opt_level"))
+	assert(said.contains("opt-level"))
+	assert(said.contains("codegen-units"))
 }
 
 /// `[build.x86_65-linux]` is a typo, and the codegen in it would apply to
 /// nothing at all.
 test "a per-target table for no machine is refused" {
-    let items = [manifest_test_table("build", "x86_65-linux", false), manifest_test_value("build", "x86_65-linux", "opt-level", "3", 3)]
-    assert(manifest_test_refusal(items).contains("x86_64-linux"))
+	let items = [
+		manifest_test_table("build", "x86_65-linux", false),
+		manifest_test_value("build", "x86_65-linux", "opt-level", "3", 3),
+	]
+	assert(manifest_test_refusal(items).contains("x86_64-linux"))
 }
 
 /// A `type` nothing implements is refused rather than guessed at.
 test "a dependency naming no ecosystem is refused" {
-    let items = [manifest_test_table("dependencies", "x", false), manifest_test_word("dependencies", "x", "type", "c"), manifest_test_word("dependencies", "x", "version", "1")]
-    assert(manifest_test_refusal(items).contains("rust"))
+	let items = [
+		manifest_test_table("dependencies", "x", false),
+		manifest_test_word("dependencies", "x", "type", "c"),
+		manifest_test_word("dependencies", "x", "version", "1"),
+	]
+	assert(manifest_test_refusal(items).contains("rust"))
 }
 
 /// A `type` that is not a word names no ecosystem either.
 test "a dependency type that is not a word is refused" {
-    let items = [manifest_test_table("dependencies", "x", false), manifest_test_value("dependencies", "x", "type", "1", 1), manifest_test_word("dependencies", "x", "path", "../x")]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("`x`"))
-    assert(said.contains("isn't a kind of dependency"))
+	let items = [
+		manifest_test_table("dependencies", "x", false),
+		manifest_test_value("dependencies", "x", "type", "1", 1),
+		manifest_test_word("dependencies", "x", "path", "../x"),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("`x`"))
+	assert(said.contains("isn't a kind of dependency"))
 }
 
 /// A Nikaia package by path, and the name Cargo gives a crate key.
 test "a path dependency is a path and a crate key is underscored" {
-    let items = [
-        manifest_test_table("dependencies", "http", false),
-        manifest_test_word("dependencies", "http", "path", "../http"),
-        manifest_test_table("dependencies", "hyper-shim", false),
-        manifest_test_word("dependencies", "hyper-shim", "type", "rust"),
-        manifest_test_word("dependencies", "hyper-shim", "version", "1"),
-    ]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    let http = manifest.dependencies["http"]
-    assert((http?.path ?? "") == "../http")
-    assert(manifest_foreign_crates(manifest).contains("hyper_shim"))
+	let items = [
+		manifest_test_table("dependencies", "http", false),
+		manifest_test_word("dependencies", "http", "path", "../http"),
+		manifest_test_table("dependencies", "hyper-shim", false),
+		manifest_test_word("dependencies", "hyper-shim", "type", "rust"),
+		manifest_test_word("dependencies", "hyper-shim", "version", "1"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	let http = manifest.dependencies["http"]
+	assert((http?.path ?? "") == "../http")
+	assert(manifest_foreign_crates(manifest).contains("hyper_shim"))
 }
 
 /// ADR-303 D5 moved it to the runtime configuration file. It is still
 /// accepted, and the note says where it went.
 test "the cleanup deadline is accepted and says where it went" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "cleanup-deadline", "", "30s")]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    assert(manifest.notes.len() == 1)
-    let note = manifest.notes[0]
-    assert(note.contains("cleanup-deadline"))
-    assert(note.contains("nikaia-runtime.toml"))
-    assert(note.contains("no longer reads this key"))
-    // Nothing reads it from here any more.
-    assert(manifest.build["cleanup-deadline"] == null)
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "cleanup-deadline", "", "30s"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert(manifest.notes.len() == 1)
+	let note = manifest.notes[0]
+	assert(note.contains("cleanup-deadline"))
+	assert(note.contains("nikaia-runtime.toml"))
+	assert(note.contains("no longer reads this key"))
+	// Nothing reads it from here any more.
+	assert(manifest.build["cleanup-deadline"] == null)
 }
 
 /// A manifest that says nothing about a moved key has nothing to report.
 test "a manifest without a moved key has nothing to say" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "target", "", "x86_64-linux")]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    assert(manifest.notes.is_empty())
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "target", "", "x86_64-linux"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert(manifest.notes.is_empty())
 }
 
 /// A **withdrawn** key fails the build, in its own words, and is not reported
 /// as a typo (ADR-292 D7).
 test "a withdrawn key is refused saying what replaced it" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "ordering", "", "strict")]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("`ordering`"))
-    assert(said.contains("no longer supported"))
-    assert(said.contains("in the order they are written"))
-    assert(said.contains("async"))
-    assert(!said.contains("expected one of"))
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "ordering", "", "strict"),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("`ordering`"))
+	assert(said.contains("no longer supported"))
+	assert(said.contains("in the order they are written"))
+	assert(said.contains("async"))
+	assert(!said.contains("expected one of"))
 }
 
 /// A bare `no` is TOML's boolean; the reason it is wrong belongs to the
 /// switch's own parser.
 test "a non string reaches the switch that can explain it" {
-    let items = [manifest_test_table("build", "", false), manifest_test_value("build", "reentrancy-check", "", "false", null)]
-    let manifest = manifest_parse(items) catch {
-        assert(false)
-        return
-    }
-    assert((manifest.build["reentrancy-check"] ?? "") == "false")
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_value("build", "reentrancy-check", "", "false", null),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert((manifest.build["reentrancy-check"] ?? "") == "false")
 }
 
 /// The switch ADR-threads-v1 D1 removed is refused naming where the choice
 /// went, `user-pool` in `nikaia-runtime.toml` (D2).
 test "user parallelism is refused naming user pool" {
-    let items = [manifest_test_table("build", "", false), manifest_test_word("build", "user-parallelism", "", "yes")]
-    let said = manifest_test_refusal(items)
-    assert(said.contains("user-pool"))
-    assert(said.contains("nikaia-runtime.toml"))
+	let items = [
+		manifest_test_table("build", "", false),
+		manifest_test_word("build", "user-parallelism", "", "yes"),
+	]
+	let said = manifest_test_refusal(items)
+	assert(said.contains("user-pool"))
+	assert(said.contains("nikaia-runtime.toml"))
 }

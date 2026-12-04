@@ -470,7 +470,7 @@ impl CheckState {
     pub(crate) fn a_trait_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, span: &Span) {
         let at = nikaia_std::text::find_first(&written, &"::");
         if at.is_some() {
-            let head = nikaia_std::block::Text::from(written.before(match at { Some(__nikaia_value) => __nikaia_value, None => return }.start).to_string());
+            let head = nikaia_std::block::Text::from({ let __nikaia_at = (match at { Some(__nikaia_value) => __nikaia_value, None => return }.start).byte(); unsafe { nikaia_std::proven::text_cut(&written, 0, __nikaia_at) } }.to_string());
             self.a_head_nothing_declares(view, world, &head, written, span);
             return;
         }

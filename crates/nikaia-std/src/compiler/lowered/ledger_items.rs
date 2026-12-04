@@ -440,8 +440,8 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
     }
     for one in at_once.iter() {
         let at = match nikaia_std::text::rfind(&one, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let key = one.before(at.start);
-        let param = one.after(at.end);
+        let key = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&one, 0, __nikaia_at) } };
+        let param = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&one, __nikaia_at) } };
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !nikaia_std::list::contains(&contract.at_once, &param) { contract.at_once.push(nikaia_std::block::Text::from(param.to_string())); }
     }

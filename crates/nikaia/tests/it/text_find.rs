@@ -1,4 +1,4 @@
-//! **`s.find(needle; from:)`** (ADR-text-positions-v1 D2, Part I 2.6, #453 step 4): the
+//! **`s.find(needle; from:)`** (ADR-text-positions-v2 D2, Part I 2.6, #453 step 4): the
 //! first match at or after `from`, a `text::Match`, or `null`, through `std`'s
 //! search rather than the language below's `str::find`.
 

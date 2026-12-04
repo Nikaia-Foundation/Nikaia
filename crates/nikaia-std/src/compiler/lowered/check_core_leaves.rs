@@ -85,13 +85,13 @@ pub(crate) fn check_core_leaves_list_of_a_read(read: &str) -> Option<String> {
     let bracket = nikaia_std::text::find_first(&read, &"[");
     if bracket.is_some() {
         let at = match bracket { Some(__nikaia_value) => __nikaia_value, None => return None };
-        return Some(nikaia_std::block::Text::from(read.before(at.start).to_string()));
+        return Some(nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&read, 0, __nikaia_at) } }.to_string()));
     }
     if !read.ends_with(')') { return None; }
     let open = match nikaia_std::text::find_first(&read, &"(") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let before = nikaia_std::block::Text::from(read.before(open.start).to_string());
+    let before = nikaia_std::block::Text::from({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&read, 0, __nikaia_at) } }.to_string());
     let dot = match nikaia_std::text::rfind(&before, &".") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from(before.before(dot.start).to_string()))
+    Some(nikaia_std::block::Text::from({ let __nikaia_at = (dot.start).byte(); unsafe { nikaia_std::proven::text_cut(&before, 0, __nikaia_at) } }.to_string()))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -143,7 +143,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             if whole.is_some() {
                 path = nikaia_std::block::Text::from(match whole { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
                 let at = match nikaia_std::text::find_first(&path, &".") { Some(__nikaia_value) => __nikaia_value, None => return };
-                root = nikaia_std::block::Text::from(path.before(at.start).to_string());
+                root = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } }.to_string());
                 if keeps {
                     let local = state.binding(&root);
                     if local.is_some() {
@@ -685,6 +685,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         (*unsafe { nikaia_std::proven::slot(&mut state.flow.lambda_returns, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written });
         return;
     }
+    check_pos_returned(state, world, value, span);
     let expected: Ty = match match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

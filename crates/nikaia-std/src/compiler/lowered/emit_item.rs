@@ -695,8 +695,8 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
         return Some(format!("{}.{}().map(|__nikaia_one| {}){}", at, walked, element, collected));
     }
     let open = match nikaia_std::text::find_first(&ty, &"<") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let named = nikaia_std::block::Text::from(ty.before(open.start).to_string());
-    let lifetimes = nikaia_std::block::Text::from(match ty.after(open.end).strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string());
+    let named = nikaia_std::block::Text::from({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&ty, 0, __nikaia_at) } }.to_string());
+    let lifetimes = nikaia_std::block::Text::from(match { let __nikaia_at = (open.end).byte(); unsafe { nikaia_std::proven::text_from(&ty, __nikaia_at) } }.strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string());
     for one in lifetimes.split(',') { if one.trim() != "'a" { return None; } }
     if borrowing.contains(nikaia_std::index::as_text(&named)) { return Some(format!("{}.__copied(keep)", at)); }
     None
