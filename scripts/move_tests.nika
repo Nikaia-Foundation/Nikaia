@@ -54,7 +54,7 @@ fn main() throws {
         process::exit(2)
     }
     let here = fs::Root::Dir(".")
-    let text = fs::read_to_string(rust_path.clone(), here)
+    let text = fs::read_to_string(rust_path, here)
     let lines: Vec[String] = text.split("\n").collect()
     let mut kept: Vec[String] = []
     let mut i = 0

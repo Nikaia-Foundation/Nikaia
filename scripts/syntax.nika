@@ -37,12 +37,12 @@ fn syntax_heading_level(line: String) -> i64 {
 // The section starting at line `start` of `lines`, down to the next heading of
 // its level or above, at most `limit` lines.
 fn syntax_section(lines: Vec[String], start: i64, limit: i64) -> Vec[String] {
-	let level = syntax_heading_level(lines[start].clone())
+	let level = syntax_heading_level(lines[start])
 	let mut out: Vec[String] = [lines[start].clone()]
 	let mut i = start + 1
 	while i < lines.len() {
 		let l = lines[i].clone()
-		let h = syntax_heading_level(l.clone())
+		let h = syntax_heading_level(l)
 		if h > 0 && h <= level { break }
 		if out.len() == limit {
 			out.push(f"... (section goes on; read the file from the line above)")
@@ -60,12 +60,12 @@ fn syntax_spec(key: String) throws {
 	let mut others: Vec[String] = []
 	// Headings first.
 	for path in syntax_specs() {
-		let text = fs::read_to_string(path.clone(), fs::Root::Anywhere)
+		let text = fs::read_to_string(path, fs::Root::Anywhere)
 		let lines: Vec[String] = text.split("\n").collect()
 		let mut i = 0
 		while i < lines.len() {
-			let l = lines[i].clone()
-			if syntax_heading_level(l.clone()) > 0 && l.to_lowercase().contains(key.clone()) {
+			let l = lines[i]
+			if syntax_heading_level(l) > 0 && l.to_lowercase().contains(key.clone()) {
 				if first_line < 0 {
 					first_file = path.clone()
 					first_line = i
@@ -80,12 +80,12 @@ fn syntax_spec(key: String) throws {
 	if first_line < 0 {
 		for path in syntax_specs() {
 			if first_line >= 0 { break }
-			let text = fs::read_to_string(path.clone(), fs::Root::Anywhere)
+			let text = fs::read_to_string(path, fs::Root::Anywhere)
 			let lines: Vec[String] = text.split("\n").collect()
 			let mut heading = -1
 			let mut i = 0
 			while i < lines.len() {
-				if syntax_heading_level(lines[i].clone()) > 0 { heading = i }
+				if syntax_heading_level(lines[i]) > 0 { heading = i }
 				if heading >= 0 && lines[i].to_lowercase().contains(key.clone()) {
 					first_file = path.clone()
 					first_line = heading
@@ -101,7 +101,7 @@ fn syntax_spec(key: String) throws {
 	}
 	println(f"== specification: {first_file}:{first_line + 1}")
 	let first_lines: Vec[String] = fs::read_to_string(
-		first_file.clone(),
+		first_file,
 		fs::Root::Anywhere,
 	).split("\n").collect()
 	for l in syntax_section(first_lines, first_line, 40) { println(l) }
@@ -130,13 +130,13 @@ fn syntax_test(key: String) throws {
 		let name = entry.to_text()
 		if !name.ends_with(".nika") { continue }
 		if name.to_lowercase().contains(by_name.clone()) {
-			let n = fs::read_to_string(name.clone(), tests).len()
+			let n = fs::read_to_string(name, tests).len()
 			if best == "" || n < best_len {
 				best = name
 				best_len = n
 			}
 		} else if best == "" {
-			let text = fs::read_to_string(name.clone(), tests)
+			let text = fs::read_to_string(name, tests)
 			if text.to_lowercase().contains(key.clone())
 				&& (by_text == "" || text.len() < by_text_len) {
 					by_text = name
@@ -151,7 +151,7 @@ fn syntax_test(key: String) throws {
 	}
 	println(f"== example test: tests/compiler/tests/{best}")
 	let lines: Vec[String] = fs::read_to_string(
-		best.clone(),
+		best,
 		tests,
 	).trim().split("\n").collect()
 	let mut n = 0
@@ -164,9 +164,9 @@ fn syntax_test(key: String) throws {
 		n = n + 1
 	}
 	let out = best.replace(".nika", ".stdout")
-	if fs::exists(out.clone(), tests) {
+	if fs::exists(out, tests) {
 		let expected: Vec[String] = fs::read_to_string(
-			out.clone(),
+			out,
 			tests,
 		).trim().split("\n").collect()
 		println(f"-- expected output in tests/compiler/tests/{out}, {expected.len()} lines")
@@ -178,7 +178,7 @@ fn syntax_facts(key: String) throws {
 	let mut n = 0
 	let mut more = 0
 	for path in ["docs/builder-facts.md", "docs/builder-facts-lookup.md"] {
-		let text = fs::read_to_string(path.clone(), fs::Root::Anywhere)
+		let text = fs::read_to_string(path, fs::Root::Anywhere)
 		let lines: Vec[String] = text.split("\n").collect()
 		let mut i = 0
 		while i < lines.len() {
@@ -206,9 +206,9 @@ fn main() throws {
 	}
 	if parts.len() == 0 { syntax_usage() }
 	let key = parts.join(" ").to_lowercase()
-	syntax_spec(key.clone())
+	syntax_spec(key)
 	println("")
-	syntax_test(key.clone())
+	syntax_test(key)
 	println("")
 	syntax_facts(key)
 }

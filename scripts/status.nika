@@ -64,15 +64,15 @@ fn status_batch(dir: String) -> String throws {
 fn status_bump(dir: String) -> String throws {
     if !fs::exists(f"{dir}/released.txt", fs::Root::Dir(".")) { return f"BUMP blocked: {dir}/released.txt missing" }
     let released = fs::read_to_string(f"{dir}/released.txt", fs::Root::Dir("."))
-    let lane = fs::Root::Dir(".").join(dir.clone())
+    let lane = fs::Root::Dir(".").join(dir)
     let mut pending = 0
     for entry in fs::read_dir(".", lane) {
         let name = entry.to_text()
         if !name.ends_with(".report.md") || name.starts_with("architect-") || name.starts_with("qa-") { continue }
         if released.contains(name.clone()) { continue }
         let text = fs::read_to_string(name, lane)
-        let changelog = status_field(text.clone(), "Changelog:")
-        let word = status_field(text.clone(), "Result:").split(" ").collect()[0].trim_end_matches(".").trim_end_matches(",").clone()
+        let changelog = status_field(text, "Changelog:")
+        let word = status_field(text, "Result:").split(" ").collect()[0].trim_end_matches(".").trim_end_matches(",").clone()
         let mut accepted = false
         for line in text.split("\n") {
             if line.starts_with("Supervisor:") && (line.contains(": accepted") || line.contains(": auto-accepted")) { accepted = true }
@@ -93,13 +93,13 @@ fn main() throws {
         println("usage: nikaia run scripts/status.nika -- DIR")
         process::exit(2)
     }
-    let dir = args[1].clone()
+    let dir = args[1]
     // DIR and its files lie below the working directory.
     if !path::is_below(dir) || !process::is_operand(dir) {
         println(f"refused: {dir} is not a relative path below the working directory, or reads as an option")
         process::exit(2)
     }
     println(status_cap(status_ci()))
-    println(status_cap(status_batch(dir.clone())))
+    println(status_cap(status_batch(dir)))
     println(status_cap(status_bump(dir)))
 }

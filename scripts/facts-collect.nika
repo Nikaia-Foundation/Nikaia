@@ -62,22 +62,22 @@ fn facts_knowledge(line: String) -> Vec[String] {
 fn facts_lines(path: String) -> Vec[String] throws {
 	let here = fs::Root::Dir(".")
 	let mut out: Vec[String] = []
-	for l in fs::read_to_string(path.clone(), here).split("\n") {
+	for l in fs::read_to_string(path, here).split("\n") {
 		let t = l.trim()
 		let bare = t.trim_start_matches("-").trim_start_matches("*").trim()
 		if bare.starts_with("Fact:") {
 			if bare != "Fact: none" { out.push(bare.clone()) }
 		} else if t.contains("knowledge:") {
-			for k in facts_knowledge(t.clone()) { out.push(k) }
+			for k in facts_knowledge(t) { out.push(k) }
 		} else if t.contains("builder-facts") {
 			out.push(f"(older) {t}")
 		}
 	}
 	let report = path.replace(".debrief.md", ".report.md")
-	if report != path && fs::exists(report.clone(), here) {
+	if report != path && fs::exists(report, here) {
 		for l in fs::read_to_string(report, here).split("\n") {
 			if l.starts_with("Issue:") {
-				for k in facts_knowledge(l.clone()) { out.push(k) }
+				for k in facts_knowledge(l) { out.push(k) }
 			}
 		}
 	}
@@ -93,7 +93,7 @@ fn facts_place(section: String) -> (String, i64) throws {
 	let mut key = section.trim().to_lowercase()
 	if key == "core" { key = "every run" }
 	for path in facts_files() {
-		let lines: Vec[String] = fs::read_to_string(path.clone(), fs::Root::Anywhere).split("\n").collect()
+		let lines: Vec[String] = fs::read_to_string(path, fs::Root::Anywhere).split("\n").collect()
 		let mut i = 0
 		while i < lines.len() {
 			if lines[i].starts_with("### ") && lines[i].to_lowercase().contains(key.clone()) {
@@ -115,7 +115,7 @@ fn facts_place(section: String) -> (String, i64) throws {
 
 fn facts_known(line: String) -> bool throws {
 	for path in facts_files() {
-		if fs::read_to_string(path.clone(), fs::Root::Anywhere).contains(line.clone()) { return true }
+		if fs::read_to_string(path, fs::Root::Anywhere).contains(line.clone()) { return true }
 	}
 	return false
 }
@@ -128,11 +128,11 @@ fn facts_enter(fact: String, stem: String) -> bool throws {
 	let section = parts[0].trim().clone()
 	let line = (body.strip_prefix(f"{parts[0]}|") ?? "").trim().clone()
 	if line == "" { return false }
-	if facts_known(line.clone()) { return true }
-	let (path, at) = facts_place(section.clone())
+	if facts_known(line) { return true }
+	let (path, at) = facts_place(section)
 	if at < 0 { return false }
 	let here = fs::Root::Dir(".")
-	let lines: Vec[String] = fs::read_to_string(path.clone(), here).split("\n").collect()
+	let lines: Vec[String] = fs::read_to_string(path, here).split("\n").collect()
 	let mut out: Vec[String] = []
 	let mut i = 0
 	while i < lines.len() {
@@ -186,7 +186,7 @@ fn main() throws {
 			for l in lines {
 				if !l.starts_with("Fact:") { continue }
 				proposals = proposals + 1
-				if !facts_enter(l.clone(), facts_stem(p.clone())) {
+				if !facts_enter(l, facts_stem(p)) {
 					println(f"UNPLACED {p}: {l}")
 					placed = false
 				}
