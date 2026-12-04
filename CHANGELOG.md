@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1601] — 2026-12-04
+
+**While a text position is used its text stays as it was, and a cut at proven positions is the slice alone (ADR-text-positions-v2 D8, D9) (#2523)**
+- A text cannot change while a position of it is used: changing it in place is NK2305 at the change, a position taken before the text was given a new value is NK1214 at the cut, and every cut at positions the compiler followed is the slice alone, without a boundary check (ADR-text-positions-v2 D8, D9)
+
 ## [0.0.1600] — 2026-12-04
 
 **Builders' changes (#743)**
