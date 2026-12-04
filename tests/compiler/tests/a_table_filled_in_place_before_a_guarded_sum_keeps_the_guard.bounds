@@ -1,0 +1,29 @@
+bounds in tests/a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard.nika: 10 indexes, 10 proved; 18 operations, 16 proved
+    50  i + 5                 proved
+    51  VALUE8[…]             proved
+    51  chars[i]              proved
+    52  VALUE8[…]             proved
+    52  chars[i + 1]          proved
+    52  i + 1                 proved
+    57  i += 5                proved
+    62  n - i                 proved
+    68  v * 85 + (…)          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    68  v * 85                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    68  chars[i + g]          proved
+    68  i + g                 proved
+    70  i += 5                proved
+    75  v - TAIL_SIGNAL_BASE  proved
+    76  (p >> 16 & 31) + 1    proved
+    78  v - FILL_SIGNAL_BASE  proved
+    79  (p & 2047) + 1        proved
+    81  v - DP_SIGNAL_BASE    proved
+    82  (p & 2047) + 1        proved
+    84  n - i                 proved
+    91  back[…]               proved
+    91  RANKED[rank]          proved
+    91  RSET[j]               proved
+    92  rank += 1             proved
+    95  i + len               proved
+    97  back[…]               proved
+    97  chars[g]              proved
+    99  i += len              proved

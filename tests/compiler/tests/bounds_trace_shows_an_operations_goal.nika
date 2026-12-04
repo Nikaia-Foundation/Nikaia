@@ -1,0 +1,36 @@
+// #3161: `check --bounds --bounds-trace LINE` shows the goal of an
+// operation on that line, as it shows an index's: the bounds the sum must
+// stay inside, whether it was proved, and the facts it was asked with.
+// Line 2's `a + b` is left checked (nothing bounds the parameters); line
+// 7's `i + 1` is proved by the guard before it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let program = "pub fn add(a: i64, b: i64) -> i64 {\n    return a + b\n}\n\npub fn next(i: i64) -> i64 {\n    if i >= 0 && i < 100 {\n        return i + 1\n    }\n    return 0\n}\n\nfn main() throws {\n    println(add(1, 2) + next(3))\n}\n"
+    fs::write("main.nika", tmp, program)
+    for asked in ["2", "7"] {
+        let out = process::run(nikaia, ["check", "--bounds", "--bounds-trace", asked.clone(), "main.nika"]; dir: tmp.path().to_text()).stdout.clone()
+        let mut shown = false
+        for line in out.lines() {
+            if line.starts_with("bounds trace") {
+                shown = true
+            }
+            if line.starts_with("Checked") {
+                shown = false
+            }
+            if shown {
+                println(line)
+            }
+        }
+    }
+}

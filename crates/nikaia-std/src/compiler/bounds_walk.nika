@@ -2252,6 +2252,25 @@ fn bounding_nearest(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64, mo
 		}
 	}
 	let held = starts.len()
+	// **A name's definition is as near as the name** (#3161): an equation
+	// with a name alone on one side (`n == xs.len()`, `len == m + 1`) says
+	// what the name is, and is taken as soon as the name is reached, however
+	// many facts read it. Else a goal that reaches a name every turn fact of
+	// a loop reads (`n - i >= len`, then `n`) takes the 48 nearer facts on
+	// the loop's counter first and loses `n == xs.len()`, the one fact that
+	// bounds `n`. `lone[2 * k]` and `lone[2 * k + 1]` are the names fact `k`
+	// defines, -1 where none.
+	let mut lone: Vec[i64] = []
+	for fact in facts.facts {
+		let (kind, x, y) = bounding_two_children(walk.arena, fact)
+		if kind == 8 {
+			lone.push(bounding_lone_name(walk.arena, x))
+			lone.push(bounding_lone_name(walk.arena, y))
+		} else {
+			lone.push(-1)
+			lone.push(-1)
+		}
+	}
 	for (_, axiom) in walk.axioms {
 		let mut own: Vec[i64] = []
 		for fact in axiom {
@@ -2326,9 +2345,10 @@ fn bounding_nearest(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64, mo
 		reached[v] = true
 		let through = readers[v].len()
 		for k in readers[v] {
-			if near[k] < 0 || through < near[k] {
-				near[k] = through
-				bounding_open_push(open, bounding_open_key(through, k))
+			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { 0 } else { through }
+			if near[k] < 0 || step < near[k] {
+				near[k] = step
+				bounding_open_push(open, bounding_open_key(step, k))
 			}
 		}
 	}
@@ -2354,9 +2374,10 @@ fn bounding_nearest(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64, mo
 				if taken[k] {
 					continue
 				}
-				if near[k] < 0 || through < near[k] {
-					near[k] = through
-					bounding_open_push(open, bounding_open_key(through, k))
+				let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { near[best] } else { through }
+				if near[k] < 0 || step < near[k] {
+					near[k] = step
+					bounding_open_push(open, bounding_open_key(step, k))
 				}
 			}
 		}
@@ -2366,6 +2387,19 @@ fn bounding_nearest(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64, mo
 		out.push(taken[k])
 	}
 	return out
+}
+
+/// The number of the variable `t` is, where it is a name alone; else -1.
+fn bounding_lone_name(arena: ref logic::TermArena, t: i64) -> i64 {
+	let alone = match arena.nodes[t] {
+		logic::SolverTerm::Var(_) => true,
+		else => false,
+	}
+	let ids = arena.variable_ids(t)
+	if alone && ids.len() == 1 {
+		return ids[0]
+	}
+	return -1
 }
 
 /// The heap key of way `k` at distance `near`: the smaller the nearer, and
@@ -3101,13 +3135,18 @@ fn bounding_fits_asked(
 		} else if side < 0 {
 			goal = above
 		}
-		if bounding_proves(walk, facts, goal, ask) {
+		// **`--bounds-trace` shows the operation's goal** (#3161) with the
+		// facts it was asked with, as an index's.
+		let first = bounding_proves(walk, facts, goal, ask)
+		bounding_traced(walk, facts, goal, first)
+		if first {
 			return true
 		}
 		// **What the type of each name read holds** (#2629): `-1 - at as
 		// i64` with `at: u32` fits, which no fact says of `at` but its type.
 		let typed = bounding_typed_goal(walk, t, goal)
 		if typed != null && bounding_proves(walk, facts, typed ?? 0, ask) {
+			bounding_traced(walk, facts, typed ?? 0, true)
 			return true
 		}
 		// **A difference of two values not below zero** lies in
@@ -3124,6 +3163,7 @@ fn bounding_fits_asked(
 		}
 		for relative in relatives {
 			if bounding_proves(walk, facts, relative, ask) {
+				bounding_traced(walk, facts, relative, true)
 				return true
 			}
 		}

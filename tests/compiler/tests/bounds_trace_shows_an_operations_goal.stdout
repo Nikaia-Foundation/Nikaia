@@ -1,0 +1,8 @@
+bounds trace 2:
+  goal a + b >= -4611686018427387904 && a + b <= 4611686018427387904: open
+    facts (0 asked; 0 connected of 0 held, 0 evicted by the cap of 256): none
+    rules: none
+bounds trace 7:
+  goal i + 1 <= 4611686018427387904: proved
+    facts (2 asked; 2 connected of 2 held, 0 evicted by the cap of 256): i >= 0, i < 100
+    rules: none
