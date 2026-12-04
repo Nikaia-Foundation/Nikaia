@@ -2532,6 +2532,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             _ => { },
         }
     }
+    check_pos_tail(state, world, block);
     state.failing_cleanups_settled();
     if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
     if ends_group.is_some() {

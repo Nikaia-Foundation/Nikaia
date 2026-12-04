@@ -873,6 +873,14 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.expected_either = nikaia_std::index::or(ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
     let outer_throwing = state.flow.throwing;
     state.flow.throwing = can_throw;
+    let outer_pos_result: Option<CheckPosText> = match state.flow.pos_result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let outer_pos_tail = state.flow.pos_result_tail;
+    state.flow.pos_result = check_pos_parameters(state, world, &frame, args, receiver.is_some(), (expected).as_ref());
+    state.flow.pos_result_tail = nikaia_std::index::or(check_function_last_span(body).as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) as i64;
+    if body.stmts.is_empty() { state.flow.pos_result_tail = -1; }
     let keeps: Vec<String> = check_function_keeps(world, &key);
     let mut run_code: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let keeps = keeps;
     for local in frame.iter() {
@@ -980,6 +988,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.expected = outer;
     state.flow.expected_either = outer_either;
     state.flow.throwing = outer_throwing;
+    state.flow.pos_result = outer_pos_result;
+    state.flow.pos_result_tail = outer_pos_tail;
     state.type_parameters = outer_declared;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;

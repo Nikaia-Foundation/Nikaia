@@ -2745,6 +2745,36 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_pos_move<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, written: &str, name: &str, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let text: Expr = match match self.facts.pos_moves.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let mut unit: &'static str = "";
+        let mut count: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        if !emit_call_option_named(world, config, "scalars").is_empty() {
+            unit = "scalars";
+            count = emit_call_option_named(world, config, "scalars");
+        } else if !emit_call_option_named(world, config, "graphemes").is_empty() {
+            unit = "graphemes";
+            count = emit_call_option_named(world, config, "graphemes");
+        } else {
+            unit = "bytes";
+            count = emit_call_option_named(world, config, "bytes");
+        }
+        out.push(&format!("nikaia_std::text::{}_{}(&", name, unit));
+        self.emit_core_nested(world, walk, out, host, &text, 255, depth, flow, scope)?;
+        if self.facts.pos_cursor_moves.contains(&node_key(node)) { out.push(".text()"); }
+        out.push(", ");
+        if written != "" { out.push(&format!("{}.clone()", written)); } else { self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)?; }
+        out.push(", ");
+        if !count.is_empty() { self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&count, (0) as usize) }, 0, depth, flow, scope)?; } else { out.push("0"); }
+        out.push(")");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_method_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let name = emit_text(world, method);
         if self.emit_core_packed_call(world, walk, out, host, node, receiver, args, depth, flow, scope)? { return Ok(()); }
@@ -2789,31 +2819,8 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        let moved: Option<Expr> = match self.facts.pos_moves.get(&node_key(node)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
-        if (name == "forward" || name == "back") && moved.is_some() {
-            let text: Expr = match moved { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            let mut unit: &'static str = "";
-            let mut count: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-            if !emit_call_option_named(world, config, "scalars").is_empty() {
-                unit = "scalars";
-                count = emit_call_option_named(world, config, "scalars");
-            } else if !emit_call_option_named(world, config, "graphemes").is_empty() {
-                unit = "graphemes";
-                count = emit_call_option_named(world, config, "graphemes");
-            } else {
-                unit = "bytes";
-                count = emit_call_option_named(world, config, "bytes");
-            }
-            out.push(&format!("nikaia_std::text::{}_{}(&", name, unit));
-            self.emit_core_nested(world, walk, out, host, &text, 255, depth, flow, scope)?;
-            out.push(", ");
-            self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)?;
-            out.push(", ");
-            if !count.is_empty() { self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&count, (0) as usize) }, 0, depth, flow, scope)?; } else { out.push("0"); }
-            out.push(")");
+        if (name == "forward" || name == "back") && self.facts.pos_moves.contains_key(&node_key(node)) {
+            self.emit_pos_move(world, walk, out, host, node, receiver, "", &name, config, depth, flow, scope)?;
             return Ok(());
         }
         if name == "split" && args.len() == 1 && self.facts.bytes_splits.contains(&node_key(receiver)) {
@@ -2981,8 +2988,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple246950| {
-        let (i, word) = __nikaia_tuple246950;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple247766| {
+        let (i, word) = __nikaia_tuple247766;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

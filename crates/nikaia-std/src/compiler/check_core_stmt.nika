@@ -3559,6 +3559,8 @@ fn check_core_block[H: CheckHost](mut state: CheckState, world: ref CheckWorld, 
             else => {},
         }
     }
+    // **A function's tail hands back a position of its text** (#743).
+    check_pos_tail(state, world, block)
     state.failing_cleanups_settled()
     if count > 0 {
         state.views_end(state.scope.len() as i64 - 1, block.stmts[count - 1].span.end as i64)

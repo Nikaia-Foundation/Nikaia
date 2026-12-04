@@ -1,0 +1,14 @@
+// A move behind a `?.` moves what is there, in its text, and is `null` where
+// nothing is (ADR-text-positions-v1 D4, D5, #743).
+use std::text
+
+fn main() throws {
+    let t = "aäb"
+    let found: text::Pos? = t.find("ä")?.start
+    let q = found?.forward(scalars: 1) ?? return
+    println(t.after(q))
+    let none: text::Pos? = t.find("x")?.start
+    println(none?.forward(scalars: 1) == null)
+    let back = found?.back(bytes: 1)?.forward(graphemes: 2) ?? return
+    println(t.before(back))
+}

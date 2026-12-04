@@ -469,6 +469,13 @@ pub struct CheckFlow {
     pub walk_lent: bool,
     /// The `fn` type the place a lambda stands in declares (#497).
     pub lambda_expected: Ty?,
+    /// **The text a position the function hands back belongs to** (ADR-text-positions-v1
+    /// D5, #743): its one text parameter, where it hands back a `text::Pos`
+    /// or a `text::Match`; every `return` and the tail are held to it.
+    pub pos_result: CheckPosText?,
+    /// Where the function's tail statement starts, which hands back as a
+    /// `return` does.
+    pub pos_result_tail: i64,
     /// The last value of the lambda walked last (`async fn { … }`'s value,
     /// ADR-async-v7 D10: the lambda is run).
     pub lambda_tail: Ty?,
@@ -749,6 +756,8 @@ impl CheckFlow {
             stream_lines: collections::BTreeSet(),
             walk_lent: false,
             lambda_expected: null,
+            pos_result: null,
+            pos_result_tail: -1,
             lambda_tail: null,
             let_lambda_use: null,
             lent_tail_leaves: collections::BTreeSet(),

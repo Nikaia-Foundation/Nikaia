@@ -621,7 +621,15 @@ impl EmitState {
             // (ADR-279 D13, `plain_reaches`); Part I 3.5 onto a method
             // otherwise (ADR-278).
             Expr::SafeMethod { receiver, method, args, config, .. } => {
-                if self.facts.plain_reaches.contains(at) {
+                if self.facts.pos_moves.contains_key(at) {
+                    // **A move behind a `?.`** (ADR-text-positions-v1 D4, #743):
+                    // the plain move of what is there, `None` where nothing is.
+                    out.push("match ")
+                    self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+                    out.push(" { Some(__nikaia_pos) => ")
+                    self.emit_pos_move(world, walk, out, host, node, receiver, "__nikaia_pos", emit_text(world, method), config, depth, flow, scope)
+                    out.push(", None => None }")
+                } else if self.facts.plain_reaches.contains(at) {
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)
                 } else {
                     self.emit_core_safe_method(world, walk, out, host, receiver, method, args, config, depth, flow, scope)

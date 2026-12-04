@@ -1,0 +1,21 @@
+// A cursor's position is one of the text it holds, so it moves there and the
+// cursor goes to it (ADR-text-positions-v1 D5, D6, #743): a scanner steps
+// over blanks with `c.rest()` as its peek and a move of `c.at()` as its step.
+use std::text
+
+fn main() throws {
+    let t = "   ä b"
+    let mut c = text::Cursor(t)
+    while true {
+        let next = c.rest().scalars.next() ?? break
+        if next != ' ' {
+            break
+        }
+        c.go(c.at().forward(scalars: 1) ?? break)
+    }
+    println(f"[{c.rest()}]")
+    let here = c.at()
+    let q = here.forward(scalars: 1) ?? return
+    c.go(q)
+    println(f"[{c.rest()}] [{t.before(c.at())}]")
+}

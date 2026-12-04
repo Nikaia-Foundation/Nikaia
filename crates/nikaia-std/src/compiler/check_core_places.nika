@@ -10,6 +10,7 @@
 // literal in a function of its own, so a deep expression's frames stay small.
 
 use std::collections
+use std::node_id
 use std::text
 
 /// A type by its bare name.
@@ -1122,13 +1123,13 @@ fn check_pos_text_named(state: ref CheckState, world: ref CheckWorld, text: ref 
     if !named {
         return null
     }
-    return CheckPosText { key: check_core_places_text_key(state, world, text), text: text.clone(), chosen: false }
+    return CheckPosText { key: check_core_places_text_key(state, world, text), text: text.clone(), chosen: false, cursor: false }
 }
 
 /// Two texts a position may belong to, each a branch's: the one text where
 /// both are it, else a text chosen at run time (`ref(a | b)`).
 fn check_pos_texts_either(one: ref CheckPosText, other: ref CheckPosText) -> CheckPosText sync {
-    return CheckPosText { key: one.key.clone(), text: one.text.clone(), chosen: one.chosen || other.chosen || one.key != other.key }
+    return CheckPosText { key: one.key.clone(), text: one.text.clone(), chosen: one.chosen || other.chosen || one.key != other.key || one.cursor != other.cursor, cursor: one.cursor }
 }
 
 /// The text the position of a block of one expression belongs to, `{ p }`.
@@ -1161,7 +1162,46 @@ fn check_pos_text_of(state: ref CheckState, world: ref CheckWorld, expr: ref Exp
             if key == "text::Pos::forward" || key == "text::Pos::back" {
                 return check_pos_text_of(state, world, receiver)
             }
+            // **A cursor's position is one of the text it holds** (D6, #743).
+            // Of the text it was made over where a `let` of `text::Cursor(t)`
+            // says which, else of the one it holds, `c.text()`.
+            if key == "text::Cursor::at" {
+                let made: CheckPosText? = check_pos_text_of(state, world, receiver)
+                if made != null {
+                    return made
+                }
+                let held: CheckPosText = check_pos_text_named(state, world, receiver) ?? return null
+                return CheckPosText { key: held.key.clone(), text: held.text.clone(), chosen: false, cursor: true }
+            }
             return null
+        },
+        // **A move behind a `?.`** (#743) stays in the text of what it moves.
+        Expr::SafeMethod { receiver, .. } => {
+            let key: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? return null
+            if key == "text::Pos::forward" || key == "text::Pos::back" {
+                return check_pos_text_of(state, world, receiver)
+            }
+            return null
+        },
+        // **A position a function hands back belongs to the text handed it**
+        // (D5, #743): its one text parameter's argument.
+        Expr::Call { func, args, .. } => {
+            // **A cursor holds the text it is made over** (D6, #743), and its
+            // positions are of it.
+            let called: String = check_core_call_free_callee(world, func) ?? return null
+            if (called == "text::Cursor" || called == "std::text::Cursor") && args.len() == 1 {
+                return check_pos_text_named(state, world, args[0])
+            }
+            let signature: Signature = check_pos_signature(world, func) ?? return null
+            let result: Ty = signature.result?.clone() ?? return null
+            if !check_pos_carrying(result) {
+                return null
+            }
+            let at = check_pos_text_param(signature.params)
+            if at < 0 || at >= args.len() as i64 {
+                return null
+            }
+            return check_pos_text_named(state, world, args[at])
         },
         Expr::Field { base, name, .. } => {
             let field = world.words.resolve(name)
@@ -1184,8 +1224,9 @@ fn check_pos_text_of(state: ref CheckState, world: ref CheckWorld, expr: ref Exp
         },
         Expr::Coalesce { value, fallback, .. } => {
             let found: CheckPosText = check_pos_text_of(state, world, value) ?? return null
-            // A fallback that never comes back: the value is the left side's.
-            if check_core_places_leaves(fallback) || state.exits(world, fallback) {
+            // A fallback that never comes back, or is no position at all:
+            // the value is the left side's.
+            if check_core_places_leaves(fallback) || state.exits(world, fallback) || check_pos_none(fallback) {
                 return found
             }
             let other: CheckPosText = check_pos_text_of(state, world, fallback) ?? return null
@@ -1193,11 +1234,199 @@ fn check_pos_text_of(state: ref CheckState, world: ref CheckWorld, expr: ref Exp
         },
         Expr::If { then_branch, else_branch, .. } => {
             let otherwise: ref Block = else_branch ?? return null
+            if check_pos_block_none(otherwise) {
+                return check_pos_block_text(state, world, then_branch)
+            }
             let one: CheckPosText = check_pos_block_text(state, world, then_branch) ?? return null
+            if check_pos_block_none(then_branch) {
+                return check_pos_block_text(state, world, otherwise)
+            }
             let other: CheckPosText = check_pos_block_text(state, world, otherwise) ?? return null
             return check_pos_texts_either(one, other)
         },
         else => return null,
+    }
+}
+
+/// Whether `expr` is no position at all, `null`.
+fn check_pos_none(expr: ref Expr) -> bool sync {
+    return match expr {
+        Expr::LitNull(_) => true,
+        else => false,
+    }
+}
+
+/// Whether a block of one expression is `{ null }`.
+fn check_pos_block_none(block: ref Block) -> bool sync {
+    if block.stmts.len() != 1 {
+        return false
+    }
+    return match block.stmts[0].node {
+        Stmt::Expr(value) => check_pos_none(value),
+        else => false,
+    }
+}
+
+/// Whether a value of `ty` holds a position of a text: a `text::Pos`, a
+/// `text::Match`, or an option of one.
+fn check_pos_carrying(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, .. } => args.len() == 0 && (name == "text::Pos" || name == "text::Match"),
+        Ty::Nullable(inner) => check_pos_carrying(inner),
+        else => false,
+    }
+}
+
+/// Whether a parameter of `ty` is a text.
+fn check_pos_a_text(ty: ref Ty) -> bool sync {
+    return match ty {
+        Ty::Named { name, args, .. } => args.len() == 0 && (name == "String" || name == "str"),
+        else => false,
+    }
+}
+
+/// **The one text parameter** a function's positions belong to (ADR-text-positions-v1
+/// D5, #743), by its place in `params`: `-1` where it takes no text, or
+/// more than one, so that nothing says which.
+fn check_pos_text_param(params: ref Vec[(String, Ty)]) -> i64 sync {
+    let mut found: i64 = -1
+    let mut at: i64 = 0
+    for param in params {
+        if check_pos_a_text(param.1) {
+            if found >= 0 {
+                return -1
+            }
+            found = at
+        }
+        at += 1
+    }
+    return found
+}
+
+/// The signature of the free function `func` calls, `null` for a method or
+/// a value of a function type.
+fn check_pos_signature(world: ref CheckWorld, func: ref Expr) -> Signature? sync {
+    let callee: String = check_core_call_free_callee(world, func) ?? return null
+    let resolved: CheckResolved = resolve_call(world, callee) ?? return null
+    let signature: Signature = resolved.contract.signature?.clone() ?? return null
+    if signature.params.len() > 0 && signature.params[0].0 == "self" {
+        return null
+    }
+    return signature
+}
+
+/// **A position handed in belongs to the text handed in beside it**
+/// (ADR-text-positions-v1 D5, #743): in a function with one text parameter
+/// and no subject, each `text::Pos` or `text::Match` parameter is followed to
+/// it, as a `let` of `t.start()` is. Answers the text a position it hands
+/// back must belong to, `null` where it hands back none or takes no one text.
+fn check_pos_parameters(mut state: CheckState, world: ref CheckWorld, frame: ref Vec[CheckLocal], args: ref Vec[FnArg], subject: bool, expected: ref Ty?) -> CheckPosText? sync {
+    if subject {
+        return null
+    }
+    let mut params: Vec[(String, Ty)] = []
+    for local in frame {
+        params.push((local.name.clone(), local.ty.clone()))
+    }
+    let at = check_pos_text_param(params)
+    if at < 0 || at >= args.len() as i64 {
+        return null
+    }
+    let named = args[at].name
+    let key = f"{frame[at].id}:{world.words.resolve(named)}"
+    let text = CheckPosText { key: key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
+    let mut i: i64 = 0
+    for local in frame {
+        if i != at && check_pos_carrying(local.ty) {
+            state.facts.pos_texts.insert(local.id, text.clone())
+        }
+        i += 1
+    }
+    let result: Ty = expected?.clone() ?? return null
+    if !check_pos_carrying(result) {
+        return null
+    }
+    return text
+}
+
+/// **A call hands a function positions of the text it hands it** (ADR-text-positions-v1
+/// D5, #743): a position handed to a function with one text parameter is
+/// followed there, so one of another text, of a text chosen at run time or of
+/// one not known here is `NK1214`.
+fn check_pos_handed(mut state: CheckState, world: ref CheckWorld, func: ref Expr, args: ref Vec[Expr], span: ref Span) sync {
+    let signature: Signature = check_pos_signature(world, func) ?? return
+    if signature.params.len() != args.len() {
+        return
+    }
+    let at = check_pos_text_param(signature.params)
+    if at < 0 {
+        return
+    }
+    let callee = written_expression(world.words, func)
+    let text: ref Expr = args[at]
+    let shown = written_expression(world.words, text)
+    let named: String = signature.params[at].0.clone()
+    let own: CheckPosText? = check_pos_text_named(state, world, text)
+    let own_key: String = own?.key?.clone() ?? ""
+    let notes: Vec[String] = ["A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v1 D5)."]
+    let help = f"Hand `{callee}` a position of `{shown}`: its `start()`, `end()`, a match of `{shown}.find(…)` or a move of one."
+    let mut i: i64 = 0
+    for param in signature.params {
+        if i != at && check_pos_carrying(param.1) && !check_pos_none(args[i]) {
+            let given = written_expression(world.words, args[i])
+            let held: CheckPosText? = check_pos_text_of(state, world, args[i])
+            let held_key: String = held?.key?.clone() ?? ""
+            let chosen: bool = held?.chosen ?? false
+            let cursor: bool = held?.cursor ?? false
+            let known = held != null
+            if !known || chosen || cursor || own == null || held_key != own_key {
+                let which = if !known { "whose text is not known here" } else if chosen { "of a text chosen at run time" } else { f"of `{written_expression(world.words, (held ?? return).text)}`" }
+                state.findings.push(check_refusal("NK1214", span, f"`{callee}` is handed `{given}` for `{param.0}`, a position {which}, but its positions belong to the text handed for `{named}`, `{shown}`.", notes.clone(), help.clone()))
+            }
+        }
+        i += 1
+    }
+}
+
+/// **A position handed back belongs to the function's text** (ADR-text-positions-v1
+/// D5, #743): where the function's positions are followed to its one text
+/// parameter, each `return` and the tail hand back a position of it.
+fn check_pos_returned(mut state: CheckState, world: ref CheckWorld, value: ref Expr?, span: ref Span) sync {
+    let text: CheckPosText = state.flow.pos_result?.clone() ?? return
+    let given: ref Expr = value ?? return
+    if check_pos_none(given) {
+        return
+    }
+    let held: CheckPosText? = check_pos_text_of(state, world, given)
+    let held_key: String = held?.key?.clone() ?? ""
+    let chosen: bool = held?.chosen ?? false
+    let cursor: bool = held?.cursor ?? false
+    if held != null && !chosen && !cursor && held_key == text.key {
+        return
+    }
+    let of = written_expression(world.words, text.text)
+    let which = if held == null { "whose text is not known here" } else if chosen { "of a text chosen at run time" } else { f"of `{written_expression(world.words, (held ?? return).text)}`" }
+    state.findings.push(check_refusal("NK1214", span, f"`{written_expression(world.words, given)}` is handed back, a position {which}, but this function's positions belong to `{of}`, its text parameter.", ["A caller follows a position handed back to the text it handed for the function's one text parameter (ADR-text-positions-v1 D5)."], f"Hand back a position of `{of}`: its `start()`, `end()`, a match of `{of}.find(…)` or a move of one."))
+}
+
+/// The function's tail, which hands back as a `return` does
+/// (`check_pos_returned`), where `block` ends with it.
+fn check_pos_tail(mut state: CheckState, world: ref CheckWorld, block: ref Block) sync {
+    if state.flow.pos_result == null || block.stmts.len() == 0 {
+        return
+    }
+    let last = block.stmts[block.stmts.len() - 1]
+    if last.span.start as i64 != state.flow.pos_result_tail {
+        return
+    }
+    match last.node {
+        Stmt::Expr(value) => {
+            if !check_core_places_leaves(value) && !state.exits(world, value) {
+                let given: Expr? = value.clone()
+                check_pos_returned(state, world, given, last.span)
+            }
+        },
+        else => {},
     }
 }
 
@@ -1215,6 +1444,10 @@ fn check_pos_call(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, 
         for arg in args {
             check_pos_in_text(state, world, receiver, arg, "cut", span)
         }
+    }
+    // **A cursor goes only to a position of its text** (D6).
+    if key == "text::Cursor::go" && args.len() == 1 {
+        check_pos_gone(state, world, receiver, args[0], span)
     }
     if key == "str::find" {
         for option in config {
@@ -1262,6 +1495,9 @@ fn check_pos_move(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, 
         return
     }
     state.facts.pos_moves.insert(id_of(expr) as i64, text.text.clone())
+    if text.cursor {
+        state.facts.pos_cursor_moves.insert(id_of(expr) as i64)
+    }
 }
 
 /// **A text is cut and searched at its own positions** (ADR-text-positions-v1 D5): one of
@@ -1270,6 +1506,11 @@ fn check_pos_move(mut state: CheckState, world: ref CheckWorld, expr: ref Expr, 
 /// position is followed).
 fn check_pos_in_text(mut state: CheckState, world: ref CheckWorld, text: ref Expr, position: ref Expr, doing: ref String, span: ref Span) sync {
     let held: CheckPosText = check_pos_text_of(state, world, position) ?? return
+    // A cursor's position is cut in `c.text()`, a call the compiler names no
+    // place for: the cut keeps its check below.
+    if held.cursor {
+        return
+    }
     let shown = written_expression(world.words, text)
     let at = written_expression(world.words, position)
     let notes: Vec[String] = ["A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v1 D5)."]
@@ -1282,6 +1523,21 @@ fn check_pos_in_text(mut state: CheckState, world: ref CheckWorld, text: ref Exp
     if own.key != held.key {
         state.findings.push(check_refusal("NK1214", span, f"`{shown}` is {doing} at `{at}`, a position of `{written_expression(world.words, held.text)}`, another text.", notes, help))
     }
+}
+
+/// **`c.go(p)` takes a position of the text `c` holds** (ADR-text-positions-v1 D5,
+/// D6, #743): where both are followed, one of another text, or of a text
+/// chosen at run time, is `NK1214`.
+fn check_pos_gone(mut state: CheckState, world: ref CheckWorld, cursor: ref Expr, position: ref Expr, span: ref Span) sync {
+    let own: CheckPosText = check_pos_text_of(state, world, cursor) ?? return
+    let held: CheckPosText = check_pos_text_of(state, world, position) ?? return
+    if !held.chosen && !held.cursor && held.key == own.key {
+        return
+    }
+    let shown = written_expression(world.words, cursor)
+    let of = written_expression(world.words, own.text)
+    let which = if held.chosen { "of a text chosen at run time" } else { f"of `{written_expression(world.words, held.text)}`" }
+    state.findings.push(check_refusal("NK1214", span, f"`{shown}` goes to `{written_expression(world.words, position)}`, a position {which}, but `{shown}` holds `{of}`.", ["A cursor holds one text, and its position is a boundary in it (ADR-text-positions-v1 D6)."], f"Hand `{shown}.go` a position of `{of}`: one `{shown}.at()` moved, or a match of `{of}.find(…)`."))
 }
 
 /// **A `let mut` position stays in its text** (ADR-text-positions-v1 D5): assigned a

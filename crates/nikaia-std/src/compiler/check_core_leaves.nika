@@ -922,6 +922,8 @@ fn check_core_returns[H: CheckHost](mut state: CheckState, world: ref CheckWorld
         state.flow.lambda_returns[inside - 1].push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written })
         return
     }
+    // **A position handed back is of the function's text** (#743).
+    check_pos_returned(state, world, value, span)
     let expected: Ty = state.expected?.clone() ?? return
     let mut read_off_a_loan = false
     if lending {

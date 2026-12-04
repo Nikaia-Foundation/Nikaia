@@ -1114,6 +1114,15 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.flow.expected_either = ret_type?.either ?? false
     let outer_throwing = state.flow.throwing
     state.flow.throwing = can_throw
+    // **The positions it is handed and hands back belong to its one text
+    // parameter** (ADR-text-positions-v1 D5, #743).
+    let outer_pos_result: CheckPosText? = state.flow.pos_result?.clone()
+    let outer_pos_tail = state.flow.pos_result_tail
+    state.flow.pos_result = check_pos_parameters(state, world, frame, args, receiver != null, expected)
+    state.flow.pos_result_tail = (check_function_last_span(body)?.start ?? 0) as i64
+    if body.stmts.len() == 0 {
+        state.flow.pos_result_tail = -1
+    }
 
     let keeps: Vec[String] = check_function_keeps(world, key)
     let mut run_code: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1253,6 +1262,8 @@ fn check_function_fn[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
     state.expected = outer
     state.flow.expected_either = outer_either
     state.flow.throwing = outer_throwing
+    state.flow.pos_result = outer_pos_result
+    state.flow.pos_result_tail = outer_pos_tail
     state.type_parameters = outer_declared
     state.borrowing_self = outer_borrowing
     state.changing_self = outer_changing

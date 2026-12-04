@@ -65,10 +65,13 @@ pub enum FactPausing {
 /// **Which text a position belongs to** (ADR-text-positions-v1 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
+/// `cursor` where `text` names a `text::Cursor` and the position is one of
+/// the text it holds (D6), `c.at()`.
 pub struct CheckPosText {
     pub key: String,
     pub text: Expr,
     pub chosen: bool,
+    pub cursor: bool,
 }
 
 /// One `assert` (ADR-269 D2): what its failure says, which only the compiler
@@ -616,6 +619,9 @@ pub struct CheckFacts {
     /// **A position moved in a named unit** (ADR-text-positions-v1 D4), by the call: the
     /// text it belongs to, which the move is handed below the language.
     pub pos_moves: collections::BTreeMap[i64, Expr],
+    /// **Such a move of a cursor's position** (D6, #743), by the call: the
+    /// text it walks is the one the cursor holds, `c.text()`.
+    pub pos_cursor_moves: collections::BTreeSet[i64],
     /// **The key of `entry` on a map keyed by owned text, given a literal or
     /// a view** (#676), by the key: built into text of its own, as `insert`'s
     /// is.
@@ -1256,6 +1262,7 @@ impl CheckFacts {
             let_kept_lambdas: collections::BTreeSet(),
             pos_texts: collections::BTreeMap(),
             pos_moves: collections::BTreeMap(),
+            pos_cursor_moves: collections::BTreeSet(),
             owned_entry_keys: collections::BTreeSet(),
             collection_clones: collections::BTreeSet(),
             map_clones: collections::BTreeSet(),
