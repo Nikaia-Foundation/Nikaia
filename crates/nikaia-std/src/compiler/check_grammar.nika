@@ -1151,3 +1151,432 @@ fn grammar_emits_undone(world: ref CheckWorld, gram: ref GrammarDef, streamed: r
     }
     return out
 }
+
+/// **Whether a pattern matches every input** (Part II 10.8, `NK1386`): made
+/// only of elements that cannot fail, `p?`, `p*`, a repetition that may run
+/// no time, `count(p)`, `here`, `empty`, `""` and a cut. A rule the grammar
+/// declares under a built-in's name is the grammar's own, and may fail.
+/// Unlike `grammar_can_fail`, the empty text and `empty` count here.
+fn grammar_always_matches(
+    world: ref CheckWorld,
+    pattern: ref Pattern,
+    rules: ref collections::BTreeSet[String],
+) -> bool sync {
+    return match pattern {
+        Pattern::Literal(text) => text.len() == 0,
+        Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
+        Pattern::Cut => true,
+        Pattern::Ref { name, generics, args } => {
+            let called = world.words.resolve(name)
+            generics.len() == 0
+                && !rules.contains(called)
+                && ((args.len() == 0 && (called == "here" || called == "empty")) || (called == "count" && args.len() == 1))
+        },
+        Pattern::Group(inner) => grammar_always_matches(world, inner.node, rules),
+        Pattern::Bind { pat, .. } => grammar_always_matches(world, pat.node, rules),
+        Pattern::Seq(parts) => parts.iter().all(fn(part) {
+            grammar_always_matches(world, part.node, rules)
+        }),
+        Pattern::Choice(parts) => parts.iter().any(fn(part) {
+            grammar_always_matches(world, part.node, rules)
+        }),
+        else => false,
+    }
+}
+
+/// Whether a repetition is satisfied by no match at all: `*`, `?`, `{0}`,
+/// `{0,}`, `{0,n}`.
+fn grammar_repeat_may_run_no_time(rep: ref Repeat) -> bool sync {
+    return match rep {
+        Repeat::Star => true,
+        Repeat::Optional => true,
+        Repeat::Exactly(n) => n == 0,
+        Repeat::AtLeast(n) => n == 0,
+        Repeat::Between(low, _) => low == 0,
+        else => false,
+    }
+}
+
+/// **One element as Part II 10.8 compares them**: a label and a group around
+/// one element set aside.
+fn grammar_element(pattern: ref Pattern) -> Pattern sync {
+    return match pattern {
+        Pattern::Bind { pat, .. } => grammar_element(pat.node),
+        Pattern::Group(inner) => match inner.node {
+            Pattern::Seq(_) => pattern.clone(),
+            Pattern::Choice(_) => pattern.clone(),
+            else => grammar_element(inner.node),
+        },
+        else => pattern.clone(),
+    }
+}
+
+/// **The elements of one alternative, in order**: a sequence's parts, or the
+/// alternative as one element, through the labels and groups around it.
+fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
+    return match pattern {
+        Pattern::Bind { pat, .. } => grammar_elements(pat.node),
+        Pattern::Group(inner) => grammar_elements(inner.node),
+        Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node) }).collect(),
+        else => [grammar_element(pattern)],
+    }
+}
+
+/// **Whether two elements are written alike** (Part II 10.8): only where
+/// nothing but their spelling decides what they match. A literal by its
+/// text, a reference by its name with no types and its arguments alike, a
+/// repetition by its kind and what it repeats, a cut; a rule handed values
+/// or types, a guard, a counted repetition, a fold, `members` and `match` are
+/// never alike another.
+fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern) -> bool sync {
+    let a = grammar_element(first)
+    let b = grammar_element(second)
+    return match a {
+        Pattern::Literal(text) => grammar_literal_alike(text, b),
+        Pattern::Cut => match b {
+            Pattern::Cut => true,
+            else => false,
+        },
+        Pattern::Ref { name, generics, args } => generics.len() == 0
+            && grammar_ref_alike(world, world.words.resolve(name), args, b),
+        Pattern::Repeat { pat, rep } => grammar_repeat_alike(world, pat.node, rep, b),
+        Pattern::Seq(parts) => match b {
+            Pattern::Seq(others) => grammar_all_alike(world, parts, others),
+            else => false,
+        },
+        Pattern::Choice(parts) => match b {
+            Pattern::Choice(others) => grammar_all_alike(world, parts, others),
+            else => false,
+        },
+        Pattern::Group(inner) => grammar_group_alike(world, inner.node, b),
+        else => false,
+    }
+}
+
+fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
+    return match other {
+        Pattern::Literal(written) => text == written,
+        else => false,
+    }
+}
+
+fn grammar_ref_alike(
+    world: ref CheckWorld,
+    called: ref String,
+    args: ref Vec[Spanned[Pattern]],
+    other: ref Pattern,
+) -> bool sync {
+    return match other {
+        Pattern::Ref { name, generics, args: given } => generics.len() == 0
+            && world.words.resolve(name) == called
+            && grammar_all_alike(world, args, given),
+        else => false,
+    }
+}
+
+fn grammar_repeat_alike(
+    world: ref CheckWorld,
+    inner: ref Pattern,
+    kind: ref Repeat,
+    other: ref Pattern,
+) -> bool sync {
+    return match other {
+        Pattern::Repeat { pat, rep } => rep == kind && grammar_alike(world, inner, pat.node),
+        else => false,
+    }
+}
+
+fn grammar_group_alike(world: ref CheckWorld, inner: ref Pattern, other: ref Pattern) -> bool sync {
+    return match other {
+        Pattern::Group(given) => grammar_alike(world, inner, given.node),
+        else => false,
+    }
+}
+
+fn grammar_all_alike(
+    world: ref CheckWorld,
+    first: ref Vec[Spanned[Pattern]],
+    second: ref Vec[Spanned[Pattern]],
+) -> bool sync {
+    if first.len() != second.len() {
+        return false
+    }
+    for k in 0..<first.len() {
+        if !grammar_alike(world, first[k].node, second[k].node) {
+            return false
+        }
+    }
+    return true
+}
+
+/// **How alternative `a` hides a later `b` of its choice** (Part II 10.8),
+/// its action aside: `always` where `a` matches every input, `same` where
+/// both are written alike, `start` where `b` begins with `a`'s elements,
+/// `prefix` where it does but for `a`'s last
+/// literal, which `b`'s literal in its place begins with; empty where `b`
+/// can be tried.
+fn grammar_hides(
+    world: ref CheckWorld,
+    a: ref Pattern,
+    b: ref Pattern,
+    rules: ref collections::BTreeSet[String],
+) -> String sync {
+    if grammar_always_matches(world, a, rules) {
+        return "always"
+    }
+    let first = grammar_elements(a)
+    let second = grammar_elements(b)
+    if first.len() > second.len() {
+        return ""
+    }
+    let n = first.len()
+    for k in 0..<n {
+        if grammar_alike(world, first[k], second[k]) {
+            continue
+        }
+        if k + 1 == n && grammar_literal_begins(first[k], second[k]) {
+            return "prefix"
+        }
+        return ""
+    }
+    return if first.len() == second.len() { "same" } else { "start" }
+}
+
+/// Whether `longer` is a literal that begins with the literal `shorter`.
+fn grammar_literal_begins(shorter: ref Pattern, longer: ref Pattern) -> bool sync {
+    return match shorter {
+        Pattern::Literal(text) => match longer {
+            Pattern::Literal(written) => written.starts_with(text),
+            else => false,
+        },
+        else => false,
+    }
+}
+
+/// `"<" begins "<="`: `a`'s last literal and the longer one of `b` in its
+/// place, for the message of a `prefix` hiding.
+fn grammar_last_literals(world: ref CheckWorld, a: ref Pattern, b: ref Pattern) -> String sync {
+    let first = grammar_elements(a)
+    let second = grammar_elements(b)
+    let n = first.len()
+    if n == 0 || second.len() < n {
+        return ""
+    }
+    return f"`{grammar_written(world, first[n - 1])}` begins `{grammar_written(world, second[n - 1])}`"
+}
+
+/// **A pattern as it is written**, for a message: the parts a reader
+/// recognizes it by, with `…` for an expression it holds.
+fn grammar_written(world: ref CheckWorld, pattern: ref Pattern) -> String sync {
+    return match pattern {
+        Pattern::Seq(parts) => grammar_written_list(world, parts, " "),
+        Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
+        Pattern::Bind { name, pat } => f"{world.words.resolve(name)}:{grammar_written_atom(world, pat.node)}",
+        Pattern::Literal(text) => grammar_quoted(text),
+        Pattern::Ref { name, generics, args } => grammar_written_ref(
+            world,
+            world.words.resolve(name),
+            generics.len() > 0,
+            args,
+        ),
+        Pattern::Repeat { pat, rep } => f"{grammar_written_atom(world, pat.node)}{grammar_repeat_written(rep)}",
+        Pattern::Group(inner) => f"({grammar_written(world, inner.node)})",
+        Pattern::Cut => "=>",
+        Pattern::Fold(spec) => if spec.parallel { "par_fold(…)" } else { "fold(…)" },
+        Pattern::Call { name, .. } => f"{world.words.resolve(name)}(…)",
+        Pattern::Counted { pat, .. } => f"{grammar_written_atom(world, pat.node)}{{…}}",
+        Pattern::Guard { .. } => "if(…)",
+        Pattern::Choose { .. } => "match …",
+        Pattern::Members { .. } => "members[…](…)",
+    }
+}
+
+/// A part of a larger pattern: a sequence or a choice in parentheses.
+fn grammar_written_atom(world: ref CheckWorld, pattern: ref Pattern) -> String sync {
+    return match pattern {
+        Pattern::Seq(_) => f"({grammar_written(world, pattern)})",
+        Pattern::Choice(_) => f"({grammar_written(world, pattern)})",
+        else => grammar_written(world, pattern),
+    }
+}
+
+fn grammar_written_list(
+    world: ref CheckWorld,
+    parts: ref Vec[Spanned[Pattern]],
+    between: ref String,
+) -> String sync {
+    let mut said: Vec[String] = []
+    for part in parts {
+        said.push(grammar_written_atom(world, part.node))
+    }
+    return said.join(between)
+}
+
+fn grammar_written_ref(
+    world: ref CheckWorld,
+    called: ref String,
+    typed: bool,
+    args: ref Vec[Spanned[Pattern]],
+) -> String sync {
+    let mut said = called.clone()
+    if typed {
+        said = f"{said}[…]"
+    }
+    if args.len() > 0 {
+        said = f"{said}({grammar_written_list(world, args, ", ")})"
+    }
+    return said
+}
+
+fn grammar_repeat_written(rep: ref Repeat) -> String sync {
+    return match rep {
+        Repeat::Star => "*",
+        Repeat::Plus => "+",
+        Repeat::Optional => "?",
+        Repeat::Exactly(n) => f"{{{n}}}",
+        Repeat::AtLeast(n) => f"{{{n},}}",
+        Repeat::Between(low, high) => f"{{{low},{high}}}",
+    }
+}
+
+/// A literal in quotes, its quote, backslash and control characters escaped.
+fn grammar_quoted(text: ref String) -> String sync {
+    let escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace(
+        "\t",
+        "\\t",
+    ).replace(
+        "\r",
+        "\\r",
+    )
+    return f"\"{escaped}\""
+}
+
+/// **`NK1386`: alternatives of one choice that are never tried** (Part II
+/// 10.8). `fails[k]` says whether the action of alternative `k` can fail;
+/// one that can hides nothing, and one past the list counts as failing.
+/// `place` names the choice for the message.
+fn grammar_never_tried_in(
+    world: ref CheckWorld,
+    rules: ref collections::BTreeSet[String],
+    place: ref String,
+    alts: ref Vec[Spanned[Pattern]],
+    fails: ref Vec[bool],
+    mut out: Vec[CheckFinding],
+) sync {
+    for j in 1..<alts.len() {
+        for i in 0..<j {
+            let failing = if i < fails.len() { fails[i] } else { true }
+            if failing {
+                continue
+            }
+            let how = grammar_hides(world, alts[i].node, alts[j].node, rules)
+            if how.len() == 0 {
+                continue
+            }
+            let hiding = grammar_written(world, alts[i].node)
+            let hidden = grammar_written(world, alts[j].node)
+            let why: String = if how == "always" {
+                "matches every input"
+            } else if how == "same" {
+                "is written alike"
+            } else if how == "start" {
+                f"matches the start of every input `{hidden}` matches"
+            } else {
+                f"matches the start of every input `{hidden}` matches ({grammar_last_literals(world, alts[i].node, alts[j].node)})"
+            }
+            let help: String = if how == "always" {
+                f"Write `{hiding}` last: an alternative that matches every input ends its choice."
+            } else if how == "same" {
+                f"Remove alternative {j + 1}, or write it so that it matches what alternative {i + 1} does not."
+            } else {
+                f"Write the longer alternative `{hidden}` before `{hiding}`."
+            }
+            let notes: Vec[String] = ["A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next."]
+            out.push(check_refusal(
+                "NK1386",
+                alts[j].span,
+                f"Alternative {j + 1} of {place}, `{hidden}`, is never tried: alternative {i + 1}, `{hiding}`, {why}.",
+                notes,
+                help,
+            ))
+            break
+        }
+    }
+}
+
+/// **Every choice inside a pattern**: a `|` in a group, in a built-in's
+/// argument, in what a repetition repeats. Its alternatives have no actions.
+fn grammar_never_tried_inside(
+    world: ref CheckWorld,
+    rules: ref collections::BTreeSet[String],
+    rule: ref String,
+    pattern: ref Pattern,
+    mut out: Vec[CheckFinding],
+) sync {
+    match pattern {
+        Pattern::Choice(parts) => {
+            let none: Vec[bool] = parts.iter().map(fn(_) { false }).collect()
+            grammar_never_tried_in(world, rules, f"a choice in rule `{rule}`", parts, none, out)
+            for part in parts {
+                grammar_never_tried_inside(world, rules, rule, part.node, out)
+            }
+        },
+        Pattern::Seq(parts) => {
+            for part in parts {
+                grammar_never_tried_inside(world, rules, rule, part.node, out)
+            }
+        },
+        Pattern::Bind { pat, .. } => grammar_never_tried_inside(world, rules, rule, pat.node, out),
+        Pattern::Group(inner) => grammar_never_tried_inside(world, rules, rule, inner.node, out),
+        Pattern::Repeat { pat, .. } => grammar_never_tried_inside(
+            world,
+            rules,
+            rule,
+            pat.node,
+            out,
+        ),
+        Pattern::Counted { pat, .. } => grammar_never_tried_inside(
+            world,
+            rules,
+            rule,
+            pat.node,
+            out,
+        ),
+        Pattern::Ref { args, .. } => {
+            for arg in args {
+                grammar_never_tried_inside(world, rules, rule, arg.node, out)
+            }
+        },
+        Pattern::Members { key, sep, .. } => {
+            grammar_never_tried_inside(world, rules, rule, key.node, out)
+            grammar_never_tried_inside(world, rules, rule, sep.node, out)
+        },
+        else => {},
+    }
+}
+
+/// **`NK1386` over a grammar** (Part II 10.8): each rule's alternatives, and
+/// every choice inside their patterns. `acting[k]` holds, for the `k`-th
+/// rule, whether each alternative's action can fail, as the checker of the
+/// actions found it; a rule it lacks hides nothing by its alternatives.
+fn grammar_never_tried(
+    world: ref CheckWorld,
+    gram: ref GrammarDef,
+    rules: ref collections::BTreeSet[String],
+    acting: ref collections::BTreeMap[i64, Vec[bool]],
+) -> Vec[CheckFinding] sync {
+    let mut out: Vec[CheckFinding] = []
+    for k in 0..<gram.rules.len() {
+        let rule = gram.rules[k]
+        let name = world.words.resolve(rule.name).clone()
+        let fails: Vec[bool] = acting.get(k as i64)?.clone() ?? []
+        let patterns: Vec[Spanned[Pattern]] = rule.alts.iter().map(fn(alt) {
+            alt.pattern.clone()
+        }).collect()
+        grammar_never_tried_in(world, rules, f"rule `{name}`", patterns, fails, out)
+        for alt in rule.alts {
+            grammar_never_tried_inside(world, rules, name, alt.pattern.node, out)
+        }
+    }
+    return out
+}

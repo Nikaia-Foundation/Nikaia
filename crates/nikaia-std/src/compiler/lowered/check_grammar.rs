@@ -900,3 +900,296 @@ pub(crate) fn grammar_emits_undone(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     out
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_always_matches(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> bool {
+    match pattern {
+        Pattern::Literal(text) => text.is_empty(),
+        Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
+        Pattern::Cut => true,
+        Pattern::Ref { name, generics, args } => {
+            let name = *name;
+            let called = world.words.resolve(name);
+            generics.is_empty() && !rules.contains(nikaia_std::index::as_text(&called)) && (args.is_empty() && (called == "here" || called == "empty") || called == "count" && args.len() == 1)
+        },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_always_matches(world, &inner.node, rules) },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_always_matches(world, &pat.node, rules) },
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { grammar_always_matches(world, &part.node, rules) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { grammar_always_matches(world, &part.node, rules) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_repeat_may_run_no_time(rep: &Repeat) -> bool {
+    match rep {
+        Repeat::Star => true,
+        Repeat::Optional => true,
+        Repeat::Exactly(n) => { let n = *n; n == 0u32 },
+        Repeat::AtLeast(n) => { let n = *n; n == 0u32 },
+        Repeat::Between(low, _) => { let low = *low; low == 0u32 },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_element(pattern: &Pattern) -> Pattern {
+    match pattern {
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_element(&pat.node) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); match &inner.node {
+            Pattern::Seq(_) => pattern.clone(),
+            Pattern::Choice(_) => pattern.clone(),
+            _ => grammar_element(&inner.node),
+        } },
+        _ => pattern.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_elements(pattern: &Pattern) -> Vec<Pattern> {
+    match pattern {
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_elements(&pat.node) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_elements(&inner.node) },
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { grammar_element(&part.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+        _ => vec![grammar_element(pattern)],
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, first: &Pattern, second: &Pattern) -> bool {
+    let a = grammar_element(first);
+    let b = grammar_element(second);
+    match a {
+        Pattern::Literal(ref text) => grammar_literal_alike(text, &b),
+        Pattern::Cut => matches!(b, Pattern::Cut),
+        Pattern::Ref { name, ref generics, ref args } => generics.is_empty() && grammar_ref_alike(world, world.words.resolve(name), args, &b),
+        Pattern::Repeat { ref pat, rep } => { let pat = nikaia_std::boxed::open(pat); grammar_repeat_alike(world, &pat.node, &rep, &b) },
+        Pattern::Seq(ref parts) => match b {
+            Pattern::Seq(ref others) => grammar_all_alike(world, parts, others),
+            _ => false,
+        },
+        Pattern::Choice(ref parts) => match b {
+            Pattern::Choice(ref others) => grammar_all_alike(world, parts, others),
+            _ => false,
+        },
+        Pattern::Group(ref inner) => { let inner = nikaia_std::boxed::open(inner); grammar_group_alike(world, &inner.node, &b) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_literal_alike(text: &str, other: &Pattern) -> bool {
+    match other {
+        Pattern::Literal(written) => text == written,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_ref_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, called: &str, args: &[Spanned<Pattern>], other: &Pattern) -> bool {
+    match other {
+        Pattern::Ref { name, generics, args: given } => { let name = *name; generics.is_empty() && world.words.resolve(name) == called && grammar_all_alike(world, args, given) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_repeat_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, inner: &Pattern, kind: &Repeat, other: &Pattern) -> bool {
+    match other {
+        Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); rep == kind && grammar_alike(world, inner, &pat.node) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_group_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, inner: &Pattern, other: &Pattern) -> bool {
+    match other {
+        Pattern::Group(given) => { let given = nikaia_std::boxed::open(given); grammar_alike(world, inner, &given.node) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_all_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, first: &[Spanned<Pattern>], second: &[Spanned<Pattern>]) -> bool {
+    if (first.len() as i64) != second.len() as i64 { return false; }
+    for k in 0..first.len() as i64 { if !grammar_alike(world, &unsafe { nikaia_std::proven::read(&first, (k) as usize) }.node, &unsafe { nikaia_std::proven::read(&second, (k) as usize) }.node) { return false; } }
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_hides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Pattern, b: &Pattern, rules: &collections::BTreeSet<String>) -> &'static str {
+    if grammar_always_matches(world, a, rules) { return "always"; }
+    let first = grammar_elements(a);
+    let second = grammar_elements(b);
+    if (first.len() as i64) > second.len() as i64 { return ""; }
+    let n = first.len() as i64;
+    for k in 0..n {
+        if grammar_alike(world, unsafe { nikaia_std::proven::read(&first, (k) as usize) }, unsafe { nikaia_std::proven::read(&second, (k) as usize) }) { continue; }
+        if unsafe { nikaia_std::proven::add::<i64>(k, 1) } == n && grammar_literal_begins(unsafe { nikaia_std::proven::read(&first, (k) as usize) }, unsafe { nikaia_std::proven::read(&second, (k) as usize) }) { return "prefix"; }
+        return "";
+    }
+    if (first.len() as i64) == second.len() as i64 { "same" } else { "start" }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_literal_begins(shorter: &Pattern, longer: &Pattern) -> bool {
+    match shorter {
+        Pattern::Literal(text) => match longer {
+            Pattern::Literal(written) => written.starts_with(AsRef::<str>::as_ref(text)),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_last_literals(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Pattern, b: &Pattern) -> String {
+    let first = grammar_elements(a);
+    let second = grammar_elements(b);
+    let n = first.len() as i64;
+    if n == 0 || (second.len() as i64) < n { return String::from(""); }
+    format!("`{}` begins `{}`", grammar_written(world, unsafe { nikaia_std::proven::read(&first, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }), grammar_written(world, unsafe { nikaia_std::proven::read(&second, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> String {
+    match pattern {
+        Pattern::Seq(parts) => grammar_written_list(world, parts, " "),
+        Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
+        Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; format!("{}:{}", world.words.resolve(name), grammar_written_atom(world, &pat.node)) },
+        Pattern::Literal(text) => grammar_quoted(text),
+        Pattern::Ref { name, generics, args } => { let name = *name; grammar_written_ref(world, world.words.resolve(name), !generics.is_empty(), args) },
+        Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); format!("{}{}", grammar_written_atom(world, &pat.node), grammar_repeat_written(rep)) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); format!("({})", grammar_written(world, &inner.node)) },
+        Pattern::Cut => String::from("=>"),
+        Pattern::Fold(spec) => if spec.parallel { String::from("par_fold(…)") } else { String::from("fold(…)") },
+        Pattern::Call { name, .. } => { let name = *name; format!("{}(…)", world.words.resolve(name)) },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); format!("{}{{…}}", grammar_written_atom(world, &pat.node)) },
+        Pattern::Guard { .. } => String::from("if(…)"),
+        Pattern::Choose { .. } => String::from("match …"),
+        Pattern::Members { .. } => String::from("members[…](…)"),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_written_atom(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> String {
+    match pattern {
+        Pattern::Seq(_) => format!("({})", grammar_written(world, pattern)),
+        Pattern::Choice(_) => format!("({})", grammar_written(world, pattern)),
+        _ => grammar_written(world, pattern),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_written_list(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], between: &str) -> String {
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    said.reserve(parts.iter().size_hint().0); for part in parts.iter() { said.push(grammar_written_atom(world, &part.node)); }
+    nikaia_std::block::Text::from(said.join(between))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_written_ref(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, called: &str, typed: bool, args: &[Spanned<Pattern>]) -> String {
+    let mut said = nikaia_std::block::Text::from(called.to_string());
+    if typed { said = format!("{}[…]", said); }
+    if !args.is_empty() { said = format!("{}({})", said, grammar_written_list(world, args, ", ")); }
+    said
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_repeat_written(rep: &Repeat) -> String {
+    match rep {
+        Repeat::Star => String::from("*"),
+        Repeat::Plus => String::from("+"),
+        Repeat::Optional => String::from("?"),
+        Repeat::Exactly(n) => { let n = *n; format!("{{{}}}", n) },
+        Repeat::AtLeast(n) => { let n = *n; format!("{{{},}}", n) },
+        Repeat::Between(low, high) => { let high = *high; let low = *low; format!("{{{},{}}}", low, high) },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_quoted(text: &str) -> String {
+    let escaped = nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace("\\", "\\\\")), &"\"", &"\\\""), &"\n", &"\\n"), &"\t", &"\\t"), &"\r", &"\\r");
+    format!("\"{}\"", escaped)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_never_tried_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, rules: &collections::BTreeSet<String>, place: &str, alts: &[Spanned<Pattern>], fails: &[bool], out: &mut Vec<CheckFinding>) {
+    for j in 1..alts.len() as i64 {
+        for i in 0..j {
+            let failing = if ((i) as usize) < fails.len() { *unsafe { nikaia_std::proven::read(&fails, (i) as usize) } } else { true };
+            if failing { continue; }
+            let how = grammar_hides(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node, rules);
+            if how.is_empty() { continue; }
+            let hiding = grammar_written(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node);
+            let hidden = grammar_written(world, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node);
+            let why: String = if how == "always" { String::from("matches every input") } else if how == "same" { String::from("is written alike") } else if how == "start" { format!("matches the start of every input `{}` matches", hidden) } else { format!("matches the start of every input `{}` matches ({})", hidden, grammar_last_literals(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node)) };
+            let help: String = if how == "always" { format!("Write `{}` last: an alternative that matches every input ends its choice.", hiding) } else if how == "same" { format!("Remove alternative {}, or write it so that it matches what alternative {} does not.", unsafe { nikaia_std::proven::add::<i64>(j, 1) }, unsafe { nikaia_std::proven::add::<i64>(i, 1) }) } else { format!("Write the longer alternative `{}` before `{}`.", hidden, hiding) };
+            let notes: Vec<String> = vec![String::from("A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.")];
+            out.push(check_refusal("NK1386", &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.span, format!("Alternative {} of {}, `{}`, is never tried: alternative {}, `{}`, {}.", unsafe { nikaia_std::proven::add::<i64>(j, 1) }, place, hidden, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, hiding, why), notes, Some(help)));
+            break;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_never_tried_inside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, rules: &collections::BTreeSet<String>, rule: &str, pattern: &Pattern, out: &mut Vec<CheckFinding>) {
+    match pattern {
+        Pattern::Choice(parts) => {
+            let none: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { false }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            grammar_never_tried_in(world, rules, &format!("a choice in rule `{}`", rule), parts, &none, out);
+            for part in parts.iter() { grammar_never_tried_inside(world, rules, rule, &part.node, out); }
+        },
+        Pattern::Seq(parts) => { for part in parts.iter() { grammar_never_tried_inside(world, rules, rule, &part.node, out); } },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_never_tried_inside(world, rules, rule, &pat.node, out); },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_never_tried_inside(world, rules, rule, &inner.node, out); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_never_tried_inside(world, rules, rule, &pat.node, out); },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_never_tried_inside(world, rules, rule, &pat.node, out); },
+        Pattern::Ref { args, .. } => { for arg in args.iter() { grammar_never_tried_inside(world, rules, rule, &arg.node, out); } },
+        Pattern::Members { key, sep, .. } => {
+            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+            grammar_never_tried_inside(world, rules, rule, &key.node, out);
+            grammar_never_tried_inside(world, rules, rule, &sep.node, out);
+        },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_never_tried(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, rules: &collections::BTreeSet<String>, acting: &collections::BTreeMap<i64, Vec<bool>>) -> Vec<CheckFinding> {
+    let mut out: Vec<CheckFinding> = vec![];
+    for k in 0..gram.rules.len() as i64 {
+        let rule = unsafe { nikaia_std::proven::read(&gram.rules, (k) as usize) };
+        let name = nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string());
+        let fails: Vec<bool> = nikaia_std::index::or(match acting.get(&(k as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        let patterns: Vec<Spanned<Pattern>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rule.alts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |alt| { alt.pattern.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        grammar_never_tried_in(world, rules, &format!("rule `{}`", name), &patterns, &fails, &mut out);
+        for alt in rule.alts.iter() { grammar_never_tried_inside(world, rules, &name, &alt.pattern.node, &mut out); }
+    }
+    out
+}
+
